@@ -246,6 +246,21 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
         // the code spellings: an http(s) URI INVITES dereferencing a URL that does not exist, which
         // is the precise thing the `tag:` scheme is chosen to prevent. Changing it broke no test,
         // because no test looked, so the assertion lands with the fix.
+        //
+        // WHAT THIS CHECK CANNOT SEE, stated because #469 makes `type`/`code` the ONLY discriminator
+        // between the refusal classes once 422 leaves the surface, and an over-read of this
+        // assertion would be costly. The expectation is computed FROM the subject's own emitted
+        // `code`, so it verifies the DERIVATION (`type` is the `tag:` URI of whatever code was
+        // emitted, one per code) and NOT that the code is the right code for the condition. A
+        // wrong-but-registered code — `resource-erased` where `resource-not-found` belongs — passes
+        // here with a perfectly consistent `type`. A peer's framing of the same shape: an
+        // expectation derived from what the subject PRODUCED can only ever agree with itself; only
+        // one derived from what the subject DECLARES, or from the spec, is an assertion rather than
+        // a restatement.
+        //
+        // The code itself is held by the D.9 registry sweep below (membership, not assignment).
+        // Per-condition code ASSIGNMENT is unpinned by ruling — advisory for conformance — so no
+        // check here claims it, and that gap is a decision rather than an oversight.
         let want = format!("tag:bdp.dev,2026:problem/{}", problem.code);
         if problem.r#type != want {
             return Err(format!(
