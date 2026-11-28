@@ -970,17 +970,14 @@ pub fn orphan_codes() -> Vec<String> {
 // wire home. The staleness guard is what told me — it failed naming them the moment main was
 // merged in, which is the only reason this list is not now a false claim about the spec it reads.
 // Thirteen of twenty-two became ten of twenty-two.
-pub const CODES_WITHOUT_A_WIRE_HOME: &[(&str, &str)] = &[
-    ("unauthenticated", "HYPHENLESS, so the old parser never saw it: no status entry names it; D.8 has no 401 row"),
-    ("forbidden", "HYPHENLESS, so the old parser never saw it: no status entry names it; D.8 has no 403 row"),
-    ("rate-limited", "implies 429; D.8 has no 429 entry at all"),
-    ("temporarily-unavailable", "implies 503; D.8 has no 5xx entry beyond the 4xx/5xx catch-all"),
-    ("type-not-installed", "no status entry names it; Types-profile condition with no Core landing"),
-    ("callable-not-found", "no status entry names it; a `call` dispatch condition"),
-    ("callable-unavailable", "no status entry names it; a `call` dispatch condition"),
-    ("mode-not-supported", "no status entry names it; `?mode=async` refusal"),
-    ("mode-refused", "no status entry names it; `?mode=async` refusal"),
-];
+// EMPTY as of the D.9 reconciliation (Donna's "take the slate"). All nine former orphans were
+// resolved in the SAME change that empties this register, so the register and the spec cannot
+// disagree: `unauthenticated`/`forbidden` gained cross-cutting 401/403 rows in D.8, `rate-limited`/
+// `temporarily-unavailable` gained cross-cutting 429/503 rows, and `type-not-installed` +
+// `callable-{not-found,unavailable}` + `mode-{not-supported,refused}` left Core's D.9 for their
+// packs (`call`/`cancel` and the Types profile advertise under their own packages). A NEW orphan
+// now fails `every_problem_code_has_a_wire_home` until it is given a home or registered here.
+pub const CODES_WITHOUT_A_WIRE_HOME: &[(&str, &str)] = &[];
 
 /// The field names of the spec's `CoreCapabilities` record — the closed set of primitives that may
 /// be advertised in the `core` capability member.
@@ -1153,6 +1150,7 @@ pub const DIRECT_CODES_NOT_REGISTERED: &[(&str, &str)] = &[
     ("bad-request", "9 sites at 400; D.8's 400 row names `malformed-request` / `invalid-parameter`, both registered"),
     ("not-implemented", "1 site at 501, a status absent from core.lumen; an un-offered capability is `capability-not-supported` (405) per core.lumen:1611"),
     ("unsupported-media-type", "1 site at 415. The SHARPEST of the three: D.8 HAS a 415 row (a patch body whose media type is not application/json-patch+json), the row op/patch/fault/415 IS covered, and D.9 registers NO code for 415 at all — so the status is declared, the row is green, and the code is invented. My own 415 row asserts the status only, which is why it never surfaced. A fifth 'D.8 row with no registered code', after 401/403/429/5xx."),
+    ("mode-refused", "2 sites in the subject's `call` handler (server.rs). MOVED out of Core's D.9 by the D.9 reconciliation (Donna's slate): `call`/mode advertises under its own package, so Core no longer registers it, but the subject — a Core+packs impl — still emits it as a call-mode fault. CLOSES WHEN the call pack declares its own D.9 and the gate reads pack registries; until then it is a pack code the Core-scoped gate sees emitted but does not register. (`mode-not-supported`/`callable-{not-found,unavailable}` also moved but are emitted at NO site, so they need no entry here.)"),
 ];
 
 /// The subject's wire module, for the capability-key mapping.
@@ -2007,7 +2005,7 @@ mod tests {
         // (two channel codes registered) the failure sent the reader hunting a bug that was not
         // there. A true check whose words say something else is the same defect as a stale comment;
         // the fix is to let the message name the direction instead of assuming one.
-        const REGISTRY: usize = 23;
+        const REGISTRY: usize = 18;
         assert!(
             codes.len() == REGISTRY,
             "D.9 parsed to {} codes, expected {REGISTRY}. {} Either way, re-derive before trusting \
@@ -2050,8 +2048,13 @@ mod tests {
         // code would look bound and the check would report nothing, for ever.
         let (block, rest) = d9_catalogue();
         assert!(block.contains("malformed-request"), "the D.9 block does not contain the catalogue");
+        // The sentinel is a ·-SEPARATED catalogue SEQUENCE, not a single code: after the D.9
+        // reconciliation every remaining code also appears in `rest` under its D.8 status row
+        // (e.g. `temporarily-unavailable` at 503), so no single code is catalogue-only any more.
+        // The `·`-joined pair is unique to the catalogue (D.8 rows separate codes with `/`), so it
+        // still proves the split removed the block without depending on a code having no home.
         assert!(
-            !rest.contains("temporarily-unavailable"),
+            !rest.contains("malformed-request · invalid-parameter"),
             "the catalogue was not removed from the comparison text, so no code can ever be \
              reported orphaned — this check would pass for ever while guarding nothing"
         );

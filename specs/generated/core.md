@@ -3012,6 +3012,16 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
        direction; `capability-not-supported` — patch where a Scope offers no patch, or any
        un-offered primitive (an un-offered primitive is declined here, never 501)
   410  `resource-erased` — `get` of an erased resource, or `pull` of a retired channel; `cursor-expired` — `pull` below the retention floor
+  401  `unauthenticated` — a request without valid authentication where the scope requires it.
+       CROSS-CUTTING: any operation may answer it, so it is stated here once rather than in each
+       operation's `problem` set; `WWW-Authenticate` MAY name the scheme.
+  403  `forbidden` — an authenticated principal not permitted the operation on the target.
+       CROSS-CUTTING: any operation may answer it; stated here once, not declared per-op.
+  429  `rate-limited` — the client exceeded an allowed request rate; the `retry` member MAY carry
+       when to try again. CROSS-CUTTING: any operation may answer it; stated here once, not per-op.
+  503  `temporarily-unavailable` — the service cannot process the request now (a backend down,
+       draining or overloaded); the `retry` member MAY carry when. CROSS-CUTTING and the normal
+       transport-failure path: any operation may answer it; stated here once, not declared per-op.
   4xx/5xx  any fault — the body is the Problem, carried at the Problem's own status
 ```
 
@@ -3021,11 +3031,13 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
   problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in the Problem `type` member.
   malformed-request · invalid-parameter · unauthenticated · forbidden ·
   resource-not-found · resource-erased · revision-mismatch ·
-  precondition-failed · identity-taken · validation-failed · type-not-installed ·
+  precondition-failed · identity-taken · validation-failed ·
   cursor-expired · request-too-large · limit-exceeded · rate-limited ·
-  temporarily-unavailable · capability-not-supported · callable-not-found ·
-  callable-unavailable · mode-not-supported · mode-refused ·
+  temporarily-unavailable · capability-not-supported ·
   channel-not-pullable · channel-not-pushable
+  (`type-not-installed` moves to the Types pack; `callable-not-found`,
+  `callable-unavailable`, `mode-not-supported` and `mode-refused` move to the call pack —
+  `call`/`cancel` advertise under their own package, not `core`.)
 ```
 
 # Appendix E. Conformance — what a Core service MUST provide
