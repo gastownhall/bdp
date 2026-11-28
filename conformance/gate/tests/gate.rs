@@ -326,9 +326,18 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
         // one derived from what the subject DECLARES, or from the spec, is an assertion rather than
         // a restatement.
         //
-        // The code itself is held by the D.9 registry sweep below (membership, not assignment).
-        // Per-condition code ASSIGNMENT is unpinned by ruling — advisory for conformance — so no
-        // check here claims it, and that gap is a decision rather than an oversight.
+        // WHAT THIS CHECK PROVES, stated as the durable form rather than as a coverage claim. A
+        // peer's rule, learned when a note of theirs rotted inside the hour: a claim about what a
+        // check PROVES stays true, while a claim about what ELSE does or does not cover something
+        // is dated by construction, because improving the coverage falsifies it. My first wording
+        // here was the perishable kind — "the code itself is held by the D.9 registry sweep below"
+        // — which asserts both another check's existence and its location.
+        //
+        // So: THIS assertion proves the `type` URI is the `tag:` form of the code the subject
+        // emitted. It does not reach which code belongs to the condition, and per-condition code
+        // ASSIGNMENT is unpinned by ruling (advisory for conformance), so nothing here claims it
+        // and that gap is a decision rather than an oversight. Code membership in D.9 is asserted
+        // elsewhere in this file; that is a pointer, not a guarantee that it still is.
         let want = format!("tag:bdp.dev,2026:problem/{}", problem.code);
         if problem.r#type != want {
             return Err(format!(
@@ -4745,7 +4754,23 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
 const RESIDUAL: &[(&str, &str)] = &[
     (
         "op/get/fault/400",
-        "NEW IN RC3. `get` gained `400` when the write-model / govern-the-flag work required every op that advertises a refusable option to declare its decline, and `get` was the one gap (it had declared only [404,410]). The 400 producer is a malformed read parameter: a bad `revision`, or a `select` / filter `FieldPath` whose first segment is not an envelope field (core.lumen 1.4, `invalid-parameter`). UNCOVERED because no case yet sends `get` a malformed selector or revision. CLOSES WHEN: a case issues `get` with a non-envelope FieldPath root (or a malformed `revision`) and asserts `400`.",
+        "NO PRODUCER IN THIS SUBJECT, which is a different sentence from `no case yet` and the \
+         reason is worth the row. `get` gained `400` in RC3 (#469) and the entry as written named \
+         two candidate producers: a malformed `revision`, or a `select`/filter `FieldPath` whose \
+         first segment is not an envelope field. MEASURED, FROM SOURCE: `do_get` passes `revision` \
+         into `resource_id_from` unvalidated, inmem's `get` resolves it via `store.at_rev` and \
+         yields `NotFound` for anything unknown -- a 404. The selector refusal at inmem's `get` \
+         fires only when `advertised_option(.., \"get\", \"selector\")` is FALSE, and this \
+         subject advertises it true, so that arm is unreachable here by its own advertisement. \
+         AND THE MALFORMED-REVISION CANDIDATE IS NOT MERELY ABSENT, IT IS FORBIDDEN: core.lumen:116 \
+         is normative that `A Rev is opaque: compared for equality only, never parsed or \
+         inspected`, so no conforming scope may reject a revision for its FORM -- every string is a \
+         syntactically valid Rev that either matches a stored one or does not, which is 404. A 400 \
+         there would require the inspection the clause prohibits. So that candidate cannot close \
+         this row in ANY subject, not just this one, and the spec owner may want the CLOSES-WHEN \
+         narrowed accordingly. CLOSES WHEN: the FieldPath root rule is implemented here (a \
+         non-envelope first segment -> 400 `invalid-parameter`) and a case drives `get` with one. \
+         That is the only reachable producer left, and it waits on the roots work.",
     ),
     // `op/push/fault/400` HAD AN ENTRY HERE and it is gone because the row is now COVERED, not
     // because the entry was wrong. The spec owner added it as uncovered in #469 -- correctly, at
