@@ -506,16 +506,35 @@ async fn an_unadvertised_import_mode_is_invalid_parameter_not_unimplemented() {
 /// function DISCRIMINATES rather than that it returns the right answer once.
 #[test]
 fn advertised_selector_reads_the_flag_and_discriminates() {
-    for op in ["get", "pull", "export"] {
+    // THE OP LIST IS THE TEST'S POPULATION, and it was THREE while the helper served more. `list`
+    // was absent from both, so the helper's missing `list` arm -- which made an advertised flag
+    // unreadable and let `.unwrap_or(false)` supply the answer -- could not be caught here. A
+    // discriminating test over a subset of the ops discriminates for that subset only.
+    //
+    // `revisions` and `changes`: `RevisionsCaps` carries NO selector field at all, so `None` is the
+    // correct answer there and the final arm below pins the default; `changes` has a field and an
+    // arm, but is not a declared operation, so it stays with the unruled class rather than joining
+    // this loop.
+    let list_caps = |selector| {
+        PrimitiveCapabilities::List(ListCaps {
+            conditions: vec![],
+            selector,
+            sort: false,
+            max_limit: None,
+        })
+    };
+    for op in ["get", "pull", "export", "list"] {
         let on = vec![
             PrimitiveCapabilities::Get(GetCaps { selector: true }),
             PrimitiveCapabilities::Pull(PullCaps { sse: false, jsonl: false, filter: false, selector: true }),
             PrimitiveCapabilities::Export(ExportCaps { revisions: true, selector: true }),
+            list_caps(true),
         ];
         let off = vec![
             PrimitiveCapabilities::Get(GetCaps { selector: false }),
             PrimitiveCapabilities::Pull(PullCaps { sse: false, jsonl: false, filter: false, selector: false }),
             PrimitiveCapabilities::Export(ExportCaps { revisions: true, selector: false }),
+            list_caps(false),
         ];
         assert!(advertised_selector(&on, op), "{op}: advertised true must read as true");
         assert!(!advertised_selector(&off, op), "{op}: advertised false must read as false");

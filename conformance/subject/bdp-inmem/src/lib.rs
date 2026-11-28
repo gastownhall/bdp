@@ -826,6 +826,22 @@ fn text_of(v: &serde_json::Value) -> Option<String> {
 fn advertised_option(caps: &[PrimitiveCapabilities], op: &str, field: &str) -> Option<bool> {
     caps.iter().find_map(|c| match (op, field, c) {
         ("get", "selector", PrimitiveCapabilities::Get(x)) => Some(x.selector),
+        // `list` WAS MISSING HERE and the omission was invisible, because `advertised_selector`
+        // ends in `.unwrap_or(false)`: no arm meant `None` meant "false", which is the RIGHT
+        // ANSWER for this scope today (`ListCaps { selector: false }`) for the WRONG REASON. Flip
+        // that flag to true and the helper would still have said false. That is the decorative
+        // -capability defect this function exists to prevent, surviving inside it for one op --
+        // and `ListCaps.selector` has existed all along, so the field was never the gap.
+        //
+        // FOUND BY CHECKING FOR SOMEONE ELSE'S BUG. A peer reported a shared helper that took an
+        // `op` for its MESSAGE and then read ONE record's flag whatever op it was handed. Mine does
+        // not have that shape -- it matches on the (op, field, variant) TRIPLE, so no op can read
+        // another's record -- but looking for it surfaced the dual: not the wrong record, NO record,
+        // with a default standing in for the answer. Their framing fits this exactly: invisible for
+        // as long as it looks unnecessary. Nothing calls `advertised_selector(.., "list")` yet
+        // because `BdpScope::list` is the one read whose signature carries no selector; the next
+        // caller would have inherited a wrong answer.
+        ("list", "selector", PrimitiveCapabilities::List(x)) => Some(x.selector),
         ("export", "selector", PrimitiveCapabilities::Export(x)) => Some(x.selector),
         ("pull", "selector", PrimitiveCapabilities::Pull(x)) => Some(x.selector),
         ("pull", "filter", PrimitiveCapabilities::Pull(x)) => Some(x.filter),
