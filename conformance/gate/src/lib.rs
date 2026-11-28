@@ -1731,7 +1731,7 @@ mod tests {
         // obligations, 19 registered", the 70-strong backlog I sized by reading — was computed over
         // a population that had since moved. A floor is exactly the shape that survives the change
         // it exists to report.
-        const OBLIGATIONS: usize = 98;
+        const OBLIGATIONS: usize = 100;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
@@ -2157,7 +2157,7 @@ mod tests {
         // The six it missed all named REGISTERED codes, so the used-but-unregistered result was
         // right while the method was incomplete — a number correct for a reason that would not have
         // held if any of those six had been unregistered.
-        const VERB_SITES: usize = 11;
+        const VERB_SITES: usize = 12;
         assert!(
             found.len() == VERB_SITES,
             "{} codes named by a fault verb, expected {VERB_SITES}. {} Either way the two registry \
