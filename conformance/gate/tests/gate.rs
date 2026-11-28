@@ -221,23 +221,48 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
     // discriminator. Asserted over what `from_error` actually EMITS rather than over the sample
     // shapes, which buys a second failure for free: an arm that forgets to set its `constraint`
     // discriminator produces `None` and goes missing from this set exactly as a dropped sample does.
-    const CONSTRAINT_DISCRIMINATORS: &[&str] = &["cardinality", "cycle", "uniqueness"];
-    let emitted_constraints: BTreeSet<String> = all
+    // THE WHOLE EMITTED SHAPE PER ARM, not just the discriminator — a peer's own point coming back
+    // at them, and then at me. The three arms differ in their COMPANION FIELDS as well as their
+    // discriminator: `uniqueness` sets `property` AND `conflicts_with`, `cardinality` sets
+    // `property` alone, `cycle` sets neither (its family/from/to ride the detail prose). So an arm
+    // that keeps its discriminator and DROPS a companion field is a changed wire shape, and a check
+    // over `constraint` alone passed it. "An unexercised arm is an unexercised wire shape, not a
+    // duplicate of its siblings" applies to the companion fields exactly as it does to the arm, one
+    // level further down — and I stopped at the level where I found the first problem.
+    //
+    // `constraint` STAYS AN `Option` RATHER THAN BEING FILTERED TO `Some`, which is their
+    // refinement and it is better than what I wrote. I had used `filter_map`, so a silent arm --
+    // one that forgets to set its discriminator -- simply vanished from the set and read as "one
+    // row short", identical to a dropped sample. Two defects, one message, no way to tell them
+    // apart. Keeping the `None` makes the silent arm a row that NAMES ITSELF as `(None, ..)`, so
+    // the three failures report distinguishably.
+    const CONSTRAINT_SHAPES: &[(Option<&str>, bool, bool)] = &[
+        (Some("cardinality"), true, false),
+        (Some("cycle"), false, false),
+        (Some("uniqueness"), true, true),
+    ];
+    let emitted_shapes: BTreeSet<(Option<String>, bool, bool)> = all
         .iter()
         .filter(|e| matches!(e, E::Conflict(..)))
-        .filter_map(|e| bdp_protocol::wire::WireProblem::from_error(e).1.constraint)
+        .map(|e| {
+            let p = bdp_protocol::wire::WireProblem::from_error(e).1;
+            (p.constraint, p.property.is_some(), p.conflicts_with.is_some())
+        })
         .collect();
-    let want_constraints: BTreeSet<String> =
-        CONSTRAINT_DISCRIMINATORS.iter().map(|s| s.to_string()).collect();
+    let want_shapes: BTreeSet<(Option<String>, bool, bool)> = CONSTRAINT_SHAPES
+        .iter()
+        .map(|(c, prop, cw)| (c.map(str::to_string), *prop, *cw))
+        .collect();
     assert_eq!(
-        emitted_constraints, want_constraints,
-        "the `Conflict` samples do not exercise every `ConstraintViolation` arm. Missing: {:?}; \
-         unexpected: {:?}. `Conflict` is ONE member of the variant set above, so that assertion \
-         cannot see a missing arm here -- and each arm sets a different `constraint` discriminator \
-         and different companion fields (`property`/`conflicts_with` on uniqueness alone), so an \
-         unexercised arm is an unexercised wire shape, not a duplicate of its siblings",
-        want_constraints.difference(&emitted_constraints).collect::<Vec<_>>(),
-        emitted_constraints.difference(&want_constraints).collect::<Vec<_>>(),
+        emitted_shapes, want_shapes,
+        "the `Conflict` samples do not emit every `ConstraintViolation` wire shape. Missing: {:?}; \
+         unexpected: {:?}. The tuple is (constraint, property set, conflicts_with set). `Conflict` \
+         is ONE member of the variant set above, so that assertion cannot see a missing arm here. \
+         A `(None, ..)` row is an arm that forgot its discriminator; a missing row with no \
+         unexpected partner is a dropped sample; a row whose booleans differ is an arm that kept \
+         its discriminator and changed its companion fields",
+        want_shapes.difference(&emitted_shapes).collect::<Vec<_>>(),
+        emitted_shapes.difference(&want_shapes).collect::<Vec<_>>(),
     );
 
     // A NEW `ConstraintViolation` ARM must break the build here, for the same reason `variant_name`
