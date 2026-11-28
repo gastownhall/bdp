@@ -2135,6 +2135,10 @@ type PushCaps = {
 //        operation's `problem` set; `WWW-Authenticate` MAY name the scheme.
 //   403  `forbidden` — an authenticated principal not permitted the operation on the target.
 //        CROSS-CUTTING: any operation may answer it; stated here once, not declared per-op.
+//        A scope with NO authentication model emits neither 401 nor 403: declaring these binds only
+//        scopes that authenticate, so a binding with no auth model producing neither is conformant,
+//        not deficient. (They are declared-but-unemittable for such a scope — the benign mirror of
+//        the emitted-but-undeclared orphans this reconciliation closes.)
 //   429  `rate-limited` — the client exceeded an allowed request rate; the `retry` member MAY carry
 //        when to try again. CROSS-CUTTING: any operation may answer it; stated here once, not per-op.
 //   503  `temporarily-unavailable` — the service cannot process the request now (a backend down,
