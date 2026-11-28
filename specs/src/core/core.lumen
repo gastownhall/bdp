@@ -469,7 +469,7 @@ type TypeDef is Bead {
 
 ## PropertyDeclaration
 /// description: One property in a type's body — its name, its type, and its access mode. `computed` marks a derived, revision-transparent property (see §1.8); `serviceManaged` is the sibling write-access mode. Property optionality rides the property's `type`.
-/// normative: At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `serviceManaged` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A read-only member (`computed` or `serviceManaged`) supplied on a write (`create` / `put`) is IGNORED, never faulted — so a `get` → `put` round-trip of a whole representation is safe.
+/// normative: At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `serviceManaged` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A read-only member (`computed` or `serviceManaged`) supplied on `put` is IGNORED, never faulted — so a `get` → `put` round-trip of a whole representation is safe; supplied on `create` it is refused `400` (`invalid-parameter`), because `create` is a closed input and a writer MUST NOT forge a service-managed value — a `createdAt`, a `provenance`, or a tombstone's `retired` ([[core.lumen#rep]]) — at birth.
 type PropertyDeclaration = {
   name:            string,
   type:            BeadSchema,
