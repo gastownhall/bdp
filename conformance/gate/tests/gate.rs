@@ -138,23 +138,36 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
     // the compiler demands -- and the gate's hand-written probe list is forgotten, because nothing
     // demands it. That is precisely how `InvalidParameter` came to be handled in three files and
     // absent from the sweep that reports the subject's emitted set.
-    #[allow(dead_code)]
-    fn every_bdp_error_variant_must_also_be_listed_in_all(e: &E) {
+    // A NO-`_` MATCH FORCES NAMING, NOT SAMPLING — which is how the first version of this guard was
+    // weaker than its own commit message said. A match listing every variant compiles fine while
+    // `all` below is MISSING one, because nothing ties the match to the vec: a new variant breaks
+    // the build, but a DROPPED SAMPLE does not. A peer generalising this across their own lane is
+    // what surfaced it.
+    //
+    // THEIR FIX WAS COUNT + CODE-DISTINCTNESS, AND IT DOES NOT TRANSFER HERE. `all` holds 16 samples
+    // for 14 variants — `Conflict` is sampled three times, one per `ConstraintViolation` arm — so a
+    // count of 16 is satisfied by dropping `InvalidParameter` and adding a fourth `Conflict`, and
+    // code-distinctness is simply false when three samples share one code.
+    //
+    // So: name each sample's VARIANT and compare the SET. A new variant fails to compile here
+    // (no `_`); a dropped sample shrinks the set and the assertion names it; a duplicate cannot
+    // restore a set; and a variant sampled N times is counted once, which a count pin cannot do.
+    fn variant_name(e: &E) -> &'static str {
         match e {
-            E::NotFound(..)
-            | E::Erased { .. }
-            | E::AlreadyExists(..)
-            | E::RevisionMismatch { .. }
-            | E::Conflict(..)
-            | E::Unprocessable(..)
-            | E::InvalidParameter { .. }
-            | E::LimitExceeded { .. }
-            | E::CursorExpired(..)
-            | E::ChannelNotPullable { .. }
-            | E::ChannelNotPushable { .. }
-            | E::ChannelClosed { .. }
-            | E::AlreadySettled { .. }
-            | E::Backend(..) => {}
+            E::NotFound(..) => "NotFound",
+            E::Erased { .. } => "Erased",
+            E::AlreadyExists(..) => "AlreadyExists",
+            E::RevisionMismatch { .. } => "RevisionMismatch",
+            E::Conflict(..) => "Conflict",
+            E::Unprocessable(..) => "Unprocessable",
+            E::InvalidParameter { .. } => "InvalidParameter",
+            E::LimitExceeded { .. } => "LimitExceeded",
+            E::CursorExpired(..) => "CursorExpired",
+            E::ChannelNotPullable { .. } => "ChannelNotPullable",
+            E::ChannelNotPushable { .. } => "ChannelNotPushable",
+            E::ChannelClosed { .. } => "ChannelClosed",
+            E::AlreadySettled { .. } => "AlreadySettled",
+            E::Backend(..) => "Backend",
         }
     }
 
@@ -176,6 +189,25 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
         E::AlreadySettled { id: rid() },
         E::Backend("b".into()),
     ];
+
+    // THE TIE BETWEEN THE ENUM AND THE SAMPLES, which is the part the match alone cannot do.
+    const SAMPLED_VARIANTS: &[&str] = &[
+        "AlreadyExists", "AlreadySettled", "Backend", "ChannelClosed", "ChannelNotPullable",
+        "ChannelNotPushable", "Conflict", "CursorExpired", "Erased", "InvalidParameter",
+        "LimitExceeded", "NotFound", "RevisionMismatch", "Unprocessable",
+    ];
+    let sampled: BTreeSet<&str> = all.iter().map(variant_name).collect();
+    let expected: BTreeSet<&str> = SAMPLED_VARIANTS.iter().copied().collect();
+    assert_eq!(
+        sampled, expected,
+        "the fault sweep's sample set does not cover every `BdpError` variant. Missing: {:?}; \
+         unexpected: {:?}. Every check below -- the Problem-type URI and the D.9 registry sweep -- \
+         reports itself as THIS SUBJECT'S EMITTED SET, so a variant absent from `all` is a variant \
+         those checks silently exclude while still claiming completeness. That is exactly how \
+         `InvalidParameter` sat outside both for a day",
+        expected.difference(&sampled).collect::<Vec<_>>(),
+        sampled.difference(&expected).collect::<Vec<_>>(),
+    );
 
     // Codes this subject emits that D.9 does not register. Registered so the gate is green on the
     // known set and red on a new one; the spec-side spelling is named where one exists, because
