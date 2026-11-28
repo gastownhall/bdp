@@ -7,11 +7,11 @@
       "safe": false,
       "idempotent": false,
       "cli": "reference",
-      "summary": "Create a References Link from a Bead to useful context (unowned; §1.3.1)",
+      "summary": "Create a References Link between a Memory and any resource (the Memory on either end; unowned; §1.3.1)",
       "parameters": [
         {
           "name": "source",
-          "type": "ref<Bead>",
+          "type": "ref<resource>",
           "required": true
         },
         {
@@ -222,11 +222,11 @@
       "safe": true,
       "idempotent": false,
       "cli": "references",
-      "summary": "The direct-and-onward context of a Bead — the resources reached by following References from the root(s), to `depth`",
+      "summary": "The direct-and-onward context of a resource — the resources reached by following References from the root(s), to `depth`",
       "parameters": [
         {
           "name": "root",
-          "type": "ref<Bead>",
+          "type": "ref<resource>",
           "required": true
         },
         {
@@ -243,15 +243,15 @@
       "safe": true,
       "idempotent": false,
       "cli": "referenced-by",
-      "summary": "The Beads that directly reference the root — the incoming References (one hop)",
+      "summary": "The resources that directly reference the root — the incoming References (one hop)",
       "parameters": [
         {
           "name": "root",
-          "type": "ref<Bead>",
+          "type": "ref<resource>",
           "required": true
         }
       ],
-      "returns": "[ rep<Bead> ]"
+      "returns": "[ rep<resource> ]"
     },
     {
       "path": "memory/successor",
@@ -395,6 +395,80 @@
         }
       ],
       "returns": "[ rep<Bead> ]"
+    },
+    {
+      "path": "memory/remember",
+      "operation": "remember",
+      "safe": false,
+      "idempotent": false,
+      "cli": "remember",
+      "summary": "Remember a Memory — create one, or upsert onto `--key` when given; the Memory spelling of `put`/`create` (§2.A)",
+      "parameters": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "key",
+          "type": "Id",
+          "required": false
+        },
+        {
+          "name": "body",
+          "type": "markdown",
+          "required": false
+        }
+      ],
+      "returns": "rep<Memory>"
+    },
+    {
+      "path": "memory/recall",
+      "operation": "recall",
+      "safe": true,
+      "idempotent": false,
+      "cli": "recall",
+      "summary": "Recall a Memory by id — the Memory spelling of `show`/`get`, returning the full representation",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "Id",
+          "required": true
+        }
+      ],
+      "returns": "rep<Memory>"
+    },
+    {
+      "path": "memory/forget",
+      "operation": "forget",
+      "safe": false,
+      "idempotent": true,
+      "cli": "forget",
+      "summary": "Forget a Memory by id — the Memory spelling of `delete`; returns the tombstone `Rev` ([[core.lumen#delete]])",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "Id",
+          "required": true
+        }
+      ],
+      "returns": "Rev"
+    },
+    {
+      "path": "memory/memories",
+      "operation": "memories",
+      "safe": true,
+      "idempotent": false,
+      "cli": "memories",
+      "summary": "List Memories — the Memory spelling of `list`, optionally narrowed by `searchText`",
+      "parameters": [
+        {
+          "name": "searchText",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "returns": "[ rep<Memory> ]"
     }
   ]
 }

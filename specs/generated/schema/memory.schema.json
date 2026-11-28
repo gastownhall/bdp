@@ -7,7 +7,7 @@
       "type": "string"
     },
     "Memory": {
-      "description": "Memory — a unit of arbitrary knowledge. Plain memories exist and the Constraint/Evaluation/Conformance packs refine subtypes. `title`/`status` are the named-content labels; `body` is Markdown and MAY be empty.",
+      "description": "Memory — a unit of arbitrary knowledge. Plain memories exist and the Constraint family refines subtypes. `title`/`status` are the named-content labels; `body` is Markdown and MAY be empty.",
       "allOf": [
         {
           "$ref": "core.schema.json#/$defs/Bead"
@@ -111,7 +111,7 @@
       ]
     },
     "References": {
-      "description": "References — a context pointer from a Bead to a useful resource. UNOWNED: a write revises neither endpoint. The canonical \"this bead refers to that one\".",
+      "description": "References — a context pointer linking a Memory and any resource, the Memory on EITHER end. UNOWNED: a write revises neither endpoint. The canonical \"this refers to that\".",
       "allOf": [
         {
           "$ref": "core.schema.json#/$defs/rel"
@@ -189,94 +189,6 @@
               "minLength": 1
             }
           },
-          "additionalProperties": false
-        }
-      ]
-    },
-    "Evaluation": {
-      "description": "Evaluation — an assessment over a NONEMPTY group of subject resources.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Memory"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "subjects": {
-              "type": "array",
-              "items": {
-                "$ref": "core.schema.json#/$defs/ResourceRef"
-              },
-              "uniqueItems": true,
-              "minSize": 1
-            }
-          },
-          "required": [
-            "subjects"
-          ],
-          "additionalProperties": false
-        }
-      ]
-    },
-    "Conformance": {
-      "description": "Conformance — a reified CLAIM with its own identity and provenance (a bead, not a Link). Abstract: only the concrete subtypes below are instantiated. `constraint` is what it claims about; `evaluation` is the owning assessment (which names the subjects).",
-      "allOf": [
-        {
-          "$ref": "core.schema.json#/$defs/Bead"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "constraint": {
-              "$ref": "core.schema.json#/$defs/ResourceRef"
-            },
-            "evaluation": {
-              "$ref": "core.schema.json#/$defs/ResourceRef"
-            }
-          },
-          "required": [
-            "constraint",
-            "evaluation"
-          ],
-          "additionalProperties": false
-        }
-      ]
-    },
-    "Addresses": {
-      "description": "Addresses — the Evaluation engages the Constraint (claim of relevance, not yet a verdict).",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Conformance"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
-    },
-    "Satisfies": {
-      "description": "Satisfies — the Evaluation finds the Constraint satisfied.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Conformance"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
-    },
-    "Violates": {
-      "description": "Violates — the Evaluation finds the Constraint violated.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Conformance"
-        },
-        {
-          "type": "object",
-          "properties": {},
           "additionalProperties": false
         }
       ]
