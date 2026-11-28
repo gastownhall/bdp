@@ -1721,6 +1721,28 @@ An ordered list of JSON Patch operations — the `patch` body, and a change-even
 type JsonPatch = [ JsonPatchOp ]
 ```
 
+<a id="WriteBody"></a>
+
+### `WriteBody`
+
+The request body of `create` and `put` — the full representation a writer supplies: the `type`, an optional `authority`, the `body`, and optional `metadata`. The service-set envelope members (`id`, `provenance`, `createdAt`, `retired`, `storageClass`) are NOT part of it ([rep](#rep)): refused on `create`, ignored on `put`. Media type `application/json`.
+
+```lumen
+type WriteBody = {
+  type:       PathString,
+  authority?: PackageRef,
+  body:       any,
+  metadata?:  Metadata
+}
+```
+
+| Member | Type | Description |
+|---|---|---|
+| `type` | `PathString` |  |
+| `authority?` | `PackageRef` |  |
+| `body` | `any` |  |
+| `metadata?` | `Metadata` |  |
+
 <a id="Envelope"></a>
 
 ### `Envelope`
@@ -1732,7 +1754,7 @@ The query-tier body-form envelope — the ONE place a write guard rides a body. 
 ```lumen
 type Envelope = {
   precondition?:   Filter,
-  representation?: any,
+  representation?: WriteBody,
   patch?:          JsonPatch
 }
 ```
@@ -1740,7 +1762,7 @@ type Envelope = {
 | Member | Type | Description |
 |---|---|---|
 | `precondition?` | `Filter` | The state-guard Filter (the `?precondition=` guard, relocated to the body when over-budget). |
-| `representation?` | `any` | For `put` — the full representation to write (`{ type, authority?, body, metadata? }`). |
+| `representation?` | `WriteBody` | For `put` — the full representation to write (`{ type, authority?, body, metadata? }`). |
 | `patch?` | `JsonPatch` | For `patch` — the RFC 6902 JSON Patch array, as a JSON value inside this envelope. |
 
 <a id="Filter"></a>

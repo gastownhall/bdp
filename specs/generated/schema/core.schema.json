@@ -1310,6 +1310,27 @@
         "$ref": "#/$defs/JsonPatchOp"
       }
     },
+    "WriteBody": {
+      "description": "The request body of `create` and `put` — the full representation a writer supplies: the `type`, an optional `authority`, the `body`, and optional `metadata`. The service-set envelope members (`id`, `provenance`, `createdAt`, `retired`, `storageClass`) are NOT part of it ([[core.lumen#rep]]): refused on `create`, ignored on `put`. Media type `application/json`.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/PathString"
+        },
+        "authority": {
+          "$ref": "#/$defs/PackageRef"
+        },
+        "body": {},
+        "metadata": {
+          "$ref": "#/$defs/Metadata"
+        }
+      },
+      "required": [
+        "type",
+        "body"
+      ],
+      "additionalProperties": false
+    },
     "Envelope": {
       "description": "The query-tier body-form envelope — the ONE place a write guard rides a body. Used only when an over-budget `precondition` (or representation) spills to `POST /{id}/-/{put|patch|delete}`; the direct `put`/`patch`/`delete` verbs never carry it. Media type `application/vnd.bdp.envelope+json`.",
       "type": "object",
@@ -1317,7 +1338,9 @@
         "precondition": {
           "$ref": "#/$defs/Filter"
         },
-        "representation": {},
+        "representation": {
+          "$ref": "#/$defs/WriteBody"
+        },
         "patch": {
           "$ref": "#/$defs/JsonPatch"
         }

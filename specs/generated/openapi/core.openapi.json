@@ -116,6 +116,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteBody"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "success"
@@ -187,6 +197,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json-patch+json": {}
           }
@@ -402,6 +413,7 @@
           "Core"
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/jsonl": {}
           }
@@ -458,6 +470,16 @@
             "schema": {}
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Request"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "sync ok",
@@ -577,6 +599,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteBody"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "success",
@@ -864,6 +896,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/jsonl": {}
           }
@@ -2196,6 +2229,27 @@
           "$ref": "#/components/schemas/JsonPatchOp"
         }
       },
+      "WriteBody": {
+        "description": "The request body of `create` and `put` — the full representation a writer supplies: the `type`, an optional `authority`, the `body`, and optional `metadata`. The service-set envelope members (`id`, `provenance`, `createdAt`, `retired`, `storageClass`) are NOT part of it ([[core.lumen#rep]]): refused on `create`, ignored on `put`. Media type `application/json`.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/PathString"
+          },
+          "authority": {
+            "$ref": "#/components/schemas/PackageRef"
+          },
+          "body": {},
+          "metadata": {
+            "$ref": "#/components/schemas/Metadata"
+          }
+        },
+        "required": [
+          "type",
+          "body"
+        ],
+        "additionalProperties": false
+      },
       "Envelope": {
         "description": "The query-tier body-form envelope — the ONE place a write guard rides a body. Used only when an over-budget `precondition` (or representation) spills to `POST /{id}/-/{put|patch|delete}`; the direct `put`/`patch`/`delete` verbs never carry it. Media type `application/vnd.bdp.envelope+json`.",
         "type": "object",
@@ -2203,7 +2257,9 @@
           "precondition": {
             "$ref": "#/components/schemas/Filter"
           },
-          "representation": {},
+          "representation": {
+            "$ref": "#/components/schemas/WriteBody"
+          },
           "patch": {
             "$ref": "#/components/schemas/JsonPatch"
           }
