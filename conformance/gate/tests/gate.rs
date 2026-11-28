@@ -2727,17 +2727,40 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // 1. An undefined envelope member is REFUSED, not ignored.
     let (st, code) = raw_problem(host, "POST", "/-/create", ct(),
         format!(r#"{{"kind":"Note","type":{ty},"id":{{"scope":"this","id":"closed-1"}},"body":{{}},"metadata":{{}},"nonsenseMember":true}}"#).as_bytes()).await?;
-    if st != 400 {
+    if (st, code.as_str()) != (400, "invalid-parameter") {
         return Err(format!(
             "create carrying an undefined envelope member answered {st} / `{code}`; the input is \
-             CLOSED, so it must be refused rather than silently dropped"
+             CLOSED, so it must be refused rather than silently dropped -- and the ruling (#468 \
+             @18ac8796) pins the CODE as well as the status: `invalid-parameter`, not the \
+             unregistered `bad-request` this site used to answer. The status alone cannot tell a \
+             closedness refusal from a syntax error, which is a different fault at the same 400"
+        ));
+    }
+
+    // 1b. A SYNTAX ERROR IS NOT A CLOSEDNESS VIOLATION, and both land on 400. The subject
+    // discriminates on serde's message text, which is not a stable API, so this is the pin for that
+    // fragility. READ IT WITH THE CASE ABOVE: if a serde upgrade reworded `unknown field`, the
+    // undefined-member case would start answering `malformed-request` and THIS case would still
+    // pass, so neither arm settles anything alone. That is why the failure message names the pair.
+    let (st, code) = raw_problem(host, "POST", "/-/create", ct(), b"{not json").await?;
+    if (st, code.as_str()) != (400, "malformed-request") {
+        return Err(format!(
+            "a create whose body is not JSON answered {st} / `{code}`; a body outside the \
+             vocabulary altogether is `malformed-request`, never `invalid-parameter` -- that code \
+             would name a parameter the caller never managed to send. If this and the \
+             undefined-member case above now answer the SAME code, what broke is the discriminator \
+             on serde's `unknown field` wording, not either arm"
         ));
     }
 
     // 2. THE WHOLE SERVICE-MANAGED SET is refused on CREATE, not just `retired`.
     //
-    // core.lumen names an envelope, not a member: "The immutable envelope (`/id`, `/provenance`,
-    // `/createdAt`, `/retired`)". This case tested `retired` alone, while `provenance` and
+    // GROUNDED ON THE ACCESS MODE, NOT THE ENVELOPE SET. This comment used to cite "the immutable
+    // envelope (`/id`, `/provenance`, `/createdAt`, `/retired`)" — a PATCH-scoped clause I had
+    // stretched to cover `create`. The ruling (#468 @18ac8796) keys the create-refusal on the
+    // `serviceManaged`/`computed` access mode and names `id` as the counterexample, which is why
+    // the exemption arm below is part of the rule rather than an awkward exception to it.
+    // This case tested `retired` alone, while `provenance` and
     // `createdAt` were refused only incidentally by `deny_unknown_fields` — the right outcome for
     // the wrong reason, under the unregistered `bad-request`, and only while they stayed
     // undeclared. A guard over one member of a named set is two omissions wearing one assertion.
@@ -2745,7 +2768,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
         let v = if *m == "retired" { "true" } else { r#""forged""# };
         let (st, code) = raw_problem(host, "POST", "/-/create", ct(),
             format!(r#"{{"kind":"Note","type":{ty},"id":{{"scope":"this","id":"closed-2{i}"}},"body":{{}},"metadata":{{}},"{m}":{v}}}"#).as_bytes()).await?;
-        if (st, code.as_str()) != (400, "malformed-request") {
+        if (st, code.as_str()) != (400, "invalid-parameter") {
             return Err(format!(
                 "create carrying `{m}` answered {st} / `{code}`; every member of the \
                  service-managed envelope must be refused, and refused BECAUSE it is \
@@ -4552,11 +4575,16 @@ const RESIDUAL: &[(&str, &str)] = &[
          envelope member (`/id`, `/provenance`, `/createdAt`, `/retired`), the whole-document root, \
          or a `computed`/`serviceManaged` property FAULTS — and names no status at all. patch \
          declares [400,404,409,410,412,415,422], so `faults` does not select 409. THE EVIDENCE LEANS \
-         400, from an asymmetry in the spec rather than from taste: core.lumen:472 says a read-only \
-         member supplied on a write (`create`/`put`) is IGNORED, NEVER FAULTED, so a get-put round- \
-         trip stays safe. The fault is therefore specific to patch, where the caller NAMES an \
-         unwritable path — a defective patch document, which reads as `400 invalid-parameter` rather \
-         than a state conflict. It is not 422 either, by the membership test that 422 holds iff \
+         400, and the write-model ruling (#468 @18ac8796) STRENGTHENED it while invalidating the \
+         reason this entry used to give. The old argument was an asymmetry: 472 said a read-only \
+         member supplied on a write (`create`/`put`) was IGNORED, never faulted, so a fault for \
+         naming an unwritable member had to be patch-specific. 472 NO LONGER SAYS THAT — it now \
+         refuses such a member on `create` with `400` (`invalid-parameter`) and ignores it only on \
+         `put`. So the asymmetry is gone and the conclusion is better off than its old reason: \
+         `create` answers `400 invalid-parameter` for naming a member a writer may not set, which \
+         makes a patch that NAMES an unwritable path reading as `400 invalid-parameter` the \
+         CONSISTENT answer across the writes rather than a patch-only exception. Recorded because \
+         the claim stayed true while the ground moved under it, by someone else's ruling, not mine. It is not 422 either, by the membership test that 422 holds iff \
          shrinking the request fixes it: removing the offending op is correcting an error, not \
          shrinking to a bound. SO ALL THREE 409 ROWS ARE ONE SHAPE, not three, and my earlier report \
          that patch/409 was the coverable one is RETRACTED: each is a declared 409 with no Core \

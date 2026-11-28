@@ -12,9 +12,10 @@
 //!
 //! The effect is the shape that is hardest to notice: a guard whose coverage reads as complete
 //! because it is exact, vacuity-checked and green, while the population it measures is the smaller
-//! of two. Sixteen of the 26 sites emit a code absent from D.9's registry, and the gate has been
-//! green through every one of them. `bad-request` alone accounts for 14 -- a spelling that appears
-//! nowhere in `core.lumen`.
+//! of two. Fourteen of the 26 sites emit a code absent from D.9's registry, and the gate has been
+//! green through every one of them. `bad-request` alone accounts for 12 -- a spelling that appears
+//! nowhere in `core.lumen`. It was 16 and 14 until the write-model ruling classified the two
+//! write-body parse sites; the counts here are the measured breakdown, not a target.
 //!
 //! WHAT THIS GUARD CANNOT SEE: FITNESS. It asks "is this code REGISTERED?" and never "is this the
 //! RIGHT code for this condition?" Those are different questions and only the first is mechanical.
@@ -80,11 +81,13 @@ pub fn http_layer_problem_sites() -> Vec<(u16, String)> {
 pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
     (
         "bad-request",
-        "14 sites, all 400. Appears nowhere in core.lumen and in no D.9 register; D.8's 400 row \
+        "12 sites, all 400 (was 14; the write-model ruling, #468 @18ac8796, classified the two \
+         write-body parse sites in `do_create`/`do_put` -- an undefined envelope member is \
+         `invalid-parameter`, a body outside the vocabulary is `malformed-request`). Appears nowhere in core.lumen and in no D.9 register; D.8's 400 row \
          resolves to `malformed-request` OR `invalid-parameter`, and which one each site takes is \
          a per-site read of that row: in an operation's vocabulary and advertised false is a \
          statable decline (`invalid-parameter`), outside its vocabulary is malformed. \
-         CLOSES WHEN: each of the 14 sites is classified under D.8 and this entry's count reaches 0.",
+         CLOSES WHEN: each of the remaining 12 sites is classified under D.8 and this entry's count reaches 0.",
     ),
     (
         "unsupported-media-type",
@@ -302,7 +305,7 @@ mod tests {
     }
 
     /// The count of UNREGISTERED sites, pinned exactly so progress is visible and regression fails.
-    /// A floor (`<= 16`) would pass while a 15th `bad-request` was added.
+    /// A floor (`<= 14`) would pass while a 13th `bad-request` was added.
     #[test]
     fn the_unregistered_site_count_is_pinned() {
         let registry: BTreeSet<String> = crate::problem_codes().into_iter().collect();
@@ -310,7 +313,7 @@ mod tests {
             .iter()
             .filter(|(_, c)| !registry.contains(c))
             .count();
-        const UNREGISTERED_SITES: usize = 16;
+        const UNREGISTERED_SITES: usize = 14;
         assert!(
             n == UNREGISTERED_SITES,
             "{n} HTTP-layer sites emit an unregistered code, expected {UNREGISTERED_SITES}. {}",

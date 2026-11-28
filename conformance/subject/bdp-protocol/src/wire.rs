@@ -126,12 +126,24 @@ pub struct WireCreateRequest {
     pub retired: Option<bool>,
     /// THE REST OF THE SERVICE-MANAGED SET, admitted for the same reason and no other.
     ///
-    /// core.lumen names an envelope, not a member: "The immutable envelope (`/id`, `/provenance`,
-    /// `/createdAt`, `/retired`)". `retired` was declared here first and the other two were left to
-    /// `deny_unknown_fields`, which refused them — the RIGHT OUTCOME FOR THE WRONG REASON, under
-    /// `bad-request` rather than the registered code, and only while they are undeclared. The day
-    /// #454 puts them in the representation they become known members and are silently accepted
-    /// again.
+    /// WITHDRAWN CITATION, left visible because the correction is worth more than the claim was.
+    /// This paragraph used to ground the set-wide refusal on "core.lumen names an envelope, not a
+    /// member: 'The immutable envelope (`/id`, `/provenance`, `/createdAt`, `/retired`)'". The quote
+    /// is real and it is from the `patch` DESCRIPTION — a patch-scoped clause, used here for a
+    /// create-time rule. I read the source wider than my question, then wrote a confident paragraph
+    /// around it, and it stood as this behaviour's stated reason for days until a peer read it back
+    /// to me. The spec held the refutation one grep away: `/id` is in that same envelope and IS
+    /// caller-proposable at `create` via `clientProposedId`, so envelope membership cannot decide
+    /// create behaviour — and this file already carved `id` out by hand, which was the tell.
+    ///
+    /// THE REAL GROUNDING, which reaches the same behaviour by a different route:
+    /// core.lumen#PropertyDeclaration, as corrected by the write-model ruling (#468 @18ac8796),
+    /// refuses a read-only member on `create` keyed on the `serviceManaged`/`computed` ACCESS MODE,
+    /// and now says so explicitly, naming `id` as the counterexample a set-wide reading would break.
+    /// `retired` was declared here first and the other two were left to `deny_unknown_fields`, which
+    /// refused them — the right outcome for the wrong reason, under the unregistered `bad-request`.
+    /// Both paths now carry the registered code, so neither depends on a member staying undeclared:
+    /// the day #454 puts them in the representation, the explicit refusal still holds.
     ///
     /// THAT JUDGEMENT IS ABOUT THESE MEMBERS, NOT ABOUT `deny_unknown_fields`, which is correct on
     /// its own grounds and stays. I had proposed replacing it with one broader rule — ignore any

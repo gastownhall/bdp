@@ -170,7 +170,7 @@ impl<S: BdpScope> Server<S> {
     async fn do_create(&self, req: &HttpRequest) -> HttpResponse {
         let wreq: WireCreateRequest = match serde_json::from_slice(&req.body) {
             Ok(w) => w,
-            Err(e) => return HttpResponse::json(400, problem_body(400, "bad-request", &format!("bad CreateRequest: {e}"))),
+            Err(e) => return write_body_parse_refusal("CreateRequest", &e),
         };
         // `retired` IS REFUSED ON CREATE, which is half of a divergence `put` holds the other end
         // of. core.lumen#rep: "`retired` is SERVICE-MANAGED — minted only by `delete`, refused on
@@ -201,7 +201,7 @@ impl<S: BdpScope> Server<S> {
                 400,
                 problem_body(
                     400,
-                    "malformed-request",
+                    "invalid-parameter",
                     &format!(
                         "`{m}` is service-managed: the service sets it and a writer never does. A \
                          `create` cannot forge it. (`put` ignores the whole set instead — the \
@@ -823,7 +823,7 @@ impl<S: BdpScope> Server<S> {
     async fn do_put(&self, req: &HttpRequest, id_seg: &str) -> HttpResponse {
         let wreq: WireCreateRequest = match serde_json::from_slice(&req.body) {
             Ok(w) => w,
-            Err(e) => return HttpResponse::json(400, problem_body(400, "bad-request", &format!("bad CreateRequest: {e}"))),
+            Err(e) => return write_body_parse_refusal("CreateRequest", &e),
         };
         let target = resource_id_from(id_seg, None);
         let (_proposed, body) = wreq.into_body(); // FRICTION: body may ALSO carry `id`; URL wins for put
@@ -1216,6 +1216,41 @@ fn unadvertised(op: &str, field: &str, detail: &str) -> HttpResponse {
         capability: format!("{op}.{field}"),
         detail: detail.into(),
     })
+}
+
+/// The refusal for a write body that will not parse — `create` and `put` SHARE it, because the
+/// ruling gives them the same two codes and a copy at each site is how two sites drift apart.
+///
+/// TWO DIFFERENT FAULTS WEAR ONE serde ERROR. core.lumen#PropertyDeclaration, as corrected by the
+/// write-model ruling (materialized in #468 @95451584): `create`'s input is closed and `put`'s is
+/// too, so an envelope member Core does not define is refused `400` (`invalid-parameter`) on
+/// either. But a body that is not JSON, whose member has the wrong type, or that repeats a member
+/// is OUTSIDE the vocabulary altogether — `malformed-request` under the merged #466 line — and
+/// answering `invalid-parameter` there would name a parameter the caller never managed to send.
+///
+/// This one arm used to answer `bad-request` for BOTH, which was unregistered in D.9 as well as
+/// undiscriminating: one of the fourteen `bad-request` sites, and the only one the ruling reaches.
+///
+/// THE DISCRIMINATOR IS serde's MESSAGE TEXT, which is not a stable API, and that fragility is
+/// deliberate rather than overlooked — it is why the test asserts BOTH arms. If an upgrade reworded
+/// `unknown field`, this would silently relabel every closedness violation as malformed: the
+/// quieter of the two failures, and the one a status-only assertion cannot see, since both are 400.
+/// THE TWO CODES ARE WRITTEN OUT AS LITERALS, and a `code` variable would be the bug. My first
+/// version of this helper passed `problem_body(400, code, ..)` with the code computed above — and
+/// the gate's own site scanner, which reads LITERAL `(status, code)` pairs out of this file, could
+/// not see it. Two visible sites collapsed into one invisible one: the site count fell 26 -> 24 and
+/// the unregistered-code count fell 16 -> 14, which reads exactly like "two sites repaired" while
+/// the truth was "two sites stopped being checked". `the_http_binding_parse_is_not_vacuous` caught
+/// it and named the trap in its own failure text. So: one literal per arm, no indirection, and the
+/// registry checks keep their reach over this file.
+fn write_body_parse_refusal(what: &str, e: &serde_json::Error) -> HttpResponse {
+    let msg = e.to_string();
+    let detail = format!("bad {what}: {msg}");
+    if msg.starts_with("unknown field") {
+        HttpResponse::json(400, problem_body(400, "invalid-parameter", &detail))
+    } else {
+        HttpResponse::json(400, problem_body(400, "malformed-request", &detail))
+    }
 }
 
 fn unmapped(detail: &str) -> HttpResponse {
