@@ -111,7 +111,7 @@
       ]
     },
     "References": {
-      "description": "References — a context pointer from a Bead to a useful resource. UNOWNED: a write revises neither endpoint. The canonical \"this bead refers to that one\".",
+      "description": "References — a context pointer linking a Memory and any resource, the Memory on EITHER end. UNOWNED: a write revises neither endpoint. The canonical \"this refers to that\".",
       "allOf": [
         {
           "$ref": "core.schema.json#/$defs/rel"

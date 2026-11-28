@@ -106,9 +106,9 @@ type Specification is Constraint {}
 // and does NOT touch a non-owning endpoint's revision; delete is a tombstone.
 
 // §1.3.1  References — unowned context pointer
-/// description: References — a context pointer from a Bead to a useful resource. UNOWNED: a write revises neither endpoint. The canonical "this bead refers to that one".
-/// normative: Endpoint eligibility: AT LEAST ONE endpoint is a Memory. The source is always a Bead (structural parent `rel<Bead, resource>`); the rule adds that the source is a Memory OR the target is a Memory — i.e. `<Memory, resource>` or `<Bead, Memory>` — so every reference touches the knowledge graph on one end while the other may be any resource (a Constraint target qualifies, being a Memory). This one-end-a-Memory restriction is writer-enforced; the signature cannot narrow to it. NOT `unique` — parallel References over one pair coexist (separate calls do not deduplicate) and cycles are allowed; a self-Link (source = target by identity) is refused. Unowned ⇒ no source-revision guard.
-type References is rel<Bead, resource> {
+/// description: References — a context pointer linking a Memory and any resource, the Memory on EITHER end. UNOWNED: a write revises neither endpoint. The canonical "this refers to that".
+/// normative: Endpoint eligibility: a reference is `rel<Memory, resource> | rel<resource, Memory>` — AT LEAST ONE endpoint is a Memory and the OTHER may be ANY resource, with the Memory on either side. The structural parent is the widest `rel<resource, resource>`; the one-end-a-Memory restriction is writer-enforced and the signature cannot narrow to it. NOT `unique` — parallel References over one pair coexist (separate calls do not deduplicate) and cycles are allowed; a self-Link (source = target by identity) is refused. Unowned ⇒ no source-revision guard.
+type References is rel<resource, resource> {
   /// cli.flag: --title
   title?:  string { minLength: 1 },
   /// cli.flag: --body
@@ -227,11 +227,11 @@ type SubjectToError = "ineligible-target" | "self-link" | "ownership-unsupported
 // the shared named-content inputs; an owned relationship also takes
 // `ifSourceRevision` (an optimistic-concurrency guard on the owning source).
 
-/// description: Create a References Link from a Bead to useful context (unowned; §1.3.1). Eligible pairs only; a self-Link refuses; no owner guard. `bd memory reference`. (`memory/reference`.)
+/// description: Create a References Link between a Memory and any resource (the Memory on either end; unowned; §1.3.1). Eligible pairs only; a self-Link refuses; no owner guard. `bd memory reference`. (`memory/reference`.)
 /// cli.name: "reference"
 command createReference(
     /// cli.positional: 0
-    source: ref<Bead>,
+    source: ref<resource>,
     /// cli.positional: 1
     /// cli.flag: --to
     target: ref<resource>,
@@ -312,21 +312,21 @@ command createSubjectTo(
 // rules onto another under shared expansion.
 
 // References (§1.3.1)
-/// description: The direct-and-onward context of a Bead — the resources reached by following References from the root(s), to `depth`. (`memory/references`.)
+/// description: The direct-and-onward context of a resource — the resources reached by following References from the root(s), to `depth`. (`memory/references`.)
 /// cli.name: "references"
 fn listReferences(
     /// cli.positional: 0
-    root:   ref<Bead>,
+    root:   ref<resource>,
     /// cli.flag: --depth
     depth?: integer
   ) -> [ Resource ]
 
-/// description: The Beads that directly reference the root — the incoming References (one hop). (`memory/referenced-by`.)
+/// description: The resources that directly reference the root — the incoming References (one hop). (`memory/referenced-by`.)
 /// cli.name: "referenced-by"
 fn listReferencedBy(
     /// cli.positional: 0
-    root: ref<Bead>
-  ) -> [ rep<Bead> ]
+    root: ref<resource>
+  ) -> [ rep<resource> ]
 
 // SupersededBy (§1.3.2)
 /// description: The replacement path from a Memory — the acyclic SupersededBy chain of successors, followed to `depth`. (`memory/successor`.)
