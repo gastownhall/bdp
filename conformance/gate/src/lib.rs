@@ -1150,7 +1150,7 @@ pub const DIRECT_CODES_NOT_REGISTERED: &[(&str, &str)] = &[
     ("bad-request", "9 sites at 400; D.8's 400 row names `malformed-request` / `invalid-parameter`, both registered"),
     ("not-implemented", "1 site at 501, a status absent from core.lumen; an un-offered capability is `capability-not-supported` (405) per core.lumen:1611"),
     ("unsupported-media-type", "1 site at 415. The SHARPEST of the three: D.8 HAS a 415 row (a patch body whose media type is not application/json-patch+json), the row op/patch/fault/415 IS covered, and D.9 registers NO code for 415 at all — so the status is declared, the row is green, and the code is invented. My own 415 row asserts the status only, which is why it never surfaced. A fifth 'D.8 row with no registered code', after 401/403/429/5xx."),
-    ("mode-refused", "2 sites in the subject's `call` handler (server.rs). MOVED out of Core's D.9 by the D.9 reconciliation (Donna's slate): `call`/mode advertises under its own package, so Core no longer registers it, but the subject — a Core+packs impl — still emits it as a call-mode fault. CLOSES WHEN the call pack declares its own D.9 and the gate reads pack registries; until then it is a pack code the Core-scoped gate sees emitted but does not register. (`mode-not-supported`/`callable-{not-found,unavailable}` also moved but are emitted at NO site, so they need no entry here.)"),
+    ("mode-refused", "2 sites in the subject's `call` handler (server.rs). MOVED out of Core's D.9 by the D.9 reconciliation (Donna's slate): `call`/mode advertises under its own package, so Core no longer registers it, but the subject — a Core+packs impl — still emits it as a call-mode fault. CLOSES WHEN the call pack declares its own D.9 and the gate reads pack registries; until then it is a pack code the Core-scoped gate sees emitted but does not register. The pack's D.9 closes the CODE half; the subject emits it at status 500, which no operation declares, so the STATUS half rides the separate question of whether Core or the pack declares an internal-fault row. (`mode-not-supported`/`callable-{not-found,unavailable}` also moved but are emitted at NO site, so they need no entry here.)"),
 ];
 
 /// The subject's wire module, for the capability-key mapping.
@@ -2047,7 +2047,18 @@ mod tests {
         // And the split must actually REMOVE the catalogue: if `rest` still contained it, every
         // code would look bound and the check would report nothing, for ever.
         let (block, rest) = d9_catalogue();
-        assert!(block.contains("malformed-request"), "the D.9 block does not contain the catalogue");
+        // The positive arm probes the SAME sequence as the negative one below. Probing only
+        // `malformed-request` here would leave the `!rest.contains(...)` sentinel vacuous after a
+        // reorder: the sequence would stop existing, `!rest.contains` would pass because the string
+        // is gone rather than because the split works, and the single-code positive arm would not
+        // notice. Tying both arms to one probe is what separates "correctly absent" from "no longer
+        // present to find".
+        assert!(
+            block.contains("malformed-request · invalid-parameter"),
+            "the D.9 block does not contain the catalogue SEQUENCE this check probes for — the \
+             catalogue was reordered or reformatted, so the `!rest.contains(...)` sentinel below is \
+             now vacuous. Re-pin both arms to a ·-separated sequence that still exists."
+        );
         // The sentinel is a ·-SEPARATED catalogue SEQUENCE, not a single code: after the D.9
         // reconciliation every remaining code also appears in `rest` under its D.8 status row
         // (e.g. `temporarily-unavailable` at 503), so no single code is catalogue-only any more.
