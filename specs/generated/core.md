@@ -879,7 +879,7 @@ The input to a streaming read — where to resume, how much, the transport, and 
 
 > **Normative.** Supplying both `after` and `from` is malformed and faults `400`.
 
-> **Normative.** `from` (an Ordinal) applies ONLY to a changefeed (`pull`) — a position in a monotonic stream. A SNAPSHOT read (`list` / `revisions` / `export` / stdlib `query`) has no stable ordinals, so it REJECTS `from` with `400` (`invalid-parameter`) and resumes only by `after` (a Cursor).
+> **Normative.** `from` (an Ordinal) applies ONLY to a changefeed (`pull`) — a position in a monotonic stream. A SNAPSHOT read (`list` / `revisions` / `export` / stdlib `query`) has no stable ordinals, so it REJECTS `from` with `400` (`invalid-parameter`) and resumes only by `after` (a Cursor). The code is `invalid-parameter`, not `malformed-request`: `from` is in the read's vocabulary TRANSITIVELY — a `ReadRequest` member the snapshot read's signature carries — so it is a declared input the op declines, even where the op's own param table omits it.
 
 > **Normative.** A service offering a read MUST HONOR the floor controls it accepts — not merely declare them: `after` (resume from the cursor), `limit` (window the result), and `format` (encode in the selected transport) — and MUST fault `400` on a malformed value. Silently ignoring a resume cursor or a transport selector — returning the whole set from the start, or the default encoding, as if the param were absent — is NON-CONFORMANT (the silent-failure class, like a dropped `where`). A declared floor param is a promise to act on it.
 
