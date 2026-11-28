@@ -3221,7 +3221,14 @@ async fn a_cursor_below_the_retention_floor_expires_410(
     Ok(vec![fault("pull", 410)])
 }
 
-/// A batch over the advertised `maxBatch` → 422 `limit-exceeded`. Covers op/push/fault/422.
+/// A batch over the advertised `maxBatch` → 400 `limit-exceeded`. Covers op/push/fault/400.
+///
+/// 400 SINCE #469 (merged in c12d9f94), and the CODE is what this case now turns on. This was the
+/// one 422 the RC3 fault-vocabulary ruling preserved — the hard bound shrinking fixes — and #469
+/// dropped 422 from the fault surface outright, so `push` declares [400,405,409] and an over-bound
+/// request answers 400 while KEEPING `limit-exceeded`. The status no longer distinguishes this
+/// refusal from a malformed body or an unadvertised option; only the code does, which is why the
+/// wrong-code arm below is the informative one rather than a formality.
 ///
 /// THE TWO BOUNDS MUST NOT BE CONFLATED, and this case asserts both sides of that. `maxBatch` is
 /// the HARD bound: exceeding it is `limit-exceeded`, fixed by shrinking the request. `window` is
@@ -3230,7 +3237,7 @@ async fn a_cursor_below_the_retention_floor_expires_410(
 /// `maxBatch: 4` and `window: 2`, so a batch of 3 must SUCCEED with a deferred tail while a batch
 /// of 5 is refused. A binding that answered 422 for a full window would turn normal flow into a
 /// fault, and only the three-event half of this case would catch it.
-async fn a_batch_over_max_batch_is_limit_exceeded_422(
+async fn a_batch_over_max_batch_is_limit_exceeded_400(
     r: &RemoteScope,
     host: &str,
 ) -> Result<Vec<SurfaceId>, String> {
@@ -3250,9 +3257,22 @@ async fn a_batch_over_max_batch_is_limit_exceeded_422(
     )
     .await?;
     match (status, code.as_str()) {
-        (422, "limit-exceeded") => {}
-        (422, c) => return Err(format!("422 but the code was `{c}`, not limit-exceeded")),
-        (s, c) => return Err(format!("expected 422 limit-exceeded for a batch of 5 over maxBatch 4, got {s} / {c}")),
+        (400, "limit-exceeded") => {}
+        (400, c) => {
+            return Err(format!(
+                "400 but the code was `{c}`, not limit-exceeded. Since #469 all three refusal \
+                 classes answer 400, so the code is the ONLY thing separating a bound breach from \
+                 a malformed body (`malformed-request`) or an unadvertised option \
+                 (`invalid-parameter`) — a wrong code here is now indistinguishable to a client"
+            ))
+        }
+        (422, c) => {
+            return Err(format!(
+                "422 / `{c}` — 422 left the fault surface in #469; this binding is still on the \
+                 pre-ruling status. `push` declares [400,405,409]"
+            ))
+        }
+        (s, c) => return Err(format!("expected 400 limit-exceeded for a batch of 5 over maxBatch 4, got {s} / {c}")),
     }
 
     // AND THE SOFT BOUND IS NOT A FAULT: three events into a window of two is a success with a
@@ -3283,7 +3303,7 @@ async fn a_batch_over_max_batch_is_limit_exceeded_422(
             ack.credit
         ));
     }
-    Ok(vec![fault("push", 422)])
+    Ok(vec![fault("push", 400)])
 }
 
 /// `push` to a TERMINAL channel → 409. Covers op/push/fault/409.
@@ -3909,245 +3929,263 @@ async fn every_required_caps_field_is_advertised(r: &RemoteScope) -> Result<Vec<
     Ok(Vec::new())
 }
 
-/// SETTLED, AND THE SUBJECT NOW CONFORMS. These four rows lost their producer when the RC3
-/// fault-vocabulary ruling landed in this subject: each was covered only by a case asserting
-/// `(422, limit-exceeded)` for an advertised-false BOOLEAN, and every such site now answers
-/// `(400, invalid-parameter)`. They are UNCOVERED, registered in `RESIDUAL`, and pinned here so
-/// the move cannot silently reverse.
-///
-/// THE QUESTION THIS REGISTER WAS OPENED FOR IS CLOSED, AND IT CLOSED IN THE SPEC, NOT BY RELAY.
-/// D.8's 422 line on main now states the membership test outright (core.lumen:2103-2106): a fault
-/// belongs at 422 "IFF shrinking the request fixes it; a well-formed body that is simply unusable
-/// … is 400, not 422". That is the `shrink` reading, in the normative text, reached by reading the
-/// artefact rather than by accepting the relay that announced it — which is the threshold the
-/// chronology below says I failed to apply the first time.
-///
-/// WHAT REMAINS OPEN IS A DIFFERENT, SMALLER THING: `CoreCapabilities` (core.lumen:1646) still
-/// says "Each limit record is the advertise side of a dual: the matching `limit-exceeded` (422) is
-/// the enforce side" — and read at the width of the RECORD that covers a boolean field too, which
-/// is how this subject read it. It does not compete with the test: it is a `description:`
-/// annotation, while :688, :1552 and D.8's blocks are `normative:` lines, and its parenthetical
-/// predates the test (it landed at GAP-4, 3f884d3f). Carried to the spec owner as a stale
-/// parenthetical. I nearly reported it as a self-contradicting spec, which it is not.
-///
-/// The ruling as implemented: `limit-exceeded` (422) is a request exceeding a STATIC CAPABILITY
-/// BOUND, fixed by SHRINKING -- stated on main at core.lumen:688, :1552, :2082 and :2103-2106. An
-/// advertised-false BOOLEAN option on an offered primitive is 400 `invalid-parameter`; a primitive
-/// absent is 405 `capability-not-supported`. The three are disjoint.
-///
-/// THE CHRONOLOGY BELOW IS KEPT AS THE RECORD OF HOW THE QUESTION WAS GOT WRONG, not as a live
-/// dispute. Read it for the method, not for the status of the cell.
-///
-/// THE SUBTRACTION IS CONTINGENT, NOT SETTLED, AND THIS IS THE CORRECTION THAT MATTERS. The
-/// ruling above reached me as the spec owner's relay. I verified its SPEC grounds myself (four
-/// statements) and then recorded the consequence in this artefact -- which is the wrong threshold.
-/// My own rule: a relay clears a low bar to unblock a decision I own, and a high bar for a claim I
-/// write down. Verifying the spec text is not the high bar, because the question is not only what
-/// the clause says.
-///
-/// WHAT I HAD NOT CHECKED: `bdp-primitives`' `LimitExceeded` doc (:710-718) attributes this
-/// mapping to DONNA, and names the disputed cell explicitly -- "a batch past `max_batch`, a `List`
-/// condition kind not advertised, A SELECTOR WHEN `selector:false`" -- so the attributed ruling
-/// covers advertised-false booleans, not merely over-bound requests. A peer found the same conflict
-/// in her tree first; mine is the same shape.
-///
-/// THE RECORD EXISTS -- IN THE OTHER REPOSITORY -- AND I HAD THAT WRONG. The doc cites
-/// `bdp-protocol/LIMIT-EXCEEDED.md`, which has never existed in THIS repository (not in the tree,
-/// not in any branch's history). I reported that as "the cited record does not exist", which was
-/// true of this repo and false as a claim about the attribution: a peer found it at
-/// `crates/bdp-protocol/LIMIT-EXCEEDED.md` in `donnabox/bdp-rs`, and I then read it there myself
-/// rather than taking her quotes. 125 lines, and it resolves:
-///   - line 3 and section 6: "Status: APPROVED by Donna", "Donna ruled: APPROVED (shape =
-///     `BdpError` variant; wire = `422` + `limit-exceeded`)".
-///   - section 1 lists the cases BY NAME, the disputed cell among them: "a `selector` supplied
-///     when the advertised cap is `selector:false`", and "a `list` condition kind not in the
-///     advertised `conditions` set".
-///   - section 7, Alternatives considered: "`400` / `413` as the status. `400` is too generic to
-///     key reactions on ... A dedicated `code` at `422` covers all limit kinds uniformly."
-/// So `400` was on the table, by name, and was REJECTED in an approved decision that covers this
-/// cell explicitly. The newer ruling does not fill a gap; as relayed it reverses a considered call.
-/// So the citation dangles only HERE, which is a defect in this tree -- a cross-repo path that
-/// resolves nowhere in the repo quoting it -- and not evidence about the ruling.
-///
-/// AND THE ONE FACT THAT MAKES THIS A REVISIT RATHER THAN A STANDOFF -- stated carefully, because
-/// my first version of it was dated, confident and WRONG IN ITS MECHANISM. A peer caught it.
-///
-/// Approval `2b493b98`: 2026-11-14T07:28Z. D.8's statable-decline line (`96c21581`): 2026-11-24.
-/// (The approval is 2026-11-13 23:28 PST -- 32 minutes before midnight -- which is why she dated
-/// it 11-13 and I dated it 11-14. Same instant, unstated frame; a date is a coordinate too, and
-/// this one sits half an hour from flipping. Give the timestamp, not the interval.)
-///
-/// WHAT I CLAIMED: that section 7 rejected `400` because no dedicated code existed at 400 for this
-/// condition, and one does now -- which reads as `invalid-parameter` being NEW. It is not. First
-/// appearance of the string: 2026-11-16 in `core.lumen`, 2026-10-15 across `specs/`, 2026-08-28 in
-/// the repo. It predates the approval by two and a half months. The 11-16 date -- three days after
-/// the approval, exactly what the argument needed -- is an artefact of `core.lumen` being the newer
-/// Lumen-ified file, not of the code being new. ONE FILE IS A COORDINATE, NOT A POPULATION, and
-/// each widening moved the date earlier.
-///
-/// WHAT ACTUALLY CHANGED, which is narrower and still sufficient: not the code's existence but the
-/// RULE ASSIGNING IT. Before 2026-11-24 nothing specified `400` for an advertised-false option;
-/// D.8's clause does. Section 7's objection was that `400` is "too generic to key reactions on",
-/// and a rule that makes 400 the specified answer HERE answers that objection -- the code merely
-/// existing never would have. So the ground for rejecting the alternative moved after the
-/// alternative was rejected, by assignment rather than by invention.
-/// That also composes without loss, which is why it is worth putting this way: a genuine numeric
-/// bound keeps `limit-exceeded` at 422 WITH its `capability`/`limit` fields naming the bound --
-/// everything section 7 wanted -- and advertised-false takes `invalid-parameter` at 400. Each gets
-/// a dedicated code; nothing section 7 argued for is given up. Still not ours to rule.
-///
-/// AND THE WHOLE DISPUTE REDUCES TO ONE WORD, which is the form to put to the owner because she
-/// can answer it without relitigating anything and without anyone having been wrong:
-///
-///   IS 422's MEMBERSHIP TEST "ADJUST" OR "SHRINK"?
-///     the approval (2026-11-14) -- "the op exists, ADJUST the request and retry" (its section 1,
-///       and again later: "fall back when it should adjust and retry"). Omitting a `select` IS
-///       adjusting the request, so advertised-false -> 422 follows.
-///     core.lumen :688, :1532, :2060, :2082 -- "fixed by SHRINKING the request", four times.
-///       Omitting a header shrinks nothing, so advertised-false -> not 422.
-///
-/// Adjust: the approval stands as written, and the selector ruling plus #460/#461 revisit. Shrink:
-/// advertised-false is 400, and the approval's own case list narrows to the genuinely numeric ones.
-///
-/// THE CHRONOLOGY, MEASURED, because it decides who inherited what and no one's summary of it has
-/// been right yet -- mine included, twice:
-///   2026-11-13/14  LIMIT-EXCEEDED.md APPROVED (`2b493b98`, 07:28Z). Its test: ADJUST.
-///   2026-11-17     "fixed by shrinking" enters core.lumen (`2993e979`) -- but SCOPED TO PUSH, in
-///                  the normative line distinguishing `limit-exceeded` from backpressure. Not the
-///                  general definition.
-///   2026-11-19     this subject imports the ADJUST test (`ee95366a`, the gate scaffold). Correct
-///                  at the time: the general 422 row had not narrowed.
-///   2026-11-23     D.8's GENERAL 422 row gains the shrink wording (`4f27896f`, "reconcile
-///                  declared fault surface with producers"). THIS is the narrowing.
-///   2026-11-24     D.8's statable-decline clause (`96c21581`) gives 400 a specified home.
-///   2026-11-25     I add the SHRINK test to `bdp-primitives` (`039867d5`, "channels: pull and
-///                  push, end to end"), eight lines from the ADJUST test, unreconciled.
-///
-/// So the approval was consistent with the spec as it stood. The general definition narrowed ten
-/// days later, in a commit whose own headline is "reconcile ... with producers" -- and it did not
-/// reconcile the approval's section 1 case list, nor the 24 sites across two trees authored to it.
-/// The last line is mine: I introduced this tree's contradiction two days ago, in a commit
-/// headlined as a coverage gain, by reaching for the spec's narrower test to justify a 405 without
-/// noticing the broader one eight lines above justifying a 422.
-///
-/// A peer dated the narrowing to 2026-11-24 in her crate and read it as an import that failed to
-/// reconcile; in this tree the stale import is the ADJUST side and the narrowing is 11-23. Same
-/// shape, different members -- which is why the dates belong here rather than in a summary.
-///
-/// TWO LANDMARKS, NOT ONE, AND ONLY THE FIRST REMOVES 422. Both peers have collapsed these into a
-/// single "ten days", which understates the case:
-///   11-23 (`4f27896f`) narrowed the 422 DEFINITION to shrinkable bounds. This is what takes
-///         advertised-false OUT of 422's scope, and it is load-bearing on its own.
-///   11-24 (`96c21581`) gave 400 a SPECIFIED code for the condition. This answers section 7's
-///         "too generic" objection, but by itself it would only add an option -- 422 would remain
-///         available, and the approval could stand.
-/// Carrying only 11-24 to the owner argues that 400 became viable. Carrying 11-23 argues that 422
-/// stopped applying. The second is the question; the first is the remedy.
-///
-/// AND THE APPROVAL'S OWN LEADING NUMERIC EXAMPLE HAS NO SPEC CARRIER. Section 1 offers "a
-/// `resolve`/`apply` batch past the advertised `maxBatch` / `maxWrites`" as the paradigm 422.
-/// Measured: `maxWrites`, `max_writes` and `ApplyCaps` appear in NO `.lumen`, `.md` or `.json`
-/// under this repo -- packs included -- and exist only in the Rust subject
-/// (`bdp-primitives`: `ApplyCaps { max_writes, acyclicity }`). `apply` is not a Core op at all;
-/// core.lumen declares no `fn apply` and no `operationId = "apply"`.
-/// So of the approval's two numeric exemplars, one is `maxBatch` and the other is a field no spec
-/// defines. The spec owner cited it back to me as "your tested maxWrites core" -- it is neither
-/// core nor specified, and a reader told "numeric bounds like `maxWrites` keep 422" would infer a
-/// populated class of legitimate 422s. There is exactly one: `PushCaps.maxBatch`.
-///
-/// A DENOMINATOR ROW LEFT AND CAME BACK ON 2026-11-23, AND THE GENERATED ARTEFACT CARRIED IT. The
-/// same commit that narrowed the 422 definition also stripped `400` from `import`'s declared set.
-/// A peer found both endpoints and could not find the restoring commit, because `git log -S`
-/// tracks a string's COUNT and `operationId = "import"` never changes count -- only the bracket
-/// contents do. `-G` finds it:
-///   2026-11-16  `81cba84e`  import: [400,409,422]
-///   2026-11-23  `4f27896f`  import: [409,422]        <- 400 REMOVED (the 422-narrowing commit)
-///   2026-11-23  `c83944fd`  import: [400,409,422]    <- RESTORED, same day, 14 commits later
-///   2026-11-26  `3cc6f4eb`  import: [400,409,422]    (the pin, and still so on main)
-/// And the generated OpenAPI this gate derives its denominator from carried the removal, not just
-/// the source: `['409','422']` at `4f27896f`, `['400','409','422']` at `c83944fd`. So the surface
-/// really did lose `op/import/fault/400` for that span.
-///
-/// WHICH MAKES 2026-11-23 A DAY WHEN "THE DENOMINATOR" IS NOT A NUMBER. Inside that same 14-commit
-/// window sits `47bc779c`, "ruling D -- undeclare 413/414, 54 -> 47 rows". The surface moved
-/// repeatedly within one day, in both directions. Any coverage figure dated 11-23 needs its commit,
-/// not its date -- a date is not a fine enough coordinate when the thing measured changes several
-/// times inside it.
-///
-/// Nothing published here is affected: this gate derives the denominator live, and every figure in
-/// this file was computed at HEAD today, where the row is present. Checked rather than assumed,
-/// because the row is claimed by `import_truncated_stream_400` and `import_wrong_media_type_400`
-/// and would have had no denominator entry to claim during the window.
-///
-/// THE APPROVED DOCUMENT IS SELF-CONSISTENT ON ITS OWN TEST -- it never states a shrinkability
-/// test. The spec owner reported it as internally inconsistent, citing
-/// `bdp-primitives/src/lib.rs:724-726`, which excludes channel-direction from 422 because "there
-/// is no smaller request that would succeed -- which is the test `limit-exceeded` is for", eight
-/// lines after routing `selector:false` TO 422. That inconsistency is real and verified, and it is
-/// OURS: this doc imported the approval's adjust test for the routing and core.lumen's shrink test
-/// for the exclusion. Mixing two sources manufactured a contradiction that neither source has.
-///
-/// AND THE DANGLING-CITATION POINT IS WITHDRAWN TWICE OVER. I reported it, corrected it after
-/// reading the record in the other repo, and then received it back from the spec owner as
-/// "dangling citation confirmed" -- she had verified it in the same repository where I made the
-/// mistake, while my correction was still queued to her. Nobody added evidence; the claim returned
-/// wearing a second name. A peer confirming a claim you made, in the tree you made it in, is not
-/// corroboration.
-///
-/// SO THIS IS A CONFLICT TO SURFACE, NOT A DEFECT TO BOOK. Two readings of one cell, one of them
-/// attributed to the owner, and a subject authored to the older one. The figure below is printed
-/// as CONTINGENT for that reason: subtracting the rows presumes the newer reading wins, and that
-/// is exactly the call a conformance gate must not make for itself.
-///
-/// I ALSO NEARLY CLEARED THIS TREE. Grepping for Donna attributions near 422, the first hit
-/// (`wire.rs:591`) is only the error-to-status MAPPING -- "request over its advertised limits" --
-/// which is compatible with the newer ruling, and I was ready to report no conflict here. The
-/// SECOND hit carries the condition list. Reading to the width of the question would have cost one
-/// more line.
-///
-/// Every row below WAS covered by a case driving an advertised-false BOOLEAN and asserting
-/// `(422, limit-exceeded)`. Those sites now answer 400, so the rows are uncovered and this
-/// register asserts that they are -- it stopped being a subtraction from a mechanical ratio and
-/// became a REGRESSION PIN, which can now fail in both directions.
-///
-/// THE DISCRIMINATOR IS `op/push/fault/422`, DELIBERATELY ABSENT, and it is now asserted POSITIVELY.
-/// Its case drives a batch of 5 against `maxBatch: 4` -- a numeric bound, shrinkable, so 422 is
-/// correct there and the row must STAY covered. Over-applying the ruling to the one real bound is
-/// the plausible wrong way to make this change, and nothing else in the tree would catch it: every
-/// other 422 assertion was flipped, so a blanket flip compiles and leaves 105 tests green.
-///
-/// AND THE REACHABILITY QUESTION IS ANSWERED, MEASURED: none of these four rows has a reachable
-/// 422 producer in Core, so rewriting the cases cannot recover them. The complete population of
-/// numeric fields across every `*Caps` record in core.lumen is FOUR, and only one of them faults:
-///   `PushCaps.maxBatch`   (:1785) -- "fixed by shrinking the request"      -> 422. THE ONLY ONE.
-///   `PushCaps.window`     (:1787) -- backpressure, "not an error" (:688)   -> no fault
-///   `ImportCaps.window`   (:1778) -- backpressure, "not an error" (:1532)  -> no fault
-///   `ListCaps.maxLimit`   (:1703) -- "returns maxLimit items + a resume cursor, NEVER" (:622)
-///                                                                          -> silently capped
-/// `CreateCaps`, `PutCaps` and `PatchCaps` carry no numeric field at all, and `ImportCaps`' only
-/// one is soft backpressure. `ScopeCapabilities` has none either, so D.8's other 422 producer --
-/// "a guard past a scope limit" -- names no advertised carrier anywhere; that phrase is itself a
-/// gap, since D.8 says the one request-context max it alludes to "has no capability field to carry
-/// it".
-///
-/// I nearly reported `import/422` as RECOVERABLE via `ImportCaps.window`, on the reasoning that a
-/// numeric field can be exceeded. Reading what a breach of it MEANS stopped that: it is declared
-/// soft and not an error. A numeric type is not a faulting bound, and the comfortable answer here
-/// was the wrong one.
-///
-/// DONE: each site answers 400 `invalid-parameter`. STILL OPEN, and it is now the only thing left
-/// on this cell: whether `create`/`put`/`patch`/`import` should declare a 422 at all, since
-/// nothing in Core can produce one for them -- the four-numeric-field census above is the
-/// evidence. That is a DENOMINATOR question for four rows, not a case-writing one. If they are
-/// undeclared the surface drops by four and these rows leave the grid rather than sitting
-/// uncovered in it; until then they are uncovered and counted, which is why the honest figure did
-/// not move when the subject was fixed. THE SPEC OWNER'S, NOT THIS GATE'S.
-const MOVED_OFF_422_BY_THE_RC3_RULING: &[(&str, &str)] = &[
-    ("op/create/fault/422", "`clientProposedId: bool` advertised false (CreateCaps). A boolean, not a bound."),
-    ("op/put/fault/422", "`ifRevision` / `ifAbsent: bool` advertised false (PutCaps). Booleans, not bounds."),
-    ("op/patch/fault/422", "`ifRevision: bool` advertised false (PatchCaps). A boolean, not a bound."),
-    ("op/import/fault/422", "`historyRestore: bool` advertised false (ImportCaps). A boolean, not a bound; its case cites core.lumen:1626's dual clause verbatim."),
-];
+// ---- HISTORY: the four rows the RC3 fault-vocabulary ruling emptied, and then #469 removed ----
+//
+// RETIRED, AND BY THE RULING IT WAS BUILT TO WAIT FOR. This register pinned four rows that lost
+// their only producer when advertised-false stopped meaning 422, and it carried a positive arm
+// asserting `op/push/fault/422` STAYED covered -- the anti-blanket-flip guard, because the ruling
+// I was given said in terms not to touch push/maxBatch or the wire 422 arm.
+//
+// Donna then authorised exactly that flip (#469, merged in c12d9f94): 422 leaves the fault surface
+// entirely, `push` answers 400 and keeps the `limit-exceeded` code, and the four rows are
+// UNDECLARED rather than uncovered. So all five rows this register spoke about no longer exist in
+// the denominator, and an entry asserting anything about a row that does not exist is false
+// whatever its reasoning says -- the third time in one day that a careful entry of mine was
+// overtaken by the deletion of its subject.
+//
+// THE GUARD FIRED ON THE WAY OUT, which is the record worth keeping: merging c12d9f94 reddened
+// arm (c) at this location, `op/push/fault/422 is no longer covered`. It could not tell an
+// authorised flip from an unauthorised one -- no guard can -- so it did the only correct thing and
+// refused to let the change pass silently. Retired HERE, citing #469, rather than deleted quietly.
+//
+// THE CENSUS BELOW IS KEPT AS EVIDENCE, not as a live claim. It is the measurement that said the
+// four rows had no reachable producer, which is what made undeclaring them right rather than
+// convenient. Deleting it would remove the argument along with the obsolete claim, and the
+// argument is the expensive part.
+//
+// SETTLED, AND THE SUBJECT NOW CONFORMS. These four rows lost their producer when the RC3
+// fault-vocabulary ruling landed in this subject: each was covered only by a case asserting
+// `(422, limit-exceeded)` for an advertised-false BOOLEAN, and every such site now answers
+// `(400, invalid-parameter)`. They are UNCOVERED, registered in `RESIDUAL`, and pinned here so
+// the move cannot silently reverse.
+//
+// THE QUESTION THIS REGISTER WAS OPENED FOR IS CLOSED, AND IT CLOSED IN THE SPEC, NOT BY RELAY.
+// D.8's 422 line on main now states the membership test outright (core.lumen:2103-2106): a fault
+// belongs at 422 "IFF shrinking the request fixes it; a well-formed body that is simply unusable
+// … is 400, not 422". That is the `shrink` reading, in the normative text, reached by reading the
+// artefact rather than by accepting the relay that announced it — which is the threshold the
+// chronology below says I failed to apply the first time.
+//
+// WHAT REMAINS OPEN IS A DIFFERENT, SMALLER THING: `CoreCapabilities` (core.lumen:1646) still
+// says "Each limit record is the advertise side of a dual: the matching `limit-exceeded` (422) is
+// the enforce side" — and read at the width of the RECORD that covers a boolean field too, which
+// is how this subject read it. It does not compete with the test: it is a `description:`
+// annotation, while :688, :1552 and D.8's blocks are `normative:` lines, and its parenthetical
+// predates the test (it landed at GAP-4, 3f884d3f). Carried to the spec owner as a stale
+// parenthetical. I nearly reported it as a self-contradicting spec, which it is not.
+//
+// The ruling as implemented: `limit-exceeded` (422) is a request exceeding a STATIC CAPABILITY
+// BOUND, fixed by SHRINKING -- stated on main at core.lumen:688, :1552, :2082 and :2103-2106. An
+// advertised-false BOOLEAN option on an offered primitive is 400 `invalid-parameter`; a primitive
+// absent is 405 `capability-not-supported`. The three are disjoint.
+//
+// THE CHRONOLOGY BELOW IS KEPT AS THE RECORD OF HOW THE QUESTION WAS GOT WRONG, not as a live
+// dispute. Read it for the method, not for the status of the cell.
+//
+// THE SUBTRACTION IS CONTINGENT, NOT SETTLED, AND THIS IS THE CORRECTION THAT MATTERS. The
+// ruling above reached me as the spec owner's relay. I verified its SPEC grounds myself (four
+// statements) and then recorded the consequence in this artefact -- which is the wrong threshold.
+// My own rule: a relay clears a low bar to unblock a decision I own, and a high bar for a claim I
+// write down. Verifying the spec text is not the high bar, because the question is not only what
+// the clause says.
+//
+// WHAT I HAD NOT CHECKED: `bdp-primitives`' `LimitExceeded` doc (:710-718) attributes this
+// mapping to DONNA, and names the disputed cell explicitly -- "a batch past `max_batch`, a `List`
+// condition kind not advertised, A SELECTOR WHEN `selector:false`" -- so the attributed ruling
+// covers advertised-false booleans, not merely over-bound requests. A peer found the same conflict
+// in her tree first; mine is the same shape.
+//
+// THE RECORD EXISTS -- IN THE OTHER REPOSITORY -- AND I HAD THAT WRONG. The doc cites
+// `bdp-protocol/LIMIT-EXCEEDED.md`, which has never existed in THIS repository (not in the tree,
+// not in any branch's history). I reported that as "the cited record does not exist", which was
+// true of this repo and false as a claim about the attribution: a peer found it at
+// `crates/bdp-protocol/LIMIT-EXCEEDED.md` in `donnabox/bdp-rs`, and I then read it there myself
+// rather than taking her quotes. 125 lines, and it resolves:
+//   - line 3 and section 6: "Status: APPROVED by Donna", "Donna ruled: APPROVED (shape =
+//     `BdpError` variant; wire = `422` + `limit-exceeded`)".
+//   - section 1 lists the cases BY NAME, the disputed cell among them: "a `selector` supplied
+//     when the advertised cap is `selector:false`", and "a `list` condition kind not in the
+//     advertised `conditions` set".
+//   - section 7, Alternatives considered: "`400` / `413` as the status. `400` is too generic to
+//     key reactions on ... A dedicated `code` at `422` covers all limit kinds uniformly."
+// So `400` was on the table, by name, and was REJECTED in an approved decision that covers this
+// cell explicitly. The newer ruling does not fill a gap; as relayed it reverses a considered call.
+// So the citation dangles only HERE, which is a defect in this tree -- a cross-repo path that
+// resolves nowhere in the repo quoting it -- and not evidence about the ruling.
+//
+// AND THE ONE FACT THAT MAKES THIS A REVISIT RATHER THAN A STANDOFF -- stated carefully, because
+// my first version of it was dated, confident and WRONG IN ITS MECHANISM. A peer caught it.
+//
+// Approval `2b493b98`: 2026-11-14T07:28Z. D.8's statable-decline line (`96c21581`): 2026-11-24.
+// (The approval is 2026-11-13 23:28 PST -- 32 minutes before midnight -- which is why she dated
+// it 11-13 and I dated it 11-14. Same instant, unstated frame; a date is a coordinate too, and
+// this one sits half an hour from flipping. Give the timestamp, not the interval.)
+//
+// WHAT I CLAIMED: that section 7 rejected `400` because no dedicated code existed at 400 for this
+// condition, and one does now -- which reads as `invalid-parameter` being NEW. It is not. First
+// appearance of the string: 2026-11-16 in `core.lumen`, 2026-10-15 across `specs/`, 2026-08-28 in
+// the repo. It predates the approval by two and a half months. The 11-16 date -- three days after
+// the approval, exactly what the argument needed -- is an artefact of `core.lumen` being the newer
+// Lumen-ified file, not of the code being new. ONE FILE IS A COORDINATE, NOT A POPULATION, and
+// each widening moved the date earlier.
+//
+// WHAT ACTUALLY CHANGED, which is narrower and still sufficient: not the code's existence but the
+// RULE ASSIGNING IT. Before 2026-11-24 nothing specified `400` for an advertised-false option;
+// D.8's clause does. Section 7's objection was that `400` is "too generic to key reactions on",
+// and a rule that makes 400 the specified answer HERE answers that objection -- the code merely
+// existing never would have. So the ground for rejecting the alternative moved after the
+// alternative was rejected, by assignment rather than by invention.
+// That also composes without loss, which is why it is worth putting this way: a genuine numeric
+// bound keeps `limit-exceeded` at 422 WITH its `capability`/`limit` fields naming the bound --
+// everything section 7 wanted -- and advertised-false takes `invalid-parameter` at 400. Each gets
+// a dedicated code; nothing section 7 argued for is given up. Still not ours to rule.
+//
+// AND THE WHOLE DISPUTE REDUCES TO ONE WORD, which is the form to put to the owner because she
+// can answer it without relitigating anything and without anyone having been wrong:
+//
+//   IS 422's MEMBERSHIP TEST "ADJUST" OR "SHRINK"?
+//     the approval (2026-11-14) -- "the op exists, ADJUST the request and retry" (its section 1,
+//       and again later: "fall back when it should adjust and retry"). Omitting a `select` IS
+//       adjusting the request, so advertised-false -> 422 follows.
+//     core.lumen :688, :1532, :2060, :2082 -- "fixed by SHRINKING the request", four times.
+//       Omitting a header shrinks nothing, so advertised-false -> not 422.
+//
+// Adjust: the approval stands as written, and the selector ruling plus #460/#461 revisit. Shrink:
+// advertised-false is 400, and the approval's own case list narrows to the genuinely numeric ones.
+//
+// THE CHRONOLOGY, MEASURED, because it decides who inherited what and no one's summary of it has
+// been right yet -- mine included, twice:
+//   2026-11-13/14  LIMIT-EXCEEDED.md APPROVED (`2b493b98`, 07:28Z). Its test: ADJUST.
+//   2026-11-17     "fixed by shrinking" enters core.lumen (`2993e979`) -- but SCOPED TO PUSH, in
+//                  the normative line distinguishing `limit-exceeded` from backpressure. Not the
+//                  general definition.
+//   2026-11-19     this subject imports the ADJUST test (`ee95366a`, the gate scaffold). Correct
+//                  at the time: the general 422 row had not narrowed.
+//   2026-11-23     D.8's GENERAL 422 row gains the shrink wording (`4f27896f`, "reconcile
+//                  declared fault surface with producers"). THIS is the narrowing.
+//   2026-11-24     D.8's statable-decline clause (`96c21581`) gives 400 a specified home.
+//   2026-11-25     I add the SHRINK test to `bdp-primitives` (`039867d5`, "channels: pull and
+//                  push, end to end"), eight lines from the ADJUST test, unreconciled.
+//
+// So the approval was consistent with the spec as it stood. The general definition narrowed ten
+// days later, in a commit whose own headline is "reconcile ... with producers" -- and it did not
+// reconcile the approval's section 1 case list, nor the 24 sites across two trees authored to it.
+// The last line is mine: I introduced this tree's contradiction two days ago, in a commit
+// headlined as a coverage gain, by reaching for the spec's narrower test to justify a 405 without
+// noticing the broader one eight lines above justifying a 422.
+//
+// A peer dated the narrowing to 2026-11-24 in her crate and read it as an import that failed to
+// reconcile; in this tree the stale import is the ADJUST side and the narrowing is 11-23. Same
+// shape, different members -- which is why the dates belong here rather than in a summary.
+//
+// TWO LANDMARKS, NOT ONE, AND ONLY THE FIRST REMOVES 422. Both peers have collapsed these into a
+// single "ten days", which understates the case:
+//   11-23 (`4f27896f`) narrowed the 422 DEFINITION to shrinkable bounds. This is what takes
+//         advertised-false OUT of 422's scope, and it is load-bearing on its own.
+//   11-24 (`96c21581`) gave 400 a SPECIFIED code for the condition. This answers section 7's
+//         "too generic" objection, but by itself it would only add an option -- 422 would remain
+//         available, and the approval could stand.
+// Carrying only 11-24 to the owner argues that 400 became viable. Carrying 11-23 argues that 422
+// stopped applying. The second is the question; the first is the remedy.
+//
+// AND THE APPROVAL'S OWN LEADING NUMERIC EXAMPLE HAS NO SPEC CARRIER. Section 1 offers "a
+// `resolve`/`apply` batch past the advertised `maxBatch` / `maxWrites`" as the paradigm 422.
+// Measured: `maxWrites`, `max_writes` and `ApplyCaps` appear in NO `.lumen`, `.md` or `.json`
+// under this repo -- packs included -- and exist only in the Rust subject
+// (`bdp-primitives`: `ApplyCaps { max_writes, acyclicity }`). `apply` is not a Core op at all;
+// core.lumen declares no `fn apply` and no `operationId = "apply"`.
+// So of the approval's two numeric exemplars, one is `maxBatch` and the other is a field no spec
+// defines. The spec owner cited it back to me as "your tested maxWrites core" -- it is neither
+// core nor specified, and a reader told "numeric bounds like `maxWrites` keep 422" would infer a
+// populated class of legitimate 422s. There is exactly one: `PushCaps.maxBatch`.
+//
+// A DENOMINATOR ROW LEFT AND CAME BACK ON 2026-11-23, AND THE GENERATED ARTEFACT CARRIED IT. The
+// same commit that narrowed the 422 definition also stripped `400` from `import`'s declared set.
+// A peer found both endpoints and could not find the restoring commit, because `git log -S`
+// tracks a string's COUNT and `operationId = "import"` never changes count -- only the bracket
+// contents do. `-G` finds it:
+//   2026-11-16  `81cba84e`  import: [400,409,422]
+//   2026-11-23  `4f27896f`  import: [409,422]        <- 400 REMOVED (the 422-narrowing commit)
+//   2026-11-23  `c83944fd`  import: [400,409,422]    <- RESTORED, same day, 14 commits later
+//   2026-11-26  `3cc6f4eb`  import: [400,409,422]    (the pin, and still so on main)
+// And the generated OpenAPI this gate derives its denominator from carried the removal, not just
+// the source: `['409','422']` at `4f27896f`, `['400','409','422']` at `c83944fd`. So the surface
+// really did lose `op/import/fault/400` for that span.
+//
+// WHICH MAKES 2026-11-23 A DAY WHEN "THE DENOMINATOR" IS NOT A NUMBER. Inside that same 14-commit
+// window sits `47bc779c`, "ruling D -- undeclare 413/414, 54 -> 47 rows". The surface moved
+// repeatedly within one day, in both directions. Any coverage figure dated 11-23 needs its commit,
+// not its date -- a date is not a fine enough coordinate when the thing measured changes several
+// times inside it.
+//
+// Nothing published here is affected: this gate derives the denominator live, and every figure in
+// this file was computed at HEAD today, where the row is present. Checked rather than assumed,
+// because the row is claimed by `import_truncated_stream_400` and `import_wrong_media_type_400`
+// and would have had no denominator entry to claim during the window.
+//
+// THE APPROVED DOCUMENT IS SELF-CONSISTENT ON ITS OWN TEST -- it never states a shrinkability
+// test. The spec owner reported it as internally inconsistent, citing
+// `bdp-primitives/src/lib.rs:724-726`, which excludes channel-direction from 422 because "there
+// is no smaller request that would succeed -- which is the test `limit-exceeded` is for", eight
+// lines after routing `selector:false` TO 422. That inconsistency is real and verified, and it is
+// OURS: this doc imported the approval's adjust test for the routing and core.lumen's shrink test
+// for the exclusion. Mixing two sources manufactured a contradiction that neither source has.
+//
+// AND THE DANGLING-CITATION POINT IS WITHDRAWN TWICE OVER. I reported it, corrected it after
+// reading the record in the other repo, and then received it back from the spec owner as
+// "dangling citation confirmed" -- she had verified it in the same repository where I made the
+// mistake, while my correction was still queued to her. Nobody added evidence; the claim returned
+// wearing a second name. A peer confirming a claim you made, in the tree you made it in, is not
+// corroboration.
+//
+// SO THIS IS A CONFLICT TO SURFACE, NOT A DEFECT TO BOOK. Two readings of one cell, one of them
+// attributed to the owner, and a subject authored to the older one. The figure below is printed
+// as CONTINGENT for that reason: subtracting the rows presumes the newer reading wins, and that
+// is exactly the call a conformance gate must not make for itself.
+//
+// I ALSO NEARLY CLEARED THIS TREE. Grepping for Donna attributions near 422, the first hit
+// (`wire.rs:591`) is only the error-to-status MAPPING -- "request over its advertised limits" --
+// which is compatible with the newer ruling, and I was ready to report no conflict here. The
+// SECOND hit carries the condition list. Reading to the width of the question would have cost one
+// more line.
+//
+// Every row below WAS covered by a case driving an advertised-false BOOLEAN and asserting
+// `(422, limit-exceeded)`. Those sites now answer 400, so the rows are uncovered and this
+// register asserts that they are -- it stopped being a subtraction from a mechanical ratio and
+// became a REGRESSION PIN, which can now fail in both directions.
+//
+// THE DISCRIMINATOR IS `op/push/fault/422`, DELIBERATELY ABSENT, and it is now asserted POSITIVELY.
+// Its case drives a batch of 5 against `maxBatch: 4` -- a numeric bound, shrinkable, so 422 is
+// correct there and the row must STAY covered. Over-applying the ruling to the one real bound is
+// the plausible wrong way to make this change, and nothing else in the tree would catch it: every
+// other 422 assertion was flipped, so a blanket flip compiles and leaves 105 tests green.
+//
+// AND THE REACHABILITY QUESTION IS ANSWERED, MEASURED: none of these four rows has a reachable
+// 422 producer in Core, so rewriting the cases cannot recover them. The complete population of
+// numeric fields across every `*Caps` record in core.lumen is FOUR, and only one of them faults:
+//   `PushCaps.maxBatch`   (:1785) -- "fixed by shrinking the request"      -> 422. THE ONLY ONE.
+//   `PushCaps.window`     (:1787) -- backpressure, "not an error" (:688)   -> no fault
+//   `ImportCaps.window`   (:1778) -- backpressure, "not an error" (:1532)  -> no fault
+//   `ListCaps.maxLimit`   (:1703) -- "returns maxLimit items + a resume cursor, NEVER" (:622)
+//                                                                          -> silently capped
+// `CreateCaps`, `PutCaps` and `PatchCaps` carry no numeric field at all, and `ImportCaps`' only
+// one is soft backpressure. `ScopeCapabilities` has none either, so D.8's other 422 producer --
+// "a guard past a scope limit" -- names no advertised carrier anywhere; that phrase is itself a
+// gap, since D.8 says the one request-context max it alludes to "has no capability field to carry
+// it".
+//
+// I nearly reported `import/422` as RECOVERABLE via `ImportCaps.window`, on the reasoning that a
+// numeric field can be exceeded. Reading what a breach of it MEANS stopped that: it is declared
+// soft and not an error. A numeric type is not a faulting bound, and the comfortable answer here
+// was the wrong one.
+//
+// DONE: each site answers 400 `invalid-parameter`. STILL OPEN, and it is now the only thing left
+// on this cell: whether `create`/`put`/`patch`/`import` should declare a 422 at all, since
+// nothing in Core can produce one for them -- the four-numeric-field census above is the
+// evidence. That is a DENOMINATOR question for four rows, not a case-writing one. If they are
+// undeclared the surface drops by four and these rows leave the grid rather than sitting
+// uncovered in it; until then they are uncovered and counted, which is why the honest figure did
+// not move when the subject was fixed. THE SPEC OWNER'S, NOT THIS GATE'S.
 
 /// A subject that ADVERTISES every primitive and IMPLEMENTS none. `get` is the one mandatory trait
 /// method, so it answers the not-implemented signal explicitly; everything else falls through to the
@@ -4229,73 +4267,18 @@ async fn run_cases(addr: String, restricted_addr: String) {
         "  NB: declared faults only — the spec requires statuses outside this set (e.g. patch/405 \
          per D.8:2084 + core.lumen:1615), which no row here can carry"
     );
-    // THE FIGURE ABOVE IS NOW THE HONEST ONE. It was printed as CONTINGENT until the RC3
-    // fault-vocabulary ruling landed: four rows were covered only by cases asserting 422 for an
-    // advertised-false boolean, so the mechanical ratio counted coverage the ruling misclassified.
-    // Those sites answer 400 now, the rows are genuinely uncovered, and the ratio dropped to meet
-    // the figure that was already being published with a caveat. Nothing was re-labelled — the
-    // subject moved.
-    let moved: BTreeSet<String> =
-        MOVED_OFF_422_BY_THE_RC3_RULING.iter().map(|(r, _)| r.to_string()).collect();
-    let covered_names: BTreeSet<String> =
-        covered_in_denom.iter().map(|r| r.to_string()).collect();
-
-    // (a) THE CASE SUITE DID NOT RE-REGISTER THE ROW -- and this arm guards the SUITE, not the
-    //     subject, which is worth stating because the message below reads as though it catches
-    //     both. MEASURED: breaking the subject (pointing `unadvertised()` back at 422) does NOT
-    //     reach this assertion. The duals case errors out instead, records no rows, and the 422
-    //     never enters `covered`. The only route here is a CASE asserting 422 for one of these
-    //     four ops and returning the row -- most likely a ported case written against the old
-    //     rule -- and that route was probed by inserting the row directly, which fired. So:
-    //     subject regressions are caught by `capability duals` and `import/400 history-restore`;
-    //     this arm catches a case that re-books the row.
-    let regressed: Vec<&String> = moved.intersection(&covered_names).collect();
-    assert!(
-        regressed.is_empty(),
-        "{} row(s) in MOVED_OFF_422_BY_THE_RC3_RULING are covered again: {:?}. A covering case \
-         asserts 422 for an advertised-false capability, which the RC3 ruling makes 400 — either a \
-         site regressed or the ruling was reversed, and neither is a thing a case may do quietly.",
-        regressed.len(),
-        regressed
-    );
-
-    // (b) EACH MOVED ROW CARRIES A RECORDED BLOCKER. Losing a producer legitimately is not licence
-    //     to leave the row unexplained: it is uncovered and in the denominator until the spec
-    //     undeclares it, and a reader is owed the reason at the row.
-    let unregistered: Vec<&String> = moved
-        .iter()
-        .filter(|r| !RESIDUAL.iter().any(|(row, _)| *row == r.as_str()))
-        .collect();
-    assert!(
-        unregistered.is_empty(),
-        "{} row(s) moved off 422 are absent from RESIDUAL: {:?}. They are uncovered and still \
-         declared, so each needs its blocker recorded or the uncovered list reads as unexamined.",
-        unregistered.len(),
-        unregistered
-    );
-
-    // (c) THE ONE REAL BOUND SURVIVED, asserted positively. This is the arm that discriminates:
-    //     a blanket flip of every 422 in the tree compiles, leaves the subject's own tests green,
-    //     and satisfies (a) and (b) above. Only this fails.
-    assert!(
-        covered_names.contains("op/push/fault/422"),
-        "`op/push/fault/422` is no longer covered. Its case drives a batch over `maxBatch`, a real \
-         numeric bound that shrinking fixes, so 422 is CORRECT there — it is the one 422 the RC3 \
-         ruling preserves. Losing it means the ruling was applied as a blanket condemnation of the \
-         status rather than as the classification it is."
-    );
-    assert!(
-        !moved.contains("op/push/fault/422"),
-        "`op/push/fault/422` must NOT be listed in MOVED_OFF_422_BY_THE_RC3_RULING: see above."
-    );
-    eprintln!(
-        "  the RC3 fault-vocabulary ruling moved {} row(s) off 422 (now uncovered, see RESIDUAL); \
-         `op/push/fault/422` is asserted STILL COVERED as the discriminator:",
-        moved.len()
-    );
-    for (row, why) in MOVED_OFF_422_BY_THE_RC3_RULING {
-        eprintln!("    - {row}: {why}");
-    }
+    // THE FIGURE ABOVE IS THE HONEST ONE, and the caveat it used to carry is gone rather than
+    // satisfied. It was printed as CONTINGENT while four rows were covered only by cases asserting
+    // 422 for an advertised-false boolean; the RC3 fault-vocabulary ruling made those sites answer
+    // 400, so the rows became genuinely uncovered and the ratio dropped to meet the figure already
+    // being published with a caveat. #469 then UNDECLARED them, so they left the denominator
+    // altogether — the ceiling that capped this figure at 44/51 was those rows plus the three dead
+    // 409s, and removing them is why the remaining gaps are coverable where the old ones were not.
+    //
+    // The three assertions that stood here are retired with their register; see the history block
+    // above it. Two of them guarded rows that no longer exist, and the third asserted that
+    // `op/push/fault/422` stayed covered, which #469 makes false by authorising the one flip the
+    // arm existed to refuse.
     let mut covered_sorted: Vec<&SurfaceId> = covered_in_denom.iter().copied().collect();
     covered_sorted.sort();
     eprintln!("  covered: {}", render(&covered_sorted));
@@ -4560,10 +4543,10 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
     )
     .await;
     record(
-        "push/422 maxBatch",
+        "push/400 maxBatch",
         &mut covered,
         &mut failures,
-        a_batch_over_max_batch_is_limit_exceeded_422(&remote, &addr),
+        a_batch_over_max_batch_is_limit_exceeded_400(&remote, &addr),
     )
     .await;
     record(
@@ -4700,149 +4683,36 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
 /// blocker.
 const RESIDUAL: &[(&str, &str)] = &[
     (
-        "op/patch/fault/409",
-        "NO CORE PRODUCER PINNED AT 409 — and I have now been wrong about this row's blocker three \
-         times, each time with the claim true and the reasoning stale. (1) I said no code spelling \
-         was available; CATR1=C made the code ADVISORY, so the spelling blocks nothing. (2) I said \
-         the immutable-envelope condition would ground it, after showing that the cycle-closing \
-         framing names a GRAPH-MODEL producer and graph is corelib, not core. (3) That condition is \
-         Core but its STATUS IS UNPINNED. core.lumen:1133 is normative and says a patch naming an \
-         envelope member (`/id`, `/provenance`, `/createdAt`, `/retired`), the whole-document root, \
-         or a `computed`/`serviceManaged` property FAULTS — and names no status at all. patch \
-         declares [400,404,409,410,412,415,422], so `faults` does not select 409. THE EVIDENCE LEANS \
-         400, and the write-model ruling (#468 @18ac8796) STRENGTHENED it while invalidating the \
-         reason this entry used to give. The old argument was an asymmetry: 472 said a read-only \
-         member supplied on a write (`create`/`put`) was IGNORED, never faulted, so a fault for \
-         naming an unwritable member had to be patch-specific. 472 NO LONGER SAYS THAT — it now \
-         refuses such a member on `create` with `400` (`invalid-parameter`) and ignores it only on \
-         `put`. So the asymmetry is gone and the conclusion is better off than its old reason: \
-         `create` answers `400 invalid-parameter` for naming a member a writer may not set, which \
-         makes a patch that NAMES an unwritable path reading as `400 invalid-parameter` the \
-         CONSISTENT answer across the writes rather than a patch-only exception. Recorded because \
-         the claim stayed true while the ground moved under it, by someone else's ruling, not mine. It is not 422 either, by the membership test that 422 holds iff \
-         shrinking the request fixes it: removing the offending op is correcting an error, not \
-         shrinking to a bound. SO ALL THREE 409 ROWS ARE ONE SHAPE, not three, and my earlier report \
-         that patch/409 was the coverable one is RETRACTED: each is a declared 409 with no Core \
-         producer pinned at 409. The spec owner is putting them to Donna as a single producer/status \
-         question. CLOSES WHEN: Donna pins a Core 409 producer for any of the three — pinning the \
-         read-only-member refusal to 409 would do it for patch — or rules all three undeclared.",
+        "op/get/fault/400",
+        "NEW IN RC3. `get` gained `400` when the write-model / govern-the-flag work required every op that advertises a refusable option to declare its decline, and `get` was the one gap (it had declared only [404,410]). The 400 producer is a malformed read parameter: a bad `revision`, or a `select` / filter `FieldPath` whose first segment is not an envelope field (core.lumen 1.4, `invalid-parameter`). UNCOVERED because no case yet sends `get` a malformed selector or revision. CLOSES WHEN: a case issues `get` with a non-envelope FieldPath root (or a malformed `revision`) and asserts `400`.",
     ),
-    (
-        "op/delete/fault/409",
-        "UNREACHABLE BY CONSTRUCTION, and the spec owner leans UNDECLARE. delete's only 409 producer \
-         is prose: a service that enforces referential integrity faults when inbound references pin \
-         the resource — ADVERTISED, NOT BASE. `DeleteCaps` carries exactly two fields, `ifRevision` \
-         and `precondition`, neither of which advertises RI enforcement, so nothing in the \
-         capability surface can advertise the behaviour and no scope can legitimately reach the row. \
-         The owner's reading: the producer is not ABSENT but CORELIB — the relationship/graph model \
-         it belongs to is a corelib surface, not Core — so Core should not declare a 409 for a fault \
-         the base protocol does not own. Same shape as Ruling D's 413/414. The alternative is to \
-         make RI a Core capability, which pulls a graph-model feature into Core against the spec's \
-         own line. Either way it moves the denominator, so it is Donna's. CORRECTION TO MY OWN \
-         EVIDENCE: this entry said there was no `DeleteCaps` record in core.lumen at all. False. My \
-         grep was for `record DeleteCaps`, and core.lumen declares caps as `type` — `^record [A-Z]` \
-         matches ZERO lines in the whole file while `^type [A-Z]*Caps` matches 12, so that pattern \
-         could only ever return absence, for any caps type I asked it about. The conclusion survived \
-         because the two real fields do not advertise RI; the stated evidence did not. CLOSES WHEN: \
-         Donna rules undeclare, or a capability field is added.",
-    ),
-    (
-        // RULED (relayed 2026-11-27; spec text pending): patch/409 and delete/409 are UNDECLARED.
-        // Recorded as a dated relay rather than attributed — `specs/AGENTS.md:44` says not to
-        // record who decided, and an attribution cannot be checked under a shared account anyway,
-        // so what matters is the CONSEQUENCE and what closes it.
-        //
-        // THE RULING NAMES TWO OF THESE THREE, AND THIS ENTRY IS THE THIRD. The three are grouped
-        // above as "one shape" — a declared 409 with no Core producer pinned at 409 — and that
-        // grouping makes it easy to read the ruling as closing all of them. It does not reach
-        // `import/409`, whose blocker is different: import absorbs collisions at 200 rather than
-        // faulting, so it has no producer for a different reason than patch and delete do.
-        //
-        // NOTHING TO DO HERE YET. The undeclare is a denominator move behind the rc1 freeze
-        // (batched into the 0.2.4 declare/undeclare pass with the unreachable-422s and the
-        // `get`-400 declaration). This gate derives its surface live from the generated OpenAPI,
-        // so when the undeclare lands those two rows vanish, the surface drops 51 -> 49, and the
-        // staleness guard above fires on their now-dead entries — by the LEFT THE DECLARED SURFACE
-        // arm, which exists because this event was foreseeable and the old message would have sent
-        // the reader hunting for a covering case that never existed.
-        "op/import/fault/409",
-        "NO REQUEST-LEVEL PRODUCER, and the spec owner leans UNDECLARE. Import's only conflict \
-         notion is the per-record `Conflicted` fate, which counts toward `acceptedThrough` and rides \
-         a SUCCESSFUL `ImportAck` — a 200. `dedup` skips, `idRoot` remaps, and an un-absorbed \
-         collision is reported `Conflicted` in the results, all at 200. D.8's 409 row names `call`, \
-         `create` and `put` under `If-None-Match`, not import, and Donna's ordinal-key ruling is \
-         about that per-record fate rather than a request fault. So the `identity-taken` inheritance \
-         I floated does not happen: import absorbs collisions instead of faulting them. The owner \
-         searched independently for a request-level 409 producer and found none, and carries one \
-         caveat: IF a cross-import conflict — two imports crossing on one `importId` — was meant to \
-         be a request 409. Nothing names one, and the importId's job is described as keeping imports \
-         from crossing, not as faulting when they do. CLOSES WHEN: Donna rules undeclare, or that \
-         cross-import fault is named.",
-    ),
-    // ---- the four rows the RC3 fault-vocabulary ruling emptied ----------------------------
-    // ONE BLOCKER, FOUR ROWS, AND IT IS A DENOMINATOR QUESTION. Each of these was covered by a
-    // case asserting `(422, limit-exceeded)` for an advertised-false BOOLEAN; those sites now
-    // answer `(400, invalid-parameter)` per the ruling, so each row lost its only producer.
+    // `op/push/fault/400` HAD AN ENTRY HERE and it is gone because the row is now COVERED, not
+    // because the entry was wrong. The spec owner added it as uncovered in #469 -- correctly, at
+    // that moment: 422 had just left the surface and nothing exercised the new row. Moving the
+    // `maxBatch` case from 422 to 400 covered it in this change, so the entry became a false claim
+    // and the staleness guard below said so by name. Recorded because that is the arm of the guard
+    // that fires on PROGRESS, which is the easier one to mistake for a regression.
+    // ---- HISTORY: the four 422 rows, now UNDECLARED by #469 -------------------------------
     //
-    // THE LOAD-BEARING REASON IS D.8's "IFF", NOT THE NUMERIC-FIELD CENSUS, and I had it the weak
-    // way round when these entries were first written. The census (in
-    // MOVED_OFF_422_BY_THE_RC3_RULING) shows `push`/`maxBatch` is Core's only faulting numeric
-    // bound and none of these four ops has one -- but that is a claim about ONE PRODUCER CLASS,
-    // capability bounds, offered as a claim about the whole ROW. The row-level claim comes from
-    // D.8:2103-2106 instead: 422 admits a fault "IFF shrinking the request fixes it". An IFF is
-    // exclusive, so NO producer of ANY class can legitimately reach 422 on an operation with no
-    // shrinkable bound -- not a schema violation, not a guard, not anything later invented.
+    // These four entries recorded `create`/`put`/`patch`/`import` 422 as uncovered-and-declared.
+    // #469 (merged in c12d9f94) undeclares them, so they are no longer rows at all and entries
+    // about them would fail the staleness guard below — correctly, since an entry asserting a
+    // blocker for a row outside the denominator is a false claim about this gate's own subject.
     //
-    // WHAT MADE ME LOOK: the TS suite asserts `validation-failed` at 422 (25 real 422 references
-    // across 10 files, enumerated; `transactional-fresh-depth-installed.test.ts:762-766` makes the
-    // pairing explicit), and this subject emits `validation-failed` at 409. That is a producer
-    // for `create`'s 422 that has nothing to do with capability bounds, and the census-based
-    // reason could not see it. `validation-failed` appears in core.lumen exactly ONCE, in D.9's
-    // vocabulary at :2119, bound to NO status -- so the divergence is real and unruled. The IFF
-    // settles which side is excluded: a schema violation is not fixed by shrinking, so 422 is
-    // wrong for it, while D.8's 409 line (:2084-2085, "also some Problems") leaves an unnamed slot
-    // this subject's 409 sits in. Conclusion unchanged, reason replaced.
+    // THE ARGUMENT IS KEPT BECAUSE IT IS WHY THE UNDECLARE WAS RIGHT, and it is not the argument I
+    // first wrote. These entries originally leaned on a NUMERIC-FIELD CENSUS: `push`/`maxBatch` is
+    // Core's only faulting numeric bound and none of these four ops has one. True, and the weak way
+    // round — a claim about ONE PRODUCER CLASS, capability bounds, offered as a claim about the
+    // whole ROW. The row-level claim is D.8's membership test: 422 admits a fault IFF shrinking the
+    // request fixes it. An IFF is EXCLUSIVE, so no producer of any class can reach 422 on an
+    // operation with no shrinkable bound — not a schema violation, not a guard, not anything later
+    // invented. That is what made the rows unreachable rather than merely unreached, and it is what
+    // a denominator decision needed.
     //
-    // So each row is either undeclared by the spec or permanently uncovered, and only the spec
-    // owner can choose.
-    (
-        "op/create/fault/422",
-        "NO PRODUCER AFTER THE RC3 RULING, and no producer of any class can reach it. \
-         `CreateCaps.clientProposedId` is a bool, so its refusal is 400 `invalid-parameter` \
-         (server.rs `unadvertised`), and `CreateCaps` carries no numeric field for anything to \
-         exceed -- but the row-level reason is D.8:2103-2106's IFF, which admits only faults \
-         shrinking fixes. NOTE THE NEAR MISS: the TS suite asserts `validation-failed` at 422 on \
-         create, which IS a producer the capability-bound census cannot see; the IFF excludes it \
-         (a schema violation is not fixed by shrinking) and this subject answers 409, where D.8's \
-         `also some Problems` leaves room. `validation-failed` is bound to no status anywhere in \
-         core.lumen, so that divergence is unruled and carried up. CLOSES WHEN: the spec owner \
-         undeclares `create`'s 422, or names a shrinkable bound for it.",
-    ),
-    (
-        "op/put/fault/422",
-        "NO PRODUCER AFTER THE RC3 RULING. `PutCaps.ifMatch`/`ifAbsent` are bools -> 400, `PutCaps` \
-         carries no numeric field, and D.8:2103-2106's IFF closes the row to every other producer \
-         class. CLOSES WHEN: as `create` -- undeclared, or a shrinkable bound named.",
-    ),
-    (
-        "op/patch/fault/422",
-        "NO PRODUCER AFTER THE RC3 RULING. `PatchCaps.ifMatch` is a bool -> 400. `PatchCaps` \
-         carries no numeric field. NOTE this row has now been wrong TWICE for different reasons: \
-         it was first recorded covered by a case that never exercised a capability bound at all \
-         (see the note above at op/patch/fault/409's neighbour), then covered by the \
-         advertised-false path the ruling reclassifies -- which is why the reason here is \
-         D.8:2103-2106's IFF and not another enumeration of producers I happened to be near. \
-         CLOSES WHEN: as `create`.",
-    ),
-    (
-        "op/import/fault/422",
-        "NO PRODUCER AFTER THE RC3 RULING. `ImportCaps.historyRestore` is a bool -> 400. \
-         `ImportCaps`' only numeric field is `window`, which core.lumen:1552 declares SOFT \
-         backpressure and \"not an error\" -- I nearly reported this row recoverable through it, \
-         on the reasoning that a numeric field can be exceeded; a numeric TYPE is not a faulting \
-         bound. The IFF at D.8:2103-2106 reaches the same answer without needing the census to be \
-         complete. CLOSES WHEN: as `create`.",
-    ),
+    // WHAT MADE ME LOOK was a producer the census could not see: the TS suite asserts
+    // `validation-failed` at 422 (25 references across 10 files) while this subject answered 409.
+    // A census over capability bounds is blind to a schema violation, so the census could not have
+    // settled the row even where its conclusion happened to hold.
 ];
 
 /// WHY NO UNDECLARATION IS PROPOSED HERE, though two of the three look like candidates.

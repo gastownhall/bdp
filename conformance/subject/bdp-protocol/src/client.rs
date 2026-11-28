@@ -399,7 +399,12 @@ fn error_from(status: u16, body: &[u8], rid: &p::ResourceId) -> p::BdpError {
         }
         // A request past a NUMERIC advertised bound: reconstruct the structured rejection from the
         // Problem's extension members, so a caller sees WHICH bound it exceeded and can shrink.
-        (422, Some("limit-exceeded")) => {
+        //
+        // AT 400 SINCE #469, not 422. This is the arm that shows why the status drop costs a client
+        // something real: the three refusal classes now share one status, so this reconstruction is
+        // selected by the CODE alone. Keyed on (400, "limit-exceeded") it still produces the
+        // structured `LimitExceeded` carrying `limit`; keyed on the status it could not.
+        (400, Some("limit-exceeded")) => {
             let pb = prob.as_ref().expect("code came from a parsed problem");
             p::BdpError::LimitExceeded {
                 capability: pb.capability.clone().unwrap_or_default(),
@@ -1127,7 +1132,7 @@ mod fault_round_trip_tests {
                     limit: "maxBatch".into(),
                     detail: "at most 2 per batch".into(),
                 },
-                422,
+                400,
                 "limit-exceeded",
             ),
         ];

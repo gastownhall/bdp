@@ -653,13 +653,23 @@ impl WireProblem {
                 capability = Some(cap.clone());
                 (400, "invalid-parameter", "Capability not advertised", Some(detail.clone()))
             }
-            // 422 IS STILL RIGHT HERE, and only here: a request past a NUMERIC bound the capability
-            // advertises, which shrinking fixes (core.lumen:2103-2106). In Core that is
-            // `push`/`maxBatch`. An advertised-`false` capability moved to the arm above.
+            // 400, AND 422 NO LONGER EXISTS ON THIS SURFACE. This arm held the one 422 the RC3
+            // fault-vocabulary ruling preserved — a request past a NUMERIC bound the capability
+            // advertises, which shrinking fixes, i.e. `push`/`maxBatch` in Core. #469 (merged in
+            // c12d9f94) then dropped 422 from the fault surface outright: `push` declares
+            // [400,405,409], an over-bound request answers `400` and KEEPS the `limit-exceeded`
+            // code, and D.8's shrink-membership test is history rather than a live rule.
+            //
+            // THE CODE IS NOW THE WHOLE DISCRIMINATOR, which is the consequence worth stating at
+            // the site that lost the status. All three refusal classes land on 400 — this one,
+            // `invalid-parameter` for an advertised-false capability, and `malformed-request` for a
+            // payload that does not parse — so a client that branched on 422 to recognise a
+            // shrinkable rejection now sees 400 and must read `code`. `limit` is still set, and it
+            // remains the member that says WHICH bound, which no other 400 carries.
             p::BdpError::LimitExceeded { capability: cap, limit: lim, detail } => {
                 capability = Some(cap.clone());
                 limit = Some(lim.clone());
-                (422, "limit-exceeded", "Request exceeds advertised limits", Some(detail.clone()))
+                (400, "limit-exceeded", "Request exceeds advertised limits", Some(detail.clone()))
             }
             p::BdpError::CursorExpired(_) => (410, "cursor-expired", "Cursor expired", None),
             // `cancel` on an already-settled `AsyncResult`. A STATE conflict, so it carries its own
@@ -1122,23 +1132,36 @@ mod tests {
         assert!(aliases.indexed, "aliases.indexed lost over the wire");
     }
 
-    /// THE THREE REFUSAL CLASSES AND THEIR STATUSES, pinned together because the whole RC3
-    /// fault-vocabulary pass is about telling them apart.
+    /// THE THREE REFUSAL CLASSES NOW SHARE ONE STATUS AND ARE TOLD APART BY CODE ALONE.
     ///
-    /// The fixture for the 422 arm is `push`/`maxBatch` and it has to be: after the pass, a NUMERIC
-    /// bound is the only thing that reaches this arm, and in Core `push`/`maxBatch` is the only
-    /// faulting one. The old fixture was `list`/`conditions`, a case that now answers 400 — a test
-    /// whose fixture cannot occur still passes, and would have gone on documenting the old rule.
+    /// This test was named `..._map_to_distinct_statuses_and_codes` and its premise has collapsed,
+    /// which is the point rather than an inconvenience. The RC3 fault-vocabulary pass split the
+    /// classes across 422 and 400; #469 (merged in c12d9f94) then dropped 422 from the fault
+    /// surface entirely, so ALL THREE land on 400 and the `code` is the whole discriminator.
+    ///
+    /// WHAT A CLIENT LOST, asserted here because no count expresses it: a capability-bound
+    /// rejection used to be recognisable FROM THE STATUS LINE. It is not any more. A client that
+    /// branched on 422 to find a shrinkable refusal now sees 400 and must read `code`; one that
+    /// reads only the status cannot tell "shrink your batch" from "that option is not advertised"
+    /// from "your body does not parse". `type` carries the same information as `code` (one URI per
+    /// code, RFC 9457 standard member), so the contract is intact — but it moved from a member
+    /// every HTTP client already reads to one it must be told to read.
+    ///
+    /// The fixture for the bound arm is `push`/`maxBatch` and it has to be: a NUMERIC bound is the
+    /// only thing that reaches it, and in Core `push`/`maxBatch` is the only faulting one. The
+    /// fixture before that was `list`/`conditions`, a case that can no longer occur — a test whose
+    /// fixture cannot happen still passes, and would have gone on documenting the old rule.
     #[test]
-    fn the_three_refusal_classes_map_to_distinct_statuses_and_codes() {
-        // 422 — a numeric bound. Shrinking the batch fixes it, which is the membership test.
+    fn the_three_refusal_classes_share_one_status_and_are_told_apart_by_code() {
+        // 400 `limit-exceeded` — a numeric bound. Shrinking the batch fixes it, which WAS the 422
+        // membership test; the test is history and the behaviour it selected now answers 400.
         let bound = p::BdpError::LimitExceeded {
             capability: "push".into(),
             limit: "maxBatch".into(),
             detail: "this channel accepts at most 2 events per batch; offered 5".into(),
         };
         let (status, prob) = WireProblem::from_error(&bound);
-        assert_eq!(status, 422, "a numeric bound keeps 422");
+        assert_eq!(status, 400, "422 left the fault surface in #469; a bound breach is 400 now");
         assert_eq!(prob.code, "limit-exceeded");
         assert_eq!(prob.capability.as_deref(), Some("push"));
         assert_eq!(prob.limit.as_deref(), Some("maxBatch"), "a bound reports WHICH bound");
@@ -1164,11 +1187,26 @@ mod tests {
         assert_eq!(prob.code, "malformed-request");
         assert!(prob.capability.is_none() && prob.limit.is_none());
 
-        // AND THE TWO 400s ARE DISTINGUISHABLE, which is the property the old status split carried
-        // and this one has to carry instead.
-        let (_, a) = WireProblem::from_error(&advertised_false);
-        let (_, b) = WireProblem::from_error(&p::BdpError::Unprocessable("bad".into()));
-        assert_ne!(a.code, b.code, "both are 400; only the code tells a client which");
+        // AND ALL THREE ARE PAIRWISE DISTINGUISHABLE, which is the property the status split used
+        // to carry and the code must now carry alone. Asserted over the three TOGETHER rather than
+        // as a pair: when the classes shared two statuses, status+code separated them even if two
+        // codes collided; at one status a single collision merges two classes outright.
+        let (s1, p1) = WireProblem::from_error(&bound);
+        let (s2, p2) = WireProblem::from_error(&advertised_false);
+        let (s3, p3) = WireProblem::from_error(&p::BdpError::Unprocessable("bad".into()));
+        assert_eq!((s1, s2, s3), (400, 400, 400), "all three refusal classes are 400 after #469");
+        let codes = std::collections::BTreeSet::from([
+            p1.code.as_str(),
+            p2.code.as_str(),
+            p3.code.as_str(),
+        ]);
+        assert_eq!(
+            codes.len(),
+            3,
+            "the three refusal classes must have three distinct codes: got {codes:?}. They share \
+             one status now, so two classes with one code are indistinguishable to a client -- \
+             there is no status left to fall back on"
+        );
     }
 
     /// EVERY CODE THIS BINDING EMITS IS IN D.9's VOCABULARY — the check the `unprocessable` defect

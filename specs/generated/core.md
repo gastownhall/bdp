@@ -603,7 +603,7 @@ type TypeDef is Bead {
 
 One property in a type's body — its name, its type, and its access mode. `computed` marks a derived, revision-transparent property (see §1.8); `serviceManaged` is the sibling write-access mode. Property optionality rides the property's `type`.
 
-> **Normative.** At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `serviceManaged` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A read-only member (`computed` or `serviceManaged`) supplied on a write (`create` / `put`) is IGNORED, never faulted — so a `get` → `put` round-trip of a whole representation is safe.
+> **Normative.** At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `serviceManaged` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A READ-ONLY member — a body property marked `computed`/`serviceManaged`, OR a SERVICE-SET envelope member (`createdAt`, `provenance`, `retired`, `storageClass`), each set by the service and never by a writer — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation is safe; supplied on `create` it is refused `400` (`invalid-parameter`), because `create` is a closed input and a writer MUST NOT forge such a value at birth. The refusal is keyed on a member being service-set / read-only, NOT on envelope membership: `id` is an envelope member a client MAY propose at `create` where the scope advertises `clientProposedId` ([CreateCaps](#CreateCaps)), so a set-wide reading that refused a proposed id would break that capability.
 
 ```lumen
 type PropertyDeclaration = {
@@ -957,7 +957,7 @@ Append one or more events to a Channel. The pusher offers a batch and the channe
 
 > **Normative.** Backpressure rides the acknowledgement, not a reverse stream. The channel accepts a prefix of the batch up to its current admission `credit` (advertised as `window` in discovery), marks the remainder `Deferred`, and returns `acceptedThrough` (the high-water ordinal) with `credit` (how many more it will take now) and an optional `retryAfter`. The pusher holds the deferred tail and re-offers from `acceptedThrough + 1` after `retryAfter`; because re-offer is idempotent, the pusher tracks no per-event acknowledgement. The channel initiates nothing — it only annotates each pusher-initiated call.
 
-> **Normative.** Backpressure — a `PushAck` carrying `credit: 0` and a deferred tail — is soft and temporal, not an error. It is distinct from `limit-exceeded` (422), the hard rejection of a request that exceeds a static capability bound (e.g. `maxBatch`), fixed by shrinking the request.
+> **Normative.** Backpressure — a `PushAck` carrying `credit: 0` and a deferred tail — is soft and temporal, not an error. It is distinct from `limit-exceeded` (`400`), the hard rejection of a request that exceeds a static capability bound (e.g. `maxBatch`), fixed by shrinking the request.
 
 ```lumen
 command push(
@@ -1526,6 +1526,8 @@ Upsert / remember — idempotent full-state write. Create-or-replace; the lifecy
 
 > **Normative.** A full-state write that changes nothing succeeds, keeps the revision, records no provenance, and produces no event; the reply carries no `transaction`.
 
+> **Normative.** `put`'s input is CLOSED, as `create`'s is ([create](#create)): an envelope member Core does not define is refused `400` (`invalid-parameter`), not ignored (this does not reach inside `body`/`metadata`, which Core does not interpret). A member Core DOES define that is read-only or service-set — a `computed`/`serviceManaged` body property or a service-set envelope member ([rep](#rep)) — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation stays safe.
+
 > **Normative.** WRITE GUARDS ARE PRECONDITIONS, NEVER BODY. A guard rides the request line (a header or the query string), never the payload — so a `put` body stays exactly the resource representation and a `patch` body stays exactly the JSON Patch, unwrapped and correctly typed. Three guards, carried by `put`, `patch` and `delete` (`put` also carries the second): (1) `ifRevision` → `If-Match: "<Rev>"` (the `Rev` as a double-quoted strong entity-tag, RFC 9110 §8.8.3), the optimistic-concurrency / revision guard — a stale value makes no change and faults `revision-mismatch` (412); (2) `ifAbsent` → `If-None-Match: *`, create-if-absent — the write applies only if nothing is there, else faults `identity-taken` (409 — the same status as a `create` collision, so a client has one id-taken handler) (`put` only); (3) `precondition` → `?precondition=<Filter>`, a STATE guard — the write applies only if the current resource satisfies the Filter, else faults `precondition-failed` (412). The state guard is the same flat-AND [Filter](#Filter) grammar `list` uses, projected onto the query string exactly like a read filter. A guard too large for the URL budget MAY spill to an OPTIONAL, advertised `query`-tier body-form (`POST /{id}/-/{put|patch|delete}`, media type `application/vnd.bdp.envelope+json`) carrying an [Envelope](#Envelope) — `{ precondition?, representation }` for put (the FULL representation, never a bare body), `{ precondition?, patch }` for patch, `{ precondition? }` for delete — the one place an envelope appears; the `If-Match`/`If-None-Match` guards keep riding their headers, and a scope that does not advertise spill rejects an over-budget guard with `request-too-large`. See Appendix D. There is no revision-keyed read cursor: streaming reads resume by `after` (Cursor) xor `from` (Ordinal); a specific revision is read by `get` under `?revision=`.
 
 ```lumen
@@ -1753,7 +1755,9 @@ type Filter = [ listCondition ]
 
 One flat field condition. `isType` matches against the type-path (`type.id`): `prefix` ⊑ (the "is it an issue(-ish)?" test), `exact` =.
 
-> **Normative.** Field paths are root-addressed `FieldPath` ARRAYS (`["body","status"]`, `["metadata","x"]`, `["type"]`) — the array disambiguates a key that itself contains a dot, and the first segment selects the root member (`body`/`metadata`/`type`/`authority`), consistent with root-addressed `patch`/`selector`. NOT a dotted string.
+> **Normative.** Field paths are root-addressed `FieldPath` ARRAYS (`["body","status"]`, `["metadata","x"]`, `["type"]`) — the array disambiguates a key that itself contains a dot, and the first segment names a root member: one of the resource's CLOSED envelope fields ([rep](#rep) — `id`, `authority`, `type`, `body`, `metadata`, `provenance`, `createdAt`, `storageClass`, `retired`), consistent with root-addressed `patch`/`selector`. NOT a dotted string.
+
+> **Normative.** The filterable roots are EXACTLY that closed envelope. A first segment that is not one of those fields faults `400` (`invalid-parameter`) — a malformed filter, not an unsatisfied one — and a scope MUST NOT resolve it against the body (so a filter on `["id"]` names the resource's identity, never a body member called `id`). A first segment that IS an envelope field but whose named sub-member is absent on a given resource is a NO-MATCH for that resource, not a fault. The same grammar and roots govern `list`'s `where`, `export`'s `where`, and a write's `precondition`.
 
 > **Normative.** Wire encoding — every protocol DU is INTERNALLY-TAGGED with a `kind` discriminator = the arm name in kebab-case (the convention of [Outcome](#Outcome), [ChangeEvent](#ChangeEvent)), NEVER externally-tagged (`{"compare":{…}}`). A condition is `{"kind":"compare","field":["body","status"],"op":"eq","value":…}`; a flat `Filter` is a JSON array of them. list and the stdlib `query` share this one encoding. On the query string the baseline floor every scope accepts is the URL-encoded JSON of this `Filter` array — for both `?where=` (list) and `?precondition=` (the write state guard). For `?where=` ONLY, a scope MAY ALSO advertise ([ListCaps](#ListCaps) `compactFilter`) a compact `field op value` dialect (comma-separated conditions, `/`-separated field paths) for the common `compare`/`has`/`missing` subset — a human-typable convenience, never required, with the gnarly arms (`matches`, `contains*`, array-valued `in`) staying JSON or going to the stdlib `query`. `?precondition=` is JSON-only — it is machine-generated, never the compact dialect.
 
@@ -2225,7 +2229,7 @@ The bulk write path — put/create under If-Match with id remap; a history file 
 
 > **Normative.** TWO idempotencies ride import and MUST NOT be conflated. Resume-idempotency is protocol-level: a re-offered ordinal ≤ `acceptedThrough` is a no-op, independent of content. Content `dedup` ([ImportStrategy](#ImportStrategy)) is a merge strategy: a record whose resource is already present is skipped. Both surface as `Deduped`, but the first is keyed on the stream ordinal and the second on resource presence — they coincide only by accident.
 
-> **Normative.** Backpressure — an `ImportAck` carrying `credit: 0` and a deferred tail — is soft and temporal, not an error, exactly as [push](#push). It is distinct from `limit-exceeded` (422), the hard rejection of a request that exceeds a static capability bound, fixed by shrinking the request. `dryRun` ([ImportStrategy](#ImportStrategy)) is inherently one-shot — nothing durable is written, so nothing can be resumed — and returns a single `complete` ack.
+> **Normative.** Backpressure — an `ImportAck` carrying `credit: 0` and a deferred tail — is soft and temporal, not an error, exactly as [push](#push). It is distinct from `limit-exceeded` (`400`), the hard rejection of a request that exceeds a static capability bound, fixed by shrinking the request. `dryRun` ([ImportStrategy](#ImportStrategy)) is inherently one-shot — nothing durable is written, so nothing can be resumed — and returns a single `complete` ack.
 
 > **Normative.** `import` is CALLER-DRIVEN exactly as [push](#push) is pusher-driven — the caller DELIVERS the records in the request body; the scope reads nothing from a caller-supplied source and issues no call back to the caller. Backpressure rides the `ImportAck` (`credit`/`acceptedThrough`), and the caller re-offers the deferred tail as the next request: there is no service-initiated pull, and no stream, cursor or channel reference is handed to the scope to drain.
 
@@ -2367,7 +2371,7 @@ type Capabilities = {
 
 ### `CoreCapabilities`
 
-The `core` package's advertised primitives, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded` (422), enforced by the shrink test (§D.8); a BOOLEAN capability advertised `false` is not such a dual — requesting the option it governs declines `400` (`invalid-parameter`), not `422`. These are the core primitives that advertise in the core record; `call` and `cancel` (operations) advertise under their own packages, not here (§3.3).
+The `core` package's advertised primitives, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record; `call` and `cancel` (operations) advertise under their own packages, not here (§3.3).
 
 > **Normative.** An advertised capability value GOVERNS behaviour; it is not decorative. A scope MUST act on what it advertises — honour an option it advertises support for, and decline the request `400` when it advertises `false` — and MUST NOT silently ignore the parameter and return an unqualified success. A discovery flag a client cannot rely on to predict the outcome is a conformance defect, not a nicety.
 
@@ -2938,8 +2942,7 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
                                and an omission must never downgrade a guarantee. The
                                guarantee here is that RFC 7396 merge-patch is never silently
                                applied; one mistake gets one fault, so a wrong OR missing
-                               media type is `415` rather than 415-or-422 depending on which
-                               way the client erred.
+                               media type is `415`.
   application/vnd.bdp.envelope+json  the OPTIONAL body-form spill body ([[core.lumen#Envelope]]):
                                a POST `/{id}/-/{put|patch|delete}` carrying an over-budget guard
   application/problem+json     every failing body (RFC 9457 Problem)
@@ -2966,8 +2969,7 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
        annotation omits it, that omission being a declaration divergence the drift check
        catches, not a behaviour exemption.)
        A VALIDATION FAILURE (`validation-failed`): a well-formed body whose values violate a
-       declared constraint — excluded from `422` by the shrink test (shrinking a bad value does
-       not fix it) and from `409` (no identity conflict). Or A WRITE GUARD THE OPERATION DOES
+       declared constraint, and not an identity conflict (`409`). Or A WRITE GUARD THE OPERATION DOES
        NOT DEFINE (`malformed-request`) — `If-None-Match: *` on `patch` or `delete`, whose
        [[core.lumen#PatchCaps]] and [[core.lumen#DeleteCaps]] carry no `ifAbsent` field at all
        (only [[core.lumen#PutCaps]] does): an out-of-vocabulary guard is not an advertised
@@ -2976,9 +2978,9 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
        operation's vocabulary — advertised `false`, OR unsupported with no advertisement at that
        granularity — is a decline it can state (`invalid-parameter`, or `validation-failed` for
        a constraint breach); only an input OUTSIDE the vocabulary is `malformed-request`.
-       DISTINCT from `422` (a request exceeding an advertised capability bound —
-       `limit-exceeded` — fixed by shrinking). `malformed-request`, `invalid-parameter` and
-       `validation-failed` all resolve here.
+       A request exceeding an advertised capability bound (`limit-exceeded` — a batch over
+       `maxBatch`, fixed by shrinking) ALSO resolves here. `malformed-request`,
+       `invalid-parameter`, `validation-failed` and `limit-exceeded` all resolve here.
   409  call → a declared failure (ruled); any id collision — `create` fail-if-exists OR
        `put` + `If-None-Match: *` (`identity-taken`); also some Problems
   412  a failed guard on put / patch / delete — a stale `If-Match` (`revision-mismatch`)
@@ -2998,10 +3000,6 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
        or a length-related `400`.
   415  a direct `patch` body whose media type is not `application/json-patch+json` (a
        body-form patch under `application/vnd.bdp.envelope+json` is exempt)
-  422  `limit-exceeded` — a request exceeding an advertised capability bound (a batch over
-       `maxBatch`, or a guard past a scope limit). MEMBERSHIP TEST: a fault belongs at 422
-       IFF shrinking the request fixes it; a well-formed body that is simply unusable (a
-       projected export offered as a restore source) is 400, not 422.
   404  `resource-not-found` — `get` of an absent resource, or `pull` of an absent channel; an unknown action to the right of the `/-/` fence
   405  `channel-not-pullable` / `channel-not-pushable` — pull / push on the wrong channel
        direction; `capability-not-supported` — patch where a Scope offers no patch, or any

@@ -54,6 +54,16 @@
           "200": {
             "description": "success"
           },
+          "400": {
+            "description": "problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "problem",
             "content": {
@@ -149,16 +159,6 @@
                 }
               }
             }
-          },
-          "422": {
-            "description": "problem",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
           }
         }
       },
@@ -215,16 +215,6 @@
               }
             }
           },
-          "409": {
-            "description": "problem",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
           "410": {
             "description": "problem",
             "content": {
@@ -246,16 +236,6 @@
             }
           },
           "415": {
-            "description": "problem",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
             "description": "problem",
             "content": {
               "application/problem+json": {
@@ -306,16 +286,6 @@
             }
           },
           "404": {
-            "description": "problem",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
             "description": "problem",
             "content": {
               "application/problem+json": {
@@ -440,6 +410,16 @@
           "200": {
             "description": "success"
           },
+          "400": {
+            "description": "problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "405": {
             "description": "problem",
             "content": {
@@ -451,16 +431,6 @@
             }
           },
           "409": {
-            "description": "problem",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
             "description": "problem",
             "content": {
               "application/problem+json": {
@@ -620,16 +590,6 @@
             }
           },
           "409": {
-            "description": "problem",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
             "description": "problem",
             "content": {
               "application/problem+json": {
@@ -871,26 +831,6 @@
             "description": "success"
           },
           "400": {
-            "description": "problem",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "problem",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
             "description": "problem",
             "content": {
               "application/problem+json": {
@@ -2911,7 +2851,7 @@
         "additionalProperties": false
       },
       "CoreCapabilities": {
-        "description": "The `core` package's advertised primitives, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded` (422), enforced by the shrink test (§D.8); a BOOLEAN capability advertised `false` is not such a dual — requesting the option it governs declines `400` (`invalid-parameter`), not `422`. These are the core primitives that advertise in the core record; `call` and `cancel` (operations) advertise under their own packages, not here (§3.3).",
+        "description": "The `core` package's advertised primitives, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record; `call` and `cancel` (operations) advertise under their own packages, not here (§3.3).",
         "type": "object",
         "properties": {
           "get": {
