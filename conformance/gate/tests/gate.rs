@@ -1652,7 +1652,7 @@ async fn a_no_change_write_is_a_no_op(r: &RemoteScope) -> Result<Vec<SurfaceId>,
     let n1 = history(r, &target).await?;
     if rev1 != rev0 || n1 != n0 {
         return Err(format!(
-            "a `put` of the IDENTICAL representation minted a revision: rev {rev0} -> {rev1},              history {n0} -> {n1}. The obligation is that it succeeds and KEEPS the revision, so              an idempotent retry must not grow the history or record provenance"
+            "a `put` of the IDENTICAL representation minted a revision: rev {rev0} -> {rev1}, history {n0} -> {n1}. The obligation is that it succeeds and KEEPS the revision, so an idempotent retry must not grow the history or record provenance"
         ));
     }
 
@@ -1662,7 +1662,7 @@ async fn a_no_change_write_is_a_no_op(r: &RemoteScope) -> Result<Vec<SurfaceId>,
     let n2 = history(r, &target).await?;
     if rev2 == rev1 || n2 != n1 + 1 {
         return Err(format!(
-            "a `put` that CHANGED the body did not mint a revision: rev {rev1} -> {rev2}, history              {n1} -> {n2}. Without this arm a subject that never writes would satisfy the              no-change assertions above"
+            "a `put` that CHANGED the body did not mint a revision: rev {rev1} -> {rev2}, history {n1} -> {n2}. Without this arm a subject that never writes would satisfy the no-change assertions above"
         ));
     }
 
@@ -1678,7 +1678,7 @@ async fn a_no_change_write_is_a_no_op(r: &RemoteScope) -> Result<Vec<SurfaceId>,
     let n3 = history(r, &target).await?;
     if rev3 != rev2 || n3 != n2 {
         return Err(format!(
-            "a `patch` whose delta left the document IDENTICAL minted a revision: rev {rev2} ->              {rev3}, history {n2} -> {n3}. A well-formed delta that changes nothing is still a              no-change request"
+            "a `patch` whose delta left the document IDENTICAL minted a revision: rev {rev2} -> {rev3}, history {n2} -> {n3}. A well-formed delta that changes nothing is still a no-change request"
         ));
     }
 
@@ -1694,7 +1694,7 @@ async fn a_no_change_write_is_a_no_op(r: &RemoteScope) -> Result<Vec<SurfaceId>,
     let n4 = history(r, &target).await?;
     if rev4 == rev3 || n4 != n3 + 1 {
         return Err(format!(
-            "a `patch` that CHANGED the body did not mint a revision: rev {rev3} -> {rev4},              history {n3} -> {n4}"
+            "a `patch` that CHANGED the body did not mint a revision: rev {rev3} -> {rev4}, history {n3} -> {n4}"
         ));
     }
 
@@ -1923,6 +1923,42 @@ async fn raw_problem(
                  is invisible to every other case here. A client branching on the body would take \
                  a different path from one branching on the line: {doc}",
                 resp.status
+            ));
+        }
+    }
+    // AND THE PROBLEM-TYPE URI, over the OTHER emit path — which was unchecked until a peer told
+    // me to go looking for an anchor against an external standard rather than against the subject.
+    //
+    // I HAD CLAIMED THIS WAS ALREADY COVERED AND IT WAS NOT. The type-URI sweep in
+    // `the_fault_vocabulary_is_closed` iterates `BdpError` variants through
+    // `WireProblem::from_error`. The server has a SECOND emit path, `problem_body`, used by every
+    // refusal raised before a trait call — the closedness refusals, the service-managed refusal,
+    // the unadvertised-option refusals — and nothing asserted the URI there. Measured, not
+    // reasoned: pointing `problem_body` at `https://bdp.dev/problems/{code}` left the gate FULLY
+    // GREEN. Same shape as the variant census holding 13 of 14, one level up: a second producer
+    // outside the sweep that reported itself as covering the subject.
+    //
+    // THE PREFIX IS THE ANCHOR, asserted against a LITERAL, which is what makes this independent
+    // of the subject. core.lumen:857 requires `tag:bdp.dev,2026:problem/<code>` — a `tag:` URI
+    // (RFC 4151) identifies without being dereferenceable, and an http(s) one invites a fetch of a
+    // URL that need not exist. That requirement holds whatever code is emitted, so it can be
+    // checked without knowing which code belongs to the condition — the assignment question that
+    // IS unpinned by ruling and that nothing here claims.
+    //
+    // The suffix comparison below is a DERIVATION check, not an anchor: it reads the code from the
+    // same document, so it can only agree with itself about WHICH code. It still earns its place —
+    // "one per code, not a bare token" is the spec's wording and a constant suffix would satisfy
+    // the prefix alone.
+    if let Some(ty) = doc.get("type").and_then(serde_json::Value::as_str) {
+        const REQUIRED_PREFIX: &str = "tag:bdp.dev,2026:problem/";
+        if !ty.starts_with(REQUIRED_PREFIX) {
+            return Err(format!(
+                "the Problem `type` is {ty:?}, which is not a {REQUIRED_PREFIX}… URI (core.lumen:857). A `tag:` URI identifies without being dereferenceable; an http(s) one invites a fetch of a URL that need not exist. This is the `problem_body` emit path — the `from_error` path is swept elsewhere, and for a while this one was not swept at all: {doc}"
+            ));
+        }
+        if ty != format!("{REQUIRED_PREFIX}{code}") {
+            return Err(format!(
+                "the Problem `type` is {ty:?} but its code is {code:?}; the spec requires one URI per code, so the suffix must BE the code and not a constant that satisfies the prefix: {doc}"
             ));
         }
     }
