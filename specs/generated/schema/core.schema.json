@@ -1220,29 +1220,23 @@
         }
       ]
     },
-    "IdRoot": {
-      "description": "A prefix-rooted auto-id proposal (the server mints the leaf).",
+    "RequestedId": {
+      "description": "A caller-proposed identity at `create` ([[core.lumen#CreateCaps]] `clientProposedId`). A TAGGED shape so the two arms are unambiguous on the wire — a reader branches on `kind`, never inferring from which field is present. Absent, the server assigns the id.",
       "type": "object",
       "properties": {
-        "prefix": {
+        "kind": {
+          "enum": [
+            "exact",
+            "prefix"
+          ]
+        },
+        "value": {
           "type": "string"
         }
       },
       "required": [
-        "prefix"
-      ],
-      "additionalProperties": false
-    },
-    "Id": {
-      "description": "An exact caller-proposed id.",
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id"
+        "kind",
+        "value"
       ],
       "additionalProperties": false
     },
@@ -1311,7 +1305,7 @@
       }
     },
     "WriteBody": {
-      "description": "The request body of `create` and `put` — the full representation a writer supplies: the `type`, an optional `authority`, the `body`, and optional `metadata`. The service-set envelope members (`createdAt`, `provenance`, `retired`, `storageClass`) are NOT part of it ([[core.lumen#rep]]): refused on `create`, ignored on `put`. `id` is likewise absent, but NOT because it is service-set — a caller MAY propose it at `create` via `requestedId` where `clientProposedId` is advertised ([[core.lumen#CreateCaps]]), and on `put` the URL is authoritative. The id proposal travels outside the representation (see `create`'s `requestedId`), never in this body. Media type `application/json`.",
+      "description": "The request body of `create` and `put`. Its WRITABLE members are the representation a writer supplies — `type`, an optional `authority`, the `body`, optional `metadata`. `create` also reads `requestedId`, the caller-proposed identity. The remaining representation members — `id`, `createdAt`, `provenance`, `storageClass`, `retired` — are ADMITTED so a `get` → `put` round-trip of a whole [[core.lumen#rep]] validates against this schema, but they are IGNORED on `put` (service-managed, or URL-authoritative for `id`) and REFUSED on `create` (a closed input: a writer forges no identity or service value at birth — propose an id via `requestedId`, never a bare `id`). So the schema is the full representation plus `requestedId`; the per-member write rules are [[core.lumen#put]]/§472, not the shape. Media type `application/json`.",
       "type": "object",
       "properties": {
         "type": {
@@ -1323,6 +1317,24 @@
         "body": {},
         "metadata": {
           "$ref": "#/$defs/Metadata"
+        },
+        "requestedId": {
+          "$ref": "#/$defs/RequestedId"
+        },
+        "id": {
+          "$ref": "#/$defs/ResourceId"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "storageClass": {
+          "$ref": "#/$defs/StorageClass"
+        },
+        "retired": {
+          "type": "boolean"
         }
       },
       "required": [

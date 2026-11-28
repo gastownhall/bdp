@@ -650,19 +650,6 @@ pub const LOWERED_UNDER_ANOTHER_NAME: &[(&str, &str, &str)] = &[(
 /// an author filled it in) but leaning is not a ruling, and authoring the fix would decide it.
 pub const UNCARRIED_INPUTS: &[(&str, &str, &str)] = &[
     (
-        "create",
-        "requestedId",
-        "the caller-proposed id (`IdRoot | Id`). `create` declares a `WriteBody` request body, but \
-         `WriteBody` deliberately EXCLUDES the id proposal (it is not part of the representation), \
-         and `create`'s params carry only the `Idempotency-Key` header — so `requestedId` has no \
-         wire home. `CreateCaps.clientProposedId` ([[core.lumen#CreateCaps]]) advertises the \
-         capability whose SOLE input this is, so the contract advertises something a conformant \
-         client cannot send: a second implementation has no declared place to put a proposed id. \
-         (The reference impl rides `?id=` undeclared.) This is a `govern-the-flag` violation, not a \
-         route gap. CLOSES WHEN: `create`'s annotation gains the carrier Donna rules for the \
-         `IdRoot | Id` union (one query param, two, or a header).",
-    ),
-    (
         "export",
         "where",
         "`export`'s own filter. Its normative line REQUIRES this parameter to exist — it rejects \
@@ -1275,13 +1262,20 @@ mod tests {
     fn the_record_member_parse_is_exact_and_not_vacuous() {
         let members = record_members("WriteBody");
         let got: BTreeSet<&str> = members.iter().map(String::as_str).collect();
-        let want: BTreeSet<&str> = ["type", "authority", "body", "metadata"].into_iter().collect();
+        let want: BTreeSet<&str> = [
+            // the four writable members, `requestedId` (create-only proposal), and the five
+            // round-trip representation members (ignored on put / refused on create).
+            "type", "authority", "body", "metadata", "requestedId", "id", "provenance",
+            "createdAt", "storageClass", "retired",
+        ]
+        .into_iter()
+        .collect();
         assert_eq!(
             got, want,
-            "record_members(\"WriteBody\") must be exactly the writer-supplied set. An EXTRA name \
-             makes an excluded input (e.g. `create`/`requestedId`) read as carried — the silent \
-             return of the blindness #472 fixed; a MISSING name makes a real member read as \
-             uncarried. Got {got:?}."
+            "record_members(\"WriteBody\") must be exactly the body's declared members. An EXTRA \
+             name (a nested record's inner field, a stray line) makes an excluded input read as \
+             carried — the silent return of the has_request_body blindness; a MISSING name makes a \
+             real member read as uncarried. Got {got:?}."
         );
         assert!(
             !members.is_empty(),

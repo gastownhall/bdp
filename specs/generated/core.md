@@ -603,7 +603,7 @@ type TypeDef is Bead {
 
 One property in a type's body — its name, its type, and its access mode. `computed` marks a derived, revision-transparent property (see §1.8); `serviceManaged` is the sibling write-access mode. Property optionality rides the property's `type`.
 
-> **Normative.** At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `serviceManaged` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A READ-ONLY member — a body property marked `computed`/`serviceManaged`, OR a SERVICE-SET envelope member (`createdAt`, `provenance`, `retired`, `storageClass`), each set by the service and never by a writer — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation is safe; supplied on `create` it is refused `400` (`invalid-parameter`), because `create` is a closed input and a writer MUST NOT forge such a value at birth. The refusal is keyed on a member being service-set / read-only, NOT on envelope membership: `id` is an envelope member a client MAY propose at `create` where the scope advertises `clientProposedId` ([CreateCaps](#CreateCaps)), so a set-wide reading that refused a proposed id would break that capability.
+> **Normative.** At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `serviceManaged` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A READ-ONLY member — a body property marked `computed`/`serviceManaged`, OR a SERVICE-SET envelope member (`createdAt`, `provenance`, `retired`, `storageClass`), each set by the service and never by a writer — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation is safe; supplied on `create` it is refused `400` (`invalid-parameter`), because `create` is a closed input and a writer MUST NOT forge such a value at birth. `id` joins this set — ignored on `put` (the URL is authoritative) and refused on `create` as a bare representation member — because the caller-proposed identity is carried instead by `create`'s `requestedId` ([RequestedId](#RequestedId)), the one proposal channel. Refusing a bare `id` on `create` therefore does NOT break `clientProposedId` ([CreateCaps](#CreateCaps)): a client proposes through `requestedId`, not by forging an `id` into the representation.
 
 ```lumen
 type PropertyDeclaration = {
@@ -1474,37 +1474,23 @@ Error model: a data primitive returns its success value and faults with a Proble
 
 ## 3.1  Write & read the resource store — create, put, patch, delete, list, revisions
 
-<a id="IdRoot"></a>
+<a id="RequestedId"></a>
 
-### `IdRoot`
+### `RequestedId`
 
-A prefix-rooted auto-id proposal (the server mints the leaf).
+A caller-proposed identity at `create` ([CreateCaps](#CreateCaps) `clientProposedId`). A TAGGED shape so the two arms are unambiguous on the wire — a reader branches on `kind`, never inferring from which field is present. Absent, the server assigns the id.
 
 ```lumen
-type IdRoot {
-  prefix: string
+type RequestedId = {
+  kind:  "exact" | "prefix",
+  value: string
 }
 ```
 
 | Member | Type | Description |
 |---|---|---|
-| `prefix` | `string` | The id prefix to mint under; the server appends the leaf segment. |
-
-<a id="Id"></a>
-
-### `Id`
-
-An exact caller-proposed id.
-
-```lumen
-type Id {
-  id: string
-}
-```
-
-| Member | Type | Description |
-|---|---|---|
-| `id` | `string` | The exact id the caller proposes. |
+| `kind` | `"exact" \| "prefix"` | Which arm — `exact` proposes `value` as the id verbatim (fail-if-exists ⇒ `identity-taken`); `prefix` asks the server to mint a fresh leaf under `value`. |
+| `value` | `string` | The exact id (`kind = "exact"`) or the prefix to mint a leaf under (`kind = "prefix"`). |
 
 <a id="create"></a>
 
@@ -1725,14 +1711,20 @@ type JsonPatch = [ JsonPatchOp ]
 
 ### `WriteBody`
 
-The request body of `create` and `put` — the full representation a writer supplies: the `type`, an optional `authority`, the `body`, and optional `metadata`. The service-set envelope members (`createdAt`, `provenance`, `retired`, `storageClass`) are NOT part of it ([rep](#rep)): refused on `create`, ignored on `put`. `id` is likewise absent, but NOT because it is service-set — a caller MAY propose it at `create` via `requestedId` where `clientProposedId` is advertised ([CreateCaps](#CreateCaps)), and on `put` the URL is authoritative. The id proposal travels outside the representation (see `create`'s `requestedId`), never in this body. Media type `application/json`.
+The request body of `create` and `put`. Its WRITABLE members are the representation a writer supplies — `type`, an optional `authority`, the `body`, optional `metadata`. `create` also reads `requestedId`, the caller-proposed identity. The remaining representation members — `id`, `createdAt`, `provenance`, `storageClass`, `retired` — are ADMITTED so a `get` → `put` round-trip of a whole [rep](#rep) validates against this schema, but they are IGNORED on `put` (service-managed, or URL-authoritative for `id`) and REFUSED on `create` (a closed input: a writer forges no identity or service value at birth — propose an id via `requestedId`, never a bare `id`). So the schema is the full representation plus `requestedId`; the per-member write rules are [put](#put)/§472, not the shape. Media type `application/json`.
 
 ```lumen
 type WriteBody = {
-  type:       PathString,
-  authority?: PackageRef,
-  body:       any,
-  metadata?:  Metadata
+  type:          PathString,
+  authority?:    PackageRef,
+  body:          any,
+  metadata?:     Metadata,
+  requestedId?:  RequestedId,
+  id?:           ResourceId,
+  provenance?:   Provenance,
+  createdAt?:    Timestamp,
+  storageClass?: StorageClass,
+  retired?:      bool
 }
 ```
 
@@ -1742,6 +1734,12 @@ type WriteBody = {
 | `authority?` | `PackageRef` |  |
 | `body` | `any` |  |
 | `metadata?` | `Metadata` |  |
+| `requestedId?` | `RequestedId` |  |
+| `id?` | `ResourceId` |  |
+| `provenance?` | `Provenance` |  |
+| `createdAt?` | `Timestamp` |  |
+| `storageClass?` | `StorageClass` |  |
+| `retired?` | `bool` |  |
 
 <a id="Envelope"></a>
 
