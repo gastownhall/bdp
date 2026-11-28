@@ -648,34 +648,6 @@ pub const LOWERED_UNDER_ANOTHER_NAME: &[(&str, &str, &str)] = &[(
 /// an author filled it in) but leaning is not a ruling, and authoring the fix would decide it.
 pub const UNCARRIED_INPUTS: &[(&str, &str, &str)] = &[
     (
-        "call",
-        "request",
-        "the invocation payload. `call` is POST with one `mode` query param and no request body, so \
-         there is no channel for the argument of the call.",
-    ),
-    (
-        "create",
-        "requestedId",
-        "`create` declares NO params and NO request body — its annotation carries only `success`, \
-         `responseHeaders` and `problem`. All five non-path inputs are uncarriable, so the \
-         generated contract describes no way to create a resource.",
-    ),
-    ("create", "type", "see `create`/`requestedId`."),
-    ("create", "authority", "see `create`/`requestedId`."),
-    ("create", "body", "see `create`/`requestedId`."),
-    ("create", "metadata", "see `create`/`requestedId`."),
-    (
-        "put",
-        "type",
-        "`put` carries its three GUARDS (`If-Match`, `If-None-Match`, `precondition`) and declares \
-         no request body, so the representation it writes has nowhere to ride. The guards being \
-         present is what makes this an omission rather than a policy: the annotation is used, just \
-         not finished.",
-    ),
-    ("put", "authority", "see `put`/`type`."),
-    ("put", "body", "see `put`/`type`."),
-    ("put", "metadata", "see `put`/`type`."),
-    (
         "export",
         "where",
         "`export`'s own filter. Its normative line REQUIRES this parameter to exist — it rejects \
