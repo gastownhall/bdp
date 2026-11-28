@@ -653,7 +653,27 @@ pub const LOWERED_UNDER_ANOTHER_NAME: &[(&str, &str, &str)] = &[(
     "selector",
     "lowered as the `select` query param. `get`'s annotation also carries `revision`, `include`, \
      `omit` and `expand`, none of which has a signature counterpart at all — so this annotation is \
-     MORE complete than its signature, not less, and the mismatch is a spelling rather than a gap.",
+     MORE complete than its signature, not less, and the mismatch is a spelling rather than a gap. \
+     \
+     THIS IS A CLAIM ABOUT THE CONTRACT AND NOTHING ELSE, and the distinction is not academic here: \
+     the binding DROPS this input. `grep -n 'Selector'` over the HTTP server returns nothing — it \
+     never constructs one — and `do_get` calls `self.scope.get(&rid, None)` with the selector \
+     hardcoded. So `?select=` on `get` is accepted and silently discarded, while the store's own \
+     refusal for an unadvertised selector sits unreachable behind a binding that never delivers the \
+     input. Measured, not inferred. \
+     \
+     An entry here says a declared input HAS A WIRE HOME. It does NOT say the subject reads it, and \
+     this register has no axis on which it could. Read as 'handled', one of this subject's twelve \
+     dropped inputs is sitting inside the register whose purpose is to certify that an input needs \
+     no further attention — which is `has_request_body` vouching for a member it excludes, one \
+     register over, and this register's SINGLE entry is already the instance. \
+     \
+     THE SHAPE THAT WOULD FIX IT, recorded rather than built because it is the input-denominator \
+     work: this triple carries a REASON and no TARGET, so nothing machine-readable connects \
+     `selector` to `select` and nothing fails if the carrier is renamed or removed. A verified \
+     alias records the target name and asserts the relation; the behavioural half then asks whether \
+     the subject reads it. Until both exist, every entry here is prose. CLOSES WHEN: the alias \
+     relation records its target and a case proves the carrier is honoured end to end.",
 )];
 
 /// Declared inputs that the generated contract CANNOT carry, registered with what each costs.
