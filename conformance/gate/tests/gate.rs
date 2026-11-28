@@ -4281,8 +4281,7 @@ impl BdpScope for NullScope {
             PrimitiveCapabilities::Get(GetCaps { selector: false }),
             PrimitiveCapabilities::Create(CreateCaps {
                 server_allocates_id: true,
-                client_proposed_id: true,
-            }),
+                client_proposed_id: true, idempotency_key: false }),
             PrimitiveCapabilities::Put(PutCaps { if_match: true, if_absent: true }),
             PrimitiveCapabilities::Patch(PatchCaps { if_match: true }),
             PrimitiveCapabilities::Delete(DeleteCaps { if_match: true }),

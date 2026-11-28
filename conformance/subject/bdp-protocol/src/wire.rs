@@ -740,6 +740,7 @@ pub enum WireCapability {
     Create {
         #[serde(rename = "serverAllocatesId", default)] server_allocates_id: bool,
         #[serde(rename = "clientProposedId", default)] client_proposed_id: bool,
+        #[serde(rename = "idempotencyKey", default)] idempotency_key: bool,
     },
     #[serde(rename = "put")]
     Put {
@@ -824,7 +825,7 @@ impl WireCapability {
             C::Changes(x) => WireCapability::Changes { sse: x.sse, jsonl: x.jsonl, filter: x.filter, selector: x.selector },
             C::Pull(x) => WireCapability::Pull { sse: x.sse, jsonl: x.jsonl, filter: x.filter, selector: x.selector },
             C::Export(x) => WireCapability::Export { revisions: x.revisions, selector: x.selector },
-            C::Create(x) => WireCapability::Create { server_allocates_id: x.server_allocates_id, client_proposed_id: x.client_proposed_id },
+            C::Create(x) => WireCapability::Create { server_allocates_id: x.server_allocates_id, client_proposed_id: x.client_proposed_id, idempotency_key: x.idempotency_key },
             C::Put(c) => WireCapability::Put { if_match: c.if_match, if_absent: c.if_absent },
             C::Patch(x) => WireCapability::Patch { if_match: x.if_match },
             C::Delete(x) => WireCapability::Delete { if_match: x.if_match },
@@ -855,7 +856,7 @@ impl WireCapability {
             WireCapability::Changes { sse, jsonl, filter, selector } => PrimitiveCapabilities::Changes(ChangesCaps { sse, jsonl, filter, selector }),
             WireCapability::Pull { sse, jsonl, filter, selector } => PrimitiveCapabilities::Pull(PullCaps { sse, jsonl, filter, selector }),
             WireCapability::Export { revisions, selector } => PrimitiveCapabilities::Export(ExportCaps { revisions, selector }),
-            WireCapability::Create { server_allocates_id, client_proposed_id } => PrimitiveCapabilities::Create(CreateCaps { server_allocates_id, client_proposed_id }),
+            WireCapability::Create { server_allocates_id, client_proposed_id, idempotency_key } => PrimitiveCapabilities::Create(CreateCaps { server_allocates_id, client_proposed_id, idempotency_key }),
             WireCapability::Put { if_match, if_absent } => PrimitiveCapabilities::Put(PutCaps { if_match, if_absent }),
             WireCapability::Patch { if_match } => PrimitiveCapabilities::Patch(PatchCaps { if_match }),
             WireCapability::Delete { if_match } => PrimitiveCapabilities::Delete(DeleteCaps { if_match }),
@@ -1101,7 +1102,7 @@ mod tests {
         use p::*;
         let caps = vec![
             PrimitiveCapabilities::Get(GetCaps { selector: true }),
-            PrimitiveCapabilities::Create(CreateCaps { server_allocates_id: true, client_proposed_id: false }),
+            PrimitiveCapabilities::Create(CreateCaps { server_allocates_id: true, client_proposed_id: false, idempotency_key: true }),
             PrimitiveCapabilities::Apply(ApplyCaps { max_writes: Some(100), acyclicity: true }),
             PrimitiveCapabilities::List(ListCaps {
                 conditions: vec![ConditionKind::Compare, ConditionKind::IsType],

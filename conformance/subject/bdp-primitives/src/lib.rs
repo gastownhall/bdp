@@ -576,7 +576,14 @@ pub struct PushCaps {
 pub struct ExportCaps { pub revisions: bool, pub selector: bool }
 
 #[derive(Clone, Debug, Default)]
-pub struct CreateCaps { pub server_allocates_id: bool, pub client_proposed_id: bool }
+pub struct CreateCaps {
+    pub server_allocates_id: bool,
+    pub client_proposed_id: bool,
+    /// Whether `create` honours an `Idempotency-Key` header (replay within a scope-defined window).
+    /// Added by the group-C ruling (#470); this subject advertises it FALSE and does not read the
+    /// header — see the note at the advertisement in bdp-inmem.
+    pub idempotency_key: bool,
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct PutCaps { pub if_match: bool, pub if_absent: bool }

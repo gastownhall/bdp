@@ -1105,10 +1105,27 @@ impl BdpScope for InMemScope {
             PrimitiveCapabilities::Get(GetCaps { selector: false }),
             PrimitiveCapabilities::Resolve(ResolveCaps { selector: false, max_batch: None }),
             PrimitiveCapabilities::Create(CreateCaps {
+                // ADVERTISED FALSE, AND HONESTLY: the group-C ruling (#470) added
+                // `CreateCaps.idempotencyKey`, and this subject implements no replay window and
+                // does not read the `Idempotency-Key` header AT ALL (zero mentions in the
+                // binding). So `false` is the true value, and advertising it is what my gate
+                // demanded: a spec-REQUIRED caps field omitted is the defect the
+                // every-required-field check exists to catch, and the merge of #470 is what
+                // made it red.
+                //
+                // THE BEHAVIOURAL HALF IS NOT CLOSED BY THIS. A header this scope advertises
+                // `false` should be REFUSED (in the operation vocabulary, unsupported ->
+                // `invalid-parameter`), not silently ignored, which is what an unread header
+                // amounts to. That makes it the thirteenth dropped input in this binding and it
+                // belongs with the other twelve, not with this advertisement.
+                //
+                // AND THE NOTE BELOW IS ABOUT THE OTHER TWO FIELDS, not this one — it predates
+                // `idempotencyKey` and explains why only the caller-proposed half narrows.
                 // A scope that mints no id of its own would be unusable, so only the
                 // caller-proposed half narrows.
                 server_allocates_id: true,
                 client_proposed_id: !self.restricted_guards,
+                idempotency_key: false,
             }),
             PrimitiveCapabilities::Put(PutCaps {
                 if_match: !self.restricted_guards,
