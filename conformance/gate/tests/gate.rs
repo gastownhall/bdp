@@ -114,6 +114,50 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
     use bdp_primitives::{BdpError as E, ConstraintViolation as CV};
     let rid = || ResourceId::head(Scope::This, Id("probe".into()));
     let rev = || Rev("r1".into());
+    // EXHAUSTIVENESS GUARD, COMPILER-ENFORCED, because `all` below is hand-written and a `Vec`
+    // cannot be exhaustiveness-checked. This is not hypothetical: `InvalidParameter` -- the variant
+    // the whole RC3 fault-vocabulary pass exists to introduce -- was added to `BdpError` and did
+    // NOT join `all`, so the Problem-type-URI assertion and the D.9 registry sweep below both ran
+    // over 13 of 14 variants while reporting themselves as the subject's emitted set. The most
+    // important new variant was the one outside the check, and nothing failed, because adding an
+    // enum variant does not touch a `vec![]`.
+    //
+    // The match has no `_` arm, so the site is exhaustiveness-checked. A count pin would not do: it
+    // would fail on a variant REMOVED too, and a count cannot say WHICH variant is missing.
+    //
+    // WHAT THIS GUARD DOES AND DOES NOT CATCH, measured rather than assumed. I first "proved" it by
+    // adding a variant to `BdpError`, and the build went red -- but at `bdp-protocol`, whose own
+    // exhaustive matches fail first and stop compilation before this crate is reached. A red build
+    // that LOOKS like this guard firing is the missed-break trap, so that was not a proof at all.
+    // Verified properly by removing the `InvalidParameter` arm from the match below: `bdp-gate`
+    // test "gate" then fails E0004 naming that variant, which is this site doing its job.
+    //
+    // So a brand-new variant is caught by the WIRE MAPPING first, and the first error a developer
+    // sees points there, not here. This guard covers the case that actually happened: the variant
+    // is added, the wire mapping / client / server arms are all written -- the obvious work, which
+    // the compiler demands -- and the gate's hand-written probe list is forgotten, because nothing
+    // demands it. That is precisely how `InvalidParameter` came to be handled in three files and
+    // absent from the sweep that reports the subject's emitted set.
+    #[allow(dead_code)]
+    fn every_bdp_error_variant_must_also_be_listed_in_all(e: &E) {
+        match e {
+            E::NotFound(..)
+            | E::Erased { .. }
+            | E::AlreadyExists(..)
+            | E::RevisionMismatch { .. }
+            | E::Conflict(..)
+            | E::Unprocessable(..)
+            | E::InvalidParameter { .. }
+            | E::LimitExceeded { .. }
+            | E::CursorExpired(..)
+            | E::ChannelNotPullable { .. }
+            | E::ChannelNotPushable { .. }
+            | E::ChannelClosed { .. }
+            | E::AlreadySettled { .. }
+            | E::Backend(..) => {}
+        }
+    }
+
     let all: Vec<E> = vec![
         E::NotFound(rid()),
         E::Erased { id: rid(), at: rev() },
@@ -123,6 +167,7 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
         E::Conflict(CV::Cycle { family: "f".into(), from: rid(), to: rid() }),
         E::Conflict(CV::Cardinality { fromprop: "p".into(), detail: "d".into() }),
         E::Unprocessable("u".into()),
+        E::InvalidParameter { capability: "pull.selector".into(), detail: "d".into() },
         E::LimitExceeded { capability: "c".into(), limit: "l".into(), detail: "d".into() },
         E::CursorExpired(Cursor(Bytes::from_static(b"c"))),
         E::ChannelNotPullable { channel: rid(), direction: "sink".into() },
