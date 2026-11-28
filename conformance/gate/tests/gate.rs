@@ -3822,7 +3822,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
 const RESIDUAL: &[(&str, &str)] = &[
     (
         "op/get/fault/400",
-        "NEW IN RC3. `get` gained `400` when the write-model / govern-the-flag work required every op that advertises a refusable option to declare its decline, and `get` was the one gap (it had declared only [404,410]). The 400 producer is a malformed read parameter: a bad `revision`, or a `select` / filter `FieldPath` whose first segment is not an envelope field (core.lumen 1.4, `invalid-parameter`). UNCOVERED because no case yet sends `get` a malformed selector or revision. CLOSES WHEN: a case issues `get` with a non-envelope FieldPath root (or a malformed `revision`) and asserts `400`.",
+        "NEW IN RC3. `get` gained `400` when the write-model / govern-the-flag work required every op that advertises a refusable option to declare its decline, and `get` was the one gap (it had declared only [404,410]). The 400 producer is a `select` / filter `FieldPath` whose first segment is not an envelope field (core.lumen 1.4, `invalid-parameter`). A malformed `revision` is NOT a producer in any conforming scope: a `Rev` is opaque (core.lumen:116 — compared for equality only, never parsed or inspected), so an unknown revision is a 404, not a 400 — there is no malformed-revision state to fault on. So the sole reachable producer is the FieldPath root rule. CLOSES WHEN: a case issues `get` with a non-envelope FieldPath root and asserts `400` — which needs the roots implementation.",
     ),
     (
         "op/push/fault/400",
