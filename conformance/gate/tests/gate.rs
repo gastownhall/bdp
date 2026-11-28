@@ -3822,11 +3822,11 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
 const RESIDUAL: &[(&str, &str)] = &[
     (
         "op/get/fault/400",
-        "NEW IN RC3. `get` gained `400` when the write-model / govern-the-flag work required every op          that advertises a refusable option to declare its decline, and `get` was the one gap (it had          declared only [404,410]). The 400 producer is a malformed read parameter: a bad `revision`, or          a `select` / filter `FieldPath` whose first segment is not an envelope field (core.lumen 1.4,          `invalid-parameter`). UNCOVERED because no case yet sends `get` a malformed selector or          revision. CLOSES WHEN: a case issues `get` with a non-envelope FieldPath root (or a malformed          `revision`) and asserts `400`.",
+        "NEW IN RC3. `get` gained `400` when the write-model / govern-the-flag work required every op that advertises a refusable option to declare its decline, and `get` was the one gap (it had declared only [404,410]). The 400 producer is a malformed read parameter: a bad `revision`, or a `select` / filter `FieldPath` whose first segment is not an envelope field (core.lumen 1.4, `invalid-parameter`). UNCOVERED because no case yet sends `get` a malformed selector or revision. CLOSES WHEN: a case issues `get` with a non-envelope FieldPath root (or a malformed `revision`) and asserts `400`.",
     ),
     (
         "op/push/fault/400",
-        "NEW IN RC3. `push` moved `limit-exceeded` from `422` to `400` when 422 was dropped from the          fault surface; a batch over `maxBatch` and a malformed jsonl record both now answer `400          invalid-parameter`. UNCOVERED because no case yet pushes past an advertised `maxBatch` or          sends a malformed push body. CLOSES WHEN: a case pushes a batch over an advertised `maxBatch`          (or a malformed record) and asserts `400`.",
+        "NEW IN RC3. `push` moved `limit-exceeded` from `422` to `400` when 422 was dropped from the fault surface; a batch over `maxBatch` and a malformed jsonl record both now answer `400 invalid-parameter`. UNCOVERED because no case yet pushes past an advertised `maxBatch` or sends a malformed push body. CLOSES WHEN: a case pushes a batch over an advertised `maxBatch` (or a malformed record) and asserts `400`.",
     ),
 ];
 
