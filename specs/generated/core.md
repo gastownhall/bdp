@@ -1725,7 +1725,7 @@ type JsonPatch = [ JsonPatchOp ]
 
 ### `WriteBody`
 
-The request body of `create` and `put` — the full representation a writer supplies: the `type`, an optional `authority`, the `body`, and optional `metadata`. The service-set envelope members (`id`, `provenance`, `createdAt`, `retired`, `storageClass`) are NOT part of it ([rep](#rep)): refused on `create`, ignored on `put`. Media type `application/json`.
+The request body of `create` and `put` — the full representation a writer supplies: the `type`, an optional `authority`, the `body`, and optional `metadata`. The service-set envelope members (`createdAt`, `provenance`, `retired`, `storageClass`) are NOT part of it ([rep](#rep)): refused on `create`, ignored on `put`. `id` is likewise absent, but NOT because it is service-set — a caller MAY propose it at `create` via `requestedId` where `clientProposedId` is advertised ([CreateCaps](#CreateCaps)), and on `put` the URL is authoritative. The id proposal travels outside the representation (see `create`'s `requestedId`), never in this body. Media type `application/json`.
 
 ```lumen
 type WriteBody = {
