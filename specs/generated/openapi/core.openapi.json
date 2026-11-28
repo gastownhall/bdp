@@ -567,6 +567,16 @@
         "tags": [
           "Core"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/IdempotencyKey"
+            }
+          }
+        ],
         "responses": {
           "201": {
             "description": "success",
@@ -818,6 +828,38 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Ordinal"
+            }
+          },
+          {
+            "name": "dedup",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "allowStale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "dryRun",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "idRoot",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -3034,11 +3076,15 @@
           },
           "clientProposedId": {
             "type": "boolean"
+          },
+          "idempotencyKey": {
+            "type": "boolean"
           }
         },
         "required": [
           "serverAllocatesId",
-          "clientProposedId"
+          "clientProposedId",
+          "idempotencyKey"
         ],
         "additionalProperties": false
       },

@@ -639,6 +639,7 @@ type Transport = "page" | "jsonl" | "sse"
 ## ReadRequest
 /// description: The input to a streaming read — where to resume, how much, the transport, and per-item shaping. ONE request type for every read, `source` ([[core.lumen#pull]]) and `snapshot` ([[core.lumen#list]] / [[core.lumen#revisions]] / [[core.lumen#export]] / stdlib `query`) alike; the valid `format` set is DERIVED from the read's nature (a `source` admits `sse`, a `snapshot` does not). `after` (a cursor) xor `from` (a fresh ordinal) are mutually exclusive. The target is the op's first parameter, not restated here.
 /// normative: Supplying both `after` and `from` is malformed and faults `400`.
+/// normative: `from` (an Ordinal) applies ONLY to a changefeed (`pull`) — a position in a monotonic stream. A SNAPSHOT read (`list` / `revisions` / `export` / stdlib `query`) has no stable ordinals, so it REJECTS `from` with `400` (`invalid-parameter`) and resumes only by `after` (a Cursor).
 /// normative: A service offering a read MUST HONOR the floor controls it accepts — not merely declare them: `after` (resume from the cursor), `limit` (window the result), and `format` (encode in the selected transport) — and MUST fault `400` on a malformed value. Silently ignoring a resume cursor or a transport selector — returning the whole set from the start, or the default encoding, as if the param were absent — is NON-CONFORMANT (the silent-failure class, like a dropped `where`). A declared floor param is a promise to act on it.
 type ReadRequest = {
   /// description: Resume at an opaque cursor (exact).
@@ -1081,7 +1082,8 @@ type Id {
 /// bdp = { kind = "primitive", primitive = "create" }
 /// description: Admit a new Bead at `POST /-/create` (under the action fence; the bare root `GET /` is the ServiceDescriptor). Caller-proposed id optional; fail-if-exists → `identity-taken` (409). Returns the created resource's pinned `ref` (rev = the minted revision); its URL in `Location`. (Create-if-absent at a known id is `put` with `ifAbsent` / `If-None-Match: *`, not `create`.)
 /// normative: `create` input is closed — an envelope member Core does not define is refused, not ignored (this does not reach inside `body`/`metadata`, which Core does not interpret). An id already in use, used and retired, or — when `aliases` is advertised — held by a live alias ([[core.lumen#Alias]]), is refused with `identity-taken`; an unrequested server-minted id likewise avoids live alias names.
-/// openapi = { operationId = "create", method = "POST", pathItem = "scope", tags = ["Core"], success = { status = 201 }, responseHeaders = { Location = { schema = "AbsoluteHttpUrl" } }, problem = { status = [400,409] } }
+/// normative: IDEMPOTENT CREATE. When `CreateCaps.idempotencyKey` is advertised, `create` honors an `Idempotency-Key` request header — an opaque client string: within a scope-defined replay window, a repeat carrying the same key returns the ORIGINAL result (the same created resource's pinned `ref`), never a second resource and never `identity-taken`. A scope that does not advertise it MAY ignore the header (best-effort). `import` needs no such key — its resume idempotency is per-record `(session, ordinal)` ([[core.lumen#import]]) — and `call` carries its key in the request body (`Request.idempotencyKey`), not this header. Idempotent create at a KNOWN id needs no key at all: it is `put` under `If-None-Match: *` ([[core.lumen#put]]).
+/// openapi = { operationId = "create", method = "POST", pathItem = "scope", tags = ["Core"], params = { idempotencyKey = { in = "header", name = "Idempotency-Key", schema = "IdempotencyKey", required = false } }, success = { status = 201 }, responseHeaders = { Location = { schema = "AbsoluteHttpUrl" } }, problem = { status = [400,409] } }
 command create(
     /// description: The scope to create the resource in.
     // Open: adopt `self` parameters here for the Lumen language bindings?
@@ -1095,7 +1097,9 @@ command create(
     /// description: The bead's body — the domain payload (`any` at core; the typed `body: T` is the pack-level view). The CLI lowers property flags into this record.
     body:         any,
     /// description: Optional open sidecar the protocol does not interpret.
-    metadata?:    Metadata
+    metadata?:    Metadata,
+    /// description: Optional client replay key → `Idempotency-Key` header (see the idempotent-create normative). Honored iff `CreateCaps.idempotencyKey`.
+    idempotencyKey?: IdempotencyKey
   ) -> pinned<any>
 // >DB? can `create` admit a content resource (media-type `type` + registry authority), or only `put`?
 
@@ -1555,7 +1559,7 @@ type ImportId is string
 /// normative: Backpressure — an `ImportAck` carrying `credit: 0` and a deferred tail — is soft and temporal, not an error, exactly as [[core.lumen#push]]. It is distinct from `limit-exceeded` (`400`), the hard rejection of a request that exceeds a static capability bound, fixed by shrinking the request. `dryRun` ([[core.lumen#ImportStrategy]]) is inherently one-shot — nothing durable is written, so nothing can be resumed — and returns a single `complete` ack.
 /// normative: `import` is CALLER-DRIVEN exactly as [[core.lumen#push]] is pusher-driven — the caller DELIVERS the records in the request body; the scope reads nothing from a caller-supplied source and issues no call back to the caller. Backpressure rides the `ImportAck` (`credit`/`acceptedThrough`), and the caller re-offers the deferred tail as the next request: there is no service-initiated pull, and no stream, cursor or channel reference is handed to the scope to drain.
 /// normative: Across a chunked (resumed) import, `ExportBegin` appears only in the FIRST batch (`fromOrdinal = 1`) and `ExportEnd` only in the final batch (the one that earns `complete`); intermediate batches carry neither. A TOMBSTONE record (`retired: true`, `body: null`, [[core.lumen#rep]]) is applied by MINTING the tombstone revision in commit order — history-restore replays a `delete` at that point, not a `create`/`put` of a null body — and a current-state import of a tombstone leaves the id retired.
-/// openapi = { operationId = "import", method = "POST", pathItem = "scope", tags = ["Core"], params = { importId = { in = "query", schema = "ImportId", required = false }, fromOrdinal = { in = "query", schema = "Ordinal", required = false } }, request = { contentType = "application/jsonl" }, success = { status = 200 }, problem = { status = [400] } }
+/// openapi = { operationId = "import", method = "POST", pathItem = "scope", tags = ["Core"], params = { importId = { in = "query", schema = "ImportId", required = false }, fromOrdinal = { in = "query", schema = "Ordinal", required = false }, dedup = { in = "query", schema = "bool", required = false }, allowStale = { in = "query", schema = "bool", required = false }, dryRun = { in = "query", schema = "bool", required = false }, idRoot = { in = "query", schema = "string", required = false } }, request = { contentType = "application/jsonl" }, success = { status = 200 }, problem = { status = [400] } }
 command import(
     /// description: The scope to import into.
     scope:        Scope,
@@ -1750,7 +1754,9 @@ type CreateCaps = {
   /// description: Whether the server will allocate the id (no `requestedId`).
   serverAllocatesId: bool,
   /// description: Whether a caller-proposed id (`requestedId`) is honored.
-  clientProposedId:  bool
+  clientProposedId:  bool,
+  /// description: Whether `create` honors an `Idempotency-Key` header (replay within a scope-defined window).
+  idempotencyKey:    bool
 }
 
 ## PutCaps
@@ -2028,6 +2034,7 @@ type PushCaps = {
 //   BDP-Cause        a bare cause token
 //   BDP-Provenance   the caller's provenance part, as JSON (ASCII, escaped)
 //   BDP-Metadata     per-request metadata, as JSON
+//   Idempotency-Key  opaque client replay key for `create` (iff `CreateCaps.idempotencyKey`)
 //   Rules: one header per member; each appears at most once; header names use
 //   hyphens, never underscores. The three together have a floor of 4096 bytes a
 //   Scope MUST accept (its max is advertised); oversize ⇒ `request-too-large`,

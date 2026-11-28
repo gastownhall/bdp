@@ -2190,11 +2190,15 @@
         },
         "clientProposedId": {
           "type": "boolean"
+        },
+        "idempotencyKey": {
+          "type": "boolean"
         }
       },
       "required": [
         "serverAllocatesId",
-        "clientProposedId"
+        "clientProposedId",
+        "idempotencyKey"
       ],
       "additionalProperties": false
     },
