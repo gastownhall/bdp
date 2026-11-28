@@ -209,6 +209,49 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
         sampled.difference(&expected).collect::<Vec<_>>(),
     );
 
+    // AND THE SET'S OWN BLIND SPOT, which a peer found by taking this form into their tree and
+    // then looking for what it cannot see. A set TOLERATES MULTI-SAMPLING BY DESIGN -- that is
+    // exactly why it is right for `Conflict`, sampled once per `ConstraintViolation` arm -- and the
+    // cost of that tolerance is that a DROPPED SAMPLE OF A MULTI-SAMPLED VARIANT is invisible to
+    // it. Drop the `Cycle` sample and `Conflict` is still in the set, so the assertion above stays
+    // silent while a third of the arm goes unexercised. Three samples of one variant are three
+    // copies of one assertion as far as the set is concerned.
+    //
+    // So the variant that MOTIVATED the set needs a companion assertion over its INNER
+    // discriminator. Asserted over what `from_error` actually EMITS rather than over the sample
+    // shapes, which buys a second failure for free: an arm that forgets to set its `constraint`
+    // discriminator produces `None` and goes missing from this set exactly as a dropped sample does.
+    const CONSTRAINT_DISCRIMINATORS: &[&str] = &["cardinality", "cycle", "uniqueness"];
+    let emitted_constraints: BTreeSet<String> = all
+        .iter()
+        .filter(|e| matches!(e, E::Conflict(..)))
+        .filter_map(|e| bdp_protocol::wire::WireProblem::from_error(e).1.constraint)
+        .collect();
+    let want_constraints: BTreeSet<String> =
+        CONSTRAINT_DISCRIMINATORS.iter().map(|s| s.to_string()).collect();
+    assert_eq!(
+        emitted_constraints, want_constraints,
+        "the `Conflict` samples do not exercise every `ConstraintViolation` arm. Missing: {:?}; \
+         unexpected: {:?}. `Conflict` is ONE member of the variant set above, so that assertion \
+         cannot see a missing arm here -- and each arm sets a different `constraint` discriminator \
+         and different companion fields (`property`/`conflicts_with` on uniqueness alone), so an \
+         unexercised arm is an unexercised wire shape, not a duplicate of its siblings",
+        want_constraints.difference(&emitted_constraints).collect::<Vec<_>>(),
+        emitted_constraints.difference(&want_constraints).collect::<Vec<_>>(),
+    );
+
+    // A NEW `ConstraintViolation` ARM must break the build here, for the same reason `variant_name`
+    // exists one level up: the list above is hand-written and an added arm would otherwise join the
+    // enum without joining either assertion.
+    fn constraint_name(c: &CV) -> &'static str {
+        match c {
+            CV::Uniqueness { .. } => "uniqueness",
+            CV::Cycle { .. } => "cycle",
+            CV::Cardinality { .. } => "cardinality",
+        }
+    }
+    let _ = constraint_name;
+
     // Codes this subject emits that D.9 does not register. Registered so the gate is green on the
     // known set and red on a new one; the spec-side spelling is named where one exists, because
     // that is the repair, not a rename of the registry.
