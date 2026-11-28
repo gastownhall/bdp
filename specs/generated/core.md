@@ -879,6 +879,8 @@ The input to a streaming read — where to resume, how much, the transport, and 
 
 > **Normative.** Supplying both `after` and `from` is malformed and faults `400`.
 
+> **Normative.** `from` (an Ordinal) applies ONLY to a changefeed (`pull`) — a position in a monotonic stream. A SNAPSHOT read (`list` / `revisions` / `export` / stdlib `query`) has no stable ordinals, so it REJECTS `from` with `400` (`invalid-parameter`) and resumes only by `after` (a Cursor). The code is `invalid-parameter`, not `malformed-request`: `from` is in the read's vocabulary TRANSITIVELY — a `ReadRequest` member the snapshot read's signature carries — so it is a declared input the op declines, even where the op's own param table omits it.
+
 > **Normative.** A service offering a read MUST HONOR the floor controls it accepts — not merely declare them: `after` (resume from the cursor), `limit` (window the result), and `format` (encode in the selected transport) — and MUST fault `400` on a malformed value. Silently ignoring a resume cursor or a transport selector — returning the whole set from the start, or the default encoding, as if the param were absent — is NON-CONFORMANT (the silent-failure class, like a dropped `where`). A declared floor param is a promise to act on it.
 
 ```lumen
@@ -1511,6 +1513,8 @@ type Id {
 Admit a new Bead at `POST /-/create` (under the action fence; the bare root `GET /` is the ServiceDescriptor). Caller-proposed id optional; fail-if-exists → `identity-taken` (409). Returns the created resource's pinned `ref` (rev = the minted revision); its URL in `Location`. (Create-if-absent at a known id is `put` with `ifAbsent` / `If-None-Match: *`, not `create`.)
 
 > **Normative.** `create` input is closed — an envelope member Core does not define is refused, not ignored (this does not reach inside `body`/`metadata`, which Core does not interpret). An id already in use, used and retired, or — when `aliases` is advertised — held by a live alias ([Alias](#Alias)), is refused with `identity-taken`; an unrequested server-minted id likewise avoids live alias names.
+
+> **Normative.** IDEMPOTENT CREATE. When `CreateCaps.idempotencyKey` is advertised, `create` honors an `Idempotency-Key` request header — an opaque client string: within a scope-defined replay window, a repeat carrying the same key returns the ORIGINAL result (the same created resource's pinned `ref`), never a second resource and never `identity-taken`. A scope that does not advertise it MAY ignore the header (best-effort). `import` needs no such key — its resume idempotency is per-record `(session, ordinal)` ([import](#import)) — and `call` carries its key in the request body (`Request.idempotencyKey`), not this header. Idempotent create at a KNOWN id needs no key at all: it is `put` under `If-None-Match: *` ([put](#put)).
 
 ```lumen
 command create(
@@ -2550,7 +2554,8 @@ Limits advertised for `create`.
 ```lumen
 type CreateCaps = {
   serverAllocatesId: bool,
-  clientProposedId:  bool
+  clientProposedId:  bool,
+  idempotencyKey:    bool
 }
 ```
 
@@ -2558,6 +2563,7 @@ type CreateCaps = {
 |---|---|---|
 | `serverAllocatesId` | `bool` | Whether the server will allocate the id (no `requestedId`). |
 | `clientProposedId` | `bool` | Whether a caller-proposed id (`requestedId`) is honored. |
+| `idempotencyKey` | `bool` | Whether `create` honors an `Idempotency-Key` header (replay within a scope-defined window). |
 
 <a id="PutCaps"></a>
 
@@ -2904,6 +2910,7 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
   BDP-Cause        a bare cause token
   BDP-Provenance   the caller's provenance part, as JSON (ASCII, escaped)
   BDP-Metadata     per-request metadata, as JSON
+  Idempotency-Key  opaque client replay key for `create` (iff `CreateCaps.idempotencyKey`)
   Rules: one header per member; each appears at most once; header names use
   hyphens, never underscores. The three together have a floor of 4096 bytes a
   Scope MUST accept (its max is advertised); oversize ⇒ `request-too-large`,
