@@ -4752,25 +4752,26 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
 /// becomes covered fails. So the residual cannot grow silently and an entry cannot outlive its
 /// blocker.
 const RESIDUAL: &[(&str, &str)] = &[
+    // SUBJECT-SIDE MEASUREMENT for the row below, kept separate from the entry ON PURPOSE. The
+    // entry's text is the spec owner's and they are narrowing it on main in their own batch, so
+    // writing my version into the same string would put two authors on one entry -- the collision
+    // this fleet has a rule against. What follows is about THIS SUBJECT, which is mine to state.
+    //
+    // NO PRODUCER HERE, which is a different fact from no case being written. Measured from source:
+    // `do_get` passes `?revision=` into `resource_id_from` unvalidated; inmem's `get` resolves it
+    // through `store.at_rev` and answers `NotFound` for anything unknown, so a bogus revision is a
+    // 404. The selector refusal in inmem's `get` fires only when `get.selector` is advertised
+    // FALSE and this subject advertises it TRUE, so that arm is unreachable here by its own
+    // advertisement rather than by any code path.
+    //
+    // AND THE REVISION CANDIDATE IS FORBIDDEN, NOT MERELY ABSENT -- core.lumen:116 is normative
+    // that a `Rev` is "opaque: compared for equality only, never parsed or inspected", so no
+    // conforming scope may reject one for its FORM. The spec owner has accepted this and is
+    // dropping that candidate on main; when their narrowing merges, the sole reachable producer is
+    // the FieldPath root rule, which waits on the roots work.
     (
         "op/get/fault/400",
-        "NO PRODUCER IN THIS SUBJECT, which is a different sentence from `no case yet` and the \
-         reason is worth the row. `get` gained `400` in RC3 (#469) and the entry as written named \
-         two candidate producers: a malformed `revision`, or a `select`/filter `FieldPath` whose \
-         first segment is not an envelope field. MEASURED, FROM SOURCE: `do_get` passes `revision` \
-         into `resource_id_from` unvalidated, inmem's `get` resolves it via `store.at_rev` and \
-         yields `NotFound` for anything unknown -- a 404. The selector refusal at inmem's `get` \
-         fires only when `advertised_option(.., \"get\", \"selector\")` is FALSE, and this \
-         subject advertises it true, so that arm is unreachable here by its own advertisement. \
-         AND THE MALFORMED-REVISION CANDIDATE IS NOT MERELY ABSENT, IT IS FORBIDDEN: core.lumen:116 \
-         is normative that `A Rev is opaque: compared for equality only, never parsed or \
-         inspected`, so no conforming scope may reject a revision for its FORM -- every string is a \
-         syntactically valid Rev that either matches a stored one or does not, which is 404. A 400 \
-         there would require the inspection the clause prohibits. So that candidate cannot close \
-         this row in ANY subject, not just this one, and the spec owner may want the CLOSES-WHEN \
-         narrowed accordingly. CLOSES WHEN: the FieldPath root rule is implemented here (a \
-         non-envelope first segment -> 400 `invalid-parameter`) and a case drives `get` with one. \
-         That is the only reachable producer left, and it waits on the roots work.",
+        "NEW IN RC3. `get` gained `400` when the write-model / govern-the-flag work required every op that advertises a refusable option to declare its decline, and `get` was the one gap (it had declared only [404,410]). The 400 producer is a malformed read parameter: a bad `revision`, or a `select` / filter `FieldPath` whose first segment is not an envelope field (core.lumen 1.4, `invalid-parameter`). UNCOVERED because no case yet sends `get` a malformed selector or revision. CLOSES WHEN: a case issues `get` with a non-envelope FieldPath root (or a malformed `revision`) and asserts `400`.",
     ),
     // `op/push/fault/400` HAD AN ENTRY HERE and it is gone because the row is now COVERED, not
     // because the entry was wrong. The spec owner added it as uncovered in #469 -- correctly, at
