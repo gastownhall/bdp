@@ -1263,6 +1263,32 @@ pub const CAPABILITY_FIELDS_THE_WIRE_CANNOT_EMIT: &[(&str, &str)] = &[
 mod tests {
     use super::*;
 
+    /// `record_members` is the one parse in this file with no vacuity pin, and its failure mode is
+    /// asymmetric. A TOTAL or PARTIAL under-read fails loud or noisy (a real member reads as
+    /// uncarried). An OVER-read — a nested record's inner members collected AS the outer type's, or
+    /// a stray `name:` line — makes an EXCLUDED input read as carried, which silently restores the
+    /// `has_request_body` blindness this module exists to prevent AND lets the inverse arm of
+    /// `every_declared_input_is_carriable_or_registered` delete the register entry as stale. That is
+    /// the exact failure #472 fixed. `WriteBody` has no nesting today, so this is latent — which is
+    /// precisely when it is cheap to pin.
+    #[test]
+    fn the_record_member_parse_is_exact_and_not_vacuous() {
+        let members = record_members("WriteBody");
+        let got: BTreeSet<&str> = members.iter().map(String::as_str).collect();
+        let want: BTreeSet<&str> = ["type", "authority", "body", "metadata"].into_iter().collect();
+        assert_eq!(
+            got, want,
+            "record_members(\"WriteBody\") must be exactly the writer-supplied set. An EXTRA name \
+             makes an excluded input (e.g. `create`/`requestedId`) read as carried — the silent \
+             return of the blindness #472 fixed; a MISSING name makes a real member read as \
+             uncarried. Got {got:?}."
+        );
+        assert!(
+            !members.is_empty(),
+            "the WriteBody record parse returned nothing — the `type` anchor or the brace scan moved"
+        );
+    }
+
     /// Every declared input must have somewhere on the wire to ride, or be REGISTERED as not
     /// having one. Asserted in both directions, so neither the gap nor the register can rot.
     #[test]
