@@ -1,10 +1,10 @@
 // =============================================================================
 // memory.lumen — the Memory pack (the resource / relationship model)
 // =============================================================================
-// A BDP pack modelling arbitrary knowledge (Memory), obligations (the Constraint
-// family), assessments (Evaluation) and reified conformance claims (Conformance)
-// on the 0.2.3 resource model, with §2 deriving the command surface. Companion
-// to the Issue and stdlib packs; a sibling of issue.lumen in form.
+// A BDP pack modelling arbitrary knowledge (Memory) and obligations (the
+// Constraint family) on the 0.2.3 resource model, with §2 deriving the command
+// surface. Companion to the Issue and stdlib packs; a sibling of issue.lumen in
+// form.
 //
 // This is a PORT of the preview-3 ("v0.1", now end-of-lifed) Memory pack onto the
 // 0.2.3 model. Preview 3 wrote its relationships as a markdown Link/edge DSL;
@@ -57,7 +57,7 @@ type markdown is string
 // §1.1  Memory — arbitrary knowledge (root; OPEN, directly instantiable)
 // -----------------------------------------------------------------------------
 
-/// description: Memory — a unit of arbitrary knowledge. Plain memories exist and the Constraint/Evaluation/Conformance packs refine subtypes. `title`/`status` are the named-content labels; `body` is Markdown and MAY be empty.
+/// description: Memory — a unit of arbitrary knowledge. Plain memories exist and the Constraint family refines subtypes. `title`/`status` are the named-content labels; `body` is Markdown and MAY be empty.
 /// normative: A Memory holds NO relationship fields. Its context pointers, its replacement and (for the Constraint subtypes) its obligations are `rel<F, T>` Links (§1.3), not fields here. `createdAt`/`revision`/provenance live on the core envelope, not in the body.
 /// normative: `supersededBy` is COMPUTED — the projection of this Memory's ≤1 outgoing `SupersededBy` Link (§1.3.2). It is revision-transparent: reading it never advances the Memory's revision, emits no event and never enters its content hash. Absent when the Memory has no successor.
 type Memory is Bead {
@@ -107,7 +107,7 @@ type Specification is Constraint {}
 
 // §1.3.1  References — unowned context pointer
 /// description: References — a context pointer from a Bead to a useful resource. UNOWNED: a write revises neither endpoint. The canonical "this bead refers to that one".
-/// normative: Endpoint eligibility is CORRELATED, not arbitrary: Memory→Memory, Memory→Issue, Issue→Memory, or any Bead→Constraint. The parent target is `resource`; the eligible pairs are a writer-enforced restriction this signature cannot narrow. NOT `unique` — parallel References over one pair coexist (separate calls do not deduplicate) and cycles are allowed; a self-Link (source = target by identity) is refused. Unowned ⇒ no source-revision guard.
+/// normative: Endpoint eligibility: AT LEAST ONE endpoint is a Memory. The source is always a Bead (structural parent `rel<Bead, resource>`); the rule adds that the source is a Memory OR the target is a Memory — i.e. `<Memory, resource>` or `<Bead, Memory>` — so every reference touches the knowledge graph on one end while the other may be any resource (a Constraint target qualifies, being a Memory). This one-end-a-Memory restriction is writer-enforced; the signature cannot narrow to it. NOT `unique` — parallel References over one pair coexist (separate calls do not deduplicate) and cycles are allowed; a self-Link (source = target by identity) is refused. Unowned ⇒ no source-revision guard.
 type References is rel<Bead, resource> {
   /// cli.flag: --title
   title?:  string { minLength: 1 },
@@ -159,45 +159,13 @@ type SubjectTo is rel<Bead, Constraint> {
 }
 
 
-// -----------------------------------------------------------------------------
-// §1.4  Evaluation — an assessment over a subject group
-// -----------------------------------------------------------------------------
-// Type-only (no CLI surface in [[memory-cli.md]] yet): carried from the model so
-// Conformance (§1.5) has an owning assessment to name. `subjects` is a group, not
-// a SubjectTo governance declaration — the two are distinct concerns.
-
-/// description: Evaluation — an assessment over a NONEMPTY group of subject resources.
-type Evaluation is Memory {
-  subjects: set<ref<resource>> { minSize: 1 },
-}
-
-
-// -----------------------------------------------------------------------------
-// §1.5  Conformance — a reified claim (abstract; three concrete subtypes)
-// -----------------------------------------------------------------------------
-// Type-only (no CLI surface yet). A Conformance is a CLAIM with its own identity
-// and provenance, so it is a bead — NOT a SubjectTo Link nor a bare edge. It
-// names the Constraint it claims about and the Evaluation that owns the subjects.
-
-/// description: Conformance — a reified CLAIM with its own identity and provenance (a bead, not a Link). Abstract: only the concrete subtypes below are instantiated. `constraint` is what it claims about; `evaluation` is the owning assessment (which names the subjects).
-abstract type Conformance is Bead {
-  constraint: ref<Constraint>,
-  evaluation: ref<Evaluation>,
-}
-/// description: Addresses — the Evaluation engages the Constraint (claim of relevance, not yet a verdict).
-type Addresses is Conformance {}
-/// description: Satisfies — the Evaluation finds the Constraint satisfied.
-type Satisfies is Conformance {}
-/// description: Violates — the Evaluation finds the Constraint violated.
-type Violates is Conformance {}
-
-
 // #############################################################################
 // §2. The command surface — derived from §1
 // #############################################################################
-// As issue.lumen: the generic verbs (§2.A) ARE core primitives and are NOT
-// redefined; §2.0 is the error model; §2.B creates the relationship resources;
-// §2.C is the relationship reads. Queries are `fn` (safe); writes are `command`.
+// As issue.lumen: the generic verbs (§2.A) render core primitives, pinned as thin
+// declared ops in §2.D; §2.0 is the error model; §2.B creates the relationship
+// resources; §2.C is the relationship reads. Queries are `fn` (safe); writes are
+// `command`.
 // The signatures model the SHAPE — representative parameters, not every field —
 // and share the named-content inputs (`title`/`body`/`status`) and, on an owned
 // relationship, the `ifSourceRevision` guard. The relationship SEMANTICS are
@@ -213,17 +181,19 @@ type Violates is Conformance {}
 // -----------------------------------------------------------------------------
 // §2.A  Generic verbs → core primitives (rendered, never redefined)
 // -----------------------------------------------------------------------------
-//   remember  → create(Memory)              recall    → get(ref<Memory>):body
+//   remember  → put(Memory) upsert / create  recall    → get(ref<Memory>)
 //   memories   → list(Memory, where?)        update    → patch(ref<Memory>, …)
 //   forget     → delete(ref<Memory>)         show      → get(ref<Memory>)
 // `remember`/`recall`/`memories`/`forget` are the canonical Memory spellings of
 // the existing top-level commands; both paths share one handler. A generic verb
-// gains no Memory-specific behaviour — behaviour lives in §2.B/§2.C. `recall`
-// projects the body (a `get` selector); `memories` is a summary `list`. Ordinary
-// Bead CRUD is the core primitives', not re-specified; a relationship, being a
-// resource, is likewise created/deleted/read with those primitives — §2.B adds a
-// pack command only where there is relationship behaviour beyond a bare `create`
-// (endpoint eligibility, self-link, cardinality, acyclicity).
+// gains no Memory-specific behaviour — behaviour lives in §2.B/§2.C — but these
+// four are PINNED as thin declared ops in §2.D so their CLI shape is specified:
+// `remember` is an upsert (keyed by `--key`, else create), `recall` is the Memory
+// spelling of `show` (a full `get`), `memories` is a `list`, `forget` is `delete`.
+// Ordinary Bead CRUD is otherwise the core primitives', not re-specified; a
+// relationship, being a resource, is likewise created/deleted/read with those
+// primitives — §2.B adds a pack command only where there is relationship behaviour
+// beyond a bare `create` (endpoint eligibility, self-link, cardinality, acyclicity).
 
 // -----------------------------------------------------------------------------
 // §2.0  The error model — primitives fault; operations declare a Result<T, E>
@@ -422,3 +392,46 @@ fn listSubjects(
     /// cli.positional: 0
     constraint: ref<Constraint>
   ) -> [ rep<Bead> ]
+
+// -----------------------------------------------------------------------------
+// §2.D  Convenience entry points — the Memory spellings of core CRUD
+// -----------------------------------------------------------------------------
+// The four retained compatibility names (§2.A), pinned here as THIN declared ops
+// so their CLI shape is specified rather than left to the rendering. Each adds no
+// behaviour beyond the one core primitive it renders: `remember` is an upsert
+// (`put` keyed by `--key`, or `create` when the key is absent), `recall` and
+// `memories` are reads (`get`/`list`), `forget` is `delete`. Writes are `command`,
+// reads `fn` (§2); a core-primitive fault (not-found, conflict, precondition)
+// surfaces as a `Problem`, so none carries a domain `Result<T, E>`.
+
+/// description: Remember a Memory — create one, or upsert onto `--key` when given; the Memory spelling of `put`/`create` (§2.A). Returns the stored representation. `bd memory remember` / top-level `remember`. (`memory/remember`.)
+/// cli.name: "remember"
+command remember(
+    /// cli.positional: 0
+    title: string,
+    /// cli.flag: --key
+    key?:  Id,
+    /// cli.flag: --body
+    body?: markdown
+  ) -> rep<Memory>
+
+/// description: Recall a Memory by id — the Memory spelling of `show`/`get`, returning the full representation. `bd memory recall` / top-level `recall`. (`memory/recall`.)
+/// cli.name: "recall"
+fn recall(
+    /// cli.positional: 0
+    key: Id
+  ) -> rep<Memory>
+
+/// description: Forget a Memory by id — the Memory spelling of `delete`; returns the tombstone `Rev` ([[core.lumen#delete]]). Idempotent on an existing Memory. `bd memory forget` / top-level `forget`. (`memory/forget`.)
+/// cli.name: "forget"
+idempotent command forget(
+    /// cli.positional: 0
+    key: Id
+  ) -> Rev
+
+/// description: List Memories — the Memory spelling of `list`, optionally narrowed by `searchText`. `bd memory memories` / top-level `memories`. (`memory/memories`.)
+/// cli.name: "memories"
+fn memories(
+    /// cli.positional: 0
+    searchText?: string
+  ) -> [ rep<Memory> ]

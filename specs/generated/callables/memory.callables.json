@@ -395,6 +395,80 @@
         }
       ],
       "returns": "[ rep<Bead> ]"
+    },
+    {
+      "path": "memory/remember",
+      "operation": "remember",
+      "safe": false,
+      "idempotent": false,
+      "cli": "remember",
+      "summary": "Remember a Memory — create one, or upsert onto `--key` when given; the Memory spelling of `put`/`create` (§2.A)",
+      "parameters": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "key",
+          "type": "Id",
+          "required": false
+        },
+        {
+          "name": "body",
+          "type": "markdown",
+          "required": false
+        }
+      ],
+      "returns": "rep<Memory>"
+    },
+    {
+      "path": "memory/recall",
+      "operation": "recall",
+      "safe": true,
+      "idempotent": false,
+      "cli": "recall",
+      "summary": "Recall a Memory by id — the Memory spelling of `show`/`get`, returning the full representation",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "Id",
+          "required": true
+        }
+      ],
+      "returns": "rep<Memory>"
+    },
+    {
+      "path": "memory/forget",
+      "operation": "forget",
+      "safe": false,
+      "idempotent": true,
+      "cli": "forget",
+      "summary": "Forget a Memory by id — the Memory spelling of `delete`; returns the tombstone `Rev` ([[core.lumen#delete]])",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "Id",
+          "required": true
+        }
+      ],
+      "returns": "Rev"
+    },
+    {
+      "path": "memory/memories",
+      "operation": "memories",
+      "safe": true,
+      "idempotent": false,
+      "cli": "memories",
+      "summary": "List Memories — the Memory spelling of `list`, optionally narrowed by `searchText`",
+      "parameters": [
+        {
+          "name": "searchText",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "returns": "[ rep<Memory> ]"
     }
   ]
 }
