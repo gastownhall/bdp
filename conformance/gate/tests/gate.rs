@@ -3821,61 +3821,12 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
 /// blocker.
 const RESIDUAL: &[(&str, &str)] = &[
     (
-        "op/patch/fault/409",
-        "NO CORE PRODUCER PINNED AT 409 — and I have now been wrong about this row's blocker three \
-         times, each time with the claim true and the reasoning stale. (1) I said no code spelling \
-         was available; CATR1=C made the code ADVISORY, so the spelling blocks nothing. (2) I said \
-         the immutable-envelope condition would ground it, after showing that the cycle-closing \
-         framing names a GRAPH-MODEL producer and graph is corelib, not core. (3) That condition is \
-         Core but its STATUS IS UNPINNED. core.lumen:1133 is normative and says a patch naming an \
-         envelope member (`/id`, `/provenance`, `/createdAt`, `/retired`), the whole-document root, \
-         or a `computed`/`serviceManaged` property FAULTS — and names no status at all. patch \
-         declares [400,404,409,410,412,415,422], so `faults` does not select 409. THE EVIDENCE LEANS \
-         400, from an asymmetry in the spec rather than from taste: core.lumen:472 says a read-only \
-         member supplied on a write (`create`/`put`) is IGNORED, NEVER FAULTED, so a get-put round- \
-         trip stays safe. The fault is therefore specific to patch, where the caller NAMES an \
-         unwritable path — a defective patch document, which reads as `400 invalid-parameter` rather \
-         than a state conflict. It is not 422 either, by the membership test that 422 holds iff \
-         shrinking the request fixes it: removing the offending op is correcting an error, not \
-         shrinking to a bound. SO ALL THREE 409 ROWS ARE ONE SHAPE, not three, and my earlier report \
-         that patch/409 was the coverable one is RETRACTED: each is a declared 409 with no Core \
-         producer pinned at 409. The spec owner is putting them to Donna as a single producer/status \
-         question. CLOSES WHEN: Donna pins a Core 409 producer for any of the three — pinning the \
-         read-only-member refusal to 409 would do it for patch — or rules all three undeclared.",
+        "op/get/fault/400",
+        "NEW IN RC3. `get` gained `400` when the write-model / govern-the-flag work required every op          that advertises a refusable option to declare its decline, and `get` was the one gap (it had          declared only [404,410]). The 400 producer is a malformed read parameter: a bad `revision`, or          a `select` / filter `FieldPath` whose first segment is not an envelope field (core.lumen 1.4,          `invalid-parameter`). UNCOVERED because no case yet sends `get` a malformed selector or          revision. CLOSES WHEN: a case issues `get` with a non-envelope FieldPath root (or a malformed          `revision`) and asserts `400`.",
     ),
     (
-        "op/delete/fault/409",
-        "UNREACHABLE BY CONSTRUCTION, and the spec owner leans UNDECLARE. delete's only 409 producer \
-         is prose: a service that enforces referential integrity faults when inbound references pin \
-         the resource — ADVERTISED, NOT BASE. `DeleteCaps` carries exactly two fields, `ifRevision` \
-         and `precondition`, neither of which advertises RI enforcement, so nothing in the \
-         capability surface can advertise the behaviour and no scope can legitimately reach the row. \
-         The owner's reading: the producer is not ABSENT but CORELIB — the relationship/graph model \
-         it belongs to is a corelib surface, not Core — so Core should not declare a 409 for a fault \
-         the base protocol does not own. Same shape as Ruling D's 413/414. The alternative is to \
-         make RI a Core capability, which pulls a graph-model feature into Core against the spec's \
-         own line. Either way it moves the denominator, so it is Donna's. CORRECTION TO MY OWN \
-         EVIDENCE: this entry said there was no `DeleteCaps` record in core.lumen at all. False. My \
-         grep was for `record DeleteCaps`, and core.lumen declares caps as `type` — `^record [A-Z]` \
-         matches ZERO lines in the whole file while `^type [A-Z]*Caps` matches 12, so that pattern \
-         could only ever return absence, for any caps type I asked it about. The conclusion survived \
-         because the two real fields do not advertise RI; the stated evidence did not. CLOSES WHEN: \
-         Donna rules undeclare, or a capability field is added.",
-    ),
-    (
-        "op/import/fault/409",
-        "NO REQUEST-LEVEL PRODUCER, and the spec owner leans UNDECLARE. Import's only conflict \
-         notion is the per-record `Conflicted` fate, which counts toward `acceptedThrough` and rides \
-         a SUCCESSFUL `ImportAck` — a 200. `dedup` skips, `idRoot` remaps, and an un-absorbed \
-         collision is reported `Conflicted` in the results, all at 200. D.8's 409 row names `call`, \
-         `create` and `put` under `If-None-Match`, not import, and Donna's ordinal-key ruling is \
-         about that per-record fate rather than a request fault. So the `identity-taken` inheritance \
-         I floated does not happen: import absorbs collisions instead of faulting them. The owner \
-         searched independently for a request-level 409 producer and found none, and carries one \
-         caveat: IF a cross-import conflict — two imports crossing on one `importId` — was meant to \
-         be a request 409. Nothing names one, and the importId's job is described as keeping imports \
-         from crossing, not as faulting when they do. CLOSES WHEN: Donna rules undeclare, or that \
-         cross-import fault is named.",
+        "op/push/fault/400",
+        "NEW IN RC3. `push` moved `limit-exceeded` from `422` to `400` when 422 was dropped from the          fault surface; a batch over `maxBatch` and a malformed jsonl record both now answer `400          invalid-parameter`. UNCOVERED because no case yet pushes past an advertised `maxBatch` or          sends a malformed push body. CLOSES WHEN: a case pushes a batch over an advertised `maxBatch`          (or a malformed record) and asserts `400`.",
     ),
 ];
 

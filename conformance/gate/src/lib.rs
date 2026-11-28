@@ -518,7 +518,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         // here is the DISTINCTION from it, so the row says nothing about the soft path. Re-points
         // to Behavioural when a case proves credit:0 + Deferred exists and is not a 422.
     Registration {
-        text: "Backpressure — an `ImportAck` carrying `credit: 0` and a deferred tail — is soft and temporal, not an error, exactly as [[core.lumen#push]]. It is distinct from `limit-exceeded` (422), the hard rejection of a request that exceeds a static capability bound, fixed by shrinking the request. `dryRun` ([[core.lumen#ImportStrategy]]) is inherently one-shot — nothing durable is written, so nothing can be resumed — and returns a single `complete` ack.",
+        text: "Backpressure — an `ImportAck` carrying `credit: 0` and a deferred tail — is soft and temporal, not an error, exactly as [[core.lumen#push]]. It is distinct from `limit-exceeded` (`400`), the hard rejection of a request that exceeds a static capability bound, fixed by shrinking the request. `dryRun` ([[core.lumen#ImportStrategy]]) is inherently one-shot — nothing durable is written, so nothing can be resumed — and returns a single `complete` ack.",
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#430 item 16",
     },
@@ -1331,7 +1331,7 @@ mod tests {
     }
 
     /// The v0.2.3 tier-1 surface, written out ROW BY ROW: each primitive and its declared `>=400`
-    /// fault statuses. **13 ops + 38 faults = 51** — #456 declared `pull/404`, and I updated the
+    /// fault statuses. **13 ops + 32 faults = 45** — #456 declared `pull/404`, and I updated the
     /// assertion below and left this line saying 50.
     ///
     /// AND THIS TABLE MUST NOT BE DERIVED, which is the scope limit on "make the drift
@@ -1414,13 +1414,13 @@ mod tests {
     const EXPECTED_SURFACE: &[(&str, &[u16])] = &[
         ("call", &[409]),
         ("cancel", &[404, 409]),
-        ("create", &[400, 409, 422]),
+        ("create", &[400, 409]),
         // 400: `If-None-Match` on an op whose `DeleteCaps` carries no `ifAbsent` field — an
         // out-of-vocabulary guard, so malformed rather than a capability decline.
-        ("delete", &[400, 404, 409, 412]),
+        ("delete", &[400, 404, 412]),
         ("export", &[400]),
-        ("get", &[404, 410]),
-        ("import", &[400, 409, 422]),
+        ("get", &[400, 404, 410]),
+        ("import", &[400]),
         ("list", &[400]),
         // 415 pins the request media type to application/json-patch+json, so any other type faults.
         //
@@ -1428,24 +1428,20 @@ mod tests {
         // `If-None-Match` on an op whose `PatchCaps` carries no `ifAbsent` field. One case each; a
         // row cannot say that, so neither case discharges the other.
         //
-        // 422 is UNCOVERED and that is the correction, not a regression: it is the
-        // capability-bound fault, this subject advertises no bound a request can exceed, and the
-        // case that used to claim the row sent a malformed body — which is a 400.
-        //
         // 410: a write that TARGETS a retired resource faults Gone, so `put` and `patch` declare it
         // alongside `get`. UNCOVERABLE here for the same reason as `get/410` — a write's 410 is
         // reachable only under `idModel: permanent`, and this subject declares no scope-level id
         // model, so a case has nothing to key on. `put` deliberately declares no 404: an absent id
         // is not an error for `put`, which creates. On `put` the 409 belongs to the `ifAbsent` guard
         // (claiming a spent id), never to the bare operation (updating what is gone).
-        ("patch", &[400, 404, 409, 410, 412, 415, 422]),
+        ("patch", &[400, 404, 410, 412, 415]),
         // 404 ADDED by #456 (merged `b001cbff`): once "which channels exist is discovered
         // per-channel" is normative, pulling a channel that does not exist is a legitimate request,
         // and `pull`'s other three statuses are each spoken for — 405 is direction, 410 is the
         // retention floor, 400 is malformed. Raised pre-merge, declared in the same change.
         ("pull", &[400, 404, 405, 410]),
-        ("push", &[405, 409, 422]),
-        ("put", &[400, 409, 410, 412, 422]),
+        ("push", &[400, 405, 409]),
+        ("put", &[400, 409, 410, 412]),
         ("revisions", &[400, 404]),
     ];
 
@@ -1484,7 +1480,7 @@ mod tests {
                 if removed.is_empty() { "(none)".into() } else { removed.join(", ") },
             );
         }
-        assert_eq!(actual.len(), 51, "the v0.2.3 surface is 51 rows (13 ops + 38 faults)");
+        assert_eq!(actual.len(), 45, "the v0.2.3 surface is 45 rows (13 ops + 32 faults)");
     }
 
     /// The STANDING GENERATOR WITNESS: the surface derived from the normative `core.lumen` source must

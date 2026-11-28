@@ -957,7 +957,7 @@ Append one or more events to a Channel. The pusher offers a batch and the channe
 
 > **Normative.** Backpressure rides the acknowledgement, not a reverse stream. The channel accepts a prefix of the batch up to its current admission `credit` (advertised as `window` in discovery), marks the remainder `Deferred`, and returns `acceptedThrough` (the high-water ordinal) with `credit` (how many more it will take now) and an optional `retryAfter`. The pusher holds the deferred tail and re-offers from `acceptedThrough + 1` after `retryAfter`; because re-offer is idempotent, the pusher tracks no per-event acknowledgement. The channel initiates nothing — it only annotates each pusher-initiated call.
 
-> **Normative.** Backpressure — a `PushAck` carrying `credit: 0` and a deferred tail — is soft and temporal, not an error. It is distinct from `limit-exceeded` (422), the hard rejection of a request that exceeds a static capability bound (e.g. `maxBatch`), fixed by shrinking the request.
+> **Normative.** Backpressure — a `PushAck` carrying `credit: 0` and a deferred tail — is soft and temporal, not an error. It is distinct from `limit-exceeded` (`400`), the hard rejection of a request that exceeds a static capability bound (e.g. `maxBatch`), fixed by shrinking the request.
 
 ```lumen
 command push(
@@ -2225,7 +2225,7 @@ The bulk write path — put/create under If-Match with id remap; a history file 
 
 > **Normative.** TWO idempotencies ride import and MUST NOT be conflated. Resume-idempotency is protocol-level: a re-offered ordinal ≤ `acceptedThrough` is a no-op, independent of content. Content `dedup` ([ImportStrategy](#ImportStrategy)) is a merge strategy: a record whose resource is already present is skipped. Both surface as `Deduped`, but the first is keyed on the stream ordinal and the second on resource presence — they coincide only by accident.
 
-> **Normative.** Backpressure — an `ImportAck` carrying `credit: 0` and a deferred tail — is soft and temporal, not an error, exactly as [push](#push). It is distinct from `limit-exceeded` (422), the hard rejection of a request that exceeds a static capability bound, fixed by shrinking the request. `dryRun` ([ImportStrategy](#ImportStrategy)) is inherently one-shot — nothing durable is written, so nothing can be resumed — and returns a single `complete` ack.
+> **Normative.** Backpressure — an `ImportAck` carrying `credit: 0` and a deferred tail — is soft and temporal, not an error, exactly as [push](#push). It is distinct from `limit-exceeded` (`400`), the hard rejection of a request that exceeds a static capability bound, fixed by shrinking the request. `dryRun` ([ImportStrategy](#ImportStrategy)) is inherently one-shot — nothing durable is written, so nothing can be resumed — and returns a single `complete` ack.
 
 > **Normative.** `import` is CALLER-DRIVEN exactly as [push](#push) is pusher-driven — the caller DELIVERS the records in the request body; the scope reads nothing from a caller-supplied source and issues no call back to the caller. Backpressure rides the `ImportAck` (`credit`/`acceptedThrough`), and the caller re-offers the deferred tail as the next request: there is no service-initiated pull, and no stream, cursor or channel reference is handed to the scope to drain.
 
@@ -2367,7 +2367,7 @@ type Capabilities = {
 
 ### `CoreCapabilities`
 
-The `core` package's advertised primitives, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded` (422), enforced by the shrink test (§D.8); a BOOLEAN capability advertised `false` is not such a dual — requesting the option it governs declines `400` (`invalid-parameter`), not `422`. These are the core primitives that advertise in the core record; `call` and `cancel` (operations) advertise under their own packages, not here (§3.3).
+The `core` package's advertised primitives, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record; `call` and `cancel` (operations) advertise under their own packages, not here (§3.3).
 
 > **Normative.** An advertised capability value GOVERNS behaviour; it is not decorative. A scope MUST act on what it advertises — honour an option it advertises support for, and decline the request `400` when it advertises `false` — and MUST NOT silently ignore the parameter and return an unqualified success. A discovery flag a client cannot rely on to predict the outcome is a conformance defect, not a nicety.
 
@@ -2938,8 +2938,7 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
                                and an omission must never downgrade a guarantee. The
                                guarantee here is that RFC 7396 merge-patch is never silently
                                applied; one mistake gets one fault, so a wrong OR missing
-                               media type is `415` rather than 415-or-422 depending on which
-                               way the client erred.
+                               media type is `415`.
   application/vnd.bdp.envelope+json  the OPTIONAL body-form spill body ([[core.lumen#Envelope]]):
                                a POST `/{id}/-/{put|patch|delete}` carrying an over-budget guard
   application/problem+json     every failing body (RFC 9457 Problem)
@@ -2966,8 +2965,7 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
        annotation omits it, that omission being a declaration divergence the drift check
        catches, not a behaviour exemption.)
        A VALIDATION FAILURE (`validation-failed`): a well-formed body whose values violate a
-       declared constraint — excluded from `422` by the shrink test (shrinking a bad value does
-       not fix it) and from `409` (no identity conflict). Or A WRITE GUARD THE OPERATION DOES
+       declared constraint, and not an identity conflict (`409`). Or A WRITE GUARD THE OPERATION DOES
        NOT DEFINE (`malformed-request`) — `If-None-Match: *` on `patch` or `delete`, whose
        [[core.lumen#PatchCaps]] and [[core.lumen#DeleteCaps]] carry no `ifAbsent` field at all
        (only [[core.lumen#PutCaps]] does): an out-of-vocabulary guard is not an advertised
@@ -2976,9 +2974,9 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
        operation's vocabulary — advertised `false`, OR unsupported with no advertisement at that
        granularity — is a decline it can state (`invalid-parameter`, or `validation-failed` for
        a constraint breach); only an input OUTSIDE the vocabulary is `malformed-request`.
-       DISTINCT from `422` (a request exceeding an advertised capability bound —
-       `limit-exceeded` — fixed by shrinking). `malformed-request`, `invalid-parameter` and
-       `validation-failed` all resolve here.
+       A request exceeding an advertised capability bound (`limit-exceeded` — a batch over
+       `maxBatch`, fixed by shrinking) ALSO resolves here. `malformed-request`,
+       `invalid-parameter`, `validation-failed` and `limit-exceeded` all resolve here.
   409  call → a declared failure (ruled); any id collision — `create` fail-if-exists OR
        `put` + `If-None-Match: *` (`identity-taken`); also some Problems
   412  a failed guard on put / patch / delete — a stale `If-Match` (`revision-mismatch`)
@@ -2998,10 +2996,6 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
        or a length-related `400`.
   415  a direct `patch` body whose media type is not `application/json-patch+json` (a
        body-form patch under `application/vnd.bdp.envelope+json` is exempt)
-  422  `limit-exceeded` — a request exceeding an advertised capability bound (a batch over
-       `maxBatch`, or a guard past a scope limit). MEMBERSHIP TEST: a fault belongs at 422
-       IFF shrinking the request fixes it; a well-formed body that is simply unusable (a
-       projected export offered as a restore source) is 400, not 422.
   404  `resource-not-found` — `get` of an absent resource, or `pull` of an absent channel; an unknown action to the right of the `/-/` fence
   405  `channel-not-pullable` / `channel-not-pushable` — pull / push on the wrong channel
        direction; `capability-not-supported` — patch where a Scope offers no patch, or any
