@@ -2173,15 +2173,9 @@ type PushCaps = {
 // --- D.9 Problem codes (BDP extension member `code`; stable `type` URIs) -----
 //   `code`/`retry` are BDP extension members, not RFC 9457 core; each code has a stable
 //   problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in the Problem `type` member.
-//   malformed-request · invalid-parameter · unauthenticated · forbidden ·
-//   resource-not-found · resource-erased · revision-mismatch ·
-//   precondition-failed · identity-taken · validation-failed ·
-//   cursor-expired · request-too-large · limit-exceeded · rate-limited ·
-//   capability-not-supported ·
-//   channel-not-pullable · channel-not-pushable
-//   These seventeen ARE [[core.lumen#ProblemCode]] — the authoritative Core register, lowered to a
-//   JSON `enum`; this list mirrors the type, and a consumer derives the register from the schema
-//   rather than transcribing here.
+//   The Core register is the seventeen codes of [[core.lumen#ProblemCode]] — Appendix D.9 AS A
+//   TYPE, lowered to a JSON `enum`. A consumer derives the register from that schema rather than
+//   from any prose catalogue; the set is not transcribed here, so there is no second copy to drift.
 //   (Five more codes are NOT Core codes and NOT in `ProblemCode`: the call-dispatch codes
 //   `callable-not-found`, `callable-unavailable`, `mode-not-supported` and `mode-refused`, and the
 //   Types code `type-not-installed`, which belong to the `call`/`cancel` and Types packages. Those
