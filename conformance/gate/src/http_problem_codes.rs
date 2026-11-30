@@ -34,6 +34,31 @@
 //! repair for a parser whose defect would otherwise be an undercount -- pin the population, not
 //! just the findings.
 
+/// The five codes #473 moved OUT of Core's D.9, to packs that do not exist yet.
+///
+/// A NEGATIVE LIST, not a mirror, and that is why it needs nothing from the packs: a Core binding
+/// must never emit one of these, which holds whether or not a pack ever registers them. So this
+/// check is live today while the positive direction -- "is this code registered in the pack that
+/// owns it?" -- waits on appendices that wait on a ruling.
+///
+/// THEY ARE REGISTERED NOWHERE AT PRESENT. Every occurrence of all five in `specs/` is the removal
+/// notice in Core's D.9 or its generated rendering; there is no call pack and no Types pack in the
+/// tree to have received them, and the four packs that DO exist (issue, memory, ops, stdlib) carry
+/// no code register. So they are declared in no register and bound to no status row.
+///
+/// WHY A MEMBERSHIP CHECK ALONE CANNOT SEE THIS: the removal notice NAMES all five while saying
+/// they have moved out, so a grep asking "are these still homed?" returns yes over five codes that
+/// are homed nowhere. A check that cannot return no does not merely fail to inform -- it conceals,
+/// and this is the concealed thing. The register is parsed from the enumeration lines for exactly
+/// that reason (`problem_codes()`), which is why `mode-refused` showed up as unregistered at all.
+pub const PACK_CODES: &[(&str, &str)] = &[
+    ("callable-not-found", "call pack"),
+    ("callable-unavailable", "call pack"),
+    ("mode-not-supported", "call pack"),
+    ("mode-refused", "call pack"),
+    ("type-not-installed", "Types pack"),
+];
+
 /// The HTTP binding's source, read at compile time so the parse cannot drift from the binary.
 pub const HTTP_BINDING: &str = include_str!("../../subject/bdp-protocol/src/server.rs");
 
@@ -42,7 +67,32 @@ pub const HTTP_BINDING: &str = include_str!("../../subject/bdp-protocol/src/serv
 /// Parses the CALL, not the line: the status and code may sit on separate lines, and five of the
 /// real sites do. A line-anchored pattern would miss exactly those and report a tidy undercount.
 pub fn http_layer_problem_sites() -> Vec<(u16, String)> {
-    let s = HTTP_BINDING;
+    // COMMENT LINES ARE STRIPPED FIRST, because the file being scanned documents the very helper
+    // this marker names. `server.rs` already carries one such mention -- a doc comment reading
+    // "the first version of this helper passed `problem_body(400, code, ..)`" -- so the raw file
+    // holds 28 occurrences of the marker against 26 calls: that mention plus the definition.
+    //
+    // THE CURRENT MENTION IS REJECTED ANYWAY, and only by luck of phrasing. The parse below is
+    // positionally anchored -- three digits, then `,`, then `"` immediately, each step matching or
+    // giving up -- so `problem_body(400, code, ..)` dies at the quote because `code` is unquoted.
+    // A doc example written with a real quoted code, `problem_body(400, "invalid-parameter", ..)`,
+    // would be ACCEPTED, inflate the count by one, and the natural repair would be to bump `SITES`
+    // to 27 -- which is accepting a count of PROSE as a count of emissions.
+    //
+    // A peer hit the same class and fixed it by building her marker at runtime so it could not be
+    // spelled in the file. That fits HER geometry, where the scanner lives inside the file it
+    // scans. It does nothing here: the mention is in the SUBJECT, which this gate does not own and
+    // which is right to document its own helpers. Stripping comments is the fix for this shape.
+    //
+    // Multi-line calls survive the strip: the status and code may sit on separate lines, but a
+    // comment never appears in the middle of a call, so dropping whole comment lines and rejoining
+    // keeps every real site intact.
+    let source: String = HTTP_BINDING
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let s = source.as_str();
     let needle = "problem_body(";
     let mut out = Vec::new();
     let mut i = 0usize;
@@ -261,7 +311,12 @@ mod tests {
                  written in a form this parser cannot read and is going UNCHECKED. Rule the second \
                  out first: an undercount here is silent everywhere else."
             } else {
-                "MORE — sites were added. Classify each new code before updating SITES."
+                "MORE — sites were added. Classify each new code before updating SITES. AND RULE \
+                 OUT A DOC EXAMPLE FIRST: a comment in the binding that spells a complete call \
+                 with a quoted code parses as a site, and bumping SITES to absorb it accepts a \
+                 count of prose as a count of emissions. Comment lines are stripped before the \
+                 scan, so this should be impossible -- if the count rose by one and no call was \
+                 added, suspect the strip before the pin."
             }
         );
         // DISCRIMINATING, not merely non-empty: a parser that returned a fixed stub, or that read
@@ -275,6 +330,53 @@ mod tests {
                  than the code argument: {codes:?}"
             );
         }
+    }
+
+    /// No code the HTTP binding emits belongs to a pack, unless it is a registered known gap.
+    ///
+    /// THE HOLE THIS CLOSES, named by a peer who found the mirror of it in her own tree: nothing
+    /// here was watching the pack dimension, and the call pack's four codes are exactly what a
+    /// `call` route reaches for. `mode-refused` is already emitted at two sites and is exempt only
+    /// because it carries a register entry above; a SIXTH pack code arriving in a new refusal would
+    /// have passed in silence.
+    ///
+    /// NOT THE SAME CHECK as `every_http_layer_code_is_registered`. That one asks whether a code is
+    /// in SOME register and would be satisfied the moment a pack registry existed and was read.
+    /// This one asks whether a CORE path is emitting a code Core does not own, which stays wrong
+    /// even after the packs register them -- the code gaining a home does not give this binding the
+    /// right to emit it.
+    #[test]
+    fn no_core_path_emits_a_pack_code_unregistered() {
+        let exempt: BTreeSet<&str> =
+            HTTP_CODES_WITHOUT_A_REGISTER_ENTRY.iter().map(|(c, _)| *c).collect();
+        let packs: BTreeSet<&str> = PACK_CODES.iter().map(|(c, _)| *c).collect();
+        let offenders: BTreeSet<(u16, String)> = http_layer_problem_sites()
+            .into_iter()
+            .filter(|(_, c)| packs.contains(c.as_str()) && !exempt.contains(c.as_str()))
+            .collect();
+        assert!(
+            offenders.is_empty(),
+            "the HTTP binding emits pack-owned code(s) with no register entry: {offenders:?}. \
+             #473 moved these out of Core's D.9, so a Core path emitting one is claiming a \
+             vocabulary it does not own -- and they are registered NOWHERE today, so a client has \
+             no stable problem-type URI to branch on. Either emit Core's own spelling for the \
+             condition, or register it above with the repair it needs."
+        );
+        // DISCRIMINATING: the filter must actually be capable of selecting something, or this
+        // passes because the predicate is dead rather than because the binding is clean. One pack
+        // code IS emitted here (`mode-refused`, two sites) and is caught by the exemption -- so the
+        // pack side of the predicate is exercised on real data every run.
+        let emitted_packs: BTreeSet<String> = http_layer_problem_sites()
+            .into_iter()
+            .map(|(_, c)| c)
+            .filter(|c| packs.contains(c.as_str()))
+            .collect();
+        assert!(
+            !emitted_packs.is_empty(),
+            "no pack code is emitted at all, so the pack half of the filter above never ran. If \
+             `mode-refused` was legitimately re-coded, drop its register entry in the same change \
+             and replace this arm with the reason the predicate is now dead."
+        );
     }
 
     /// The guard itself: no code reaches the wire from the HTTP layer without a register entry.
