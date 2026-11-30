@@ -476,7 +476,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         evidence: "gastownhall/bdp#430 item 7",
     },
     Registration {
-        text: "A patch whose path names an envelope member (`/id`, `/provenance`, `/createdAt`, `/retired`), the whole-document root (`\"\"`), or a property declared `computed` or `serviceManaged` faults — for ANY JSON Patch operation, and for the `from` pointer of `move`/`copy` — whatever the implementation's patch document contains.",
+        text: "A patch whose path names an envelope member (`/id`, `/provenance`, `/createdAt`, `/storageClass`, `/retired`), the whole-document root (`\"\"`), or a property declared `computed` or `serviceManaged` faults — for ANY JSON Patch operation, and for the `from` pointer of `move`/`copy` — whatever the implementation's patch document contains.",
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#430 item 8",
     },
@@ -638,8 +638,10 @@ pub struct InputLowering {
     pub carried: Vec<String>,
     /// Whether the annotation declares `request = { contentType = … }`.
     pub has_request_body: bool,
-    /// Declared parameters with nowhere on the wire to ride: not the path, not a param, and no
-    /// request body to fall back on.
+    /// Declared parameters with nowhere on the wire to ride: not the path, not a param, not lowered
+    /// under another name, and not carried by the request body. A TYPED body carries only its
+    /// schema's members (plus the one param whose type IS the body); a STREAM body (contentType
+    /// only) carries any otherwise-uncarried input, since its payload cannot be read from here.
     pub uncarried: Vec<String>,
 }
 
@@ -697,72 +699,13 @@ pub const LOWERED_UNDER_ANOTHER_NAME: &[(&str, &str, &str)] = &[(
 /// the second way (`list` carries all eight of its params, `put` carries its three guards, and
 /// `patch`/`import`/`push` all declare a `request` body, so the vocabulary is used completely where
 /// an author filled it in) but leaning is not a ruling, and authoring the fix would decide it.
-pub const UNCARRIED_INPUTS: &[(&str, &str, &str)] = &[
-    (
-        "call",
-        "request",
-        "the invocation payload. `call` is POST with one `mode` query param and no request body, so \
-         there is no channel for the argument of the call.",
-    ),
-    (
-        "create",
-        "requestedId",
-        "`create` declares NO params and NO request body — its annotation carries only `success`, \
-         `responseHeaders` and `problem`. All five non-path inputs are uncarriable, so the \
-         generated contract describes no way to create a resource.",
-    ),
-    ("create", "type", "see `create`/`requestedId`."),
-    ("create", "authority", "see `create`/`requestedId`."),
-    ("create", "body", "see `create`/`requestedId`."),
-    ("create", "metadata", "see `create`/`requestedId`."),
-    (
-        "put",
-        "type",
-        "`put` carries its three GUARDS (`If-Match`, `If-None-Match`, `precondition`) and declares \
-         no request body, so the representation it writes has nowhere to ride. The guards being \
-         present is what makes this an omission rather than a policy: the annotation is used, just \
-         not finished.",
-    ),
-    ("put", "authority", "see `put`/`type`."),
-    ("put", "body", "see `put`/`type`."),
-    ("put", "metadata", "see `put`/`type`."),
-    (
-        "export",
-        "where",
-        "`export`'s own filter. Its normative line REQUIRES this parameter to exist — it rejects \
-         `request.filter` with `400` precisely because \"filtering and projection are the op's own \
-         `where`/`select`\" — so the annotation contradicts the obligation three lines above it.",
-    ),
-    (
-        "export",
-        "select",
-        "`export`'s own projection, required to exist by the same normative line as \
-         `export`/`where`. (This also cited the open question on `ExportCaps` having no selector field. #461 ANSWERS \
-         it by adding `ExportCaps.selector`, so that clause is now false while the claim above \
-         it stands — the PR adds the capability field, not the parameter. CLOSES WHEN: `select` \
-         appears in `export`'s generated `parameters`.)",
-    ),
-    (
-        "export",
-        "revisions",
-        "the `--revisions` flag the description leans on (\"`--revisions` emits every revision in \
-         order (a true backup)\"). Uncarried, so the generated contract offers no way to ask for \
-         the backup form of an export.",
-    ),
-    (
-        "revisions",
-        "select",
-        "declared `select?: selector` with the description \"Projection per revision — ids-only vs \
-         full representations\", and absent from the annotation's params. `list` — the sibling this \
-         op's own description compares it to (\"list-shaped like `list`\") — carries its `select`, \
-         which is what makes this a drop rather than a design.",
-    ),
-];
+pub const UNCARRIED_INPUTS: &[(&str, &str, &str)] = &[];
 
 /// Derive the input lowering for every primitive carrying an `/// openapi =` annotation.
 ///
 /// Parses two things the file keeps three lines apart and never cross-checks:
-///   * the annotation — `pathItem`, the `params` keys, and whether a `request` body is declared;
+///   * the annotation — `pathItem`, the `params` keys, and the `request` body (its presence, and
+///     its `schema` when the body is typed rather than a stream);
 ///   * the signature — `fn`, `command` or `idempotent command`, one parameter per line at four
 ///     spaces, up to the `) ->` return.
 ///
@@ -815,6 +758,15 @@ pub fn input_lowering() -> Vec<InputLowering> {
         };
 
         let has_request_body = l.contains("request = {");
+        // A TYPED body names its schema (`schema = "WriteBody"`); a STREAM body declares only a
+        // contentType (`application/jsonl`, `application/json-patch+json`) and names no schema.
+        let body_schema: Option<String> = l.find("request = {").and_then(|i| {
+            balanced(l, i, b'{', b'}').and_then(|span| {
+                span.find("schema = \"").map(|j| {
+                    span[j + "schema = \"".len()..].chars().take_while(|c| *c != '"').collect()
+                })
+            })
+        });
         let sig = signature_params(op);
         assert!(
             !sig.is_empty(),
@@ -832,20 +784,38 @@ pub fn input_lowering() -> Vec<InputLowering> {
             .map(|(n, _)| n.clone())
             .collect();
 
-        let uncarried: Vec<String> = if has_request_body {
-            Vec::new()
-        } else {
-            declared
-                .iter()
-                .filter(|n| {
-                    !carried.contains(n)
-                        && !LOWERED_UNDER_ANOTHER_NAME
-                            .iter()
-                            .any(|(o, p, _)| *o == op && *p == n.as_str())
-                })
-                .cloned()
-                .collect()
-        };
+        // A declared input is carried iff it is a `params` key, lowered under another name, or the
+        // request body carries it. What the body carries depends on whether it is TYPED:
+        //   * a TYPED body (`schema = "WriteBody"`) carries exactly its schema's MEMBERS (the flat
+        //     `create`/`put` case) plus the one param whose own type IS the schema (`call`'s
+        //     `request: Request`). Its presence does NOT vouch for a param it excludes — `WriteBody`
+        //     omits the id proposal, so `create`/`requestedId` has a body and still no home; keying
+        //     on mere presence hid exactly that.
+        //   * a STREAM body (contentType only — `application/jsonl`, json-patch) names no schema, so
+        //     its payload cannot be read from here. It keeps the coarse reading — the body vouches
+        //     for every otherwise-uncarried declared input — rather than inventing membership it
+        //     cannot see. Narrowing a stream body is its own question (e.g. `import`'s `strategy`).
+        let body_members: Vec<String> =
+            body_schema.as_deref().map(record_members).unwrap_or_default();
+        let uncarried: Vec<String> = declared
+            .iter()
+            .filter(|n| {
+                let n = n.as_str();
+                let is_param = carried.iter().any(|c| c.as_str() == n);
+                let lowered =
+                    LOWERED_UNDER_ANOTHER_NAME.iter().any(|(o, p, _)| *o == op && *p == n);
+                let carried_by_body = has_request_body
+                    && match body_schema.as_deref() {
+                        Some(schema) => {
+                            body_members.iter().any(|m| m.as_str() == n)
+                                || sig.iter().any(|(sn, st)| sn.as_str() == n && st.trim() == schema)
+                        }
+                        None => true,
+                    };
+                !is_param && !lowered && !carried_by_body
+            })
+            .cloned()
+            .collect();
 
         out.push(InputLowering {
             op: op.to_string(),
@@ -930,6 +900,47 @@ fn signature_params(op: &str) -> Vec<(String, String)> {
                 continue;
             }
             out.push((pname.to_string(), rhs.trim().trim_end_matches(',').to_string()));
+        }
+        return out;
+    }
+    Vec::new()
+}
+
+/// Member NAMES of a record type `type X = { … }` / `type X { … }` in core.lumen.
+///
+/// Empty when the name is not a record we can read here — a scalar, a union, an absent type, or a
+/// record written inline on one line. An empty set makes every param count as UNcarried, so an
+/// unreadable body fails loud (an unregistered uncarried input) rather than passing a body whose
+/// membership we could not confirm. That is deliberate: the point of reading membership is to stop
+/// a body's mere PRESENCE from vouching for a param it does not contain.
+fn record_members(type_name: &str) -> Vec<String> {
+    let mut lines = CORE_LUMEN.lines();
+    while let Some(l) = lines.next() {
+        let head = l.trim_start().strip_prefix("type ").unwrap_or("");
+        let name: String =
+            head.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        if name.is_empty() || name != type_name {
+            continue;
+        }
+        // Only a record carries members, and only a multi-line one is read from here: the `{` opens
+        // the block and the members are the lines beneath it, each `name:`/`name?:` at indent.
+        if !head.contains('{') {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for body in lines.by_ref() {
+            let b = body.trim_start();
+            if b.starts_with('}') {
+                break;
+            }
+            if b.starts_with("///") || b.starts_with("//") {
+                continue;
+            }
+            let Some((lhs, _)) = b.split_once(':') else { continue };
+            let m = lhs.trim().trim_end_matches('?');
+            if !m.is_empty() && m.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                out.push(m.to_string());
+            }
         }
         return out;
     }
@@ -1186,17 +1197,16 @@ pub fn orphan_codes() -> Vec<String> {
 // wire home. The staleness guard is what told me — it failed naming them the moment main was
 // merged in, which is the only reason this list is not now a false claim about the spec it reads.
 // Thirteen of twenty-two became ten of twenty-two.
-pub const CODES_WITHOUT_A_WIRE_HOME: &[(&str, &str)] = &[
-    ("unauthenticated", "HYPHENLESS, so the old parser never saw it: no status entry names it; D.8 has no 401 row"),
-    ("forbidden", "HYPHENLESS, so the old parser never saw it: no status entry names it; D.8 has no 403 row"),
-    ("rate-limited", "implies 429; D.8 has no 429 entry at all"),
-    ("temporarily-unavailable", "implies 503; D.8 has no 5xx entry beyond the 4xx/5xx catch-all"),
-    ("type-not-installed", "no status entry names it; Types-profile condition with no Core landing"),
-    ("callable-not-found", "no status entry names it; a `call` dispatch condition"),
-    ("callable-unavailable", "no status entry names it; a `call` dispatch condition"),
-    ("mode-not-supported", "no status entry names it; `?mode=async` refusal"),
-    ("mode-refused", "no status entry names it; `?mode=async` refusal"),
-];
+// EMPTY as of the D.9 reconciliation (Donna's "take the slate"). All nine former orphans were
+// resolved in the SAME change that empties this register, so the register and the spec cannot
+// disagree: `unauthenticated`/`forbidden` gained cross-cutting 401/403 rows in D.8, `rate-limited`
+// gained a cross-cutting 429 row, `temporarily-unavailable` left Core's D.9 because the 5xx band is
+// off-surface (D.8, ruling B′: a 5xx is not a conformance point — the framework or an intermediary
+// emits it), and `type-not-installed` + `callable-{not-found,unavailable}` +
+// `mode-{not-supported,refused}` left Core's D.9 for their packs (`call`/`cancel` and the Types
+// profile advertise under their own packages). A NEW orphan
+// now fails `every_problem_code_has_a_wire_home` until it is given a home or registered here.
+pub const CODES_WITHOUT_A_WIRE_HOME: &[(&str, &str)] = &[];
 
 /// The field names of the spec's `CoreCapabilities` record — the closed set of primitives that may
 /// be advertised in the `core` capability member.
@@ -1367,8 +1377,9 @@ pub fn codes_emitted_by_direct_problem_bodies() -> Vec<(u16, String)> {
 /// the status as well. `501` appears nowhere in `core.lumen`.
 pub const DIRECT_CODES_NOT_REGISTERED: &[(&str, &str)] = &[
     ("bad-request", "9 sites at 400; D.8's 400 row names `malformed-request` / `invalid-parameter`, both registered"),
-    ("not-implemented", "1 site at 501, a status absent from core.lumen; an un-offered capability is `capability-not-supported` (405) per core.lumen:1611"),
+    ("not-implemented", "the `unmapped()` helper emits 501, off-surface under the 5xx band (D.8, ruling B′), so the gate does not fault the status. The CODE is still invented and the helper over-funnels: an un-offered capability is `capability-not-supported` (405, on-surface) per core.lumen:1611, not a 501 — splitting that from the genuine server faults it also carries is a subject fix, not a Core gap"),
     ("unsupported-media-type", "1 site at 415. The SHARPEST of the three: D.8 HAS a 415 row (a patch body whose media type is not application/json-patch+json), the row op/patch/fault/415 IS covered, and D.9 registers NO code for 415 at all — so the status is declared, the row is green, and the code is invented. My own 415 row asserts the status only, which is why it never surfaced. A fifth 'D.8 row with no registered code', after 401/403/429/5xx."),
+    ("mode-refused", "2 sites in the subject's `call` handler (server.rs). MOVED out of Core's D.9 by the D.9 reconciliation (Donna's slate): `call`/mode advertises under its own package, so Core no longer registers it, but the subject — a Core+packs impl — still emits it as a call-mode fault. The CODE half CLOSES WHEN the call pack declares its own D.9 and the gate reads pack registries; until then it is a pack code the Core-scoped gate sees emitted but does not register. The STATUS half is SETTLED: the subject emits it at 500, which the 5xx band now makes off-surface (D.8, ruling B′: a 5xx is not a conformance point), so the gate does not fault the status. 500 is right in kind — `mode-refused` is a backend-CONTRACT violation (the scope ignored a mode it understood — settled synchronously on `?mode=async`, or minted an AsyncResult unasked) on a VALID request, a genuine server fault, so it correctly sits in the 5xx band rather than being coerced to a 4xx. (`mode-not-supported`/`callable-{not-found,unavailable}` also moved but are emitted at NO site, so they need no entry here.)"),
 ];
 
 /// The subject's wire module, for the capability-key mapping.
@@ -1422,6 +1433,39 @@ pub const CAPABILITY_FIELDS_THE_WIRE_CANNOT_EMIT: &[(&str, &str)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `record_members` is the one parse in this file with no vacuity pin, and its failure mode is
+    /// asymmetric. A TOTAL or PARTIAL under-read fails loud or noisy (a real member reads as
+    /// uncarried). An OVER-read — a nested record's inner members collected AS the outer type's, or
+    /// a stray `name:` line — makes an EXCLUDED input read as carried, which silently restores the
+    /// `has_request_body` blindness this module exists to prevent AND lets the inverse arm of
+    /// `every_declared_input_is_carriable_or_registered` delete the register entry as stale. That is
+    /// the exact failure #472 fixed. `WriteBody` has no nesting today, so this is latent — which is
+    /// precisely when it is cheap to pin.
+    #[test]
+    fn the_record_member_parse_is_exact_and_not_vacuous() {
+        let members = record_members("WriteBody");
+        let got: BTreeSet<&str> = members.iter().map(String::as_str).collect();
+        let want: BTreeSet<&str> = [
+            // the four writable members, `requestedId` (create-only proposal), and the five
+            // round-trip representation members (ignored on put / refused on create).
+            "type", "authority", "body", "metadata", "requestedId", "id", "provenance",
+            "createdAt", "storageClass", "retired",
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(
+            got, want,
+            "record_members(\"WriteBody\") must be exactly the body's declared members. An EXTRA \
+             name (a nested record's inner field, a stray line) makes an excluded input read as \
+             carried — the silent return of the has_request_body blindness; a MISSING name makes a \
+             real member read as uncarried. Got {got:?}."
+        );
+        assert!(
+            !members.is_empty(),
+            "the WriteBody record parse returned nothing — the `type` anchor or the brace scan moved"
+        );
+    }
 
     /// Every declared input must have somewhere on the wire to ride, or be REGISTERED as not
     /// having one. Asserted in both directions, so neither the gap nor the register can rot.
@@ -2223,7 +2267,7 @@ mod tests {
         // (two channel codes registered) the failure sent the reader hunting a bug that was not
         // there. A true check whose words say something else is the same defect as a stale comment;
         // the fix is to let the message name the direction instead of assuming one.
-        const REGISTRY: usize = 23;
+        const REGISTRY: usize = 17;
         assert!(
             codes.len() == REGISTRY,
             "D.9 parsed to {} codes, expected {REGISTRY}. {} Either way, re-derive before trusting \
@@ -2265,9 +2309,25 @@ mod tests {
         // And the split must actually REMOVE the catalogue: if `rest` still contained it, every
         // code would look bound and the check would report nothing, for ever.
         let (block, rest) = d9_catalogue();
-        assert!(block.contains("malformed-request"), "the D.9 block does not contain the catalogue");
+        // The positive arm probes the SAME sequence as the negative one below. Probing only
+        // `malformed-request` here would leave the `!rest.contains(...)` sentinel vacuous after a
+        // reorder: the sequence would stop existing, `!rest.contains` would pass because the string
+        // is gone rather than because the split works, and the single-code positive arm would not
+        // notice. Tying both arms to one probe is what separates "correctly absent" from "no longer
+        // present to find".
         assert!(
-            !rest.contains("temporarily-unavailable"),
+            block.contains("malformed-request · invalid-parameter"),
+            "the D.9 block does not contain the catalogue SEQUENCE this check probes for — the \
+             catalogue was reordered or reformatted, so the `!rest.contains(...)` sentinel below is \
+             now vacuous. Re-pin both arms to a ·-separated sequence that still exists."
+        );
+        // The sentinel is a ·-SEPARATED catalogue SEQUENCE, not a single code: after the D.9
+        // reconciliation every remaining code also appears in `rest` under its D.8 status row
+        // (e.g. `rate-limited` at 429), so no single code is catalogue-only any more.
+        // The `·`-joined pair is unique to the catalogue (D.8 rows separate codes with `/`), so it
+        // still proves the split removed the block without depending on a code having no home.
+        assert!(
+            !rest.contains("malformed-request · invalid-parameter"),
             "the catalogue was not removed from the comparison text, so no code can ever be \
              reported orphaned — this check would pass for ever while guarding nothing"
         );

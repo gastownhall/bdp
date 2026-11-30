@@ -603,7 +603,7 @@ type TypeDef is Bead {
 
 One property in a type's body — its name, its type, and its access mode. `computed` marks a derived, revision-transparent property (see §1.8); `serviceManaged` is the sibling write-access mode. Property optionality rides the property's `type`.
 
-> **Normative.** At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `serviceManaged` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A READ-ONLY member — a body property marked `computed`/`serviceManaged`, OR a SERVICE-SET envelope member (`createdAt`, `provenance`, `retired`, `storageClass`), each set by the service and never by a writer — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation is safe; supplied on `create` it is refused `400` (`invalid-parameter`), because `create` is a closed input and a writer MUST NOT forge such a value at birth. The refusal is keyed on a member being service-set / read-only, NOT on envelope membership: `id` is an envelope member a client MAY propose at `create` where the scope advertises `clientProposedId` ([CreateCaps](#CreateCaps)), so a set-wide reading that refused a proposed id would break that capability.
+> **Normative.** At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `serviceManaged` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A READ-ONLY member — a body property marked `computed`/`serviceManaged`, OR a SERVICE-SET envelope member (`createdAt`, `provenance`, `retired`, `storageClass`), each set by the service and never by a writer — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation is safe; supplied on `create` it is refused `400` (`invalid-parameter`), because `create` is a closed input and a writer MUST NOT forge such a value at birth. `id` joins this set — ignored on `put` (the URL is authoritative) and refused on `create` as a bare representation member — because the caller-proposed identity is carried instead by `create`'s `requestedId` ([RequestedId](#RequestedId)), the one proposal channel. Refusing a bare `id` on `create` therefore does NOT break `clientProposedId` ([CreateCaps](#CreateCaps)): a client proposes through `requestedId`, not by forging an `id` into the representation.
 
 ```lumen
 type PropertyDeclaration = {
@@ -1474,37 +1474,23 @@ Error model: a data primitive returns its success value and faults with a Proble
 
 ## 3.1  Write & read the resource store — create, put, patch, delete, list, revisions
 
-<a id="IdRoot"></a>
+<a id="RequestedId"></a>
 
-### `IdRoot`
+### `RequestedId`
 
-A prefix-rooted auto-id proposal (the server mints the leaf).
+A caller-proposed identity at `create` ([CreateCaps](#CreateCaps) `clientProposedId`). A TAGGED shape so the two arms are unambiguous on the wire — a reader branches on `kind`, never inferring from which field is present. Absent, the server assigns the id.
 
 ```lumen
-type IdRoot {
-  prefix: string
+type RequestedId = {
+  kind:  "exact" | "prefix",
+  value: string
 }
 ```
 
 | Member | Type | Description |
 |---|---|---|
-| `prefix` | `string` | The id prefix to mint under; the server appends the leaf segment. |
-
-<a id="Id"></a>
-
-### `Id`
-
-An exact caller-proposed id.
-
-```lumen
-type Id {
-  id: string
-}
-```
-
-| Member | Type | Description |
-|---|---|---|
-| `id` | `string` | The exact id the caller proposes. |
+| `kind` | `"exact" \| "prefix"` | Which arm — `exact` proposes `value` as the id verbatim (fail-if-exists ⇒ `identity-taken`); `prefix` asks the server to mint a fresh leaf under `value`. |
+| `value` | `string` | The exact id (`kind = "exact"`) or the prefix to mint a leaf under (`kind = "prefix"`). |
 
 <a id="create"></a>
 
@@ -1512,7 +1498,7 @@ type Id {
 
 Admit a new Bead at `POST /-/create` (under the action fence; the bare root `GET /` is the ServiceDescriptor). Caller-proposed id optional; fail-if-exists → `identity-taken` (409). Returns the created resource's pinned `ref` (rev = the minted revision); its URL in `Location`. (Create-if-absent at a known id is `put` with `ifAbsent` / `If-None-Match: *`, not `create`.)
 
-> **Normative.** `create` input is closed — an envelope member Core does not define is refused, not ignored (this does not reach inside `body`/`metadata`, which Core does not interpret). An id already in use, used and retired, or — when `aliases` is advertised — held by a live alias ([Alias](#Alias)), is refused with `identity-taken`; an unrequested server-minted id likewise avoids live alias names.
+> **Normative.** `create` input is closed — an envelope member Core does not define is refused, not ignored (this does not reach inside `body`/`metadata`, which Core does not interpret). An id already in use, used and retired, or — when `aliases` is advertised — held by a live alias ([Alias](#Alias)), is refused with `identity-taken`; an unrequested server-minted id likewise avoids live alias names. `clientProposedId` advertises that `requestedId` is honored but does NOT distinguish its [RequestedId](#RequestedId) arms: a scope advertising it MAY support a subset — `exact` but not `prefix`, say — and declines an unsupported arm `400` (`invalid-parameter`) naming it, so a client discovers per-arm support only by proposing. That is the single bool's one accepted cost; a scope that mints under a prefix and one that does not both advertise `clientProposedId: true`.
 
 > **Normative.** IDEMPOTENT CREATE. When `CreateCaps.idempotencyKey` is advertised, `create` honors an `Idempotency-Key` request header — an opaque client string: within a scope-defined replay window, a repeat carrying the same key returns the ORIGINAL result (the same created resource's pinned `ref`), never a second resource and never `identity-taken`. A scope that does not advertise it MAY ignore the header (best-effort). `import` needs no such key — its resume idempotency is per-record `(session, ordinal)` ([import](#import)) — and `call` carries its key in the request body (`Request.idempotencyKey`), not this header. Idempotent create at a KNOWN id needs no key at all: it is `put` under `If-None-Match: *` ([put](#put)).
 
@@ -1530,7 +1516,7 @@ Upsert / remember — idempotent full-state write. Create-or-replace; the lifecy
 
 > **Normative.** A full-state write that changes nothing succeeds, keeps the revision, records no provenance, and produces no event; the reply carries no `transaction`.
 
-> **Normative.** `put`'s input is CLOSED, as `create`'s is ([create](#create)): an envelope member Core does not define is refused `400` (`invalid-parameter`), not ignored (this does not reach inside `body`/`metadata`, which Core does not interpret). A member Core DOES define that is read-only or service-set — a `computed`/`serviceManaged` body property or a service-set envelope member ([rep](#rep)) — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation stays safe.
+> **Normative.** `put`'s input is CLOSED, as `create`'s is ([create](#create)): an envelope member Core does not define is refused `400` (`invalid-parameter`), not ignored (this does not reach inside `body`/`metadata`, which Core does not interpret). A member Core DOES define that is read-only or service-set — a `computed`/`serviceManaged` body property or a service-set envelope member ([rep](#rep)) — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation stays safe. `requestedId` ([RequestedId](#RequestedId)) is the one `WriteBody` member that is neither: it is a `create`-only input, NOT a representation member — a `get` never returns one, so no round-trip carries it — and on `put` the URL is authoritative. Supplied on `put` it is therefore REFUSED `400` (`invalid-parameter`), NOT ignored: a client that confuses which operation proposes an identity is told, rather than silently obeyed-then-dropped.
 
 > **Normative.** WRITE GUARDS ARE PRECONDITIONS, NEVER BODY. A guard rides the request line (a header or the query string), never the payload — so a `put` body stays exactly the resource representation and a `patch` body stays exactly the JSON Patch, unwrapped and correctly typed. Three guards, carried by `put`, `patch` and `delete` (`put` also carries the second): (1) `ifRevision` → `If-Match: "<Rev>"` (the `Rev` as a double-quoted strong entity-tag, RFC 9110 §8.8.3), the optimistic-concurrency / revision guard — a stale value makes no change and faults `revision-mismatch` (412); (2) `ifAbsent` → `If-None-Match: *`, create-if-absent — the write applies only if nothing is there, else faults `identity-taken` (409 — the same status as a `create` collision, so a client has one id-taken handler) (`put` only); (3) `precondition` → `?precondition=<Filter>`, a STATE guard — the write applies only if the current resource satisfies the Filter, else faults `precondition-failed` (412). The state guard is the same flat-AND [Filter](#Filter) grammar `list` uses, projected onto the query string exactly like a read filter. A guard too large for the URL budget MAY spill to an OPTIONAL, advertised `query`-tier body-form (`POST /{id}/-/{put|patch|delete}`, media type `application/vnd.bdp.envelope+json`) carrying an [Envelope](#Envelope) — `{ precondition?, representation }` for put (the FULL representation, never a bare body), `{ precondition?, patch }` for patch, `{ precondition? }` for delete — the one place an envelope appears; the `If-Match`/`If-None-Match` guards keep riding their headers, and a scope that does not advertise spill rejects an over-budget guard with `request-too-large`. See Appendix D. There is no revision-keyed read cursor: streaming reads resume by `after` (Cursor) xor `from` (Ordinal); a specific revision is read by `get` under `?revision=`.
 
@@ -1566,9 +1552,9 @@ Note: a separate id proposal was folded into the `resource` ref. The guards (ifR
 
 ### `patch`
 
-JSON Patch over the resource representation, ROOT-addressed (`/body/…`, `/metadata/…`, `/type`, `/authority`). The immutable envelope (`/id`, `/provenance`, `/createdAt`, `/retired`) and any property declared `computed` or `serviceManaged` are read-only — a patch that touches one faults. Guards ride the request line (`If-Match` for `ifRevision`; `?precondition=` for a state guard), so the body stays exactly the JSON Patch. Returns the patched resource's pinned `ref`. (JSON Patch is the base format; a richer patch format is an advertised capability.)
+JSON Patch over the resource representation, ROOT-addressed (`/body/…`, `/metadata/…`, `/type`, `/authority`). The immutable envelope (`/id`, `/provenance`, `/createdAt`, `/storageClass`, `/retired`) and any property declared `computed` or `serviceManaged` are read-only — a patch that touches one faults. Guards ride the request line (`If-Match` for `ifRevision`; `?precondition=` for a state guard), so the body stays exactly the JSON Patch. Returns the patched resource's pinned `ref`. (JSON Patch is the base format; a richer patch format is an advertised capability.)
 
-> **Normative.** A patch whose path names an envelope member (`/id`, `/provenance`, `/createdAt`, `/retired`), the whole-document root (`""`), or a property declared `computed` or `serviceManaged` faults — for ANY JSON Patch operation, and for the `from` pointer of `move`/`copy` — whatever the implementation's patch document contains.
+> **Normative.** A patch whose path names an envelope member (`/id`, `/provenance`, `/createdAt`, `/storageClass`, `/retired`), the whole-document root (`""`), or a property declared `computed` or `serviceManaged` faults — for ANY JSON Patch operation, and for the `from` pointer of `move`/`copy` — whatever the implementation's patch document contains.
 
 ```lumen
 command patch(
@@ -1721,6 +1707,40 @@ An ordered list of JSON Patch operations — the `patch` body, and a change-even
 type JsonPatch = [ JsonPatchOp ]
 ```
 
+<a id="WriteBody"></a>
+
+### `WriteBody`
+
+The request body of `create` and `put`. Its WRITABLE members are the representation a writer supplies — `type`, an optional `authority`, the `body`, optional `metadata`. `create` also reads `requestedId`, the caller-proposed identity; `put` REFUSES `requestedId` `400` (`invalid-parameter`) — it is a `create`-only input, not a representation member, and the URL is authoritative on `put` ([put](#put)). The remaining representation members — `id`, `createdAt`, `provenance`, `storageClass`, `retired` — are ADMITTED so a `get` → `put` round-trip of a whole [rep](#rep) validates against this schema, but they are IGNORED on `put` (service-managed, or URL-authoritative for `id`) and REFUSED on `create` (a closed input: a writer forges no identity or service value at birth — propose an id via `requestedId`, never a bare `id`). So the schema is the full representation plus `requestedId`; the per-member write rules are [put](#put)/§472, not the shape. Media type `application/json`.
+
+```lumen
+type WriteBody = {
+  type:          PathString,
+  authority?:    PackageRef,
+  body:          any,
+  metadata?:     Metadata,
+  requestedId?:  RequestedId,
+  id?:           ResourceId,
+  provenance?:   Provenance,
+  createdAt?:    Timestamp,
+  storageClass?: StorageClass,
+  retired?:      bool
+}
+```
+
+| Member | Type | Description |
+|---|---|---|
+| `type` | `PathString` |  |
+| `authority?` | `PackageRef` |  |
+| `body` | `any` |  |
+| `metadata?` | `Metadata` |  |
+| `requestedId?` | `RequestedId` |  |
+| `id?` | `ResourceId` |  |
+| `provenance?` | `Provenance` |  |
+| `createdAt?` | `Timestamp` |  |
+| `storageClass?` | `StorageClass` |  |
+| `retired?` | `bool` |  |
+
 <a id="Envelope"></a>
 
 ### `Envelope`
@@ -1732,7 +1752,7 @@ The query-tier body-form envelope — the ONE place a write guard rides a body. 
 ```lumen
 type Envelope = {
   precondition?:   Filter,
-  representation?: any,
+  representation?: WriteBody,
   patch?:          JsonPatch
 }
 ```
@@ -1740,7 +1760,7 @@ type Envelope = {
 | Member | Type | Description |
 |---|---|---|
 | `precondition?` | `Filter` | The state-guard Filter (the `?precondition=` guard, relocated to the body when over-budget). |
-| `representation?` | `any` | For `put` — the full representation to write (`{ type, authority?, body, metadata? }`). |
+| `representation?` | `WriteBody` | For `put` — the full representation to write (`{ type, authority?, body, metadata? }`). |
 | `patch?` | `JsonPatch` | For `patch` — the RFC 6902 JSON Patch array, as a JSON value inside this envelope. |
 
 <a id="Filter"></a>
@@ -2562,7 +2582,7 @@ type CreateCaps = {
 | Member | Type | Description |
 |---|---|---|
 | `serverAllocatesId` | `bool` | Whether the server will allocate the id (no `requestedId`). |
-| `clientProposedId` | `bool` | Whether a caller-proposed id (`requestedId`) is honored. |
+| `clientProposedId` | `bool` | Whether a caller-proposed id (`requestedId`) is honored. One bool across both [RequestedId](#RequestedId) arms — a scope advertising `true` MAY support a subset (e.g. `exact` but not `prefix`) and declines an unsupported arm `400`; per-arm support is discovered by proposing ([create](#create)). |
 | `idempotencyKey` | `bool` | Whether `create` honors an `Idempotency-Key` header (replay within a scope-defined window). |
 
 <a id="PutCaps"></a>
@@ -3012,7 +3032,30 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
        direction; `capability-not-supported` — patch where a Scope offers no patch, or any
        un-offered primitive (an un-offered primitive is declined here, never 501)
   410  `resource-erased` — `get` of an erased resource, or `pull` of a retired channel; `cursor-expired` — `pull` below the retention floor
-  4xx/5xx  any fault — the body is the Problem, carried at the Problem's own status
+  401  `unauthenticated` — a request without valid authentication where the scope requires it.
+       CROSS-CUTTING: any operation may answer it, so it is stated here once rather than in each
+       operation's `problem` set; `WWW-Authenticate` MAY name the scheme.
+  403  `forbidden` — an authenticated principal not permitted the operation on the target.
+       CROSS-CUTTING: any operation may answer it; stated here once, not declared per-op.
+       A scope with NO authentication model emits neither 401 nor 403: declaring these binds only
+       scopes that authenticate, so a binding with no auth model producing neither is conformant,
+       not deficient. (They are declared-but-unemittable for such a scope — the benign mirror of
+       the emitted-but-undeclared orphans this reconciliation closes.)
+  429  `rate-limited` — the client exceeded an allowed request rate; the `retry` member MAY carry
+       when to try again. CROSS-CUTTING: any operation may answer it; stated here once, not per-op.
+  4xx  the declared fault surface: each 4xx row above is a conformance point an operation may be
+       required to emit. The body is the Problem, carried at the Problem's own status.
+  5xx  OFF-SURFACE — not declared per-op and not a conformance point. A scope MAY answer any
+       operation with a 5xx, and the origin is often not even the producer: the HTTP server
+       framework beneath the binding (a panic, a timeout) or an intermediary (proxy, load
+       balancer, CDN → 502/503/504) can emit one the binding never chose. So, as ruling D reasons
+       for 414, no portable conformance case can require or forbid a 5xx — the origin is not the
+       conformance point for it. The body is a Problem BY CONVENTION when the origin emits it (it
+       MAY carry a `code` and a `retry` member) and MAY be absent when an intermediary does; a
+       client MUST treat any 5xx as a generic, possibly-retryable transport/server failure, NEVER
+       a protocol outcome to branch on. `temporarily-unavailable` (503, "up but declining, retry
+       later") is the blessed convention shape for a deliberate backpressure signal, but it is
+       off-surface like the rest of the band — not a declared row and not a registered D.9 code.
 ```
 
 ```
@@ -3021,11 +3064,15 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
   problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in the Problem `type` member.
   malformed-request · invalid-parameter · unauthenticated · forbidden ·
   resource-not-found · resource-erased · revision-mismatch ·
-  precondition-failed · identity-taken · validation-failed · type-not-installed ·
+  precondition-failed · identity-taken · validation-failed ·
   cursor-expired · request-too-large · limit-exceeded · rate-limited ·
-  temporarily-unavailable · capability-not-supported · callable-not-found ·
-  callable-unavailable · mode-not-supported · mode-refused ·
+  capability-not-supported ·
   channel-not-pullable · channel-not-pushable
+  (`type-not-installed` moves to the Types pack; `callable-not-found`,
+  `callable-unavailable`, `mode-not-supported` and `mode-refused` move to the call pack —
+  `call`/`cancel` advertise under their own package, not `core`. `temporarily-unavailable` is
+  NOT listed: the 5xx band is off-surface (see D.8 above), so it is a convention shape a scope
+  MAY emit, not a declared code.)
 ```
 
 # Appendix E. Conformance — what a Core service MUST provide

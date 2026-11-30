@@ -469,7 +469,7 @@ type TypeDef is Bead {
 
 ## PropertyDeclaration
 /// description: One property in a type's body — its name, its type, and its access mode. `computed` marks a derived, revision-transparent property (see §1.8); `serviceManaged` is the sibling write-access mode. Property optionality rides the property's `type`.
-/// normative: At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `serviceManaged` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A READ-ONLY member — a body property marked `computed`/`serviceManaged`, OR a SERVICE-SET envelope member (`createdAt`, `provenance`, `retired`, `storageClass`), each set by the service and never by a writer — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation is safe; supplied on `create` it is refused `400` (`invalid-parameter`), because `create` is a closed input and a writer MUST NOT forge such a value at birth. The refusal is keyed on a member being service-set / read-only, NOT on envelope membership: `id` is an envelope member a client MAY propose at `create` where the scope advertises `clientProposedId` ([[core.lumen#CreateCaps]]), so a set-wide reading that refused a proposed id would break that capability.
+/// normative: At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `serviceManaged` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A READ-ONLY member — a body property marked `computed`/`serviceManaged`, OR a SERVICE-SET envelope member (`createdAt`, `provenance`, `retired`, `storageClass`), each set by the service and never by a writer — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation is safe; supplied on `create` it is refused `400` (`invalid-parameter`), because `create` is a closed input and a writer MUST NOT forge such a value at birth. `id` joins this set — ignored on `put` (the URL is authoritative) and refused on `create` as a bare representation member — because the caller-proposed identity is carried instead by `create`'s `requestedId` ([[core.lumen#RequestedId]]), the one proposal channel. Refusing a bare `id` on `create` therefore does NOT break `clientProposedId` ([[core.lumen#CreateCaps]]): a client proposes through `requestedId`, not by forging an `id` into the representation.
 type PropertyDeclaration = {
   name:            string,
   type:            BeadSchema,
@@ -672,7 +672,7 @@ type Page<T> = {
 /// description: Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream — as a `source<T>` (a LIVE feed) of its `pullSchema` events. `--format` picks the transport (`page` windowed / `jsonl` bulk / `sse` live); one Cursor spans all three. `sse` is valid here because `pull` is the one live-feed read.
 /// normative: Valid on a `source`/`duplex` channel; a `sink`-only channel faults `channel-not-pullable`. Faults `cursor-expired` below the retention floor.
 /// normative: A channel is a resource (`rep<Channel>`, [[core.lumen#Channel]]), so its absence and retirement resolve as `get`'s do: `pull` of an ABSENT channel faults `404` (`resource-not-found`), and `pull` of a RETIRED channel faults `410` (`resource-erased`) — distinct from `cursor-expired`, the other `410` (below the retention floor). Offering `pull` advertises the operation, not a channel inventory; which channels exist is discovered per-channel.
-/// openapi = { operationId = "pull", method = "GET", pathItem = "channel", tags = ["Core"], params = { after = { in = "query", schema = "Cursor", required = false }, from = { in = "query", schema = "Ordinal", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", schema = "Transport", required = false } }, success = { status = 200 }, problem = { status = [400,404,405,410] } }
+/// openapi = { operationId = "pull", method = "GET", pathItem = "channel", tags = ["Core"], params = { after = { in = "query", schema = "Cursor", required = false }, from = { in = "query", schema = "Ordinal", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", name = "format", schema = "Transport", required = false } }, success = { status = 200 }, problem = { status = [400,404,405,410] } }
 fn pull(
     /// description: The channel to read — the changefeed or a declared stream.
     channel: unpinned<Channel>,
@@ -902,7 +902,7 @@ type AsyncResult is Bead {
 /// description: Invoke an Operation. Sync (default) returns the Outcome directly (200 / 201+Location when `creates` / 409 on a declared failure / Problem status on `fault`). `?mode=async` returns 202 + the AsyncResult at Location; settle later. The only primitive with the rich Outcome.
 /// normative: Dispatch rule — `call` is a primitive and may fault with a `Problem` like any primitive. A PRE-dispatch failure (unresolvable `operation`, malformed `request`, unauthorized, idempotency-key mismatch) faults as a `Problem` with NO `Outcome`: the operation never ran and nothing is recorded. A POST-dispatch failure rides the `Outcome` (`Result.failure` → 409; `fault { problem }` → the Problem's status; `canceled`). So a bare `Problem` means the call could not run; a `Problem` inside `Outcome.fault` means the operation ran and faulted — the recorded `AsyncResult.reply` is the witness that it dispatched.
 /// normative: Addressing — an INTRINSIC operation (implementation absent, [[core.lumen#Operation]]) is addressed by its well-known element path (e.g. `issue/claim`); `operation: ref<Operation>` resolves to that path, and the client does NOT materialize an Operation bead first. A stored operation (implementation present) is an ordinary resolvable bead.
-/// openapi = { operationId = "call", method = "POST", pathItem = "operation", tags = ["Core"], params = { mode = { in = "query", schema = "\"sync\" | \"async\"", required = false } }, responses = [ { status = 200, schema = "Reply", description = "sync ok" }, { status = 201, schema = "Reply", description = "sync ok, mints a resource" }, { status = 409, schema = "Reply", description = "declared failure — branch on the arm" }, { status = 202, schema = "rep<AsyncResult>", description = "async — result at Location" } ], responseHeaders = { Location = { schema = "AbsoluteHttpUrl" } } }
+/// openapi = { operationId = "call", method = "POST", pathItem = "operation", tags = ["Core"], params = { mode = { in = "query", schema = "\"sync\" | \"async\"", required = false } }, request = { contentType = "application/json", schema = "Request" }, responses = [ { status = 200, schema = "Reply", description = "sync ok" }, { status = 201, schema = "Reply", description = "sync ok, mints a resource" }, { status = 409, schema = "Reply", description = "declared failure — branch on the arm" }, { status = 202, schema = "rep<AsyncResult>", description = "async — result at Location" } ], responseHeaders = { Location = { schema = "AbsoluteHttpUrl" } } }
 fn call(
     /// description: The operation to invoke (see [[core.lumen#Operation]]).
     operation: ref<Operation>,
@@ -1065,31 +1065,27 @@ type PackageDef is Bead {
 // 3.1  Write & read the resource store — create, put, patch, delete, list, revisions
 // -----------------------------------------------------------------------------
 
-## IdRoot
-/// description: A prefix-rooted auto-id proposal (the server mints the leaf).
-type IdRoot {
-  /// description: The id prefix to mint under; the server appends the leaf segment.
-  prefix: string
-}
-## Id
-/// description: An exact caller-proposed id.
-type Id {
-  /// description: The exact id the caller proposes.
-  id: string
+## RequestedId
+/// description: A caller-proposed identity at `create` ([[core.lumen#CreateCaps]] `clientProposedId`). A TAGGED shape so the two arms are unambiguous on the wire — a reader branches on `kind`, never inferring from which field is present. Absent, the server assigns the id.
+type RequestedId = {
+  /// description: Which arm — `exact` proposes `value` as the id verbatim (fail-if-exists ⇒ `identity-taken`); `prefix` asks the server to mint a fresh leaf under `value`.
+  kind:  "exact" | "prefix",
+  /// description: The exact id (`kind = "exact"`) or the prefix to mint a leaf under (`kind = "prefix"`).
+  value: string
 }
 
 ## create
 /// bdp = { kind = "primitive", primitive = "create" }
 /// description: Admit a new Bead at `POST /-/create` (under the action fence; the bare root `GET /` is the ServiceDescriptor). Caller-proposed id optional; fail-if-exists → `identity-taken` (409). Returns the created resource's pinned `ref` (rev = the minted revision); its URL in `Location`. (Create-if-absent at a known id is `put` with `ifAbsent` / `If-None-Match: *`, not `create`.)
-/// normative: `create` input is closed — an envelope member Core does not define is refused, not ignored (this does not reach inside `body`/`metadata`, which Core does not interpret). An id already in use, used and retired, or — when `aliases` is advertised — held by a live alias ([[core.lumen#Alias]]), is refused with `identity-taken`; an unrequested server-minted id likewise avoids live alias names.
+/// normative: `create` input is closed — an envelope member Core does not define is refused, not ignored (this does not reach inside `body`/`metadata`, which Core does not interpret). An id already in use, used and retired, or — when `aliases` is advertised — held by a live alias ([[core.lumen#Alias]]), is refused with `identity-taken`; an unrequested server-minted id likewise avoids live alias names. `clientProposedId` advertises that `requestedId` is honored but does NOT distinguish its [[core.lumen#RequestedId]] arms: a scope advertising it MAY support a subset — `exact` but not `prefix`, say — and declines an unsupported arm `400` (`invalid-parameter`) naming it, so a client discovers per-arm support only by proposing. That is the single bool's one accepted cost; a scope that mints under a prefix and one that does not both advertise `clientProposedId: true`.
 /// normative: IDEMPOTENT CREATE. When `CreateCaps.idempotencyKey` is advertised, `create` honors an `Idempotency-Key` request header — an opaque client string: within a scope-defined replay window, a repeat carrying the same key returns the ORIGINAL result (the same created resource's pinned `ref`), never a second resource and never `identity-taken`. A scope that does not advertise it MAY ignore the header (best-effort). `import` needs no such key — its resume idempotency is per-record `(session, ordinal)` ([[core.lumen#import]]) — and `call` carries its key in the request body (`Request.idempotencyKey`), not this header. Idempotent create at a KNOWN id needs no key at all: it is `put` under `If-None-Match: *` ([[core.lumen#put]]).
-/// openapi = { operationId = "create", method = "POST", pathItem = "scope", tags = ["Core"], params = { idempotencyKey = { in = "header", name = "Idempotency-Key", schema = "IdempotencyKey", required = false } }, success = { status = 201 }, responseHeaders = { Location = { schema = "AbsoluteHttpUrl" } }, problem = { status = [400,409] } }
+/// openapi = { operationId = "create", method = "POST", pathItem = "scope", tags = ["Core"], params = { idempotencyKey = { in = "header", name = "Idempotency-Key", schema = "IdempotencyKey", required = false } }, request = { contentType = "application/json", schema = "WriteBody" }, success = { status = 201 }, responseHeaders = { Location = { schema = "AbsoluteHttpUrl" } }, problem = { status = [400,409] } }
 command create(
     /// description: The scope to create the resource in.
     // Open: adopt `self` parameters here for the Lumen language bindings?
     scope:        Scope,
-    /// description: Caller-proposed identity (no rev yet) — an exact `Id` or a prefix `IdRoot` the server mints the leaf under. Absent, the server assigns the id.
-    requestedId?: IdRoot | Id,
+    /// description: Caller-proposed identity (no rev yet) — the tagged [[core.lumen#RequestedId]]: an exact id, or a prefix the server mints a leaf under. Absent, the server assigns the id. Carried in the `create` body.
+    requestedId?: RequestedId,
     /// description: The bead's type path (e.g. `issue/task`).
     type:         PathString,
     /// description: The package that names `type`. Caller may supply; absent, the server resolves it from `type`.
@@ -1108,9 +1104,9 @@ command create(
 /// description: Upsert / remember — idempotent full-state write. Create-or-replace; the lifecycle effect (create vs update) is what the changefeed reports. Returns the written pinned `ref` (rev = the new revision).
 /// normative: `put` replaces resource state wholesale (a full-state write), NOT a merge.
 /// normative: A full-state write that changes nothing succeeds, keeps the revision, records no provenance, and produces no event; the reply carries no `transaction`.
-/// normative: `put`'s input is CLOSED, as `create`'s is ([[core.lumen#create]]): an envelope member Core does not define is refused `400` (`invalid-parameter`), not ignored (this does not reach inside `body`/`metadata`, which Core does not interpret). A member Core DOES define that is read-only or service-set — a `computed`/`serviceManaged` body property or a service-set envelope member ([[core.lumen#rep]]) — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation stays safe.
+/// normative: `put`'s input is CLOSED, as `create`'s is ([[core.lumen#create]]): an envelope member Core does not define is refused `400` (`invalid-parameter`), not ignored (this does not reach inside `body`/`metadata`, which Core does not interpret). A member Core DOES define that is read-only or service-set — a `computed`/`serviceManaged` body property or a service-set envelope member ([[core.lumen#rep]]) — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation stays safe. `requestedId` ([[core.lumen#RequestedId]]) is the one `WriteBody` member that is neither: it is a `create`-only input, NOT a representation member — a `get` never returns one, so no round-trip carries it — and on `put` the URL is authoritative. Supplied on `put` it is therefore REFUSED `400` (`invalid-parameter`), NOT ignored: a client that confuses which operation proposes an identity is told, rather than silently obeyed-then-dropped.
 /// normative: WRITE GUARDS ARE PRECONDITIONS, NEVER BODY. A guard rides the request line (a header or the query string), never the payload — so a `put` body stays exactly the resource representation and a `patch` body stays exactly the JSON Patch, unwrapped and correctly typed. Three guards, carried by `put`, `patch` and `delete` (`put` also carries the second): (1) `ifRevision` → `If-Match: "<Rev>"` (the `Rev` as a double-quoted strong entity-tag, RFC 9110 §8.8.3), the optimistic-concurrency / revision guard — a stale value makes no change and faults `revision-mismatch` (412); (2) `ifAbsent` → `If-None-Match: *`, create-if-absent — the write applies only if nothing is there, else faults `identity-taken` (409 — the same status as a `create` collision, so a client has one id-taken handler) (`put` only); (3) `precondition` → `?precondition=<Filter>`, a STATE guard — the write applies only if the current resource satisfies the Filter, else faults `precondition-failed` (412). The state guard is the same flat-AND [[core.lumen#Filter]] grammar `list` uses, projected onto the query string exactly like a read filter. A guard too large for the URL budget MAY spill to an OPTIONAL, advertised `query`-tier body-form (`POST /{id}/-/{put|patch|delete}`, media type `application/vnd.bdp.envelope+json`) carrying an [[core.lumen#Envelope]] — `{ precondition?, representation }` for put (the FULL representation, never a bare body), `{ precondition?, patch }` for patch, `{ precondition? }` for delete — the one place an envelope appears; the `If-Match`/`If-None-Match` guards keep riding their headers, and a scope that does not advertise spill rejects an over-budget guard with `request-too-large`. See Appendix D. There is no revision-keyed read cursor: streaming reads resume by `after` (Cursor) xor `from` (Ordinal); a specific revision is read by `get` under `?revision=`.
-/// openapi = { operationId = "put", method = "PUT", pathItem = "resource", tags = ["Core"], params = { ifRevision = { in = "header", name = "If-Match", schema = "Rev", required = false }, ifAbsent = { in = "header", name = "If-None-Match", schema = "\"*\"", required = false }, precondition = { in = "query", name = "precondition", schema = "Filter", required = false } }, success = { status = 200 }, problem = { status = [400,409,410,412] } }
+/// openapi = { operationId = "put", method = "PUT", pathItem = "resource", tags = ["Core"], params = { ifRevision = { in = "header", name = "If-Match", schema = "Rev", required = false }, ifAbsent = { in = "header", name = "If-None-Match", schema = "\"*\"", required = false }, precondition = { in = "query", name = "precondition", schema = "Filter", required = false } }, request = { contentType = "application/json", schema = "WriteBody" }, success = { status = 200 }, problem = { status = [400,409,410,412] } }
 idempotent command put(
     /// description: The resource to write (its id; `rev` ignored — `put` targets the current resource).
     resource:    unpinned<any>,
@@ -1135,8 +1131,8 @@ idempotent command put(
 
 ## patch
 /// bdp = { kind = "primitive", primitive = "patch" }
-/// description: JSON Patch over the resource representation, ROOT-addressed (`/body/…`, `/metadata/…`, `/type`, `/authority`). The immutable envelope (`/id`, `/provenance`, `/createdAt`, `/retired`) and any property declared `computed` or `serviceManaged` are read-only — a patch that touches one faults. Guards ride the request line (`If-Match` for `ifRevision`; `?precondition=` for a state guard), so the body stays exactly the JSON Patch. Returns the patched resource's pinned `ref`. (JSON Patch is the base format; a richer patch format is an advertised capability.)
-/// normative: A patch whose path names an envelope member (`/id`, `/provenance`, `/createdAt`, `/retired`), the whole-document root (`""`), or a property declared `computed` or `serviceManaged` faults — for ANY JSON Patch operation, and for the `from` pointer of `move`/`copy` — whatever the implementation's patch document contains.
+/// description: JSON Patch over the resource representation, ROOT-addressed (`/body/…`, `/metadata/…`, `/type`, `/authority`). The immutable envelope (`/id`, `/provenance`, `/createdAt`, `/storageClass`, `/retired`) and any property declared `computed` or `serviceManaged` are read-only — a patch that touches one faults. Guards ride the request line (`If-Match` for `ifRevision`; `?precondition=` for a state guard), so the body stays exactly the JSON Patch. Returns the patched resource's pinned `ref`. (JSON Patch is the base format; a richer patch format is an advertised capability.)
+/// normative: A patch whose path names an envelope member (`/id`, `/provenance`, `/createdAt`, `/storageClass`, `/retired`), the whole-document root (`""`), or a property declared `computed` or `serviceManaged` faults — for ANY JSON Patch operation, and for the `from` pointer of `move`/`copy` — whatever the implementation's patch document contains.
 /// openapi = { operationId = "patch", method = "PATCH", pathItem = "resource", tags = ["Core"], params = { ifRevision = { in = "header", name = "If-Match", schema = "Rev", required = false }, precondition = { in = "query", name = "precondition", schema = "Filter", required = false } }, request = { contentType = "application/json-patch+json" }, success = { status = 200 }, problem = { status = [400,404,410,412,415] } }
 command patch(
     /// description: The resource to patch (its current revision).
@@ -1200,7 +1196,7 @@ idempotent command delete(
 ## list
 /// bdp = { kind = "primitive", primitive = "list" }
 /// description: A collection of current resources in a scope, as a snapshot<Resource> (a FINITE cut). `where` is a Filter (the flat low bar every service supports); the full boolean/traversal `query` is a stdlib capability ([[stdlib.lumen#query]]). Snapshot — `--format page` only; `jsonl` and `sse` fault `400` (a windowed resource read, not a bulk stream).
-/// openapi = { operationId = "list", method = "GET", pathItem = "scope", tags = ["Core"], params = { where = { in = "query", schema = "Filter", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false }, after = { in = "query", schema = "Cursor", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", schema = "Transport", required = false } }, success = { status = 200 }, problem = { status = [400] } }
+/// openapi = { operationId = "list", method = "GET", pathItem = "scope", tags = ["Core"], params = { where = { in = "query", schema = "Filter", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false }, after = { in = "query", schema = "Cursor", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", name = "format", schema = "Transport", required = false } }, success = { status = 200 }, problem = { status = [400] } }
 fn list(
     /// description: The scope to list.
     scope:   Scope,
@@ -1221,7 +1217,7 @@ fn list(
 ## revisions
 /// bdp = { kind = "primitive", primitive = "revisions" }
 /// description: The history of one resource — id-targeted like `get`, list-shaped like `list`. `select` controls payload (ids-only vs full representations). Snapshot — `--format page` only; `jsonl` and `sse` fault `400`.
-/// openapi = { operationId = "revisions", method = "GET", pathItem = "resource", tags = ["Core"], params = { after = { in = "query", schema = "Cursor", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", schema = "Transport", required = false } }, success = { status = 200 }, problem = { status = [400,404] } }
+/// openapi = { operationId = "revisions", method = "GET", pathItem = "resource", tags = ["Core"], params = { select = { in = "query", schema = "selector", required = false }, after = { in = "query", schema = "Cursor", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", name = "format", schema = "Transport", required = false } }, success = { status = 200 }, problem = { status = [400,404] } }
 fn revisions(
     /// description: The resource whose history to read.
     resource: unpinned<any>,
@@ -1266,6 +1262,21 @@ type JsonPatchOp = {
 /// description: An ordered list of JSON Patch operations — the `patch` body, and a change-event patch payload.
 type JsonPatch = [ JsonPatchOp ]
 
+## WriteBody
+/// description: The request body of `create` and `put`. Its WRITABLE members are the representation a writer supplies — `type`, an optional `authority`, the `body`, optional `metadata`. `create` also reads `requestedId`, the caller-proposed identity; `put` REFUSES `requestedId` `400` (`invalid-parameter`) — it is a `create`-only input, not a representation member, and the URL is authoritative on `put` ([[core.lumen#put]]). The remaining representation members — `id`, `createdAt`, `provenance`, `storageClass`, `retired` — are ADMITTED so a `get` → `put` round-trip of a whole [[core.lumen#rep]] validates against this schema, but they are IGNORED on `put` (service-managed, or URL-authoritative for `id`) and REFUSED on `create` (a closed input: a writer forges no identity or service value at birth — propose an id via `requestedId`, never a bare `id`). So the schema is the full representation plus `requestedId`; the per-member write rules are [[core.lumen#put]]/§472, not the shape. Media type `application/json`.
+type WriteBody = {
+  type:          PathString,
+  authority?:    PackageRef,
+  body:          any,
+  metadata?:     Metadata,
+  requestedId?:  RequestedId,
+  id?:           ResourceId,
+  provenance?:   Provenance,
+  createdAt?:    Timestamp,
+  storageClass?: StorageClass,
+  retired?:      bool
+}
+
 ## Envelope
 /// description: The query-tier body-form envelope — the ONE place a write guard rides a body. Used only when an over-budget `precondition` (or representation) spills to `POST /{id}/-/{put|patch|delete}`; the direct `put`/`patch`/`delete` verbs never carry it. Media type `application/vnd.bdp.envelope+json`.
 /// normative: Support is OPTIONAL and advertised ([[core.lumen#ScopeCapabilities]] `bodyFormSpill`); a scope that does not offer it rejects an over-budget guard with `request-too-large`. Exactly one payload member by verb — `representation` for `put` (the FULL representation `{ type, authority?, body, metadata? }`, never a bare body), `patch` for `patch` (the raw RFC 6902 array carried as a JSON value governed by THIS envelope's media type, not `application/json-patch+json`), and none for `delete`. `precondition` is the optional state-guard Filter; the `If-Match` / `If-None-Match` guards keep riding their headers even in body-form.
@@ -1273,7 +1284,7 @@ type Envelope = {
   /// description: The state-guard Filter (the `?precondition=` guard, relocated to the body when over-budget).
   precondition?:   Filter,
   /// description: For `put` — the full representation to write (`{ type, authority?, body, metadata? }`).
-  representation?: any,
+  representation?: WriteBody,
   /// description: For `patch` — the RFC 6902 JSON Patch array, as a JSON value inside this envelope.
   patch?:          JsonPatch
 }
@@ -1462,7 +1473,7 @@ type ExportEnd = {
 /// normative: `export` honors only `after`, `limit` and `format` of `request` ([[core.lumen#ReadRequest]]); `request.filter`, `request.select` and `request.from` are rejected `400` — filtering and projection are the op's own `where`/`select`, and a snapshot resumes by cut `Cursor`, not a fresh ordinal. The success media type is `application/jsonl` — `export` is jsonl-native, self-framed by `ExportBegin`/`ExportEnd`; `format` other than `jsonl` (including `page`) faults `400`, since a backup is a stream, not a windowed `Page`.
 /// normative: `where`/`select` are the op's projection and are legal ONLY on a current-state export. A `--revisions` (history) export REFUSES either (`400`): a true backup is neither filtered nor projected, so every revision and the `previousRevision` chain survive intact. A current-state export that carries `where`/`select` IS a projection, not a faithful backup, so its `ExportBegin` sets `partial: true` ([[core.lumen#ExportBegin]]); an unprojected current-state export, and every `--revisions` export, omits `partial`.
 /// normative: `select` is honored iff the scope advertises it ([[core.lumen#ExportCaps]] `selector`), exactly as `get`/`list`/`pull` advertise their own selector per-op — selector support MAY differ across reads. A scope advertising `selector: false` faults a `select` request `400` (`invalid-parameter`): the capability is advertised, so a client reads it and omits `select` rather than being refused.
-/// openapi = { operationId = "export", method = "GET", pathItem = "scope", tags = ["Core"], params = { after = { in = "query", schema = "Cursor", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", schema = "Transport", required = false } }, success = { status = 200 }, problem = { status = [400] } }
+/// openapi = { operationId = "export", method = "GET", pathItem = "scope", tags = ["Core"], params = { where = { in = "query", schema = "Filter", required = false }, select = { in = "query", schema = "selector", required = false }, revisions = { in = "query", schema = "bool", required = false }, after = { in = "query", schema = "Cursor", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", name = "format", schema = "Transport", required = false } }, success = { status = 200 }, problem = { status = [400] } }
 fn export(
     /// description: The scope to back up.
     scope:      Scope,
@@ -1753,7 +1764,7 @@ type PullCaps = {
 type CreateCaps = {
   /// description: Whether the server will allocate the id (no `requestedId`).
   serverAllocatesId: bool,
-  /// description: Whether a caller-proposed id (`requestedId`) is honored.
+  /// description: Whether a caller-proposed id (`requestedId`) is honored. One bool across both [[core.lumen#RequestedId]] arms — a scope advertising `true` MAY support a subset (e.g. `exact` but not `prefix`) and declines an unsupported arm `400`; per-arm support is discovered by proposing ([[core.lumen#create]]).
   clientProposedId:  bool,
   /// description: Whether `create` honors an `Idempotency-Key` header (replay within a scope-defined window).
   idempotencyKey:    bool
@@ -2130,18 +2141,45 @@ type PushCaps = {
 //        direction; `capability-not-supported` — patch where a Scope offers no patch, or any
 //        un-offered primitive (an un-offered primitive is declined here, never 501)
 //   410  `resource-erased` — `get` of an erased resource, or `pull` of a retired channel; `cursor-expired` — `pull` below the retention floor
-//   4xx/5xx  any fault — the body is the Problem, carried at the Problem's own status
+//   401  `unauthenticated` — a request without valid authentication where the scope requires it.
+//        CROSS-CUTTING: any operation may answer it, so it is stated here once rather than in each
+//        operation's `problem` set; `WWW-Authenticate` MAY name the scheme.
+//   403  `forbidden` — an authenticated principal not permitted the operation on the target.
+//        CROSS-CUTTING: any operation may answer it; stated here once, not declared per-op.
+//        A scope with NO authentication model emits neither 401 nor 403: declaring these binds only
+//        scopes that authenticate, so a binding with no auth model producing neither is conformant,
+//        not deficient. (They are declared-but-unemittable for such a scope — the benign mirror of
+//        the emitted-but-undeclared orphans this reconciliation closes.)
+//   429  `rate-limited` — the client exceeded an allowed request rate; the `retry` member MAY carry
+//        when to try again. CROSS-CUTTING: any operation may answer it; stated here once, not per-op.
+//   4xx  the declared fault surface: each 4xx row above is a conformance point an operation may be
+//        required to emit. The body is the Problem, carried at the Problem's own status.
+//   5xx  OFF-SURFACE — not declared per-op and not a conformance point. A scope MAY answer any
+//        operation with a 5xx, and the origin is often not even the producer: the HTTP server
+//        framework beneath the binding (a panic, a timeout) or an intermediary (proxy, load
+//        balancer, CDN → 502/503/504) can emit one the binding never chose. So, as ruling D reasons
+//        for 414, no portable conformance case can require or forbid a 5xx — the origin is not the
+//        conformance point for it. The body is a Problem BY CONVENTION when the origin emits it (it
+//        MAY carry a `code` and a `retry` member) and MAY be absent when an intermediary does; a
+//        client MUST treat any 5xx as a generic, possibly-retryable transport/server failure, NEVER
+//        a protocol outcome to branch on. `temporarily-unavailable` (503, "up but declining, retry
+//        later") is the blessed convention shape for a deliberate backpressure signal, but it is
+//        off-surface like the rest of the band — not a declared row and not a registered D.9 code.
 //
 // --- D.9 Problem codes (BDP extension member `code`; stable `type` URIs) -----
 //   `code`/`retry` are BDP extension members, not RFC 9457 core; each code has a stable
 //   problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in the Problem `type` member.
 //   malformed-request · invalid-parameter · unauthenticated · forbidden ·
 //   resource-not-found · resource-erased · revision-mismatch ·
-//   precondition-failed · identity-taken · validation-failed · type-not-installed ·
+//   precondition-failed · identity-taken · validation-failed ·
 //   cursor-expired · request-too-large · limit-exceeded · rate-limited ·
-//   temporarily-unavailable · capability-not-supported · callable-not-found ·
-//   callable-unavailable · mode-not-supported · mode-refused ·
+//   capability-not-supported ·
 //   channel-not-pullable · channel-not-pushable
+//   (`type-not-installed` moves to the Types pack; `callable-not-found`,
+//   `callable-unavailable`, `mode-not-supported` and `mode-refused` move to the call pack —
+//   `call`/`cancel` advertise under their own package, not `core`. `temporarily-unavailable` is
+//   NOT listed: the 5xx band is off-surface (see D.8 above), so it is a convention shape a scope
+//   MAY emit, not a declared code.)
 
 
 // #############################################################################
