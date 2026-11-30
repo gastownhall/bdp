@@ -1272,7 +1272,7 @@ type Problem = {
 | `type` | `AbsoluteUri` | A URI naming the problem kind. |
 | `title` | `string` | A short human summary. |
 | `status` | `integer` | The HTTP status code. |
-| `code` | `ProblemCode` | A stable, machine-readable problem code. This Core schema validates exactly the closed [ProblemCode](#ProblemCode) set (the seventeen Core codes, Appendix D.9). A pack code — where the scope offers packs — rides this same member but is declared and validated by that pack's own `ProblemCode`, not Core's, so a Core+packs scope's Problem validates against whichever register owns its code (Core's or a pack's), never both at once. |
+| `code` | `ProblemCode` | A stable, machine-readable problem code. This Core schema validates exactly the closed [ProblemCode](#ProblemCode) set (the seventeen Core codes, Appendix D.9) — it never widens to admit a pack code. Where a scope offers packs, a pack-owned code is declared and validated by that pack's own `ProblemCode`, not Core's, so a Core+packs scope's Problem validates against whichever register owns its code (Core's or a pack's), never both at once. |
 | `retry` | `"never" \| "after-state-change" \| "after-delay"` | Whether a retry can help. |
 | `detail?` | `string` | An optional human detail. |
 | `instance?` | `AbsoluteUri` | An optional URI for the specific occurrence. |
