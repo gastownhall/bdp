@@ -2375,30 +2375,29 @@ mod tests {
                  rest of the spec."
             );
         }
-        // And the split must actually REMOVE the catalogue: if `rest` still contained it, every
-        // code would look bound and the check would report nothing, for ever.
+        // And the split must actually REMOVE the D.9 block from `rest`: if `rest` still contained
+        // it, a code homed only inside D.9 would look bound and the orphan check would report
+        // nothing, for ever.
         let (block, rest) = d9_catalogue();
-        // The positive arm probes the SAME sequence as the negative one below. Probing only
-        // `malformed-request` here would leave the `!rest.contains(...)` sentinel vacuous after a
-        // reorder: the sequence would stop existing, `!rest.contains` would pass because the string
-        // is gone rather than because the split works, and the single-code positive arm would not
-        // notice. Tying both arms to one probe is what separates "correctly absent" from "no longer
-        // present to find".
+        // Both arms probe the SAME token, so the negative arm cannot pass merely because the token
+        // stopped existing rather than because the split works. The old probe was the `·`-separated
+        // code catalogue; Phase 3 (PR #485) dropped that catalogue for a pointer to
+        // `type ProblemCode`, so no code SEQUENCE is left inside the block to probe, and every
+        // remaining enum code also appears in `rest` under its D.8 status row. The block-only token
+        // now is `callable-not-found` from the five-codes removal note: a pack code deliberately
+        // unregistered, written out once inside the D.9 block and nowhere in `rest`. If a pack ever
+        // registers it elsewhere the negative arm trips, and both arms are re-pinned together.
         assert!(
-            block.contains("malformed-request · invalid-parameter"),
-            "the D.9 block does not contain the catalogue SEQUENCE this check probes for — the \
-             catalogue was reordered or reformatted, so the `!rest.contains(...)` sentinel below is \
-             now vacuous. Re-pin both arms to a ·-separated sequence that still exists."
+            block.contains("callable-not-found"),
+            "the D.9 block no longer contains `callable-not-found` — the five-codes removal note \
+             was reworded or removed, so the `!rest.contains(...)` sentinel below is now vacuous. \
+             Re-pin both arms to a token that still lives only inside the D.9 block."
         );
-        // The sentinel is a ·-SEPARATED catalogue SEQUENCE, not a single code: after the D.9
-        // reconciliation every remaining code also appears in `rest` under its D.8 status row
-        // (e.g. `rate-limited` at 429), so no single code is catalogue-only any more.
-        // The `·`-joined pair is unique to the catalogue (D.8 rows separate codes with `/`), so it
-        // still proves the split removed the block without depending on a code having no home.
         assert!(
-            !rest.contains("malformed-request · invalid-parameter"),
-            "the catalogue was not removed from the comparison text, so no code can ever be \
-             reported orphaned — this check would pass for ever while guarding nothing"
+            !rest.contains("callable-not-found"),
+            "`callable-not-found` leaked into the comparison text outside the D.9 block, so the \
+             split no longer isolates D.9 and a code homed only there could never be reported \
+             orphaned — this check would pass for ever while guarding nothing"
         );
     }
 
