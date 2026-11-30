@@ -869,7 +869,7 @@ type Problem = {
   title:     string,
   /// description: The HTTP status code.
   status:    integer,
-  /// description: A stable, machine-readable problem code. This Core schema validates exactly the closed [[core.lumen#ProblemCode]] set (the seventeen Core codes, Appendix D.9). A pack code — where the scope offers packs — rides this same member but is declared and validated by that pack's own `ProblemCode`, not Core's, so a Core+packs scope's Problem validates against whichever register owns its code (Core's or a pack's), never both at once.
+  /// description: A stable, machine-readable problem code. This Core schema validates exactly the closed [[core.lumen#ProblemCode]] set (the seventeen Core codes, Appendix D.9) — it never widens to admit a pack code. Where a scope offers packs, a pack-owned code appears in this member but is declared and validated by that pack's own `ProblemCode`, not Core's, so a Core+packs scope's Problem validates against whichever register owns its code (Core's or a pack's), never both at once.
   code:      ProblemCode,
   /// description: Whether a retry can help.
   retry:     "never" | "after-state-change" | "after-delay",
