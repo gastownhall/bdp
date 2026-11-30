@@ -110,8 +110,20 @@ pub struct WireCreateRequest {
     pub kind: String,
     #[serde(rename = "type")]
     pub r#type: WireResourceId,
+    /// ADMITTED, NEVER A PROPOSAL CHANNEL. `id` is a representation member, so it rides a
+    /// `get` -> `put` round-trip of a whole representation and must parse here; but core.lumen#rep
+    /// ("`id` joins this set -- ignored on `put` (the URL is authoritative) and refused on `create`
+    /// as a bare representation member") gives it the READ-ONLY treatment on both writes. The
+    /// caller-proposed identity is carried by `requested_id` below, "the one proposal channel".
     #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub id: Option<WireResourceId>, // caller-proposed identity (unpinned)
+    pub id: Option<WireResourceId>,
+    /// THE PROPOSAL CHANNEL, and it is TAGGED. core.lumen#RequestedId: "A TAGGED shape so the two
+    /// arms are unambiguous on the wire -- a reader branches on `kind`, never inferring from which
+    /// field is present." Shape taken from the generated producer
+    /// (`specs/generated/schema/core.schema.json` `$defs/RequestedId`: `{kind, value}`, both
+    /// required, `additionalProperties: false`), not hand-written from the prose.
+    #[serde(rename = "requestedId", skip_serializing_if = "Option::is_none", default)]
+    pub requested_id: Option<WireRequestedId>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     /// THE SPEC'S NAME. core.lumen's `rep<T>`: "a domain type contributes only `body`,
     /// never a new envelope member", and `put`'s body "stays exactly the resource
@@ -163,21 +175,90 @@ pub struct WireCreateRequest {
     /// against; a peer's rule is the general form — a guard over one member of a NAMED SET is two
     /// omissions wearing one assertion.
     ///
-    /// `id` is deliberately NOT here: it is immutable after creation but legitimately
-    /// caller-proposed AT creation ("Caller-proposed id optional"), so the envelope's membership
-    /// and `create`'s rule differ on exactly that one member.
+    /// `id` IS NOW IN THIS SET, and the sentence that used to stand here is the exact claim the
+    /// spec moved out from under. It read: "`id` is deliberately NOT here: it is immutable after
+    /// creation but legitimately caller-proposed AT creation (\"Caller-proposed id optional\"), so
+    /// the envelope's membership and `create`'s rule differ on exactly that one member." That was
+    /// true of the PRE-ruling model. core.lumen#rep now says the opposite in terms: "`id` joins
+    /// this set -- ignored on `put` (the URL is authoritative) and refused on `create` as a bare
+    /// representation member -- because the caller-proposed identity is carried instead by
+    /// `create`'s `requestedId`, the one proposal channel."
+    ///
+    /// SO THE EXEMPTION BECAME A SET MEMBER, NOT A SECOND RULE. The refusal is handled in
+    /// `create_refusal` below rather than in this list, because it carries a different REASON
+    /// string -- a writer is not told `id` is service-managed (it is not), but that the proposal
+    /// rides `requestedId`. The spec is explicit that this does not narrow `clientProposedId`:
+    /// "a client proposes through `requestedId`, not by forging an `id` into the representation."
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub provenance: Option<Box<RawValue>>,
     #[serde(rename = "createdAt", skip_serializing_if = "Option::is_none", default)]
     pub created_at: Option<Box<RawValue>>,
 }
 
+/// `create`'s caller-proposed identity, the TAGGED [[core.lumen#RequestedId]].
+///
+/// `deny_unknown_fields` mirrors the generated schema's `additionalProperties: false`, and `kind`
+/// is kept as a `String` rather than an enum ON PURPOSE: an arm this binding does not support must
+/// be DECLINED `400` naming it (core.lumen#create: "declines an unsupported arm `400`
+/// (`invalid-parameter`) naming it, so a client discovers per-arm support only by proposing"), and
+/// a serde enum would turn an unsupported-but-VALID arm into an unparseable body -- `prefix` would
+/// answer `malformed-request` instead of naming the arm. The two faults are different and both land
+/// on 400, so collapsing them tells a client its JSON is broken when its JSON is fine.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WireRequestedId {
+    pub kind: String,
+    pub value: String,
+}
+
+/// Why a `create` input must be refused. `create`'s input is CLOSED (core.lumen#create), and the
+/// two arms differ in the REASON they hand the caller, not in the `(status, code)` pair -- which is
+/// why this is an enum rather than a member name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CreateRefusal {
+    /// A service-managed representation member supplied at birth: `retired`, `provenance`,
+    /// `createdAt`.
+    ServiceManaged(&'static str),
+    /// A BARE representation `id`. The proposal rides `requestedId`.
+    BareId,
+}
+
 impl WireCreateRequest {
+    /// The create-time refusal, if any, IN A FIXED ORDER, and the order is load-bearing.
+    ///
+    /// `BareId` IS CHECKED FIRST so a stale probe FAILS LOUD rather than passing for the old
+    /// reason. Every closedness case in the gate used to carry a bare `id` as inert scaffolding
+    /// (seven of the nine `/-/create` calls did). With the service-managed arm first, such a probe
+    /// would still see `400 invalid-parameter` -- the right pair for the wrong member -- and go on
+    /// passing while testing nothing. With `BareId` first, the one case that reads the DETAIL
+    /// (`the refusal must say why`) reddens and names the scaffolding. A probe must carry exactly
+    /// the member it is about.
+    pub fn create_refusal(&self) -> Option<CreateRefusal> {
+        if self.id.is_some() {
+            return Some(CreateRefusal::BareId);
+        }
+        for (name, present) in [
+            ("retired", self.retired.is_some()),
+            ("provenance", self.provenance.is_some()),
+            ("createdAt", self.created_at.is_some()),
+        ] {
+            if present {
+                return Some(CreateRefusal::ServiceManaged(name));
+            }
+        }
+        None
+    }
+
     pub fn from_body(id: Option<&p::Id>, body: &p::CreateBody) -> Self {
         Self {
             kind: body.kind.0.to_string(),
             r#type: WireResourceId::from_trait(&body.r#type),
-            id: id.map(|i| WireResourceId { scope: None, id: i.0.to_string(), rev: None }),
+            // THE PROPOSAL MOVED OFF `id`. A well-formed client no longer forges one: it sends the
+            // tagged `requestedId` with the `exact` arm, which is what this binding's own server
+            // now refuses a bare `id` in favour of. `put` passes `None` here and so sends neither.
+            id: None,
+            requested_id: id
+                .map(|i| WireRequestedId { kind: "exact".to_string(), value: i.0.to_string() }),
             properties: opt_raw_to_value(&body.properties),
             metadata: opt_raw_to_value(&body.metadata),
             // A CLIENT NEVER SENDS IT. `retired` is service-managed: minted only by `delete`,
@@ -188,11 +269,23 @@ impl WireCreateRequest {
             created_at: None,
         }
     }
-    /// The proposed id (if any) and the CreateBody. FRICTION: the wire carries `id` inside the
-    /// body AND (for put) in the URL; the trait splits `create(Option<Id>, CreateBody)` vs
-    /// `put(ResourceId, CreateBody)`, so the id lives in different places per op.
+    /// The proposed id (if any) and the CreateBody.
+    ///
+    /// THE PROPOSAL IS READ FROM `requested_id`, NEVER FROM `id`. A bare `id` is a representation
+    /// member here and is read-only on both writes (ignored on `put`, refused on `create`), so
+    /// honouring it would be the forging channel core.lumen#rep closed.
+    ///
+    /// ONLY THE `exact` ARM LOWERS. The trait is `create(Option<Id>, CreateBody)` -- an exact id or
+    /// nothing -- so there is no place for `prefix` to go, and returning `None` for it would MINT A
+    /// SERVER ID while the caller believes it asked for a leaf under a prefix: a silent drop under
+    /// a 201. The handlers therefore decline `prefix` `400` BEFORE calling this
+    /// (core.lumen#create), and this function's `None` for a non-`exact` arm is unreachable from
+    /// the HTTP surface rather than a tolerated outcome.
     pub fn into_body(self) -> (Option<p::Id>, p::CreateBody) {
-        let proposed = self.id.map(|w| p::Id(Arc::from(w.id.as_str())));
+        let proposed = self
+            .requested_id
+            .filter(|r| r.kind == "exact")
+            .map(|r| p::Id(Arc::from(r.value.as_str())));
         let body = p::CreateBody {
             kind: p::Kind(Arc::from(self.kind.as_str())),
             r#type: self.r#type.to_trait(),
@@ -1096,6 +1189,86 @@ impl WireExportRecord {
 mod tests {
     use super::*;
     use crate::http::HttpResponse;
+
+    /// THE PROPOSAL CHANNEL, PINNED AT THE SEAM, because the gate cannot reach all of it.
+    ///
+    /// The gate drives HTTP and there is NO `/-/apply` case in it (measured: zero `"/-/apply"`
+    /// targets in `gate/tests/gate.rs`), so the bare-`id` refusal `do_apply` now carries is
+    /// UNASSERTED AT THE WIRE. Saying that plainly matters more than the guard does: a refusal with
+    /// no case behind it is a claim, not coverage. These tests pin the two structural facts that
+    /// guard shares with `do_create` — the refusal's ORDER and the channel `into_body` reads — so
+    /// the part that can be checked is checked at the seam rather than labelled covered.
+    #[test]
+    fn the_proposal_rides_requested_id_and_a_bare_id_is_refused_first() {
+        let draft = |extra: &str| -> WireCreateRequest {
+            serde_json::from_str(&format!(
+                r#"{{"kind":"note","type":{{"scope":"this","id":"BeadType:note"}},"body":{{}}{extra}}}"#
+            ))
+            .expect("draft parses")
+        };
+
+        // A bare `id` is refused, and as `BareId` rather than as a service-managed member: the
+        // reason strings differ and only one of them points at the channel that works.
+        assert_eq!(draft(r#","id":{"scope":"this","id":"x"}"#).create_refusal(), Some(CreateRefusal::BareId));
+
+        // ORDER, AND IT IS THE LOAD-BEARING HALF. A draft carrying BOTH a bare `id` and a
+        // service-managed member must report `BareId`. If the service-managed arm came first, a
+        // stale probe that carries a bare `id` as scaffolding would keep seeing the
+        // service-managed detail and go on passing — the same `(400, "invalid-parameter")` for the
+        // wrong member. This is the assertion that would catch the arms being reordered.
+        assert_eq!(
+            draft(r#","id":{"scope":"this","id":"x"},"provenance":"forged""#).create_refusal(),
+            Some(CreateRefusal::BareId)
+        );
+
+        // The service-managed set still reports itself when no bare `id` is present.
+        for (member, lit) in [("retired", "true"), ("provenance", r#""f""#), ("createdAt", r#""1999""#)] {
+            assert_eq!(
+                draft(&format!(r#","{member}":{lit}"#)).create_refusal(),
+                Some(CreateRefusal::ServiceManaged(member)),
+                "{member}"
+            );
+        }
+
+        // A well-formed `requestedId` is NOT a refusal — the positive half, without which the
+        // assertions above are satisfied by a type that refuses everything.
+        assert_eq!(draft(r#","requestedId":{"kind":"exact","value":"x"}"#).create_refusal(), None);
+        assert_eq!(draft("").create_refusal(), None);
+
+        // `into_body` reads the PROPOSAL CHANNEL, never the representation member. A bare `id`
+        // lowers to no proposal (it is refused upstream); `exact` lowers to the id.
+        let (proposed, _) = draft(r#","id":{"scope":"this","id":"forged"}"#).into_body();
+        assert!(proposed.is_none(), "a bare `id` must not lower to a proposal");
+        let (proposed, _) = draft(r#","requestedId":{"kind":"exact","value":"asked"}"#).into_body();
+        assert_eq!(proposed.map(|i| i.0.to_string()).as_deref(), Some("asked"));
+
+        // `prefix` DOES NOT LOWER, and the handlers decline it 400 before reaching here. Pinned so
+        // the `None` is read as unreachable-by-construction rather than as a tolerated mint: if a
+        // future lowering gains a prefix channel, this assertion is where that is noticed.
+        let (proposed, _) = draft(r#","requestedId":{"kind":"prefix","value":"p/"}"#).into_body();
+        assert!(proposed.is_none(), "`prefix` has no lowering; the handler declines it");
+
+        // AND THE ARM IS A STRING ON PURPOSE: an unsupported-but-VALID arm must PARSE, so the
+        // handler can decline it naming the arm instead of answering `malformed-request`.
+        assert_eq!(
+            draft(r#","requestedId":{"kind":"prefix","value":"p/"}"#).requested_id.unwrap().kind,
+            "prefix"
+        );
+        // An arm outside the enum parses too, for the same reason, and is declined the same way.
+        assert_eq!(
+            draft(r#","requestedId":{"kind":"nonsense","value":"p/"}"#).requested_id.unwrap().kind,
+            "nonsense"
+        );
+        // But an UNDEFINED member inside the tagged shape is refused: `additionalProperties: false`
+        // in the generated schema, `deny_unknown_fields` here.
+        assert!(
+            serde_json::from_str::<WireCreateRequest>(
+                r#"{"kind":"note","type":{"scope":"this","id":"BeadType:note"},"body":{},"requestedId":{"kind":"exact","value":"x","extra":1}}"#
+            )
+            .is_err(),
+            "`requestedId` is a closed shape"
+        );
+    }
 
     #[test]
     fn capabilities_roundtrip_through_wire_incl_unversioned_and_limits() {

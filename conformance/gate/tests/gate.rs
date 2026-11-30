@@ -2518,8 +2518,11 @@ async fn a_selector_on_get_is_refused_400_invalid_parameter(host: &str) -> Resul
     // THE RESOURCE MUST EXIST FIRST. Against a missing id every read below answers 404, which
     // satisfies "not a 200" while never reaching the selector at all — the refusal would be about
     // the id, and the case would pass for a subject that ignores selectors entirely.
+    // THE PROPOSAL RIDES `requestedId`, not a bare `id` (core.lumen#rep). This seed carried a bare
+    // `id` and must keep naming the id it reads back below, so it moves channels rather than
+    // dropping the proposal — a server-minted id here would make every read below a 404.
     let created = raw_status(host, "POST", "/-/create", ct(),
-        format!(r#"{{"kind":"Note","type":{ty},"id":{{"scope":"this","id":"{id}"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
+        format!(r#"{{"kind":"Note","type":{ty},"requestedId":{{"kind":"exact","value":"{id}"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
     if created != 201 {
         return Err(format!("creating `{id}` answered {created}; the refusals below would say nothing"));
     }
@@ -2988,8 +2991,12 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
 
     // THE DISCRIMINATOR FIRST: a well-formed create must succeed, or every arm below proves only
     // that `create` is broken.
+    // WELL-FORMED NOW MEANS `requestedId`. This arm is the discriminator for everything below, so
+    // it has to be a create the post-ruling spec accepts; a bare `id` here would be refused 400 and
+    // the whole case would report "this subject refuses every create" — true of the probe, not the
+    // subject.
     let ok = raw_status(host, "POST", "/-/create", ct(),
-        format!(r#"{{"kind":"Note","type":{ty},"id":{{"scope":"this","id":"closed-ok"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
+        format!(r#"{{"kind":"Note","type":{ty},"requestedId":{{"kind":"exact","value":"closed-ok"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
     if ok != 201 {
         return Err(format!(
             "a well-formed create answered {ok}, so the refusals below say nothing — this subject \
@@ -2999,7 +3006,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
 
     // 1. An undefined envelope member is REFUSED, not ignored.
     let (st, code) = raw_problem(host, "POST", "/-/create", ct(),
-        format!(r#"{{"kind":"Note","type":{ty},"id":{{"scope":"this","id":"closed-1"}},"body":{{}},"metadata":{{}},"nonsenseMember":true}}"#).as_bytes()).await?;
+        format!(r#"{{"kind":"Note","type":{ty},"body":{{}},"metadata":{{}},"nonsenseMember":true}}"#).as_bytes()).await?;
     if (st, code.as_str()) != (400, "invalid-parameter") {
         return Err(format!(
             "create carrying an undefined envelope member answered {st} / `{code}`; the input is \
@@ -3040,7 +3047,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     for (i, m) in ["retired", "provenance", "createdAt"].iter().enumerate() {
         let v = if *m == "retired" { "true" } else { r#""forged""# };
         let (st, code) = raw_problem(host, "POST", "/-/create", ct(),
-            format!(r#"{{"kind":"Note","type":{ty},"id":{{"scope":"this","id":"closed-2{i}"}},"body":{{}},"metadata":{{}},"{m}":{v}}}"#).as_bytes()).await?;
+            format!(r#"{{"kind":"Note","type":{ty},"requestedId":{{"kind":"exact","value":"closed-2{i}"}},"body":{{}},"metadata":{{}},"{m}":{v}}}"#).as_bytes()).await?;
         if (st, code.as_str()) != (400, "invalid-parameter") {
             return Err(format!(
                 "create carrying `{m}` answered {st} / `{code}`; every member of the \
@@ -3087,7 +3094,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
             host,
             target: "/-/create",
             headers: ct(),
-            body: format!(r#"{{"kind":"Note","type":{ty},"id":{{"scope":"this","id":"closed-why"}},"body":{{}},"metadata":{{}},"provenance":"forged"}}"#).into_bytes(),
+            body: format!(r#"{{"kind":"Note","type":{ty},"requestedId":{{"kind":"exact","value":"closed-why"}},"body":{{}},"metadata":{{}},"provenance":"forged"}}"#).into_bytes(),
         })
         .await
         .map_err(|e| format!("raw create: {e:?}"))?;
@@ -3103,16 +3110,85 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
         }
     }
 
-    // THE EXEMPTION, which is this rule's discriminating arm: `id` is in the immutable envelope and
-    // is nonetheless caller-proposable AT creation ("Caller-proposed id optional"), so a case that
-    // refused the whole envelope would be wrong in the other direction.
+    // 2b. `id` JOINED THE SET, AND THIS WAS A STALE GREEN. The case that stood here asserted the
+    // OPPOSITE — "a create proposing its own `id` answered 201" — and it passed, which is the whole
+    // lesson: it passed because the SUBJECT was unchanged, not because the behaviour was right.
+    // core.lumen#rep now reads "`id` joins this set — ignored on `put` (the URL is authoritative)
+    // and refused on `create` as a bare representation member — because the caller-proposed
+    // identity is carried instead by `create`'s `requestedId`, the one proposal channel."
+    //
+    // THE REFUSAL AND THE REPLACEMENT ARE ONE CASE, deliberately. Asserting the refusal alone would
+    // be satisfied by a subject that refuses EVERY proposal, which is the opposite error and the
+    // one the old exemption existed to catch ("refusing it would over-apply the service-managed
+    // rule"). The spec forecloses that reading in terms — "Refusing a bare `id` on `create`
+    // therefore does NOT break `clientProposedId`: a client proposes through `requestedId`, not by
+    // forging an `id` into the representation" — so the positive arm is part of the obligation, not
+    // a convenience. Both arms, over the SAME intent (propose `closed-id-ok`), so neither can be
+    // satisfied by the subject having lost the capability.
+    let (st, code) = raw_problem(host, "POST", "/-/create", ct(),
+        format!(r#"{{"kind":"Note","type":{ty},"id":{{"scope":"this","id":"closed-id-bare"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
+    if (st, code.as_str()) != (400, "invalid-parameter") {
+        return Err(format!(
+            "a create carrying a BARE `id` answered {st} / `{code}`; `id` is a representation \
+             member and `create`'s input is closed, so it must be refused `400 invalid-parameter` \
+             — the proposal rides `requestedId`. A 201 here is the PRE-ruling model: this case \
+             asserted that 201 and passed, because the subject was unchanged"
+        ));
+    }
+    // AND THE REFUSAL MUST NOT BE THE SERVICE-MANAGED ONE WEARING A DIFFERENT HAT. `id` is not
+    // service-managed — a writer legitimately chooses it — so a detail saying it is would send a
+    // client away from the channel that works. This reads the detail because `(status, code)`
+    // cannot tell the two refusals apart.
+    {
+        let resp = send(Outgoing {
+            method: "POST",
+            host,
+            target: "/-/create",
+            headers: ct(),
+            body: format!(r#"{{"kind":"Note","type":{ty},"id":{{"scope":"this","id":"closed-id-why"}},"body":{{}},"metadata":{{}}}}"#).into_bytes(),
+        })
+        .await
+        .map_err(|e| format!("raw create: {e:?}"))?;
+        let body = String::from_utf8_lossy(&resp.body);
+        if !body.contains("requestedId") {
+            return Err(format!(
+                "the refusal of a bare `id` does not name `requestedId`; it must point at the \
+                 proposal channel, or a client reads it as \"this scope will not let me choose an \
+                 id\" and stops proposing — the misreading core.lumen#rep forecloses: refusing a \
+                 bare `id` does NOT break `clientProposedId`: {body:.300}"
+            ));
+        }
+    }
+    // THE POSITIVE ARM: the same proposal through the channel that carries it.
     let st = raw_status(host, "POST", "/-/create", ct(),
-        format!(r#"{{"kind":"Note","type":{ty},"id":{{"scope":"this","id":"closed-id-ok"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
+        format!(r#"{{"kind":"Note","type":{ty},"requestedId":{{"kind":"exact","value":"closed-id-ok"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
     if st != 201 {
         return Err(format!(
-            "a create proposing its own `id` answered {st}; `id` is in the immutable envelope but \
-             is caller-proposable at creation, so refusing it would over-apply the service-managed \
-             rule to the one member the envelope and `create` disagree about"
+            "a create proposing `closed-id-ok` via `requestedId` answered {st}; the refusal above \
+             is then not about the CHANNEL but about proposing at all, which over-applies the \
+             closed-input rule and breaks `clientProposedId`"
+        ));
+    }
+
+    // 2c. PER-ARM SUPPORT, which the single bool cannot express. core.lumen#create:
+    // "`clientProposedId` advertises that `requestedId` is honored but does NOT distinguish its
+    // RequestedId arms: a scope advertising it MAY support a subset — `exact` but not `prefix`, say
+    // — and declines an unsupported arm `400` (`invalid-parameter`) naming it, so a client
+    // discovers per-arm support only by proposing."
+    //
+    // THIS SUBJECT SUPPORTS `exact` ONLY, and the reason is structural rather than a choice: the
+    // trait is `create(Option<Id>, CreateBody)`, so there is no place for a prefix to go. The
+    // failure this guards is therefore NOT a missing feature but a SILENT one — lowering `prefix`
+    // to `None` answers 201 and mints a server id, so a caller that asked for a leaf under `p/`
+    // gets an unrelated id under a success. The decline is what makes the bool's one accepted cost
+    // discoverable instead of invisible.
+    let (st, code) = raw_problem(host, "POST", "/-/create", ct(),
+        format!(r#"{{"kind":"Note","type":{ty},"requestedId":{{"kind":"prefix","value":"closed-pfx/"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
+    if (st, code.as_str()) != (400, "invalid-parameter") {
+        return Err(format!(
+            "a `requestedId` with the `prefix` arm answered {st} / `{code}`; this scope lowers to \
+             an exact id only, and an arm it cannot honor must be DECLINED naming the arm. A 201 \
+             means it minted an id the caller never asked for under a success"
         ));
     }
 
@@ -3163,6 +3239,34 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // patch/409 grant this one costs me work rather than granting me a row -- which is a reason to be
     // careful, not a reason to be quick. CLOSES WHEN: Donna ratifies, at which point `storageClass` joins
     // the admitted-never-honored fields and the id-mismatch arm becomes a 400 case.
+    // 3b. `requestedId` ON `put` IS REFUSED, NOT IGNORED — and it is the ONE member of the shared
+    // `WriteBody` that is neither writable nor ignorable. core.lumen#put names it in those terms:
+    // "`requestedId` is the one `WriteBody` member that is neither: it is a `create`-only input,
+    // NOT a representation member — a `get` never returns one, so no round-trip carries it — and on
+    // `put` the URL is authoritative. Supplied on `put` it is therefore REFUSED `400`
+    // (`invalid-parameter`), NOT ignored."
+    //
+    // THIS CASE EXISTS BECAUSE THE MEMBER IS NEW, and a member added to a SHARED type acquires a
+    // behaviour on both ops whether anyone decides one or not. The default — admit it and let
+    // `into_body` drop it, since only `create`'s proposal lowers — answers 200 to a caller who
+    // believes it renamed the resource. That is the silent-drop defect introduced onto the field
+    // beside the one being fixed, and the round-trip rationale cannot cover it: a `get` never
+    // returns `requestedId`, so no round-trip can carry one. It sits HERE, beside the arm that
+    // asserts the ignore for the members that DO round-trip, so the two treatments are read
+    // together and neither can be collapsed onto the other.
+    {
+        let (st, code) = raw_problem(host, "PUT", "/closed-3-reqid", ct(),
+            format!(r#"{{"kind":"Note","type":{ty},"requestedId":{{"kind":"exact","value":"elsewhere"}},"body":{{"v":1}},"metadata":{{}}}}"#).as_bytes()).await?;
+        if (st, code.as_str()) != (400, "invalid-parameter") {
+            return Err(format!(
+                "a put carrying `requestedId` answered {st} / `{code}`; it is a `create`-only \
+                 input and the URL is authoritative on `put`, so it is REFUSED rather than \
+                 ignored — a 200 here means a client that confused the two operations was told its \
+                 write succeeded while the identity it proposed was dropped"
+            ));
+        }
+    }
+
     for (seg, member, forged, marker) in [
         ("closed-3a", "retired", "true", None),
         ("closed-3b", "provenance", r#""forged-by-caller""#, Some("forged-by-caller")),
@@ -3617,17 +3721,32 @@ async fn the_capability_duals_are_refused_400(host: &str) -> Result<Vec<SurfaceI
     let mut covered = Vec::new();
 
     // A proposed id against `clientProposedId: false`.
-    // THE PROPOSED ID RIDES THE BODY, not a query param — `WireCreateRequest.id`. The first
-    // version of this case sent `?id=proposed`, which the binding ignores, so the create SUCCEEDED
-    // with 201 and the anti-vacuity guard in `record()` caught it: "the producer under test is
-    // absent, not merely wrong". That guard exists for exactly this, and it is the second time
-    // today a hand-written wire shape cost a run.
+    //
+    // THE PROPOSAL RIDES `requestedId` — `WireCreateRequest.requested_id`, the tagged
+    // core.lumen#RequestedId. It does NOT ride a bare body `id`, and that is the whole reason this
+    // probe had to move. The comment that stood here said "THE PROPOSED ID RIDES THE BODY, not a
+    // query param — `WireCreateRequest.id`", which was true of the pre-ruling model and is now
+    // false; before that it sent `?id=proposed`, which the binding ignored, and `record()`'s
+    // anti-vacuity guard caught the 201. Three channels, one obligation, and the probe has been
+    // wrong about which one twice.
+    //
+    // ★ THIS IS THE TRAP, AND IT IS INVISIBLE UNTIL THE BEHAVIOUR CHANGES. A bare `id` is now
+    // refused `400 invalid-parameter` on EVERY scope — closed input, the id is a representation
+    // member — so a probe sending one against `clientProposedId: false` gets exactly the pair this
+    // case asserts and PASSES. Not fails: passes, while measuring nothing about the capability. The
+    // dual would be satisfied by the closed-input rule, a mechanism that has no opinion about the
+    // advertisement, and the row `op/create/fault/400` would stay green over a binding that had
+    // stopped reading the capability record entirely. Honest by accident, on a capability test.
+    //
+    // So the probe must send the ONE input whose refusal can only come from the advertisement: a
+    // well-formed `requestedId`, which the permissive reference accepts (asserted at
+    // `the_create_input_is_closed_and_retired_diverges`) and this scope must decline.
     let (status, code) = raw_problem(
         host,
         "POST",
         "/-/create",
         ctype("application/json"),
-        br#"{"kind":"note","type":{"scope":"this","id":"BeadType:note"},"id":{"scope":"this","id":"proposed"},"body":{},"metadata":{}}"#,
+        br#"{"kind":"note","type":{"scope":"this","id":"BeadType:note"},"requestedId":{"kind":"exact","value":"proposed"},"body":{},"metadata":{}}"#,
     )
     .await?;
     match (status, code.as_str()) {

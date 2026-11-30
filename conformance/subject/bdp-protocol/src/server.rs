@@ -159,6 +159,28 @@ impl<S: BdpScope> Server<S> {
             Ok(w) => w,
             Err(e) => return HttpResponse::json(400, problem_body(400, "bad-request", &format!("bad write-set: {e}"))),
         };
+        // THE CHANNEL THAT JUST CLOSED, CLOSED HERE TOO. `bCreate` carries the same
+        // `WireCreateRequest`, and `into_body` no longer reads a bare `id`. Without this check a
+        // batched create carrying one would be ACCEPTED and the id silently replaced by a minted
+        // one -- the removal of a working channel turned into a silent drop, which is worse than
+        // the forging it replaces.
+        //
+        // SCOPED TO `BareId` DELIBERATELY. `apply`'s `bCreate` does not refuse the service-managed
+        // members either (`retired`/`provenance`/`createdAt` ride through `into_body` and are
+        // dropped), but that gap PRE-DATES this change and closing it is a separate obligation with
+        // its own cases. Fixing it here would hide which half this commit is answerable for.
+        if wwrites.iter().any(|w| matches!(w, WireWrite::Create { draft } if draft.id.is_some())) {
+            return HttpResponse::json(
+                400,
+                problem_body(
+                    400,
+                    "invalid-parameter",
+                    "a `bCreate` write carries a bare `id`; the caller-proposed identity rides \
+                     `requestedId` (core.lumen#rep), and a bare `id` is refused on `create` in a \
+                     write-set exactly as it is on `POST /-/create`",
+                ),
+            );
+        }
         let writes: Vec<p::Write> = wwrites.into_iter().map(|w| w.into_trait()).collect();
         match self.scope.apply(&writes).await {
             Ok(res) if res.not_implemented => unmapped("apply not implemented by this scope"),
@@ -194,41 +216,74 @@ impl<S: BdpScope> Server<S> {
         // carves out of the general.
         // THE SET, NOT THE MEMBER. `provenance` and `createdAt` were refused only incidentally, by
         // `deny_unknown_fields`, under the unregistered `bad-request` and only while undeclared.
-        if let Some(m) = [
-            ("retired", wreq.retired.is_some()),
-            ("provenance", wreq.provenance.is_some()),
-            ("createdAt", wreq.created_at.is_some()),
-        ]
-        .iter()
-        .find(|(_, present)| *present)
-        .map(|(n, _)| *n)
-        {
-            return HttpResponse::json(
-                400,
-                problem_body(
-                    400,
-                    "invalid-parameter",
-                    &format!(
-                        "`{m}` is service-managed: the service sets it and a writer never does. A \
-                         `create` cannot forge it. (`put` ignores the whole set instead — the \
-                         round-trip case. `id` is exempt: it is caller-proposable at creation.)"
-                    ),
+        // AND `id` JOINED THE SET, which is the half that changed. core.lumen#rep: "`id` joins
+        // this set -- ignored on `put` (the URL is authoritative) and refused on `create` as a bare
+        // representation member -- because the caller-proposed identity is carried instead by
+        // `create`'s `requestedId`, the one proposal channel." The ordering and the reason strings
+        // live in `WireCreateRequest::create_refusal`; see its note on why `BareId` is first.
+        if let Some(r) = wreq.create_refusal() {
+            let detail = match r {
+                crate::wire::CreateRefusal::ServiceManaged(m) => format!(
+                    "`{m}` is service-managed: the service sets it and a writer never does. A \
+                     `create` cannot forge it. (`put` ignores the whole set instead — the \
+                     round-trip case.)"
+                ),
+                crate::wire::CreateRefusal::BareId => {
+                    // THE REFUSAL NAMES THE REPLACEMENT, because this one is the only member of
+                    // the set a caller has a legitimate intent for. Telling it `id` is read-only
+                    // and stopping there would read as "this scope will not let me choose an id",
+                    // which is false -- and is exactly the misreading core.lumen#rep forecloses:
+                    // "Refusing a bare `id` on `create` therefore does NOT break
+                    // `clientProposedId`: a client proposes through `requestedId`, not by forging
+                    // an `id` into the representation."
+                    "a bare `id` is refused on `create`: it is a representation member, and the \
+                     caller-proposed identity rides `requestedId` instead — the one proposal \
+                     channel. Send `\"requestedId\": {\"kind\": \"exact\", \"value\": \"…\"}` (or \
+                     `\"prefix\"` where the scope mints a leaf). (`put` ignores a body `id`: the URL \
+                     is authoritative.)"
+                        .to_string()
+                }
+            };
+            return HttpResponse::json(400, problem_body(400, "invalid-parameter", &detail));
+        }
+        // THE DUAL ON `clientProposedId`, AND IT IS NOW KEYED ON `requestedId`. A scope advertising
+        // it false mints its own ids, so a caller-supplied one is refused rather than quietly
+        // overwritten -- a create that silently allocated a DIFFERENT id than the one asked for
+        // would hand back a Location the caller did not request and could not predict.
+        //
+        // READ BEFORE `into_body()`, AND THE ARM MATTERS. The cap governs the MEMBER, so it is
+        // checked against `requested_id.is_some()` -- not against the lowered `Option<Id>`, which
+        // is `None` for the `prefix` arm. Keying it on the lowered value would let a `prefix`
+        // proposal through a scope advertising `clientProposedId: false` and have it mint an id
+        // anyway: the refusal would skip the one arm it cannot lower.
+        let requested_arm = wreq.requested_id.as_ref().map(|r| r.kind.clone());
+        if requested_arm.is_some() && self.create_caps().is_some_and(|cc| !cc.client_proposed_id) {
+            return unadvertised(
+                "create",
+                "clientProposedId",
+                "this scope advertises `clientProposedId: false`; omit `requestedId` and read the \
+                 minted id from the response",
+            );
+        }
+        // PER-ARM SUPPORT IS DISCOVERED BY PROPOSING, and that is the single bool's accepted cost.
+        // core.lumen#create: "`clientProposedId` advertises that `requestedId` is honored but does
+        // NOT distinguish its RequestedId arms: a scope advertising it MAY support a subset —
+        // `exact` but not `prefix`, say — and declines an unsupported arm `400`
+        // (`invalid-parameter`) naming it". This binding lowers to `create(Option<Id>, CreateBody)`
+        // and so supports `exact` only; `prefix` has nowhere to go and is DECLINED rather than
+        // silently minted.
+        if let Some(arm) = requested_arm.as_deref().filter(|a| *a != "exact") {
+            return unadvertised(
+                "create",
+                "requestedId.kind",
+                &format!(
+                    "`requestedId.kind: \"{arm}\"` is not supported here. `clientProposedId` is one \
+                     bool across both arms, so per-arm support is discovered by proposing; this \
+                     scope honors `exact` only"
                 ),
             );
         }
         let (proposed, body) = wreq.into_body();
-        // THE DUAL ON `clientProposedId`. A scope advertising it false mints its own ids, so a
-        // caller-supplied one is refused rather than quietly overwritten -- a create that silently
-        // allocated a DIFFERENT id than the one asked for would hand back a Location the caller
-        // did not request and could not predict.
-        if proposed.is_some() && self.create_caps().is_some_and(|cc| !cc.client_proposed_id) {
-            return unadvertised(
-                "create",
-                "clientProposedId",
-                "this scope advertises `clientProposedId: false`; omit the id and read it from the \
-                 response",
-            );
-        }
         match self.scope.create(proposed, body).await {
             Ok(res) if res.not_implemented => unmapped("create not implemented by this scope"),
             Ok(res) => {
@@ -832,7 +887,37 @@ impl<S: BdpScope> Server<S> {
             Err(e) => return write_body_parse_refusal("CreateRequest", &e),
         };
         let target = resource_id_from(id_seg, None);
-        let (_proposed, body) = wreq.into_body(); // FRICTION: body may ALSO carry `id`; URL wins for put
+        // `requestedId` ON `put` IS REFUSED, NOT IGNORED, and it is the ONE member of this shared
+        // type that is neither writable nor ignorable. core.lumen#put: "`requestedId` is the one
+        // `WriteBody` member that is neither: it is a `create`-only input, NOT a representation
+        // member — a `get` never returns one, so no round-trip carries it — and on `put` the URL is
+        // authoritative. Supplied on `put` it is therefore REFUSED `400` (`invalid-parameter`), NOT
+        // ignored: a client that confuses which operation proposes an identity is told, rather than
+        // silently obeyed-then-dropped."
+        //
+        // THIS IS THE SIBLING ARM OF THE CREATE FLIP, and it is why the member could not be added
+        // to this shared type without touching `put`. A `requestedId` admitted here and dropped by
+        // `into_body` (which lowers only `create`'s proposal) would answer 200 to a caller who
+        // believes it renamed the resource -- the silent-drop defect, introduced onto the field
+        // beside the one being fixed. The round-trip rationale does NOT cover it: a `get` never
+        // returns `requestedId`, so no round-trip can carry one.
+        if wreq.requested_id.is_some() {
+            return HttpResponse::json(
+                400,
+                problem_body(
+                    400,
+                    "invalid-parameter",
+                    "`requestedId` is a `create`-only input, not a representation member: a `get` \
+                     never returns one, so no round-trip carries it, and on `put` the URL is \
+                     authoritative. It is refused rather than ignored so a client that confused \
+                     the two operations is told.",
+                ),
+            );
+        }
+        // A BARE BODY `id` STAYS IGNORED HERE -- the other end of the same divergence. core.lumen#rep
+        // gives `id` the read-only treatment on both writes, and read-only on `put` means IGNORED,
+        // never faulted, "so a `get` → `put` round-trip of a whole representation is safe".
+        let (_proposed, body) = wreq.into_body();
         // GUARDS RIDE THE REQUEST LINE, never the body. Read them here: before this, `do_put`
         // read no headers at all, so an `If-Match` was accepted and ignored and the client got a
         // `200` believing it held a concurrency guard.
