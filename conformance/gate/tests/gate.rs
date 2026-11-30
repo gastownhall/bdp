@@ -3044,10 +3044,17 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // `createdAt` were refused only incidentally by `deny_unknown_fields` — the right outcome for
     // the wrong reason, under the unregistered `bad-request`, and only while they stayed
     // undeclared. A guard over one member of a named set is two omissions wearing one assertion.
-    for (i, m) in ["retired", "provenance", "createdAt"].iter().enumerate() {
+    // NO PROPOSAL IN THESE PROBES, AND THE REASON IS THE LESSON OF THIS WHOLE CHANGE. Each of
+    // these expects a 400, so the resource is never created, no id is needed and a collision is
+    // impossible: a proposal here is INERT SCAFFOLDING. It used to be a bare `id`, which the flip
+    // turned into a second refusal that would have masked the member under test. Re-pointing the
+    // scaffolding to `requestedId` fixes that case and keeps the hazard: measured under a break
+    // that refuses `requestedId`, this loop and the detail case below reported the bare-`id`
+    // refusal instead of the service-managed one. A probe carries exactly the member it is about.
+    for m in ["retired", "provenance", "createdAt"].iter() {
         let v = if *m == "retired" { "true" } else { r#""forged""# };
         let (st, code) = raw_problem(host, "POST", "/-/create", ct(),
-            format!(r#"{{"kind":"Note","type":{ty},"requestedId":{{"kind":"exact","value":"closed-2{i}"}},"body":{{}},"metadata":{{}},"{m}":{v}}}"#).as_bytes()).await?;
+            format!(r#"{{"kind":"Note","type":{ty},"body":{{}},"metadata":{{}},"{m}":{v}}}"#).as_bytes()).await?;
         if (st, code.as_str()) != (400, "invalid-parameter") {
             return Err(format!(
                 "create carrying `{m}` answered {st} / `{code}`; every member of the \
@@ -3094,7 +3101,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
             host,
             target: "/-/create",
             headers: ct(),
-            body: format!(r#"{{"kind":"Note","type":{ty},"requestedId":{{"kind":"exact","value":"closed-why"}},"body":{{}},"metadata":{{}},"provenance":"forged"}}"#).into_bytes(),
+            body: format!(r#"{{"kind":"Note","type":{ty},"body":{{}},"metadata":{{}},"provenance":"forged"}}"#).into_bytes(),
         })
         .await
         .map_err(|e| format!("raw create: {e:?}"))?;
