@@ -3032,7 +3032,30 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
        direction; `capability-not-supported` — patch where a Scope offers no patch, or any
        un-offered primitive (an un-offered primitive is declined here, never 501)
   410  `resource-erased` — `get` of an erased resource, or `pull` of a retired channel; `cursor-expired` — `pull` below the retention floor
-  4xx/5xx  any fault — the body is the Problem, carried at the Problem's own status
+  401  `unauthenticated` — a request without valid authentication where the scope requires it.
+       CROSS-CUTTING: any operation may answer it, so it is stated here once rather than in each
+       operation's `problem` set; `WWW-Authenticate` MAY name the scheme.
+  403  `forbidden` — an authenticated principal not permitted the operation on the target.
+       CROSS-CUTTING: any operation may answer it; stated here once, not declared per-op.
+       A scope with NO authentication model emits neither 401 nor 403: declaring these binds only
+       scopes that authenticate, so a binding with no auth model producing neither is conformant,
+       not deficient. (They are declared-but-unemittable for such a scope — the benign mirror of
+       the emitted-but-undeclared orphans this reconciliation closes.)
+  429  `rate-limited` — the client exceeded an allowed request rate; the `retry` member MAY carry
+       when to try again. CROSS-CUTTING: any operation may answer it; stated here once, not per-op.
+  4xx  the declared fault surface: each 4xx row above is a conformance point an operation may be
+       required to emit. The body is the Problem, carried at the Problem's own status.
+  5xx  OFF-SURFACE — not declared per-op and not a conformance point. A scope MAY answer any
+       operation with a 5xx, and the origin is often not even the producer: the HTTP server
+       framework beneath the binding (a panic, a timeout) or an intermediary (proxy, load
+       balancer, CDN → 502/503/504) can emit one the binding never chose. So, as ruling D reasons
+       for 414, no portable conformance case can require or forbid a 5xx — the origin is not the
+       conformance point for it. The body is a Problem BY CONVENTION when the origin emits it (it
+       MAY carry a `code` and a `retry` member) and MAY be absent when an intermediary does; a
+       client MUST treat any 5xx as a generic, possibly-retryable transport/server failure, NEVER
+       a protocol outcome to branch on. `temporarily-unavailable` (503, "up but declining, retry
+       later") is the blessed convention shape for a deliberate backpressure signal, but it is
+       off-surface like the rest of the band — not a declared row and not a registered D.9 code.
 ```
 
 ```
@@ -3041,11 +3064,15 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
   problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in the Problem `type` member.
   malformed-request · invalid-parameter · unauthenticated · forbidden ·
   resource-not-found · resource-erased · revision-mismatch ·
-  precondition-failed · identity-taken · validation-failed · type-not-installed ·
+  precondition-failed · identity-taken · validation-failed ·
   cursor-expired · request-too-large · limit-exceeded · rate-limited ·
-  temporarily-unavailable · capability-not-supported · callable-not-found ·
-  callable-unavailable · mode-not-supported · mode-refused ·
+  capability-not-supported ·
   channel-not-pullable · channel-not-pushable
+  (`type-not-installed` moves to the Types pack; `callable-not-found`,
+  `callable-unavailable`, `mode-not-supported` and `mode-refused` move to the call pack —
+  `call`/`cancel` advertise under their own package, not `core`. `temporarily-unavailable` is
+  NOT listed: the 5xx band is off-surface (see D.8 above), so it is a convention shape a scope
+  MAY emit, not a declared code.)
 ```
 
 # Appendix E. Conformance — what a Core service MUST provide
