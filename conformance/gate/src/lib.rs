@@ -137,6 +137,15 @@ pub const CORE_PRIMITIVES: [&str; 13] = [
 /// [`source_surface`].
 pub const CORE_LUMEN: &str = include_str!("../../../specs/src/core/core.lumen");
 
+/// The generated JSON Schema bundle -- the PRIMARY lowering, and now the source of the problem-code
+/// register (`$defs/ProblemCode`, landed by #479).
+///
+/// The OpenAPI document embeds a COPY of `$defs` under `components/schemas`, so it is one hop
+/// further from the source; `the_openapi_copy_of_the_register_agrees_with_the_schema` checks the
+/// two against each other rather than letting either stand alone.
+pub const CORE_SCHEMA: &str =
+    include_str!("../../../specs/generated/schema/core.schema.json");
+
 /// Slice the balanced-delimiter region that starts at the first `open` at or after `from`.
 /// Returns the inner span, exclusive of the outer delimiters.
 fn balanced(hay: &str, from: usize, open: u8, close: u8) -> Option<&str> {
@@ -1027,35 +1036,50 @@ pub fn required_caps_fields() -> Vec<(String, Vec<String>)> {
     out
 }
 
+/// The Core problem-code register, DERIVED from the generated schema rather than transcribed.
+///
+/// WHY THIS IS NO LONGER A PROSE PARSE. #479 declares `type ProblemCode` in `core.lumen` and types
+/// `Problem.code` as it, so the register lowers to a JSON `enum` at `$defs/ProblemCode`. Reading
+/// that is reading the register itself; reading the appendix was reading a transcription of it.
+///
+/// THE PROSE PARSE THIS REPLACES HAD BEEN WRONG TWICE, and both failures are the argument for
+/// deriving, so they are kept rather than deleted with the code:
+///
+/// 1. It required a HYPHEN, reasoning that codes are kebab-case and the header's `problem-type`
+///    was the one false positive to exclude. Two codes have none -- `unauthenticated` and
+///    `forbidden` -- so both were silently dropped and the registry read 20 where it was 22. Every
+///    count built on it was computed over the wrong denominator, and since both are themselves
+///    orphans the orphan figure was wrong in BOTH terms. A peer hit the identical bug in her own
+///    extractor and told me to check mine.
+/// 2. Discriminating by POSITION instead (the ·-separated items; the header prose carries no `·`)
+///    fixed that -- and a SEPARATE reader of the same block, asking "are all the codes still
+///    homed?", still returned 23 of 23 over a register of 17, because the block's closing
+///    parenthetical NAMES the five codes that moved out while saying they left. A retirement note
+///    is indistinguishable from a membership entry to anything matching on presence near a token.
+///
+/// A generated `enum` cannot fail either way: there is no prose to mistake for a member, and no
+/// member whose spelling a filter can miss. That is the whole of what derivation buys.
 pub fn problem_codes() -> Vec<String> {
-    let (block, _) = d9_catalogue();
-    let mut out: Vec<String> = Vec::new();
-    // ONLY THE ·-SEPARATED LINES, which is what makes a hyphenless code reachable.
-    //
-    // This parser required a hyphen, on the reasoning that codes are kebab-case and the header
-    // sentence's `problem-type` was the one false positive to exclude. **Two codes have no
-    // hyphen** — `unauthenticated` and `forbidden` — so both were silently dropped, and the
-    // registry read 20 where it is 22. Every count built on it was computed over the wrong
-    // denominator, and both are themselves orphans, so the orphan figure was wrong in BOTH terms.
-    // A peer hit the identical bug in her own extractor and told me to check mine.
-    //
-    // The fix is to discriminate by POSITION rather than by spelling: the catalogue's codes are
-    // the ·-separated items, and its header prose contains no `·`. That admits a hyphenless code
-    // and still excludes the prose, where a hyphen rule had to choose one or the other.
-    for line in block.lines().filter(|l| l.contains('·')) {
-        for tok in line.split('·') {
-            let t = tok.trim().trim_start_matches('/').trim().trim_matches('`');
-            if !t.is_empty()
-                && t.chars().all(|c| c.is_ascii_lowercase() || c == '-')
-                && !t.starts_with('-')
-                && !t.ends_with('-')
-                && !out.iter().any(|s| s == t)
-            {
-                out.push(t.to_string());
-            }
-        }
-    }
-    out
+    let doc: serde_json::Value = serde_json::from_str(CORE_SCHEMA)
+        .expect("specs/generated/schema/core.schema.json parses");
+    // PANIC RATHER THAN RETURN EMPTY. Every orphan and unregistered check on this page has the
+    // form "nothing unregistered is orphaned", which passes trivially over an empty register --
+    // so a missing pointer must be loud here, not silently permissive downstream.
+    let Some(members) = doc.pointer("/$defs/ProblemCode/enum").and_then(|v| v.as_array()) else {
+        panic!(
+            "core.schema.json has no `$defs/ProblemCode/enum`. The register moved or the generator \
+             stopped lowering `type ProblemCode` (core.lumen, #479). Every code check in this gate \
+             derives from that pointer, and an empty register would pass all of them."
+        )
+    };
+    members
+        .iter()
+        .map(|v| {
+            v.as_str()
+                .expect("every `$defs/ProblemCode` enum member is a string")
+                .to_string()
+        })
+        .collect()
 }
 
 /// The D.9 catalogue block, and the rest of `core.lumen` with that block removed.
@@ -2253,10 +2277,52 @@ mod tests {
         }
     }
 
-    /// THE PARSE IS NOT VACUOUS. Every guard above is of the form "nothing unregistered is
-    /// orphaned", which passes trivially if the parse finds no codes — and a catalogue parse is
-    /// exactly the kind that silently yields zero when a heading is reworded. So pin the shape
-    /// from both ends: real codes are found, and codes known to be BOUND are not reported orphaned.
+    /// The OpenAPI's COPY of the register agrees with the schema's, member for member.
+    ///
+    /// #479 landed the register in two published artefacts, not one: `core.schema.json` declares
+    /// `$defs/ProblemCode`, and `lumen-to-openapi.py` embeds `$defs` under `components/schemas`
+    /// with a blanket `#/$defs/` -> `#/components/schemas/` rewrite. So the enum exists twice, and
+    /// a consumer validating against the OpenAPI contract reads the copy rather than the source.
+    ///
+    /// This is the check that would catch the rewrite breaking -- a ref left unrewritten, a `$defs`
+    /// key the embed misses, a hand-edit to one artefact. `problem_codes()` derives from the schema
+    /// alone, so without this the copy could drift silently and every code check here would still
+    /// pass while an OpenAPI consumer validated against a different register.
+    #[test]
+    fn the_openapi_copy_of_the_register_agrees_with_the_schema() {
+        let from_schema: BTreeSet<String> = problem_codes().into_iter().collect();
+        let api: serde_json::Value =
+            serde_json::from_str(CORE_OPENAPI).expect("core.openapi.json parses");
+        let Some(members) =
+            api.pointer("/components/schemas/ProblemCode/enum").and_then(|v| v.as_array())
+        else {
+            panic!(
+                "core.openapi.json has no `components/schemas/ProblemCode/enum`. The schema \
+                 declares `$defs/ProblemCode`, so either the generator stopped embedding `$defs` \
+                 or its `#/$defs/` -> `#/components/schemas/` rewrite no longer reaches it -- in \
+                 which case `Problem.code`'s $ref in the OpenAPI is dangling."
+            )
+        };
+        let from_api: BTreeSet<String> = members
+            .iter()
+            .map(|v| v.as_str().expect("enum members are strings").to_string())
+            .collect();
+        assert_eq!(
+            from_schema, from_api,
+            "the two published copies of the problem-code register disagree. Schema-only: {:?}. \
+             OpenAPI-only: {:?}. Both are generated from `type ProblemCode`, so a difference means \
+             one artefact was regenerated and the other was not, or one was hand-edited.",
+            from_schema.difference(&from_api).collect::<Vec<_>>(),
+            from_api.difference(&from_schema).collect::<Vec<_>>()
+        );
+    }
+
+    /// THE DERIVATION IS NOT VACUOUS. Every guard above is of the form "nothing unregistered is
+    /// orphaned", which passes trivially if the register comes back empty. The prose parse this
+    /// replaced could yield zero silently when a heading was reworded; a missing pointer now
+    /// panics in `problem_codes()` instead, so this pin guards the remaining case -- a register
+    /// that reads but reads SHORT. Pinned from both ends: the count is exact, and codes known to
+    /// be BOUND are not reported orphaned.
     #[test]
     fn the_problem_code_parse_is_not_vacuous() {
         let codes = problem_codes();
@@ -2270,15 +2336,18 @@ mod tests {
         const REGISTRY: usize = 17;
         assert!(
             codes.len() == REGISTRY,
-            "D.9 parsed to {} codes, expected {REGISTRY}. {} Either way, re-derive before trusting \
-             any orphan count on this page — they are all computed over this set:\n  {codes:?}",
+            "`$defs/ProblemCode` has {} members, expected {REGISTRY}. {} Either way, re-derive \
+             before trusting any orphan count on this page — they are all computed over this \
+             set:\n  {codes:?}",
             codes.len(),
             if codes.len() < REGISTRY {
-                "FEWER than expected, so either the parse broke (a reworded heading, a code shape \
-                 the filter cannot see) or codes were removed from the catalogue — and every orphan \
-                 check above is now passing over a short set."
+                "FEWER than expected. This is now DERIVED from the generated enum, not parsed from \
+                 D.9's prose, so the old diagnosis (a reworded heading, a code shape the filter \
+                 cannot see) no longer applies: a short set means `type ProblemCode` itself lost a \
+                 member, or the artefact was regenerated from a changed spec. Every orphan check \
+                 above is now passing over a short set."
             } else {
-                "MORE than expected, so the catalogue GREW. That is a spec change, not a bug: \
+                "MORE than expected, so `type ProblemCode` GREW. That is a spec change, not a bug: \
                  update REGISTRY and re-check which entries in the orphan and used-but-unregistered \
                  registers have just become false claims."
             }
