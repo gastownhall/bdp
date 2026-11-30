@@ -2544,8 +2544,12 @@ async fn a_selector_on_get_is_refused_400_invalid_parameter(host: &str) -> Resul
         if (st, code.as_str()) != (400, "invalid-parameter") {
             return Err(format!(
                 "`GET /{id}?{q}` answered {st} `{code}`. This scope advertises \
-                 `GetCaps.selector: false`, and core.lumen:1457 is explicit that such a scope \
-                 \"faults a `select` request `400` (`invalid-parameter`)\". A 200 is the \
+                 `GetCaps.selector: false`, and core.lumen is explicit that such a scope \
+                 \"faults a `select` request `400` (`invalid-parameter`)\" — the `normative:` \
+                 clause on `ExportCaps.selector`, which names `get`/`list`/`pull` as advertising \
+                 their own per-op. CITED BY ITS TEXT AND ANCHOR, NOT ITS LINE: that clause sits at \
+                 1457, 1464 and 1475 on three refs in flight today, and this case used to say \
+                 1457, which is now a bare `}`. A 200 is the \
                  silent-failure class — a full representation answering a projection request, which \
                  no client can detect."
             ));
