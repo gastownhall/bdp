@@ -2549,7 +2549,7 @@ async fn a_selector_on_get_is_refused_400_invalid_parameter(host: &str) -> Resul
                  clause on `ExportCaps.selector`, which names `get`/`list`/`pull` as advertising \
                  their own per-op. CITED BY ITS TEXT AND ANCHOR, NOT ITS LINE: that clause sits at \
                  1457, 1464 and 1475 on three refs in flight today, and this case used to say \
-                 1457, which is now a bare `}`. A 200 is the \
+                 1457, which is now a bare `}}`. A 200 is the \
                  silent-failure class — a full representation answering a projection request, which \
                  no client can detect."
             ));
