@@ -122,9 +122,15 @@ impl<S: BdpScope> Server<S> {
         }
     }
 
+    /// THE FOUR SELECTOR PARAMS ARE NOW CARRIED. `get` declares five query params
+    /// (core.lumen:157 — `revision`, `include`, `omit`, `expand`, `select`) and this binding read
+    /// only the first, passing `None` for the selector. A client projecting a read got `200` and a
+    /// full representation: the silent-failure class, and four of this binding's dropped inputs at
+    /// one site.
     async fn do_get(&self, req: &HttpRequest, id_seg: &str) -> HttpResponse {
         let rid = resource_id_from(id_seg, req.query.get("revision").map(|s| s.as_str()));
-        match self.scope.get(&rid, None).await {
+        let selector = selector_from(req);
+        match self.scope.get(&rid, selector.as_ref()).await {
             Ok(res) => {
                 let protocol = res.protocol.clone();
                 match res.value {
@@ -1160,6 +1166,53 @@ fn parse_import_jsonl(body: &[u8]) -> Result<Vec<p::ExportRecord>, String> {
 /// selector and worse than refusing: `?limit=abc` meant "give me everything" instead of "that is
 /// not a number". It also left `list/400` and `revisions/400` with no producer — two declared fault
 /// rows whose only reachable path had been turned into a success.
+/// The selector a read asks for, from any of the four query params that carry one.
+///
+/// THEY ARE ONE CAPABILITY, SO THEY ARE CARRIED TOGETHER. core.lumen:1238: the three selector
+/// fields "lower to the baseline params `?include=`, `?omit=` (comma-separated JSON Pointers) and
+/// `?expand=` (comma-separated names)", and "`?select=<URL-encoded selector JSON>` is the complete
+/// form". Carrying only `select` would refuse one spelling of the request while silently ignoring
+/// the other three — WORSE than dropping all four, because a client that got a 200 from
+/// `?include=/body` would conclude projection works.
+///
+/// PRESENCE IS THE SIGNAL, not content. `?include=` with an empty value still asked for a
+/// projection, so it still produces a selector; refusing is the safe direction here, the same one
+/// `do_list` takes for an un-encodable `where`.
+///
+/// WHAT THIS REACHES: `InMemScope::get` already answers
+/// `InvalidParameter { capability: "get.selector" }` for a selector it does not advertise, and the
+/// one production `GetCaps` advertises `selector: false`. So the producer was reachable all along
+/// and this binding was the only thing in the way — `op/get/fault/400` was uncovered, not
+/// producerless, and a register entry of mine said otherwise for a reason that was never true.
+///
+/// THIS SUBJECT NEVER PARSES THE SELECTOR, which is a limitation and not a shortcut. The refusal
+/// fires on presence, so a malformed `?select=` and a well-formed one are indistinguishable here,
+/// and `?select=` arriving alongside the baseline params is not reconciled — the spec calls
+/// `select` "the complete form" without ruling the combination. Both become real questions when
+/// projection is implemented, and neither is answerable by picking a status now.
+fn selector_from(req: &HttpRequest) -> Option<p::Selector> {
+    let raw = |b: Vec<u8>| p::Selector(p::RawJson(bytes::Bytes::from(b)));
+    if let Some(complete) = req.query.get("select") {
+        return Some(raw(complete.clone().into_bytes()));
+    }
+    let mut doc = serde_json::Map::new();
+    for field in ["include", "omit", "expand"] {
+        if let Some(v) = req.query.get(field) {
+            let items = v
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| serde_json::Value::String(s.to_string()))
+                .collect();
+            doc.insert(field.to_string(), serde_json::Value::Array(items));
+        }
+    }
+    if doc.is_empty() {
+        return None;
+    }
+    Some(raw(serde_json::to_vec(&serde_json::Value::Object(doc)).expect("a map of string arrays")))
+}
+
 fn parse_limit(req: &HttpRequest) -> Result<Option<u32>, HttpResponse> {
     match req.query.get("limit") {
         None => Ok(None),
