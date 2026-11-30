@@ -2067,6 +2067,28 @@
           "propertyName": "kind"
         }
       },
+      "ProblemCode": {
+        "description": "The closed set of Core problem codes — Appendix D.9's registry AS A TYPE, so it lowers to a JSON `enum` in the generated schema and a consumer DERIVES the register instead of transcribing the prose catalogue. Each has a stable problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in `Problem.type`. Pack codes are declared in their own packs, not here; a Core+packs scope's `code` is this set OR a pack's (the pack's own `ProblemCode`), which is why Core's set is closed at the Core level, not open.",
+        "enum": [
+          "malformed-request",
+          "invalid-parameter",
+          "unauthenticated",
+          "forbidden",
+          "resource-not-found",
+          "resource-erased",
+          "revision-mismatch",
+          "precondition-failed",
+          "identity-taken",
+          "validation-failed",
+          "cursor-expired",
+          "request-too-large",
+          "limit-exceeded",
+          "rate-limited",
+          "capability-not-supported",
+          "channel-not-pullable",
+          "channel-not-pushable"
+        ]
+      },
       "Problem": {
         "description": "An RFC 9457 problem document — what a `fault` carries, and the body of a failing response from the data primitives.",
         "type": "object",
@@ -2081,7 +2103,7 @@
             "type": "integer"
           },
           "code": {
-            "type": "string"
+            "$ref": "#/components/schemas/ProblemCode"
           },
           "retry": {
             "enum": [

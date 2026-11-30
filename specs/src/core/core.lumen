@@ -853,6 +853,10 @@ type Outcome<T, E> = union {
 // a level). Left as a declared-open union instead — new fates ride as new arms that
 // old readers tolerate. Confirm this is the resolution you want.
 
+## ProblemCode
+/// description: The closed set of Core problem codes — Appendix D.9's registry AS A TYPE, so it lowers to a JSON `enum` in the generated schema and a consumer DERIVES the register instead of transcribing the prose catalogue. Each has a stable problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in `Problem.type`. Pack codes are declared in their own packs, not here; a Core+packs scope's `code` is this set OR a pack's (the pack's own `ProblemCode`), which is why Core's set is closed at the Core level, not open.
+type ProblemCode = "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "validation-failed" | "cursor-expired" | "request-too-large" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "channel-not-pullable" | "channel-not-pushable"
+
 ## Problem
 /// description: An RFC 9457 problem document — what a `fault` carries, and the body of a failing response from the data primitives.
 /// normative: `type`, `title`, `status`, `detail` and `instance` are the RFC 9457 standard members; `code` and `retry` are BDP EXTENSION members (RFC 9457 permits extension members). `type` is a stable, machine-readable problem-type URI identifier (`tag:bdp.dev,2026:problem/<code>`, one per `code` — Appendix D.9), not a bare token. A `tag:` URI (RFC 4151) identifies without being dereferenceable, which RFC 9457 §3.1.1 permits.
@@ -865,8 +869,8 @@ type Problem = {
   title:     string,
   /// description: The HTTP status code.
   status:    integer,
-  /// description: A stable, machine-readable problem code.
-  code:      string,
+  /// description: A stable, machine-readable problem code — one of the closed [[core.lumen#ProblemCode]] set (Appendix D.9), or a pack's own code where the scope offers packs.
+  code:      ProblemCode,
   /// description: Whether a retry can help.
   retry:     "never" | "after-state-change" | "after-delay",
   /// description: An optional human detail.

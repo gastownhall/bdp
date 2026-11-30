@@ -1232,6 +1232,16 @@ type Outcome<T, E> = union {
 | `fault` | `{ problem: Problem }` | An undeclared failure (NOT an E) — carries a Problem. |
 | `canceled` | `{ reason?: string }` | Kill -9 — runs no compensation. `timed_out` is a cancel reason, with the scheduler. |
 
+<a id="ProblemCode"></a>
+
+### `ProblemCode`
+
+The closed set of Core problem codes — Appendix D.9's registry AS A TYPE, so it lowers to a JSON `enum` in the generated schema and a consumer DERIVES the register instead of transcribing the prose catalogue. Each has a stable problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in `Problem.type`. Pack codes are declared in their own packs, not here; a Core+packs scope's `code` is this set OR a pack's (the pack's own `ProblemCode`), which is why Core's set is closed at the Core level, not open.
+
+```lumen
+type ProblemCode = "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "validation-failed" | "cursor-expired" | "request-too-large" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "channel-not-pullable" | "channel-not-pushable"
+```
+
 <a id="Problem"></a>
 
 ### `Problem`
@@ -1249,7 +1259,7 @@ type Problem = {
   type:      AbsoluteUri,
   title:     string,
   status:    integer,
-  code:      string,
+  code:      ProblemCode,
   retry:     "never" | "after-state-change" | "after-delay",
   detail?:   string,
   instance?: AbsoluteUri,
@@ -1262,7 +1272,7 @@ type Problem = {
 | `type` | `AbsoluteUri` | A URI naming the problem kind. |
 | `title` | `string` | A short human summary. |
 | `status` | `integer` | The HTTP status code. |
-| `code` | `string` | A stable, machine-readable problem code. |
+| `code` | `ProblemCode` | A stable, machine-readable problem code — one of the closed [ProblemCode](#ProblemCode) set (Appendix D.9), or a pack's own code where the scope offers packs. |
 | `retry` | `"never" \| "after-state-change" \| "after-delay"` | Whether a retry can help. |
 | `detail?` | `string` | An optional human detail. |
 | `instance?` | `AbsoluteUri` | An optional URI for the specific occurrence. |
