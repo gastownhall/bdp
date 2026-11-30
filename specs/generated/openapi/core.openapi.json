@@ -737,6 +737,14 @@
         ],
         "parameters": [
           {
+            "name": "select",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/selector"
+            }
+          },
+          {
             "name": "after",
             "in": "query",
             "required": false,
@@ -796,6 +804,30 @@
           "Core"
         ],
         "parameters": [
+          {
+            "name": "where",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Filter"
+            }
+          },
+          {
+            "name": "select",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/selector"
+            }
+          },
+          {
+            "name": "revisions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
           {
             "name": "after",
             "in": "query",

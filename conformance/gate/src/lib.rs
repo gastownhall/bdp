@@ -648,39 +648,7 @@ pub const LOWERED_UNDER_ANOTHER_NAME: &[(&str, &str, &str)] = &[(
 /// the second way (`list` carries all eight of its params, `put` carries its three guards, and
 /// `patch`/`import`/`push` all declare a `request` body, so the vocabulary is used completely where
 /// an author filled it in) but leaning is not a ruling, and authoring the fix would decide it.
-pub const UNCARRIED_INPUTS: &[(&str, &str, &str)] = &[
-    (
-        "export",
-        "where",
-        "`export`'s own filter. Its normative line REQUIRES this parameter to exist — it rejects \
-         `request.filter` with `400` precisely because \"filtering and projection are the op's own \
-         `where`/`select`\" — so the annotation contradicts the obligation three lines above it.",
-    ),
-    (
-        "export",
-        "select",
-        "`export`'s own projection, required to exist by the same normative line as \
-         `export`/`where`. (This also cited the open question on `ExportCaps` having no selector field. #461 ANSWERS \
-         it by adding `ExportCaps.selector`, so that clause is now false while the claim above \
-         it stands — the PR adds the capability field, not the parameter. CLOSES WHEN: `select` \
-         appears in `export`'s generated `parameters`.)",
-    ),
-    (
-        "export",
-        "revisions",
-        "the `--revisions` flag the description leans on (\"`--revisions` emits every revision in \
-         order (a true backup)\"). Uncarried, so the generated contract offers no way to ask for \
-         the backup form of an export.",
-    ),
-    (
-        "revisions",
-        "select",
-        "declared `select?: selector` with the description \"Projection per revision — ids-only vs \
-         full representations\", and absent from the annotation's params. `list` — the sibling this \
-         op's own description compares it to (\"list-shaped like `list`\") — carries its `select`, \
-         which is what makes this a drop rather than a design.",
-    ),
-];
+pub const UNCARRIED_INPUTS: &[(&str, &str, &str)] = &[];
 
 /// Derive the input lowering for every primitive carrying an `/// openapi =` annotation.
 ///
