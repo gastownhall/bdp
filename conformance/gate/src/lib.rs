@@ -638,8 +638,10 @@ pub struct InputLowering {
     pub carried: Vec<String>,
     /// Whether the annotation declares `request = { contentType = … }`.
     pub has_request_body: bool,
-    /// Declared parameters with nowhere on the wire to ride: not the path, not a param, and no
-    /// request body to fall back on.
+    /// Declared parameters with nowhere on the wire to ride: not the path, not a param, not lowered
+    /// under another name, and not carried by the request body. A TYPED body carries only its
+    /// schema's members (plus the one param whose type IS the body); a STREAM body (contentType
+    /// only) carries any otherwise-uncarried input, since its payload cannot be read from here.
     pub uncarried: Vec<String>,
 }
 
@@ -692,41 +694,13 @@ pub const LOWERED_UNDER_ANOTHER_NAME: &[(&str, &str, &str)] = &[(
 /// the second way (`list` carries all eight of its params, `put` carries its three guards, and
 /// `patch`/`import`/`push` all declare a `request` body, so the vocabulary is used completely where
 /// an author filled it in) but leaning is not a ruling, and authoring the fix would decide it.
-pub const UNCARRIED_INPUTS: &[(&str, &str, &str)] = &[
-    (
-        "call",
-        "request",
-        "the invocation payload. `call` is POST with one `mode` query param and no request body, so \
-         there is no channel for the argument of the call.",
-    ),
-    (
-        "create",
-        "requestedId",
-        "`create` declares NO params and NO request body — its annotation carries only `success`, \
-         `responseHeaders` and `problem`. All five non-path inputs are uncarriable, so the \
-         generated contract describes no way to create a resource.",
-    ),
-    ("create", "type", "see `create`/`requestedId`."),
-    ("create", "authority", "see `create`/`requestedId`."),
-    ("create", "body", "see `create`/`requestedId`."),
-    ("create", "metadata", "see `create`/`requestedId`."),
-    (
-        "put",
-        "type",
-        "`put` carries its three GUARDS (`If-Match`, `If-None-Match`, `precondition`) and declares \
-         no request body, so the representation it writes has nowhere to ride. The guards being \
-         present is what makes this an omission rather than a policy: the annotation is used, just \
-         not finished.",
-    ),
-    ("put", "authority", "see `put`/`type`."),
-    ("put", "body", "see `put`/`type`."),
-    ("put", "metadata", "see `put`/`type`."),
-];
+pub const UNCARRIED_INPUTS: &[(&str, &str, &str)] = &[];
 
 /// Derive the input lowering for every primitive carrying an `/// openapi =` annotation.
 ///
 /// Parses two things the file keeps three lines apart and never cross-checks:
-///   * the annotation — `pathItem`, the `params` keys, and whether a `request` body is declared;
+///   * the annotation — `pathItem`, the `params` keys, and the `request` body (its presence, and
+///     its `schema` when the body is typed rather than a stream);
 ///   * the signature — `fn`, `command` or `idempotent command`, one parameter per line at four
 ///     spaces, up to the `) ->` return.
 ///
@@ -779,6 +753,15 @@ pub fn input_lowering() -> Vec<InputLowering> {
         };
 
         let has_request_body = l.contains("request = {");
+        // A TYPED body names its schema (`schema = "WriteBody"`); a STREAM body declares only a
+        // contentType (`application/jsonl`, `application/json-patch+json`) and names no schema.
+        let body_schema: Option<String> = l.find("request = {").and_then(|i| {
+            balanced(l, i, b'{', b'}').and_then(|span| {
+                span.find("schema = \"").map(|j| {
+                    span[j + "schema = \"".len()..].chars().take_while(|c| *c != '"').collect()
+                })
+            })
+        });
         let sig = signature_params(op);
         assert!(
             !sig.is_empty(),
@@ -796,20 +779,38 @@ pub fn input_lowering() -> Vec<InputLowering> {
             .map(|(n, _)| n.clone())
             .collect();
 
-        let uncarried: Vec<String> = if has_request_body {
-            Vec::new()
-        } else {
-            declared
-                .iter()
-                .filter(|n| {
-                    !carried.contains(n)
-                        && !LOWERED_UNDER_ANOTHER_NAME
-                            .iter()
-                            .any(|(o, p, _)| *o == op && *p == n.as_str())
-                })
-                .cloned()
-                .collect()
-        };
+        // A declared input is carried iff it is a `params` key, lowered under another name, or the
+        // request body carries it. What the body carries depends on whether it is TYPED:
+        //   * a TYPED body (`schema = "WriteBody"`) carries exactly its schema's MEMBERS (the flat
+        //     `create`/`put` case) plus the one param whose own type IS the schema (`call`'s
+        //     `request: Request`). Its presence does NOT vouch for a param it excludes — `WriteBody`
+        //     omits the id proposal, so `create`/`requestedId` has a body and still no home; keying
+        //     on mere presence hid exactly that.
+        //   * a STREAM body (contentType only — `application/jsonl`, json-patch) names no schema, so
+        //     its payload cannot be read from here. It keeps the coarse reading — the body vouches
+        //     for every otherwise-uncarried declared input — rather than inventing membership it
+        //     cannot see. Narrowing a stream body is its own question (e.g. `import`'s `strategy`).
+        let body_members: Vec<String> =
+            body_schema.as_deref().map(record_members).unwrap_or_default();
+        let uncarried: Vec<String> = declared
+            .iter()
+            .filter(|n| {
+                let n = n.as_str();
+                let is_param = carried.iter().any(|c| c.as_str() == n);
+                let lowered =
+                    LOWERED_UNDER_ANOTHER_NAME.iter().any(|(o, p, _)| *o == op && *p == n);
+                let carried_by_body = has_request_body
+                    && match body_schema.as_deref() {
+                        Some(schema) => {
+                            body_members.iter().any(|m| m.as_str() == n)
+                                || sig.iter().any(|(sn, st)| sn.as_str() == n && st.trim() == schema)
+                        }
+                        None => true,
+                    };
+                !is_param && !lowered && !carried_by_body
+            })
+            .cloned()
+            .collect();
 
         out.push(InputLowering {
             op: op.to_string(),
@@ -894,6 +895,47 @@ fn signature_params(op: &str) -> Vec<(String, String)> {
                 continue;
             }
             out.push((pname.to_string(), rhs.trim().trim_end_matches(',').to_string()));
+        }
+        return out;
+    }
+    Vec::new()
+}
+
+/// Member NAMES of a record type `type X = { … }` / `type X { … }` in core.lumen.
+///
+/// Empty when the name is not a record we can read here — a scalar, a union, an absent type, or a
+/// record written inline on one line. An empty set makes every param count as UNcarried, so an
+/// unreadable body fails loud (an unregistered uncarried input) rather than passing a body whose
+/// membership we could not confirm. That is deliberate: the point of reading membership is to stop
+/// a body's mere PRESENCE from vouching for a param it does not contain.
+fn record_members(type_name: &str) -> Vec<String> {
+    let mut lines = CORE_LUMEN.lines();
+    while let Some(l) = lines.next() {
+        let head = l.trim_start().strip_prefix("type ").unwrap_or("");
+        let name: String =
+            head.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        if name.is_empty() || name != type_name {
+            continue;
+        }
+        // Only a record carries members, and only a multi-line one is read from here: the `{` opens
+        // the block and the members are the lines beneath it, each `name:`/`name?:` at indent.
+        if !head.contains('{') {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for body in lines.by_ref() {
+            let b = body.trim_start();
+            if b.starts_with('}') {
+                break;
+            }
+            if b.starts_with("///") || b.starts_with("//") {
+                continue;
+            }
+            let Some((lhs, _)) = b.split_once(':') else { continue };
+            let m = lhs.trim().trim_end_matches('?');
+            if !m.is_empty() && m.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                out.push(m.to_string());
+            }
         }
         return out;
     }
@@ -1386,6 +1428,39 @@ pub const CAPABILITY_FIELDS_THE_WIRE_CANNOT_EMIT: &[(&str, &str)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `record_members` is the one parse in this file with no vacuity pin, and its failure mode is
+    /// asymmetric. A TOTAL or PARTIAL under-read fails loud or noisy (a real member reads as
+    /// uncarried). An OVER-read — a nested record's inner members collected AS the outer type's, or
+    /// a stray `name:` line — makes an EXCLUDED input read as carried, which silently restores the
+    /// `has_request_body` blindness this module exists to prevent AND lets the inverse arm of
+    /// `every_declared_input_is_carriable_or_registered` delete the register entry as stale. That is
+    /// the exact failure #472 fixed. `WriteBody` has no nesting today, so this is latent — which is
+    /// precisely when it is cheap to pin.
+    #[test]
+    fn the_record_member_parse_is_exact_and_not_vacuous() {
+        let members = record_members("WriteBody");
+        let got: BTreeSet<&str> = members.iter().map(String::as_str).collect();
+        let want: BTreeSet<&str> = [
+            // the four writable members, `requestedId` (create-only proposal), and the five
+            // round-trip representation members (ignored on put / refused on create).
+            "type", "authority", "body", "metadata", "requestedId", "id", "provenance",
+            "createdAt", "storageClass", "retired",
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(
+            got, want,
+            "record_members(\"WriteBody\") must be exactly the body's declared members. An EXTRA \
+             name (a nested record's inner field, a stray line) makes an excluded input read as \
+             carried — the silent return of the has_request_body blindness; a MISSING name makes a \
+             real member read as uncarried. Got {got:?}."
+        );
+        assert!(
+            !members.is_empty(),
+            "the WriteBody record parse returned nothing — the `type` anchor or the brace scan moved"
+        );
+    }
 
     /// Every declared input must have somewhere on the wire to ride, or be REGISTERED as not
     /// having one. Asserted in both directions, so neither the gap nor the register can rot.
