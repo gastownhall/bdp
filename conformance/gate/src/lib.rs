@@ -657,25 +657,30 @@ pub const LOWERED_UNDER_ANOTHER_NAME: &[(&str, &str, &str)] = &[(
      `omit` and `expand`, none of which has a signature counterpart at all — so this annotation is \
      MORE complete than its signature, not less, and the mismatch is a spelling rather than a gap. \
      \
-     THIS IS A CLAIM ABOUT THE CONTRACT AND NOTHING ELSE, and the distinction is not academic here: \
-     the binding DROPS this input. `grep -n 'Selector'` over the HTTP server returns nothing — it \
-     never constructs one — and `do_get` calls `self.scope.get(&rid, None)` with the selector \
-     hardcoded. So `?select=` on `get` is accepted and silently discarded, while the store's own \
-     refusal for an unadvertised selector sits unreachable behind a binding that never delivers the \
-     input. Measured, not inferred. \
+     THE BEHAVIOURAL HALF IS NOW CLOSED FOR THIS ENTRY, and the record of why it was open belongs \
+     here. This entry used to say that the binding DROPPED this input: `grep -n \'Selector\'` over \
+     the HTTP server returned nothing, `do_get` called `self.scope.get(&rid, None)` with the \
+     selector hardcoded, so `?select=` on `get` was accepted and silently discarded while the \
+     store\'s own refusal for an unadvertised selector sat unreachable behind a binding that never \
+     delivered the input. That was the correct diagnosis. `do_get` now carries all four selector \
+     params (`select`, `include`, `omit`, `expand`), so the refusal is reached, and \
+     `a_selector_on_get_is_refused_400_invalid_parameter` proves it end to end. \
+     \
+     IT WAS ALSO THE RIGHT ANSWER WHILE ANOTHER REGISTER CARRIED THE WRONG ONE. The \
+     `op/get/fault/400` uncovered entry said at the same time that the row had NO PRODUCER, because \
+     the subject advertises `get.selector` TRUE. It advertises FALSE, and always has. Two registers \
+     in one gate, one measuring the binding and one guessing at the advertisement, and the guess is \
+     what shaped the roadmap. See the note where that entry used to be. \
      \
      An entry here says a declared input HAS A WIRE HOME. It does NOT say the subject reads it, and \
-     this register has no axis on which it could. Read as 'handled', one of this subject's twelve \
-     dropped inputs is sitting inside the register whose purpose is to certify that an input needs \
-     no further attention — which is `has_request_body` vouching for a member it excludes, one \
-     register over, and this register's SINGLE entry is already the instance. \
+     this register still has no axis on which it could, so a later entry can repeat the same \
+     silently-dropped-input mistake with nothing structural to stop it — which is \
+     `has_request_body` vouching for a member it excludes, one register over. \
      \
-     THE SHAPE THAT WOULD FIX IT, recorded rather than built because it is the input-denominator \
-     work: this triple carries a REASON and no TARGET, so nothing machine-readable connects \
-     `selector` to `select` and nothing fails if the carrier is renamed or removed. A verified \
-     alias records the target name and asserts the relation; the behavioural half then asks whether \
-     the subject reads it. Until both exist, every entry here is prose. CLOSES WHEN: the alias \
-     relation records its target and a case proves the carrier is honoured end to end.",
+     STILL OPEN, narrowed to the half that is: this triple carries a REASON and no TARGET, so \
+     nothing machine-readable connects `selector` to `select` and nothing fails if the carrier is \
+     renamed or removed. CLOSES WHEN: the alias relation records its target name and asserts the \
+     relation, so the connection is checked rather than described.",
 )];
 
 /// Declared inputs that the generated contract CANNOT carry, registered with what each costs.

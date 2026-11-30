@@ -2491,6 +2491,74 @@ async fn export_refuses_projection_parameters_400(host: &str) -> Result<Vec<Surf
 ///
 /// BOTH ROWS IN ONE CASE, because it is one obligation: `limit` is a `ReadRequest` field and every
 /// read lowers it the same way. Splitting them would imply a reader could legitimately differ.
+/// `get` refuses a selector it does not advertise — 400 `invalid-parameter`, on every spelling.
+///
+/// THE ROW THIS CLOSES WAS TWICE MISDIAGNOSED, MINE FIRST. A register entry of mine said
+/// `op/get/fault/400` had NO PRODUCER HERE because "the selector refusal in inmem's `get` fires
+/// only when `get.selector` is advertised FALSE and this subject advertises it TRUE". The subject
+/// advertises it FALSE, and `git log -G 'Get\(GetCaps \{ selector: true \}\)'` over every branch
+/// returns nothing for `bdp-inmem/src/lib.rs` — the production advertisement has been `false` since
+/// the scaffold and has never been anything else. So that entry was WRONG WHEN WRITTEN, not stale,
+/// and it was the stated ground for calling the row producerless.
+///
+/// The spec owner then re-pointed the entry at the FieldPath root rule, which `get` cannot reach
+/// either: `get` takes no filter, its `select` is a JsonPointer `selector` (core.lumen:1239), and
+/// core.lumen:1288 scopes the root rule to `list`'s `where`, `export`'s `where` and a write's
+/// `precondition`. Two successive diagnoses, both naming a mechanism that was not the producer,
+/// while the real one — the advertisement refusal — sat behind a binding that dropped the input.
+///
+/// ALL FOUR SPELLINGS, because they are ONE capability (core.lumen:1238): carrying `select` while
+/// dropping `include`/`omit`/`expand` would answer 200 to three of the four ways a client asks,
+/// which reads as working projection.
+async fn a_selector_on_get_is_refused_400_invalid_parameter(host: &str) -> Result<Vec<SurfaceId>, String> {
+    let ct = || ctype("application/json");
+    let ty = r#"{"scope":"named","scopeName":"types","id":"Note"}"#;
+    let id = "get-selector-400";
+
+    // THE RESOURCE MUST EXIST FIRST. Against a missing id every read below answers 404, which
+    // satisfies "not a 200" while never reaching the selector at all — the refusal would be about
+    // the id, and the case would pass for a subject that ignores selectors entirely.
+    let created = raw_status(host, "POST", "/-/create", ct(),
+        format!(r#"{{"kind":"Note","type":{ty},"id":{{"scope":"this","id":"{id}"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
+    if created != 201 {
+        return Err(format!("creating `{id}` answered {created}; the refusals below would say nothing"));
+    }
+
+    // AND THE POSITIVE ARM, before the refusals: the same read without a selector is a 200. A
+    // subject that refused every `get` would otherwise satisfy the whole loop.
+    let plain = raw_status(host, "GET", &format!("/{id}"), Vec::new(), b"").await?;
+    if plain != 200 {
+        return Err(format!(
+            "`GET /{id}` with no selector answered {plain}; it must be 200, or the refusals below \
+             are not about the selector"
+        ));
+    }
+
+    for q in [
+        "select=%7B%22include%22%3A%5B%22%2Fbody%22%5D%7D",
+        "include=/body",
+        "omit=/metadata",
+        "expand=author",
+    ] {
+        let (st, code) = raw_problem(host, "GET", &format!("/{id}?{q}"), Vec::new(), b"").await?;
+        if (st, code.as_str()) != (400, "invalid-parameter") {
+            return Err(format!(
+                "`GET /{id}?{q}` answered {st} `{code}`. This scope advertises \
+                 `GetCaps.selector: false`, and core.lumen is explicit that such a scope \
+                 \"faults a `select` request `400` (`invalid-parameter`)\" — the `normative:` \
+                 clause on `ExportCaps.selector`, which names `get`/`list`/`pull` as advertising \
+                 their own per-op. CITED BY ITS TEXT AND ANCHOR, NOT ITS LINE: that clause sits at \
+                 1457, 1464 and 1475 on three refs in flight today, and this case used to say \
+                 1457, which is now a bare `}}`. A 200 is the \
+                 silent-failure class — a full representation answering a projection request, which \
+                 no client can detect."
+            ));
+        }
+    }
+
+    Ok(vec![fault("get", 400)])
+}
+
 async fn an_invalid_limit_is_an_invalid_parameter_400(host: &str) -> Result<Vec<SurfaceId>, String> {
     let target = ResourceId::head(Scope::This, Id("limit-400".into()));
     let mut covered = Vec::new();
@@ -4513,6 +4581,13 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
     )
     .await;
     record(
+        "get/400 unadvertised selector refused",
+        &mut covered,
+        &mut failures,
+        a_selector_on_get_is_refused_400_invalid_parameter(&addr),
+    )
+    .await;
+    record(
         "list+revisions/400 invalid limit",
         &mut covered,
         &mut failures,
@@ -4752,26 +4827,29 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
 /// blocker.
 const RESIDUAL: &[(&str, &str)] = &[
     // SUBJECT-SIDE MEASUREMENT for the row below, kept separate from the entry ON PURPOSE. The
-    // entry's text is the spec owner's and they are narrowing it on main in their own batch, so
-    // writing my version into the same string would put two authors on one entry -- the collision
-    // this fleet has a rule against. What follows is about THIS SUBJECT, which is mine to state.
+    // `op/get/fault/400` HAD AN ENTRY HERE and it is gone because the row is now COVERED, by
+    // `a_selector_on_get_is_refused_400_invalid_parameter`. Recorded because the entry was wrong
+    // twice over and the second wrong reading was built on the first.
     //
-    // NO PRODUCER HERE, which is a different fact from no case being written. Measured from source:
-    // `do_get` passes `?revision=` into `resource_id_from` unvalidated; inmem's `get` resolves it
-    // through `store.at_rev` and answers `NotFound` for anything unknown, so a bogus revision is a
-    // 404. The selector refusal in inmem's `get` fires only when `get.selector` is advertised
-    // FALSE and this subject advertises it TRUE, so that arm is unreachable here by its own
-    // advertisement rather than by any code path.
+    // MY VERSION SAID "NO PRODUCER HERE", on the ground that "the selector refusal in inmem's
+    // `get` fires only when `get.selector` is advertised FALSE and this subject advertises it
+    // TRUE". It advertises FALSE. `git log -G 'Get\(GetCaps \{ selector: true \}\)'` over every
+    // branch returns nothing for `bdp-inmem/src/lib.rs`: the production advertisement was `false`
+    // in the scaffold commit and was never changed. So that was WRONG WHEN WRITTEN rather than
+    // overtaken — and it is the reason the row looked structurally unclosable instead of merely
+    // uncovered.
     //
-    // AND THE REVISION CANDIDATE IS FORBIDDEN, NOT MERELY ABSENT -- core.lumen:116 is normative
-    // that a `Rev` is "opaque: compared for equality only, never parsed or inspected", so no
-    // conforming scope may reject one for its FORM. The spec owner has accepted this and is
-    // dropping that candidate on main; when their narrowing merges, the sole reachable producer is
-    // the FieldPath root rule, which waits on the roots work.
-    (
-        "op/get/fault/400",
-        "NEW IN RC3. `get` gained `400` when the write-model / govern-the-flag work required every op that advertises a refusable option to declare its decline, and `get` was the one gap (it had declared only [404,410]). The producer is `get`'s SELECTOR, not a filter: `get` takes no `where` and no `FieldPath` (core.lumen:157 — its only inputs are `revision`, `include`/`omit` JsonPointers, `expand`, and `select`). A `select` to a scope advertising `selector: false` is refused `400` `invalid-parameter` (core.lumen:1475 — the per-op selector rule, naming `get`/`list`/`pull`), as is a malformed `include`/`omit` JsonPointer. The FieldPath root rule is NOT a `get` producer: it governs `list`'s/`export`'s `where` and a write's `precondition`, which `get` does not have. A malformed `revision` is NOT a producer either: a `Rev` is opaque (core.lumen:116 — compared for equality only, never parsed or inspected), so an unknown revision is a 404, not a 400. The selector refusal exists in the subject (`advertised_selector` / `selector_refusal`) but is WIRE-UNREACHABLE: `do_get` passes `selector: None` and the binding reads none of `?select=`/`?include=`/`?omit=`/`?expand=`. CLOSES WHEN: `get`'s selector is plumbed and a case sends a `select` to a `selector: false` scope asserting `400` — a dropped-input fix, NOT the roots implementation.",
-    ),
+    // THE SPEC OWNER'S NARROWING then re-pointed the entry at the FieldPath root rule, inheriting
+    // the premise that the advertisement arm was dead. `get` cannot reach that rule either: it
+    // takes no filter, its `select` is a JsonPointer `selector` (core.lumen:1239), and
+    // core.lumen:1288 scopes the root rule to `list`'s `where`, `export`'s `where` and a write's
+    // `precondition`.
+    //
+    // WHAT WAS ACTUALLY TRUE is what the `LOWERED_UNDER_ANOTHER_NAME` entry said all along, one
+    // register over: the store's refusal "sits unreachable behind a binding that never delivers the
+    // input". The right diagnosis and the wrong one were in the same gate, in two registers, for
+    // weeks. A row's producer is not established by reading the store; it is established by
+    // reaching it from the wire.
     // `op/push/fault/400` HAD AN ENTRY HERE and it is gone because the row is now COVERED, not
     // because the entry was wrong. The spec owner added it as uncovered in #469 -- correctly, at
     // that moment: 422 had just left the surface and nothing exercised the new row. Moving the
