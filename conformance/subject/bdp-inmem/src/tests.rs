@@ -314,7 +314,7 @@ async fn istype_subtype_prefix() {
 /// A condition kind outside the advertised set is `InvalidParameter`, NOT `LimitExceeded`.
 ///
 /// The old name and assertion said `limit-exceeded`, on the reading that an advertised condition
-/// SET is a bound you can exceed. D.8's membership test (core.lumen:2103-2106) admits 422 "IFF
+/// SET is a bound you can exceed. D.8's membership test admits 422 "IFF
 /// shrinking the request fixes it", and no shorter filter satisfies an unsupported kind — dropping
 /// the condition is not shrinking it. `list` also declares only `[400]`, so the old status had no
 /// declared row at all.
@@ -468,8 +468,8 @@ async fn honest_unadvertised_ops_are_not_implemented() {
 /// caller can read it from discovery instead of guessing.
 ///
 /// IT WAS 422 UNTIL THE RC3 FAULT-VOCABULARY PASS, and this doc used to carry the citation that
-/// justified it: `CoreCapabilities` (core.lumen:1646), "the matching `limit-exceeded` (422) is the
-/// enforce side". `historyRestore` is a bool, and D.8:2103-2106 admits 422 only "IFF shrinking the
+/// justified it: `CoreCapabilities` (core.lumen#Capabilities), "the matching `limit-exceeded` (422) is the
+/// enforce side". `historyRestore` is a bool, and D.8 admits 422 only "IFF shrinking the
 /// request fixes it" — no smaller stream imports under a flag that is off. See the note at the
 /// producer in `bdp-inmem/src/lib.rs` for the four normative lines against that parenthetical.
 #[tokio::test]
@@ -576,7 +576,7 @@ fn the_true_arm_refuses_loudly_rather_than_lying() {
     );
 }
 
-/// A selector is REFUSED, not dropped, on the reads core.lumen:1457 names.
+/// A selector is REFUSED, not dropped, on the reads core.lumen#export names.
 ///
 /// Before this, `get` took `_selector` and discarded it: 200, a full representation, no error. The
 /// assertion is on the REFUSAL, because a silent drop is indistinguishable from success and no
@@ -609,7 +609,7 @@ async fn a_selector_is_refused_rather_than_dropped() {
 /// EVERY UNHONOURED READ OPTION IS REFUSED, and the capability it names depends on whether a flag
 /// exists to look up.
 ///
-/// D.8:2076-2083 (merged) settles the status and code for all of these: an option IN the
+/// D.8 (merged) settles the status and code for all of these: an option IN the
 /// operation's vocabulary and unsupported declines `invalid-parameter`, whether it is advertised
 /// `false` or advertised at no granularity at all. The vocabulary is what decides, not the
 /// advertisement — which is why `pull`'s filter belongs here: `fn pull` takes

@@ -123,7 +123,7 @@ impl<S: BdpScope> Server<S> {
     }
 
     /// THE FOUR SELECTOR PARAMS ARE NOW CARRIED. `get` declares five query params
-    /// (core.lumen:157 — `revision`, `include`, `omit`, `expand`, `select`) and this binding read
+    /// (core.lumen#get — `revision`, `include`, `omit`, `expand`, `select`) and this binding read
     /// only the first, passing `None` for the selector. A client projecting a read got `200` and a
     /// full representation: the silent-failure class, and four of this binding's dropped inputs at
     /// one site.
@@ -1168,7 +1168,7 @@ fn parse_import_jsonl(body: &[u8]) -> Result<Vec<p::ExportRecord>, String> {
 /// rows whose only reachable path had been turned into a success.
 /// The selector a read asks for, from any of the four query params that carry one.
 ///
-/// THEY ARE ONE CAPABILITY, SO THEY ARE CARRIED TOGETHER. core.lumen:1238: the three selector
+/// THEY ARE ONE CAPABILITY, SO THEY ARE CARRIED TOGETHER. core.lumen#selector: the three selector
 /// fields "lower to the baseline params `?include=`, `?omit=` (comma-separated JSON Pointers) and
 /// `?expand=` (comma-separated names)", and "`?select=<URL-encoded selector JSON>` is the complete
 /// form". Carrying only `select` would refuse one spelling of the request while silently ignoring
@@ -1234,16 +1234,16 @@ fn parse_limit(req: &HttpRequest) -> Result<Option<u32>, HttpResponse> {
 /// which says the whole op is absent.
 ///
 /// IT IS `400 invalid-parameter`, NOT `422 limit-exceeded`, and this helper used to carry the
-/// citation that made 422 look right: `CoreCapabilities` (core.lumen:1646), "Each limit record is
+/// citation that made 422 look right: `CoreCapabilities` (core.lumen#Capabilities), "Each limit record is
 /// the advertise side of a dual: the matching `limit-exceeded` (422) is the enforce side." Four
-/// normative lines say otherwise for a BOOLEAN field — core.lumen:688 and :1552 both scope
+/// normative lines say otherwise for a BOOLEAN field — core.lumen#push and :1552 both scope
 /// `limit-exceeded` to a request "that exceeds a static capability bound, fixed by shrinking the
-/// request"; D.8:2103-2106 states the membership test outright; and core.lumen:1457 works this
+/// request"; D.8 states the membership test outright; and core.lumen#export works this
 /// exact shape as `400` (`invalid-parameter`). `ifMatch: false` is a bool: no smaller request
 /// succeeds, so dropping the guard is not shrinking it.
 ///
 /// AND D.8 STATES THIS SPLIT VERBATIM, which is a better carrier than the derivation this comment
-/// originally gave. core.lumen:2078-2082: "The line is therefore drawn by the caps record, not by
+/// originally gave. D.8: "The line is therefore drawn by the caps record, not by
 /// the sentence — in an operation's vocabulary and advertised false is a decline it can state,
 /// outside its vocabulary is malformed." I reached the same split from :1457's selector precedent
 /// plus the D.9 vocabulary argument and did not find this line until afterwards; a reader is owed

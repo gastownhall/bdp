@@ -802,7 +802,7 @@ fn text_of(v: &serde_json::Value) -> Option<String> {
 /// fault was invisible to every test here — they all drive only the advertised value, so no arm
 /// ever disagreed.
 ///
-/// SCOPED TO THE THREE READS THE SPEC NAMES. core.lumen:1457 establishes that `get`/`list`/`pull`
+/// SCOPED TO THE THREE READS THE SPEC NAMES. core.lumen#export establishes that `get`/`list`/`pull`
 /// advertise their own selector per-op and then states generally that "a scope advertising
 /// `selector: false` faults a `select` request `400` (`invalid-parameter`)". That reaches `get`,
 /// `pull` and `export`. It does NOT reach `changes` (not a declared operation), `revisions`
@@ -818,7 +818,7 @@ fn text_of(v: &serde_json::Value) -> Option<String> {
 /// Whether a read option is advertised, and whether a flag for it EXISTS at all.
 ///
 /// `None` means no caps field advertises this option on this op — `RevisionsCaps` is `{ }`, so
-/// nothing can advertise its `select`. D.8 (core.lumen:2076-2083, merged) covers that case
+/// nothing can advertise its `select`. D.8 (D.8, merged) covers that case
 /// explicitly: "a `select` on a read whose caps carry no `selector` … BDP deliberately does not
 /// advertise support at this sub-capability granularity … so a missing advertisement does not
 /// change the fault, only a client's ability to predict it". So `None` and `Some(false)` take the
@@ -871,7 +871,7 @@ fn advertised_selector(caps: &[PrimitiveCapabilities], op: &str) -> bool {
 ///
 /// `advertised: None` = no caps field exists for it, so `capability` carries the bare op: a client
 /// cannot look this one up, which is itself the signal. Same status and code either way, per
-/// D.8:2076-2083.
+/// D.8.
 fn option_refusal(advertised: Option<bool>, op: &str, field: &str) -> BdpError {
     if advertised == Some(true) {
         return BdpError::Backend(format!(
@@ -889,7 +889,7 @@ fn option_refusal(advertised: Option<bool>, op: &str, field: &str) -> BdpError {
             Some(false) => format!("this scope advertises `{field}: false` on {op}"),
             _ => format!(
                 "{op} does not honour `{field}`, and no capability field advertises it — \
-                 unsupported at a granularity BDP does not advertise (D.8:2076-2083)"
+                 unsupported at a granularity BDP does not advertise (D.8)"
             ),
         },
     }
@@ -925,14 +925,14 @@ fn rhs_text(v: &RawJson) -> String {
 /// BOTH refusal paths here are now `InvalidParameter` (400 `invalid-parameter`), and they are NOT
 /// the same defect:
 ///   - an unadvertised condition KIND is a capability this scope declines by advertisement, the
-///     case D.8's membership test and core.lumen:1457 settle;
+///     case D.8's membership test and core.lumen#export settle;
 ///   - an unwired SUB-OPTION (`In`, `Glob`, `Regex`) is UNRULED, and TWO OF THE THREE READINGS
 ///     MAKE THE CARRIER BELOW WRONG. Saying that first, because it is the direction that costs
 ///     me: an earlier version of this note called it "a class D.8's dichotomy does not reach",
 ///     which framed the gap so that my own `invalid-parameter` survived it by default. It does
 ///     not survive by default.
 ///
-/// D.8:2071-2083 lists THREE shapes reaching 400 — a bad body, AN INVALID PARAMETER VALUE, and a
+/// D.8 lists THREE shapes reaching 400 — a bad body, AN INVALID PARAMETER VALUE, and a
 /// write guard the operation does not define — then justifies the third: "no field exists that
 /// could advertise it either way … The line is therefore drawn by the caps record, not by the
 /// sentence — in an operation's vocabulary and advertised false is a decline it can state, outside
@@ -962,9 +962,9 @@ fn rhs_text(v: &RawJson) -> String {
 ///         deeply — there would be no fault to classify.
 ///
 /// The declared text that forces the question, none of it in dispute:
-///   core.lumen:1286  `compare { field, op: "eq"|"ne"|"lt"|"le"|"gt"|"ge"|"in", value }`
-///   core.lumen:1288  `matches { field, pattern, using: "substring"|"glob"|"regex" }`
-///   core.lumen:1726  `ConditionKind = "compare" | "matches" | ... | "isType"`
+///   core.lumen#listCondition  `compare { field, op: "eq"|"ne"|"lt"|"le"|"gt"|"ge"|"in", value }`
+///   core.lumen#listCondition  `matches { field, pattern, using: "substring"|"glob"|"regex" }`
+///   core.lumen#ListCaps  `ConditionKind = "compare" | "matches" | ... | "isType"`
 /// So `"in"`, `"glob"` and `"regex"` are DECLARED members of a DECLARED parameter of a DECLARED
 /// operation, while `ListCaps.conditions: [ConditionKind]` advertises at KIND granularity only,
 /// with no caps field at `op`/`using` granularity. In-vocabulary by the signature, unadvertisable
@@ -1057,7 +1057,7 @@ fn matches_condition(
         // request exercising a capability this scope does not advertise — 400 `invalid-parameter`,
         // not 422. No smaller request succeeds: dropping the condition is not shrinking it, and
         // D.8's 422 line admits a fault "IFF shrinking the request fixes it"
-        // (core.lumen:2103-2106). It is also not `not_implemented`: `list` IS offered.
+        // (D.8). It is also not `not_implemented`: `list` IS offered.
         //
         // AND `list` DECLARES ONLY 400 (core.openapi.json, `list`: problem = [400]), so the old 422
         // was an undeclared fault as well as a mis-keyed one — two independent reasons, and the
@@ -1190,10 +1190,10 @@ impl BdpScope for InMemScope {
         // AND THIS REFUSAL EMITS AN UNDECLARED FAULT, which I did not check before making the
         // change. A peer found it by measuring her tree on the axis I had given her. Four facts,
         // all verified here:
-        //   1. `get`'s annotation DECLARES the parameter (core.lumen:157,
+        //   1. `get`'s annotation DECLARES the parameter (core.lumen#get,
         //      `select = { in = "query", schema = "selector", required = false }`);
         //   2. `GetCaps.selector` exists and this scope advertises it `false` (:991);
-        //   3. core.lumen:1457 names `get` among the ops advertising a selector per-op;
+        //   3. core.lumen#export names `get` among the ops advertising a selector per-op;
         //   4. `get` declares `problem = { status = [404,410] }` — NO 400 and NO 422.
         //
         // SO NO CONFORMANT ANSWER EXISTS. Dropping it silently violates the advertisement;
@@ -1201,8 +1201,8 @@ impl BdpScope for InMemScope {
         // under the freeze. That differs in kind from every other cell held today, where one
         // answer was right and we did not know which — here neither is available, by construction.
         //
-        // I GROUNDED THIS ON :1457 AND NEVER READ `get`'s DECLARED SET, which I had derived myself
-        // earlier in the same session — `get [404, 410]` was in my own output. I read :1457 for the
+        // I GROUNDED THIS ON core.lumen#export AND NEVER READ `get`'s DECLARED SET, which I had derived myself
+        // earlier in the same session — `get [404, 410]` was in my own output. I read that clause for the
         // clause I came for and skipped the one check that would have stopped me. `pull`
         // ([400,404,405,410]) and `export` ([400]) both declare their 400, so only this site is
         // affected.
@@ -1414,7 +1414,7 @@ impl BdpScope for InMemScope {
     ///
     /// AND IT CONTRADICTS `pull` IN THIS SAME FILE. `pull` advertises `selector: false` too and
     /// faults `400 invalid-parameter` for a selector. Same advertisement, opposite behaviour, one
-    /// subject — and `pull` is the one with a spec precedent behind it (core.lumen:1457).
+    /// subject — and `pull` is the one with a spec precedent behind it (core.lumen#export).
     ///
     /// WHY IT IS RECORDED RATHER THAN FIXED, and the two halves are not equally blocked:
     ///   * THE SILENCE IS WRONG UNDER EVERY READING. Dropping a requested projection while
@@ -1582,17 +1582,17 @@ impl BdpScope for InMemScope {
             // That reasoning stands unchanged.
             //
             // THE STATUS, HOWEVER, WAS WRONG, and this comment used to carry the citation that
-            // made it look right: `CoreCapabilities` (core.lumen:1646) says "Each limit record is
+            // made it look right: `CoreCapabilities` (core.lumen#Capabilities) says "Each limit record is
             // the advertise side of a dual: the matching `limit-exceeded` (422) is the enforce
             // side." Read at the width of the record that covers a BOOLEAN field too, which is how
             // this site read it. It does not survive the rest of the spec:
             //
-            //   - core.lumen:1552 (`import`'s own normative line) scopes `limit-exceeded` to "a
+            //   - core.lumen#import (`import`'s own normative line) scopes `limit-exceeded` to "a
             //     request that exceeds a static capability bound, fixed by shrinking the request";
-            //   - core.lumen:688 says the same for `push`;
-            //   - D.8:2103-2106 states the membership test outright — 422 "IFF shrinking the
+            //   - core.lumen#push says the same for `push`;
+            //   - D.8 states the membership test outright — 422 "IFF shrinking the
             //     request fixes it";
-            //   - core.lumen:1457 works this exact shape the other way: a capability advertised
+            //   - core.lumen#export works this exact shape the other way: a capability advertised
             //     `false` faults `400` (`invalid-parameter`).
             //
             // `historyRestore` is a bool. No smaller stream imports under it, so it fails the test
@@ -1648,7 +1648,7 @@ impl BdpScope for InMemScope {
     /// both bind their filter and use it, so the silent-drop population is exactly these two.
     ///
     /// NOT FIXED, and the grounding is genuinely thinner here than it was for the selector.
-    /// core.lumen:1457 gives the selector a general sentence — "a scope advertising
+    /// core.lumen#export gives the selector a general sentence — "a scope advertising
     /// `selector: false` faults a `select` request `400` (`invalid-parameter`)" — and there is no
     /// per-op equivalent for `filter`. THAT REST ON A READING, NOT ON AN ABSENCE, and the first
     /// version of this note got the evidence wrong while getting the conclusion right.
@@ -1678,7 +1678,7 @@ impl BdpScope for InMemScope {
         if direction == "sink" {
             return Err(BdpError::ChannelNotPullable { channel: channel.clone(), direction });
         }
-        // 400, and this is the case the spec itself works: core.lumen:1457 rules `select` under
+        // 400, and this is the case the spec itself works: core.lumen#export rules `select` under
         // `ExportCaps.selector: false` a `400` (`invalid-parameter`) — "the capability is
         // advertised, so a client reads it and omits `select` rather than being refused" — and
         // says selector support is advertised per-op, `pull` among them. The exact parallel.
@@ -2029,7 +2029,7 @@ impl BdpScope for InMemScope {
     async fn revisions(&self, resource: &ResourceId, selector: Option<&Selector>, page: Page)
         -> Result<BdpResult<Vec<Representation>>, BdpError> {
         // `select?: selector` IS DECLARED ON `fn revisions` DIRECTLY (core.lumen, merged) while
-        // `RevisionsCaps` is `{ }` — nothing can advertise it. D.8:2076-2083 names exactly this:
+        // `RevisionsCaps` is `{ }` — nothing can advertise it. D.8 names exactly this:
         // "a `select` on a read whose caps carry no `selector`" is `invalid-parameter`, because a
         // missing advertisement "does not change the fault, only a client's ability to predict
         // it". So the refusal carries the BARE OP as its capability: there is no field to look up,

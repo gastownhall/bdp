@@ -20,7 +20,7 @@
 //! WHAT THIS GUARD CANNOT SEE: FITNESS. It asks "is this code REGISTERED?" and never "is this the
 //! RIGHT code for this condition?" Those are different questions and only the first is mechanical.
 //! Demonstrated in this very tree: the four `unadvertised()` sites emit `limit-exceeded`, which IS
-//! in D.9 (core.lumen:2094), so this guard passes them in silence -- and they are the sites that
+//! in D.9, so this guard passes them in silence -- and they are the sites that
 //! carry three covered denominator rows. A registry guard over a mapping is structurally incapable
 //! of catching a call site that picked the wrong registered code; a peer proved the same hole in
 //! her own variant-to-(status,code) tripwire, which is green and correctly green while four of her
@@ -92,7 +92,7 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
     (
         "unsupported-media-type",
         "1 site, 415 (a direct `patch` whose media type is not application/json-patch+json). D.8 \
-         DECLARES the 415 condition (core.lumen:2079-2080) and names NO code for it, unlike the \
+         DECLARES the 415 condition (D.8) and names NO code for it, unlike the \
          412 and 422 rows which name theirs -- and D.9 registers no 415-appropriate code at all. \
          So this spelling is the binding's invention for a status the spec declares without a \
          code. NOT a rename: there is nothing to rename it to. \
@@ -105,7 +105,7 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          four, each needing a different answer. Classified by the arm that reaches it, not by the \
          detail string. \
          (a) 14 sites -- `Ok(res) if res.not_implemented`, i.e. the scope does not support the \
-         primitive. core.lumen:1615 is normative that this is refused `capability-not-supported`, \
+         primitive. core.lumen#ServiceDescriptor is normative that this is refused `capability-not-supported`, \
          which D.8 (:2084) binds to 405, naming `patch where a Scope offers no patch` explicitly. \
          This subject emits that code NOWHERE. A conformance gap with a known answer. \
          (b) 4 sites -- an ADVERTISED-FALSE option, which is a different thing entirely: list \
@@ -172,7 +172,7 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          here` -- i.e. it is keyed on precisely the condition the membership test excludes. If \
          advertised-false is not 422, those three rows lose their only coverage and the grid is \
          45/51, not 48/51. \
-         NOT TREATED AS SETTLED, AND THE CLAUSE THAT KEEPS IT OPEN IS NAMED: core.lumen:1626 -- \
+         NOT TREATED AS SETTLED, AND THE CLAUSE THAT KEEPS IT OPEN IS NAMED: core.lumen#ServiceLinks -- \
          `Each limit record is the advertise side of a dual: the matching limit-exceeded (422) is \
          the enforce side`. `PutCaps.ifMatch` lives in a limit record, so 1626 reaches it, and \
          `unadvertised()` (server.rs:1180-1192) cites that clause verbatim as its grounds. Against \
@@ -191,7 +191,7 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          evidence here does not support. \
          WORTH PRESERVING WHATEVER IS RULED: `unadvertised()`'s doc also draws the in-vs-out of \
          vocabulary line correctly and separately -- `If-None-Match` on patch is 400 because \
-         `ifAbsent` is not a field of `PatchCaps` at all. That half matches D.8:2057-2062 and is \
+         `ifAbsent` is not a field of `PatchCaps` at all. That half matches D.8 and is \
          not in question; only in-vocabulary-advertised-false is. \
          So it is a question with a measured consequence, not a defect to fix here -- but it is the \
          one item in this register that can move the published coverage figure, and the figure \

@@ -569,10 +569,10 @@ pub struct PushCaps {
 }
 
 #[derive(Clone, Debug, Default)]
-/// `selector` joined this record in RC3 (core.lumen:1786-1790) and main REQUIRES it: "Whether a
+/// `selector` joined this record in RC3 (core.lumen#DeleteCaps) and main REQUIRES it: "Whether a
 /// `select` projection is honored on the export — advertised per-op, as `get`/`list`/`pull`
 /// advertise their own." A scope advertising `selector: false` faults a `select` request 400
-/// `invalid-parameter` (core.lumen:1457).
+/// `invalid-parameter` (core.lumen#export).
 pub struct ExportCaps { pub revisions: bool, pub selector: bool }
 
 #[derive(Clone, Debug, Default)]
@@ -724,19 +724,19 @@ pub enum BdpError {
     ///
     /// Wire: 400 `malformed-request`. It was 422 `unprocessable` until the RC3 fault-vocabulary
     /// pass, and that was wrong twice over. `unprocessable` is not in D.9's problem-code
-    /// vocabulary (core.lumen:2117-2123) — so the code was out of vocabulary whatever the status —
-    /// and D.8's 422 line now states the membership test outright (core.lumen:2103-2106): a fault
+    /// vocabulary — so the code was out of vocabulary whatever the status —
+    /// and D.8's 422 line now states the membership test outright (D.8): a fault
     /// belongs at 422 "IFF shrinking the request fixes it". No smaller body parses, so a malformed
-    /// payload is not 422. D.8's 400 line (core.lumen:2071) carries it: "`malformed-request` /
+    /// payload is not 422. D.8's 400 line carries it: "`malformed-request` /
     /// `invalid-parameter` — a malformed or invalid request."
     Unprocessable(String),
     /// A WELL-FORMED request the scope declines because the capability it exercises is advertised
     /// `false`, or is not honoured at the granularity the request used. No smaller request
     /// succeeds — dropping the parameter is not shrinking it — so this is NOT `LimitExceeded`.
     ///
-    /// Wire: 400 `invalid-parameter`. Grounded in D.8's 422 membership test (core.lumen:2103-2106,
+    /// Wire: 400 `invalid-parameter`. Grounded in D.8's 422 membership test (D.8,
     /// "a fault belongs at 422 IFF shrinking the request fixes it") and in the spec's own worked
-    /// case for this exact shape (core.lumen:1457): "A scope advertising `selector: false` faults a
+    /// case for this exact shape (core.lumen#export): "A scope advertising `selector: false` faults a
     /// `select` request `400` (`invalid-parameter`): the capability is advertised, so a client reads
     /// it and omits `select` rather than being refused."
     ///
@@ -746,7 +746,7 @@ pub enum BdpError {
     InvalidParameter { capability: String, detail: String },
     /// The op IS advertised, and this request exceeds a NUMERIC bound that capability advertises —
     /// a batch past `maxBatch`, a push past `window`. THE MEMBERSHIP TEST IS SHRINKABILITY, and
-    /// D.8 states it outright (core.lumen:2103-2106): a fault belongs at 422 "IFF shrinking the
+    /// D.8 states it outright: a fault belongs at 422 "IFF shrinking the
     /// request fixes it; a well-formed body that is simply unusable … is 400, not 422".
     ///
     /// So an advertised-`false` capability does NOT belong here, however much it reads like a

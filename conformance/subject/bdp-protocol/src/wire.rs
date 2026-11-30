@@ -593,7 +593,7 @@ impl WireProblem {
                         format!("{fromprop}: {detail}")
                     }
                 };
-                // 400, PER THE MERGED TEXT. D.8's 400 block (core.lumen:2088-2090 at
+                // 400, PER THE MERGED TEXT. D.8's 400 block (D.8 at
                 // origin/main) names this shape outright: "A VALIDATION FAILURE
                 // (`validation-failed`): a well-formed body whose values violate a declared
                 // constraint — excluded from `422` by the shrink test (shrinking a bad value does
@@ -638,14 +638,14 @@ impl WireProblem {
             ),
             // A MALFORMED payload is 400 `malformed-request`, not 422 `unprocessable`, and the old
             // mapping was wrong on BOTH members. `unprocessable` is absent from D.9's problem-code
-            // vocabulary (core.lumen:2117-2123), so the code never had a carrier; and D.8's 422 line
-            // (core.lumen:2103-2106) admits a fault "IFF shrinking the request fixes it", which no
-            // unparseable body does. D.8:2071 is the carrier: "`malformed-request` /
+            // vocabulary, so the code never had a carrier; and D.8's 422 line
+            // admits a fault "IFF shrinking the request fixes it", which no
+            // unparseable body does. D.8 is the carrier: "`malformed-request` /
             // `invalid-parameter` — a malformed or invalid request."
             p::BdpError::Unprocessable(m) => (400, "malformed-request", "Malformed request", Some(m.clone())),
             // A WELL-FORMED request exercising a capability advertised `false`. 400, not 422, by the
             // same membership test: no smaller request succeeds. The spec works this exact case
-            // (core.lumen:1457) — `select` under `ExportCaps.selector: false` faults 400
+            // (core.lumen#export) — `select` under `ExportCaps.selector: false` faults 400
             // `invalid-parameter`, "the capability is advertised, so a client reads it and omits
             // `select` rather than being refused". `capability` rides so the client is told WHICH
             // advertised flag refused it, the same service `limit-exceeded`'s members do for a bound.
@@ -1211,7 +1211,7 @@ mod tests {
     }
 
     /// EVERY CODE THIS BINDING EMITS IS IN D.9's VOCABULARY — the check the `unprocessable` defect
-    /// escaped for the whole of RC2. D.9 is pasted from core.lumen:2117-2123 rather than derived,
+    /// escaped for the whole of RC2. D.9 is pasted from the spec rather than derived,
     /// because the generated artifacts carry the type shapes and not the prose code list; a stale
     /// copy is the known weakness, so the gate owns the live comparison and this one owns the arms.
     #[test]
@@ -1235,7 +1235,7 @@ mod tests {
             let (_, prob) = WireProblem::from_error(e);
             assert!(
                 D9.contains(&prob.code.as_str()),
-                "`{}` is not in D.9's problem-code vocabulary (core.lumen:2117-2123)",
+                "`{}` is not in D.9's problem-code vocabulary",
                 prob.code
             );
         }
@@ -1255,7 +1255,7 @@ mod tests {
             to: p::ResourceId::head(p::Scope::This, p::Id(Arc::from("alias-doc-1"))),
         });
         let (status, prob) = WireProblem::from_error(&e);
-        // 400, NOT 409, per the merged D.8 text (core.lumen:2088-2090): a validation failure is
+        // 400, NOT 409, per the merged D.8 text: a validation failure is
         // "excluded from `422` by the shrink test ... and from `409` (no identity conflict)".
         // This assertion is why the move could not be a quiet code swap -- it failed the moment
         // the arm changed, which is the whole point of pinning the status beside the code.
