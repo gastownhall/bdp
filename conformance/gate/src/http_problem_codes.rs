@@ -219,6 +219,21 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          answers 400 `invalid-parameter` (after the filter model for list `where`), (c) gets a \
          code that does not exist yet, and (d) is ruled.",
     ),
+    (
+        "mode-refused",
+        "2 sites in the subject's `call` handler (`server.rs`), both at 500. MOVED out of Core's D.9 \
+         by the D.9 reconciliation (#473): `call`/mode advertises under its own package, so Core no \
+         longer registers it, but this Core+packs subject still emits it as a call-mode fault. \
+         DISTINCT from `not-implemented` (b)'s async-`call` site, which is the scope not OFFERING \
+         the async mode (an advertised-false decline); `mode-refused` is the scope UNDERSTANDING the \
+         mode on a VALID request and declining to honour it — a backend-CONTRACT violation, so \
+         `503`/retry would reproduce it, not recover. Its 500 STATUS is OFF-SURFACE (ruling B′, #473: \
+         the 5xx band is not a conformance point — framework or intermediary may emit it), so the \
+         gate does not fault the status; what remains open is the CODE half. \
+         CLOSES WHEN: the call pack declares its own D.9 and the gate reads pack registries. \
+         (Mirrors `DIRECT_CODES_NOT_REGISTERED`'s `mode-refused` entry in `lib.rs`; this register \
+         is the HTTP-layer witness of the same gap.)",
+    ),
 ];
 
 #[cfg(test)]
@@ -313,7 +328,7 @@ mod tests {
             .iter()
             .filter(|(_, c)| !registry.contains(c))
             .count();
-        const UNREGISTERED_SITES: usize = 14;
+        const UNREGISTERED_SITES: usize = 16;
         assert!(
             n == UNREGISTERED_SITES,
             "{n} HTTP-layer sites emit an unregistered code, expected {UNREGISTERED_SITES}. {}",
