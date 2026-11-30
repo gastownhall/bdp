@@ -972,10 +972,12 @@ pub fn orphan_codes() -> Vec<String> {
 // Thirteen of twenty-two became ten of twenty-two.
 // EMPTY as of the D.9 reconciliation (Donna's "take the slate"). All nine former orphans were
 // resolved in the SAME change that empties this register, so the register and the spec cannot
-// disagree: `unauthenticated`/`forbidden` gained cross-cutting 401/403 rows in D.8, `rate-limited`/
-// `temporarily-unavailable` gained cross-cutting 429/503 rows, and `type-not-installed` +
-// `callable-{not-found,unavailable}` + `mode-{not-supported,refused}` left Core's D.9 for their
-// packs (`call`/`cancel` and the Types profile advertise under their own packages). A NEW orphan
+// disagree: `unauthenticated`/`forbidden` gained cross-cutting 401/403 rows in D.8, `rate-limited`
+// gained a cross-cutting 429 row, `temporarily-unavailable` left Core's D.9 because the 5xx band is
+// off-surface (D.8, ruling B′: a 5xx is not a conformance point — the framework or an intermediary
+// emits it), and `type-not-installed` + `callable-{not-found,unavailable}` +
+// `mode-{not-supported,refused}` left Core's D.9 for their packs (`call`/`cancel` and the Types
+// profile advertise under their own packages). A NEW orphan
 // now fails `every_problem_code_has_a_wire_home` until it is given a home or registered here.
 pub const CODES_WITHOUT_A_WIRE_HOME: &[(&str, &str)] = &[];
 
@@ -1148,9 +1150,9 @@ pub fn codes_emitted_by_direct_problem_bodies() -> Vec<(u16, String)> {
 /// the status as well. `501` appears nowhere in `core.lumen`.
 pub const DIRECT_CODES_NOT_REGISTERED: &[(&str, &str)] = &[
     ("bad-request", "9 sites at 400; D.8's 400 row names `malformed-request` / `invalid-parameter`, both registered"),
-    ("not-implemented", "1 site at 501, a status absent from core.lumen; an un-offered capability is `capability-not-supported` (405) per core.lumen:1611"),
+    ("not-implemented", "the `unmapped()` helper emits 501, off-surface under the 5xx band (D.8, ruling B′), so the gate does not fault the status. The CODE is still invented and the helper over-funnels: an un-offered capability is `capability-not-supported` (405, on-surface) per core.lumen:1611, not a 501 — splitting that from the genuine server faults it also carries is a subject fix, not a Core gap"),
     ("unsupported-media-type", "1 site at 415. The SHARPEST of the three: D.8 HAS a 415 row (a patch body whose media type is not application/json-patch+json), the row op/patch/fault/415 IS covered, and D.9 registers NO code for 415 at all — so the status is declared, the row is green, and the code is invented. My own 415 row asserts the status only, which is why it never surfaced. A fifth 'D.8 row with no registered code', after 401/403/429/5xx."),
-    ("mode-refused", "2 sites in the subject's `call` handler (server.rs). MOVED out of Core's D.9 by the D.9 reconciliation (Donna's slate): `call`/mode advertises under its own package, so Core no longer registers it, but the subject — a Core+packs impl — still emits it as a call-mode fault. CLOSES WHEN the call pack declares its own D.9 and the gate reads pack registries; until then it is a pack code the Core-scoped gate sees emitted but does not register. The pack's D.9 closes the CODE half; the subject emits it at status 500, which no operation declares, so the STATUS half rides the separate internal-fault-row question. That is NOT the cross-cutting 503 transport row and must not fold into it: `mode-refused` is a backend-CONTRACT violation (the scope ignored a mode it understood — settled synchronously on `?mode=async`, or minted an AsyncResult unasked) on a VALID request, so `503`/retry would reproduce the violation, not recover from it. 500 is right in kind; it groups with the `Ok`-with-no-value sites (`not-implemented` above), not with `temporarily-unavailable`. (`mode-not-supported`/`callable-{not-found,unavailable}` also moved but are emitted at NO site, so they need no entry here.)"),
+    ("mode-refused", "2 sites in the subject's `call` handler (server.rs). MOVED out of Core's D.9 by the D.9 reconciliation (Donna's slate): `call`/mode advertises under its own package, so Core no longer registers it, but the subject — a Core+packs impl — still emits it as a call-mode fault. The CODE half CLOSES WHEN the call pack declares its own D.9 and the gate reads pack registries; until then it is a pack code the Core-scoped gate sees emitted but does not register. The STATUS half is SETTLED: the subject emits it at 500, which the 5xx band now makes off-surface (D.8, ruling B′: a 5xx is not a conformance point), so the gate does not fault the status. 500 is right in kind — `mode-refused` is a backend-CONTRACT violation (the scope ignored a mode it understood — settled synchronously on `?mode=async`, or minted an AsyncResult unasked) on a VALID request, a genuine server fault, so it correctly sits in the 5xx band rather than being coerced to a 4xx. (`mode-not-supported`/`callable-{not-found,unavailable}` also moved but are emitted at NO site, so they need no entry here.)"),
 ];
 
 /// The subject's wire module, for the capability-key mapping.
@@ -2005,7 +2007,7 @@ mod tests {
         // (two channel codes registered) the failure sent the reader hunting a bug that was not
         // there. A true check whose words say something else is the same defect as a stale comment;
         // the fix is to let the message name the direction instead of assuming one.
-        const REGISTRY: usize = 18;
+        const REGISTRY: usize = 17;
         assert!(
             codes.len() == REGISTRY,
             "D.9 parsed to {} codes, expected {REGISTRY}. {} Either way, re-derive before trusting \
@@ -2061,7 +2063,7 @@ mod tests {
         );
         // The sentinel is a ·-SEPARATED catalogue SEQUENCE, not a single code: after the D.9
         // reconciliation every remaining code also appears in `rest` under its D.8 status row
-        // (e.g. `temporarily-unavailable` at 503), so no single code is catalogue-only any more.
+        // (e.g. `rate-limited` at 429), so no single code is catalogue-only any more.
         // The `·`-joined pair is unique to the catalogue (D.8 rows separate codes with `/`), so it
         // still proves the split removed the block without depending on a code having no home.
         assert!(
