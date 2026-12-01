@@ -108,9 +108,10 @@ impl<S: BdpScope> Server<S> {
         HttpResponse::json(200, serde_json::to_vec(&wire).unwrap())
     }
 
-    /// `GET /` — the discovery signpost. Returns a THIN ServiceDescriptor (core.lumen#Service-
-    /// Descriptor): the protocol version and typed links to the well-known resources, never the
-    /// resources themselves. With `get` and `/sys/capabilities` it is the mandatory floor.
+    /// `GET /` — the discovery signpost. Returns a THIN ServiceDescriptor
+    /// (core.lumen#ServiceDescriptor): the protocol version and typed links to the well-known
+    /// resources, never the resources themselves. With `get` and `/sys/capabilities` it is the
+    /// mandatory floor.
     fn do_service_descriptor(&self) -> HttpResponse {
         // The link set is absolute per the spec, built from the scope's public base — the same
         // source `create` uses for an absolute `Location`. Absent a base, the relations are omitted

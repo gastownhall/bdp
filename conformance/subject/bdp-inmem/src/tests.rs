@@ -609,7 +609,7 @@ async fn a_selector_is_refused_rather_than_dropped() {
 /// EVERY UNHONOURED READ OPTION IS REFUSED, and the capability it names depends on whether an
 /// ADVERTISED flag exists to look up.
 ///
-/// D.8:2076-2083 (merged) settles the status and code: an option IN the operation's vocabulary and
+/// The 400 row (core.lumen#d8-400, merged) settles the status and code: an option IN the operation's vocabulary and
 /// unsupported declines `invalid-parameter`, whether advertised `false` or not advertised at all.
 /// The vocabulary decides the FAULT; the advertisement decides only what the refusal can NAME.
 ///

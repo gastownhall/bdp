@@ -2788,10 +2788,10 @@ mod tests {
     /// number; it is merely wrong where a reader can see it.
     ///
     /// RESOLUTION, NOT FORM. The valid anchor set is the `## <slug>` headings of `core.lumen` (the
-    /// SpecBead output-slug convention). Every `core.lumen#<slug>` a source carries must name one
-    /// of them. When the spec adopts the stable-id model — a `/// id:` attribute per declaration —
-    /// this test's anchor SOURCE moves from the headings to that id set; the check is unchanged,
-    /// only where it reads the valid names from.
+    /// SpecBead output-slug convention) PLUS the `/// id: <slug>` metadata anchors — the stable-id
+    /// model, now adopted for the appendix status rows (D.8) that have no heading of their own.
+    /// Every `core.lumen#<slug>` a source carries must name one of them; the check is unchanged,
+    /// only the valid names now come from both the headings and the id set.
     ///
     /// SCOPE is the conformance `.rs` sources, exactly as the form guard's. A spec-internal
     /// cross-reference between `.lumen` files (lumendoc's `[[...]]` links) is lumendoc's resolver
@@ -2817,15 +2817,23 @@ mod tests {
             }
         }
 
-        // The valid anchor set: the first token of each ATX (`#`..`######`) heading in the spec —
-        // the `## <slug>` the SpecBead convention generates an anchor for. DERIVED, never listed:
-        // a dropped section drops out of the set the same run a citation of it goes stale.
+        // The valid anchor set: each ATX (`#`..`######`) heading's `## <slug>`, PLUS each
+        // `/// id: <slug>` metadata anchor (the appendix status rows carry these). Both are what a
+        // `core.lumen#` cite resolves against. DERIVED, never listed: a dropped section or id drops
+        // out of the set the same run a citation of it goes stale.
         let sections: std::collections::HashSet<&str> = CORE_LUMEN
             .lines()
             .filter_map(|l| {
-                let after_hashes = l.trim_start().trim_start_matches('#');
-                // A heading is `#`+ then whitespace; `///` and prose starting mid-word are not.
-                if after_hashes == l.trim_start() || !after_hashes.starts_with(char::is_whitespace) {
+                let t = l.trim_start();
+                // `/// id: <slug>` metadata anchor — minted so an appendix cite resolves to a row
+                // the way a main-text cite resolves to a `## <section>`. The `/// -skip` generator
+                // fix keeps these out of the rendered core.md: anchors in source, invisible in doc.
+                if let Some(rest) = t.strip_prefix("/// id:") {
+                    return rest.split_whitespace().next();
+                }
+                // ATX `## <slug>` heading. A heading is `#`+ then whitespace; prose mid-word is not.
+                let after_hashes = t.trim_start_matches('#');
+                if after_hashes == t || !after_hashes.starts_with(char::is_whitespace) {
                     return None;
                 }
                 after_hashes.split_whitespace().next()
@@ -2875,8 +2883,8 @@ mod tests {
         // Any one failing silently would let this pass by resolving nothing against nothing.
         assert!(
             sections.len() >= 50,
-            "parsed only {} `##` section anchors from core.lumen — the heading scan is broken, so \
-             resolution here would pass by having nothing to resolve against",
+            "parsed only {} `##` section + `/// id:` anchors from core.lumen — the anchor scan is \
+             broken, so resolution here would pass by having nothing to resolve against",
             sections.len()
         );
         assert!(
@@ -2892,10 +2900,11 @@ mod tests {
         );
         assert!(
             offenders.is_empty(),
-            "{} source citation(s) name a `core.lumen#` anchor that resolves to NO `##` section of \
-             core.lumen:\n  {}\nThe anchor FORM is right but the TARGET is not a section — a renamed \
-             section, or a line number welded onto a slug (`#listCondition-1288`). Cite an existing \
-             `## <section>`; the valid set is derived from core.lumen on every run.",
+            "{} source citation(s) name a `core.lumen#` anchor that resolves to NO `##` section or \
+             `/// id:` anchor of core.lumen:\n  {}\nThe anchor FORM is right but the TARGET is not one \
+             — a renamed section, a missing appendix id, or a line number welded onto a slug \
+             (`#listCondition-1288`). Cite an existing `## <section>` or `/// id:`; the valid set is \
+             derived from core.lumen on every run.",
             offenders.len(),
             offenders.join("\n  ")
         );
