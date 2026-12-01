@@ -208,7 +208,7 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          with 501 at four sites and 422 at four others, depending only on which helper the path \
          reaches -- an inconsistency invisible to any census keyed on a code. \
          THE 422 SITES LOOK WRONG TOO, and this is the consequential part. #460 adds an explicit \
-         test to D.8's 422 row: `MEMBERSHIP TEST: a fault belongs at 422 IFF shrinking the request \
+         test to D.8's 422 row (core.lumen#d8-422-membership): `MEMBERSHIP TEST: a fault belongs at 422 IFF shrinking the request \
          fixes it; a well-formed body that is simply unusable is 400, not 422`. Dropping an \
          `If-Match` header is not SHRINKING anything, and `ifMatch: false` is an off switch rather \
          than a bound -- so these fail the IFF. Main already carried the weaker form of the same \

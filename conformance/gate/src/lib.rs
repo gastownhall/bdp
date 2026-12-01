@@ -1402,7 +1402,7 @@ pub fn codes_emitted_by_direct_problem_bodies() -> Vec<(u16, String)> {
 pub const DIRECT_CODES_NOT_REGISTERED: &[(&str, &str)] = &[
     ("bad-request", "9 sites at 400; D.8's 400 row names `malformed-request` / `invalid-parameter`, both registered"),
     ("not-implemented", "the `unmapped()` helper emits 501, off-surface under the 5xx band (D.8, ruling B′: a 5xx is not a conformance point), so the gate does not fault the status. The CODE is still invented and the helper over-funnels: an un-offered capability is `capability-not-supported` (405, on-surface) per core.lumen#Capabilities, not a 501 — splitting that from the genuine server faults it also carries is a subject fix, not a Core gap"),
-    ("unsupported-media-type", "1 site at 415. The SHARPEST of the three: D.8 HAS a 415 row (a patch body whose media type is not application/json-patch+json), the row op/patch/fault/415 IS covered, and D.9 registers NO code for 415 at all — so the status is declared, the row is green, and the code is invented. My own 415 row asserts the status only, which is why it never surfaced. A fifth 'D.8 row with no registered code', after 401/403/429/5xx."),
+    ("unsupported-media-type", "1 site at 415. The SHARPEST of the three: D.8 HAS a 415 row (core.lumen#d8-415; a patch body whose media type is not application/json-patch+json), the row op/patch/fault/415 IS covered, and D.9 registers NO code for 415 at all — so the status is declared, the row is green, and the code is invented. My own 415 row asserts the status only, which is why it never surfaced. A fifth 'D.8 row with no registered code', after 401/403/429/5xx."),
     ("mode-refused", "2 sites in the subject's `call` handler (server.rs). MOVED out of Core's D.9 by the D.9 reconciliation (Donna's slate): `call`/mode advertises under its own package, so Core no longer registers it, but the subject — a Core+packs impl — still emits it as a call-mode fault. The CODE half CLOSES WHEN the call pack declares its own D.9 and the gate reads pack registries; until then it is a pack code the Core-scoped gate sees emitted but does not register. The STATUS half is SETTLED: the subject emits it at 500, which the 5xx band now makes off-surface (D.8, ruling B′: a 5xx is not a conformance point), so the gate does not fault the status. 500 is right in kind — `mode-refused` is a backend-CONTRACT violation (the scope ignored a mode it understood — settled synchronously on `?mode=async`, or minted an AsyncResult unasked) on a VALID request, a genuine server fault, so it correctly sits in the 5xx band rather than being coerced to a 4xx. (`mode-not-supported`/`callable-{not-found,unavailable}` also moved but are emitted at NO site, so they need no entry here.)"),
 ];
 
@@ -2792,6 +2792,11 @@ mod tests {
     /// model, now adopted for the appendix status rows (D.8) that have no heading of their own.
     /// Every `core.lumen#<slug>` a source carries must name one of them; the check is unchanged,
     /// only the valid names now come from both the headings and the id set.
+    ///
+    /// WHICH SITE CARRIES THE ANCHOR: the citation that ASSERTS or defines a rule (the membership
+    /// test, the existence of a 415 row), not an incidental mention of it ("as D.8's 422 row
+    /// says"). Anchoring every mention churns prose for no resolution gain; the asserting site is
+    /// the one a reader follows to the rule.
     ///
     /// SCOPE is the conformance `.rs` sources, exactly as the form guard's. A spec-internal
     /// cross-reference between `.lumen` files (lumendoc's `[[...]]` links) is lumendoc's resolver
