@@ -1613,8 +1613,9 @@ command import(
 //   well-known discovery resource. `get` and discovery are the mandatory floor;
 //   every other primitive is present iff advertised. A request for an un-offered
 //   primitive is refused `capability-not-supported`; an optional feature is never
-//   half-present. Call / cancel (operations) and the stdlib packs (apply = batch,
-//   eval = query) advertise under their own packages, not core.
+//   half-present. The stdlib packs (apply = batch, eval = query) advertise under
+//   their own packages, not core; call / cancel advertise in core — the invoke /
+//   cancel mechanism is Core, only the callable catalog an operation names is per-pack.
 //
 //   Well-known resources (addressed by convention):
 //     /sys/changes       — the scope's changefeed Channel (source; pullSchema = ChangeEvent)
@@ -1665,7 +1666,7 @@ type Capabilities = {
 }
 
 ## CoreCapabilities
-/// description: The `core` package's advertised primitives, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record; `call` and `cancel` (operations) advertise under their own packages, not here (§3.3).
+/// description: The `core` package's advertised primitives, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is per-package. The stdlib packs (`apply` = batch, `eval` = query) advertise under their own packages, not here (§3.3).
 /// normative: An advertised capability value GOVERNS behaviour; it is not decorative. A scope MUST act on what it advertises — honour an option it advertises support for, and decline the request `400` when it advertises `false` — and MUST NOT silently ignore the parameter and return an unqualified success. A discovery flag a client cannot rely on to predict the outcome is a conformance defect, not a nicety.
 type CoreCapabilities = {
   /// description: Always present — point reads are the floor. See [[core.lumen#GetCaps]].
@@ -1689,7 +1690,11 @@ type CoreCapabilities = {
   /// description: Present iff `import` is offered. See [[core.lumen#ImportCaps]].
   import?:    ImportCaps,
   /// description: Present iff `push` is offered. See [[core.lumen#PushCaps]].
-  push?:      PushCaps
+  push?:      PushCaps,
+  /// description: Present iff `call` is offered — the invoke primitive. See [[core.lumen#CallCaps]].
+  call?:      CallCaps,
+  /// description: Present iff `cancel` is offered — settle a running async result. See [[core.lumen#CancelCaps]].
+  cancel?:    CancelCaps
 }
 
 ## ScopeCapabilities
@@ -1804,8 +1809,11 @@ type DeleteCaps = {
 }
 
 ## RevisionsCaps
-/// description: Presence advertises that prior revisions are addressable (`revisions`); offered only by a `versioned` scope.
-type RevisionsCaps = { }
+/// description: Limits advertised for `revisions`; present only on a `versioned` scope (prior revisions are addressable).
+type RevisionsCaps = {
+  /// description: Whether a `select` projection is honored on `revisions` — advertised per-op, as `get`/`list`/`export` advertise their own. A scope advertising `selector: false` faults a `select` request `400` (`invalid-parameter`).
+  selector: bool
+}
 
 ## ExportCaps
 /// description: Limits advertised for `export`.
@@ -1833,6 +1841,17 @@ type PushCaps = {
   /// description: The admission window — how many events the channel will take before backpressure, when bounded.
   window?:   integer
 }
+
+## CallCaps
+/// description: Limits advertised for `call` — the invoke primitive. Presence advertises that `call` is offered; its fields carry the invocation limits.
+type CallCaps = {
+  /// description: Whether asynchronous invocation (`?mode=async` → `202` + an `AsyncResult` at `Location`) is honored. A scope advertising `async: false` is sync-only and faults an `?mode=async` request `400` (`invalid-parameter`); `cancel` is meaningful only where `async` is honored.
+  async: bool
+}
+
+## CancelCaps
+/// description: Limits advertised for `cancel` — settle a running async result as `canceled`. Presence advertises that `cancel` is offered; it carries no further limits, so the record is empty. Offered only where `call` advertises `async`.
+type CancelCaps = { }
 
 
 
