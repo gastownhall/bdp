@@ -154,7 +154,7 @@ type ref<T> = ResourceRef
 /// description: Safe point read — resolve a `ref<T>` to the current representation `rep<T>`, or a pinned revision when the ref pins `rev` (or `?revision=`). An optional `selector` projects the result (which gets its own cacheable identity). Faults 404/410 when absent or erased.
 /// normative: `get` is safe and has no declared failure — it returns a `rep<T>` (the by-value representation of the referenced resource) or faults with a Problem. A `selector`-projected read is a partial representation, cacheable under its own query-string identity.
 /// normative: A resource outside the caller's authorization view is reported exactly as a missing one — identical status, on every operation and every stream. A service never reveals that a hidden resource exists, including through an error only a hidden resource could cause.
-/// openapi = { operationId = "get", method = "GET", pathItem = "resource", tags = ["Core"], params = { revision = { in = "query", schema = "Rev", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false } }, success = { status = 200 }, problem = { status = [400,404,410] } }
+/// openapi = { operationId = "get", method = "GET", pathItem = "resource", tags = ["Core"], params = { revision = { in = "query", schema = "Rev", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false } }, success = { status = 200, schema = "Resource" }, problem = { status = [400,404,410] } }
 fn get<T>(
     /// description: The reference to resolve — current revision, or the pinned one when `rev` is set (or `?revision=`).
     resource:  ref<T>,
@@ -661,6 +661,17 @@ type ReadRequest = {
 type Page<T> = {
   /// description: The items in this window (the stream's element type `T` — `ChangeEvent` for the changefeed, `Resource` for a `list`).
   items:  [T],
+  /// description: Where to resume; opaque, bound to this stream + selection.
+  cursor: Cursor,
+  /// description: Caught up to the live edge?
+  head?:  bool
+}
+
+## ResourcePage
+/// description: The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport — a `Page` whose items are `Resource` representations, each projected by the request's selection parameters (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). The concrete `Page<Resource>` the reads' `snapshot<Resource>` nature realizes as; naming it pins the element type in the generated schema, which the generic `Page<T>` leaves open.
+type ResourcePage = {
+  /// description: The resources in this window, each a (possibly projected) representation.
+  items:  [Resource],
   /// description: Where to resume; opaque, bound to this stream + selection.
   cursor: Cursor,
   /// description: Caught up to the live edge?
@@ -1200,7 +1211,7 @@ idempotent command delete(
 ## list
 /// bdp = { kind = "primitive", primitive = "list" }
 /// description: A collection of current resources in a scope, as a snapshot<Resource> (a FINITE cut). `where` is a Filter (the flat low bar every service supports); the full boolean/traversal `query` is a stdlib capability ([[stdlib.lumen#query]]). Snapshot — `--format page` only; `jsonl` and `sse` fault `400` (a windowed resource read, not a bulk stream).
-/// openapi = { operationId = "list", method = "GET", pathItem = "scope", tags = ["Core"], params = { where = { in = "query", schema = "Filter", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false }, after = { in = "query", schema = "Cursor", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", name = "format", schema = "Transport", required = false } }, success = { status = 200 }, problem = { status = [400] } }
+/// openapi = { operationId = "list", method = "GET", pathItem = "scope", tags = ["Core"], params = { where = { in = "query", schema = "Filter", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false }, after = { in = "query", schema = "Cursor", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", name = "format", schema = "Transport", required = false } }, success = { status = 200, schema = "ResourcePage" }, problem = { status = [400] } }
 fn list(
     /// description: The scope to list.
     scope:   Scope,
@@ -1221,7 +1232,7 @@ fn list(
 ## revisions
 /// bdp = { kind = "primitive", primitive = "revisions" }
 /// description: The history of one resource — id-targeted like `get`, list-shaped like `list`. `select` controls payload (ids-only vs full representations). Snapshot — `--format page` only; `jsonl` and `sse` fault `400`.
-/// openapi = { operationId = "revisions", method = "GET", pathItem = "resource", tags = ["Core"], params = { select = { in = "query", schema = "selector", required = false }, after = { in = "query", schema = "Cursor", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", name = "format", schema = "Transport", required = false } }, success = { status = 200 }, problem = { status = [400,404] } }
+/// openapi = { operationId = "revisions", method = "GET", pathItem = "resource", tags = ["Core"], params = { select = { in = "query", schema = "selector", required = false }, after = { in = "query", schema = "Cursor", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", name = "format", schema = "Transport", required = false } }, success = { status = 200, schema = "ResourcePage" }, problem = { status = [400,404] } }
 fn revisions(
     /// description: The resource whose history to read.
     resource: unpinned<any>,

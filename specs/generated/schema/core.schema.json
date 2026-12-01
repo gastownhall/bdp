@@ -800,6 +800,29 @@
       ],
       "additionalProperties": false
     },
+    "ResourcePage": {
+      "description": "The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport — a `Page` whose items are `Resource` representations, each projected by the request's selection parameters (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). The concrete `Page<Resource>` the reads' `snapshot<Resource>` nature realizes as; naming it pins the element type in the generated schema, which the generic `Page<T>` leaves open.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Resource"
+          }
+        },
+        "cursor": {
+          "$ref": "#/$defs/Cursor"
+        },
+        "head": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "cursor"
+      ],
+      "additionalProperties": false
+    },
     "PushEvent": {
       "description": "One event offered to [[core.lumen#push]]. `body` is the payload (the channel's `pushSchema` type — which MAY be any value, not only a record, so `body: T` is deliberately unconstrained); `ordinal`, when present, is the pusher-assigned position that makes the append idempotent (keyed). Absent, the channel assigns the ordinal.",
       "type": "object",

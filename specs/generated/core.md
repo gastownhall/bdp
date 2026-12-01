@@ -923,6 +923,26 @@ type Page<T> = {
 | `cursor` | `Cursor` | Where to resume; opaque, bound to this stream + selection. |
 | `head?` | `bool` | Caught up to the live edge? |
 
+<a id="ResourcePage"></a>
+
+### `ResourcePage`
+
+The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport — a `Page` whose items are `Resource` representations, each projected by the request's selection parameters (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). The concrete `Page<Resource>` the reads' `snapshot<Resource>` nature realizes as; naming it pins the element type in the generated schema, which the generic `Page<T>` leaves open.
+
+```lumen
+type ResourcePage = {
+  items:  [Resource],
+  cursor: Cursor,
+  head?:  bool
+}
+```
+
+| Member | Type | Description |
+|---|---|---|
+| `items` | `[Resource]` | The resources in this window, each a (possibly projected) representation. |
+| `cursor` | `Cursor` | Where to resume; opaque, bound to this stream + selection. |
+| `head?` | `bool` | Caught up to the live edge? |
+
 <a id="pull"></a>
 
 ### `pull`
