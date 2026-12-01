@@ -1235,7 +1235,7 @@ pub const CODES_WITHOUT_A_WIRE_HOME: &[(&str, &str)] = &[];
 /// The field names of the spec's `CoreCapabilities` record — the closed set of primitives that may
 /// be advertised in the `core` capability member.
 ///
-/// core.lumen#ServiceDescriptor is normative and makes presence the SOLE criterion of support: "a primitive is
+/// core.lumen#Capabilities is normative and makes presence the SOLE criterion of support: "a primitive is
 /// supported iff its capability is present". So this set is not a style guide — a key outside it,
 /// advertised in `core`, tells a client something the spec's capability model does not define, and
 /// a primitive whose key cannot appear there cannot be discovered at all.
@@ -1396,12 +1396,12 @@ pub fn codes_emitted_by_direct_problem_bodies() -> Vec<(u16, String)> {
 /// Both are near-misses of registered codes with a D.8 status row, which is what makes them the
 /// same class as `not-found`/`already-exists` rather than new vocabulary:
 /// `bad-request` sits where D.8's 400 row names `malformed-request` and `invalid-parameter`, and
-/// `not-implemented` answers an un-offered capability, which core.lumen#ServiceDescriptor settles as
+/// `not-implemented` answers an un-offered capability, which core.lumen#Capabilities settles as
 /// `capability-not-supported` — a REGISTERED code whose D.8 row is **405**, so that one is wrong on
 /// the status as well. `501` appears nowhere in `core.lumen`.
 pub const DIRECT_CODES_NOT_REGISTERED: &[(&str, &str)] = &[
     ("bad-request", "9 sites at 400; D.8's 400 row names `malformed-request` / `invalid-parameter`, both registered"),
-    ("not-implemented", "the `unmapped()` helper emits 501, off-surface under the 5xx band (D.8, ruling B′: a 5xx is not a conformance point), so the gate does not fault the status. The CODE is still invented and the helper over-funnels: an un-offered capability is `capability-not-supported` (405, on-surface) per core.lumen#ServiceDescriptor, not a 501 — splitting that from the genuine server faults it also carries is a subject fix, not a Core gap"),
+    ("not-implemented", "the `unmapped()` helper emits 501, off-surface under the 5xx band (D.8, ruling B′: a 5xx is not a conformance point), so the gate does not fault the status. The CODE is still invented and the helper over-funnels: an un-offered capability is `capability-not-supported` (405, on-surface) per core.lumen#Capabilities, not a 501 — splitting that from the genuine server faults it also carries is a subject fix, not a Core gap"),
     ("unsupported-media-type", "1 site at 415. The SHARPEST of the three: D.8 HAS a 415 row (a patch body whose media type is not application/json-patch+json), the row op/patch/fault/415 IS covered, and D.9 registers NO code for 415 at all — so the status is declared, the row is green, and the code is invented. My own 415 row asserts the status only, which is why it never surfaced. A fifth 'D.8 row with no registered code', after 401/403/429/5xx."),
     ("mode-refused", "2 sites in the subject's `call` handler (server.rs). MOVED out of Core's D.9 by the D.9 reconciliation (Donna's slate): `call`/mode advertises under its own package, so Core no longer registers it, but the subject — a Core+packs impl — still emits it as a call-mode fault. The CODE half CLOSES WHEN the call pack declares its own D.9 and the gate reads pack registries; until then it is a pack code the Core-scoped gate sees emitted but does not register. The STATUS half is SETTLED: the subject emits it at 500, which the 5xx band now makes off-surface (D.8, ruling B′: a 5xx is not a conformance point), so the gate does not fault the status. 500 is right in kind — `mode-refused` is a backend-CONTRACT violation (the scope ignored a mode it understood — settled synchronously on `?mode=async`, or minted an AsyncResult unasked) on a VALID request, a genuine server fault, so it correctly sits in the 5xx band rather than being coerced to a 4xx. (`mode-not-supported`/`callable-{not-found,unavailable}` also moved but are emitted at NO site, so they need no entry here.)"),
 ];
@@ -1448,7 +1448,7 @@ pub fn capability_keys_the_wire_can_emit() -> Vec<String> {
 ///
 /// Both are IMPLEMENTED here and carry covered rows — `op/push` with three faults, `op/revisions`
 /// with two — so seven covered rows belong to primitives a conformant client must read as
-/// unsupported (core.lumen#ServiceDescriptor: a primitive is supported iff its capability is present).
+/// unsupported (core.lumen#Capabilities: a primitive is supported iff its capability is present).
 pub const CAPABILITY_FIELDS_THE_WIRE_CANNOT_EMIT: &[(&str, &str)] = &[
     ("push", "no `WireCapability::Push`; inmem advertises `C::Push` on the trait and `filter_map` discards it — the ASYMMETRIC case: advertised, implemented, dropped"),
     ("revisions", "no `WireCapability::Revisions` and no trait variant either; the cleanroom derives this advertisement from `revision_model == Versioned` so the pairing cannot rot"),

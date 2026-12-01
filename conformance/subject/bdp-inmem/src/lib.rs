@@ -758,7 +758,7 @@ fn civil_from_days(z0: i64) -> (i64, u32, u32) {
 /// present as a key, so that root validity is STRUCTURAL here rather than a second list to keep in
 /// step with the ruling.
 ///
-/// core.lumen:1287 closes the set: "the first segment names a root member: one of the resource's
+/// core.lumen#listCondition closes the set: "the first segment names a root member: one of the resource's
 /// CLOSED envelope fields … `id`, `authority`, `type`, `body`, `metadata`, `provenance`,
 /// `createdAt`, `storageClass`, `retired`". :1288 then makes three things unconditional — the
 /// filterable roots are EXACTLY that envelope; a first segment outside it faults `400`
@@ -843,7 +843,7 @@ fn field_value(
         return Err(BdpError::InvalidParameter {
             capability: carrier.into(),
             detail: "an empty `FieldPath` names no root member: the first segment must be one of \
-                     the nine closed envelope fields (core.lumen:1287)"
+                     the nine closed envelope fields (core.lumen#listCondition)"
                 .into(),
         });
     };
@@ -853,7 +853,7 @@ fn field_value(
             detail: format!(
                 "`{root}` is not a root member: a `FieldPath`'s first segment must be one of the \
                  nine closed envelope fields — id, authority, type, body, metadata, provenance, \
-                 createdAt, storageClass, retired (core.lumen:1287-1288). It is NOT resolved \
+                 createdAt, storageClass, retired (core.lumen#listCondition-1288). It is NOT resolved \
                  against the body."
             ),
         });

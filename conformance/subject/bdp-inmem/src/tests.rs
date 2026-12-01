@@ -672,9 +672,9 @@ async fn an_unhonoured_read_option_is_refused_and_names_what_a_client_can_look_u
     );
 }
 
-// --- FieldPath roots: the nine closed envelope fields (core.lumen:1287-1288) ------------------
+// --- FieldPath roots: the nine closed envelope fields (core.lumen#listCondition-1288) ------------------
 
-/// The nine roots core.lumen:1287 closes, written once for the cases below.
+/// The nine roots core.lumen#listCondition closes, written once for the cases below.
 ///
 /// HAND-WRITTEN HERE, AND THAT IS THIS GROUP'S WEAK LINK. It agrees with `envelope_document` by
 /// assertion, and with `core.lumen` only by my having read it — a third copy of a census the spec
@@ -758,7 +758,7 @@ async fn a_non_envelope_root_is_refused_not_resolved_against_the_body() {
         ),
         other => panic!(
             "a non-envelope root must fault 400 `invalid-parameter`, NOT resolve against the body \
-             (core.lumen:1288, a MUST NOT). With the default arm this MATCHED and returned the \
+             (core.lumen#listCondition, a MUST NOT). With the default arm this MATCHED and returned the \
              resource. Got {other:?}"
         ),
     }
@@ -804,7 +804,7 @@ async fn a_filter_on_id_names_the_identity_never_a_body_member_called_id() {
         hits,
         (vec!["a".to_string()], vec![]),
         "`[\"id\"]` names the resource's identity, never a body member called `id` \
-         (core.lumen:1288). Left is (matched-by-identity, matched-by-body-member)."
+         (core.lumen#listCondition). Left is (matched-by-identity, matched-by-body-member)."
     );
 }
 
@@ -853,7 +853,7 @@ async fn a_ruled_root_with_an_absent_sub_member_is_a_no_match_not_a_fault() {
         assert!(
             got.is_ok(),
             "an absent SUB-member under a ruled root is a no-match, not a fault \
-             (core.lumen:1288); {field:?} gave {:?}",
+             (core.lumen#listCondition); {field:?} gave {:?}",
             got.err()
         );
         assert!(got.unwrap().value.unwrap().is_empty(), "{field:?} must match nothing");

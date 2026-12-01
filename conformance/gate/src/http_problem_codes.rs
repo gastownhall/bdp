@@ -155,7 +155,7 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          four, each needing a different answer. Classified by the arm that reaches it, not by the \
          detail string. \
          (a) 14 sites -- `Ok(res) if res.not_implemented`, i.e. the scope does not support the \
-         primitive. core.lumen#ServiceDescriptor is normative that this is refused `capability-not-supported`, \
+         primitive. core.lumen#Capabilities is normative that this is refused `capability-not-supported`, \
          which D.8 (:2084) binds to 405, naming `patch where a Scope offers no patch` explicitly. \
          This subject emits that code NOWHERE. A conformance gap with a known answer. \
          (b) 4 sites -- an ADVERTISED-FALSE option, which is a different thing entirely: list \

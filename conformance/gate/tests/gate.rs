@@ -397,7 +397,7 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
 /// THE CAPABILITY SURFACE IS THE SPEC'S, OR IT IS NOT DISCOVERABLE. Claims no row — this is an
 /// obligation, and the tier-1 gate counts faults, which is exactly why nothing here was ever seen.
 ///
-/// core.lumen#ServiceDescriptor is normative and makes presence the SOLE criterion of support: "a primitive is
+/// core.lumen#Capabilities is normative and makes presence the SOLE criterion of support: "a primitive is
 /// supported iff its capability is present". So the capability document is not metadata — it is
 /// the only way a client learns what it may call. `Capabilities = { core, scope, packs? }`, `core`
 /// is a RECORD keyed by primitive, and its eleven fields are closed (`call`/`cancel` advertise
@@ -423,8 +423,8 @@ async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<Sur
         "advertises `call`, which core.lumen#import puts under its own package, not core",
         "advertises `cancel`, which core.lumen#import puts under its own package, not core",
         "advertises `resolve`, which is not a primitive at all and has no core capability field",
-        "`revisions` is a CoreCapabilities field this scope does not advertise, though the operation works and this gate covers rows for it — core.lumen#ServiceDescriptor makes presence the sole criterion of support, so a conformant client must read it as unsupported",
-        "`push` is a CoreCapabilities field this scope does not advertise, though the operation works and this gate covers rows for it — core.lumen#ServiceDescriptor makes presence the sole criterion of support, so a conformant client must read it as unsupported",
+        "`revisions` is a CoreCapabilities field this scope does not advertise, though the operation works and this gate covers rows for it — core.lumen#Capabilities makes presence the sole criterion of support, so a conformant client must read it as unsupported",
+        "`push` is a CoreCapabilities field this scope does not advertise, though the operation works and this gate covers rows for it — core.lumen#Capabilities makes presence the sole criterion of support, so a conformant client must read it as unsupported",
         "advertises `changes`, a RETIRED primitive — the changefeed was remapped onto `pull` (`/sys/changes` as a source Channel), and the advertisement outlived it",
     ];
 
@@ -490,7 +490,7 @@ async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<Sur
     //
     // The inverse here is not "every spec field must be advertised" — a scope legitimately omits
     // the capability for a primitive it does not offer. It is the Q1/Q2 interlock's other leg:
-    // **an operation this gate COVERS must be advertised**, because core.lumen#ServiceDescriptor makes presence
+    // **an operation this gate COVERS must be advertised**, because core.lumen#Capabilities makes presence
     // the sole criterion of support ("a primitive is supported iff its capability is present").
     // An op that works and is unadvertised tells a conformant client it is unsupported.
     //
@@ -504,7 +504,7 @@ async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<Sur
         let _ = &covered_op;
         if !keys.iter().any(|k| k == op) {
             found.push(format!(
-                "`{op}` is a CoreCapabilities field this scope does not advertise, though the operation works and this gate covers rows for it — core.lumen#ServiceDescriptor makes presence the sole criterion of support, so a conformant client must read it as unsupported"
+                "`{op}` is a CoreCapabilities field this scope does not advertise, though the operation works and this gate covers rows for it — core.lumen#Capabilities makes presence the sole criterion of support, so a conformant client must read it as unsupported"
             ));
         }
     }
@@ -2259,7 +2259,7 @@ async fn import_truncated_stream_400(host: &str) -> Result<Vec<SurfaceId>, Strin
 /// constructed the contradiction instead of searching for a clause, which is why it settles:
 ///   - D.8's own 405 row requires "patch where a Scope offers no patch";
 ///   - `patch`'s declared set (core.lumen#put) is `[400,404,409,410,412,415,422]` — NO 405;
-///   - core.lumen#ServiceDescriptor is normative that an un-offered primitive is refused
+///   - core.lumen#Capabilities is normative that an un-offered primitive is refused
 ///     `capability-not-supported`, which D.8 binds to 405.
 /// If declared sets were closed, a scope OBEYING 1615 would be non-conformant for obeying it. They
 /// are what the generated OpenAPI enumerates — the annotation is literally `openapi = {...}` — and
@@ -3376,7 +3376,7 @@ async fn pull_on_a_sink_is_not_pullable_405(r: &RemoteScope, host: &str) -> Resu
         (405, "channel-not-pullable") => Ok(vec![fault("pull", 405)]),
         // 405 HAS TWO MEANINGS AND THIS ROW MUST ONLY CLAIM ONE. D.8: "405 pull / push on the
         // wrong channel direction; patch where a Scope offers no patch" -- so the same status also
-        // answers an UN-OFFERED PRIMITIVE, with `capability-not-supported` (core.lumen#ServiceDescriptor, the
+        // answers an UN-OFFERED PRIMITIVE, with `capability-not-supported` (core.lumen#Capabilities, the
         // enforce side of the a-la-carte advertisement). That is a conformant DECLINE, not a
         // failure: a scope that does not offer this primitive cannot cover this row, so the case
         // claims no row and the row stays uncovered. Treating it as an error -- which this arm did
@@ -3413,7 +3413,7 @@ async fn push_on_a_source_is_not_pushable_405(r: &RemoteScope, host: &str) -> Re
         (405, "channel-not-pushable") => Ok(vec![fault("push", 405)]),
         // 405 HAS TWO MEANINGS AND THIS ROW MUST ONLY CLAIM ONE. D.8: "405 pull / push on the
         // wrong channel direction; patch where a Scope offers no patch" -- so the same status also
-        // answers an UN-OFFERED PRIMITIVE, with `capability-not-supported` (core.lumen#ServiceDescriptor, the
+        // answers an UN-OFFERED PRIMITIVE, with `capability-not-supported` (core.lumen#Capabilities, the
         // enforce side of the a-la-carte advertisement). That is a conformant DECLINE, not a
         // failure: a scope that does not offer this primitive cannot cover this row, so the case
         // claims no row and the row stays uncovered. Treating it as an error -- which this arm did
@@ -4522,13 +4522,13 @@ async fn run_cases(addr: String, restricted_addr: String) {
     eprintln!("coverage: {}/{} surface rows", covered_in_denom.len(), denom.len());
     // WHAT THIS RATIO IS NOT. The denominator is the faults the generated OpenAPI DECLARES. The
     // spec also REQUIRES statuses that no declared set carries: D.8's 405 row
-    // demands "patch where a Scope offers no patch", `patch` declares no 405, and core.lumen#ServiceDescriptor
+    // demands "patch where a Scope offers no patch", `patch` declares no 405, and core.lumen#Capabilities
     // makes the refusal normative via `capability-not-supported`. Such a row cannot enter this
     // denominator, so no case can claim it and a full ratio would not report it.
     // 51/51 would therefore mean "every DECLARED fault is exercised", never "conformant".
     eprintln!(
         "  NB: declared faults only — the spec requires statuses outside this set (e.g. patch/405 \
-         per D.8 + core.lumen#ServiceDescriptor), which no row here can carry"
+         per D.8 + core.lumen#Capabilities), which no row here can carry"
     );
     // THE FIGURE ABOVE IS THE HONEST ONE, and the caveat it used to carry is gone rather than
     // satisfied. It was printed as CONTINGENT while four rows were covered only by cases asserting
