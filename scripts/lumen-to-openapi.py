@@ -112,7 +112,13 @@ def build_operation(opid, hint, desc):
     # responses
     responses = {}
     if isinstance(hint.get("success"), dict):
-        responses[str(hint["success"].get("status", 200))] = {"description": "success"}
+        succ = hint["success"]
+        responses[str(succ.get("status", 200))] = {
+            "description": "success",
+            **({"content": {succ.get("contentType", "application/json"):
+                            {"schema": schema_ref(succ["schema"])}}}
+               if succ.get("schema") else {}),
+        }
     for r in (hint.get("responses") or []):
         if isinstance(r, dict) and r.get("status"):
             responses[str(r["status"])] = {

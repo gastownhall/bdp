@@ -1240,11 +1240,11 @@ pub const CODES_WITHOUT_A_WIRE_HOME: &[(&str, &str)] = &[];
 /// advertised in `core`, tells a client something the spec's capability model does not define, and
 /// a primitive whose key cannot appear there cannot be discovered at all.
 ///
-/// `call` and `cancel` are deliberately absent: core.lumen#import puts them under their own package
-/// ("Call / cancel (operations) and the stdlib packs (apply = batch, eval = query) advertise under
-/// their own packages, not core"), so `Capabilities.packs` is their home, not `core`. Eleven fields
-/// for thirteen primitives is the design, not a gap — a conclusion I reached only after nearly
-/// filing it as a defect, which is why it is written here rather than left to be re-derived.
+/// `call` and `cancel` ARE core fields (the §3.3 ruling carried in #487): the invoke/cancel
+/// MECHANISM is Core and advertises in the `core` record, and only the CALLABLE catalog an
+/// operation names is per-package. The stdlib packs (`apply` = batch, `eval` = query) advertise
+/// under their own packages, not core. So the set is thirteen fields for thirteen primitives —
+/// `apply` alone of the neighbouring names stays out, because it is a pack, not a Core primitive.
 pub fn core_capability_fields() -> Vec<String> {
     let start = CORE_LUMEN
         .find("## CoreCapabilities")
@@ -1424,35 +1424,31 @@ pub const WIRE_RS: &str = include_str!("../../subject/bdp-protocol/src/wire.rs")
 /// sequencing is the point — one guard per step, rather than one guard that passes when either is
 /// done.
 ///
-/// METHOD: a scan for the literal `rename = "…"` inside the `WireCapability` enum. Serde renames
-/// are literals here so the scan is exhaustive over them; a variant named any other way would be
-/// missed, which is why the test pins the count.
+/// METHOD: a scan for the `pub <name>:` fields of `struct WireCoreCapabilities` — the record keyed
+/// by primitive that the wire serialises at `/sys/capabilities`. A primitive the wire can emit is a
+/// field of that record; one it cannot has no field. The field names are plain identifiers, so the
+/// scan is exhaustive over them, and the test pins the count against a field hidden some other way.
 pub fn capability_keys_the_wire_can_emit() -> Vec<String> {
-    let Some(start) = WIRE_RS.find("enum WireCapability") else { return Vec::new() };
+    let Some(start) = WIRE_RS.find("struct WireCoreCapabilities") else { return Vec::new() };
     let Some(span) = balanced(WIRE_RS, start, b'{', b'}') else { return Vec::new() };
     let mut out: Vec<String> = Vec::new();
-    let mut rest = span;
-    while let Some(i) = rest.find("rename = \"") {
-        rest = &rest[i + "rename = \"".len()..];
-        let Some(end) = rest.find('"') else { break };
-        let k = &rest[..end];
-        if !k.is_empty() && k.chars().all(|c| c.is_ascii_lowercase()) && !out.iter().any(|s| s == k) {
-            out.push(k.to_string());
+    for line in span.lines() {
+        // Each field is `[#[serde(...)]] pub <name>: <type>,`; take the identifier after `pub `.
+        let Some(i) = line.find("pub ") else { continue };
+        let after = &line[i + "pub ".len()..];
+        let name: String = after.chars().take_while(|c| c.is_ascii_lowercase() || *c == '_').collect();
+        if !name.is_empty() && !out.iter().any(|s| s == &name) {
+            out.push(name);
         }
-        rest = &rest[end..];
     }
     out
 }
 
-/// Closed-vocabulary fields the wire has no variant for, so no scope can advertise them.
-///
-/// Both are IMPLEMENTED here and carry covered rows — `op/push` with three faults, `op/revisions`
-/// with two — so seven covered rows belong to primitives a conformant client must read as
-/// unsupported (core.lumen#Capabilities: a primitive is supported iff its capability is present).
-pub const CAPABILITY_FIELDS_THE_WIRE_CANNOT_EMIT: &[(&str, &str)] = &[
-    ("push", "no `WireCapability::Push`; inmem advertises `C::Push` on the trait and `filter_map` discards it — the ASYMMETRIC case: advertised, implemented, dropped"),
-    ("revisions", "no `WireCapability::Revisions` and no trait variant either; the cleanroom derives this advertisement from `revision_model == Versioned` so the pairing cannot rot"),
-];
+/// Closed-vocabulary fields the wire has no field for, so no scope can advertise them. EMPTY after
+/// #487's capability-surface rework: `push` and `revisions` gained `WireCoreCapabilities` fields
+/// (and `revisions` a trait variant), so both are now emittable and are advertised. A future
+/// unemittable field is registered here with its reason and the condition that closes it.
+pub const CAPABILITY_FIELDS_THE_WIRE_CANNOT_EMIT: &[(&str, &str)] = &[];
 
 #[cfg(test)]
 mod tests {
@@ -2411,27 +2407,28 @@ mod tests {
         let fields = core_capability_fields();
         assert_eq!(
             fields.len(),
-            11,
-            "CoreCapabilities parsed to {} fields, not the eleven rc2 closed it to — the parse has \
-             drifted and the wire-side check built on it is measuring the wrong set: {fields:?}",
+            13,
+            "CoreCapabilities parsed to {} fields, not the thirteen core.lumen declares (the eleven \
+             rc2 primitives plus `call`/`cancel`, made core in #487) — the parse has drifted and \
+             the wire-side check built on it is measuring the wrong set: {fields:?}",
             fields.len()
         );
-        for want in ["get", "list", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push"] {
+        for want in ["get", "list", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push", "call", "cancel"] {
             assert!(
                 fields.iter().any(|f| f == want),
                 "{want:?} is missing from the parsed CoreCapabilities fields, so a conformant \
                  advertisement of it would be reported as out-of-vocabulary: {fields:?}"
             );
         }
-        // And the two that must NOT be here. core.lumen#import puts `call`/`cancel` under their own
-        // package, so a parse that picked them up would bless advertising them in `core` — the
-        // exact divergence the wire-side check exists to catch.
-        for never in ["call", "cancel", "apply"] {
+        // And the one that must NOT be here. `apply` is a stdlib pack (batch), not a Core
+        // primitive, so it advertises under its own package; a parse that picked it up would bless
+        // advertising it in `core`. `call`/`cancel` ARE core now (#487) and moved to `want` above.
+        for never in ["apply"] {
             assert!(
                 !fields.iter().any(|f| f == never),
-                "{never:?} was parsed as a CoreCapabilities field. It is not one (core.lumen#import \
-                 — operations and stdlib packs advertise under their own packages, not core), so \
-                 the parse has swallowed a neighbouring record and would bless the divergence."
+                "{never:?} was parsed as a CoreCapabilities field. It is not one (it is a stdlib \
+                 pack, which advertises under its own package, not core), so the parse has \
+                 swallowed a neighbouring record and would bless the divergence."
             );
         }
     }
@@ -2645,17 +2642,19 @@ mod tests {
     #[test]
     fn the_capability_key_scan_is_not_vacuous() {
         let keys = capability_keys_the_wire_can_emit();
-        const WIRE_KEYS: usize = 17;
+        // The thirteen core primitives are the fields of `WireCoreCapabilities` (#487 put call and
+        // cancel in core, and the rework added push and revisions).
+        const WIRE_KEYS: usize = 13;
         assert!(
             keys.len() == WIRE_KEYS,
-            "scanned {} `WireCapability` renames, expected {WIRE_KEYS}. {} The emittable check is \
+            "scanned {} `WireCoreCapabilities` fields, expected {WIRE_KEYS}. {} The emittable check is \
              computed over this set:\n  {keys:?}",
             keys.len(),
             if keys.len() < WIRE_KEYS {
-                "FEWER — either the scan narrowed (a variant named some other way) or variants were \
+                "FEWER — either the scan narrowed (a field named some other way) or fields were \
                  removed. The second is a spec/subject change, not a bug."
             } else {
-                "MORE — variants were added. Check whether any closed-vocabulary gap just closed \
+                "MORE — fields were added. Check whether any closed-vocabulary gap just closed \
                  before updating WIRE_KEYS."
             }
         );

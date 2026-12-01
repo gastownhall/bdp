@@ -800,6 +800,29 @@
       ],
       "additionalProperties": false
     },
+    "ResourcePage": {
+      "description": "The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport — a `Page` whose items are `Resource` representations, each projected by the request's selection parameters (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). The concrete `Page<Resource>` the reads' `snapshot<Resource>` nature realizes as; naming it pins the element type in the generated schema, which the generic `Page<T>` leaves open.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Resource"
+          }
+        },
+        "cursor": {
+          "$ref": "#/$defs/Cursor"
+        },
+        "head": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "cursor"
+      ],
+      "additionalProperties": false
+    },
     "PushEvent": {
       "description": "One event offered to [[core.lumen#push]]. `body` is the payload (the channel's `pushSchema` type — which MAY be any value, not only a record, so `body: T` is deliberately unconstrained); `ordinal`, when present, is the pusher-assigned position that makes the append idempotent (keyed). Absent, the channel assigns the ordinal.",
       "type": "object",
@@ -2064,7 +2087,7 @@
       "additionalProperties": false
     },
     "CoreCapabilities": {
-      "description": "The `core` package's advertised primitives, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record; `call` and `cancel` (operations) advertise under their own packages, not here (§3.3).",
+      "description": "The `core` package's advertised primitives, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is per-package. The stdlib packs (`apply` = batch, `eval` = query) advertise under their own packages, not here (§3.3).",
       "type": "object",
       "properties": {
         "get": {
@@ -2099,6 +2122,12 @@
         },
         "push": {
           "$ref": "#/$defs/PushCaps"
+        },
+        "call": {
+          "$ref": "#/$defs/CallCaps"
+        },
+        "cancel": {
+          "$ref": "#/$defs/CancelCaps"
         }
       },
       "required": [
@@ -2315,9 +2344,16 @@
       "additionalProperties": false
     },
     "RevisionsCaps": {
-      "description": "Presence advertises that prior revisions are addressable (`revisions`); offered only by a `versioned` scope.",
+      "description": "Limits advertised for `revisions`; present only on a `versioned` scope (prior revisions are addressable).",
       "type": "object",
-      "properties": {},
+      "properties": {
+        "selector": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "selector"
+      ],
       "additionalProperties": false
     },
     "ExportCaps": {
@@ -2364,6 +2400,25 @@
           "type": "integer"
         }
       },
+      "additionalProperties": false
+    },
+    "CallCaps": {
+      "description": "Limits advertised for `call` — the invoke primitive. Presence advertises that `call` is offered; its fields carry the invocation limits.",
+      "type": "object",
+      "properties": {
+        "async": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "async"
+      ],
+      "additionalProperties": false
+    },
+    "CancelCaps": {
+      "description": "Limits advertised for `cancel` — settle a running async result as `canceled`. Presence advertises that `cancel` is offered; it carries no further limits, so the record is empty. Offered only where `call` advertises `async`.",
+      "type": "object",
+      "properties": {},
       "additionalProperties": false
     }
   }

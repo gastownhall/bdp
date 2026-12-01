@@ -24,7 +24,8 @@ pub enum Route {
     // surface. Moving them to the fence would invent spec; see `BINDING.md`.
     ScopeApply,             // POST /:apply
     ScopeEval,              // POST /:eval
-    ScopeCapabilities,      // GET  /:capabilities   (discovery)
+    ScopeCapabilities,      // GET  /sys/capabilities   (discovery)
+    ServiceDescriptor,      // GET  /                   (the discovery signpost — floor)
     ScopeResolveAlias,      // GET  /:resolve-alias?name=NAME  (aliases capability)
     /// The two CHANNEL routes, both fenced and both resource-targeted, exactly as the generated
     /// OpenAPI binds them (`pathItem = "channel"`).
@@ -130,11 +131,15 @@ pub fn parse_raw(method: &str, raw_path: &str, decoded_path: &str) -> (Route, St
 pub fn parse(method: &str, path: &str) -> (Route, Style) {
     let p = path.trim_start_matches('/');
 
-    // 1) Scope root carries NOTHING. `create` is `POST /-/create` and `list` is `GET /-/list`;
-    //    both are fenced, so the bare root is not a route at all. It used to serve both, which is
-    //    why `create` rows were green against a path the spec does not define.
+    // 1) The scope root is the discovery SIGNPOST. `GET /` returns a ServiceDescriptor (core.lumen:
+    //    "`GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope list
+    //    moved to `/-/list`"), and it is the mandatory floor alongside `get` and `/sys/capabilities`.
+    //    `create`/`list` are fenced (`/-/create`, `/-/list`), so no write verb lives on the bare root.
     if p.is_empty() {
-        return (Route::Unroutable, Style::None);
+        return match method {
+            "GET" => (Route::ServiceDescriptor, Style::Restful),
+            _ => (Route::Unroutable, Style::None),
+        };
     }
 
     // 2) Discovery and the non-core scope actions keep the `:verb` form, because the generated
@@ -144,7 +149,6 @@ pub fn parse(method: &str, path: &str) -> (Route, Style) {
     if !p.contains('/') {
         if let Some(("", verb)) = p.rsplit_once(':') {
             return match (method, verb) {
-                ("GET", "capabilities") => (Route::ScopeCapabilities, Style::CustomMethod),
                 ("GET", "resolve-alias") => (Route::ScopeResolveAlias, Style::CustomMethod),
                 ("POST", "apply") => (Route::ScopeApply, Style::CustomMethod),
                 ("POST", "eval") => (Route::ScopeEval, Style::CustomMethod),
@@ -161,7 +165,14 @@ pub fn parse(method: &str, path: &str) -> (Route, Style) {
         return parse_plain(method, p);
     }
 
-    // 4) A slash-bearing path with no fence is not a route: ids may contain `/`, but then the
+    // 4) Well-known system resources under the reserved `sys/` root (core.lumen reserves `sys` for
+    //    in-band system resources). `GET /sys/capabilities` is the discovery document — a `get` on
+    //    a /sys bead — and is the mandatory floor alongside `get` and the `GET /` signpost.
+    if method == "GET" && p == "sys/capabilities" {
+        return (Route::ScopeCapabilities, Style::Restful);
+    }
+
+    // 5) A slash-bearing path with no fence is not a route: ids may contain `/`, but then the
     //    fence is what terminates them. Without one there is nothing to split on.
     (Route::Unroutable, Style::None)
 }
@@ -270,12 +281,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_scope_root_is_not_a_route() {
-        // `create` and `list` are FENCED (`/-/create`, `/-/list`), so the bare root carries
-        // nothing. It used to serve both, which is why `create` rows were green against a path the
-        // generated OpenAPI does not define.
+    fn the_scope_root_is_the_discovery_signpost_on_get_only() {
+        // `GET /` returns the ServiceDescriptor (core.lumen#ServiceDescriptor) — the discovery
+        // signpost and part of the mandatory floor. `create` and `list` are FENCED
+        // (`/-/create`, `/-/list`), so no WRITE verb lives on the bare root; the root used to serve
+        // create/list, which is why those rows were green against a path the OpenAPI does not define.
+        assert_eq!(parse("GET", "/").0, Route::ServiceDescriptor);
         assert_eq!(parse("POST", "/").0, Route::Unroutable);
-        assert_eq!(parse("GET", "/").0, Route::Unroutable);
+        assert_eq!(parse("PUT", "/").0, Route::Unroutable);
+        assert_eq!(parse("DELETE", "/").0, Route::Unroutable);
     }
 
     #[test]
@@ -303,7 +317,14 @@ mod tests {
         // bind discovery, `apply`, `eval` or alias resolution at all. Those are the subject's own
         // surface and stay where they were rather than being moved to a convention the spec never
         // chose for them.
-        assert_eq!(parse("GET", "/:capabilities").0, Route::ScopeCapabilities);
+        // Discovery moved to the spec's well-known `/sys/capabilities` (a `get` on a /sys bead);
+        // the old `/:capabilities` custom-method form is no longer a route.
+        // `GET /` is the discovery signpost (ServiceDescriptor); other methods on the bare root
+        // are not routes (writes are fenced at `/-/create` etc.).
+        assert_eq!(parse("GET", "/").0, Route::ServiceDescriptor);
+        assert_eq!(parse("POST", "/").0, Route::Unroutable);
+        assert_eq!(parse("GET", "/sys/capabilities").0, Route::ScopeCapabilities);
+        assert_eq!(parse("GET", "/:capabilities").0, Route::Unroutable);
         assert_eq!(parse("GET", "/:resolve-alias").0, Route::ScopeResolveAlias);
         assert_eq!(parse("POST", "/:apply").0, Route::ScopeApply);
         assert_eq!(parse("POST", "/:eval").0, Route::ScopeEval);
