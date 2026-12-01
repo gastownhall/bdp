@@ -934,8 +934,11 @@ fn advertised_option(caps: &[PrimitiveCapabilities], op: &str, field: &str) -> O
         ("export", "selector", PrimitiveCapabilities::Export(x)) => Some(x.selector),
         ("pull", "selector", PrimitiveCapabilities::Pull(x)) => Some(x.selector),
         ("pull", "filter", PrimitiveCapabilities::Pull(x)) => Some(x.filter),
-        ("changes", "selector", PrimitiveCapabilities::Changes(x)) => Some(x.selector),
-        ("changes", "filter", PrimitiveCapabilities::Changes(x)) => Some(x.filter),
+        // `revisions` advertises its own selector per-op (core.lumen#RevisionsCaps, added in #487):
+        // a scope advertising `selector: false` faults a `select` request `400`, exactly as
+        // get/list/export do. Before #487 `RevisionsCaps` was `{}`, so this had no arm and the
+        // refusal could only name the bare op; now the field exists and the refusal names it.
+        ("revisions", "selector", PrimitiveCapabilities::Revisions(x)) => Some(x.selector),
         ("resolve", "selector", PrimitiveCapabilities::Resolve(x)) => Some(x.selector),
         _ => None,
     })

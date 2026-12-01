@@ -869,7 +869,9 @@ pub struct WirePushCaps {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireCallCaps {
-    #[serde(rename = "asyncSupported", default)] pub async_supported: bool,
+    // The spec member is `async` (core.lumen#CallCaps); the Rust field cannot be the keyword, so it
+    // stays `async_supported` and renames on the wire. #487 authorises emitting it (call is core).
+    #[serde(rename = "async", default)] pub async_supported: bool,
 }
 /// `cancel` carries no optional sub-capability (core.lumen#CancelCaps), so its PRESENCE is the whole
 /// advertisement — the empty record `{}`.
