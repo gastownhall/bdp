@@ -397,42 +397,29 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
 /// THE CAPABILITY SURFACE IS THE SPEC'S, OR IT IS NOT DISCOVERABLE. Claims no row — this is an
 /// obligation, and the tier-1 gate counts faults, which is exactly why nothing here was ever seen.
 ///
-/// core.lumen:1611 is normative and makes presence the SOLE criterion of support: "a primitive is
-/// supported iff its capability is present". So the capability document is not metadata — it is
-/// the only way a client learns what it may call. `Capabilities = { core, scope, packs? }`, `core`
-/// is a RECORD keyed by primitive, and its eleven fields are closed (`call`/`cancel` advertise
-/// under their own package per core.lumen:1570, hence eleven for thirteen).
+/// core.lumen#CoreCapabilities is normative and makes presence the SOLE criterion of support: "a
+/// primitive is supported iff its field is present". So the capability document is not metadata — it
+/// is the only way a client learns what it may call. `Capabilities = { core, scope, packs? }`, and
+/// `core` is a RECORD KEYED BY PRIMITIVE with thirteen fields — `call` and `cancel` are core
+/// primitives (#487), so thirteen, not eleven.
 ///
-/// WHY THIS IS AN ASSERT-PRESENT CHECK AND NOT AN IF-ADVERTISED ONE: a case shaped
-/// `if advertised { require X }` loses its gate in SILENCE the day the advertisement moves, while
-/// one asserting the shape is present fails loudly. The silent form is what let every divergence
-/// below survive — the gate's own `call`/`cancel` cases read `r.capabilities()` through the trait,
-/// which proxies whatever the wire happens to carry, so an unfiltered wire makes them pass and a
-/// conformant one would make them SKIP. Five rows ride on that.
+/// POSITIVE, NOT REGISTERED. This case once registered eight divergences from the spec shape; #487's
+/// capability-surface rework closed all of them — served at `/sys/capabilities`, the member is
+/// `core`, it is a record and not an array, `apply`/`resolve`/`changes` are gone, and
+/// `revisions`/`push` are advertised. The register is therefore empty, and the case now asserts the
+/// shape is PRESENT. Any divergence it finds is a REGRESSION and fails loudly — the point of an
+/// assert-present check over an `if advertised { require X }` one, which loses its gate in silence
+/// the day the advertisement moves.
 ///
-/// Registered rather than red, matching this suite's practice for a known gap, and guarded in both
-/// directions: a NEW divergence fails, and a registered one that has been FIXED also fails, so the
-/// register cannot rot into a description of a defect that no longer exists.
+/// The conformant (filtered) surface is also what moves the five trait-proxied rows —
+/// apply/resolve/changes/call/cancel read through `r.capabilities()` — from passing against an
+/// unfiltered wire to SKIPPING where the op is no longer advertised.
 async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<SurfaceId>, String> {
-    // What the spec says must be true, each paired with how this subject actually answers.
-    const REGISTERED: &[&str] = &[
-        "served at `/:capabilities`, not the spec's `/sys/capabilities` (core.lumen reserves `sys` for in-band system resources)",
-        "the primitive member is named `primitives`, not `core`",
-        "`primitives` is an ARRAY of single-key objects, not a RECORD keyed by primitive",
-        "advertises `apply`, which core.lumen:1570 puts under its own package, not core",
-        "advertises `call`, which core.lumen:1570 puts under its own package, not core",
-        "advertises `cancel`, which core.lumen:1570 puts under its own package, not core",
-        "advertises `resolve`, which is not a primitive at all and has no core capability field",
-        "`revisions` is a CoreCapabilities field this scope does not advertise, though the operation works and this gate covers rows for it — core.lumen:1611 makes presence the sole criterion of support, so a conformant client must read it as unsupported",
-        "`push` is a CoreCapabilities field this scope does not advertise, though the operation works and this gate covers rows for it — core.lumen:1611 makes presence the sole criterion of support, so a conformant client must read it as unsupported",
-        "advertises `changes`, a RETIRED primitive — the changefeed was remapped onto `pull` (`/sys/changes` as a source Channel), and the advertisement outlived it",
-    ];
-
     let mut found: Vec<String> = Vec::new();
 
-    // The spec's path must serve the document. Asserted FIRST and positively: if `/sys/capabilities`
-    // ever starts working, this register entry must go, and that is a fix we want to be told about.
-    let sys = send(Outgoing {
+    // The spec's path serves the document — `GET /sys/capabilities` (a `get` on a /sys bead), the
+    // mandatory floor. The old `/:capabilities` custom-method form is no longer a route.
+    let resp = send(Outgoing {
         method: "GET",
         host,
         target: "/sys/capabilities",
@@ -441,36 +428,31 @@ async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<Sur
     })
     .await
     .map_err(|e| format!("raw /sys/capabilities: {e:?}"))?;
-    if sys.status >= 400 {
-        found.push(REGISTERED[0].to_string());
+    if resp.status != 200 {
+        return Err(format!(
+            "`GET /sys/capabilities` is the mandatory floor and must serve the Capabilities \
+             document; got HTTP {}",
+            resp.status
+        ));
     }
-
-    let resp = send(Outgoing {
-        method: "GET",
-        host,
-        target: "/:capabilities",
-        headers: Vec::new(),
-        body: Vec::new(),
-    })
-    .await
-    .map_err(|e| format!("raw /:capabilities: {e:?}"))?;
     let doc: serde_json::Value = serde_json::from_slice(&resp.body)
         .map_err(|e| format!("capabilities body is not JSON: {e}"))?;
 
+    // `core` — the base package's primitives — must be present and a RECORD keyed by primitive, not
+    // the old `primitives` member and not an array of single-key objects. Collect the advertised
+    // names out of EITHER shape, so a shape regression cannot mask a key regression behind it.
     let core = doc.get("core");
-    if core.is_none() {
-        found.push(REGISTERED[1].to_string());
+    if core.is_none() && doc.get("primitives").is_some() {
+        found.push("the primitive member is named `primitives`, not `core`".into());
     }
     let member = core.or_else(|| doc.get("primitives"));
     let Some(member) = member else {
-        return Err(format!("capabilities document has neither `core` nor `primitives`: {doc}"));
+        return Err(format!("capabilities document has no `core` member: {doc}"));
     };
 
-    // Collect the advertised primitive names out of EITHER shape, so the key check runs even while
-    // the shape is wrong — otherwise the shape divergence would mask every key divergence behind it.
     let mut keys: Vec<String> = Vec::new();
     if let Some(arr) = member.as_array() {
-        found.push(REGISTERED[2].to_string());
+        found.push("the primitive member is an ARRAY of single-key objects, not a RECORD keyed by primitive".into());
         for entry in arr {
             if let Some(o) = entry.as_object() {
                 keys.extend(o.keys().cloned());
@@ -496,7 +478,7 @@ async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<Sur
     //
     // Found by self-starting this sweep rather than waiting for an instance to prompt it, which is
     // the thing neither I nor the peer had been doing: four sweeps today, none self-started.
-    for op in ["get", "list", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push"] {
+    for op in ["get", "list", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push", "call", "cancel"] {
         if !allowed.iter().any(|a| a == op) {
             continue; // not a core capability field; nothing to advertise it with
         }
@@ -511,31 +493,20 @@ async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<Sur
 
     for k in &keys {
         if !allowed.iter().any(|a| a == k) {
-            let entry = REGISTERED
-                .iter()
-                .find(|r| r.contains(&format!("`{k}`")))
-                .map(|r| r.to_string())
-                .unwrap_or_else(|| format!("advertises `{k}`, which is not a CoreCapabilities field"));
-            found.push(entry);
+            found.push(format!(
+                "advertises `{k}`, which is not a core capability field — it belongs to a pack, is the alias overlay, or is retired"
+            ));
         }
     }
 
-    // Both directions.
-    let mut unregistered: Vec<&String> =
-        found.iter().filter(|f| !REGISTERED.contains(&f.as_str())).collect();
-    unregistered.sort();
-    if !unregistered.is_empty() {
+    // The register is empty — #487's rework closed every known divergence — so any divergence found
+    // here is a REGRESSION of the conformant surface and fails loudly.
+    if !found.is_empty() {
+        found.sort();
         return Err(format!(
-            "NEW capability-surface divergence(s) from the spec, not in this case's register:\n  - {}",
-            unregistered.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n  - ")
-        ));
-    }
-    let fixed: Vec<&&str> = REGISTERED.iter().filter(|r| !found.iter().any(|f| f == *r)).collect();
-    if !fixed.is_empty() {
-        return Err(format!(
-            "this case still registers capability-surface divergence(s) that are now FIXED, so the \
-             register has become a false claim — remove them:\n  - {}",
-            fixed.iter().map(|s| **s).collect::<Vec<_>>().join("\n  - ")
+            "capability-surface divergence(s) from the spec — the surface is conformant, so these \
+             are regressions:\n  - {}",
+            found.join("\n  - ")
         ));
     }
     Ok(Vec::new())
@@ -858,13 +829,73 @@ async fn list_the_scopes_resources(r: &RemoteScope) -> Result<Vec<SurfaceId>, St
         return Err("list advertised but not_implemented".into());
     }
     let ids: BTreeSet<String> =
-        res.value.ok_or("list returned Ok with no ids")?.iter().map(|r| r.id.0.to_string()).collect();
+        res.value.ok_or("list returned Ok with no page")?.iter().map(|r| r.id().id.0.to_string()).collect();
     for want in ["list-a", "list-b"] {
         if !ids.contains(want) {
             return Err(format!("`{want}` was seeded but is absent from list (got {} ids)", ids.len()));
         }
     }
     Ok(vec![op("list")])
+}
+
+/// `list` and `revisions` return a `ResourcePage` — a page whose items are full `Resource`
+/// representations, not bare refs. Claims no row.
+///
+/// #487 pins `success = { status = 200, schema = "ResourcePage" }` for both reads (core.lumen
+/// #ResourcePage: "a `Page` whose items are `Resource` representations"). Before it, `list` paged
+/// refs — `{scope,id,rev}` with no body — and the one thing a ref-paging `list` does that a
+/// conforming one must not is pass `list_the_scopes_resources`, which only checks that the seeded
+/// IDS are present and so is blind to whether the item carries its representation. This is the
+/// assertion that distinguishes the two: it reads the item's `properties` back and requires the
+/// seeded content, which a ref cannot carry. The decode is itself load-bearing — a page of refs
+/// does not deserialize as `Page<WireRepresentation>`, so a ref-paging server trips the transport
+/// arm below rather than reaching the content check — and reading the properties makes "it is a
+/// representation" explicit rather than resting on the decoder alone.
+async fn reads_page_resource_representations(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    let target = ResourceId::head(Scope::This, Id("shape-target".into()));
+    seed(r, &target, "shape-text").await?;
+
+    let listed = r
+        .list(&ListFilter(vec![]), Page::default())
+        .await
+        .map_err(|e| format!("list transport: {e:?}"))?;
+    if listed.not_implemented {
+        return Err("list advertised but not_implemented".into());
+    }
+    let items = listed.value.ok_or("list returned Ok with no page")?;
+    let item = items
+        .iter()
+        .find(|rep| rep.id().id.0.as_ref() == "shape-target")
+        .ok_or("seeded `shape-target` is absent from the list page")?;
+    let props = bead_properties(item)?;
+    if props["text"] != serde_json::json!("shape-text") {
+        return Err(format!(
+            "`list` item for `shape-target` does not carry its representation — a `ResourcePage` \
+             pages `Resource` representations, not refs; got properties {props}"
+        ));
+    }
+
+    // `revisions` is `ResourcePage`-shaped too (#487). Asserted on the same seed so the two reads
+    // are held to one shape.
+    let revs = r
+        .revisions(&target, None, Page::default())
+        .await
+        .map_err(|e| format!("revisions transport: {e:?}"))?;
+    if revs.not_implemented {
+        return Err("revisions advertised but not_implemented".into());
+    }
+    let history = revs.value.ok_or("revisions returned Ok with no page")?;
+    let newest = history
+        .last()
+        .ok_or("revisions page is empty for a resource that was just seeded")?;
+    let rprops = bead_properties(newest)?;
+    if rprops["text"] != serde_json::json!("shape-text") {
+        return Err(format!(
+            "`revisions` item does not carry its representation — a `ResourcePage` pages \
+             representations; got properties {rprops}"
+        ));
+    }
+    Ok(vec![])
 }
 
 /// A filtered `list` must be REFUSED, not silently unfiltered. Claims no row.
@@ -2744,9 +2775,9 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
             .list(&ListFilter(vec![]), Page { after: after.clone(), from: None, limit: Some(2) })
             .await
             .map_err(|e| format!("list step {step}: {e:?}"))?;
-        let ids = res.value.ok_or("list returned no value")?;
-        for id in &ids {
-            let s = id.id.0.to_string();
+        let reps = res.value.ok_or("list returned no value")?;
+        for rep in &reps {
+            let s = rep.id().id.0.to_string();
             if s.starts_with("page-walk-") {
                 if seen.contains(&s) {
                     return Err(format!(
@@ -4081,6 +4112,10 @@ const CAPS_FIELDS_NOT_ADVERTISED: &[(&str, &str, &str)] = &[
          0.2.3-rc1 freeze. CLOSES WHEN: post-freeze, `ListCaps` gains `compact_filter` and the \
          wire encodes it.",
     ),
+    // (`call`.`async` CLOSED here) #487 lands `call` in CoreCapabilities and authorises the wire to
+    // carry it, so this subject now serialises `core.call = { async }` (`WireCallCaps`, renamed from
+    // the Rust `async_supported`) and advertises `async: true`. It was held while the surface was
+    // frozen and un-reshaped; the rework fixes both, so the register no longer carries it.
     // TWO MECHANISMS, SIX ENTRIES. Deriving the rule rather than porting Chris's single test found
     // both immediately; neither has any equivalent check anywhere.
     //
@@ -4151,11 +4186,14 @@ async fn every_required_caps_field_is_advertised(r: &RemoteScope) -> Result<Vec<
     let mut gaps: Vec<String> = Vec::new();
     let mut stale: Vec<String> = Vec::new();
 
-    for cap in r.capabilities() {
-        let Some(wire) = bdp_protocol::wire::WireCapability::from_trait(&cap) else { continue };
-        let json = serde_json::to_value(&wire).map_err(|e| format!("serialise capability: {e}"))?;
-        // The enum is externally tagged: {"list": { ...fields... }}.
-        let Some((name, body)) = json.as_object().and_then(|o| o.iter().next()) else { continue };
+    let core = bdp_protocol::wire::WireCoreCapabilities::from_trait(&r.capabilities());
+    let core_json =
+        serde_json::to_value(&core).map_err(|e| format!("serialise core capabilities: {e}"))?;
+    let core_obj = core_json
+        .as_object()
+        .ok_or("the core capabilities record did not serialise to a JSON object")?;
+    // `core` is a RECORD keyed by primitive: {"get": {...}, "list": {...}, ...}.
+    for (name, body) in core_obj {
         let Some(body) = body.as_object() else { continue };
         let Some((_, fields)) = required.iter().find(|(rec, _)| rec == name) else { continue };
         advertised_any = true;
@@ -4649,6 +4687,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
     record("delete/404", &mut covered, &mut failures, delete_never_existed_404(&remote)).await;
     record("delete idempotent", &mut covered, &mut failures, delete_twice_is_idempotent(&remote)).await;
     record("list", &mut covered, &mut failures, list_the_scopes_resources(&remote)).await;
+    record("reads/shape", &mut covered, &mut failures, reads_page_resource_representations(&remote)).await;
     record(
         "filtered list refused",
         &mut covered,

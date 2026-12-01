@@ -17,8 +17,8 @@ fn scope() -> InMemScope {
     InMemScope::new(format!("test-{}", Uuid::new_v4()))
 }
 
-fn ids(v: Vec<ResourceId>) -> Vec<String> {
-    v.iter().map(|r| r.id.0.to_string()).collect()
+fn ids(v: Vec<Representation>) -> Vec<String> {
+    v.iter().map(|r| r.id().id.0.to_string()).collect()
 }
 
 #[tokio::test]
@@ -245,7 +245,7 @@ async fn list_empty_and_compare() {
     s.put(ResourceId::head(Scope::This, Id("c".into())), body("Task", r#"{"status":"open"}"#), Guards::default()).await.unwrap();
     let all = s.list(&ListFilter::default(), Page::default()).await.unwrap().value.unwrap();
     assert_eq!(all.len(), 3);
-    assert!(all.iter().all(|r| r.rev.is_some()), "list returns pinned refs");
+    assert!(all.iter().all(|r| r.id().rev.is_some()), "list returns pinned representations");
     let f = ListFilter(vec![ListCondition::Compare {
         field: FieldPath(vec!["body".into(), "status".into()]),
         op: CompareOp::Eq,
@@ -606,57 +606,43 @@ async fn a_selector_is_refused_rather_than_dropped() {
     );
 }
 
-/// EVERY UNHONOURED READ OPTION IS REFUSED, and the capability it names depends on whether a flag
-/// exists to look up.
+/// EVERY UNHONOURED READ OPTION IS REFUSED, and the capability it names depends on whether an
+/// ADVERTISED flag exists to look up.
 ///
-/// D.8:2076-2083 (merged) settles the status and code for all of these: an option IN the
-/// operation's vocabulary and unsupported declines `invalid-parameter`, whether it is advertised
-/// `false` or advertised at no granularity at all. The vocabulary is what decides, not the
-/// advertisement — which is why `pull`'s filter belongs here: `fn pull` takes
-/// `(channel, request: ReadRequest)` and `ReadRequest` carries `filter?` and `select?`, so both
-/// ride the signature transitively.
+/// D.8:2076-2083 (merged) settles the status and code: an option IN the operation's vocabulary and
+/// unsupported declines `invalid-parameter`, whether advertised `false` or not advertised at all.
+/// The vocabulary decides the FAULT; the advertisement decides only what the refusal can NAME.
 ///
-/// THE TWO CAPABILITY SHAPES ARE THE POINT. Where a caps field exists the refusal names
-/// `<op>.<field>` so a client can read it; where none does — `RevisionsCaps` is `{ }` — it names
-/// the bare op, because pointing at a field that does not exist is worse than pointing at nothing.
+/// THE TWO NAMING SHAPES ARE THE POINT. Where the scope advertises the option the refusal names
+/// `<op>.<field>` so a client can read it — `revisions.selector`, which #487 gave `RevisionsCaps`
+/// a `selector` for, so an op that once had no flag now names one. Where it does NOT — a RETIRED
+/// primitive (`changes`, remapped onto `pull`) or the alias overlay (`resolve`), neither advertised
+/// in the core surface — the refusal names the bare op, because pointing at a flag a client cannot
+/// read is worse than pointing at nothing.
 #[tokio::test]
 async fn an_unhonoured_read_option_is_refused_and_names_what_a_client_can_look_up() {
     let s = scope();
     let id = ResourceId::head(Scope::This, Id("ro".into()));
     s.put(id.clone(), body("Task", r#"{"a":1}"#), Guards::default()).await.unwrap();
     let sel = Selector(RawJson(Bytes::from(br#"{"include":["/properties/a"]}"#.to_vec())));
-    let filt = ListFilter(vec![ListCondition::Has { field: FieldPath(vec!["body".into()]) }]);
 
-    // A caps field EXISTS for these, so the refusal names `<op>.<field>`.
-    match s.changes(Page::default(), None, Some(&sel)).await {
-        Err(BdpError::InvalidParameter { capability, .. }) => assert_eq!(capability, "changes.selector"),
-        other => panic!("changes must refuse a selector, got {other:?}"),
-    }
-    match s.changes(Page::default(), Some(&filt), None).await {
-        Err(BdpError::InvalidParameter { capability, .. }) => assert_eq!(capability, "changes.filter"),
-        other => panic!("changes must refuse a filter, got {other:?}"),
-    }
-
-    // NO caps field exists for `revisions.select` — `RevisionsCaps` is `{ }` — so the bare op.
+    // `revisions` advertises `selector: false` (core.lumen#RevisionsCaps, #487), so the refusal
+    // NAMES the flag a client reads.
     match s.revisions(&id, Some(&sel), Page::default()).await {
-        Err(BdpError::InvalidParameter { capability, detail }) => {
-            assert_eq!(capability, "revisions", "no flag exists, so do not name one");
-            assert!(
-                detail.contains("no capability field advertises it"),
-                "the detail must say WHY it is unpredictable; got {detail}"
-            );
-        }
+        Err(BdpError::InvalidParameter { capability, .. }) => assert_eq!(capability, "revisions.selector"),
         other => panic!("revisions must refuse a selector, got {other:?}"),
     }
 
-    // `resolve` NAMES ITS OWN FLAG, not the one belonging to the op it forwards to. The behaviour
-    // was already a refusal (via `get`); the defect was that it named `get.selector` and so leaked
-    // the forwarding into a member clients read.
+    // `changes` is RETIRED and advertised by no core capability, so the refusal names the BARE op.
+    match s.changes(Page::default(), None, Some(&sel)).await {
+        Err(BdpError::InvalidParameter { capability, .. }) => assert_eq!(capability, "changes", "an unadvertised op names no flag"),
+        other => panic!("changes must refuse a selector, got {other:?}"),
+    }
+
+    // `resolve` is the alias overlay, not a core primitive, so it too names the bare op rather than
+    // the flag of the `get` it forwards to.
     match s.resolve(&[id.clone()], Some(&sel)).await {
-        Err(BdpError::InvalidParameter { capability, .. }) => assert_eq!(
-            capability, "resolve.selector",
-            "must name the flag a client reads for `resolve`, never the forwarded-to op's"
-        ),
+        Err(BdpError::InvalidParameter { capability, .. }) => assert_eq!(capability, "resolve", "the overlay names no core flag"),
         other => panic!("resolve must refuse a selector, got {other:?}"),
     }
 
