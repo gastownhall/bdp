@@ -279,18 +279,16 @@ impl RemoteScope {
 async fn fetch_capabilities(
     base: &BaseUrl,
 ) -> Result<(p::ScopeCapabilities, Vec<p::PrimitiveCapabilities>), p::BdpError> {
-    let target = base.target("/:capabilities");
+    let target = base.target("/sys/capabilities");
     let resp = send(Outgoing { method: "GET", host: base.authority(), target: &target, headers: vec![], body: vec![] })
         .await
         .map_err(|e| p::BdpError::Backend(format!("transport: {e}")))?;
     if resp.status == 200 {
-        let wire: crate::wire::WireDiscovery = serde_json::from_slice(&resp.body)
+        let wire: crate::wire::WireCapabilities = serde_json::from_slice(&resp.body)
             .map_err(|e| p::BdpError::Backend(format!("bad capabilities response: {e}")))?;
-        let scope = wire
-            .scope
-            .to_trait()
-            .map_err(|e| p::BdpError::Backend(format!("bad scope capabilities: {e}")))?;
-        Ok((scope, crate::wire::caps_from_wire(wire.primitives)))
+        wire
+            .into_traits()
+            .map_err(|e| p::BdpError::Backend(format!("bad capabilities response: {e}")))
     } else {
         Err(p::BdpError::Backend(format!("capabilities discovery failed: http {}", resp.status)))
     }
