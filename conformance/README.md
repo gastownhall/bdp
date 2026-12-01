@@ -25,7 +25,7 @@ purpose: a spec change that alters a wire shape **with no covering case fails CI
 - **Denominator** — `bdp_gate::denominator()` parses the repo's generated v0.2.3 OpenAPI catalog, read
   **live** from `specs/generated/openapi/core.openapi.json`, into the tier-1 coverage surface: every
   primitive operation plus each of its declared `>=400` fault statuses. The v0.2.3 surface is
-  **50 rows** (13 ops + 37 faults). Reading it live is what makes the gate *lockstep*: when the spec's
+  **45 rows** (13 ops + 32 faults). Reading it live is what makes the gate *lockstep*: when the spec's
   wire surface moves, the denominator moves with it (and a unit test tripwires on the row count so the
   change gets reviewed). A frozen vendored copy would silently stop catching spec changes.
 - **Generator witness** — `bdp_gate::source_surface()` derives the SAME surface independently, straight
@@ -38,7 +38,7 @@ purpose: a spec change that alters a wire shape **with no covering case fails CI
   `problem = { status = [...] }` (shorthand for "these statuses return a `Problem`"); `call` alone uses
   the explicit `responses = [ { status = ..., schema = ... }, ... ]`, which is load-bearing rather than an
   inconsistency — its statuses carry distinct schemas. A counter that knows only the shorthand
-  undercounts by one and reports 51 instead of 52.
+  undercounts by one and reports 44 instead of 45.
 - **`call/409` is the one `>=400` row that is NOT a `Problem`** — it responds `application/json` with a
   `Reply` (a declared domain failure; the caller branches on the arm), where every other fault row
   responds `application/problem+json`. A case covering it must assert a `Reply`; expecting a Problem
@@ -86,8 +86,8 @@ obligation is reachable".
 - **Registered-ahead-of-the-spec is a real state, reported as `pending`.** That is what lets #428's
   twelve be registered before #428 merges, which is what its merge gate needs.
 - **Report-only, staged exactly like tier-1.** The backlog is expected to be non-empty today, so an
-  unregistered obligation prints; `BDP_GATE_STRICT=1` makes it fail. Current ledger: **85
-  obligations, 19 registered (2 surface-bearing, 17 waived), 66 backlog, 0 pending**.
+  unregistered obligation prints; `BDP_GATE_STRICT=1` makes it fail. Current ledger: **102
+  obligations, 21 registered (2 surface-bearing, 3 behavioural, 16 waived), 81 backlog**.
 
   That line previously read "67 obligations, 1 registered, 66 backlog" — stale by two merges, and
   note the **backlog figure was accidentally still correct**, which is how a stale number passes for
@@ -110,181 +110,90 @@ obligation is reachable".
   revision"*, guarded for `delete` only (#412) and not on `put`/`patch`. Tracked separately in
   gastownhall/bdp#433, because it predates #428's cohort.
 
-**Current coverage: 30/50** — measured by running the gate, not derived. Read the composition below
-rather than the number: a count that restates a list is a second source of truth about that list, and
-this one has drifted from it four times. One drift was produced *mechanically* — a merge auto-resolved
-this figure from one branch while hand-resolving the list it summarises, leaving them independent. The
-figure was right by arithmetic coincidence (`call` + `call/409` arriving while `get/400` and
-`delete/400` stopped being reachable), and **four rows had changed while the total did not.** A count
-that survives a merge is not evidence its list did.
+**Current coverage: 45/45 — every surface row covered, nothing uncovered.** Measured by running the
+gate, not derived. The number is the gate's, not this file's: read the composition from
+`cargo test -p bdp-gate -- --nocapture`, which prints the covered set and any uncovered rows live. A
+count written here is a second source of truth about a list the gate already holds, and this one
+drifted from it repeatedly — once *mechanically*, when a merge auto-resolved the figure from one
+branch while hand-resolving the list it summarised, leaving them independent and right only by
+arithmetic coincidence. So the rule is: this file states the discipline and the grounding; the gate
+states the count.
 
-Across three case families:
+The surface is covered across three case families, driven through the typed `RemoteScope` and raw
+`bdp_protocol::http::send`:
 
-- **Typed happy-path** — `op/{create,get,put,patch,delete,call,cancel,revisions,list,export}` (the
-  primitives the Server routes and InMemScope implements).
-- **Typed semantic faults** — `create/409`, `get/404`, `get/410`, `patch/404`, `patch/412`,
-  `delete/404`, `delete/412`, `put/409`, `put/410`, `put/412`, `patch/410`, `call/409`,
-  `cancel/404`, `cancel/409` (triggered through the typed `RemoteScope`, which also reads the
-  scope's declared traits).
-- **Raw-HTTP protocol faults** — `create/400`, `put/400`, `patch/400`, `delete/400`, `patch/415`
-  (crafted malformed requests via `bdp_protocol::http::send`, exercising the Server's wire validation
-  that the well-formed client never reaches). `get/400` **left** this family when the pre-0.2.3
-  binding was retired: it malformed the *id*, which only the retired convention made reachable.
-  `create/400` and `put/400` survive because they malform the *body* on a valid route —
-  *malformed body* and *malformed id* look like one producer class and are two.
+- **Typed happy-path** — the 13 primitives the Server routes and the subject implements (`create`,
+  `get`, `put`, `patch`, `delete`, `call`, `cancel`, `revisions`, `list`, `export`, `import`, `pull`,
+  `push`).
+- **Typed semantic faults** — the declared `>=400` rows reachable through the typed client, keyed on
+  the scope's declared traits (the `404`/`409`/`410`/`412` rows, and `415` on `patch`).
+- **Raw-HTTP protocol faults** — the `400` family and `patch/415`: crafted malformed requests
+  exercising the Server's wire validation that a well-formed client never reaches. Five of these are
+  **scope-independent** — the Server decides them from the request alone, before the scope is
+  consulted (`create/400`, `put/400`, `patch/400`, `delete/400`, `patch/415`); the anti-vacuity test
+  names that set exactly in `SCOPE_INDEPENDENT_ROWS`.
 
-  **`patch/422` LEFT this family, and `patch/400` and `delete/400` joined it.** The case that claimed
-  `patch/422` sent a non-array patch body, which D.8 names under `400`, while `422` is the fault for a
-  request past an ADVERTISED capability bound — so the row was recorded covered by a case that never
-  exercised a capability bound. `patch/422` is now honestly uncovered. See *The malformed-vs-capability
-  line* below; it is the only entry in this file where the numerator went DOWN on a row that had
-  looked green for two merges.
+**How the surface reached full coverage (RC3).** This file last described a `30/50` surface with
+twenty uncovered rows. Three classes of change closed the gap, each a *ruling or a plumbing fix*
+rather than a case papering over a hole — recorded because the distinction is the point:
 
-  **`patch/400` carries two independent producers under one row** — a non-array body, and
-  `If-None-Match` on an op whose capability record has no `ifAbsent` field. A row is `(op, status)`,
-  so one case covering it does not discharge the other; both exist, and breaking either leaves the
-  coverage figure at 30/50 while a real producer goes untested. Measured, not assumed.
+- **The read-op `400`s were grounded and made reachable by the group-B/C read-parameter rulings, not
+  by implementing an optional capability.** The earlier text called `list/400`, `export/400` and
+  `revisions/400` a *principled gap* — unreachable without the optional `bodyFormSpill` body-form
+  read, so tier-1 "can never reach full coverage" for a subject that declines it. That was overturned:
+  group-B bound `where`/`select`/`revisions` onto `export` and `select` onto `revisions` in the query
+  string and named the `format` header (BDP-02/03/05); group-C ruled `from` a changefeed-only
+  parameter, so a snapshot read (`list`/`revisions`/`export`) rejects `from` with `400
+  invalid-parameter` over the ordinary binding (C2/BDP-04). The input each row needs is now
+  expressible without `bodyFormSpill`, so the rows are reachable and covered. **This retires the
+  earlier `BDP_GATE_STRICT` caveat** that a blocking flip would need a "rows unreachable because of a
+  declared capability" exemption for these: `45/45` is reachable today.
+- **`get/400` was the last uncovered row, and it was UNCOVERED, not producerless.** `InMemScope::get`
+  already answered `invalid-parameter` with `capability: "get.selector"` for a `select` to a scope
+  advertising `selector: false` — but `do_get` passed `None` for the selector, so the producer sat
+  behind a binding that never delivered the input. Carrying `get`'s selector params (the four that
+  lower to the baseline plus `select`, which are **one** capability and so are carried together) made
+  it reachable: `44/45 → 45/45`, red-greened by reverting `do_get` to `None`. The row had been
+  misdiagnosed twice — once as "no producer because the subject advertises `selector` TRUE" (it
+  advertises FALSE; `git log -G 'selector: true'` finds it on no branch), then re-pointed at a
+  FieldPath root rule `get` cannot reach (`get` takes a JsonPointer `select`; the root rule scopes
+  `list`/`export` `where` and a write's `precondition`). A row's producer is established by reaching
+  it from the wire, never by reading the store.
+- **`import`, `pull` and `push` were implemented.** They had been routed-but-`501` with no client
+  method. The subject now implements them, and the group-C rulings bound `import`'s `ImportStrategy`
+  params (`dedup`/`allowStale`/`dryRun`/`idRoot`) onto `POST /-/import` (C1/BDP-01), so HTTP import is
+  no longer default-only.
 
-The remaining 20 rows are uncovered for concrete, recorded reasons — and after the fault-surface
-reconciliation (rulings #2/#3) the REASON CHANGED CHARACTER for all of them:
+The **grounding** of each status class — spec truth, independent of whether a row is covered — reads:
 
-- **EVERY UNCOVERED ROW NOW HAS A NORMATIVE PRODUCER.** Checked row by row, not assumed. Before the
-  reconciliation, a large part of the uncovered set was blocked on something no subject change could
-  fix: Appendix D.8 named no producer for `400` or `406` at all, so the gate could not have grounded
-  those rows even if the subject produced them. That category is gone. The uncovered set is now
-  entirely *rows this subject has not implemented* rather than *rows the spec cannot ground*, which
-  is the difference between work and a blocked question.
+| status | how it is grounded |
+|---|---|
+| `400` | ruling B's D.8 entry `malformed-request` / `invalid-parameter` (unparseable body, non-array JSON Patch, truncated export, invalid parameter value), plus C2's `from`-on-a-snapshot rejection |
+| `404` | D.8 — a read of an absent resource |
+| `405` | D.8 — pull/push on the wrong channel direction |
+| `409` | D.8 — id collision / declared failure |
+| `410` | D.8 — a write targeting a retired id, under `idModel: permanent` |
+| `412` | D.3 — a revision guard on `put`/`patch`/`delete` |
+| `415` | D.8 — unsupported media type on `patch` |
 
-  | status | how it is grounded |
-  |---|---|
-  | `400` (`export`, `import`, `list`, `pull`, `revisions`) | the two normative pins: `format=sse` on a snapshot read, and `after` + `from` together on a `ReadRequest` |
-  | `405` (`pull`, `push`) | D.8 — pull/push on the wrong channel direction |
-  | `409` (`delete`, `import`, `patch`, `push`) | D.8 — id collision / declared failure |
-  | `410` (`pull`) | D.8 — below the retention floor (`cursor-expired`) |
-  | `413` (`put`, `patch`, `delete`) | D.8 — an over-budget guard where the scope does not advertise `bodyFormSpill` |
-  | `422` (`create`, `import`, `patch`, `push`, `put`) | `limit-exceeded`, which D.8 omitted as a row but the spec grounds |
+The `422` rows an earlier version of this table carried are gone from the surface entirely — see
+*Five declared fault rows*, below. They were declared without a normative producer and were **undeclared**, which is
+what took the fault surface `37 → 32` and the total `50 → 45`.
 
-  `delete/400` left this table when it was re-declared and covered. `patch/422` joined it, and the
-  `422` row's grounding is what makes that correction legible: `limit-exceeded` is a bound this
-  subject never advertises, so the row has a normative producer and no reachable one *here* — which
-  is a different statement from the "covered" it used to carry.
+Two row-level records are worth keeping, because each is a defect the coverage number alone would
+hide:
 
-  The `413` and `414` rows that used to appear in this table were **undeclared by ruling D** — see
-  *Ruling D* below. They were grounded in D.8 and declared on their ops, yet no origin was ever
-  obliged to emit them.
-
-- **12 of the 20 need the subject to implement 3 more primitives** — `import`, `pull`, `push`: the 3
-  `op/*` rows plus 9 of their declared faults. Counted from the gate's own uncovered list, not
-  estimated. These are ROUTED by the fence but answer `501` ("not implemented by this scope"), and
-  `RemoteScope` has no client method for them. *Routed but not implemented* is a different statement
-  from *unroutable*, and the gate can tell them apart.
-
-  This bullet read **"11 of the 18 … plus 8 of their declared faults"** until now, and it was stale
-  from the moment `import/400` was re-declared: that merge moved the uncovered total to 19 in one
-  sentence of this file and left 18 standing in another. A count restated in two places is a count
-  that will disagree with itself.
-- **The other 8 are faults on primitives already implemented** — `create/422`, `delete/409`,
-  `export/400`, `list/400`, `patch/409`, `patch/422`, `put/422`, `revisions/400`. Each needs a
-  subject change rather than a ruling. **The `400`s are different, and GROUNDED IS NOT REACHABLE** —
-  see below.
-
-  This bullet read *"the other 14"* and listed seven `413`/`414` rows as needing "an over-budget
-  guard" and "a URL-budget check on the read path". Ruling D removed them: there was no budget to
-  check against, which is why the work never got specified rather than never got done.
-
-- **`list/400`, `export/400` and `revisions/400` are grounded but NOT REACHABLE over this binding,
-  and that is a principled gap rather than unfinished work.** Both pins that ground them act on
-  `ReadRequest` members — `format=sse` on a snapshot read, and `after` together with `from` — and the
-  `/// openapi =` annotations bind **no** such parameter on `list`, `revisions` or `export`. Only
-  `pull` declares `after`/`from`/`format` in the query string. Checked at the source, not just in the
-  generated catalog, so this is faithful lowering rather than a generator gap.
-
-  The one path that *can* express them is the **body-form read** (`POST /-/list`, `POST /{id}/-/get`
-  carrying a `ReadRequest`), and that is an **OPTIONAL capability, advertised as `bodyFormSpill`**,
-  which this subject does not advertise. So a client cannot send the malformed input at all, and the
-  rows are uncoverable for the same kind of reason `get/410` is: the subject declines a capability the
-  row depends on, which a conformant implementation may do. Covering them would mean implementing an
-  optional feature, not fixing an omission.
-
-  **This matters for `BDP_GATE_STRICT`.** "Uncovered means unimplemented" is true of most of the set,
-  but not of these: tier-1 can never reach 50/50 for a subject that declines `bodyFormSpill`, so a
-  blocking flip needs a notion of *rows unreachable because of a declared capability* — which the
-  suite already applies informally to `get/410` and the write `410`s. Flipping STRICT without it
-  would set a bar no conformant subject can clear.
-
-- **THE UNGROUNDED-FAULT PROBLEM IS CLOSED — ruling B supplied the missing mapping.** This bullet
-  used to read "the two rows still ungrounded are the two we cover": `create/400` and `put/400` were
-  covered by the raw-HTTP family while D.8 had no `400` entry at all, and `malformed-request`
-  appeared only in D.9's code list, which assigns no statuses. **The spec contained no mapping from a
-  Problem code to an HTTP status**, so those two cases asserted a `400` the subject had *chosen* —
-  the one place in the surface where the suite sat on the wrong side of "covering a row is not the
-  same as the spec grounding it".
-
-  Ruling B added the D.8 entry — `malformed-request` / `invalid-parameter`, naming an unparseable
-  body, a non-array JSON Patch, a truncated export, or an invalid parameter value — which grounds
-  every `400` row, the two covered ones and the new `import/400` alike. It was a spec ruling rather
-  than gate work, exactly as this bullet predicted.
-
-- **`call` contributes nothing to the uncovered list.** It declares `[409]` only, and that row is
-  covered. Its other reachable faults **structurally cannot have a declared row**, and that is by
-  design: `call`'s dispatch rule mandates the fault's *shape* — a `Problem` with no `Outcome` — and
-  names its producers longhand (unresolvable `operation`, malformed `request`, unauthorized,
-  idempotency-key mismatch), but names no status. The 404 this subject answers is its own choice,
-  and D.8's catch-all puts a fault at its Problem's own status. So this is the open-ended fault
-  channel working as intended — distinct from a fault D.8 gives a *specific* status and producer
-  that no operation declares, which would be a genuine enumeration gap.
-- **`export` now REFUSES a stream that does not end with `ExportEnd` — a fix, claiming no row.**
-  `RemoteScope::export` parsed the body line by line and returned `Ok` with whatever it accumulated,
-  never checking the final record was the terminator, so a truncated backup read as successful and
-  whole. The refusal lives in `parse_export_jsonl` with five unit tests, which claim **no surface
-  row**: there is no declared fault for a truncated body and there should not be, because the stream
-  never reached a state the wire could report on. They are unit tests rather than gate cases because
-  the reference server never writes a truncated stream, so no case driven through it can produce the
-  input, and fault injection would mean a server that lies on request.
-  **RULED, and the obligation now names its subject.** When this landed, the line did not say which
-  reader was bound, so it was recorded as a defect fixed rather than an obligation discharged. #428's
-  merged text settles it: *"An export MUST end with the `ExportEnd` line. ANY reader of an export
-  stream MUST refuse a file that does not end with `ExportEnd` (truncation detection) and MUST NOT
-  treat it as whole."* So this refusal is **on-obligation**, not merely strictness gained — and
-  `ExportEnd` is a truncation sentinel on the FORMAT, which is why it binds every consumer rather
-  than one named primitive. The obligation is still **waived** in the tier-2 ledger, not behavioural:
-  "any reader" is not discharged while `import` — the other reader — is unbound, and `import` needs
-  the same guard when it is bound. The export half is covered by `export_truncation_tests`.
-- **The faults on routed ops are NOT reachable by probing — measured, not estimated.** This list
-  previously claimed ~14 of them were "reachable with more raw-HTTP probing". That was speculation and
-  it was wrong: every candidate was probed against the subject and **none is producible without a
-  subject change.** What the probe actually returned:
-
-  | row | probe | observed | why it is not producible |
-  |---|---|---|---|
-  | `get/406` | `Accept: application/xml` | `200` | no content negotiation; `Accept` is ignored |
-  | `put/422`, `create/422` | malformed payload | `400` | malformed bodies are rejected at the wire, so these need a *valid-but-unprocessable* body the subject does not distinguish |
-  | `patch/400` | non-array, then non-JSON | `422` | both land on `patch/422`, which is already covered; `patch/400` has no producer |
-  | `delete/409` | plain delete | `200` | referential integrity is an advertised capability the subject does not claim |
-
-  **Two rows left this table by being FIXED rather than explained.** The probe also returned `200` for
-  `put/412` (`If-Match: stale-rev`) and `put/409` (`If-None-Match: *` on a live id) — because `put`
-  could not carry a guard at all: the trait took no `if_rev`, so the server read no precondition and a
-  guarded write proceeded against a stale revision while reporting success. That was a **lost-update
-  vector**, not a coverage gap. `put` now carries `Guards` and the subject enforces them, so both rows
-  are covered above.
-
-  **That is the distinction this table exists to draw.** A row that is unreachable because the subject
-  is *silent* (no content negotiation, no referential integrity) is a gap. A row that is unreachable
-  because the subject *accepts a precondition and ignores it* is a defect, and the only way to tell them
-  apart is to probe each one and read what came back.
-- **All three `410` rows are now covered** (`get`, `put`, `patch`). A write that TARGETS a retired
-  resource faults Gone, reachable **only under `idModel: permanent`**, so each case keys on the
-  declared model rather than asserting terminality outright. `put/410` was the last declared row
-  blocked on the subject rather than on a ruling: `put` over a tombstone used to start a fresh
-  lifecycle, reviving a spent identity, which is the **subject contradicting a merged rule** rather
-  than a gap. A subject test had pinned that behaviour by name, so the defect could not be corrected
-  without it going red — which is the useful kind of failure.
-- **`get/410` was re-keyed, not deleted.** It had asserted terminality outright and *happened* to be
-  right, because this subject is `versioned` and `versioned` REQUIRES `permanent`. Being right for a
-  reason a case never checked is still worth fixing: it now reads the declared `idModel` and asserts
-  `410` under `permanent` or `404` under `reusable`, so the next subject need not be versioned for the
-  case to stay honest.
+- **`patch/400` is one row with two independent producers** — a non-array body, and `If-None-Match`
+  on an op whose capability record has no `ifAbsent` field. `SurfaceId` is `(op, status)`, so
+  "covered" means *a* trigger was exercised; both cases exist, and removing either leaves the figure
+  unchanged with a live producer untested. See *The malformed-vs-capability line*.
+- **All three `410` rows are covered under `idModel: permanent`**, each keyed on the declared model
+  rather than asserting terminality outright. `put/410` was the last `410` blocked on the subject:
+  `put` over a tombstone used to revive a spent identity — the subject contradicting a merged rule —
+  and a subject test pinned that behaviour by name, so the fix could not land without it going red.
+  `get/410` was re-keyed from an outright terminality assertion (right only because `versioned`
+  REQUIRES `permanent`) to one that reads the declared `idModel` and asserts `410` under `permanent`
+  or `404` under `reusable`, so the next subject need not be versioned for the case to stay honest.
 
 ### `cancel`: what the three rows cost, and what the spec does not settle
 
@@ -393,28 +302,28 @@ misfiled, not missing.
 
 ### Five declared fault rows have no normative producer
 
-**5 of the 37 fault rows are declared without any normative line naming what produces them.**
-Appendix D.8 is a status-to-producer table and it covers `404`, `405`, `409`, `410`, `412` and `415`.
-It does not cover:
+**Five fault rows — all `422` — were once declared without any normative line naming what produces
+them, and have since been undeclared, taking the fault surface `37 → 32` (total `50 → 45`).** Appendix
+D.8 is a status-to-producer table covering `404`, `405`, `409`, `410`, `412` and `415`. It did not
+cover:
 
 | status | rows | state |
 |---|---|---|
-| `422` | 5 | mentioned only incidentally |
+| `422` | 5 | mentioned only incidentally — **since undeclared** |
 
   The `400` rows left this table when ruling B added a D.8 `400` entry —
   `malformed-request` / `invalid-parameter`, naming an unparseable body, a non-array JSON Patch, a
   truncated export, or an invalid parameter value. That is the mapping D.9's code list never
-  carried, and it grounds the whole `400` family, now nine rows including `import/400`,
-  `patch/400` and `delete/400`.
+  carried, and it grounds the whole `400` family, now eleven rows including `import/400`,
+  `pull/400`, `push/400`, `patch/400` and `delete/400`.
 
 (`406` held 2 rows with **zero** prose anywhere — a probe showed `Accept: application/xml` returning
 `200`, so it was declared, undefined *and* unimplemented. Rulings #2/#3 undeclared both.)
 
-So **the denominator counts rows the spec does not define.** 50 overstates the *defined* surface, and
-the useful question is not "what produces a `400`" but **does the surface declare faults the spec does
-not define, and for each, define it or undeclare it?** On the second answer the denominator drops toward
-36. That is a ruling rather than a gate change, and it follows the precedent set for `delete/404`:
-ground it in the spec, not in an implementation's behaviour.
+So **the denominator counted rows the spec did not define**, and the question it forced — *does the
+surface declare faults the spec does not define, and for each, define it or undeclare it?* — was
+answered by undeclaring the five `422` rows, the ruling that took the surface to `45`. It followed the
+precedent set for `delete/404`: ground a row in the spec, not in an implementation's behaviour.
 
 A related limit, from the same appendix: *"4xx/5xx — any fault — the body is the Problem, carried at the
 Problem's own status."* So **any operation may answer a status its own declaration omits.** The declared
@@ -470,7 +379,7 @@ Two things follow that are easy to get backwards:
   status is right that only reads D.8 cannot reach the answer.
 - **`patch/400` is now one row with two producers** — a non-array body and the out-of-vocabulary
   guard. `SurfaceId` is `(op, status)` and cannot hold that, so "covered" for this row means *a*
-  trigger was exercised. Both cases exist; removing either leaves 30/50 unchanged with a live
+  trigger was exercised. Both cases exist; removing either leaves 45/45 unchanged with a live
   producer untested, which was verified by removing each in turn rather than argued.
 
 The same unit retired a case that had read green since it was written. `patch_unprocessable_422` sent

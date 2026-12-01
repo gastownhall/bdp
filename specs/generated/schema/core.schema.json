@@ -1116,6 +1116,28 @@
         "propertyName": "kind"
       }
     },
+    "ProblemCode": {
+      "description": "The closed set of Core problem codes — Appendix D.9's registry AS A TYPE, so it lowers to a JSON `enum` in the generated schema and a consumer DERIVES the register instead of transcribing the prose catalogue. Each has a stable problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in `Problem.type`. Pack codes are declared in their own packs, not here; a Core+packs scope's `code` is this set OR a pack's (the pack's own `ProblemCode`), which is why Core's set is closed at the Core level, not open.",
+      "enum": [
+        "malformed-request",
+        "invalid-parameter",
+        "unauthenticated",
+        "forbidden",
+        "resource-not-found",
+        "resource-erased",
+        "revision-mismatch",
+        "precondition-failed",
+        "identity-taken",
+        "validation-failed",
+        "cursor-expired",
+        "request-too-large",
+        "limit-exceeded",
+        "rate-limited",
+        "capability-not-supported",
+        "channel-not-pullable",
+        "channel-not-pushable"
+      ]
+    },
     "Problem": {
       "description": "An RFC 9457 problem document — what a `fault` carries, and the body of a failing response from the data primitives.",
       "type": "object",
@@ -1130,7 +1152,7 @@
           "type": "integer"
         },
         "code": {
-          "type": "string"
+          "$ref": "#/$defs/ProblemCode"
         },
         "retry": {
           "enum": [
@@ -1220,29 +1242,23 @@
         }
       ]
     },
-    "IdRoot": {
-      "description": "A prefix-rooted auto-id proposal (the server mints the leaf).",
+    "RequestedId": {
+      "description": "A caller-proposed identity at `create` ([[core.lumen#CreateCaps]] `clientProposedId`). A TAGGED shape so the two arms are unambiguous on the wire — a reader branches on `kind`, never inferring from which field is present. Absent, the server assigns the id.",
       "type": "object",
       "properties": {
-        "prefix": {
+        "kind": {
+          "enum": [
+            "exact",
+            "prefix"
+          ]
+        },
+        "value": {
           "type": "string"
         }
       },
       "required": [
-        "prefix"
-      ],
-      "additionalProperties": false
-    },
-    "Id": {
-      "description": "An exact caller-proposed id.",
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id"
+        "kind",
+        "value"
       ],
       "additionalProperties": false
     },
@@ -1310,6 +1326,45 @@
         "$ref": "#/$defs/JsonPatchOp"
       }
     },
+    "WriteBody": {
+      "description": "The request body of `create` and `put`. Its WRITABLE members are the representation a writer supplies — `type`, an optional `authority`, the `body`, optional `metadata`. `create` also reads `requestedId`, the caller-proposed identity; `put` REFUSES `requestedId` `400` (`invalid-parameter`) — it is a `create`-only input, not a representation member, and the URL is authoritative on `put` ([[core.lumen#put]]). The remaining representation members — `id`, `createdAt`, `provenance`, `storageClass`, `retired` — are ADMITTED so a `get` → `put` round-trip of a whole [[core.lumen#rep]] validates against this schema, but they are IGNORED on `put` (service-managed, or URL-authoritative for `id`) and REFUSED on `create` (a closed input: a writer forges no identity or service value at birth — propose an id via `requestedId`, never a bare `id`). So the schema is the full representation plus `requestedId`; the per-member write rules are [[core.lumen#put]]/§472, not the shape. Media type `application/json`.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/PathString"
+        },
+        "authority": {
+          "$ref": "#/$defs/PackageRef"
+        },
+        "body": {},
+        "metadata": {
+          "$ref": "#/$defs/Metadata"
+        },
+        "requestedId": {
+          "$ref": "#/$defs/RequestedId"
+        },
+        "id": {
+          "$ref": "#/$defs/ResourceId"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "storageClass": {
+          "$ref": "#/$defs/StorageClass"
+        },
+        "retired": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "body"
+      ],
+      "additionalProperties": false
+    },
     "Envelope": {
       "description": "The query-tier body-form envelope — the ONE place a write guard rides a body. Used only when an over-budget `precondition` (or representation) spills to `POST /{id}/-/{put|patch|delete}`; the direct `put`/`patch`/`delete` verbs never carry it. Media type `application/vnd.bdp.envelope+json`.",
       "type": "object",
@@ -1317,7 +1372,9 @@
         "precondition": {
           "$ref": "#/$defs/Filter"
         },
-        "representation": {},
+        "representation": {
+          "$ref": "#/$defs/WriteBody"
+        },
         "patch": {
           "$ref": "#/$defs/JsonPatch"
         }

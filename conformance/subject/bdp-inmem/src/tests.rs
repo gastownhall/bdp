@@ -671,3 +671,217 @@ async fn an_unhonoured_read_option_is_refused_and_names_what_a_client_can_look_u
         "revisions must still work with no selector"
     );
 }
+
+// --- FieldPath roots: the nine closed envelope fields (core.lumen:1287-1288) ------------------
+
+/// The nine roots core.lumen:1287 closes, written once for the cases below.
+///
+/// HAND-WRITTEN HERE, AND THAT IS THIS GROUP'S WEAK LINK. It agrees with `envelope_document` by
+/// assertion, and with `core.lumen` only by my having read it — a third copy of a census the spec
+/// already states. TARGET: a gate check that derives the root set from `core.lumen` and compares it
+/// against the subject's, which needs the set exposed beyond this crate.
+const NINE_ROOTS: [&str; 9] = [
+    "id", "authority", "type", "body", "metadata", "provenance", "createdAt", "storageClass",
+    "retired",
+];
+
+fn test_row(id: &str, op: &str) -> Row {
+    Row {
+        ordinal: 1,
+        scope: "test".into(),
+        id: id.into(),
+        rev: "r1".into(),
+        kind: "Task".into(),
+        type_scope: None,
+        type_id: Some("Task".into()),
+        properties: Some(r#"{"status":"open"}"#.into()),
+        metadata: Some("{}".into()),
+        op: op.into(),
+        prev_rev: None,
+        transaction: "t1".into(),
+        created_at: "2026-01-01T00:00:00Z".into(),
+        committed_at: "2026-01-01T00:00:00Z".into(),
+    }
+}
+
+#[test]
+fn the_envelope_document_carries_exactly_the_nine_ruled_roots() {
+    let doc = envelope_document(
+        &serde_json::json!({"status": "open"}),
+        &serde_json::json!({}),
+        &test_row("a", "create"),
+    );
+    let mut got: Vec<&str> =
+        doc.as_object().expect("the envelope is an object").keys().map(|k| k.as_str()).collect();
+    got.sort_unstable();
+    let mut want: Vec<&str> = NINE_ROOTS.to_vec();
+    want.sort_unstable();
+    assert_eq!(
+        got, want,
+        "the document's KEYS *are* this subject's root set — a root missing from it is refused, one \
+         added to it is accepted — so this is the census, not a convenience"
+    );
+}
+
+#[tokio::test]
+async fn every_ruled_root_resolves_without_faulting() {
+    let s = scope();
+    s.put(ResourceId::head(Scope::This, Id("a".into())), body("Task", r#"{"status":"open"}"#), Guards::default())
+        .await
+        .unwrap();
+    // THE POSITIVE ARM. Without it the refusal case below passes for a `list` that refuses every
+    // root, and a misspelled key in `envelope_document` (`created_at` for `createdAt`, say) would
+    // read as a correct refusal rather than the defect it is.
+    for root in NINE_ROOTS {
+        let f = ListFilter(vec![ListCondition::Has { field: FieldPath(vec![root.to_string()]) }]);
+        let got = s.list(&f, Page::default()).await;
+        assert!(got.is_ok(), "`{root}` is a ruled root and must not fault; got {:?}", got.err());
+    }
+}
+
+#[tokio::test]
+async fn a_non_envelope_root_is_refused_not_resolved_against_the_body() {
+    let s = scope();
+    // The body carries a member CALLED `nonsense`, so the removed default arm had something to find.
+    s.put(ResourceId::head(Scope::This, Id("a".into())), body("Task", r#"{"nonsense":"found-me"}"#), Guards::default())
+        .await
+        .unwrap();
+    let f = ListFilter(vec![ListCondition::Compare {
+        field: FieldPath(vec!["nonsense".into()]),
+        op: CompareOp::Eq,
+        value: RawJson(Bytes::from(r#""found-me""#.to_string())),
+    }]);
+    match s.list(&f, Page::default()).await {
+        Err(BdpError::InvalidParameter { detail, .. }) => assert!(
+            detail.contains("nonsense") && detail.contains("not a root member"),
+            "the refusal must name the offending segment; got {detail}"
+        ),
+        other => panic!(
+            "a non-envelope root must fault 400 `invalid-parameter`, NOT resolve against the body \
+             (core.lumen:1288, a MUST NOT). With the default arm this MATCHED and returned the \
+             resource. Got {other:?}"
+        ),
+    }
+    // The same path UNDER `body` is the well-formed way to ask, and still matches.
+    let ok = ListFilter(vec![ListCondition::Compare {
+        field: FieldPath(vec!["body".into(), "nonsense".into()]),
+        op: CompareOp::Eq,
+        value: RawJson(Bytes::from(r#""found-me""#.to_string())),
+    }]);
+    assert_eq!(
+        ids(s.list(&ok, Page::default()).await.unwrap().value.unwrap()),
+        vec!["a".to_string()],
+        "the body-rooted form must still match, or the refusal above is satisfied by a `list` that \
+         refuses everything"
+    );
+}
+
+#[tokio::test]
+async fn a_filter_on_id_names_the_identity_never_a_body_member_called_id() {
+    let s = scope();
+    s.put(ResourceId::head(Scope::This, Id("a".into())), body("Task", r#"{"id":"not-the-identity"}"#), Guards::default())
+        .await
+        .unwrap();
+    let by_identity = ListFilter(vec![ListCondition::Compare {
+        field: FieldPath(vec!["id".into()]),
+        op: CompareOp::Eq,
+        value: RawJson(Bytes::from(r#""a""#.to_string())),
+    }]);
+    let by_body_member = ListFilter(vec![ListCondition::Compare {
+        field: FieldPath(vec!["id".into()]),
+        op: CompareOp::Eq,
+        value: RawJson(Bytes::from(r#""not-the-identity""#.to_string())),
+    }]);
+    // BOTH ARMS IN ONE ASSERTION, deliberately: asserted separately, the identity arm panics first
+    // and the body-member arm never runs — so it would be carried by this test while never having
+    // been observed to fail. The default arm answered both the other way round, which is the exact
+    // example the normative line gives, and one message now shows both inversions.
+    let hits = (
+        ids(s.list(&by_identity, Page::default()).await.unwrap().value.unwrap()),
+        ids(s.list(&by_body_member, Page::default()).await.unwrap().value.unwrap()),
+    );
+    assert_eq!(
+        hits,
+        (vec!["a".to_string()], vec![]),
+        "`[\"id\"]` names the resource's identity, never a body member called `id` \
+         (core.lumen:1288). Left is (matched-by-identity, matched-by-body-member)."
+    );
+}
+
+#[tokio::test]
+async fn missing_on_a_non_envelope_root_faults_rather_than_matching_every_resource() {
+    let s = scope();
+    for id in ["a", "b"] {
+        s.put(ResourceId::head(Scope::This, Id(id.into())), body("Task", "{}"), Guards::default())
+            .await
+            .unwrap();
+    }
+    // `["assignee"]` where `["body","assignee"]` was meant — the plausible typo, not a contrived one.
+    let typo = ListFilter(vec![ListCondition::Missing { field: FieldPath(vec!["assignee".into()]) }]);
+    match s.list(&typo, Page::default()).await {
+        Err(BdpError::InvalidParameter { .. }) => {}
+        Ok(res) => panic!(
+            "a typo'd root in `missing` used to resolve against the body, find nothing, and report \
+             TRUE — matching all {} resources in the scope with a 200, indistinguishable from a \
+             filter that legitimately matched everything. It must fault.",
+            res.value.unwrap().len()
+        ),
+        other => panic!("expected `invalid-parameter`; got {other:?}"),
+    }
+    let correct =
+        ListFilter(vec![ListCondition::Missing { field: FieldPath(vec!["body".into(), "assignee".into()]) }]);
+    assert_eq!(
+        s.list(&correct, Page::default()).await.unwrap().value.unwrap().len(),
+        2,
+        "the well-formed form must still match both"
+    );
+}
+
+#[tokio::test]
+async fn a_ruled_root_with_an_absent_sub_member_is_a_no_match_not_a_fault() {
+    let s = scope();
+    s.put(ResourceId::head(Scope::This, Id("a".into())), body("Task", r#"{"status":"open"}"#), Guards::default())
+        .await
+        .unwrap();
+    for field in [["body", "nope"], ["metadata", "nope"]] {
+        let f = ListFilter(vec![ListCondition::Compare {
+            field: FieldPath(field.iter().map(|s| s.to_string()).collect()),
+            op: CompareOp::Eq,
+            value: RawJson(Bytes::from(r#""x""#.to_string())),
+        }]);
+        let got = s.list(&f, Page::default()).await;
+        assert!(
+            got.is_ok(),
+            "an absent SUB-member under a ruled root is a no-match, not a fault \
+             (core.lumen:1288); {field:?} gave {:?}",
+            got.err()
+        );
+        assert!(got.unwrap().value.unwrap().is_empty(), "{field:?} must match nothing");
+    }
+    // A ruled root this scope does not EXPOSE is the same no-match, not a refusal.
+    let unexposed = ListFilter(vec![ListCondition::Has { field: FieldPath(vec!["provenance".into()]) }]);
+    assert!(
+        s.list(&unexposed, Page::default()).await.unwrap().value.unwrap().is_empty(),
+        "`provenance` is a ruled root this scope states as null, so `has` is FALSE — no-match, not \
+         a fault, and not a 400 either"
+    );
+}
+
+#[test]
+fn retired_is_true_on_a_tombstone_row_though_list_can_never_show_it() {
+    let (props, meta) = (serde_json::Value::Null, serde_json::json!({}));
+    assert_eq!(
+        envelope_document(&props, &meta, &test_row("a", "create"))["retired"],
+        serde_json::Value::Bool(false),
+        "a live revision is not retired"
+    );
+    assert_eq!(
+        envelope_document(&props, &meta, &test_row("a", "delete"))["retired"],
+        serde_json::Value::Bool(true),
+        "a tombstone carries `retired: true` (core.lumen#rep)"
+    );
+    // WHY THIS IS A UNIT TEST AND NOT A `list` CASE: `list` drops `row.op == "delete"` before the
+    // condition loop runs, so no filter it can be handed will ever meet a tombstone. Asserting the
+    // `true` arm through `list` would be asserting it of an arm that cannot execute — it would pass
+    // whatever this code said.
+}

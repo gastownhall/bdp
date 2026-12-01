@@ -754,35 +754,124 @@ fn civil_from_days(z0: i64) -> (i64, u32, u32) {
 
 // ---- list filter evaluation (in-RAM, mirroring pg's #>> text semantics) ----------------------
 
-/// Resolve a `FieldPath` against a row's payload and metadata. First segment selects the root
-/// member; the rest walks object keys / array indices.
+/// The envelope document a `FieldPath` resolves against — the NINE ruled roots, every one of them
+/// present as a key, so that root validity is STRUCTURAL here rather than a second list to keep in
+/// step with the ruling.
 ///
-/// ROOT-ADDRESSED ON `body`, per core.lumen: "Field paths are root-addressed `FieldPath` ARRAYS
-/// (`["body","status"]`, `["metadata","x"]`, `["type"]`) … the first segment selects the root
-/// member (`body`/`metadata`/`type`/`authority`), consistent with root-addressed `patch`/`selector`.
-/// NOT a dotted string." This keyed on `properties`, the same divergence the wire and `patch`
-/// carried.
+/// core.lumen:1287 closes the set: "the first segment names a root member: one of the resource's
+/// CLOSED envelope fields … `id`, `authority`, `type`, `body`, `metadata`, `provenance`,
+/// `createdAt`, `storageClass`, `retired`". :1288 then makes three things unconditional — the
+/// filterable roots are EXACTLY that envelope; a first segment outside it faults `400`
+/// (`invalid-parameter`), "a malformed filter, not an unsatisfied one"; and "a scope MUST NOT
+/// resolve it against the body (so a filter on `["id"]` names the resource's identity, never a
+/// body member called `id`)". A root that IS an envelope field but whose named SUB-member is
+/// absent is a NO-MATCH, not a fault — so absence has to stay expressible, which is what a `null`
+/// root below is.
 ///
-/// THE DEFAULT ARM IS A KNOWN RESIDUAL: a first segment that is NOT a root member falls through to
-/// the payload rather than failing to resolve, so `["nonsense"]` silently addresses the body. Same
-/// shape as `add /nonsense` still succeeding on `patch`, and the same open question — what a scope
-/// answers for an unaddressable path is not specified, so it is recorded rather than guessed.
-fn field_value(props: &serde_json::Value, meta: &serde_json::Value, field: &FieldPath) -> Option<serde_json::Value> {
+/// THREE ROOTS ARE PRESENT BUT NOT EXPOSED — `null`, the no-match arm of :1288 — and not one of
+/// them is invented:
+///   `authority`    `Representation::Bead` carries no authority member at all (see
+///                  `bead_from_row`), so this scope has no value to state.
+///   `provenance`   carried on the rep, but its member NAMES live in
+///                  `bdp-protocol::wire::WireProvenance` and this crate cannot see that crate —
+///                  the dependency runs the other way — so any sub-member naming written here
+///                  would be hand-written and unpinned, agreeing with the wire only by luck.
+///                  TARGET: expose this root set and pin `provenance`'s sub-members against
+///                  `WireProvenance`, in `bdp-protocol` where both are visible.
+///   `storageClass` this scope advertises `ephemeral` and says so deliberately
+///                  (`storage_class()`, and `storage_classes` in discovery), while the wire
+///                  SYNTHESIZES `{"durable":{"versioned":true}}` onto every representation
+///                  (`wire.rs`, `synth_storage_class`, because the trait rep has no home for it).
+///                  A filter answering either value would agree with a different reader than the
+///                  other, so this states NEITHER rather than pick a side in a disagreement that
+///                  is not the roots ruling's to settle. TARGET: reconcile the synthesized
+///                  per-resource `storageClass` with the scope's advertised set.
+///
+/// Builds one document per row, cloning `body`/`metadata` into it. That is a cost this in-RAM
+/// reference subject can pay; a store with a real query layer would push the root selection down
+/// instead of materializing the envelope.
+fn envelope_document(
+    props: &serde_json::Value,
+    meta: &serde_json::Value,
+    row: &Row,
+) -> serde_json::Value {
+    serde_json::json!({
+        "id": row.id,
+        "authority": serde_json::Value::Null,
+        "type": row.kind,
+        "body": props,
+        "metadata": meta,
+        "provenance": serde_json::Value::Null,
+        "createdAt": row.created_at,
+        "storageClass": serde_json::Value::Null,
+        // Computed from the row rather than hardcoded `false`, but THE `true` ARM IS UNREACHABLE
+        // THROUGH `list`, which drops `row.op == "delete"` before the condition loop ever runs. So
+        // no list-driven test can exercise it, and saying "tested" of a list case would be saying
+        // it of an arm that cannot execute. `envelope_document` is tested directly on a delete row
+        // instead; that is the only cover this arm has here.
+        "retired": row.op == "delete",
+    })
+}
+
+/// Resolve a `FieldPath` against the envelope document. The first segment names a root; the rest
+/// walks object keys / array indices. `carrier` is the caller's parameter, for the refusal to name.
+///
+/// `Err(InvalidParameter)` — the first segment is not one of the nine ruled roots, or there is no
+/// first segment at all (an empty `FieldPath` names no root). `Ok(None)` — a ruled root whose named
+/// sub-member is absent, or a root this scope does not expose: a NO-MATCH for this resource, not a
+/// fault. `Ok(Some(v))` — the value.
+///
+/// THE DEFAULT ARM IS GONE, AND IT WAS A WRONG ANSWER RATHER THAN A GAP. It read
+/// `_ => (props, &segs[..])`, so `["nonsense"]` silently addressed the body and `["id"]` named a
+/// body member called `id` instead of the resource's identity — the one move :1288 says a scope
+/// MUST NOT make. Its own comment called it "a KNOWN RESIDUAL … what a scope answers for an
+/// unaddressable path is not specified, so it is recorded rather than guessed": a leniency grounded
+/// in the spec's SILENCE, and that silence ended when #468 landed :1287-1288 and specified it
+/// exactly. The citation it quoted was stale as well — it named FOUR roots
+/// (`body`/`metadata`/`type`/`authority`) where the ruling closes NINE.
+///
+/// `Missing` is where the old arm did its most damage, and it is worth naming because it looks like
+/// the harmless case: `missing ["nonsense"]` resolved against the body, found nothing, and reported
+/// TRUE — so a typo in a root MATCHED EVERY RESOURCE IN THE SCOPE, with a 200. It now faults.
+fn field_value(
+    envelope: &serde_json::Value,
+    carrier: &str,
+    field: &FieldPath,
+) -> Result<Option<serde_json::Value>, BdpError> {
     let segs = &field.0;
-    let (doc, rest): (&serde_json::Value, &[String]) = match segs.first().map(String::as_str) {
-        Some("metadata") => (meta, &segs[1..]),
-        Some("body") => (props, &segs[1..]),
-        _ => (props, &segs[..]),
+    let Some(root) = segs.first() else {
+        return Err(BdpError::InvalidParameter {
+            capability: carrier.into(),
+            detail: "an empty `FieldPath` names no root member: the first segment must be one of \
+                     the nine closed envelope fields (core.lumen:1287)"
+                .into(),
+        });
     };
-    let mut cur = doc;
-    for s in rest {
+    let Some(mut cur) = envelope.get(root.as_str()) else {
+        return Err(BdpError::InvalidParameter {
+            capability: carrier.into(),
+            detail: format!(
+                "`{root}` is not a root member: a `FieldPath`'s first segment must be one of the \
+                 nine closed envelope fields — id, authority, type, body, metadata, provenance, \
+                 createdAt, storageClass, retired (core.lumen:1287-1288). It is NOT resolved \
+                 against the body."
+            ),
+        });
+    };
+    for s in &segs[1..] {
         cur = match cur {
-            serde_json::Value::Object(m) => m.get(s)?,
-            serde_json::Value::Array(a) => a.get(s.parse::<usize>().ok()?)?,
-            _ => return None,
+            serde_json::Value::Object(m) => match m.get(s) {
+                Some(v) => v,
+                None => return Ok(None),
+            },
+            serde_json::Value::Array(a) => match s.parse::<usize>().ok().and_then(|i| a.get(i)) {
+                Some(v) => v,
+                None => return Ok(None),
+            },
+            _ => return Ok(None),
         };
     }
-    Some(cur.clone())
+    Ok(Some(cur.clone()))
 }
 
 /// The text form `#>>` returns: a string field yields the unquoted string; null → None (absent);
@@ -985,14 +1074,13 @@ fn rhs_text(v: &RawJson) -> String {
 /// had no field to advertise" — which is this class exactly, and the remedy she chose was to ADD
 /// THE FIELD. A sub-option advertisement would do the same here. Carried to her as that.
 fn matches_condition(
-    props: &serde_json::Value,
-    meta: &serde_json::Value,
+    envelope: &serde_json::Value,
     kind: &str,
     cond: &ListCondition,
 ) -> Result<bool, BdpError> {
     Ok(match cond {
         ListCondition::Compare { field, op, value } => {
-            let lhs = field_value(props, meta, field).and_then(|v| text_of(&v));
+            let lhs = field_value(envelope, "list.where", field)?.and_then(|v| text_of(&v));
             let lhs = match lhs {
                 Some(t) => t,
                 None => return Ok(false), // null LHS → SQL null → not matched
@@ -1017,7 +1105,7 @@ fn matches_condition(
             }
         }
         ListCondition::Matches { field, pattern, using } => {
-            let lhs = match field_value(props, meta, field).and_then(|v| text_of(&v)) {
+            let lhs = match field_value(envelope, "list.where", field)?.and_then(|v| text_of(&v)) {
                 Some(t) => t,
                 None => return Ok(false),
             };
@@ -1042,9 +1130,9 @@ fn matches_condition(
             }
         }
         ListCondition::Has { field } => {
-            matches!(field_value(props, meta, field).and_then(|v| text_of(&v)), Some(t) if !t.is_empty())
+            matches!(field_value(envelope, "list.where", field)?.and_then(|v| text_of(&v)), Some(t) if !t.is_empty())
         }
-        ListCondition::Missing { field } => field_value(props, meta, field).and_then(|v| text_of(&v)).is_none(),
+        ListCondition::Missing { field } => field_value(envelope, "list.where", field)?.and_then(|v| text_of(&v)).is_none(),
         ListCondition::IsType { r#type, exact } => {
             let t = &r#type.0;
             if *exact {
@@ -1317,9 +1405,10 @@ impl BdpScope for InMemScope {
                 serde_json::from_str(row.properties.as_deref().unwrap_or("{}")).unwrap_or(serde_json::Value::Null);
             let meta: serde_json::Value =
                 serde_json::from_str(row.metadata.as_deref().unwrap_or("{}")).unwrap_or(serde_json::Value::Null);
+            let envelope = envelope_document(&props, &meta, row);
             let mut keep = true;
             for cond in &filter.0 {
-                if !matches_condition(&props, &meta, &row.kind, cond)? {
+                if !matches_condition(&envelope, &row.kind, cond)? {
                     keep = false;
                     break;
                 }
