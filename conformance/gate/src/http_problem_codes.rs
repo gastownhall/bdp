@@ -156,12 +156,12 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          detail string. \
          (a) 14 sites -- `Ok(res) if res.not_implemented`, i.e. the scope does not support the \
          primitive. core.lumen#Capabilities is normative that this is refused `capability-not-supported`, \
-         which D.8 (:2084) binds to 405, naming `patch where a Scope offers no patch` explicitly. \
+         which D.8's 405 row (core.lumen#d8-405) binds to 405, naming `patch where a Scope offers no patch` explicitly. \
          This subject emits that code NOWHERE. A conformance gap with a known answer. \
          (b) 4 sites -- an ADVERTISED-FALSE option, which is a different thing entirely: list \
          `where` (:258), pull `format=jsonl` (:344) and `format=sse` (:349), async `call` mode \
          (:700). The capability EXISTS in the op's record and this scope advertises it false \
-         (`PullCaps { sse: false, jsonl: false, .. }`), so D.8 (:2057-2062) makes it a decline the \
+         (`PullCaps { sse: false, jsonl: false, .. }`), so D.8's 400 row (core.lumen#d8-400) makes it a decline the \
          op can STATE: `400 invalid-parameter`. Same reasoning the spec owner ruled for \
          `ExportCaps.selector` and extended to get/list/pull. The binding has this INVERTED -- an \
          out-of-vocabulary `format` token already answers 400 while these in-vocabulary ones \
@@ -182,11 +182,11 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          `call` mode, and list `where` once its filter model lands. \
          WHAT IS STILL OPEN IS THE 400-vs-422 HALF, which that ruling did not engage: \
          #460 makes visible without creating. The scope of `capability-not-supported` is stated \
-         three ways: `un-offered PRIMITIVE` (:993, :1573, :1615), `un-offered CAPABILITY` (:2153), \
+         three ways: `un-offered PRIMITIVE` (:993, :1573, :1615), `un-offered CAPABILITY` (core.lumen#d8-405), \
          and, in #460's rewritten 405 row, `any un-offered primitive or FEATURE (an un-offered \
          capability is declined here, never 501)`. An advertised-false `selector` or `sse` is a \
          capability FIELD, so the broader two readings reach it -- at 405. D.8's 400 line \
-         (:2057-2062) reaches the same cell at 400 `invalid-parameter`, and that is what the spec \
+         (core.lumen#d8-400) reaches the same cell at 400 `invalid-parameter`, and that is what the spec \
          owner ruled for `ExportCaps.selector`. Both lines are normative and they disagree on the \
          STATUS. \
          THE SCOPING THAT HONOURS BOTH RATIONALES, offered as a reading and not a ruling: the 405 \
@@ -228,7 +228,7 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          `unadvertised()` (server.rs:1180-1192) cites that clause verbatim as its grounds. Against \
          it stand :688 and :1532, both normative, defining `limit-exceeded` as `the hard rejection \
          of a request that exceeds a static capability bound (e.g. maxBatch), fixed by shrinking \
-         the request` -- which an `If-Match` header does not. And :2153 reaches the same cell a \
+         the request` -- which an `If-Match` header does not. And D.8's 405 row (core.lumen#d8-405) reaches the same cell a \
          third way, at 405, by calling it an `un-offered capability`. THREE clauses, three \
          statuses, one cell. \
          THE TWO REFERENCE IMPLEMENTATIONS ARE IN DOCUMENTED CONTRADICTION ON IT, which is better \

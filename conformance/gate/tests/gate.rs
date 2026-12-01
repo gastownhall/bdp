@@ -3660,7 +3660,7 @@ async fn pull_with_an_invalid_limit_400(r: &RemoteScope, host: &str) -> Result<V
 ///     `selector`. So `sse` is IN `pull`'s capability vocabulary -- not an exemption from a
 ///     snapshot rule, a capability this op advertises.
 ///   - `InMemScope` advertises `PullCaps { sse: false, jsonl: false, .. }`.
-///   - D.8 (:2057-2062): "in an operation's vocabulary and advertised false is a decline it can
+///   - D.8's 400 row (core.lumen#d8-400): "in an operation's vocabulary and advertised false is a decline it can
 ///     state, outside its vocabulary is malformed. Both `malformed-request` and `invalid-parameter`
 ///     resolve here" -- at `400`.
 ///

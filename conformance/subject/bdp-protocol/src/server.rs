@@ -626,7 +626,7 @@ impl<S: BdpScope> Server<S> {
         //    a 405 from `patch` whose declared set omits 405. Absence from the enumeration never
         //    forbade the status.
         //    RE-GROUNDED POSITIVELY, which is what the conclusion actually needs: refusing a
-        //    parameter is a DECLINE, and D.8 (:2057-2062) puts a decline the op can state at `400`
+        //    parameter is a DECLINE, and D.8's 400 row (core.lumen#d8-400) puts a decline the op can state at `400`
         //    (`invalid-parameter`) -- so `400` is right because a rule REQUIRES it here, not
         //    because a list failed to mention `501`. Category (1) under the test recorded on
         //    `import_wrong_media_type_400`: load-bearing on closure, conclusion re-groundable.

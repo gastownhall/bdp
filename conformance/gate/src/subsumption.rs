@@ -44,7 +44,7 @@ pub struct TsFile {
 ///
 /// THE DOMINANT CLASS IS `validation-failed` AT 422 — a schema violation, not a capability bound —
 /// and THIS SUBJECT EMITS IT AT 409. That divergence is a PORTING DECISION, not a mechanical
-/// transcription: `validation-failed` appears in core.lumen exactly once (D.9's vocabulary, :2119)
+/// transcription: `validation-failed` appears in core.lumen exactly once (D.9's vocabulary, core.lumen#ProblemCode)
 /// bound to no status, so neither side is ruled. D.8's IFF excludes 422 for it (a schema
 /// violation is not fixed by shrinking) while D.8's "also some Problems" leaves an
 /// unnamed 409 slot. Carried to the spec owner. PORT THE CASE, NOT ITS STATUS, until it is ruled.
