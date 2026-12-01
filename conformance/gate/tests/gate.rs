@@ -898,6 +898,84 @@ async fn reads_page_resource_representations(r: &RemoteScope) -> Result<Vec<Surf
     Ok(vec![])
 }
 
+/// `rep.type` is a `PathString` — a string, not a ref struct. Claims no row.
+///
+/// core.lumen#rep declares `type: PathString` and core.lumen#PathString is `string`: the type is an
+/// ERASED `ref<BeadType>`, carried on the wire as its path, never the `{scope,id,rev}` ref struct.
+/// Surfaced by the playtest cross-check — the reference emitted the struct while an independent impl
+/// emitted the string, and the gate stayed green only because no case read `type`. Read RAW so the
+/// assertion is about the bytes: a client that decoded either shape would hide it. Checked on a
+/// point read and a `list` item, the two reads that carry a representation.
+async fn representation_type_is_a_pathstring(
+    r: &RemoteScope,
+    host: &str,
+) -> Result<Vec<SurfaceId>, String> {
+    let target = ResourceId::head(Scope::This, Id("rep-type-target".into()));
+    seed(r, &target, "rep-type").await?;
+
+    // Point read: `GET /{id}` returns the representation directly.
+    let got = send(Outgoing {
+        method: "GET",
+        host,
+        target: "/rep-type-target",
+        headers: Vec::new(),
+        body: Vec::new(),
+    })
+    .await
+    .map_err(|e| format!("raw GET /rep-type-target: {e:?}"))?;
+    if got.status != 200 {
+        return Err(format!("GET /rep-type-target: expected 200, got {}", got.status));
+    }
+    let rep: serde_json::Value =
+        serde_json::from_slice(&got.body).map_err(|e| format!("get body is not JSON: {e}"))?;
+    // The representation is emitted externally-tagged (`{"Bead": {...}}` / `{"Generic": {...}}`),
+    // a separate envelope friction; unwrap the variant to reach the representation's members.
+    let inner = rep.get("Bead").or_else(|| rep.get("Generic")).unwrap_or(&rep);
+    let ty = inner
+        .get("type")
+        .ok_or_else(|| format!("representation has no `type` member: {rep}"))?;
+    if !ty.is_string() {
+        return Err(format!(
+            "`rep.type` is `{ty}`, not a string — core.lumen#rep declares `type: PathString` \
+             (core.lumen#PathString = string); the type `ref<BeadType>` is erased to its path on \
+             the wire, not emitted as a `{{scope,id,rev}}` ref struct"
+        ));
+    }
+
+    // `list` item: the same member on a page representation.
+    let listed = send(Outgoing {
+        method: "GET",
+        host,
+        target: "/-/list",
+        headers: Vec::new(),
+        body: Vec::new(),
+    })
+    .await
+    .map_err(|e| format!("raw GET /-/list: {e:?}"))?;
+    let page: serde_json::Value =
+        serde_json::from_slice(&listed.body).map_err(|e| format!("list body is not JSON: {e}"))?;
+    let items = page
+        .get("items")
+        .and_then(|i| i.as_array())
+        .ok_or_else(|| format!("list page has no `items` array: {page}"))?;
+    let item = items
+        .iter()
+        .map(|it| it.get("Bead").or_else(|| it.get("Generic")).unwrap_or(it))
+        .find(|inner| {
+            inner.get("id").and_then(|id| id.get("id")).and_then(|s| s.as_str())
+                == Some("rep-type-target")
+        })
+        .ok_or_else(|| format!("seeded `rep-type-target` absent from the list page: {page}"))?;
+    match item.get("type") {
+        Some(t) if t.is_string() => Ok(vec![]),
+        other => Err(format!(
+            "a `list` item's `type` is `{}`, not a string — `ResourcePage` items are \
+             representations and `rep.type` is a `PathString`",
+            other.map(|t| t.to_string()).unwrap_or_else(|| "absent".to_string())
+        )),
+    }
+}
+
 /// A filtered `list` must be REFUSED, not silently unfiltered. Claims no row.
 ///
 /// `capabilities()` advertises `ListCaps { conditions: [] }` over this binding because no `Filter`
@@ -4688,6 +4766,13 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
     record("delete idempotent", &mut covered, &mut failures, delete_twice_is_idempotent(&remote)).await;
     record("list", &mut covered, &mut failures, list_the_scopes_resources(&remote)).await;
     record("reads/shape", &mut covered, &mut failures, reads_page_resource_representations(&remote)).await;
+    record(
+        "rep/type",
+        &mut covered,
+        &mut failures,
+        representation_type_is_a_pathstring(&remote, &addr),
+    )
+    .await;
     record(
         "filtered list refused",
         &mut covered,
