@@ -497,6 +497,10 @@ pub enum PrimitiveCapabilities {
     /// a `duplex` both. One combined record could not express a scope that offers one and not the
     /// other.
     Push(PushCaps),
+    /// `revisions` — prior revisions are addressable at `/{id}/-/revisions`. Offered only by a
+    /// `versioned` scope (an `unversioned` scope mints none, so there is no history to list). Its
+    /// `selector` is advertised per-op, exactly as `get`/`list`/`export` advertise their own.
+    Revisions(RevisionsCaps),
     Export(ExportCaps),
     Create(CreateCaps),
     Put(PutCaps),
@@ -574,6 +578,10 @@ pub struct PushCaps {
 /// advertise their own." A scope advertising `selector: false` faults a `select` request 400
 /// `invalid-parameter` (core.lumen:1457).
 pub struct ExportCaps { pub revisions: bool, pub selector: bool }
+
+/// `revisions`' limit record — core.lumen#RevisionsCaps. Present only on a `versioned` scope.
+#[derive(Clone, Debug, Default)]
+pub struct RevisionsCaps { pub selector: bool }
 
 #[derive(Clone, Debug, Default)]
 pub struct CreateCaps {
@@ -875,7 +883,7 @@ pub trait BdpScope: Send + Sync {
     }
 
     async fn list(&self, _filter: &ListFilter, _page: Page)
-        -> Result<BdpResult<Vec<ResourceId>>, BdpError> {
+        -> Result<BdpResult<Vec<Representation>>, BdpError> {
         Ok(BdpResult::not_implemented())
     }
 

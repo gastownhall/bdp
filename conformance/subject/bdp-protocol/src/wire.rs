@@ -798,79 +798,105 @@ impl WireProblem {
     }
 }
 
-// ---- Capabilities (discovery: GET /:capabilities) -------------------------------
-// Externally tagged, lowercase op keys (`{"get":{"selector":false}}`, `{"unversioned":{}}`).
-// Mirrors `bdp_primitives::PrimitiveCapabilities` so the server can advertise its scope's REAL
-// `capabilities()` and a `RemoteScope` can PROXY them. Per Donna's advertised⟹implemented ruling,
-// the wire must faithfully carry the advertised set — INCLUDING the `Unversioned` flag, else an
-// unversioned scope's unpinned refs (`rev = None`) look pinned to the client (Connie finding #1).
-// `PrimitiveCapabilities` is `#[non_exhaustive]`: an unknown future variant has no wire arm and is
-// dropped (`from_trait` returns `None`) rather than silently mis-encoded.
+// ---- Capabilities (discovery: GET /sys/capabilities) ----------------------------
+// The discovery document is `Capabilities = { core, scope, packs? }` (core.lumen#Capabilities).
+// `core` is a RECORD KEYED BY PRIMITIVE — a primitive is supported iff its field is PRESENT
+// (core.lumen#CoreCapabilities), not an array of single-key objects. Only the thirteen CORE
+// primitives live here; `apply` (the batch pack), the `eval` query pack, the alias overlay
+// (`resolve`, advertised via the scope's `aliases` trait) and the RETIRED `changes` do NOT. The
+// scope-wide traits that are not per-primitive live in `scope` (core.lumen#ScopeCapabilities),
+// including the revision model — so an unversioned scope is read from `scope.revisionModel`, the
+// one place it is carried, and a `RemoteScope` proxies the whole document.
+//
+// Per-primitive wire limit records: the serde field names are the spec's camelCase. Each is a
+// named struct (not an enum arm) so it can sit in an `Option<_>` field of the `core` record and
+// round-trip through the client proxy.
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum WireCapability {
-    #[serde(rename = "get")]
-    Get { #[serde(default)] selector: bool },
-    #[serde(rename = "resolve")]
-    Resolve {
-        #[serde(default)] selector: bool,
-        #[serde(rename = "maxBatch", skip_serializing_if = "Option::is_none", default)] max_batch: Option<u32>,
-    },
-    #[serde(rename = "list")]
-    List {
-        #[serde(default)] conditions: Vec<String>,
-        #[serde(default)] selector: bool,
-        #[serde(default)] sort: bool,
-        #[serde(rename = "maxLimit", skip_serializing_if = "Option::is_none", default)] max_limit: Option<u32>,
-    },
-    #[serde(rename = "changes")]
-    Changes { #[serde(default)] sse: bool, #[serde(default)] jsonl: bool, #[serde(default)] filter: bool, #[serde(default)] selector: bool },
-    #[serde(rename = "pull")]
-    Pull { #[serde(default)] sse: bool, #[serde(default)] jsonl: bool, #[serde(default)] filter: bool, #[serde(default)] selector: bool },
-    #[serde(rename = "export")]
-    Export { #[serde(default)] revisions: bool, #[serde(default)] selector: bool },
-    #[serde(rename = "create")]
-    Create {
-        #[serde(rename = "serverAllocatesId", default)] server_allocates_id: bool,
-        #[serde(rename = "clientProposedId", default)] client_proposed_id: bool,
-        #[serde(rename = "idempotencyKey", default)] idempotency_key: bool,
-    },
-    #[serde(rename = "put")]
-    Put {
-        #[serde(rename = "ifMatch", default)]
-        if_match: bool,
-        #[serde(rename = "ifAbsent", default)]
-        if_absent: bool,
-    },
-    #[serde(rename = "patch")]
-    Patch { #[serde(rename = "ifMatch", default)] if_match: bool },
-    #[serde(rename = "delete")]
-    Delete { #[serde(rename = "ifMatch", default)] if_match: bool },
-    #[serde(rename = "apply")]
-    Apply {
-        #[serde(rename = "maxWrites", skip_serializing_if = "Option::is_none", default)] max_writes: Option<u32>,
-        #[serde(default)] acyclicity: bool,
-    },
-    #[serde(rename = "import")]
-    Import { #[serde(rename = "historyRestore", default)] history_restore: bool },
-    #[serde(rename = "evaluate")]
-    Evaluate {
-        #[serde(rename = "bdpAst", default)] bdp_ast: bool,
-        #[serde(rename = "bdpText", default)] bdp_text: bool,
-        #[serde(rename = "lumenAst", default)] lumen_ast: bool,
-        #[serde(rename = "lumenText", default)] lumen_text: bool,
-        #[serde(rename = "stgSpecific", default)] stg_specific: bool,
-    },
-    #[serde(rename = "call")]
-    Call { #[serde(rename = "asyncSupported", default)] async_supported: bool },
-    /// `cancel` carries no optional sub-capability (see `CancelCaps`), so the arm is empty and its
-    /// PRESENCE is the whole advertisement — like `unversioned`.
-    #[serde(rename = "cancel")]
-    Cancel {},
-    #[serde(rename = "aliases")]
-    Aliases { #[serde(default)] indexed: bool },
-    #[serde(rename = "unversioned")]
-    Unversioned {},
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WireGetCaps {
+    #[serde(default)] pub selector: bool,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WireListCaps {
+    #[serde(default)] pub conditions: Vec<String>,
+    #[serde(default)] pub selector: bool,
+    #[serde(default)] pub sort: bool,
+    #[serde(rename = "maxLimit", skip_serializing_if = "Option::is_none", default)] pub max_limit: Option<u32>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WirePullCaps {
+    #[serde(default)] pub sse: bool,
+    #[serde(default)] pub jsonl: bool,
+    #[serde(default)] pub filter: bool,
+    #[serde(default)] pub selector: bool,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WireCreateCaps {
+    #[serde(rename = "serverAllocatesId", default)] pub server_allocates_id: bool,
+    #[serde(rename = "clientProposedId", default)] pub client_proposed_id: bool,
+    #[serde(rename = "idempotencyKey", default)] pub idempotency_key: bool,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WirePutCaps {
+    #[serde(rename = "ifMatch", default)] pub if_match: bool,
+    #[serde(rename = "ifAbsent", default)] pub if_absent: bool,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WirePatchCaps {
+    #[serde(rename = "ifMatch", default)] pub if_match: bool,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WireDeleteCaps {
+    #[serde(rename = "ifMatch", default)] pub if_match: bool,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WireRevisionsCaps {
+    #[serde(default)] pub selector: bool,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WireExportCaps {
+    #[serde(default)] pub revisions: bool,
+    #[serde(default)] pub selector: bool,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WireImportCaps {
+    #[serde(rename = "historyRestore", default)] pub history_restore: bool,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WirePushCaps {
+    #[serde(rename = "maxBatch", skip_serializing_if = "Option::is_none", default)] pub max_batch: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub window: Option<u64>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WireCallCaps {
+    // The spec member is `async` (core.lumen#CallCaps); the Rust field cannot be the keyword, so it
+    // stays `async_supported` and renames on the wire. #487 authorises emitting it (call is core).
+    #[serde(rename = "async", default)] pub async_supported: bool,
+}
+/// `cancel` carries no optional sub-capability (core.lumen#CancelCaps), so its PRESENCE is the whole
+/// advertisement — the empty record `{}`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WireCancelCaps {}
+
+/// The `core` package's advertised primitives — a RECORD KEYED BY PRIMITIVE. A primitive is
+/// supported iff its field is PRESENT (core.lumen#CoreCapabilities); `get` is the floor and is
+/// always present. `apply`/`resolve`/`changes`/`evaluate` are deliberately ABSENT: they are not
+/// core primitives (packs, the alias overlay, and the retired changefeed).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WireCoreCapabilities {
+    pub get: WireGetCaps,
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub list: Option<WireListCaps>,
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub pull: Option<WirePullCaps>,
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub create: Option<WireCreateCaps>,
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub put: Option<WirePutCaps>,
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub patch: Option<WirePatchCaps>,
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub delete: Option<WireDeleteCaps>,
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub revisions: Option<WireRevisionsCaps>,
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub export: Option<WireExportCaps>,
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub import: Option<WireImportCaps>,
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub push: Option<WirePushCaps>,
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub call: Option<WireCallCaps>,
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub cancel: Option<WireCancelCaps>,
 }
 
 fn condition_to_str(c: &p::ConditionKind) -> &'static str {
@@ -902,81 +928,134 @@ fn condition_from_str(s: &str) -> Option<p::ConditionKind> {
     })
 }
 
-impl WireCapability {
-    /// `None` for an unknown (`#[non_exhaustive]`) future variant this crate hasn't learned.
-    pub fn from_trait(c: &p::PrimitiveCapabilities) -> Option<Self> {
+impl WireCoreCapabilities {
+    /// Build the `core` record from the scope's advertised set. Non-core variants
+    /// (`apply`/`resolve`/`changes`/`evaluate`, and the scope traits `aliases`/`unversioned`) are
+    /// NOT placed in the core record — they are packs, the alias overlay, the retired changefeed,
+    /// or scope-wide traits carried in `scope`.
+    pub fn from_trait(caps: &[p::PrimitiveCapabilities]) -> Self {
         use p::PrimitiveCapabilities as C;
-        Some(match c {
-            C::Get(g) => WireCapability::Get { selector: g.selector },
-            C::Resolve(r) => WireCapability::Resolve { selector: r.selector, max_batch: r.max_batch },
-            C::List(l) => WireCapability::List {
-                conditions: l.conditions.iter().map(|k| condition_to_str(k).to_string()).collect(),
-                selector: l.selector,
-                sort: l.sort,
-                max_limit: l.max_limit,
-            },
-            C::Changes(x) => WireCapability::Changes { sse: x.sse, jsonl: x.jsonl, filter: x.filter, selector: x.selector },
-            C::Pull(x) => WireCapability::Pull { sse: x.sse, jsonl: x.jsonl, filter: x.filter, selector: x.selector },
-            C::Export(x) => WireCapability::Export { revisions: x.revisions, selector: x.selector },
-            C::Create(x) => WireCapability::Create { server_allocates_id: x.server_allocates_id, client_proposed_id: x.client_proposed_id, idempotency_key: x.idempotency_key },
-            C::Put(c) => WireCapability::Put { if_match: c.if_match, if_absent: c.if_absent },
-            C::Patch(x) => WireCapability::Patch { if_match: x.if_match },
-            C::Delete(x) => WireCapability::Delete { if_match: x.if_match },
-            C::Apply(x) => WireCapability::Apply { max_writes: x.max_writes, acyclicity: x.acyclicity },
-            C::Import(x) => WireCapability::Import { history_restore: x.history_restore },
-            C::Evaluate(x) => WireCapability::Evaluate {
-                bdp_ast: x.bdp_ast, bdp_text: x.bdp_text, lumen_ast: x.lumen_ast, lumen_text: x.lumen_text, stg_specific: x.stg_specific,
-            },
-            C::Call(x) => WireCapability::Call { async_supported: x.async_supported },
-            C::Cancel(_) => WireCapability::Cancel {},
-            C::Aliases(a) => WireCapability::Aliases { indexed: a.indexed },
-            C::Unversioned(_) => WireCapability::Unversioned {},
-            _ => return None,
-        })
+        let mut w = WireCoreCapabilities::default();
+        for c in caps {
+            match c {
+                C::Get(g) => w.get = WireGetCaps { selector: g.selector },
+                C::List(l) => {
+                    w.list = Some(WireListCaps {
+                        conditions: l.conditions.iter().map(|k| condition_to_str(k).to_string()).collect(),
+                        selector: l.selector,
+                        sort: l.sort,
+                        max_limit: l.max_limit,
+                    })
+                }
+                C::Pull(x) => w.pull = Some(WirePullCaps { sse: x.sse, jsonl: x.jsonl, filter: x.filter, selector: x.selector }),
+                C::Create(x) => {
+                    w.create = Some(WireCreateCaps {
+                        server_allocates_id: x.server_allocates_id,
+                        client_proposed_id: x.client_proposed_id,
+                        idempotency_key: x.idempotency_key,
+                    })
+                }
+                C::Put(x) => w.put = Some(WirePutCaps { if_match: x.if_match, if_absent: x.if_absent }),
+                C::Patch(x) => w.patch = Some(WirePatchCaps { if_match: x.if_match }),
+                C::Delete(x) => w.delete = Some(WireDeleteCaps { if_match: x.if_match }),
+                C::Revisions(x) => w.revisions = Some(WireRevisionsCaps { selector: x.selector }),
+                C::Export(x) => w.export = Some(WireExportCaps { revisions: x.revisions, selector: x.selector }),
+                C::Import(x) => w.import = Some(WireImportCaps { history_restore: x.history_restore }),
+                C::Push(x) => w.push = Some(WirePushCaps { max_batch: x.max_batch, window: x.window }),
+                C::Call(x) => w.call = Some(WireCallCaps { async_supported: x.async_supported }),
+                C::Cancel(_) => w.cancel = Some(WireCancelCaps {}),
+                // Not core: packs, the alias overlay, the retired changefeed, and scope traits.
+                C::Resolve(_) | C::Apply(_) | C::Changes(_) | C::Evaluate(_) | C::Aliases(_) | C::Unversioned(_) => {}
+                _ => {}
+            }
+        }
+        w
     }
 
-    pub fn into_trait(self) -> p::PrimitiveCapabilities {
+    /// Decode the `core` record back to the trait set, for a `RemoteScope` proxy.
+    pub fn into_trait(self) -> Vec<p::PrimitiveCapabilities> {
         use p::*;
-        match self {
-            WireCapability::Get { selector } => PrimitiveCapabilities::Get(GetCaps { selector }),
-            WireCapability::Resolve { selector, max_batch } => PrimitiveCapabilities::Resolve(ResolveCaps { selector, max_batch }),
-            WireCapability::List { conditions, selector, sort, max_limit } => PrimitiveCapabilities::List(ListCaps {
-                conditions: conditions.iter().filter_map(|s| condition_from_str(s)).collect(),
-                selector,
-                sort,
-                max_limit,
-            }),
-            WireCapability::Changes { sse, jsonl, filter, selector } => PrimitiveCapabilities::Changes(ChangesCaps { sse, jsonl, filter, selector }),
-            WireCapability::Pull { sse, jsonl, filter, selector } => PrimitiveCapabilities::Pull(PullCaps { sse, jsonl, filter, selector }),
-            WireCapability::Export { revisions, selector } => PrimitiveCapabilities::Export(ExportCaps { revisions, selector }),
-            WireCapability::Create { server_allocates_id, client_proposed_id, idempotency_key } => PrimitiveCapabilities::Create(CreateCaps { server_allocates_id, client_proposed_id, idempotency_key }),
-            WireCapability::Put { if_match, if_absent } => PrimitiveCapabilities::Put(PutCaps { if_match, if_absent }),
-            WireCapability::Patch { if_match } => PrimitiveCapabilities::Patch(PatchCaps { if_match }),
-            WireCapability::Delete { if_match } => PrimitiveCapabilities::Delete(DeleteCaps { if_match }),
-            WireCapability::Apply { max_writes, acyclicity } => PrimitiveCapabilities::Apply(ApplyCaps { max_writes, acyclicity }),
-            WireCapability::Import { history_restore } => PrimitiveCapabilities::Import(ImportCaps { history_restore }),
-            WireCapability::Evaluate { bdp_ast, bdp_text, lumen_ast, lumen_text, stg_specific } => PrimitiveCapabilities::Evaluate(EvaluateCaps {
-                bdp_ast, bdp_text, lumen_ast, lumen_text, stg_specific,
-            }),
-            WireCapability::Call { async_supported } => PrimitiveCapabilities::Call(CallCaps { async_supported }),
-            WireCapability::Cancel {} => PrimitiveCapabilities::Cancel(CancelCaps {}),
-            WireCapability::Aliases { indexed } => PrimitiveCapabilities::Aliases(AliasesCaps { indexed }),
-            WireCapability::Unversioned {} => PrimitiveCapabilities::Unversioned(UnversionedCaps {}),
+        let mut v: Vec<PrimitiveCapabilities> = Vec::new();
+        v.push(PrimitiveCapabilities::Get(GetCaps { selector: self.get.selector }));
+        if let Some(x) = self.list {
+            v.push(PrimitiveCapabilities::List(ListCaps {
+                conditions: x.conditions.iter().filter_map(|s| condition_from_str(s)).collect(),
+                selector: x.selector,
+                sort: x.sort,
+                max_limit: x.max_limit,
+            }));
         }
+        if let Some(x) = self.pull { v.push(PrimitiveCapabilities::Pull(PullCaps { sse: x.sse, jsonl: x.jsonl, filter: x.filter, selector: x.selector })); }
+        if let Some(x) = self.create { v.push(PrimitiveCapabilities::Create(CreateCaps { server_allocates_id: x.server_allocates_id, client_proposed_id: x.client_proposed_id, idempotency_key: x.idempotency_key })); }
+        if let Some(x) = self.put { v.push(PrimitiveCapabilities::Put(PutCaps { if_match: x.if_match, if_absent: x.if_absent })); }
+        if let Some(x) = self.patch { v.push(PrimitiveCapabilities::Patch(PatchCaps { if_match: x.if_match })); }
+        if let Some(x) = self.delete { v.push(PrimitiveCapabilities::Delete(DeleteCaps { if_match: x.if_match })); }
+        if let Some(x) = self.revisions { v.push(PrimitiveCapabilities::Revisions(RevisionsCaps { selector: x.selector })); }
+        if let Some(x) = self.export { v.push(PrimitiveCapabilities::Export(ExportCaps { revisions: x.revisions, selector: x.selector })); }
+        if let Some(x) = self.import { v.push(PrimitiveCapabilities::Import(ImportCaps { history_restore: x.history_restore })); }
+        if let Some(x) = self.push { v.push(PrimitiveCapabilities::Push(PushCaps { max_batch: x.max_batch, window: x.window })); }
+        if let Some(x) = self.call { v.push(PrimitiveCapabilities::Call(CallCaps { async_supported: x.async_supported })); }
+        if self.cancel.is_some() { v.push(PrimitiveCapabilities::Cancel(CancelCaps {})); }
+        v
     }
 }
 
-/// Encode a scope's advertised capabilities for the discovery response.
-/// The discovery document. It carries BOTH advertised surfaces because they answer different
-/// questions: `scope` is what the store GUARANTEES, `primitives` is what you may CALL. Before this
-/// the endpoint returned the bare primitive array, so a client had no way to read the scope's
-/// traits — which left a conformance case for a trait-dependent fault (a write's `410` under
-/// `permanent`, `delete`'s `404`) with nothing to key on, and no honest option but to assert the
-/// behaviour unconditionally.
+/// The discovery document `Capabilities = { core, scope, packs? }` (core.lumen#Capabilities),
+/// served at `GET /sys/capabilities`. `core` is the base package's primitives keyed by primitive;
+/// `scope` is the scope-wide traits a client needs to key trait-dependent behaviour on (a write's
+/// `410` under `permanent`, `delete`'s `404`); `packs` is reserved for other packages (the
+/// query/batch/domain packs) and is omitted when empty. A `RemoteScope` reads the whole document to
+/// proxy the scope.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WireDiscovery {
+pub struct WireCapabilities {
+    pub core: WireCoreCapabilities,
     pub scope: WireScopeCapabilities,
-    pub primitives: Vec<WireCapability>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub packs: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+impl WireCapabilities {
+    pub fn from_traits(scope: &p::ScopeCapabilities, prims: &[p::PrimitiveCapabilities]) -> Self {
+        WireCapabilities {
+            core: WireCoreCapabilities::from_trait(prims),
+            scope: WireScopeCapabilities::from_trait(scope),
+            packs: None,
+        }
+    }
+
+    pub fn into_traits(self) -> Result<(p::ScopeCapabilities, Vec<p::PrimitiveCapabilities>), String> {
+        Ok((self.scope.to_trait()?, self.core.into_trait()))
+    }
+}
+
+/// The discovery signpost returned by `GET /` (core.lumen#ServiceDescriptor) — a THIN envelope that
+/// names the protocol and LINKS to the rest, never embedding it. With `get` and `/sys/capabilities`
+/// it is the mandatory floor. `scope`/`base`/`revision` are optional and omitted here; `links` is
+/// always present (its own members are each optional — an absent relation is one the scope omits).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WireServiceDescriptor {
+    pub version: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub revision: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub scope: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub base: Option<String>,
+    pub links: WireServiceLinks,
+}
+
+/// The RFC 8631 discovery link set (core.lumen#ServiceLinks). A relation's absence means the scope
+/// does not offer it; the fixed well-known paths are the floor and a client MAY hardcode them.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WireServiceLinks {
+    #[serde(rename = "serviceDesc", skip_serializing_if = "Option::is_none", default)]
+    pub service_desc: Option<String>,
+    #[serde(rename = "serviceMeta", skip_serializing_if = "Option::is_none", default)]
+    pub service_meta: Option<String>,
+    #[serde(rename = "serviceDoc", skip_serializing_if = "Option::is_none", default)]
+    pub service_doc: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub changes: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1032,14 +1111,6 @@ impl WireScopeCapabilities {
     }
 }
 
-pub fn caps_to_wire(caps: &[p::PrimitiveCapabilities]) -> Vec<WireCapability> {
-    caps.iter().filter_map(WireCapability::from_trait).collect()
-}
-
-/// Decode an advertised-capabilities response back to the trait form.
-pub fn caps_from_wire(wire: Vec<WireCapability>) -> Vec<p::PrimitiveCapabilities> {
-    wire.into_iter().map(WireCapability::into_trait).collect()
-}
 
 /// One line of an `export` JSONL stream.
 ///
@@ -1271,39 +1342,80 @@ mod tests {
     }
 
     #[test]
-    fn capabilities_roundtrip_through_wire_incl_unversioned_and_limits() {
+    fn capabilities_roundtrip_through_wire_preserves_core_limits_and_scope() {
         use p::*;
+        // The scope-wide traits. The unversioned flag whose loss is Connie finding #1 is now
+        // carried HERE, in `scope.revisionModel`, not as a per-primitive capability — and it MUST
+        // survive the wire so an unversioned scope's unpinned refs don't look pinned to a client.
+        let scope = ScopeCapabilities {
+            storage_classes: vec![StorageClass::Durable],
+            revision_model: RevisionModel::Unversioned,
+            id_model: IdModel::Reusable,
+        };
+        // The core primitives, with the numeric limits that must not flatten to booleans.
         let caps = vec![
             PrimitiveCapabilities::Get(GetCaps { selector: true }),
             PrimitiveCapabilities::Create(CreateCaps { server_allocates_id: true, client_proposed_id: false, idempotency_key: true }),
-            PrimitiveCapabilities::Apply(ApplyCaps { max_writes: Some(100), acyclicity: true }),
             PrimitiveCapabilities::List(ListCaps {
                 conditions: vec![ConditionKind::Compare, ConditionKind::IsType],
                 selector: false,
                 sort: true,
                 max_limit: Some(500),
             }),
-            // The flag whose loss is Connie finding #1 — it MUST survive the wire.
-            PrimitiveCapabilities::Unversioned(UnversionedCaps {}),
-            // aliases capability (resource-model.md §65), with its `indexed` perf hint.
-            PrimitiveCapabilities::Aliases(AliasesCaps { indexed: true }),
+            PrimitiveCapabilities::Revisions(RevisionsCaps { selector: true }),
+            PrimitiveCapabilities::Push(PushCaps { max_batch: Some(4), window: Some(2) }),
+            PrimitiveCapabilities::Call(CallCaps { async_supported: true }),
+            PrimitiveCapabilities::Cancel(CancelCaps {}),
         ];
-        // Round-trip through the JSON wire form a server would send and a client would parse.
-        let bytes = serde_json::to_vec(&caps_to_wire(&caps)).unwrap();
-        let back = caps_from_wire(serde_json::from_slice(&bytes).unwrap());
+        // Round-trip through the `Capabilities` document a server sends and a client proxies.
+        let doc = WireCapabilities::from_traits(&scope, &caps);
+        let bytes = serde_json::to_vec(&doc).unwrap();
+        let parsed: WireCapabilities = serde_json::from_slice(&bytes).unwrap();
+        let (scope_back, back) = parsed.into_traits().unwrap();
 
-        assert!(back.iter().any(|c| matches!(c, PrimitiveCapabilities::Unversioned(_))), "Unversioned lost over the wire");
-        // limits preserved, not flattened to booleans
-        let apply = back.iter().find_map(|c| match c { PrimitiveCapabilities::Apply(a) => Some(a), _ => None }).unwrap();
-        assert_eq!(apply.max_writes, Some(100));
-        assert!(apply.acyclicity);
+        // The scope's revision model survives — the finding-#1 flag, now in `scope`.
+        assert_eq!(scope_back.revision_model, RevisionModel::Unversioned, "revisionModel lost over the wire");
+        // Core limits preserved, not flattened to booleans.
         let list = back.iter().find_map(|c| match c { PrimitiveCapabilities::List(l) => Some(l), _ => None }).unwrap();
         assert_eq!(list.conditions, vec![ConditionKind::Compare, ConditionKind::IsType]);
         assert_eq!(list.max_limit, Some(500));
+        let push = back.iter().find_map(|c| match c { PrimitiveCapabilities::Push(p) => Some(p), _ => None }).unwrap();
+        assert_eq!(push.max_batch, Some(4));
+        assert_eq!(push.window, Some(2));
         let get = back.iter().find_map(|c| match c { PrimitiveCapabilities::Get(g) => Some(g), _ => None }).unwrap();
         assert!(get.selector);
-        let aliases = back.iter().find_map(|c| match c { PrimitiveCapabilities::Aliases(a) => Some(a), _ => None }).unwrap();
-        assert!(aliases.indexed, "aliases.indexed lost over the wire");
+        let revisions = back.iter().find_map(|c| match c { PrimitiveCapabilities::Revisions(r) => Some(r), _ => None }).unwrap();
+        assert!(revisions.selector, "revisions.selector lost over the wire");
+        assert!(back.iter().any(|c| matches!(c, PrimitiveCapabilities::Call(x) if x.async_supported)), "call.asyncSupported lost");
+        assert!(back.iter().any(|c| matches!(c, PrimitiveCapabilities::Cancel(_))), "cancel lost over the wire");
+    }
+
+    #[test]
+    fn service_descriptor_serialises_version_and_well_known_links() {
+        let sd = WireServiceDescriptor {
+            version: "0.2.3".into(),
+            revision: None,
+            scope: None,
+            base: Some("http://127.0.0.1:8080".into()),
+            links: WireServiceLinks {
+                service_desc: Some("http://127.0.0.1:8080/bdp/openapi".into()),
+                service_meta: Some("http://127.0.0.1:8080/sys/capabilities".into()),
+                service_doc: None,
+                changes: Some("http://127.0.0.1:8080/sys/changes".into()),
+            },
+        };
+        let v: serde_json::Value = serde_json::from_slice(&serde_json::to_vec(&sd).unwrap()).unwrap();
+        assert_eq!(v["version"], "0.2.3");
+        // The RFC 8631 relation NAMES are camelCase on the wire, and point at the floor paths.
+        assert_eq!(v["links"]["serviceMeta"], "http://127.0.0.1:8080/sys/capabilities");
+        assert_eq!(v["links"]["serviceDesc"], "http://127.0.0.1:8080/bdp/openapi");
+        // Absent optional members are OMITTED, not null — an absent relation means "not offered".
+        assert!(v["links"].get("serviceDoc").is_none(), "an absent link relation must be omitted");
+        assert!(v.get("scope").is_none(), "an absent optional member must be omitted");
+        // And it round-trips back.
+        let back: WireServiceDescriptor = serde_json::from_value(v).unwrap();
+        assert_eq!(back.version, "0.2.3");
+        assert_eq!(back.links.service_meta.as_deref(), Some("http://127.0.0.1:8080/sys/capabilities"));
     }
 
     /// THE THREE REFUSAL CLASSES NOW SHARE ONE STATUS AND ARE TOLD APART BY CODE ALONE.
