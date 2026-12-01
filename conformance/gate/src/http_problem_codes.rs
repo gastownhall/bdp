@@ -300,7 +300,20 @@ mod tests {
     #[test]
     fn the_http_binding_parse_is_not_vacuous() {
         let sites = http_layer_problem_sites();
-        const SITES: usize = 26;
+        // 26 -> 28, AND BOTH NEW SITES CARRY A REGISTERED CODE, which is why
+        // `UNREGISTERED_SITES` does not move with them. The bare-id flip (core.lumen#rep: a bare
+        // `id` is refused on `create`, the proposal rides `requestedId`) added two refusals the
+        // literal scanner can see: `do_put`'s `requestedId`-is-create-only refusal
+        // (core.lumen#put) and `do_apply`'s bare-`id`-in-a-`bCreate` refusal. Both are
+        // `(400, "invalid-parameter")`.
+        //
+        // TWO FURTHER REFUSALS THE SAME COMMIT ADDED ARE NOT IN THIS COUNT, and saying so is the
+        // point of a pinned population: `do_create`'s `clientProposedId` dual and its
+        // unsupported-arm decline both go through `unadvertised()` -> `problem_response()`, which
+        // builds the code from a `BdpError` variant rather than a literal. They are emissions this
+        // scan structurally cannot see, so this count is 28 of 30 actual refusal sites in the
+        // handler file -- a limit of the instrument, not a gap in the change.
+        const SITES: usize = 28;
         assert!(
             sites.len() == SITES,
             "parsed {} `problem_body` call sites in the HTTP binding, expected {SITES}. {} Every \
