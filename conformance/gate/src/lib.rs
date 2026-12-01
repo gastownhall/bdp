@@ -2781,4 +2781,125 @@ mod tests {
         );
     }
 
+    /// COMPANION to `no_source_cites_the_spec_by_line_number`, closing the gap that guard names in
+    /// its own second caveat: FORM is not TARGET. A `#listCondition-1288` has the anchor
+    /// form, so the form guard waves it through — yet it names no section: the
+    /// `-1288` is a line number welded onto a real slug, the exact rot the sweep set out to kill,
+    /// wearing the anchor's clothes. An anchor at the wrong target is as wrong as a stale line
+    /// number; it is merely wrong where a reader can see it.
+    ///
+    /// RESOLUTION, NOT FORM. The valid anchor set is the `## <slug>` headings of `core.lumen` (the
+    /// SpecBead output-slug convention). Every `core.lumen#<slug>` a source carries must name one
+    /// of them. When the spec adopts the stable-id model — a `/// id:` attribute per declaration —
+    /// this test's anchor SOURCE moves from the headings to that id set; the check is unchanged,
+    /// only where it reads the valid names from.
+    ///
+    /// SCOPE is the conformance `.rs` sources, exactly as the form guard's. A spec-internal
+    /// cross-reference between `.lumen` files (lumendoc's `[[...]]` links) is lumendoc's resolver
+    /// to check, not this gate's.
+    ///
+    /// NOT A WHITELIST. The valid set is DERIVED from `core.lumen` on every run, so a renamed or
+    /// deleted section invalidates every citation of it the same run — a hand-kept allow-list
+    /// would instead keep vouching for a name the spec had dropped.
+    #[test]
+    fn every_anchor_citation_resolves_to_a_core_lumen_section() {
+        fn rs_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            let Ok(entries) = std::fs::read_dir(dir) else { return };
+            for e in entries.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    if p.file_name().is_some_and(|n| n == "target") {
+                        continue;
+                    }
+                    rs_files(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+
+        // The valid anchor set: the first token of each ATX (`#`..`######`) heading in the spec —
+        // the `## <slug>` the SpecBead convention generates an anchor for. DERIVED, never listed:
+        // a dropped section drops out of the set the same run a citation of it goes stale.
+        let sections: std::collections::HashSet<&str> = CORE_LUMEN
+            .lines()
+            .filter_map(|l| {
+                let after_hashes = l.trim_start().trim_start_matches('#');
+                // A heading is `#`+ then whitespace; `///` and prose starting mid-word are not.
+                if after_hashes == l.trim_start() || !after_hashes.starts_with(char::is_whitespace) {
+                    return None;
+                }
+                after_hashes.split_whitespace().next()
+            })
+            .collect();
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut files = Vec::new();
+        rs_files(&root, &mut files);
+
+        let mut seen = 0usize;
+        let mut offenders: Vec<String> = Vec::new();
+        for f in &files {
+            let Ok(src) = std::fs::read_to_string(f) else { continue };
+            let name = f.file_name().unwrap_or_default().to_string_lossy().to_string();
+            for (i, line) in src.lines().enumerate() {
+                let mut from = 0;
+                while let Some(rel) = line[from..].find("core.lumen#") {
+                    let at = from + rel + "core.lumen#".len();
+                    // The slug is the maximal run of anchor-slug chars; a trailing `.` is sentence
+                    // punctuation and is dropped (`#export.` → `export`). A line-number tail is NOT
+                    // punctuation: `#listCondition-1288` keeps its `-1288` and so fails to resolve.
+                    let raw: String = line[at..]
+                        .chars()
+                        .take_while(|c| {
+                            c.is_ascii_alphanumeric() || *c == '_' || *c == '-' || *c == '.'
+                        })
+                        .collect();
+                    let slug = raw.trim_end_matches('.');
+                    if !slug.is_empty() {
+                        seen += 1;
+                        if !sections.contains(slug) {
+                            offenders.push(format!(
+                                "{name}:{} -> core.lumen#{slug}   {}",
+                                i + 1,
+                                line.trim()
+                            ));
+                        }
+                    }
+                    from = at;
+                }
+            }
+        }
+
+        // NOT VACUOUS in three directions, each measured: the spec parsed to a real section set,
+        // the walk reached real sources, and those sources actually carried anchors to resolve.
+        // Any one failing silently would let this pass by resolving nothing against nothing.
+        assert!(
+            sections.len() >= 50,
+            "parsed only {} `##` section anchors from core.lumen — the heading scan is broken, so \
+             resolution here would pass by having nothing to resolve against",
+            sections.len()
+        );
+        assert!(
+            files.len() >= 9,
+            "the walk found only {} .rs file(s) under {:?} — it is not reaching the sources",
+            files.len(),
+            root
+        );
+        assert!(
+            seen >= 50,
+            "examined only {seen} `core.lumen#` anchor(s) — the walk or the slug scan is wrong, so \
+             a pass here means nothing"
+        );
+        assert!(
+            offenders.is_empty(),
+            "{} source citation(s) name a `core.lumen#` anchor that resolves to NO `##` section of \
+             core.lumen:\n  {}\nThe anchor FORM is right but the TARGET is not a section — a renamed \
+             section, or a line number welded onto a slug (`#listCondition-1288`). Cite an existing \
+             `## <section>`; the valid set is derived from core.lumen on every run.",
+            offenders.len(),
+            offenders.join("\n  ")
+        );
+    }
+
 }
