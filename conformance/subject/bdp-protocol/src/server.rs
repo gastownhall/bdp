@@ -370,10 +370,13 @@ impl<S: BdpScope> Server<S> {
         match self.scope.list(&p::ListFilter(vec![]), page).await {
             Ok(res) if res.not_implemented => unmapped("list not implemented by this scope"),
             Ok(res) => match res.value {
-                Some(ids) => {
-                    // THE PAGE ENVELOPE, not a bare array. See `WirePage` for the ruling and why
-                    // emitting it is catch-up against a rule in force at the frozen tag.
-                    let items: Vec<WireResourceId> = ids.iter().map(WireResourceId::from_trait).collect();
+                Some(reps) => {
+                    // THE PAGE ENVELOPE of REPRESENTATIONS, not refs. #487 pins `list` success as
+                    // `ResourcePage` — a `Page` whose items are `Resource` representations — so
+                    // `list` now pages the same element `do_revisions` does, and the store's `list`
+                    // yields representations rather than ids.
+                    let items: Vec<WireRepresentation> =
+                        reps.iter().map(WireRepresentation::from_trait).collect();
                     let page = crate::wire::WirePage::of(items, &res.protocol);
                     attach(HttpResponse::json(200, serde_json::to_vec(&page).unwrap()), &res.protocol)
                 }

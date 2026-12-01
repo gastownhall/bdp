@@ -829,13 +829,73 @@ async fn list_the_scopes_resources(r: &RemoteScope) -> Result<Vec<SurfaceId>, St
         return Err("list advertised but not_implemented".into());
     }
     let ids: BTreeSet<String> =
-        res.value.ok_or("list returned Ok with no ids")?.iter().map(|r| r.id.0.to_string()).collect();
+        res.value.ok_or("list returned Ok with no page")?.iter().map(|r| r.id().id.0.to_string()).collect();
     for want in ["list-a", "list-b"] {
         if !ids.contains(want) {
             return Err(format!("`{want}` was seeded but is absent from list (got {} ids)", ids.len()));
         }
     }
     Ok(vec![op("list")])
+}
+
+/// `list` and `revisions` return a `ResourcePage` — a page whose items are full `Resource`
+/// representations, not bare refs. Claims no row.
+///
+/// #487 pins `success = { status = 200, schema = "ResourcePage" }` for both reads (core.lumen
+/// #ResourcePage: "a `Page` whose items are `Resource` representations"). Before it, `list` paged
+/// refs — `{scope,id,rev}` with no body — and the one thing a ref-paging `list` does that a
+/// conforming one must not is pass `list_the_scopes_resources`, which only checks that the seeded
+/// IDS are present and so is blind to whether the item carries its representation. This is the
+/// assertion that distinguishes the two: it reads the item's `properties` back and requires the
+/// seeded content, which a ref cannot carry. The decode is itself load-bearing — a page of refs
+/// does not deserialize as `Page<WireRepresentation>`, so a ref-paging server trips the transport
+/// arm below rather than reaching the content check — and reading the properties makes "it is a
+/// representation" explicit rather than resting on the decoder alone.
+async fn reads_page_resource_representations(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    let target = ResourceId::head(Scope::This, Id("shape-target".into()));
+    seed(r, &target, "shape-text").await?;
+
+    let listed = r
+        .list(&ListFilter(vec![]), Page::default())
+        .await
+        .map_err(|e| format!("list transport: {e:?}"))?;
+    if listed.not_implemented {
+        return Err("list advertised but not_implemented".into());
+    }
+    let items = listed.value.ok_or("list returned Ok with no page")?;
+    let item = items
+        .iter()
+        .find(|rep| rep.id().id.0.as_ref() == "shape-target")
+        .ok_or("seeded `shape-target` is absent from the list page")?;
+    let props = bead_properties(item)?;
+    if props["text"] != serde_json::json!("shape-text") {
+        return Err(format!(
+            "`list` item for `shape-target` does not carry its representation — a `ResourcePage` \
+             pages `Resource` representations, not refs; got properties {props}"
+        ));
+    }
+
+    // `revisions` is `ResourcePage`-shaped too (#487). Asserted on the same seed so the two reads
+    // are held to one shape.
+    let revs = r
+        .revisions(&target, None, Page::default())
+        .await
+        .map_err(|e| format!("revisions transport: {e:?}"))?;
+    if revs.not_implemented {
+        return Err("revisions advertised but not_implemented".into());
+    }
+    let history = revs.value.ok_or("revisions returned Ok with no page")?;
+    let newest = history
+        .last()
+        .ok_or("revisions page is empty for a resource that was just seeded")?;
+    let rprops = bead_properties(newest)?;
+    if rprops["text"] != serde_json::json!("shape-text") {
+        return Err(format!(
+            "`revisions` item does not carry its representation — a `ResourcePage` pages \
+             representations; got properties {rprops}"
+        ));
+    }
+    Ok(vec![])
 }
 
 /// A filtered `list` must be REFUSED, not silently unfiltered. Claims no row.
@@ -2715,9 +2775,9 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
             .list(&ListFilter(vec![]), Page { after: after.clone(), from: None, limit: Some(2) })
             .await
             .map_err(|e| format!("list step {step}: {e:?}"))?;
-        let ids = res.value.ok_or("list returned no value")?;
-        for id in &ids {
-            let s = id.id.0.to_string();
+        let reps = res.value.ok_or("list returned no value")?;
+        for rep in &reps {
+            let s = rep.id().id.0.to_string();
             if s.starts_with("page-walk-") {
                 if seen.contains(&s) {
                     return Err(format!(
@@ -4627,6 +4687,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
     record("delete/404", &mut covered, &mut failures, delete_never_existed_404(&remote)).await;
     record("delete idempotent", &mut covered, &mut failures, delete_twice_is_idempotent(&remote)).await;
     record("list", &mut covered, &mut failures, list_the_scopes_resources(&remote)).await;
+    record("reads/shape", &mut covered, &mut failures, reads_page_resource_representations(&remote)).await;
     record(
         "filtered list refused",
         &mut covered,

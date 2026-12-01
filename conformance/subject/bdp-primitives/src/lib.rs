@@ -883,7 +883,7 @@ pub trait BdpScope: Send + Sync {
     }
 
     async fn list(&self, _filter: &ListFilter, _page: Page)
-        -> Result<BdpResult<Vec<ResourceId>>, BdpError> {
+        -> Result<BdpResult<Vec<Representation>>, BdpError> {
         Ok(BdpResult::not_implemented())
     }
 

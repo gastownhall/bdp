@@ -634,7 +634,7 @@ impl BdpScope for RemoteScope {
     /// caller who asked for a subset. `capabilities()` already advertises `conditions: []` for the
     /// same reason; this is the enforcement behind that advertisement.
     async fn list(&self, filter: &p::ListFilter, page: p::Page)
-        -> Result<p::BdpResult<Vec<p::ResourceId>>, p::BdpError> {
+        -> Result<p::BdpResult<Vec<p::Representation>>, p::BdpError> {
         if !filter.0.is_empty() {
             return Err(p::BdpError::Backend(
                 "this binding carries no `where` encoding, so a filtered `list` cannot be \
@@ -671,10 +671,10 @@ impl BdpScope for RemoteScope {
                 // cursor and head are lifted back into `protocol`, so a caller driving
                 // `RemoteScope` as a `BdpScope` resumes exactly as it would in-process. Dropping
                 // them here would make the wire client the one place a walk cannot terminate.
-                let page: crate::wire::WirePage<WireResourceId> = serde_json::from_slice(&resp.body)
+                let page: crate::wire::WirePage<WireRepresentation> = serde_json::from_slice(&resp.body)
                     .map_err(|e| p::BdpError::Backend(format!("bad list response: {e}")))?;
-                let ids = page.items.iter().map(|w| w.to_trait()).collect();
-                let mut res = p::BdpResult::ok(ids);
+                let reps = page.items.into_iter().map(|w| w.to_trait()).collect();
+                let mut res = p::BdpResult::ok(reps);
                 res.protocol = page_protocol(&page.cursor, page.head);
                 Ok(res)
             }

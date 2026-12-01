@@ -1391,7 +1391,7 @@ impl BdpScope for InMemScope {
 
     /// list — current resources in THIS scope (latest-rev-per-id, not deleted) matching a flat
     /// `ListFilter`, as pinned refs, ordered by id. Mirrors pg's current-state projection.
-    async fn list(&self, filter: &ListFilter, page: Page) -> Result<BdpResult<Vec<ResourceId>>, BdpError> {
+    async fn list(&self, filter: &ListFilter, page: Page) -> Result<BdpResult<Vec<Representation>>, BdpError> {
         let store = self.store.read().unwrap();
         let mut heads: Vec<&Row> = store
             .by_id
@@ -1417,10 +1417,14 @@ impl BdpScope for InMemScope {
                 }
             }
             if keep {
-                out.push(ResourceId::pinned(
-                    Scope::Named(ScopeName(self.scope_name.clone().into())),
-                    Id(row.id.clone().into()),
-                    Rev(row.rev.clone().into()),
+                // #487 pins `list` success as `ResourcePage` — a page of `Resource` REPRESENTATIONS,
+                // not refs — so `list` now yields the same element `revisions` does. `bead_from_row`
+                // carries the pinned `rev` from the row, so the id inside each representation still
+                // identifies the exact revision the ref form used to.
+                out.push(bead_from_row(
+                    &Scope::Named(ScopeName(self.scope_name.clone().into())),
+                    &Id(row.id.clone().into()),
+                    row,
                 ));
             }
         }
@@ -1437,7 +1441,7 @@ impl BdpScope for InMemScope {
         // assuming it stopped at her tree is what caught it.
         if let Some(c) = &page.after {
             let resume_after = String::from_utf8_lossy(&c.0).into_owned();
-            out.retain(|r| r.id.0.as_ref() > resume_after.as_str());
+            out.retain(|r| r.id().id.0.as_ref() > resume_after.as_str());
         }
 
         let total_after_cursor = out.len();
@@ -1449,7 +1453,7 @@ impl BdpScope for InMemScope {
         // of a walk and a caller looping on `head` would never terminate. The scope knows whether
         // anything is left; that is the authoritative signal and it is the one reported.
         let head = out.len() == total_after_cursor;
-        let cursor = out.last().map(|r| Cursor(Bytes::from(r.id.0.as_ref().to_owned().into_bytes())));
+        let cursor = out.last().map(|r| Cursor(Bytes::from(r.id().id.0.as_ref().to_owned().into_bytes())));
         Ok(BdpResult::ok(out).with_protocol(ProtocolMeta {
             // `cursor` is null once `head`: there is nothing further to resume from, and handing
             // back a position that yields an empty page invites an endless poll.
@@ -1608,7 +1612,20 @@ impl BdpScope for InMemScope {
         let mut out = vec![ExportRecord::Begin(ExportBegin {
             cursor: Cursor(Bytes::from(cur_ord.to_string().into_bytes())),
         })];
-        let ids = self.list(filter, page).await?.value.unwrap_or_default();
+        // MAP the page back to ids, do NOT consume `list`'s representations. `list` now pages
+        // `Resource` representations (#487), but export must keep reading its own rows: the
+        // `revisions=true` arm drives `store.by_id` by id, and the current-state arm re-reads via
+        // `get` under export's OWN refuse-selector contract (checked above). Building records from
+        // `list`'s reps would couple export's payload to `list`'s projection path, so a future
+        // honored `ListCaps.selector` could leak a projection into a backup export never asked for.
+        let ids: Vec<ResourceId> = self
+            .list(filter, page)
+            .await?
+            .value
+            .unwrap_or_default()
+            .iter()
+            .map(|rep| rep.id().clone())
+            .collect();
         let scope_du = Scope::Named(ScopeName(self.scope_name.clone().into()));
         let mut count = 0u64;
         for rid in &ids {

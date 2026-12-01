@@ -17,8 +17,8 @@ fn scope() -> InMemScope {
     InMemScope::new(format!("test-{}", Uuid::new_v4()))
 }
 
-fn ids(v: Vec<ResourceId>) -> Vec<String> {
-    v.iter().map(|r| r.id.0.to_string()).collect()
+fn ids(v: Vec<Representation>) -> Vec<String> {
+    v.iter().map(|r| r.id().id.0.to_string()).collect()
 }
 
 #[tokio::test]
@@ -245,7 +245,7 @@ async fn list_empty_and_compare() {
     s.put(ResourceId::head(Scope::This, Id("c".into())), body("Task", r#"{"status":"open"}"#), Guards::default()).await.unwrap();
     let all = s.list(&ListFilter::default(), Page::default()).await.unwrap().value.unwrap();
     assert_eq!(all.len(), 3);
-    assert!(all.iter().all(|r| r.rev.is_some()), "list returns pinned refs");
+    assert!(all.iter().all(|r| r.id().rev.is_some()), "list returns pinned representations");
     let f = ListFilter(vec![ListCondition::Compare {
         field: FieldPath(vec!["body".into(), "status".into()]),
         op: CompareOp::Eq,
