@@ -420,8 +420,6 @@ async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<Sur
         "the primitive member is named `primitives`, not `core`",
         "`primitives` is an ARRAY of single-key objects, not a RECORD keyed by primitive",
         "advertises `apply`, which core.lumen:1570 puts under its own package, not core",
-        "advertises `call`, which core.lumen:1570 puts under its own package, not core",
-        "advertises `cancel`, which core.lumen:1570 puts under its own package, not core",
         "advertises `resolve`, which is not a primitive at all and has no core capability field",
         "`revisions` is a CoreCapabilities field this scope does not advertise, though the operation works and this gate covers rows for it — core.lumen:1611 makes presence the sole criterion of support, so a conformant client must read it as unsupported",
         "`push` is a CoreCapabilities field this scope does not advertise, though the operation works and this gate covers rows for it — core.lumen:1611 makes presence the sole criterion of support, so a conformant client must read it as unsupported",
@@ -496,7 +494,7 @@ async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<Sur
     //
     // Found by self-starting this sweep rather than waiting for an instance to prompt it, which is
     // the thing neither I nor the peer had been doing: four sweeps today, none self-started.
-    for op in ["get", "list", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push"] {
+    for op in ["get", "list", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push", "call", "cancel"] {
         if !allowed.iter().any(|a| a == op) {
             continue; // not a core capability field; nothing to advertise it with
         }
@@ -4080,6 +4078,15 @@ const CAPS_FIELDS_NOT_ADVERTISED: &[(&str, &str, &str)] = &[
          FIXED: adding it changes the discovery payload, which is wire behaviour under the \
          0.2.3-rc1 freeze. CLOSES WHEN: post-freeze, `ListCaps` gains `compact_filter` and the \
          wire encodes it.",
+    ),
+    (
+        "call",
+        "async",
+        "#487 adds `call: CallCaps` to CoreCapabilities with `async` REQUIRED (no `?`); this \
+         subject SUPPORTS async (`CallCaps { async_supported: true }` — `?mode=async` mints an \
+         AsyncResult and answers 202), but the wire caps doc does not serialize `call: { async }`. \
+         NOT FIXED: adding it changes the discovery payload, which is wire behaviour under the \
+         0.2.3-rc1 freeze. CLOSES WHEN: post-freeze, the call caps serialization emits `async`.",
     ),
     // TWO MECHANISMS, SIX ENTRIES. Deriving the rule rather than porting Chris's single test found
     // both immediately; neither has any equivalent check anywhere.

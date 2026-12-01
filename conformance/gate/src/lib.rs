@@ -1240,11 +1240,11 @@ pub const CODES_WITHOUT_A_WIRE_HOME: &[(&str, &str)] = &[];
 /// advertised in `core`, tells a client something the spec's capability model does not define, and
 /// a primitive whose key cannot appear there cannot be discovered at all.
 ///
-/// `call` and `cancel` are deliberately absent: core.lumen:1570 puts them under their own package
-/// ("Call / cancel (operations) and the stdlib packs (apply = batch, eval = query) advertise under
-/// their own packages, not core"), so `Capabilities.packs` is their home, not `core`. Eleven fields
-/// for thirteen primitives is the design, not a gap — a conclusion I reached only after nearly
-/// filing it as a defect, which is why it is written here rather than left to be re-derived.
+/// `call` and `cancel` ARE core fields (the §3.3 ruling carried in #487): the invoke/cancel
+/// MECHANISM is Core and advertises in the `core` record, and only the CALLABLE catalog an
+/// operation names is per-package. The stdlib packs (`apply` = batch, `eval` = query) advertise
+/// under their own packages, not core. So the set is thirteen fields for thirteen primitives —
+/// `apply` alone of the neighbouring names stays out, because it is a pack, not a Core primitive.
 pub fn core_capability_fields() -> Vec<String> {
     let start = CORE_LUMEN
         .find("## CoreCapabilities")
@@ -2411,27 +2411,28 @@ mod tests {
         let fields = core_capability_fields();
         assert_eq!(
             fields.len(),
-            11,
-            "CoreCapabilities parsed to {} fields, not the eleven rc2 closed it to — the parse has \
-             drifted and the wire-side check built on it is measuring the wrong set: {fields:?}",
+            13,
+            "CoreCapabilities parsed to {} fields, not the thirteen core.lumen declares (the eleven \
+             rc2 primitives plus `call`/`cancel`, made core in #487) — the parse has drifted and \
+             the wire-side check built on it is measuring the wrong set: {fields:?}",
             fields.len()
         );
-        for want in ["get", "list", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push"] {
+        for want in ["get", "list", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push", "call", "cancel"] {
             assert!(
                 fields.iter().any(|f| f == want),
                 "{want:?} is missing from the parsed CoreCapabilities fields, so a conformant \
                  advertisement of it would be reported as out-of-vocabulary: {fields:?}"
             );
         }
-        // And the two that must NOT be here. core.lumen:1570 puts `call`/`cancel` under their own
-        // package, so a parse that picked them up would bless advertising them in `core` — the
-        // exact divergence the wire-side check exists to catch.
-        for never in ["call", "cancel", "apply"] {
+        // And the one that must NOT be here. `apply` is a stdlib pack (batch), not a Core
+        // primitive, so it advertises under its own package; a parse that picked it up would bless
+        // advertising it in `core`. `call`/`cancel` ARE core now (#487) and moved to `want` above.
+        for never in ["apply"] {
             assert!(
                 !fields.iter().any(|f| f == never),
-                "{never:?} was parsed as a CoreCapabilities field. It is not one (core.lumen:1570 \
-                 — operations and stdlib packs advertise under their own packages, not core), so \
-                 the parse has swallowed a neighbouring record and would bless the divergence."
+                "{never:?} was parsed as a CoreCapabilities field. It is not one (it is a stdlib \
+                 pack, which advertises under its own package, not core), so the parse has \
+                 swallowed a neighbouring record and would bless the divergence."
             );
         }
     }
