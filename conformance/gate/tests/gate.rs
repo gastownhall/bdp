@@ -1689,7 +1689,7 @@ fn json_patch(body: &str) -> JsonPatch {
 ///
 /// SO THE CASE AND THE LEDGER SPLIT THE OBLIGATION rather than one of them overclaiming it.
 async fn a_bare_rev_return_is_a_self_describing_object(host: &str) -> Result<Vec<SurfaceId>, String> {
-    let ty = r#"{"scope":"named","id":"Note"}"#;
+    let ty = r#""Note""#;
     let ct = || vec![("content-type".to_string(), "application/json".to_string())];
     let put = raw_status(host, "PUT", "/bare-rev", ct(),
         format!(r#"{{"kind":"Note","type":{ty},"body":{{"v":1}},"metadata":{{}}}}"#).as_bytes()).await?;
@@ -2621,7 +2621,7 @@ async fn export_refuses_projection_parameters_400(host: &str) -> Result<Vec<Surf
 /// which reads as working projection.
 async fn a_selector_on_get_is_refused_400_invalid_parameter(host: &str) -> Result<Vec<SurfaceId>, String> {
     let ct = || ctype("application/json");
-    let ty = r#"{"scope":"named","scopeName":"types","id":"Note"}"#;
+    let ty = r#""Note""#;
     let id = "get-selector-400";
 
     // THE RESOURCE MUST EXIST FIRST. Against a missing id every read below answers 404, which
@@ -3096,7 +3096,7 @@ async fn the_format_header_refusals(r: &RemoteScope, host: &str) -> Result<Vec<S
 /// for `create` and silently wrong for `put`. The put-ignores arm is the one that would rot.
 async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<Vec<SurfaceId>, String> {
     let ct = || vec![("content-type".to_string(), "application/json".to_string())];
-    let ty = r#"{"scope":"named","scopeName":"types","id":"Note"}"#;
+    let ty = r#""Note""#;
 
     // THE DISCRIMINATOR FIRST: a well-formed create must succeed, or every arm below proves only
     // that `create` is broken.
@@ -3862,7 +3862,7 @@ async fn the_capability_duals_are_refused_400(host: &str) -> Result<Vec<SurfaceI
         "POST",
         "/-/create",
         ctype("application/json"),
-        br#"{"kind":"note","type":{"scope":"this","id":"BeadType:note"},"requestedId":{"kind":"exact","value":"proposed"},"body":{},"metadata":{}}"#,
+        br#"{"kind":"note","type":"BeadType:note","requestedId":{"kind":"exact","value":"proposed"},"body":{},"metadata":{}}"#,
     )
     .await?;
     match (status, code.as_str()) {
@@ -3891,7 +3891,7 @@ async fn the_capability_duals_are_refused_400(host: &str) -> Result<Vec<SurfaceI
         "PUT",
         "/dual-target",
         ctype("application/json"),
-        br#"{"kind":"note","type":{"scope":"this","id":"BeadType:note"},"body":{},"metadata":{}}"#,
+        br#"{"kind":"note","type":"BeadType:note","body":{},"metadata":{}}"#,
     )
     .await?;
     if seeded != 200 {
@@ -3901,7 +3901,7 @@ async fn the_capability_duals_are_refused_400(host: &str) -> Result<Vec<SurfaceI
     // `If-Match` against `ifMatch: false`, on put and on patch.
     for (op_name, method, target, ct, body) in [
         ("put", "PUT", "/dual-target", "application/json",
-         br#"{"kind":"note","type":{"scope":"this","id":"BeadType:note"},"body":{},"metadata":{}}"#.as_slice()),
+         br#"{"kind":"note","type":"BeadType:note","body":{},"metadata":{}}"#.as_slice()),
         ("patch", "PATCH", "/dual-target", "application/json-patch+json",
          br#"[{"op":"replace","path":"/body/text","value":"x"}]"#.as_slice()),
     ] {
