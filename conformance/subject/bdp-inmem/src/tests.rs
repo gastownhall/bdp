@@ -672,7 +672,7 @@ async fn an_unhonoured_read_option_is_refused_and_names_what_a_client_can_look_u
     );
 }
 
-// --- FieldPath roots: the nine closed envelope fields (core.lumen#listCondition-1288) ------------------
+// --- FieldPath roots: the nine closed envelope fields (core.lumen#listCondition) ------------------
 
 /// The nine roots core.lumen#listCondition closes, written once for the cases below.
 ///

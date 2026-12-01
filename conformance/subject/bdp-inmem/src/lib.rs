@@ -853,7 +853,7 @@ fn field_value(
             detail: format!(
                 "`{root}` is not a root member: a `FieldPath`'s first segment must be one of the \
                  nine closed envelope fields — id, authority, type, body, metadata, provenance, \
-                 createdAt, storageClass, retired (core.lumen#listCondition-1288). It is NOT resolved \
+                 createdAt, storageClass, retired (core.lumen#listCondition). It is NOT resolved \
                  against the body."
             ),
         });
