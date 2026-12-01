@@ -13,6 +13,11 @@ use bdp_primitives::BdpScope;
 use crate::http::{read_request, write_response, HttpRequest, HttpResponse};
 use crate::wire::{WireCreateRequest, WireExportRecord, WireProblem, WireRepresentation, WireResourceId, WireWrite};
 
+/// The BDP protocol version this subject implements — reported in the `GET /` ServiceDescriptor.
+/// The conformance surface's version is read gate-side from the spec's `info.version`; this is the
+/// subject's own claim of what it speaks.
+const BDP_VERSION: &str = "0.2.3";
+
 pub struct Server<S: BdpScope> {
     scope: S,
     /// The scope's public base URL (e.g. "http://127.0.0.1:PORT"). When set, `create` emits an
@@ -62,6 +67,7 @@ impl<S: BdpScope> Server<S> {
             Route::Delete(id) => self.do_delete(&req, &id).await,
             Route::ScopeApply => self.do_apply(&req).await,
             Route::ScopeCapabilities => self.do_capabilities(),
+            Route::ServiceDescriptor => self.do_service_descriptor(),
             Route::ScopeResolveAlias => self.do_resolve_alias(&req).await,
             Route::ScopeList => self.do_list(&req).await,
             Route::ScopeExport => self.do_export(&req).await,
@@ -99,6 +105,33 @@ impl<S: BdpScope> Server<S> {
             &self.scope.scope_capabilities(),
             &self.scope.capabilities(),
         );
+        HttpResponse::json(200, serde_json::to_vec(&wire).unwrap())
+    }
+
+    /// `GET /` — the discovery signpost. Returns a THIN ServiceDescriptor (core.lumen#Service-
+    /// Descriptor): the protocol version and typed links to the well-known resources, never the
+    /// resources themselves. With `get` and `/sys/capabilities` it is the mandatory floor.
+    fn do_service_descriptor(&self) -> HttpResponse {
+        // The link set is absolute per the spec, built from the scope's public base — the same
+        // source `create` uses for an absolute `Location`. Absent a base, the relations are omitted
+        // (a client may hardcode the fixed well-known paths `GET /`, `/sys/capabilities`,
+        // `/bdp/openapi` regardless); `base` is then also omitted rather than guessed.
+        let links = match &self.public_base {
+            Some(b) => crate::wire::WireServiceLinks {
+                service_desc: Some(format!("{b}/bdp/openapi")),
+                service_meta: Some(format!("{b}/sys/capabilities")),
+                service_doc: None,
+                changes: Some(format!("{b}/sys/changes")),
+            },
+            None => crate::wire::WireServiceLinks::default(),
+        };
+        let wire = crate::wire::WireServiceDescriptor {
+            version: BDP_VERSION.to_string(),
+            revision: None,
+            scope: None,
+            base: self.public_base.clone(),
+            links,
+        };
         HttpResponse::json(200, serde_json::to_vec(&wire).unwrap())
     }
 

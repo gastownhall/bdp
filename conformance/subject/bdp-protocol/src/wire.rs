@@ -1028,6 +1028,36 @@ impl WireCapabilities {
     }
 }
 
+/// The discovery signpost returned by `GET /` (core.lumen#ServiceDescriptor) — a THIN envelope that
+/// names the protocol and LINKS to the rest, never embedding it. With `get` and `/sys/capabilities`
+/// it is the mandatory floor. `scope`/`base`/`revision` are optional and omitted here; `links` is
+/// always present (its own members are each optional — an absent relation is one the scope omits).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WireServiceDescriptor {
+    pub version: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub revision: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub scope: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub base: Option<String>,
+    pub links: WireServiceLinks,
+}
+
+/// The RFC 8631 discovery link set (core.lumen#ServiceLinks). A relation's absence means the scope
+/// does not offer it; the fixed well-known paths are the floor and a client MAY hardcode them.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WireServiceLinks {
+    #[serde(rename = "serviceDesc", skip_serializing_if = "Option::is_none", default)]
+    pub service_desc: Option<String>,
+    #[serde(rename = "serviceMeta", skip_serializing_if = "Option::is_none", default)]
+    pub service_meta: Option<String>,
+    #[serde(rename = "serviceDoc", skip_serializing_if = "Option::is_none", default)]
+    pub service_doc: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub changes: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WireScopeCapabilities {
     #[serde(rename = "storageClasses")]
@@ -1358,6 +1388,34 @@ mod tests {
         assert!(revisions.selector, "revisions.selector lost over the wire");
         assert!(back.iter().any(|c| matches!(c, PrimitiveCapabilities::Call(x) if x.async_supported)), "call.asyncSupported lost");
         assert!(back.iter().any(|c| matches!(c, PrimitiveCapabilities::Cancel(_))), "cancel lost over the wire");
+    }
+
+    #[test]
+    fn service_descriptor_serialises_version_and_well_known_links() {
+        let sd = WireServiceDescriptor {
+            version: "0.2.3".into(),
+            revision: None,
+            scope: None,
+            base: Some("http://127.0.0.1:8080".into()),
+            links: WireServiceLinks {
+                service_desc: Some("http://127.0.0.1:8080/bdp/openapi".into()),
+                service_meta: Some("http://127.0.0.1:8080/sys/capabilities".into()),
+                service_doc: None,
+                changes: Some("http://127.0.0.1:8080/sys/changes".into()),
+            },
+        };
+        let v: serde_json::Value = serde_json::from_slice(&serde_json::to_vec(&sd).unwrap()).unwrap();
+        assert_eq!(v["version"], "0.2.3");
+        // The RFC 8631 relation NAMES are camelCase on the wire, and point at the floor paths.
+        assert_eq!(v["links"]["serviceMeta"], "http://127.0.0.1:8080/sys/capabilities");
+        assert_eq!(v["links"]["serviceDesc"], "http://127.0.0.1:8080/bdp/openapi");
+        // Absent optional members are OMITTED, not null — an absent relation means "not offered".
+        assert!(v["links"].get("serviceDoc").is_none(), "an absent link relation must be omitted");
+        assert!(v.get("scope").is_none(), "an absent optional member must be omitted");
+        // And it round-trips back.
+        let back: WireServiceDescriptor = serde_json::from_value(v).unwrap();
+        assert_eq!(back.version, "0.2.3");
+        assert_eq!(back.links.service_meta.as_deref(), Some("http://127.0.0.1:8080/sys/capabilities"));
     }
 
     /// THE THREE REFUSAL CLASSES NOW SHARE ONE STATUS AND ARE TOLD APART BY CODE ALONE.
