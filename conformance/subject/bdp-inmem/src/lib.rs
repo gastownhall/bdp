@@ -1191,7 +1191,6 @@ impl BdpScope for InMemScope {
     fn capabilities(&self) -> Vec<PrimitiveCapabilities> {
         vec![
             PrimitiveCapabilities::Get(GetCaps { selector: false }),
-            PrimitiveCapabilities::Resolve(ResolveCaps { selector: false, max_batch: None }),
             PrimitiveCapabilities::Create(CreateCaps {
                 // ADVERTISED FALSE, AND HONESTLY: the group-C ruling (#470) added
                 // `CreateCaps.idempotencyKey`, and this subject implements no replay window and
@@ -1221,8 +1220,10 @@ impl BdpScope for InMemScope {
             }),
             PrimitiveCapabilities::Patch(PatchCaps { if_match: !self.restricted_guards }),
             PrimitiveCapabilities::Delete(DeleteCaps { if_match: true }),
-            // acyclicity DEFERRED until the ref-encoding pin (honest: advertised ⟹ implemented).
-            PrimitiveCapabilities::Apply(ApplyCaps { max_writes: None, acyclicity: false }),
+            // `revisions` — this scope is `versioned` (it mints revisions and `export --revisions`
+            // backs up every one), so prior revisions are addressable at `/{id}/-/revisions`.
+            // `selector: false` — no projection helper exists in this subject, as for get/list/export.
+            PrimitiveCapabilities::Revisions(RevisionsCaps { selector: false }),
             // THE TWO CHANNEL SIDES ARE ADVERTISED SEPARATELY, because a channel's direction makes
             // them independent — this scope offers both and each individual channel declares which
             // of them IT admits.
@@ -1247,7 +1248,6 @@ impl BdpScope for InMemScope {
             // the first thing that confirmed the value I wanted to advertise.
             PrimitiveCapabilities::Export(ExportCaps { revisions: true, selector: false }),
             PrimitiveCapabilities::Import(ImportCaps { history_restore: false }),
-            PrimitiveCapabilities::Changes(ChangesCaps { sse: false, jsonl: false, filter: false, selector: false }),
             // `async_supported: true` — `?mode=async` now MINTS an `AsyncResult` and answers 202
             // with it, so the promise this flag makes is one the store keeps. It went from `false`
             // to `true` in the same change that added the minting; advertising it earlier would
