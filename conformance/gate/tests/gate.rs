@@ -100,7 +100,7 @@ where
 /// whether each code named by a fault verb is registered (three were not); this asks what the
 /// subject can actually put on the wire.
 ///
-/// `code` is normative wire output — core.lumen:853 gives each registry entry a stable
+/// `code` is normative wire output — core.lumen#Outcome gives each registry entry a stable
 /// problem-type URI `tag:bdp.dev,2026:problem/<code>` — so a code outside D.9 has no URI and a
 /// client told to branch on it has nothing to branch against. **The near-misses are the dangerous
 /// ones**: a client following the spec branches on `resource-not-found` and is handed `not-found`,
@@ -305,7 +305,7 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
     let mut emitted: BTreeSet<String> = BTreeSet::new();
     for e in &all {
         let (_status, problem) = bdp_protocol::wire::WireProblem::from_error(e);
-        // AND THE PROBLEM-TYPE URI, which nothing asserted until now. core.lumen:853: "`type` is a
+        // AND THE PROBLEM-TYPE URI, which nothing asserted until now. core.lumen#Outcome: "`type` is a
         // stable, machine-readable problem-type URI identifier (`tag:bdp.dev,2026:problem/<code>`,
         // one per `code`), not a bare token. A `tag:` URI (RFC 4151) identifies without being
         // dereferenceable, which RFC 9457 §3.1.1 permits."
@@ -472,7 +472,7 @@ async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<Sur
     //
     // The inverse here is not "every spec field must be advertised" — a scope legitimately omits
     // the capability for a primitive it does not offer. It is the Q1/Q2 interlock's other leg:
-    // **an operation this gate COVERS must be advertised**, because core.lumen:1611 makes presence
+    // **an operation this gate COVERS must be advertised**, because core.lumen#Capabilities makes presence
     // the sole criterion of support ("a primitive is supported iff its capability is present").
     // An op that works and is unadvertised tells a conformant client it is unsupported.
     //
@@ -486,7 +486,7 @@ async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<Sur
         let _ = &covered_op;
         if !keys.iter().any(|k| k == op) {
             found.push(format!(
-                "`{op}` is a CoreCapabilities field this scope does not advertise, though the operation works and this gate covers rows for it — core.lumen:1611 makes presence the sole criterion of support, so a conformant client must read it as unsupported"
+                "`{op}` is a CoreCapabilities field this scope does not advertise, though the operation works and this gate covers rows for it — core.lumen#Capabilities makes presence the sole criterion of support, so a conformant client must read it as unsupported"
             ));
         }
     }
@@ -1592,7 +1592,7 @@ fn json_patch(body: &str) -> JsonPatch {
 /// A bare `Rev` return is a SELF-DESCRIBING OBJECT carrying `rev`, and the `ETag` mirrors it.
 /// Covers no new row — `op/delete` is covered — so this discharges an obligation.
 ///
-/// core.lumen:1153, normative: "a bare `Rev` return (`delete`, and any `-> Rev` callable such as
+/// core.lumen#patch, normative: "a bare `Rev` return (`delete`, and any `-> Rev` callable such as
 /// `removeDependency`) lowers to a minimal self-describing object `{ \"rev\": <Rev> }`, NOT a raw
 /// JSON string; the `ETag` header mirrors it."
 ///
@@ -1630,7 +1630,7 @@ async fn a_bare_rev_return_is_a_self_describing_object(host: &str) -> Result<Vec
         .map_err(|e| format!("delete body is not JSON at all ({e}): {body}"))?;
     let obj = parsed.as_object().ok_or_else(|| format!(
         "delete returned a bare JSON {} rather than a self-describing object: {body}. \
-         core.lumen:1153 names exactly this — a `-> Rev` return lowers to an OBJECT, never the \
+         core.lumen#patch names exactly this — a `-> Rev` return lowers to an OBJECT, never the \
          raw scalar, so a client can tell a revision from any other string",
         if parsed.is_string() { "string" } else { "scalar" }
     ))?;
@@ -1768,7 +1768,7 @@ async fn a_no_change_write_is_a_no_op(r: &RemoteScope) -> Result<Vec<SurfaceId>,
 
 /// TWO OF PATCH'S FOUR DOCUMENTED ROOT PATHS ARE NOT REACHABLE HERE, measured and recorded.
 ///
-/// core.lumen:1132 names patch as ROOT-addressed over `/body/…`, `/metadata/…`, `/type` and
+/// core.lumen#put names patch as ROOT-addressed over `/body/…`, `/metadata/…`, `/type` and
 /// `/authority`. The applier builds its document as `{ "body": …, "metadata": … }`, so the other
 /// two are absent and a patch naming them fails the JSON Patch target lookup. MEASURED, not read
 /// off the source: a `replace` of `/type` answers `422 unprocessable`.
@@ -2004,7 +2004,7 @@ async fn raw_problem(
     // outside the sweep that reported itself as covering the subject.
     //
     // THE PREFIX IS THE ANCHOR, asserted against a LITERAL, which is what makes this independent
-    // of the subject. core.lumen:857 requires `tag:bdp.dev,2026:problem/<code>` — a `tag:` URI
+    // of the subject. core.lumen#Problem requires `tag:bdp.dev,2026:problem/<code>` — a `tag:` URI
     // (RFC 4151) identifies without being dereferenceable, and an http(s) one invites a fetch of a
     // URL that need not exist. That requirement holds whatever code is emitted, so it can be
     // checked without knowing which code belongs to the condition — the assignment question that
@@ -2018,7 +2018,7 @@ async fn raw_problem(
         const REQUIRED_PREFIX: &str = "tag:bdp.dev,2026:problem/";
         if !ty.starts_with(REQUIRED_PREFIX) {
             return Err(format!(
-                "the Problem `type` is {ty:?}, which is not a {REQUIRED_PREFIX}… URI (core.lumen:857). A `tag:` URI identifies without being dereferenceable; an http(s) one invites a fetch of a URL that need not exist. This is the `problem_body` emit path — the `from_error` path is swept elsewhere, and for a while this one was not swept at all: {doc}"
+                "the Problem `type` is {ty:?}, which is not a {REQUIRED_PREFIX}… URI (core.lumen#Problem). A `tag:` URI identifies without being dereferenceable; an http(s) one invites a fetch of a URL that need not exist. This is the `problem_body` emit path — the `from_error` path is swept elsewhere, and for a while this one was not swept at all: {doc}"
             ));
         }
         if ty != format!("{REQUIRED_PREFIX}{code}") {
@@ -2288,9 +2288,9 @@ async fn import_truncated_stream_400(host: &str) -> Result<Vec<SurfaceId>, Strin
 /// It read: "decided by the declared fault set — `import` declares `[400, 409, 422]` and names no
 /// 415". That treats `problem = { status = [...] }` as a CLOSED set, and it is not one. A peer
 /// constructed the contradiction instead of searching for a clause, which is why it settles:
-///   - D.8's own 405 row (core.lumen:2084) requires "patch where a Scope offers no patch";
-///   - `patch`'s declared set (core.lumen:1134) is `[400,404,409,410,412,415,422]` — NO 405;
-///   - core.lumen:1615 is normative that an un-offered primitive is refused
+///   - D.8's own 405 row requires "patch where a Scope offers no patch";
+///   - `patch`'s declared set (core.lumen#put) is `[400,404,409,410,412,415,422]` — NO 405;
+///   - core.lumen#Capabilities is normative that an un-offered primitive is refused
 ///     `capability-not-supported`, which D.8 binds to 405.
 /// If declared sets were closed, a scope OBEYING 1615 would be non-conformant for obeying it. They
 /// are what the generated OpenAPI enumerates — the annotation is literally `openapi = {...}` — and
@@ -2360,7 +2360,7 @@ async fn import_wrong_media_type_400(host: &str) -> Result<Vec<SurfaceId>, Strin
 /// must REFUSE the mode rather than honour it, and must not answer 501 — 501 says the OP is
 /// absent, while `import` is advertised, present, and declines exactly one mode. Only the status
 /// of the refusal moved, because `historyRestore` is a bool and no smaller stream succeeds under
-/// it (core.lumen:2103-2106). Both wrong answers are kept as distinct arms below, because they
+/// it (D.8). Both wrong answers are kept as distinct arms below, because they
 /// fail for different reasons and a reader of the failure needs to know which.
 async fn import_history_restore_is_refused_400(host: &str) -> Result<Vec<SurfaceId>, String> {
     let framed = br#"{"Begin":{"cursor":"c0"}}
@@ -2379,7 +2379,7 @@ async fn import_history_restore_is_refused_400(host: &str) -> Result<Vec<Surface
         422 => Err(format!(
             "history-restore answered 422 (`{code}`). That was correct until the RC3 ruling; \
              `historyRestore` is a bool, so no smaller stream succeeds and 422's membership test \
-             (core.lumen:2103-2106) excludes it"
+             (D.8) excludes it"
         )),
         501 => Err("history-restore answered 501; it is an advertised limit on a PRESENT op, so \
                     the dual requires a refusal that names the capability, not one that says the \
@@ -2533,12 +2533,12 @@ async fn export_refuses_projection_parameters_400(host: &str) -> Result<Vec<Surf
 /// and it was the stated ground for calling the row producerless.
 ///
 /// The spec owner then re-pointed the entry at the FieldPath root rule, which `get` cannot reach
-/// either: `get` takes no filter, its `select` is a JsonPointer `selector` (core.lumen:1239), and
-/// core.lumen:1288 scopes the root rule to `list`'s `where`, `export`'s `where` and a write's
+/// either: `get` takes no filter, its `select` is a JsonPointer `selector` (core.lumen#selector), and
+/// core.lumen#listCondition scopes the root rule to `list`'s `where`, `export`'s `where` and a write's
 /// `precondition`. Two successive diagnoses, both naming a mechanism that was not the producer,
 /// while the real one — the advertisement refusal — sat behind a binding that dropped the input.
 ///
-/// ALL FOUR SPELLINGS, because they are ONE capability (core.lumen:1238): carrying `select` while
+/// ALL FOUR SPELLINGS, because they are ONE capability (core.lumen#selector): carrying `select` while
 /// dropping `include`/`omit`/`expand` would answer 200 to three of the four ways a client asks,
 /// which reads as working projection.
 async fn a_selector_on_get_is_refused_400_invalid_parameter(host: &str) -> Result<Vec<SurfaceId>, String> {
@@ -3238,9 +3238,9 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // than refuses, and the gap was the member count, not the direction.
     //
     // THREE WRITES, THREE TREATMENTS, and the spec is coherent across them: a read-only member is
-    // REFUSED on `create` (the input is closed), IGNORED on `put` (core.lumen:472, so a
+    // REFUSED on `create` (the input is closed), IGNORED on `put` (core.lumen#PropertyDeclaration, so a
     // `get` -> `put` round-trip of a whole representation is safe), and FAULTS under `patch`
-    // (core.lumen:1133, because the caller NAMES an unwritable path). Collapsing any pair of those
+    // (core.lumen#put, because the caller NAMES an unwritable path). Collapsing any pair of those
     // is a real divergence, and this arm is what stops the create-side refusal spreading to `put`.
     //
     // IGNORED IS ASSERTED AS *NOT HONORED*, NOT AS 200. A status only says the write was not
@@ -3257,7 +3257,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // TWO MEMBERS OF THE SET ARE DELIBERATELY NOT IN THIS LOOP, and both are MEASURED divergences held
     // pending a ruling rather than fixed. The spec owner is taking to Donna that `put` IGNORES the whole
     // service-managed ENVELOPE -- `id`, `provenance`, `createdAt`, `retired`, `storageClass` -- generalising
-    // core.lumen:198's `retired` asymmetry, with `create` refusing them under the closed input (:4). Under
+    // core.lumen#rep's `retired` asymmetry, with `create` refusing them under the closed input (:4). Under
     // that ruling this subject diverges twice, in opposite directions:
     //
     //   - `storageClass` on put answers 400. Measured, not inferred: added to this loop it reported "put
@@ -3407,7 +3407,7 @@ async fn pull_on_a_sink_is_not_pullable_405(r: &RemoteScope, host: &str) -> Resu
         (405, "channel-not-pullable") => Ok(vec![fault("pull", 405)]),
         // 405 HAS TWO MEANINGS AND THIS ROW MUST ONLY CLAIM ONE. D.8: "405 pull / push on the
         // wrong channel direction; patch where a Scope offers no patch" -- so the same status also
-        // answers an UN-OFFERED PRIMITIVE, with `capability-not-supported` (core.lumen:1611, the
+        // answers an UN-OFFERED PRIMITIVE, with `capability-not-supported` (core.lumen#Capabilities, the
         // enforce side of the a-la-carte advertisement). That is a conformant DECLINE, not a
         // failure: a scope that does not offer this primitive cannot cover this row, so the case
         // claims no row and the row stays uncovered. Treating it as an error -- which this arm did
@@ -3444,7 +3444,7 @@ async fn push_on_a_source_is_not_pushable_405(r: &RemoteScope, host: &str) -> Re
         (405, "channel-not-pushable") => Ok(vec![fault("push", 405)]),
         // 405 HAS TWO MEANINGS AND THIS ROW MUST ONLY CLAIM ONE. D.8: "405 pull / push on the
         // wrong channel direction; patch where a Scope offers no patch" -- so the same status also
-        // answers an UN-OFFERED PRIMITIVE, with `capability-not-supported` (core.lumen:1611, the
+        // answers an UN-OFFERED PRIMITIVE, with `capability-not-supported` (core.lumen#Capabilities, the
         // enforce side of the a-la-carte advertisement). That is a conformant DECLINE, not a
         // failure: a scope that does not offer this primitive cannot cover this row, so the case
         // claims no row and the row stays uncovered. Treating it as an error -- which this arm did
@@ -3660,7 +3660,7 @@ async fn pull_with_an_invalid_limit_400(r: &RemoteScope, host: &str) -> Result<V
 ///     `selector`. So `sse` is IN `pull`'s capability vocabulary -- not an exemption from a
 ///     snapshot rule, a capability this op advertises.
 ///   - `InMemScope` advertises `PullCaps { sse: false, jsonl: false, .. }`.
-///   - D.8 (:2057-2062): "in an operation's vocabulary and advertised false is a decline it can
+///   - D.8's 400 row (core.lumen#d8-400): "in an operation's vocabulary and advertised false is a decline it can
 ///     state, outside its vocabulary is malformed. Both `malformed-request` and `invalid-parameter`
 ///     resolve here" -- at `400`.
 ///
@@ -4105,7 +4105,7 @@ const CAPS_FIELDS_NOT_ADVERTISED: &[(&str, &str, &str)] = &[
     (
         "list",
         "compactFilter",
-        "core.lumen:1693-1703 declares `ListCaps.compactFilter: bool` REQUIRED (no `?`); this \
+        "core.lumen#ScopeCapabilities declares `ListCaps.compactFilter: bool` REQUIRED (no `?`); this \
          subject's `ListCaps` is { conditions, selector, sort, max_limit } and the wire encodes \
          only those four. The exact omission Chris Sells reported against the TS checker. NOT \
          FIXED: adding it changes the discovery payload, which is wire behaviour under the \
@@ -4262,13 +4262,13 @@ async fn every_required_caps_field_is_advertised(r: &RemoteScope) -> Result<Vec<
 // the move cannot silently reverse.
 //
 // THE QUESTION THIS REGISTER WAS OPENED FOR IS CLOSED, AND IT CLOSED IN THE SPEC, NOT BY RELAY.
-// D.8's 422 line on main now states the membership test outright (core.lumen:2103-2106): a fault
+// D.8's 422 line on main now states the membership test outright (D.8): a fault
 // belongs at 422 "IFF shrinking the request fixes it; a well-formed body that is simply unusable
 // … is 400, not 422". That is the `shrink` reading, in the normative text, reached by reading the
 // artefact rather than by accepting the relay that announced it — which is the threshold the
 // chronology below says I failed to apply the first time.
 //
-// WHAT REMAINS OPEN IS A DIFFERENT, SMALLER THING: `CoreCapabilities` (core.lumen:1646) still
+// WHAT REMAINS OPEN IS A DIFFERENT, SMALLER THING: `CoreCapabilities` (core.lumen#Capabilities) still
 // says "Each limit record is the advertise side of a dual: the matching `limit-exceeded` (422) is
 // the enforce side" — and read at the width of the RECORD that covers a boolean field too, which
 // is how this subject read it. It does not compete with the test: it is a `description:`
@@ -4277,7 +4277,7 @@ async fn every_required_caps_field_is_advertised(r: &RemoteScope) -> Result<Vec<
 // parenthetical. I nearly reported it as a self-contradicting spec, which it is not.
 //
 // The ruling as implemented: `limit-exceeded` (422) is a request exceeding a STATIC CAPABILITY
-// BOUND, fixed by SHRINKING -- stated on main at core.lumen:688, :1552, :2082 and :2103-2106. An
+// BOUND, fixed by SHRINKING -- stated on main at core.lumen#push, :1552, :2082 and :2103-2106. An
 // advertised-false BOOLEAN option on an offered primitive is 400 `invalid-parameter`; a primitive
 // absent is 405 `capability-not-supported`. The three are disjoint.
 //
@@ -4559,14 +4559,14 @@ async fn run_cases(addr: String, restricted_addr: String) {
     eprintln!("surface: {} rows, derived at run time, not pinned here", denom.len());
     eprintln!("coverage: {}/{} surface rows", covered_in_denom.len(), denom.len());
     // WHAT THIS RATIO IS NOT. The denominator is the faults the generated OpenAPI DECLARES. The
-    // spec also REQUIRES statuses that no declared set carries: D.8's 405 row (core.lumen:2084)
-    // demands "patch where a Scope offers no patch", `patch` declares no 405, and core.lumen:1615
+    // spec also REQUIRES statuses that no declared set carries: D.8's 405 row
+    // demands "patch where a Scope offers no patch", `patch` declares no 405, and core.lumen#Capabilities
     // makes the refusal normative via `capability-not-supported`. Such a row cannot enter this
     // denominator, so no case can claim it and a full ratio would not report it.
     // 51/51 would therefore mean "every DECLARED fault is exercised", never "conformant".
     eprintln!(
         "  NB: declared faults only — the spec requires statuses outside this set (e.g. patch/405 \
-         per D.8:2084 + core.lumen:1615), which no row here can carry"
+         per D.8 + core.lumen#Capabilities), which no row here can carry"
     );
     // THE FIGURE ABOVE IS THE HONEST ONE, and the caveat it used to carry is gone rather than
     // satisfied. It was printed as CONTINGENT while four rows were covered only by cases asserting
@@ -5006,8 +5006,8 @@ const RESIDUAL: &[(&str, &str)] = &[
     //
     // THE SPEC OWNER'S NARROWING then re-pointed the entry at the FieldPath root rule, inheriting
     // the premise that the advertisement arm was dead. `get` cannot reach that rule either: it
-    // takes no filter, its `select` is a JsonPointer `selector` (core.lumen:1239), and
-    // core.lumen:1288 scopes the root rule to `list`'s `where`, `export`'s `where` and a write's
+    // takes no filter, its `select` is a JsonPointer `selector` (core.lumen#selector), and
+    // core.lumen#listCondition scopes the root rule to `list`'s `where`, `export`'s `where` and a write's
     // `precondition`.
     //
     // WHAT WAS ACTUALLY TRUE is what the `LOWERED_UNDER_ANOTHER_NAME` entry said all along, one

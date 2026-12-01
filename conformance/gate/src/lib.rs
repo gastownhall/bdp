@@ -347,8 +347,8 @@ pub struct Registration {
 /// agreeing, which they would have done by coincidence either way.
 ///
 /// SO A RE-CENSUS DOES NOT FIX IT. Re-running the manifest against HEAD yields 89 and still misses
-/// the two indented obligations — core.lumen:286 (`displayName` is never identity and never a
-/// matching/resolution key) and core.lumen:464 (an `abstract` type is not directly instantiable).
+/// the two indented obligations — core.lumen#Principal (`displayName` is never identity and never a
+/// matching/resolution key) and core.lumen#TypeDef (an `abstract` type is not directly instantiable).
 /// This ledger carries both, because it does not anchor on column 0. The staleness is the visible
 /// problem and the blind spot is the durable one.
 ///
@@ -982,7 +982,7 @@ fn record_members(type_name: &str) -> Vec<String> {
 
 /// Every Problem `code` the spec declares, parsed from the D.9 catalogue.
 ///
-/// `code` is normative WIRE OUTPUT: core.lumen:853 makes it a BDP extension member carrying a
+/// `code` is normative WIRE OUTPUT: core.lumen#Outcome makes it a BDP extension member carrying a
 /// stable problem-type URI (`tag:bdp.dev,2026:problem/<code>`), one per code. So a code is a thing
 /// the wire emits, and a client branches on it.
 /// Every `*Caps` record in core.lumen with its REQUIRED field names (those without a `?`).
@@ -1169,7 +1169,7 @@ pub fn orphan_codes() -> Vec<String> {
 ///   TWO INSTRUMENTS, ONE BLEED, AND IT PRODUCED A FALSE POSITIVE AND FALSE NEGATIVES AT ONCE.
 ///   Building the selector-flag table, a Python regex `type (\w+Caps) = \{(.*?)\n\}` and then a
 ///   `grep -A8 … | sed -n '1,/^}/p'` BOTH reported `RevisionsCaps` as carrying a `selector`. It
-///   does not: `type RevisionsCaps = { }` (core.lumen:1783) is a ONE-LINE record, so there is no
+///   does not: `type RevisionsCaps = { }` (core.lumen#DeleteCaps) is a ONE-LINE record, so there is no
 ///   closing-brace LINE to stop at, and each pattern ran past it into the next record and
 ///   collected `ExportCaps.selector`. The same bleed simultaneously LOST `GetCaps` and
 ///   `ExportCaps` as entries of their own.
@@ -1235,7 +1235,7 @@ pub const CODES_WITHOUT_A_WIRE_HOME: &[(&str, &str)] = &[];
 /// The field names of the spec's `CoreCapabilities` record — the closed set of primitives that may
 /// be advertised in the `core` capability member.
 ///
-/// core.lumen:1611 is normative and makes presence the SOLE criterion of support: "a primitive is
+/// core.lumen#Capabilities is normative and makes presence the SOLE criterion of support: "a primitive is
 /// supported iff its capability is present". So this set is not a style guide — a key outside it,
 /// advertised in `core`, tells a client something the spec's capability model does not define, and
 /// a primitive whose key cannot appear there cannot be discovered at all.
@@ -1285,7 +1285,7 @@ fn record_field_names(span: &str) -> Vec<String> {
 /// The mirror of [`orphan_codes`], which asks whether a REGISTERED code has a status home. This
 /// asks the other direction: whether a code the spec actually USES is in the registry at all. A
 /// code named in a normative line and absent from D.9 has no stable problem-type URI
-/// (`tag:bdp.dev,2026:problem/<code>` is defined per registry entry — core.lumen:853), so a client
+/// (`tag:bdp.dev,2026:problem/<code>` is defined per registry entry — core.lumen#Outcome), so a client
 /// told to branch on it has nothing to branch against.
 ///
 /// THE VERB IS THE DISCRIMINATOR, and it has to be. A naive "backticked kebab-case token" filter
@@ -1304,7 +1304,7 @@ pub fn codes_named_by_a_fault_verb() -> Vec<String> {
             let after = i + verb.len() - 1; // keep the opening backtick in the window
             // SCAN THE CLAUSE, NOT JUST THE NEXT TOKEN. This took only the token immediately
             // after the verb, which handles "faults `channel-not-pullable`" and is BLIND to the
-            // other normative style: core.lumen:673 writes "faults `404` (`resource-not-found`)",
+            // other normative style: core.lumen#pull writes "faults `404` (`resource-not-found`)",
             // where the verb is followed by the STATUS and the code sits in a parenthetical. The
             // first token there is `404`, which fails the kebab filter, so the whole site
             // contributed nothing — and three codes named on that line were invisible.
@@ -1396,13 +1396,13 @@ pub fn codes_emitted_by_direct_problem_bodies() -> Vec<(u16, String)> {
 /// Both are near-misses of registered codes with a D.8 status row, which is what makes them the
 /// same class as `not-found`/`already-exists` rather than new vocabulary:
 /// `bad-request` sits where D.8's 400 row names `malformed-request` and `invalid-parameter`, and
-/// `not-implemented` answers an un-offered capability, which core.lumen:1611 settles as
+/// `not-implemented` answers an un-offered capability, which core.lumen#Capabilities settles as
 /// `capability-not-supported` — a REGISTERED code whose D.8 row is **405**, so that one is wrong on
 /// the status as well. `501` appears nowhere in `core.lumen`.
 pub const DIRECT_CODES_NOT_REGISTERED: &[(&str, &str)] = &[
     ("bad-request", "9 sites at 400; D.8's 400 row names `malformed-request` / `invalid-parameter`, both registered"),
-    ("not-implemented", "the `unmapped()` helper emits 501, off-surface under the 5xx band (D.8, ruling B′), so the gate does not fault the status. The CODE is still invented and the helper over-funnels: an un-offered capability is `capability-not-supported` (405, on-surface) per core.lumen:1611, not a 501 — splitting that from the genuine server faults it also carries is a subject fix, not a Core gap"),
-    ("unsupported-media-type", "1 site at 415. The SHARPEST of the three: D.8 HAS a 415 row (a patch body whose media type is not application/json-patch+json), the row op/patch/fault/415 IS covered, and D.9 registers NO code for 415 at all — so the status is declared, the row is green, and the code is invented. My own 415 row asserts the status only, which is why it never surfaced. A fifth 'D.8 row with no registered code', after 401/403/429/5xx."),
+    ("not-implemented", "the `unmapped()` helper emits 501, off-surface under the 5xx band (D.8, ruling B′: a 5xx is not a conformance point), so the gate does not fault the status. The CODE is still invented and the helper over-funnels: an un-offered capability is `capability-not-supported` (405, on-surface) per core.lumen#Capabilities, not a 501 — splitting that from the genuine server faults it also carries is a subject fix, not a Core gap"),
+    ("unsupported-media-type", "1 site at 415. The SHARPEST of the three: D.8 HAS a 415 row (core.lumen#d8-415; a patch body whose media type is not application/json-patch+json), the row op/patch/fault/415 IS covered, and D.9 registers NO code for 415 at all — so the status is declared, the row is green, and the code is invented. My own 415 row asserts the status only, which is why it never surfaced. A fifth 'D.8 row with no registered code', after 401/403/429/5xx."),
     ("mode-refused", "2 sites in the subject's `call` handler (server.rs). MOVED out of Core's D.9 by the D.9 reconciliation (Donna's slate): `call`/mode advertises under its own package, so Core no longer registers it, but the subject — a Core+packs impl — still emits it as a call-mode fault. The CODE half CLOSES WHEN the call pack declares its own D.9 and the gate reads pack registries; until then it is a pack code the Core-scoped gate sees emitted but does not register. The STATUS half is SETTLED: the subject emits it at 500, which the 5xx band now makes off-surface (D.8, ruling B′: a 5xx is not a conformance point), so the gate does not fault the status. 500 is right in kind — `mode-refused` is a backend-CONTRACT violation (the scope ignored a mode it understood — settled synchronously on `?mode=async`, or minted an AsyncResult unasked) on a VALID request, a genuine server fault, so it correctly sits in the 5xx band rather than being coerced to a 4xx. (`mode-not-supported`/`callable-{not-found,unavailable}` also moved but are emitted at NO site, so they need no entry here.)"),
 ];
 
@@ -2228,7 +2228,7 @@ mod tests {
     }
 
     /// EVERY DECLARED PROBLEM CODE MUST HAVE A WIRE HOME. A `code` is normative wire output
-    /// (core.lumen:853 — a BDP extension member with a stable problem-type URI per code), so a
+    /// (core.lumen#Outcome — a BDP extension member with a stable problem-type URI per code), so a
     /// client branches on it. A code mentioned ONLY in its own catalogue is bound to no status, no
     /// operation and no condition: the spec declares a value the wire can carry and never says
     /// when it is carried.
@@ -2666,4 +2666,253 @@ mod tests {
             );
         }
     }
+
+    /// No source file cites the spec by LINE NUMBER. Anchors do not rot; line numbers do.
+    ///
+    /// WHY THIS IS A GUARD AND NOT A STYLE RULE. One unmoved sentence in `core.lumen` — the
+    /// selector-advertisement clause — sat at THREE different line numbers across the refs in
+    /// flight on one afternoon: 1457 at the commit where a citation of it was written, 1464 on
+    /// `main` and on one open PR, 1475 on another. A peer and I straddled it by seven lines in
+    /// opposite directions, each of us reading a different ref, and neither of us was careless. A
+    /// bare line number is not a citation while branches are in flight; it is a measurement of
+    /// where a sentence happened to be when someone looked.
+    ///
+    /// THE SWEEP THAT PRECEDED THIS converted 109 occurrences across 9 files, and the damage was
+    /// not evenly spread. TWENTY-FIVE were defective, in four groups, each read at every site:
+    ///   12  at core.lumen line 1457, which is a bare `}` in a different section than the rule
+    ///       (spelled out longhand here because this guard reads the file it lives in and has no
+    ///       self-exemption — it failed on this very paragraph when the citation form was written
+    ///       out, which is the cheapest possible proof that it covers the gate's own sources)
+    ///    5  D.9-claimed but pointing into D.8 (`:2117` x4, `:2094` x1) — D.9's block moved down
+    ///       as D.8 grew, and one of these said "D.9 is pasted from :2117-2123" in as many words
+    ///    3  at `:2071`, which is D.7's `415` prose, while their own sentence said "D.8's 400 line"
+    ///    5  at `:2076-2083`, one line above the `D.8` header they named (the range still overlaps
+    ///       D.8, so these were stale rather than wrong-target)
+    /// So 20 pointed at the wrong place and 5 were off by one. In every single one the PROSE was
+    /// right and only the coordinate had rotted — which is why the prose is what a citation
+    /// should carry, and why the three groups could be repointed at all.
+    ///
+    /// TWO THINGS THIS GUARD DOES NOT COVER, both measured rather than assumed:
+    ///
+    /// 1. A THIRD SPELLING, UNSWEPT: bare `:NNNN` with no `core.lumen` or `D.N` prefix, 73
+    ///    occurrences. It is deliberately out of scope because it is not one class — some index
+    ///    `core.lumen` (two were the same stale `:1457` rule and were fixed), some index the
+    ///    SUBJECT's own lines (`(:991)` for an advertisement that now sits at 1105, so rotten in
+    ///    the same way), and `]:8080` is a port. Sweeping it needs each site read for which file
+    ///    it indexes, and a pattern that does not eat ports. This guard would pass a tree full of
+    ///    them.
+    /// 2. WHETHER AN ANCHOR NAMES THE RIGHT SECTION. This is a syntactic check over citation
+    ///    FORM, not a verification of target. My own sweep proves the gap: its rule was "use the
+    ///    appendix enclosing the cited line", which faithfully reproduced wherever a number had
+    ///    DRIFTED TO — it would have baked `D.8` into all five D.9 citations had their prose not
+    ///    named D.9 out loud. An anchor pointing at the wrong section is as wrong as a stale line
+    ///    number; it is merely wrong in a way a reader can see, instead of sliding onto a `}`.
+    #[test]
+    fn no_source_cites_the_spec_by_line_number() {
+        fn rs_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            let Ok(entries) = std::fs::read_dir(dir) else { return };
+            for e in entries.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    // `target/` holds generated and vendored sources that are not ours to cite in.
+                    if p.file_name().is_some_and(|n| n == "target") {
+                        continue;
+                    }
+                    rs_files(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+
+        // WALKED, NOT LISTED. A hand-written file table is a census, and a new file carrying a
+        // fresh line citation would simply not be in it — the guard would pass by not looking.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut files = Vec::new();
+        rs_files(&root, &mut files);
+
+        let mut offenders: Vec<String> = Vec::new();
+        let mut anchors = 0usize;
+        for f in &files {
+            let Ok(src) = std::fs::read_to_string(f) else { continue };
+            let name = f.file_name().unwrap_or_default().to_string_lossy().to_string();
+            anchors += src.matches("core.lumen#").count();
+            for (i, line) in src.lines().enumerate() {
+                for (pat, len) in [("core.lumen:", 11usize), ("D.8:", 4), ("D.9:", 4)] {
+                    let mut from = 0;
+                    while let Some(at) = line[from..].find(pat) {
+                        let at = from + at;
+                        let rest = &line[at + len..];
+                        if rest.starts_with(|c: char| c.is_ascii_digit()) {
+                            offenders.push(format!("{name}:{} -> {}", i + 1, line.trim()));
+                        }
+                        from = at + len;
+                    }
+                }
+            }
+        }
+
+        // NOT VACUOUS, in both directions: the walk must have reached real sources, and those
+        // sources must actually carry anchor-form citations. A broken root path would otherwise
+        // make this test pass by scanning nothing, which is the failure it is easiest to ship.
+        assert!(
+            files.len() >= 9,
+            "the walk found only {} .rs file(s) under {:?} — it is not reaching the sources, so a \
+             pass here means nothing",
+            files.len(),
+            root
+        );
+        assert!(
+            anchors >= 50,
+            "found only {anchors} `core.lumen#` anchor citations across {} files; the sweep left \
+             over 100, so either the walk is reading the wrong tree or the citations were removed \
+             rather than converted",
+            files.len()
+        );
+        assert!(
+            offenders.is_empty(),
+            "{} source citation(s) name the spec by LINE NUMBER:\n  {}\nCite the anchor instead — \
+             `core.lumen#<Section>` for a type section, or the appendix label (`D.8`) for a line \
+             inside one. Line numbers move with every edit above them; the same clause sat at \
+             1457, 1464 and 1475 on three refs in one afternoon.",
+            offenders.len(),
+            offenders.join("\n  ")
+        );
+    }
+
+    /// COMPANION to `no_source_cites_the_spec_by_line_number`, closing the gap that guard names in
+    /// its own second caveat: FORM is not TARGET. A `#listCondition-1288` has the anchor
+    /// form, so the form guard waves it through — yet it names no section: the
+    /// `-1288` is a line number welded onto a real slug, the exact rot the sweep set out to kill,
+    /// wearing the anchor's clothes. An anchor at the wrong target is as wrong as a stale line
+    /// number; it is merely wrong where a reader can see it.
+    ///
+    /// RESOLUTION, NOT FORM. The valid anchor set is the `## <slug>` headings of `core.lumen` (the
+    /// SpecBead output-slug convention) PLUS the `/// id: <slug>` metadata anchors — the stable-id
+    /// model, now adopted for the appendix status rows (D.8) that have no heading of their own.
+    /// Every `core.lumen#<slug>` a source carries must name one of them; the check is unchanged,
+    /// only the valid names now come from both the headings and the id set.
+    ///
+    /// WHICH SITE CARRIES THE ANCHOR: the citation that ASSERTS or defines a rule (the membership
+    /// test, the existence of a 415 row), not an incidental mention of it ("as D.8's 422 row
+    /// says"). Anchoring every mention churns prose for no resolution gain; the asserting site is
+    /// the one a reader follows to the rule.
+    ///
+    /// SCOPE is the conformance `.rs` sources, exactly as the form guard's. A spec-internal
+    /// cross-reference between `.lumen` files (lumendoc's `[[...]]` links) is lumendoc's resolver
+    /// to check, not this gate's.
+    ///
+    /// NOT A WHITELIST. The valid set is DERIVED from `core.lumen` on every run, so a renamed or
+    /// deleted section invalidates every citation of it the same run — a hand-kept allow-list
+    /// would instead keep vouching for a name the spec had dropped.
+    #[test]
+    fn every_anchor_citation_resolves_to_a_core_lumen_section() {
+        fn rs_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            let Ok(entries) = std::fs::read_dir(dir) else { return };
+            for e in entries.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    if p.file_name().is_some_and(|n| n == "target") {
+                        continue;
+                    }
+                    rs_files(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+
+        // The valid anchor set: each ATX (`#`..`######`) heading's `## <slug>`, PLUS each
+        // `/// id: <slug>` metadata anchor (the appendix status rows carry these). Both are what a
+        // `core.lumen#` cite resolves against. DERIVED, never listed: a dropped section or id drops
+        // out of the set the same run a citation of it goes stale.
+        let sections: std::collections::HashSet<&str> = CORE_LUMEN
+            .lines()
+            .filter_map(|l| {
+                let t = l.trim_start();
+                // `/// id: <slug>` metadata anchor — minted so an appendix cite resolves to a row
+                // the way a main-text cite resolves to a `## <section>`. The `/// -skip` generator
+                // fix keeps these out of the rendered core.md: anchors in source, invisible in doc.
+                if let Some(rest) = t.strip_prefix("/// id:") {
+                    return rest.split_whitespace().next();
+                }
+                // ATX `## <slug>` heading. A heading is `#`+ then whitespace; prose mid-word is not.
+                let after_hashes = t.trim_start_matches('#');
+                if after_hashes == t || !after_hashes.starts_with(char::is_whitespace) {
+                    return None;
+                }
+                after_hashes.split_whitespace().next()
+            })
+            .collect();
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut files = Vec::new();
+        rs_files(&root, &mut files);
+
+        let mut seen = 0usize;
+        let mut offenders: Vec<String> = Vec::new();
+        for f in &files {
+            let Ok(src) = std::fs::read_to_string(f) else { continue };
+            let name = f.file_name().unwrap_or_default().to_string_lossy().to_string();
+            for (i, line) in src.lines().enumerate() {
+                let mut from = 0;
+                while let Some(rel) = line[from..].find("core.lumen#") {
+                    let at = from + rel + "core.lumen#".len();
+                    // The slug is the maximal run of anchor-slug chars; a trailing `.` is sentence
+                    // punctuation and is dropped (`#export.` → `export`). A line-number tail is NOT
+                    // punctuation: `#listCondition-1288` keeps its `-1288` and so fails to resolve.
+                    let raw: String = line[at..]
+                        .chars()
+                        .take_while(|c| {
+                            c.is_ascii_alphanumeric() || *c == '_' || *c == '-' || *c == '.'
+                        })
+                        .collect();
+                    let slug = raw.trim_end_matches('.');
+                    if !slug.is_empty() {
+                        seen += 1;
+                        if !sections.contains(slug) {
+                            offenders.push(format!(
+                                "{name}:{} -> core.lumen#{slug}   {}",
+                                i + 1,
+                                line.trim()
+                            ));
+                        }
+                    }
+                    from = at;
+                }
+            }
+        }
+
+        // NOT VACUOUS in three directions, each measured: the spec parsed to a real section set,
+        // the walk reached real sources, and those sources actually carried anchors to resolve.
+        // Any one failing silently would let this pass by resolving nothing against nothing.
+        assert!(
+            sections.len() >= 50,
+            "parsed only {} `##` section + `/// id:` anchors from core.lumen — the anchor scan is \
+             broken, so resolution here would pass by having nothing to resolve against",
+            sections.len()
+        );
+        assert!(
+            files.len() >= 9,
+            "the walk found only {} .rs file(s) under {:?} — it is not reaching the sources",
+            files.len(),
+            root
+        );
+        assert!(
+            seen >= 50,
+            "examined only {seen} `core.lumen#` anchor(s) — the walk or the slug scan is wrong, so \
+             a pass here means nothing"
+        );
+        assert!(
+            offenders.is_empty(),
+            "{} source citation(s) name a `core.lumen#` anchor that resolves to NO `##` section or \
+             `/// id:` anchor of core.lumen:\n  {}\nThe anchor FORM is right but the TARGET is not one \
+             — a renamed section, a missing appendix id, or a line number welded onto a slug \
+             (`#listCondition-1288`). Cite an existing `## <section>` or `/// id:`; the valid set is \
+             derived from core.lumen on every run.",
+            offenders.len(),
+            offenders.join("\n  ")
+        );
+    }
+
 }

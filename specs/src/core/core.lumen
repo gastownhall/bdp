@@ -2123,6 +2123,7 @@ type CancelCaps = { }
 //   200  get / put / patch / list / revisions / pull success; call → outcome success
 //   201  create success, and a call whose Operation `creates` — Location: the new URL
 //   202  call ?mode=async — Location: the AsyncResult URL; body: no outcome yet
+/// id: d8-400
 //   400  `malformed-request` / `invalid-parameter` / `validation-failed` — a malformed or
 //        invalid request. Shapes that reach it. A BAD BODY (`malformed-request`): unparseable
 //        JSON, a patch that is not a JSON-Patch array, a truncated export. AN INVALID PARAMETER
@@ -2148,9 +2149,11 @@ type CancelCaps = { }
 //        operation's vocabulary — advertised `false`, OR unsupported with no advertisement at that
 //        granularity — is a decline it can state (`invalid-parameter`, or `validation-failed` for
 //        a constraint breach); only an input OUTSIDE the vocabulary is `malformed-request`.
+/// id: d8-422-membership
 //        A request exceeding an advertised capability bound (`limit-exceeded` — a batch over
 //        `maxBatch`, fixed by shrinking) ALSO resolves here. `malformed-request`,
 //        `invalid-parameter`, `validation-failed` and `limit-exceeded` all resolve here.
+/// id: d8-409
 //   409  call → a declared failure (ruled); any id collision — `create` fail-if-exists OR
 //        `put` + `If-None-Match: *` (`identity-taken`); also some Problems
 //   412  a failed guard on put / patch / delete — a stale `If-Match` (`revision-mismatch`)
@@ -2168,9 +2171,11 @@ type CancelCaps = { }
 //        (proxies/CDNs/browsers), not the origin, so the origin is not the conformance point and
 //        cannot be made to emit one at any length; intermediaries may instead surface it as `431`
 //        or a length-related `400`.
+/// id: d8-415
 //   415  a direct `patch` body whose media type is not `application/json-patch+json` (a
 //        body-form patch under `application/vnd.bdp.envelope+json` is exempt)
 //   404  `resource-not-found` — `get` of an absent resource, or `pull` of an absent channel; an unknown action to the right of the `/-/` fence
+/// id: d8-405
 //   405  `channel-not-pullable` / `channel-not-pushable` — pull / push on the wrong channel
 //        direction; `capability-not-supported` — patch where a Scope offers no patch, or any
 //        un-offered primitive (an un-offered primitive is declined here, never 501)

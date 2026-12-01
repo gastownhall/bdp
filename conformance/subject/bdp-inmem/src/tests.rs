@@ -314,7 +314,7 @@ async fn istype_subtype_prefix() {
 /// A condition kind outside the advertised set is `InvalidParameter`, NOT `LimitExceeded`.
 ///
 /// The old name and assertion said `limit-exceeded`, on the reading that an advertised condition
-/// SET is a bound you can exceed. D.8's membership test (core.lumen:2103-2106) admits 422 "IFF
+/// SET is a bound you can exceed. D.8's membership test admits 422 "IFF
 /// shrinking the request fixes it", and no shorter filter satisfies an unsupported kind — dropping
 /// the condition is not shrinking it. `list` also declares only `[400]`, so the old status had no
 /// declared row at all.
@@ -468,8 +468,8 @@ async fn honest_unadvertised_ops_are_not_implemented() {
 /// caller can read it from discovery instead of guessing.
 ///
 /// IT WAS 422 UNTIL THE RC3 FAULT-VOCABULARY PASS, and this doc used to carry the citation that
-/// justified it: `CoreCapabilities` (core.lumen:1646), "the matching `limit-exceeded` (422) is the
-/// enforce side". `historyRestore` is a bool, and D.8:2103-2106 admits 422 only "IFF shrinking the
+/// justified it: `CoreCapabilities` (core.lumen#Capabilities), "the matching `limit-exceeded` (422) is the
+/// enforce side". `historyRestore` is a bool, and D.8 admits 422 only "IFF shrinking the
 /// request fixes it" — no smaller stream imports under a flag that is off. See the note at the
 /// producer in `bdp-inmem/src/lib.rs` for the four normative lines against that parenthetical.
 #[tokio::test]
@@ -576,7 +576,7 @@ fn the_true_arm_refuses_loudly_rather_than_lying() {
     );
 }
 
-/// A selector is REFUSED, not dropped, on the reads core.lumen:1457 names.
+/// A selector is REFUSED, not dropped, on the reads core.lumen#export names.
 ///
 /// Before this, `get` took `_selector` and discarded it: 200, a full representation, no error. The
 /// assertion is on the REFUSAL, because a silent drop is indistinguishable from success and no
@@ -609,7 +609,7 @@ async fn a_selector_is_refused_rather_than_dropped() {
 /// EVERY UNHONOURED READ OPTION IS REFUSED, and the capability it names depends on whether an
 /// ADVERTISED flag exists to look up.
 ///
-/// D.8:2076-2083 (merged) settles the status and code: an option IN the operation's vocabulary and
+/// The 400 row (core.lumen#d8-400, merged) settles the status and code: an option IN the operation's vocabulary and
 /// unsupported declines `invalid-parameter`, whether advertised `false` or not advertised at all.
 /// The vocabulary decides the FAULT; the advertisement decides only what the refusal can NAME.
 ///
@@ -658,9 +658,9 @@ async fn an_unhonoured_read_option_is_refused_and_names_what_a_client_can_look_u
     );
 }
 
-// --- FieldPath roots: the nine closed envelope fields (core.lumen:1287-1288) ------------------
+// --- FieldPath roots: the nine closed envelope fields (core.lumen#listCondition) ------------------
 
-/// The nine roots core.lumen:1287 closes, written once for the cases below.
+/// The nine roots core.lumen#listCondition closes, written once for the cases below.
 ///
 /// HAND-WRITTEN HERE, AND THAT IS THIS GROUP'S WEAK LINK. It agrees with `envelope_document` by
 /// assertion, and with `core.lumen` only by my having read it — a third copy of a census the spec
@@ -744,7 +744,7 @@ async fn a_non_envelope_root_is_refused_not_resolved_against_the_body() {
         ),
         other => panic!(
             "a non-envelope root must fault 400 `invalid-parameter`, NOT resolve against the body \
-             (core.lumen:1288, a MUST NOT). With the default arm this MATCHED and returned the \
+             (core.lumen#listCondition, a MUST NOT). With the default arm this MATCHED and returned the \
              resource. Got {other:?}"
         ),
     }
@@ -790,7 +790,7 @@ async fn a_filter_on_id_names_the_identity_never_a_body_member_called_id() {
         hits,
         (vec!["a".to_string()], vec![]),
         "`[\"id\"]` names the resource's identity, never a body member called `id` \
-         (core.lumen:1288). Left is (matched-by-identity, matched-by-body-member)."
+         (core.lumen#listCondition). Left is (matched-by-identity, matched-by-body-member)."
     );
 }
 
@@ -839,7 +839,7 @@ async fn a_ruled_root_with_an_absent_sub_member_is_a_no_match_not_a_fault() {
         assert!(
             got.is_ok(),
             "an absent SUB-member under a ruled root is a no-match, not a fault \
-             (core.lumen:1288); {field:?} gave {:?}",
+             (core.lumen#listCondition); {field:?} gave {:?}",
             got.err()
         );
         assert!(got.unwrap().value.unwrap().is_empty(), "{field:?} must match nothing");

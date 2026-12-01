@@ -266,6 +266,11 @@ while i < n:
     if line.startswith('//'):
         buf = []
         while i < n and src[i].startswith('//') and not is_banner(src[i]) and not is_rule(src[i]):
+            # A doc-comment (e.g. a `/// id:` standalone anchor) is metadata, not appendix
+            # prose; skip it so it does not leak into the rendered comment block.
+            if src[i].lstrip().startswith('///'):
+                i += 1
+                continue
             t = src[i][2:]
             buf.append((t[1:] if t.startswith(' ') else t).rstrip())
             i += 1
