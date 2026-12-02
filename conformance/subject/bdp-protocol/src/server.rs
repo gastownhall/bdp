@@ -398,7 +398,15 @@ impl<S: BdpScope> Server<S> {
                 Err(resp) => return resp,
             },
         };
-        match self.scope.list(&p::ListFilter(vec![]), page).await {
+        // `?sort=` IS CARRIED, unlike `where`. #548 pins `sort` as a request parameter a scope
+        // advertises (`ListCaps.sort`), and the capability already rides discovery, so this binding
+        // offers the ordering rather than declining it. A bad field reaches the scope and faults
+        // there (even on an empty scope); a malformed `sort` value faults in `parse_sort`.
+        let sort = match parse_sort(req) {
+            Ok(s) => s,
+            Err(resp) => return resp,
+        };
+        match self.scope.list(&p::ListFilter(vec![]), &sort, page).await {
             Ok(res) if res.not_implemented => unmapped("list not implemented by this scope"),
             Ok(res) => match res.value {
                 Some(reps) => {
@@ -1452,6 +1460,55 @@ fn parse_limit(req: &HttpRequest) -> Result<Option<u32>, HttpResponse> {
             )
         }),
     }
+}
+
+/// `?sort=` DECODE. The parameter is a percent-encoded JSON array of sort keys —
+/// `[{"field":["body","name"],"direction":"asc"}]` — because `[SortKey]` is a structured value and
+/// this binding has no flat spelling for a `FieldPath` array (the same reason `where` has none). The
+/// wire SHAPE is judged here: a non-array, a non-object key, a `field` that is not an array of
+/// strings, or a `direction` other than `"asc"`/`"desc"` is `400 invalid-parameter` — a MALFORMED
+/// parameter, D.8's second 400 row. What is NOT judged here is whether the first segment NAMES a real
+/// root: that is a property of the envelope contract, so the scope's `list` faults it (identically to
+/// a filter's field) even on an empty scope, and the one check lives in one place. An absent `?sort=`
+/// is the empty order, not a fault.
+fn parse_sort(req: &HttpRequest) -> Result<Vec<p::SortKey>, HttpResponse> {
+    let Some(raw) = req.query.get("sort") else {
+        return Ok(Vec::new());
+    };
+    let bad = |detail: &str| -> HttpResponse {
+        HttpResponse::json(400, problem_body(400, "invalid-parameter", detail))
+    };
+    let value: serde_json::Value = serde_json::from_str(raw)
+        .map_err(|_| bad("`sort` must be a JSON array of sort keys"))?;
+    let arr = value
+        .as_array()
+        .ok_or_else(|| bad("`sort` must be a JSON array of sort keys"))?;
+    let mut keys = Vec::with_capacity(arr.len());
+    for elem in arr {
+        let obj = elem
+            .as_object()
+            .ok_or_else(|| bad("each sort key must be an object `{ field, direction? }`"))?;
+        let field = obj
+            .get("field")
+            .and_then(|f| f.as_array())
+            .ok_or_else(|| bad("a sort key's `field` must be an array of path segments"))?;
+        let mut segs = Vec::with_capacity(field.len());
+        for s in field {
+            segs.push(
+                s.as_str()
+                    .ok_or_else(|| bad("each `field` segment must be a string"))?
+                    .to_string(),
+            );
+        }
+        let direction = match obj.get("direction") {
+            None | Some(serde_json::Value::Null) => p::SortDirection::Asc,
+            Some(serde_json::Value::String(d)) if d == "asc" => p::SortDirection::Asc,
+            Some(serde_json::Value::String(d)) if d == "desc" => p::SortDirection::Desc,
+            Some(_) => return Err(bad("`direction` must be \"asc\" or \"desc\"")),
+        };
+        keys.push(p::SortKey { field: p::FieldPath(segs), direction });
+    }
+    Ok(keys)
 }
 
 /// The ENFORCE side of the capability dual, read off `capabilities()` and never hard-coded. A

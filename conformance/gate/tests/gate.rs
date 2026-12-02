@@ -1078,7 +1078,7 @@ async fn list_the_scopes_resources(r: &RemoteScope) -> Result<Vec<SurfaceId>, St
     seed(r, &b, "b").await?;
 
     let res = r
-        .list(&ListFilter(vec![]), Page::default())
+        .list(&ListFilter(vec![]), &[], Page::default())
         .await
         .map_err(|e| format!("list transport: {e:?}"))?;
     if res.not_implemented {
@@ -1112,7 +1112,7 @@ async fn reads_page_resource_representations(r: &RemoteScope) -> Result<Vec<Surf
     seed(r, &target, "shape-text").await?;
 
     let listed = r
-        .list(&ListFilter(vec![]), Page::default())
+        .list(&ListFilter(vec![]), &[], Page::default())
         .await
         .map_err(|e| format!("list transport: {e:?}"))?;
     if listed.not_implemented {
@@ -1735,7 +1735,7 @@ async fn a_malformed_scope_create_is_refused(host: &str) -> Result<Vec<SurfaceId
 /// different primitive — accepting a constraint and not honouring it.
 async fn a_filtered_list_is_refused_not_ignored(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let filter = ListFilter(vec![ListCondition::Has { field: FieldPath(vec!["body".to_string(), "text".to_string()]) }]);
-    match r.list(&filter, Page::default()).await {
+    match r.list(&filter, &[], Page::default()).await {
         Err(_) => Ok(vec![]),
         Ok(res) => Err(format!(
             "a filtered `list` must not be answered over a binding that cannot carry the filter; \
@@ -3602,7 +3602,7 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
     // not the binding's, which is exactly the kind of thing a hand-picked constant hides: it would
     // have passed had the suite been smaller, and broken again as the suite grew.
     let whole = r
-        .list(&ListFilter(vec![]), Page { after: None, from: None, limit: None })
+        .list(&ListFilter(vec![]), &[], Page { after: None, from: None, limit: None })
         .await
         .map_err(|e| format!("unpaged list: {e:?}"))?
         .value
@@ -3613,7 +3613,7 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
     let mut after: Option<Cursor> = None;
     for step in 0..max_steps {
         let res = r
-            .list(&ListFilter(vec![]), Page { after: after.clone(), from: None, limit: Some(2) })
+            .list(&ListFilter(vec![]), &[], Page { after: after.clone(), from: None, limit: Some(2) })
             .await
             .map_err(|e| format!("list step {step}: {e:?}"))?;
         let reps = res.value.ok_or("list returned no value")?;
