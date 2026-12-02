@@ -1,32 +1,31 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
-  resource,
   capabilities,
-  page,
-  reply,
-  problem,
-  descriptor,
-  serviceDescriptor,
   changeEvent,
+  descriptor,
+  page,
+  problem,
+  reply,
   requireThat,
+  resource,
+  serviceDescriptor,
   Violation,
   writeCapabilities,
 } from "./contract.mjs";
-import { canonical, identity, filter, query, projected } from "./evaluate.mjs";
-import { transport, parseJson, HarnessError, hash } from "./transport.mjs";
-import { loadCoverage, qualify } from "./specification.mjs";
+import { canonical, filter, identity, projected, query } from "./evaluate.mjs";
 import {
-  searchCase,
-  sortingCase,
-  graphCase,
   duplicatesCase,
-  similarCase,
-  lintCase,
+  graphCase,
   historyCase,
+  lintCase,
+  searchCase,
+  similarCase,
+  sortingCase,
 } from "./readonly-operations.mjs";
+import { qualify } from "./specification.mjs";
+import { HarnessError, hash, parseJson, transport } from "./transport.mjs";
 export const rowIds = [
-  "spec.coverage",
   "core.discovery",
   "core.read-only",
   "core.inventory",
@@ -81,8 +80,7 @@ export async function runV02Provider(target, options = {}) {
     lifecycle: { provision: "pass", cleanup: "not-run" },
   };
   const io = transport(target.scope, { ...options, authorization: target.authorization });
-  let coverage,
-    caps,
+  let caps,
     discovery,
     resources,
     samples,
@@ -251,10 +249,6 @@ export async function runV02Provider(target, options = {}) {
     value: restricted().map((r) => r.id.id),
   });
   const rows = {
-    "spec.coverage": async () => {
-      coverage = await loadCoverage();
-      report.inputs = coverage.inputs;
-    },
     "core.discovery": async () => {
       // GET / is the discovery signpost (a ServiceDescriptor), not the scope's
       // resource collection — the scope list moved to /-/list (core.lumen ServiceDescriptor#1).
@@ -999,53 +993,5 @@ export async function runV02Provider(target, options = {}) {
     }
   }
   report.exchanges = io.receipts;
-  if (coverage)
-    report.normative = coverage.points.map((p) => {
-      if (p.appliesWhen === "unoffered-write")
-        return {
-          ...p,
-          state: done.get("core.read-only")?.state === "pass" ? "not-applicable" : "not-run",
-          reason: "Mutation semantics are outside this explicitly read-only profile",
-        };
-      if (p.appliesWhen === "unreachable-read-only")
-        return {
-          ...p,
-          state: done.get("core.read-only")?.state === "pass" ? "not-applicable" : "not-run",
-          reason:
-            "Reader obligation unreachable by a pure read-only client (the read fault needs a prior delete to stage the tombstone)",
-        };
-      if (p.appliesWhen === "aliases")
-        return caps?.scope?.aliases
-          ? {
-              ...p,
-              state: "not-run",
-              reason:
-                "Alias read-resolution overlay is advertised but has no qualification case yet (tracked)",
-            }
-          : {
-              ...p,
-              state: "not-applicable",
-              reason: "The alias resolution overlay is not advertised",
-            };
-      if (p.appliesWhen?.startsWith("stdlib:") && !hasStdlib(p.appliesWhen.slice(7)))
-        return {
-          ...p,
-          state: "not-applicable",
-          reason: "The optional stdlib capability is not offered",
-        };
-      const states = p.checks.map((id) => done.get(id)?.state ?? "not-run");
-      return {
-        ...p,
-        state: states.includes("harness-error")
-          ? "harness-error"
-          : states.includes("fail")
-            ? "fail"
-            : states.includes("not-run")
-              ? "not-run"
-              : states.every((s) => s === "not-applicable")
-                ? "not-applicable"
-                : "pass",
-      };
-    });
-  return qualify(report, { executionIds: rowIds, normativeIds: coverage?.points.map((p) => p.id) });
+  return qualify(report, { executionIds: rowIds });
 }

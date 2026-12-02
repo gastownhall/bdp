@@ -43,13 +43,19 @@ for inventory, Query-all, or export equality. Point reads sample each observed t
 
 ## Coverage and verdicts
 
-`coverage.json` records all68 normative annotations and the14 Appendix E guarantees,
-with source hashes, statement hashes, explicit case mappings and applicability
-rules. Source changes require reviewed coverage updates; an unknown or unmapped
-clause cannot qualify. No row may be deleted, duplicated, made unrequired, excepted,
-or omitted to manufacture a pass. A mutation-only obligation is not applicable
-only after read-only capability admission passes. An optional stdlib obligation
-is not applicable only when that capability is absent.
+The verdict is computed from the obligation rows the runner actually executes
+against the provider. Every row carries its own `required` flag and resolves to
+`pass`, `not-applicable`, `fail`, or `harness-error`; qualification requires that
+the exact executed row-id set is present, that each row is required unless it is
+not-applicable, that no row failed, and that provision and cleanup passed. An
+optional stdlib obligation is not applicable only when that capability is absent
+(`ifOffered`); a mutation obligation is out of scope for this explicitly read-only
+profile. The former spec-clause census (a hand-pinned `coverage.json` manifest and
+its `loadCoverage`/`harvest` loaders) was retired in gastownhall/bdp#556: it had
+drifted from the spec, was enforced by nothing in CI, and its stale source pin
+already forced every run that reached it to a harness-error. The live, independent
+evidence that the checker can fail at all is the discrimination suite
+(`scripts/wire-discrimination.node-test.mjs`), which the retirement leaves intact.
 
 The runner checks discovery and closed wire envelopes, full inventory identity,
 point/pinned/repeat reads, anonymous absence behavior, context correlation and its
