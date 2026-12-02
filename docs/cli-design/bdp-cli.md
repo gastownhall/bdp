@@ -542,10 +542,10 @@ a **hypothesis/roadmap until its phase audit**, not a verified claim.
 | config.get | GET /config/{key} | config.get | **no BDP home yet** | primitives | watch |
 | config.set | PUT /config/{key} | config.set | **no BDP home yet** | primitives | watch |
 | config.unset | DELETE /config/{key} | config.unset | **no BDP home yet** | primitives | watch |
-| memories.list | GET /memories | memories.list | agent-memory plane (**HELD**) | stdlib | watch |
-| memories.get | GET /memories/{key} | memories.get | agent-memory plane (**HELD**) | stdlib | watch |
-| memories.remember | POST /memories | memories.remember | agent-memory plane (**HELD**) | stdlib | watch |
-| memories.forget | DELETE /memories/{key} | memories.forget | agent-memory plane (**HELD**) | stdlib | watch |
+| memories.list | GET /memories | memories.list | primitive `list` over `Memory` (memory.lumen) | deferred | deferred |
+| memories.get | GET /memories/{key} | memories.get | primitive `get` over `Memory` | deferred | deferred |
+| memories.remember | POST /memories | memories.remember | memory.lumen `remember` command | deferred | deferred |
+| memories.forget | DELETE /memories/{key} | memories.forget | memory.lumen `forget` command (idempotent) | deferred | deferred |
 | events.list | GET /events | events.list | primitive `pull` | primitives | unaudited |
 | events.watch | GET /events:watch | events.watch | primitive `pull` (stream) | primitives | unaudited |
 
