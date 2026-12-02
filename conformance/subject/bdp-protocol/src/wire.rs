@@ -109,7 +109,11 @@ impl WireResourceId {
 pub struct WireCreateRequest {
     pub kind: String,
     #[serde(rename = "type")]
-    pub r#type: WireResourceId,
+    // PathString — core.lumen#WriteBody `type: PathString`, the same erased `ref<BeadType>` path as
+    // `rep.type`. A `get` -> `put` round-trip of a whole representation only validates if the read
+    // type and the write type are the same PathString (core.lumen#put normative), so this aligns
+    // with `WireBead.r#type`.
+    pub r#type: String,
     /// ADMITTED, NEVER A PROPOSAL CHANNEL. `id` is a representation member, so it rides a
     /// `get` -> `put` round-trip of a whole representation and must parse here; but core.lumen#rep
     /// ("`id` joins this set -- ignored on `put` (the URL is authoritative) and refused on `create`
@@ -252,7 +256,7 @@ impl WireCreateRequest {
     pub fn from_body(id: Option<&p::Id>, body: &p::CreateBody) -> Self {
         Self {
             kind: body.kind.0.to_string(),
-            r#type: WireResourceId::from_trait(&body.r#type),
+            r#type: body.r#type.id.0.to_string(),
             // THE PROPOSAL MOVED OFF `id`. A well-formed client no longer forges one: it sends the
             // tagged `requestedId` with the `exact` arm, which is what this binding's own server
             // now refuses a bare `id` in favour of. `put` passes `None` here and so sends neither.
@@ -288,7 +292,8 @@ impl WireCreateRequest {
             .map(|r| p::Id(Arc::from(r.value.as_str())));
         let body = p::CreateBody {
             kind: p::Kind(Arc::from(self.kind.as_str())),
-            r#type: self.r#type.to_trait(),
+            // Erased `ref<BeadType>` reconstructed from its PathString path; scope/rev not on wire.
+            r#type: p::ResourceId::head(p::Scope::This, p::Id(Arc::from(self.r#type.as_str()))),
             properties: self.properties.as_deref().map(value_to_raw).unwrap_or_default(),
             metadata: self.metadata.as_deref().map(value_to_raw).unwrap_or_default(),
         };
@@ -359,7 +364,11 @@ pub struct WireBead {
     pub kind: String,
     pub id: WireResourceId,
     #[serde(rename = "type")]
-    pub r#type: WireResourceId,
+    // PathString (core.lumen#rep: `type: PathString`) — the type ref is ERASED on the wire to its
+    // path string, not emitted as the `{scope,id,rev}` ref struct. Found by the playtest cross-check:
+    // the reference emitted the struct while an independent impl (`bdp-rs`) emitted the string, and
+    // the gate stayed green only because no response-shape case checked `type`.
+    pub r#type: String,
     #[serde(rename = "storageClass")]
     pub storage_class: Box<RawValue>, // FRICTION: trait Representation::Bead has NO storageClass;
                                       // the server fabricates one here and the client drops it.
@@ -395,7 +404,7 @@ impl WireRepresentation {
             } => WireRepresentation::Bead(WireBead {
                 kind: kind.0.to_string(),
                 id: WireResourceId::from_trait(id),
-                r#type: WireResourceId::from_trait(r#type),
+                r#type: r#type.id.0.to_string(),
                 storage_class: synth_storage_class(),
                 properties: raw_to_value(properties),
                 metadata: raw_to_value(metadata),
@@ -445,7 +454,9 @@ impl WireRepresentation {
             WireRepresentation::Bead(b) => p::Representation::Bead {
                 id: b.id.to_trait(),
                 kind: p::Kind(Arc::from(b.kind.as_str())),
-                r#type: b.r#type.to_trait(),
+                // The wire `type` is a PathString (an erased `ref<BeadType>`); reconstruct an
+                // unpinned ref whose id IS that path. Scope and rev are not carried on the wire.
+                r#type: p::ResourceId::head(p::Scope::This, p::Id(Arc::from(b.r#type.as_str()))),
                 created_at: p::Timestamp(Arc::from(b.created_at.as_str())),
                 properties: value_to_raw(&b.properties),
                 metadata: value_to_raw(&b.metadata),
@@ -1273,7 +1284,7 @@ mod tests {
     fn the_proposal_rides_requested_id_and_a_bare_id_is_refused_first() {
         let draft = |extra: &str| -> WireCreateRequest {
             serde_json::from_str(&format!(
-                r#"{{"kind":"note","type":{{"scope":"this","id":"BeadType:note"}},"body":{{}}{extra}}}"#
+                r#"{{"kind":"note","type":"BeadType:note","body":{{}}{extra}}}"#
             ))
             .expect("draft parses")
         };
@@ -1334,7 +1345,7 @@ mod tests {
         // in the generated schema, `deny_unknown_fields` here.
         assert!(
             serde_json::from_str::<WireCreateRequest>(
-                r#"{"kind":"note","type":{"scope":"this","id":"BeadType:note"},"body":{},"requestedId":{"kind":"exact","value":"x","extra":1}}"#
+                r#"{"kind":"note","type":"BeadType:note","body":{},"requestedId":{"kind":"exact","value":"x","extra":1}}"#
             )
             .is_err(),
             "`requestedId` is a closed shape"
