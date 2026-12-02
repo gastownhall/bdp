@@ -348,6 +348,72 @@ def lower_du(body):
 
 DEF_NAMES.update(d['name'] for d in decls)   # now the lowering can tell refs from nullary tags
 
+# --- declared-open union projection (`/// jsonschema = { open = true }`) ---------
+# A closed union (plain `oneOf`/`enum`) REJECTS an unrecognized arm: an unknown
+# discriminator value matches no subschema. core.lumen declares two unions OPEN —
+# IdentityBasis and Outcome's non-domain set — where a reader MUST tolerate an
+# unrecognized arm, so the generated schema MUST validate one. `open` is a generator
+# DIRECTIVE, not a schema keyword: it is consumed here and never emitted.
+def collect_known_kinds(arms, defs):
+    # the `kind` consts an open record union already recognizes. A direct record arm
+    # contributes its own const; a `$ref` arm to another discriminated union contributes
+    # that union's consts one level down (Outcome's `Result` arm contributes
+    # `success`/`failure` — the closed domain set stays strict). Source order is kept so
+    # the generated `not.enum` is deterministic; a kind reachable twice is listed once.
+    kinds = []
+    for arm in arms:
+        if "$ref" in arm:
+            target = defs.get(arm["$ref"].rsplit("/", 1)[-1], {})
+            if "oneOf" in target:
+                kinds += collect_known_kinds(target["oneOf"], defs)
+            elif "enum" in target:
+                kinds += list(target["enum"])
+        else:
+            k = arm.get("properties", {}).get("kind", {}).get("const")
+            if k is not None:
+                kinds.append(k)
+    seen, out = set(), []
+    for k in kinds:
+        if k not in seen:
+            seen.add(k); out.append(k)
+    return out
+
+def open_union(name, schema, defs):
+    # Project a declared-open union to a schema that VALIDATES an unrecognized arm.
+    # `open` must already be popped from the js hints (it is never a schema key).
+    meta = {k: v for k, v in schema.items()
+            if k not in ("enum", "oneOf", "discriminator")}
+    if "enum" in schema:
+        # value union (IdentityBasis): an OPEN ENUM. The known values survive as strict
+        # `const` arms AND any other string validates through ONE escape arm whose `not.enum`
+        # excludes exactly the known values. This lowers by the SAME partition rule as the
+        # record union below (enumerate known members + a not-known escape), so the two open
+        # unions have one visible open-union story, and the known set is normative — codegen
+        # sees `"v1"|"v2"|…|string`, not a bare `string` with a non-binding `examples`.
+        # `oneOf` exactly-one holds: a known value hits only its `const` (it IS in the enum,
+        # so the escape's `not` fails); an unknown or empty string hits only the escape; a
+        # non-string matches nothing and is rejected.
+        vals = list(schema["enum"])
+        arms = [{"const": v} for v in vals]
+        arms.append({"type": "string", "not": {"enum": vals}})
+        return {**meta, "oneOf": arms}
+    if "oneOf" in schema:
+        # record union (Outcome): keep the strict known arms — a MALFORMED known arm still
+        # fails (it matches no strict arm, and the fallback's `not.enum` excludes its kind)
+        # — and add ONE fallback matching exactly the objects whose `kind` is none of the
+        # known kinds. `oneOf`'s exactly-one invariant holds: a known kind hits only its
+        # strict arm, an unknown kind only the fallback. No `additionalProperties` on the
+        # fallback: an unknown arm carries members this schema cannot enumerate.
+        known = collect_known_kinds(schema["oneOf"], defs)
+        fallback = {"type": "object", "required": ["kind"],
+                    "properties": {"kind": {"type": "string", "not": {"enum": known}}}}
+        out = {**meta, "oneOf": list(schema["oneOf"]) + [fallback]}
+        if "discriminator" in schema:
+            out["discriminator"] = schema["discriminator"]
+        return out
+    WARN.append(f"[open] {name}: open=true on a non-union ({sorted(schema)})")
+    return schema
+
 # --- pass 2: classify + lower each declaration ----------------------------------
 defs = {}
 skipped_ops, lowered = [], []
@@ -389,10 +455,15 @@ for d in decls:
             schema = lower_du(um.group(1))
         else:
             schema = lower_type(rhs)
+    # `open` is a projection DIRECTIVE — pop it before the js merge so it never leaks as
+    # a schema keyword, and apply it after desc/js so the open form keeps them.
+    is_open = bool(d['js'].pop('open', False)) if d['js'] else False
     if d['desc']:
         schema = {"description": d['desc'], **schema}
     if d['js']:
         schema.update(d['js'])
+    if is_open:
+        schema = open_union(d['name'], schema, defs)
     defs[d['name']] = schema
     lowered.append(d['name'])
 
