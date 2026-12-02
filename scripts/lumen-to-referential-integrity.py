@@ -131,11 +131,43 @@ def main() -> None:
     )
     decls = parse_sources(root)
     memo: dict = {}
-    index = {
-        kind_path(name, decls): disposition(name, decls)
-        for name in decls
-        if is_rel(name, decls, memo)
-    }
+    # Build the index with two fail-fast guards. The flat-path model (one disposition per
+    # kind-path, Donna's 0.2.3 ruling) assumes global path uniqueness across packs; and
+    # drift-equality alone cannot catch a SILENTLY-LOST attribute (if the generator drops a
+    # type, the committed file drops it too and the diff stays empty). So fail loudly here.
+    index: dict = {}
+    for name in decls:
+        if not is_rel(name, decls, memo):
+            continue
+        path = kind_path(name, decls)
+        disp = disposition(name, decls)
+        if path in index:
+            raise SystemExit(
+                f"referential-integrity: kind-path {path!r} is produced by two rel types"
+                + (
+                    f" with DIFFERENT dispositions ({index[path]} vs {disp})"
+                    if index[path] != disp
+                    else ""
+                )
+                + ". The flat-path index requires one type per path; disambiguate the "
+                "declarations or key the index by (authority, kind-path)."
+            )
+        index[path] = disp
+    # Every DIRECTLY-declared `/// referential-integrity:` attribute must have landed on an
+    # emitted rel type. If it attached to a non-relationship type or a declaration the parser
+    # could not resolve (e.g. a generic `type X<T> is ...`, whose name the decl regex misses),
+    # the attribute would vanish and the resource silently default to `dangle`.
+    for name, d in decls.items():
+        if d["disp"] is None:
+            continue
+        if not is_rel(name, decls, memo) or kind_path(name, decls) not in index:
+            raise SystemExit(
+                f"referential-integrity: the `/// referential-integrity: {d['disp']}` attribute "
+                f"on `{name}` did not lower to an index entry — it attached to a non-relationship "
+                f"type or a declaration the parser could not resolve (e.g. a generic "
+                f"`type {name}<...>`). The attribute would be silently lost; fix the declaration "
+                f"or the generator before relying on it."
+            )
     index = dict(sorted(index.items()))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w") as fh:
