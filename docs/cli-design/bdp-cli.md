@@ -40,6 +40,7 @@ CLI renders it. The pre-v0.2 beads CLI (Links, History, Transfer, …) is archiv
 [core.lumen#ServiceDescriptor]: ../../specs/src/core/core.lumen
 [core.lumen#ResourcePage]: ../../specs/src/core/core.lumen
 [core.lumen#Capabilities]: ../../specs/src/core/core.lumen
+[core.lumen#Alias]: ../../specs/src/core/core.lumen
 
 ---
 
@@ -365,16 +366,33 @@ target's canonical id. See [core.lumen#Alias](../../specs/src/core/core.lumen).
 > that "no alias-specific operation exists", which is why these are five wrappers and not a
 > primitive.
 >
-> What the gate protects against, measured against a live `fs`-backed scope that advertises no
-> `aliases`: `PUT /sys/aliases/x` answered **200** and stored a resource with `type: "alias"` and a
-> `target`, while `GET /x` answered **404**. The binding looked perfect and resolved nothing. An
-> operator reaching for a bare `put` — the obvious move with no `alias` subcommand — gets exactly
-> that. A refusal is strictly better than an inert binding, so an ungated `alias` would be worse
-> than none.
+> What the gate protects against, measured against a live `fs`-backed scope advertising no
+> `aliases` **before the service-side guard below landed**: `PUT /sys/aliases/x` answered **200**
+> and stored a resource with `type: "alias"` and a `target`, while `GET /x` answered **404**. The
+> binding looked perfect and resolved nothing. An operator reaching for a bare `put` — the obvious
+> move with no `alias` subcommand — got exactly that. A refusal is strictly better than an inert
+> binding, so an ungated `alias` would be worse than none. The client gate and the service now
+> agree, but they are independent: the gate still earns its place against an older service.
 >
-> That the store ACCEPTS a write into the reserved `/sys/` namespace on a scope advertising no
-> `aliases` is a separate service-side defect, tracked rather than silently patched: the fix turns
-> a `200` into a refusal, which is observable behaviour.
+> **That `200` is now a refusal, and the rule behind it is narrower than "aliases are special".**
+> Reserved first segments (`sys`, `bdp`) refuse every write by DEFAULT — Donna's ruling of
+> 2026-12-01: creating a resource directly under `sys` must fail, and since an intrinsic *may*
+> define writes on its own or a subordinate id but is unlikely to, refusal is the default rather
+> than the exception. The check is segment-bounded, so `system/x` stays an ordinary writable id.
+>
+> The one carve-out is **`put` and `delete`, at a binding under `sys/aliases/`, on a scope that
+> advertises `aliases`** — no other verb and no other path. That is exactly the set
+> [core.lumen#Alias] sanctions: `put` binds or repoints, `delete` removes, `get` reads, `list` over
+> `sys/aliases` filtered on `target` enumerates. `create` is **not** an alias verb, and `patch`
+> appears only in the OVERLAY rule — a patch on an alias *name* acts on the *target*, because "the
+> binding itself is addressed directly at `sys/aliases/{name}`, never through the overlay". The
+> narrowing is load-bearing rather than tidy: with the verb check disabled, a `create` proposing
+> `sys/aliases/byCreate` answered **201**.
+>
+> **This was a design gap, not a conformance defect** — an earlier draft of this note and
+> bdp#504 called it the latter, which was not grounded: core.lumen is *silent* on write
+> semantics under a reserved prefix, so there was no spec'd wire for an implementation to diverge
+> from. It needed a ruling, and got one.
 >
 > **Not yet implemented:** the `bdp alias <name> <target>` git-style precedence shorthand (use the
 > explicit `set`), and the reverse-lookup filter's comparison, which is unsettled — core says the
@@ -443,8 +461,6 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
   would have nothing to send. Sorting also interacts with cursor paging, since `after`-continuation
   is only defined relative to an ordering, so the carrier is an ordering model and not one
   parameter.
-- The service accepting a write under the reserved `/sys/` prefix on a scope that advertises no
-  `aliases` capability (§8) — a service-side conformance defect, not a document question.
 - `alias` precedence sugar and the reverse-lookup filter comparison (§8).
 - §9's client/service split — `bdp serve` exists today; see the note in §9.
 - Backend-discovery cleanups this doc assumes: drop the legacy top-level `operations` list
