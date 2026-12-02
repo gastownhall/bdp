@@ -64,6 +64,20 @@ hash that also serves as a revision, so an external, verifiable pin and a local
 revision satisfy the same field. A reference that carries a revision is pinned to
 that exact version; one that does not floats to the current version.
 
+The revision model and the id model ([[core.lumen#RevisionModel]],
+[[core.lumen#IdModel]]) do not combine freely. A scope that keeps revisions
+cannot also reuse a retired id: the history at that id would run across two
+unrelated resources, and a pinned reference would resolve one id to two different
+things. So keeping revisions means ids are permanent, and reusing ids means there
+are no revisions. A store that today does both is not yet conformant, and becomes
+so by giving up exactly one of them. Keep revisions, and it stops reusing ids: it
+records each retirement, so asking for a spent id faults rather than silently
+starting a new life, and it keeps each deleted resource's tombstone revision.
+Keep id reuse, and it gives up revisions and everything that rests on them —
+pinned reads, the revision write-guard, the pinned form of a reference — and,
+that guard gone, it leans on a content precondition to make a [[core.lumen#delete]]
+safe to retry. It cannot keep both; the only choice is which to surrender.
+
 There is one reference world. A resource names another only through a
 [[core.lumen#ref]], and the pin, when there is one, lives in its `rev`. This
 keeps "which resource" and "which version" in one place instead of two.
