@@ -44,6 +44,10 @@ struct Row {
     kind: String,
     type_scope: Option<String>,
     type_id: Option<String>,
+    // The optional package authority (core.lumen#WriteBody), stored like `type` as scope+id.
+    // `authority_id` None = the writer named no authority; Some = present (id required in a ref).
+    authority_scope: Option<String>,
+    authority_id: Option<String>,
     properties: Option<String>,
     metadata: Option<String>,
     op: String,
@@ -280,6 +284,7 @@ impl InMemScope {
             body: CreateBody {
                 kind: Kind(ASYNC_RESULT_KIND.into()),
                 r#type: ResourceId::head(Scope::This, Id("BeadType:asyncResult".into())),
+                authority: None,
                 properties: RawJson(Bytes::from(serde_json::to_vec(&properties).unwrap())),
                 metadata: RawJson(Bytes::from_static(b"{}")),
             },
@@ -370,6 +375,7 @@ fn apply_one(
             let rev = Uuid::new_v4().to_string();
             let now = now_rfc3339();
             let (ts, ti) = ref_parts(&body.r#type);
+            let (auth_s, auth_i) = auth_parts(&body.authority);
             store.append(Row {
                 ordinal: (store.log.len() + 1) as u64,
                 scope: scope.clone(),
@@ -378,6 +384,8 @@ fn apply_one(
                 kind: body.kind.0.to_string(),
                 type_scope: ts,
                 type_id: ti,
+                authority_scope: auth_s,
+                authority_id: auth_i,
                 properties: Some(json_str(&body.properties)),
                 metadata: Some(json_str(&body.metadata)),
                 op: "create".into(),
@@ -443,6 +451,7 @@ fn apply_one(
             // that path either faulted above (`permanent`) or legitimately creates (`reusable`).
             let kind_s = body.kind.0.to_string();
             let (ts, ti) = ref_parts(&body.r#type);
+            let (auth_s, auth_i) = auth_parts(&body.authority);
             let props_s = json_str(&body.properties);
             let meta_s = json_str(&body.metadata);
             if let Some(h) = head.as_ref().filter(|h| h.op != "delete") {
@@ -469,6 +478,8 @@ fn apply_one(
                 kind: kind_s,
                 type_scope: ts,
                 type_id: ti,
+                authority_scope: auth_s,
+                authority_id: auth_i,
                 properties: Some(props_s),
                 metadata: Some(meta_s),
                 op: op.into(),
@@ -533,6 +544,8 @@ fn apply_one(
                 kind,
                 type_scope: None,
                 type_id: None,
+                authority_scope: None,
+                authority_id: None,
                 properties: None,
                 metadata: None,
                 op: "delete".into(),
@@ -599,9 +612,11 @@ fn apply_one(
                 scope,
                 id: id_s,
                 rev: rev.clone(),
-                kind: head.kind.clone(), // kind/type carry over (patch is a props+metadata delta)
+                kind: head.kind.clone(), // kind/type/authority carry over (patch is a props+metadata delta)
                 type_scope: head.type_scope.clone(),
                 type_id: head.type_id.clone(),
+                authority_scope: head.authority_scope.clone(),
+                authority_id: head.authority_id.clone(),
                 properties: Some(props_s),
                 metadata: Some(meta_s),
                 op: "update".into(),
@@ -677,6 +692,25 @@ fn ref_parts(r: &ResourceId) -> (Option<String>, Option<String>) {
     (s, Some(r.id.0.to_string()))
 }
 
+/// Split an optional package `authority` into (scope, id) columns — `(None, None)` when absent, so a
+/// writer that named no authority stores none and echoes none (round-trip safe).
+fn auth_parts(a: &Option<ResourceId>) -> (Option<String>, Option<String>) {
+    match a {
+        Some(r) => ref_parts(r),
+        None => (None, None),
+    }
+}
+
+/// Reconstruct the optional `authority` ref from the row's stored columns. Present iff `authority_id`
+/// is set (an id is required in a ref); scope reconstructed as `type` is, rev not stored.
+fn authority_from_row(row: &Row) -> Option<ResourceId> {
+    row.authority_id.clone().map(|id| ResourceId {
+        scope: scope_from_opt(row.authority_scope.clone()),
+        id: Id(id.into()),
+        rev: None,
+    })
+}
+
 fn scope_from_opt(s: Option<String>) -> Scope {
     match s.as_deref() {
         None => Scope::This,
@@ -703,6 +737,7 @@ fn bead_from_row(scope: &Scope, id: &Id, row: &Row) -> Representation {
             id: Id(row.type_id.clone().unwrap_or_default().into()),
             rev: None,
         },
+        authority: authority_from_row(row),
         created_at: Timestamp(row.created_at.clone().into()),
         properties: RawJson(Bytes::from(row.properties.clone().unwrap_or_default().into_bytes())),
         metadata: RawJson(Bytes::from(row.metadata.clone().unwrap_or_default().into_bytes())),
@@ -768,10 +803,13 @@ fn civil_from_days(z0: i64) -> (i64, u32, u32) {
 /// absent is a NO-MATCH, not a fault — so absence has to stay expressible, which is what a `null`
 /// root below is.
 ///
-/// THREE ROOTS ARE PRESENT BUT NOT EXPOSED — `null`, the no-match arm of :1288 — and not one of
-/// them is invented:
-///   `authority`    `Representation::Bead` carries no authority member at all (see
-///                  `bead_from_row`), so this scope has no value to state.
+/// AUTHORITY IS NOW EXPOSED — Lydia's #495 ruling made it a WRITABLE, stored member, so the row
+/// carries `authority_scope`/`authority_id` and this doc states the ref when present (a filter on
+/// `["authority","id"]` matches), `null` only when the writer named none. It is no longer the
+/// no-value placeholder it was when `Representation::Bead` had no authority member.
+///
+/// TWO ROOTS REMAIN PRESENT BUT NOT EXPOSED — `null`, the no-match arm of :1288 — and neither is
+/// invented:
 ///   `provenance`   carried on the rep, but its member NAMES live in
 ///                  `bdp-protocol::wire::WireProvenance` and this crate cannot see that crate —
 ///                  the dependency runs the other way — so any sub-member naming written here
@@ -797,7 +835,10 @@ fn envelope_document(
 ) -> serde_json::Value {
     serde_json::json!({
         "id": row.id,
-        "authority": serde_json::Value::Null,
+        "authority": match &row.authority_id {
+            Some(id) => serde_json::json!({ "id": id, "scope": row.authority_scope }),
+            None => serde_json::Value::Null,
+        },
         "type": row.kind,
         "body": props,
         "metadata": meta,
@@ -1660,7 +1701,7 @@ impl BdpScope for InMemScope {
             ImportStrategy::SetCurrent => {
                 let mut writes = Vec::new();
                 for rec in records {
-                    if let ExportRecord::Record(Representation::Bead { id, kind, r#type, properties, metadata, .. }) = rec {
+                    if let ExportRecord::Record(Representation::Bead { id, kind, r#type, authority, properties, metadata, .. }) = rec {
                         let target = ResourceId::head(
                             Scope::Named(ScopeName(self.scope_name.clone().into())),
                             id.id.clone(),
@@ -1672,6 +1713,7 @@ impl BdpScope for InMemScope {
                             body: CreateBody {
                                 kind: kind.clone(),
                                 r#type: r#type.clone(),
+                                authority: authority.clone(),
                                 properties: properties.clone(),
                                 metadata: metadata.clone(),
                             },

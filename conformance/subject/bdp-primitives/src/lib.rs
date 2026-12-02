@@ -115,6 +115,7 @@ pub enum Representation {
         id: ResourceId,
         kind: Kind,
         r#type: ResourceId, // ref<BeadType>, erased
+        authority: Option<ResourceId>, // optional package authority (core.lumen#WriteBody), writable
         created_at: Timestamp,
         properties: RawJson,
         metadata: RawJson,
@@ -276,6 +277,11 @@ pub struct Selector(pub RawJson);
 pub struct CreateBody {
     pub kind: Kind,
     pub r#type: ResourceId,
+    /// The optional package authority — `authority?: PackageRef` in core.lumen#WriteBody, the
+    /// package namespace within which the `type` path resolves (a separate axis from the type path
+    /// itself). A WRITABLE member: a conformant subject stores it and echoes it on reads, so it
+    /// rides a `get` -> `put` round-trip. Absent when the writer names no authority.
+    pub authority: Option<ResourceId>,
     pub properties: RawJson,
     pub metadata: RawJson,
 }
