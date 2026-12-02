@@ -1316,10 +1316,26 @@
       },
       "IdentityBasis": {
         "description": "How a service established a principal's identity.",
-        "enum": [
-          "writer-supplied",
-          "channel-authenticated",
-          "unknown"
+        "oneOf": [
+          {
+            "const": "writer-supplied"
+          },
+          {
+            "const": "channel-authenticated"
+          },
+          {
+            "const": "unknown"
+          },
+          {
+            "type": "string",
+            "not": {
+              "enum": [
+                "writer-supplied",
+                "channel-authenticated",
+                "unknown"
+              ]
+            }
+          }
         ]
       },
       "StorageClass": {
@@ -2213,6 +2229,25 @@
             "required": [
               "kind"
             ]
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "not": {
+                  "enum": [
+                    "success",
+                    "failure",
+                    "fault",
+                    "canceled"
+                  ]
+                }
+              }
+            }
           }
         ],
         "discriminator": {
