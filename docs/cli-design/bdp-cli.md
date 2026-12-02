@@ -18,6 +18,29 @@ CLI renders it. The pre-v0.2 beads CLI (Links, History, Transfer, …) is archiv
 > **Deferred to a later pass** (noted but not specified here): stdin/`--file` input
 > mechanics, the full `--output-mode` mode set, and `pack install`/`uninstall`.
 
+> **Conformance coordinate.** This document is the **CLI surface** and is
+> **non-endpoint-normative**: where it names a route, status or shape, *[core.lumen]* is the
+> source and this is a convenience restatement. Checked against **core.lumen at `a3540816`**
+> (`specs/generated/openapi/core.openapi.json` for the route table, read programmatically) and
+> against a live deployed scope. A restatement without a coordinate is how this document came to
+> carry a route table that no implementation had served for weeks, so the coordinate is part of
+> the document. **When the two disagree, core.lumen wins and this file is the bug.**
+>
+> Citations here name a **section** (`core.lumen#PathString`), never a line. The first draft of
+> this update cited `core.lumen#1639`, computed against the pinned revision — at `main` that line
+> sits in a different section entirely. A line number is stale the moment anything above it moves.
+>
+> *Brought up to 0.2.3 on 2026-12-01.* What moved: the route table (7 of 14 rows), the
+> id/action mechanism (`:verb` → the action fence), `/sys/capabilities` (now a bead), and
+> `list`/`revisions` returning `ResourcePage` with full `rep` items. The reasoning that produced
+> the old `:verb` proposal was sound and is preserved in §3 — only its conclusion was overtaken.
+
+[core.lumen]: ../../specs/src/core/core.lumen
+[core.lumen#PathString]: ../../specs/src/core/core.lumen
+[core.lumen#ServiceDescriptor]: ../../specs/src/core/core.lumen
+[core.lumen#ResourcePage]: ../../specs/src/core/core.lumen
+[core.lumen#Capabilities]: ../../specs/src/core/core.lumen
+
 ---
 
 ## 1. Connecting to a scope
@@ -50,31 +73,47 @@ commands (see §6).
 ## 3. The primitives — route table
 
 Routes are relative to the scope base URL. Two first segments are reserved: `/sys/*`
-(in-band system **resources**, `get`-addressed) and `/bdp/*` (the protocol's own fixed
-**routes**). A `:verb` suffix is an action/projection on a target; the scope root `/` is the
-collection. (Normative source: [core.lumen §3](../../specs/src/core/core.lumen).)
+(in-band system **resources**, `get`-addressed) and `/bdp/*` (the protocol's own fixed routes
+and **static artifacts only** — `/bdp/openapi`) ([core.lumen#PathString]).
+
+An action or projection on a target is separated from it by the **action fence**, a bare `-`
+segment ([core.lumen#PathString]): `/{id}/-/revisions`, and with an
+empty left side `/-/list`, `/-/create`. The fence is matched on the **RAW path, before
+percent-decoding**, and is the LAST `/-/` in the path; the right side is validated against a
+closed, fence-free set of actions, and a right side that is not a known action faults `404`.
+No resource-id segment may be a bare `-` — a literal hyphen-only segment inside an id MUST be
+percent-encoded (`%2D`) and a write that would mint one is refused — so a crafted `%2D` never
+forges the fence and the id/action split is deterministic.
+
+The scope root `/` is **not** the collection: `GET /` is the `ServiceDescriptor`, and the
+collection read is `GET /-/list` ([core.lumen#ServiceDescriptor]).
 
 | command (CLI) | primitive | method · route | notes |
 |---|---|---|---|
-| `scope` | discovery | `GET /sys/capabilities` | the mandatory floor; **raw resources, not a rep**; §7 |
+| `scope` | discovery | `GET /sys/capabilities` | the mandatory floor; a `get` on a `/sys` bead → `rep<Capabilities>`; §7 |
 | `show <ref>` | get | `GET /{id}` | → a `rep` |
-| `list` | list | `GET /` | → a `Page {items, cursor, head}` |
-| `create …` | create | `POST /` | body = the rep (`body: any`); §6 |
+| `list` | list | `GET /-/list` | → a `ResourcePage {items, cursor, head}`; `items` are full `rep`s |
+| `create …` | create | `POST /-/create` | body = the rep (`body: any`); §6 |
 | `put <ref> …` | put | `PUT /{id}` | create-or-replace; `If-Match` guard |
 | `update <ref> …` | patch | `PATCH /{id}` | root-addressed JSON-Patch; §6 |
 | `delete <ref>` | delete | `DELETE /{id}` | needs `--force`; tombstones |
-| `revisions <ref>` | revisions | `GET /{id}:revisions` | history → a `Page`. **`:verb`, not `/revisions`** — ids contain slashes |
-| `call <path> …` | call | `POST /{opPath}:call` | `+?mode=async` → 202 + AsyncResult |
-| `cancel <ref>` | cancel | `POST /{asyncResultId}:cancel` | ref = the async `Location` |
+| `revisions <ref>` | revisions | `GET /{id}/-/revisions` | history → a `ResourcePage`. The fence, **not** a bare `/revisions` suffix — ids contain slashes |
+| `call <path> …` | call | `POST /{opPath}/-/call` | `+?mode=async` → 202 + AsyncResult |
+| `cancel <ref>` | cancel | `POST /{asyncResultId}/-/cancel` | ref = the async `Location` |
 | `pull [channel]` | pull | `GET /{channel}` | default `sys/changes` (the changefeed) |
 | `push <channel>` | push | `POST /{channel}` | append JSONL to a sink Channel |
-| `export` | export | `GET /bdp/export` | JSONL snapshot |
-| `import` | import | `POST /bdp/import` | JSONL load → `ImportReport` |
+| `export` | export | `GET /-/export` | JSONL snapshot (a scope action, under the fence — `/bdp/*` is static artifacts only) |
+| `import` | import | `POST /-/import` | JSONL load → `ImportAck` |
 
-> **Corrects the 30/N route table:** `revisions` is `GET /{id}:revisions`, not
-> `GET /{id}/revisions`. Resource ids contain `/` (e.g. `foo/bar/one`), so a `/revisions`
-> suffix is ambiguous with an id segment; the `:verb` form is unambiguous. (Spec fix
-> pending in core.lumen.)
+> **The id/action ambiguity, and how 0.2.3 settled it.** This section used to specify a
+> `:verb` suffix (`GET /{id}:revisions`) and route `list`/`create` at the bare root, on the
+> grounds that resource ids contain `/` (e.g. `foo/bar/one`) so a bare `/revisions` suffix is
+> ambiguous with an id segment. **That reasoning is sound and the problem is real** — but
+> core.lumen resolved it with the **action fence** instead, and the fence does strictly more
+> than `:verb` did: because it is matched pre-decode and ids may not carry a bare `-` segment,
+> the split is deterministic AND a crafted `%2D` cannot forge it
+> ([core.lumen#PathString]). No core.lumen fix is pending; the table
+> above is the 0.2.3 wire, and the live deployed reference serves it.
 
 **Capability gating.** A scope advertises which primitives it offers; **absent means not
 supported**. `get` + discovery are the only mandatory floor. A request for an un-offered
@@ -114,8 +153,12 @@ below is always client-side. Server-side honoring is the tracked follow-up.
    in discovery (no blanket guessing; a non-computed field is never hidden). They appear
    only under `--include`/`--expand`.
 
-**Lists** return a `Page {items, cursor, head}`; `--limit <n>` caps the window, `--cursor <c>`
-resumes after it. With no `--limit`, a read returns the whole current set in one page, bounded
+**Lists** return a `ResourcePage {items, cursor, head}` whose `items` are full `rep`s, each
+projected by the request's selection parameters (absent ⇒ the whole representation) — the
+concrete `Page<Resource>` that `list`/`revisions` realize as
+([core.lumen#ResourcePage], pinned by bdp#487).
+
+`--limit <n>` caps the window, `--cursor <c>` resumes after it. With no `--limit`, a read returns the whole current set in one page, bounded
 by the scope's advertised `maxLimit` (a larger set returns `maxLimit` + a resume cursor).
 
 ### 5.1 The `text` output mode — tables & property views
@@ -217,10 +260,15 @@ take `source`/`target` and a `Dependency`'s JSON carries `body.source`/`body.tar
 
 ## 7. Introspection — `scope`, `type`, `pack`
 
-- `bdp scope` — the scope's **discovery document** (capabilities + packs). This is **NOT a
-  `rep<T>` bead**: it is raw resources, parked at the fixed well-known location
-  `/sys/capabilities` off the scope root, and read directly — not through the generic `show`
-  envelope. (Was `scope-inspect`.)
+- `bdp scope` — the scope's **discovery document** (capabilities + packs). It **IS a bead**:
+  `/sys/capabilities` is a `/sys` resource read by `get`, so the response is
+  `rep<Capabilities>` — `{id, type: "core/capabilities", body: {core, scope, packs?}}` — and
+  the advertisement rides in `body` ([core.lumen#Capabilities] says it is read "by `get` on the
+  well-known `/sys/capabilities` resource"; `get`'s 200 is pinned to `Resource` by bdp#487).
+  This section previously said the opposite — "raw resources, not a rep". Donna ruled it a bead
+  on 2026-12-01 and directed it made so across the land, and the live deployed reference was
+  already serving it rep-wrapped. `bdp scope` renders the `body` for a human, which is a
+  presentation choice and not a second wire shape. (Was `scope-inspect`.)
 
 `type` and `pack` are **NOT new primitives** — they are **convenience wrappers around the
 generic `show` / `list`**, targeting the scope's `TypeDef` / `PackageDef` resources. Each
