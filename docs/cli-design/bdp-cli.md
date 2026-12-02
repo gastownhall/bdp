@@ -389,10 +389,10 @@ target's canonical id. See [core.lumen#Alias](../../specs/src/core/core.lumen).
 > narrowing is load-bearing rather than tidy: with the verb check disabled, a `create` proposing
 > `sys/aliases/byCreate` answered **201**.
 >
-> **This was a design gap, not a conformance defect** — an earlier draft of this note and
-> bdp#504 called it the latter, which was not grounded: core.lumen is *silent* on write
-> semantics under a reserved prefix, so there was no spec'd wire for an implementation to diverge
-> from. It needed a ruling, and got one.
+> **This was a design gap, not a conformance defect**, and an earlier draft of this note had it
+> the other way round. core.lumen is *silent* on write semantics under a reserved prefix, so there
+> was no spec'd wire for an implementation to diverge from; it needed a ruling, and got one.
+> (bdp#504 filed it with the class deliberately left open, which was the right call.)
 >
 > **Not yet implemented:** the `bdp alias <name> <target>` git-style precedence shorthand (use the
 > explicit `set`), and the reverse-lookup filter's comparison, which is unsettled — core says the
