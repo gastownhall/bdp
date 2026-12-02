@@ -57,6 +57,14 @@ in v0 this is also the reachable base URL). Resolution order:
 - `--scope` is the only name (BDP addresses *scopes*, not transports). There is NO
   `--server`/`--service` alias — nothing has shipped, so no back-compat is carried.
 
+> **`--store`, an implementation extension (not part of this surface).** §1 resolves a scope by
+> URI, which presupposes something serving it. The Rust reference client also drives a backend
+> with NO service in front of it — `inmem:`, `fs:<path>`, `pg[:<conn>]` — which is how the
+> backends are exercised by hand and what the service side serves. That is outside BDP, so it
+> gets a different flag name rather than overloading `--scope`, and it wins over `--scope` as the
+> more specific instruction ("drive exactly this store"). `remote:<uri>` is the overlap, and
+> `--scope` is the better spelling for it.
+
 ## 2. Universal flags (accepted on every command)
 
 These are cross-cutting; they layer uniformly onto the generic verbs AND the typed pack
@@ -147,11 +155,20 @@ below is always client-side. Server-side honoring is the tracked follow-up.
 **Default output shaping** (so `show` isn't a wall of noise):
 1. Field order by importance: `id`, `type`, `body`, then `metadata` / `provenance` /
    timestamps / envelope.
-2. **Default-valued computed fields are omitted by default** — empty collections
+2. **Default-valued computed fields are omitted by default** — BLOCKED on discovery, see the note
+   after this list — empty collections
    (`labels: []`, `comments: []`, `dependencies: []`), zero counts (`blockedByCount: 0`),
    and false flags (`isBlocked: false`) — precisely, via each property's `computed` marker
    in discovery (no blanket guessing; a non-computed field is never hidden). They appear
    only under `--include`/`--expand`.
+
+> **Shaping rule 2 is blocked on discovery, not merely unimplemented.** It is specified to work
+> "via each property's `computed` marker in discovery", and no scope yet serves the `TypeDef`
+> resources those markers live on (§7 `type list`). Hiding empty collections and false flags BY
+> PATTERN is the blanket guess this rule explicitly forbids, and it would silently hide an
+> authored `false`. So the reference client implements rules 1 and 5's projection and leaves this
+> one alone until discovery can answer it. Recorded here because "omitted by default" reads as
+> done, and it is not.
 
 **Lists** return a `ResourcePage {items, cursor, head}` whose `items` are full `rep`s, each
 projected by the request's selection parameters (absent ⇒ the whole representation) — the
@@ -312,6 +329,12 @@ target's canonical id. See [core.lumen#Alias](../../specs/src/core/core.lumen).
 > **First-cut shape, for design** (replaces the ad-hoc `bdp-issue-serve`). The service side
 > gets its own binary so the client (`bdp`) stays purely a client.
 
+> **Open: the reference client currently serves too.** `bdp serve --bind <addr>` exists in the
+> Rust client, because one trait behind two front ends is the claim that implementation
+> demonstrates, and it is what the fleet serves with today. Whether that moves to a separate
+> binary per this section, or `bdp serve` stays, is undecided — recorded as a question rather
+> than settled by whichever shipped first.
+
 A single service binary (`bdpd`, name TBD) runs a backend behind the BDP HTTP surface:
 
 ```
@@ -341,6 +364,9 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 - `rel<F, T>` endpoints: **`source`/`target`** (resolved — bd's dep output is
   `issue_id`/`depends_on_id`, and `from`/`to` is inverse-oriented).
 - The alias registry mechanism (how names bind/resolve) — confirm in the addressing design.
+- §5 shaping rule 2 (computed-field hiding) — blocked until a scope serves `TypeDef`s with
+  `computed` markers; see the note in §5.
+- §9's client/service split — `bdp serve` exists today; see the note in §9.
 - Backend-discovery cleanups this doc assumes: drop the legacy top-level `operations` list
   (the `packs[].operations` are authoritative), filter `apply` out of wire caps, emit the
   dependency types, disambiguate the type-level `edges` field from the `dep edges` op.
