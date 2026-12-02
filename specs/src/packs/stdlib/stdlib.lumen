@@ -100,10 +100,13 @@ abstract type Annotation is Bead {
 }
 
 /// description: Comment — free-text commentary on a target resource.
-/// normative: `author` is a native human/agent string — NOT a BDP attribution ref. `body` is the comment text. Two Comments on the same target are distinct resources (no natural key): a target may carry many, each with its own id and history.
+/// normative: `author` is a native human/agent string — NOT a BDP attribution ref. `body` is the comment text. Two Comments on the same target are distinct resources (no natural key): a target may carry many, each with its own id and history. A Comment keeps its own revision stream, so an edit is observable as a new revision of the Comment (the "edited" affordance) while remaining rev-neutral to its target (PRINCIPLE 1).
+/// normative: THREADING — `inReplyTo` is an optional SOFT `ref<Comment>` naming the parent comment of a reply; it carries thread STRUCTURE only, never order. A reply keeps `target` pointing at the SAME target as its parent (so a target's comment projection stays one reverse-lookup on `target`, and threading is an orthogonal overlay); a reply's parent MUST share that target. `inReplyTo` dangles like any soft ref — a reply survives its parent's retirement.
+/// normative: ORDER — comments under one target order by the `(createdAt, id)` keyset. `createdAt` is birth time ([[core.lumen#rep]]), fixed across edits, so editing a comment never reshuffles posting order (NOT the revision's commit time); `id` breaks same-instant ties. There is NO predecessor/linked-list pointer. A flat timeline is the reverse-lookup ordered by `(createdAt, id)` with `inReplyTo` ignored; a threaded view builds the tree from `inReplyTo` and orders each sibling group by the same keyset.
 type Comment is Annotation {
-  body:    text,
-  author?: text,                  // native author string — NOT a ref
+  body:       text,
+  author?:    text,               // native author string — NOT a ref
+  inReplyTo?: ref<Comment>,       // SOFT ref to the parent comment — thread structure only; shares the parent's target
 }
 
 // -----------------------------------------------------------------------------
