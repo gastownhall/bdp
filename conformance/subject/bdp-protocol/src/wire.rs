@@ -70,6 +70,54 @@ impl WireResourceId {
     }
 }
 
+// ---- DeleteResult (body of delete, 200) ----------------------------------------
+//
+// #515 referential-integrity. `delete`'s 200 stopped being empty: it carries a DeleteResult
+// `{ rev?, cascaded: [ResourceRef], dryRun }` (core.lumen#DeleteResult, Lydia's spec shape).
+//   - `rev` is the committed delete's revision (the tombstone rev), ABSENT under `dryRun` because a
+//     preview commits nothing, so there is no rev to name. A reader branches on presence, never on a
+//     sentinel. It MIRRORS the response `ETag` when present, the same construction `get`/`put` use.
+//   - `cascaded` is the set of OTHER resources this delete reaped (cascade) or WOULD reap (dryRun) by
+//     referential closure, each a `ResourceRef` (`{id, scope?}` — a reaped ref is unpinned: it names
+//     the resource, not a revision of it). Empty under RESTRICT, where the delete only succeeds when
+//     nothing points at the target.
+//   - `dryRun` ECHOES the request mode so a caller that pipelines previews can tell a preview's result
+//     from a commit's without tracking which it sent.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WireDeleteResult {
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub rev: Option<String>,
+    pub cascaded: Vec<WireResourceId>,
+    #[serde(rename = "dryRun")]
+    pub dry_run: bool,
+}
+
+impl WireDeleteResult {
+    pub fn from_trait(r: &p::DeleteResult) -> Self {
+        Self {
+            // The committed rev rides on `target.rev`; a dry run leaves it absent (engine contract).
+            rev: r.target.rev.as_ref().map(|rv| rv.0.to_string()),
+            // A reaped ref names the resource by id (+ scope), unpinned — the rev it HAD is gone.
+            cascaded: r.cascaded.iter().map(WireResourceId::from_trait).collect(),
+            dry_run: r.dry_run,
+        }
+    }
+    pub fn to_trait(&self) -> p::DeleteResult {
+        p::DeleteResult {
+            target: p::ResourceId {
+                scope: p::Scope::This,
+                // The target id is not carried in the body (the URL is authoritative); the client
+                // fills it from the request path. Only the rev is read back here, onto a placeholder
+                // id the caller overwrites. See `RemoteScope::delete`.
+                id: p::Id(Arc::from("")),
+                rev: self.rev.as_ref().map(|s| p::Rev(Arc::from(s.as_str()))),
+            },
+            cascaded: self.cascaded.iter().map(|w| w.to_trait()).collect(),
+            dry_run: self.dry_run,
+        }
+    }
+}
+
 // ---- CreateRequest (body of create/put) ----------------------------------------
 
 /// The body of `create` AND `put`, and the two ops must answer DIFFERENTLY about one member.
@@ -723,6 +771,14 @@ impl WireProblem {
             // Lydia §71: create-fail-if-exists is an EXISTENCE conflict, NOT a declared constraint —
             // its own 409 code, never `constraint-violation`.
             p::BdpError::AlreadyExists(id) => (409, "identity-taken", "Resource already exists", Some(format!("{:?}", id))),
+            // #515 RESTRICT. A delete refused because something still points at the target, and the
+            // caller did not ask to cascade. A REFERENTIAL conflict, so — like `identity-taken` for
+            // existence and `already-settled` for async state — it carries its own 409 code rather
+            // than `validation-failed`/`constraint-violation`: no body value is wrong (Lydia §71's
+            // separation of existence/state conflicts from declared constraints), the graph is. The
+            // id carried is the TARGET; the blocking referrers are discoverable via a `dryRun` delete
+            // (its `cascaded` set), which is why this problem body does not enumerate them.
+            p::BdpError::ReferentialIntegrity(id) => (409, "referential-integrity", "Referential integrity", Some(format!("{:?} is still referenced; retry with cascade or remove the referrers", id))),
             p::BdpError::RevisionMismatch { expected, found, .. } => (
                 412,
                 "revision-mismatch",
@@ -915,6 +971,14 @@ pub struct WirePatchCaps {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireDeleteCaps {
     #[serde(rename = "ifMatch", default)] pub if_match: bool,
+    // #515: referential-integrity is the whole feature's advertisement — a scope that enforces it at
+    // all declares `referentialIntegrity: true`; `cascade`/`dryRun` are the two optional sub-modes a
+    // caller may then request (RESTRICT is the default, needs no flag). A scope that advertises
+    // `cascade`/`dryRun` MUST advertise `referentialIntegrity` (a sub-mode of a feature you do not
+    // enforce is meaningless) — the three are a nested set, not three peers.
+    #[serde(rename = "referentialIntegrity", default)] pub referential_integrity: bool,
+    #[serde(default)] pub cascade: bool,
+    #[serde(rename = "dryRun", default)] pub dry_run: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireRevisionsCaps {
@@ -1024,7 +1088,12 @@ impl WireCoreCapabilities {
                 }
                 C::Put(x) => w.put = Some(WirePutCaps { if_match: x.if_match, if_absent: x.if_absent }),
                 C::Patch(x) => w.patch = Some(WirePatchCaps { if_match: x.if_match }),
-                C::Delete(x) => w.delete = Some(WireDeleteCaps { if_match: x.if_match }),
+                C::Delete(x) => w.delete = Some(WireDeleteCaps {
+                    if_match: x.if_match,
+                    referential_integrity: x.referential_integrity,
+                    cascade: x.cascade,
+                    dry_run: x.dry_run,
+                }),
                 C::Revisions(x) => w.revisions = Some(WireRevisionsCaps { selector: x.selector }),
                 C::Export(x) => w.export = Some(WireExportCaps { revisions: x.revisions, selector: x.selector }),
                 C::Import(x) => w.import = Some(WireImportCaps { history_restore: x.history_restore }),
@@ -1056,7 +1125,7 @@ impl WireCoreCapabilities {
         if let Some(x) = self.create { v.push(PrimitiveCapabilities::Create(CreateCaps { server_allocates_id: x.server_allocates_id, client_proposed_id: x.client_proposed_id, idempotency_key: x.idempotency_key })); }
         if let Some(x) = self.put { v.push(PrimitiveCapabilities::Put(PutCaps { if_match: x.if_match, if_absent: x.if_absent })); }
         if let Some(x) = self.patch { v.push(PrimitiveCapabilities::Patch(PatchCaps { if_match: x.if_match })); }
-        if let Some(x) = self.delete { v.push(PrimitiveCapabilities::Delete(DeleteCaps { if_match: x.if_match })); }
+        if let Some(x) = self.delete { v.push(PrimitiveCapabilities::Delete(DeleteCaps { if_match: x.if_match, referential_integrity: x.referential_integrity, cascade: x.cascade, dry_run: x.dry_run })); }
         if let Some(x) = self.revisions { v.push(PrimitiveCapabilities::Revisions(RevisionsCaps { selector: x.selector })); }
         if let Some(x) = self.export { v.push(PrimitiveCapabilities::Export(ExportCaps { revisions: x.revisions, selector: x.selector })); }
         if let Some(x) = self.import { v.push(PrimitiveCapabilities::Import(ImportCaps { history_restore: x.history_restore })); }

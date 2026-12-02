@@ -63,7 +63,7 @@ async fn delete_then_erased() {
     let s = scope();
     let id = Id("d1".into());
     s.put(ResourceId::head(Scope::This, id.clone()), body("Task", "{}"), Guards::default()).await.unwrap();
-    s.delete(ResourceId::head(Scope::This, id.clone()), None).await.unwrap();
+    s.delete(ResourceId::head(Scope::This, id.clone()), None, false, false).await.unwrap();
     let got = s.get(&ResourceId::head(Scope::This, id.clone()), None).await;
     assert!(matches!(got, Err(BdpError::Erased { .. })), "got {got:?}");
 }
@@ -82,7 +82,7 @@ async fn put_over_a_tombstone_is_terminal_not_a_revival() {
     let s = scope();
     let id = Id("rev1".into());
     s.put(ResourceId::head(Scope::This, id.clone()), body("Task", r#"{"n":1}"#), Guards::default()).await.unwrap();
-    s.delete(ResourceId::head(Scope::This, id.clone()), None).await.unwrap();
+    s.delete(ResourceId::head(Scope::This, id.clone()), None, false, false).await.unwrap();
 
     // A bare put at a retired target: 410, and it must mint nothing.
     let revived = s
@@ -108,7 +108,7 @@ async fn resolve_batch_present_absent_erased() {
     let erased = Id("r-erased".into());
     s.put(ResourceId::head(Scope::This, present.clone()), body("Task", r#"{"status":"open"}"#), Guards::default()).await.unwrap();
     s.put(ResourceId::head(Scope::This, erased.clone()), body("Task", "{}"), Guards::default()).await.unwrap();
-    s.delete(ResourceId::head(Scope::This, erased.clone()), None).await.unwrap();
+    s.delete(ResourceId::head(Scope::This, erased.clone()), None, false, false).await.unwrap();
     let refs = vec![
         ResourceId::head(Scope::This, present.clone()),
         ResourceId::head(Scope::This, Id("r-missing".into())),
@@ -198,7 +198,7 @@ async fn delete_if_rev_guards() {
     let s = scope();
     let id = Id("d2".into());
     s.put(ResourceId::head(Scope::This, id.clone()), body("Task", "{}"), Guards::default()).await.unwrap();
-    let r = s.delete(ResourceId::head(Scope::This, id.clone()), Some(Rev("stale".into()))).await;
+    let r = s.delete(ResourceId::head(Scope::This, id.clone()), Some(Rev("stale".into())), false, false).await;
     assert!(matches!(r, Err(BdpError::RevisionMismatch { .. })), "stale if_rev on delete rejected; got {r:?}");
 }
 
@@ -261,7 +261,7 @@ async fn list_excludes_deleted_and_shows_latest() {
     s.put(ResourceId::head(Scope::This, Id("a".into())), body("Task", r#"{"status":"open"}"#), Guards::default()).await.unwrap();
     s.put(ResourceId::head(Scope::This, Id("a".into())), body("Task", r#"{"status":"closed"}"#), Guards::default()).await.unwrap(); // update
     s.put(ResourceId::head(Scope::This, Id("b".into())), body("Task", "{}"), Guards::default()).await.unwrap();
-    s.delete(ResourceId::head(Scope::This, Id("b".into())), None).await.unwrap(); // tombstoned
+    s.delete(ResourceId::head(Scope::This, Id("b".into())), None, false, false).await.unwrap(); // tombstoned
     let open = ListFilter(vec![ListCondition::Compare {
         field: FieldPath(vec!["body".into(), "status".into()]),
         op: CompareOp::Eq,
@@ -353,7 +353,7 @@ async fn changes_reads_the_append_log() {
     s.put(ResourceId::head(Scope::This, Id("x".into())), body("Task", r#"{"n":1}"#), Guards::default()).await.unwrap(); // create
     s.put(ResourceId::head(Scope::This, Id("x".into())), body("Task", r#"{"n":2}"#), Guards::default()).await.unwrap(); // update
     s.put(ResourceId::head(Scope::This, Id("y".into())), body("Task", "{}"), Guards::default()).await.unwrap(); // create
-    s.delete(ResourceId::head(Scope::This, Id("y".into())), None).await.unwrap(); // delete
+    s.delete(ResourceId::head(Scope::This, Id("y".into())), None, false, false).await.unwrap(); // delete
 
     let res = s.changes(Page::default(), None, None).await.unwrap();
     let events = res.value.unwrap();

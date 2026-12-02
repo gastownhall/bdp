@@ -158,6 +158,7 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
             E::NotFound(..) => "NotFound",
             E::Erased { .. } => "Erased",
             E::AlreadyExists(..) => "AlreadyExists",
+            E::ReferentialIntegrity(..) => "ReferentialIntegrity",
             E::RevisionMismatch { .. } => "RevisionMismatch",
             E::Conflict(..) => "Conflict",
             E::Unprocessable(..) => "Unprocessable",
@@ -176,6 +177,7 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
         E::NotFound(rid()),
         E::Erased { id: rid(), at: rev() },
         E::AlreadyExists(rid()),
+        E::ReferentialIntegrity(rid()),
         E::RevisionMismatch { id: rid(), expected: rev(), found: Some(rev()) },
         E::Conflict(CV::Uniqueness { fromprop: "p".into(), to: rid() }),
         E::Conflict(CV::Cycle { family: "f".into(), from: rid(), to: rid() }),
@@ -195,7 +197,7 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
     const SAMPLED_VARIANTS: &[&str] = &[
         "AlreadyExists", "AlreadySettled", "Backend", "ChannelClosed", "ChannelNotPullable",
         "ChannelNotPushable", "Conflict", "CursorExpired", "Erased", "InvalidParameter",
-        "LimitExceeded", "NotFound", "RevisionMismatch", "Unprocessable",
+        "LimitExceeded", "NotFound", "ReferentialIntegrity", "RevisionMismatch", "Unprocessable",
     ];
     let sampled: BTreeSet<&str> = all.iter().map(variant_name).collect();
     let expected: BTreeSet<&str> = SAMPLED_VARIANTS.iter().copied().collect();
@@ -582,7 +584,7 @@ async fn delete_then_erased(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
         return Err("seed: the resource is not live before delete, so 410 would prove nothing".into());
     }
     let del = r
-        .delete(target.clone(), None)
+        .delete(target.clone(), None, false, false)
         .await
         .map_err(|e| format!("delete transport: {e:?}"))?;
     if del.not_implemented {
@@ -626,7 +628,7 @@ async fn patch_tombstone_410(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> 
     let target = ResourceId::head(Scope::This, Id("patch-410".into()));
     seed(r, &target, "doomed").await?;
     let del = r
-        .delete(target.clone(), None)
+        .delete(target.clone(), None, false, false)
         .await
         .map_err(|e| format!("seed delete: {e:?}"))?;
     if del.not_implemented {
@@ -656,7 +658,7 @@ async fn patch_tombstone_410(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> 
 async fn delete_never_existed_404(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let victim = Id("never-existed-delete".into());
     let target = ResourceId::head(Scope::This, victim.clone());
-    match r.delete(target, None).await {
+    match r.delete(target, None, false, false).await {
         Err(BdpError::NotFound(_)) => {}
         other => return Err(format!("expected NotFound (404) deleting a never-created id, got {other:?}")),
     }
@@ -681,13 +683,13 @@ async fn delete_never_existed_404(r: &RemoteScope) -> Result<Vec<SurfaceId>, Str
 async fn delete_twice_is_idempotent(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let target = ResourceId::head(Scope::This, Id("delete-twice".into()));
     seed(r, &target, "v0").await?;
-    let first = r.delete(target.clone(), None).await.map_err(|e| format!("delete #1: {e:?}"))?;
-    let first_rev = first.value.clone().and_then(|id| id.rev).ok_or("delete #1 returned no rev")?;
+    let first = r.delete(target.clone(), None, false, false).await.map_err(|e| format!("delete #1: {e:?}"))?;
+    let first_rev = first.value.clone().and_then(|dr| dr.target.rev).ok_or("delete #1 returned no rev")?;
     let second = r
-        .delete(target, None)
+        .delete(target, None, false, false)
         .await
         .map_err(|e| format!("delete #2 faulted, but an already-retired resource must not: {e:?}"))?;
-    let second_rev = second.value.clone().and_then(|id| id.rev).ok_or("delete #2 returned no rev")?;
+    let second_rev = second.value.clone().and_then(|dr| dr.target.rev).ok_or("delete #2 returned no rev")?;
     if first_rev != second_rev {
         return Err(format!(
             "delete is not idempotent: retry minted a NEW revision ({first_rev:?} -> {second_rev:?}). \
@@ -762,7 +764,7 @@ async fn put_tombstone_410(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     }
     let target = ResourceId::head(Scope::This, Id("put-410".into()));
     seed(r, &target, "doomed").await?;
-    let del = r.delete(target.clone(), None).await.map_err(|e| format!("seed delete: {e:?}"))?;
+    let del = r.delete(target.clone(), None, false, false).await.map_err(|e| format!("seed delete: {e:?}"))?;
     if del.not_implemented {
         return Err("delete advertised but not_implemented".into());
     }
@@ -1599,7 +1601,7 @@ async fn revisions_survive_retirement(r: &RemoteScope) -> Result<Vec<SurfaceId>,
     let target = ResourceId::head(Scope::This, Id("rev-retired".into()));
     seed(r, &target, "before-delete").await?;
     let del = r
-        .delete(target.clone(), None)
+        .delete(target.clone(), None, false, false)
         .await
         .map_err(|e| format!("delete transport: {e:?}"))?;
     if del.not_implemented {
@@ -2366,7 +2368,7 @@ async fn patch_stale_412(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
 async fn delete_stale_412(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let target = ResourceId::head(Scope::This, Id("delete-412".into()));
     seed(r, &target, "v0").await?;
-    match r.delete(target, Some(Rev("stale-rev".into()))).await {
+    match r.delete(target, Some(Rev("stale-rev".into())), false, false).await {
         Err(BdpError::RevisionMismatch { .. }) => Ok(vec![fault("delete", 412)]),
         other => Err(format!("expected RevisionMismatch (412), got {other:?}")),
     }
@@ -5047,7 +5049,7 @@ impl BdpScope for NullScope {
                 client_proposed_id: true, idempotency_key: false }),
             PrimitiveCapabilities::Put(PutCaps { if_match: true, if_absent: true }),
             PrimitiveCapabilities::Patch(PatchCaps { if_match: true }),
-            PrimitiveCapabilities::Delete(DeleteCaps { if_match: true }),
+            PrimitiveCapabilities::Delete(DeleteCaps { if_match: true, referential_integrity: false, cascade: false, dry_run: false }),
         ]
     }
 
