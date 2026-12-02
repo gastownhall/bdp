@@ -113,6 +113,14 @@ pub struct WireCreateRequest {
     // type and the write type are the same PathString (core.lumen#put normative), so this aligns
     // with `WireBead.r#type`.
     pub r#type: String,
+    /// The optional package AUTHORITY — `authority?: PackageRef` (core.lumen#WriteBody). A WRITABLE
+    /// member Core defines, so the closed-input rule does NOT refuse it (it refuses only members Core
+    /// does not define); a conformant subject admits, STORES and ECHOES it so it survives a
+    /// `get` -> `put` round-trip (Lydia's #495 ruling). A separate axis from the `type` PATH:
+    /// authority is the package namespace the type resolves within, not the type ref. Carried as a
+    /// `ResourceRef` = `{id, scope?, rev?}`.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub authority: Option<WireResourceId>,
     /// ADMITTED, NEVER A PROPOSAL CHANNEL. `id` is a representation member, so it rides a
     /// `get` -> `put` round-trip of a whole representation and must parse here; but core.lumen#rep
     /// ("`id` joins this set -- ignored on `put` (the URL is authoritative) and refused on `create`
@@ -259,6 +267,8 @@ impl WireCreateRequest {
             // wire — reconstructed from the path on read — so a writer sends neither the
             // `{scope,id,rev}` ref nor the pre-0.2.3 `kind` member.
             r#type: body.kind.0.to_string(),
+            // The package authority rides as a `ResourceRef`, echoed from storage on reads.
+            authority: body.authority.as_ref().map(WireResourceId::from_trait),
             // THE PROPOSAL MOVED OFF `id`. A well-formed client no longer forges one: it sends the
             // tagged `requestedId` with the `exact` arm, which is what this binding's own server
             // now refuses a bare `id` in favour of. `put` passes `None` here and so sends neither.
@@ -297,6 +307,8 @@ impl WireCreateRequest {
             // The ref is erased, so the domain `r#type` is reconstructed from that same path.
             kind: p::Kind(Arc::from(self.r#type.as_str())),
             r#type: p::ResourceId::head(p::Scope::This, p::Id(Arc::from(self.r#type.as_str()))),
+            // The package authority is a real ref the writer supplied; preserve it (not erased).
+            authority: self.authority.map(|a| a.to_trait()),
             properties: self.properties.as_deref().map(value_to_raw).unwrap_or_default(),
             metadata: self.metadata.as_deref().map(value_to_raw).unwrap_or_default(),
         };
@@ -403,6 +415,10 @@ pub struct WireBead {
     // type contributes only `body`, never a new envelope member), so emitting a `kind` member is
     // non-conformant. Dropped here; the trait's `kind`, if needed internally, is the type path.
     pub id: WireResourceId,
+    /// `authority?` — the optional package authority (core.lumen#rep / WriteBody), echoed from the
+    /// stored representation so a writer's authority survives a `get` -> `put` round-trip (Lydia #495).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub authority: Option<WireResourceId>,
     #[serde(rename = "type")]
     // PathString (core.lumen#rep: `type: PathString`) — the type ref is ERASED on the wire to its
     // path string, not emitted as the `{scope,id,rev}` ref struct. Found by the playtest cross-check:
@@ -436,9 +452,12 @@ impl WireRepresentation {
     pub fn from_trait(rep: &p::Representation) -> Self {
         match rep {
             p::Representation::Bead {
-                id, kind, r#type: _, created_at, properties, metadata, provenance,
+                id, kind, r#type: _, authority, created_at, properties, metadata, provenance,
             } => WireRepresentation::Bead(WireBead {
                 id: WireResourceId::from_trait(id),
+                // `authority?` echoed from the stored rep (erased type ref is NOT this — it is the
+                // package namespace the writer supplied, round-tripped verbatim).
+                authority: authority.as_ref().map(WireResourceId::from_trait),
                 // `type` is the KIND PATH PathString (Lydia ruling: e.g. "note", slash-delimited),
                 // which the trait's `kind` already carries — NOT the `BeadType:`-prefixed ref id.
                 r#type: kind.0.to_string(),
@@ -494,6 +513,7 @@ impl WireRepresentation {
                 // unpinned one whose id IS that path; scope and rev are not carried on the wire.
                 kind: p::Kind(Arc::from(b.r#type.as_str())),
                 r#type: p::ResourceId::head(p::Scope::This, p::Id(Arc::from(b.r#type.as_str()))),
+                authority: b.authority.map(|a| a.to_trait()),
                 created_at: p::Timestamp(Arc::from(b.created_at.as_str())),
                 properties: value_to_raw(&b.properties),
                 metadata: value_to_raw(&b.metadata),

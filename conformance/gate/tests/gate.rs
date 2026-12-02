@@ -35,6 +35,7 @@ fn note_body(text: &str) -> CreateBody {
     CreateBody {
         kind: Kind("note".into()),
         r#type: ResourceId::head(Scope::This, Id("BeadType:note".into())),
+        authority: None,
         properties: RawJson(Bytes::from(
             serde_json::to_vec(&serde_json::json!({ "text": text })).unwrap(),
         )),
@@ -1216,6 +1217,73 @@ async fn a_conformant_create_is_accepted_and_preserves_type(
     Ok(vec![])
 }
 
+/// A writer's optional `authority` is admitted, STORED, and ECHOED. Claims no row.
+///
+/// `authority?: PackageRef` is a DEFINED, WRITABLE `WriteBody` member (Lydia's #495 ruling). The
+/// closed-input rule refuses only members Core does NOT define, so admitting it is required; and it
+/// is not in the admitted-but-ignored service-managed set (`id`/`createdAt`/`provenance`/
+/// `storageClass`/`retired`), so a `get` -> `put` round-trip must PRESERVE it. A subject that
+/// rejected it answers 400 here; one that admitted-and-dropped it echoes no authority. This sends it
+/// raw, validates the body against `#/$defs/WriteBody`, and asserts the read-back echoes it.
+async fn a_create_preserves_the_package_authority(host: &str) -> Result<Vec<SurfaceId>, String> {
+    let draft = serde_json::json!({
+        "type": "note",
+        "body": { "text": "has-authority" },
+        "authority": { "id": "pkg/example" },
+        "requestedId": { "kind": "exact", "value": "authority-create" }
+    });
+    let req_errors = schema_errors("WriteBody", &draft);
+    if !req_errors.is_empty() {
+        return Err(format!(
+            "the gate's own create body (with authority) does not conform to #/$defs/WriteBody \
+             ({} error(s)): {}",
+            req_errors.len(),
+            req_errors.iter().take(4).cloned().collect::<Vec<_>>().join(" | ")
+        ));
+    }
+    let created = send(Outgoing {
+        method: "POST",
+        host,
+        target: "/-/create",
+        headers: vec![("content-type".to_string(), "application/json".to_string())],
+        body: serde_json::to_vec(&draft).unwrap(),
+    })
+    .await
+    .map_err(|e| format!("raw POST /-/create: {e:?}"))?;
+    if created.status != 201 {
+        let body = String::from_utf8_lossy(&created.body);
+        return Err(format!(
+            "a create carrying `authority` answered {} not 201: {body} — `authority?` is a DEFINED, \
+             writable WriteBody member; the closed-input rule refuses only members Core does not define",
+            created.status
+        ));
+    }
+    let got = send(Outgoing {
+        method: "GET",
+        host,
+        target: "/authority-create",
+        headers: Vec::new(),
+        body: Vec::new(),
+    })
+    .await
+    .map_err(|e| format!("raw GET /authority-create: {e:?}"))?;
+    if got.status != 200 {
+        return Err(format!("GET /authority-create after a 201 create: expected 200, got {}", got.status));
+    }
+    let rep: serde_json::Value =
+        serde_json::from_slice(&got.body).map_err(|e| format!("get body is not JSON: {e}"))?;
+    let inner = rep.get("Bead").or_else(|| rep.get("Generic")).unwrap_or(&rep);
+    let auth_id = inner.get("authority").and_then(|a| a.get("id")).and_then(|s| s.as_str());
+    if auth_id != Some("pkg/example") {
+        return Err(format!(
+            "created with `authority.id = \"pkg/example\"` but the read-back authority is {:?} — a \
+             writable member was admitted-and-dropped instead of stored and echoed (breaks get->put)",
+            inner.get("authority")
+        ));
+    }
+    Ok(vec![])
+}
+
 /// A filtered `list` must be REFUSED, not silently unfiltered. Claims no row.
 ///
 /// `capabilities()` advertises `ListCaps { conditions: [] }` over this binding because no `Filter`
@@ -1444,6 +1512,7 @@ fn operation_body(implementation: &str) -> CreateBody {
     CreateBody {
         kind: Kind("operation".into()),
         r#type: ResourceId::head(Scope::This, Id("BeadType:operation".into())),
+        authority: None,
         properties: RawJson(Bytes::from(
             serde_json::to_vec(&serde_json::json!({ "implementation": implementation })).unwrap(),
         )),
@@ -2993,6 +3062,7 @@ fn channel_body(direction: &str, extra: serde_json::Value) -> CreateBody {
     CreateBody {
         kind: Kind("channel".into()),
         r#type: ResourceId::head(Scope::This, Id("BeadType:channel".into())),
+        authority: None,
         properties: RawJson(Bytes::from(serde_json::to_vec(&props).unwrap())),
         metadata: RawJson(Bytes::from_static(b"{}")),
     }
@@ -5024,6 +5094,13 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         &mut covered,
         &mut failures,
         a_conformant_create_is_accepted_and_preserves_type(&addr),
+    )
+    .await;
+    record(
+        "create/authority",
+        &mut covered,
+        &mut failures,
+        a_create_preserves_the_package_authority(&addr),
     )
     .await;
     record(

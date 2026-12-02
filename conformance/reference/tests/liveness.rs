@@ -19,6 +19,7 @@ fn note_body(text: &str) -> CreateBody {
     CreateBody {
         kind: Kind("note".into()),
         r#type: ResourceId::head(Scope::This, Id("BeadType:note".into())),
+        authority: None,
         properties: RawJson(Bytes::from(
             serde_json::to_vec(&serde_json::json!({ "text": text })).unwrap(),
         )),
