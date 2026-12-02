@@ -2425,7 +2425,7 @@ What a scope advertises through discovery — read it by `get` on the well-known
 > **Normative.** Every scope offers `get` and a readable `/sys/capabilities`. A caller reads it once and relies on it: a primitive is supported iff its capability is present; a request that needs an un-offered primitive is refused `capability-not-supported` (the enforce side of this advertisement), and an optional feature is never half-present.
 
 ```lumen
-type Capabilities = {
+type Capabilities is Bead {
   core:   CoreCapabilities,
   scope:  ScopeCapabilities,
   packs?: { ...: any }

@@ -1674,7 +1674,7 @@ type ServiceLinks = {
 ## Capabilities
 /// description: What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource. Its primitive capabilities are partitioned by package (`core` is the base; other packages advertise their own), à la carte: a primitive is supported iff its capability is present. Scope-wide traits that are not per-primitive live in `scope`.
 /// normative: Every scope offers `get` and a readable `/sys/capabilities`. A caller reads it once and relies on it: a primitive is supported iff its capability is present; a request that needs an un-offered primitive is refused `capability-not-supported` (the enforce side of this advertisement), and an optional feature is never half-present.
-type Capabilities = {
+type Capabilities is Bead {
   /// description: The base (`core`) package's advertised primitive capabilities — what every BDP caller can use by name.
   core:   CoreCapabilities,
   /// description: Scope-wide traits that are neither per-primitive nor pack-specific — storage classes and the revision model.
