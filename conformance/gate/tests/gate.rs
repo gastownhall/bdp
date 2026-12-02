@@ -4468,6 +4468,123 @@ async fn pull_with_an_invalid_limit_400(r: &RemoteScope, host: &str) -> Result<V
     }
 }
 
+/// `after` AND `from` ARE MUTUALLY EXCLUSIVE RESUME POINTS, and supplying both is `400`.
+///
+/// [[core.lumen#ReadRequest]] is normative: "Supplying both `after` and `from` is malformed and
+/// faults `400`". This case is the EXECUTABLE TRIGGER for that obligation. It exists because
+/// row-existence is NOT reachability: the surface model is `Op | Fault` with no params, so
+/// `op/pull/fault/400` is already "covered" by `pull_with_an_invalid_limit_400` — a DIFFERENT 400
+/// on the same op. Nothing sent BOTH resume points until this case, so the ledger could carry the
+/// obligation while no request ever exercised it. The subject reinforced the gap: `do_pull`
+/// hardcoded `from: None`, so a both-resume request slipped through on `after` alone instead of
+/// faulting.
+///
+/// WHAT IT CATCHES, and what it does not. It pins four things by mutation:
+///   (1) both `after`+`from` → 400 `malformed-request` (the obligation itself);
+///   (2) a non-integer `from` → 400 `invalid-parameter` — which also PROVES `from` is read and
+///       parsed, since a dropped `from` would ignore the garbage and answer 200;
+///   (3) a lone `from` is HONORED, not merely un-rejected: it NARROWS the window below the full
+///       feed. Were `from` parsed-but-dropped (read for the guard, then still passed as `None` to
+///       the page) this returns the whole feed and the strict-subset assertion reddens — the
+///       silent-drop regression the spec names, in a louder form;
+///   (4) a lone `after` still narrows too, so the mutual-exclusion guard is specific to the
+///       COMBINATION and is not rejecting either param outright (without this, (1) would be honest
+///       by accident — tested only on the side where it fires).
+/// It does NOT pin the exact inclusive/exclusive boundary of `from` (a strict-subset count is
+/// robust to that choice); an ordinal-exact honoring case is separate.
+async fn pull_both_resume_points_are_mutually_exclusive_400(
+    r: &RemoteScope,
+    host: &str,
+) -> Result<Vec<SurfaceId>, String> {
+    seed_channel(r, "ch-resume", "duplex", serde_json::json!({})).await?;
+    let _ = r;
+    // Three events → ordinals 1, 2, 3, so a resume point past the first strictly narrows the feed.
+    // Pushed as THREE separate requests, not one batch: the push admission `window` is a SOFT bound
+    // that DEFERS events past the credit WITHIN a batch (rc2: backpressure "is soft and temporal,
+    // not an error"), so a 3-event batch on a window-2 channel lands only 2 and defers the third.
+    // One event per request resets the credit, so all three are admitted and the feed is a known 3.
+    for n in 1..=3 {
+        let (ps, _) = raw_body(
+            host,
+            "POST",
+            "/ch-resume/-/push",
+            ctype("application/jsonl"),
+            format!("{{\"body\":{{\"n\":{n}}}}}\n").as_bytes(),
+        )
+        .await?;
+        if ps >= 300 {
+            return Err(format!("seeding push #{n} answered {ps}, expected a 2xx"));
+        }
+    }
+    let items_at = |target: &'static str| async move {
+        let (status, body) = raw_body(host, "GET", target, Vec::new(), b"").await?;
+        if status != 200 {
+            return Err(format!("`{target}` answered {status}, expected 200"));
+        }
+        let v: serde_json::Value =
+            serde_json::from_str(&body).map_err(|e| format!("`{target}` body not json: {e}"))?;
+        v.get("items")
+            .and_then(|i| i.as_array())
+            .map(|a| a.len())
+            .ok_or_else(|| format!("`{target}` 200 body has no `items` array"))
+    };
+
+    // Baseline: the whole feed, windowed wide enough to hold all three.
+    let full = items_at("/ch-resume/-/pull?limit=50").await?;
+    if full != 3 {
+        return Err(format!("expected 3 events in the full feed, saw {full}"));
+    }
+
+    // (1) Both resume points at once → malformed.
+    let (status, code) =
+        raw_problem(host, "GET", "/ch-resume/-/pull?after=1&from=2", Vec::new(), b"").await?;
+    match (status, code.as_str()) {
+        (400, "malformed-request") => {}
+        (400, c) => {
+            return Err(format!(
+                "400 but the code was `{c}`, not `malformed-request`; the COMBINATION is malformed, \
+                 not a single bad value"
+            ))
+        }
+        (s, c) => {
+            return Err(format!(
+                "expected 400 malformed-request when both `after` and `from` are sent, got {s} / {c}"
+            ))
+        }
+    }
+
+    // (2) A non-integer `from` → invalid-parameter (the value is bad, not the combination). This
+    // only reaches 400 if `from` is actually read from the query.
+    let (status, code) =
+        raw_problem(host, "GET", "/ch-resume/-/pull?from=not-an-ordinal", Vec::new(), b"").await?;
+    match (status, code.as_str()) {
+        (400, "invalid-parameter") => {}
+        (s, c) => {
+            return Err(format!(
+                "expected 400 invalid-parameter on a non-integer `from`, got {s} / {c}"
+            ))
+        }
+    }
+
+    // (3) A lone `from` must be HONORED — it narrows the feed. A dropped `from` returns all three.
+    let from_tail = items_at("/ch-resume/-/pull?from=3&limit=50").await?;
+    if from_tail >= full {
+        return Err(format!(
+            "`?from=3` returned {from_tail} of {full} events; a lone `from` must narrow the feed, \
+             not be silently dropped"
+        ));
+    }
+
+    // (4) A lone `after` must still be honored too, so the guard is specific to the combination.
+    let after_tail = items_at("/ch-resume/-/pull?after=1&limit=50").await?;
+    if after_tail >= full {
+        return Err(format!(
+            "`?after=1` returned {after_tail} of {full} events; a lone `after` must still be honored"
+        ));
+    }
+    Ok(vec![fault("pull", 400)])
+}
+
 /// `pull` IS THE ONE READ THAT ADMITS `sse`, and the stub must say so with its STATUS.
 ///
 /// [[core.lumen#Transport]] is normative: "`sse` transport is valid ONLY on a live source (pull); a
@@ -5759,6 +5876,13 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         &mut covered,
         &mut failures,
         pull_with_an_invalid_limit_400(&remote, &addr),
+    )
+    .await;
+    record(
+        "pull/400 both after+from (mutually exclusive resume)",
+        &mut covered,
+        &mut failures,
+        pull_both_resume_points_are_mutually_exclusive_400(&remote, &addr),
     )
     .await;
     record(

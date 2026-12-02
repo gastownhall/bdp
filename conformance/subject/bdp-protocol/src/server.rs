@@ -486,9 +486,47 @@ impl<S: BdpScope> Server<S> {
                 )
             }
         }
+        // `after` (an opaque cursor) and `from` (a fresh changefeed ordinal) are TWO resume points,
+        // and the spec names them MUTUALLY EXCLUSIVE: core.lumen#ReadRequest holds "Supplying both
+        // `after` and `from` is malformed and faults `400`". `from` was previously hardcoded to
+        // `None` here, which was wrong twice over: a `?from=N` alone was silently dropped (the
+        // silent-failure class the spec condemns — the request paged from the start instead of the
+        // named ordinal), and a request carrying BOTH slipped through on `after` alone instead of
+        // faulting. `from` is legal on `pull` precisely because it is the live-feed read, so it is
+        // read and honored here, not refused the way a snapshot read would refuse it.
+        let after = req
+            .query
+            .get("after")
+            .map(|c| p::Cursor(bytes::Bytes::from(c.clone().into_bytes())));
+        let from = match req.query.get("from") {
+            None => None,
+            Some(raw) => match raw.parse::<u64>() {
+                Ok(o) => Some(p::Ordinal(o)),
+                Err(_) => {
+                    return HttpResponse::json(
+                        400,
+                        problem_body(
+                            400,
+                            "invalid-parameter",
+                            &format!("`from` must be a non-negative integer ordinal; got `{raw}`"),
+                        ),
+                    )
+                }
+            },
+        };
+        if after.is_some() && from.is_some() {
+            return HttpResponse::json(
+                400,
+                problem_body(
+                    400,
+                    "malformed-request",
+                    "`after` and `from` are mutually exclusive resume points; supply at most one",
+                ),
+            );
+        }
         let page = p::Page {
-            after: req.query.get("after").map(|c| p::Cursor(bytes::Bytes::from(c.clone().into_bytes()))),
-            from: None,
+            after,
+            from,
             limit: match parse_limit(req) {
                 Ok(l) => l,
                 Err(resp) => return resp,

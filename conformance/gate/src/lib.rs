@@ -2588,14 +2588,21 @@ mod tests {
         // point of a pinned population: `do_create`'s `clientProposedId` dual and its
         // unsupported-arm decline both go through `unadvertised()` -> `problem_response()`, which
         // builds the code from a `BdpError` variant rather than a literal. They are emissions this
-        // scan structurally cannot see, so this count is 29 of 31 actual refusal sites in the
+        // scan structurally cannot see, so this count is 31 of 33 actual refusal sites in the
         // handler file -- a limit of the instrument, not a gap in the change.
         //
         // 28 -> 29: `do_create`'s `authority.scope` input-defense (gastownhall/bdp#510). A bare-word
         // scope has no `Scope` form (#506), so `create` refuses it `(400, "invalid-parameter")` --
         // a REGISTERED code, so `DIRECT_CODES_NOT_REGISTERED` does not move -- rather than store a
         // value it could only echo non-conformantly on a later `get`.
-        const DIRECT_SITES: usize = 29;
+        //
+        // 29 -> 31: `do_pull` now reads `from` instead of hardcoding it to `None` (the executed-case
+        // binding follow-up). Two literal refusals the scanner sees: a malformed `from` value faults
+        // `(400, "invalid-parameter")`, and `after` + `from` supplied together -- mutually exclusive
+        // resume points per core.lumen#ReadRequest -- fault `(400, "malformed-request")`. BOTH codes
+        // are REGISTERED (D.8's 400 row names both), so `DIRECT_CODES_NOT_REGISTERED` does not move.
+        // (If #543 lands first, this becomes the cumulative value -- see that PR's SITES note.)
+        const DIRECT_SITES: usize = 31;
         assert!(
             sites.len() == DIRECT_SITES,
             "the direct-producer scan found {} `problem_body` sites, expected {DIRECT_SITES}. {} \
