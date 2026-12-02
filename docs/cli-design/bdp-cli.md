@@ -218,6 +218,19 @@ see **Type-name resolution** below); `--metadata <json>` sets the open metadata 
 concrete type is required — there is no pack-shipped default (a scope `defaultType` or
 `$BDP_DEFAULT_TYPE` may supply one; a pack MUST NOT).
 
+**`--authority` — the package namespace, as a bare ref.** `--authority pkg/issue`, NOT the wire
+object. The wire member is a `PackageRef` (`{id, scope?, rev?}`), and mirroring that on a command
+line is the API layer's job, not the CLI's: every other ref here is bare (`--type issue/task`, a
+bare `<ref>` positional), and a lone JSON-object flag is both inconsistent and shell-quoting-prone.
+A value that looks like JSON is REFUSED rather than coerced — guessing what a leading `{` means
+would be guessing the namespace a reader resolves the type against, which must never be silent.
+`authority` is a writable `WriteBody` member and round-trips `create` → read-back (Lydia, 2026-12-01);
+it is a separate axis from the type path, so `kind == type` stands.
+
+> **Known limit, recorded rather than discovered twice.** A bare ref cannot express an authority in
+> a non-default scope or at a pinned revision, both of which `PackageRef` admits. Bare id is the
+> right default; a `scope/id` or pinned spelling extends it later without reopening the choice.
+
 **Type-name resolution (normative).** `--type` and every type-name argument accept a **leaf
 (last-segment) name**: the CLI matches the final `/`-segment of each known type's path. An
 unambiguous match resolves; an **ambiguous** leaf (two installed types share it) is **refused** —
