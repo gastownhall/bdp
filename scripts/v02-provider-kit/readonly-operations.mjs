@@ -88,6 +88,10 @@ export async function sortingCase({
     { field: sortOrdinal ? ["body", "ordinal"] : ["id", "id"], order: "desc" },
     { field: ["id", "id"], order: "asc" },
   ];
+  // stdlib query's `Sort` uses `order` (stdlib.lumen#Sort); core list's `?sort=` is a [SortKey] whose
+  // key is `direction` (core.lumen#SortKey). Same fields and semantics — the list path just needs the
+  // spec-correct key, so drive it with `direction`, not `order`.
+  const listSort = sort.map((k) => ({ field: k.field, direction: k.order }));
   const scalar = (a, b) => {
     if (typeof a === "number" && typeof b === "number") return a - b;
     const x = [...String(a)],
@@ -132,7 +136,7 @@ export async function sortingCase({
       "-/list?" +
         new URLSearchParams({
           where: JSON.stringify(filter),
-          sort: JSON.stringify(sort),
+          sort: JSON.stringify(listSort),
           limit: String(Math.min(set.length, caps.core.list.maxLimit ?? 100)),
         }),
     ),
@@ -141,6 +145,14 @@ export async function sortingCase({
     canonical(p.items.map((r) => identity(r.id, scope))) ===
       canonical(expected.slice(0, p.items.length)),
     "List sorting is wrong",
+  );
+  // A sort field whose first segment is not an envelope root faults 400 invalid-parameter — the
+  // malformed-field rule core.lumen#SortKey shares with Filter, driven against the core list path.
+  await fault(
+    "-/list?sort=" +
+      encodeURIComponent(JSON.stringify([{ field: ["provider-kit-absent"], direction: "asc" }])),
+    [400],
+    "invalid-parameter",
   );
   if (first)
     await fault("stdlib/query/-/call", [400, 410, 422], undefined, {

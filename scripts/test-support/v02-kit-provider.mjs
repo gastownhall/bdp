@@ -102,6 +102,20 @@ export async function serveFixture(mutation = "none") {
     }
     return { exists: true, value: x };
   };
+  // The nine closed envelope roots (core.lumen#listCondition). A root-addressed `FieldPath`'s first
+  // segment must be one of these; a sort key naming anything else faults 400, the same malformed-field
+  // rule core.lumen#SortKey inherits from Filter.
+  const ENVELOPE_ROOTS = [
+    "id",
+    "authority",
+    "type",
+    "body",
+    "metadata",
+    "provenance",
+    "createdAt",
+    "storageClass",
+    "retired",
+  ];
   // Kept separate from the checker reference evaluator. Tests below also assert literal results.
   function match(c, r) {
     if (c.kind === "is-type")
@@ -447,9 +461,25 @@ export async function serveFixture(mutation = "none") {
         if (format === "sse") fail(400, "invalid-parameter");
         const where = JSON.parse(url.searchParams.get("where") ?? "[]");
         if (where.some((c) => c.kind !== "is-type" && !Array.isArray(c.field))) fail();
+        // core list `sort` carries a [SortKey] — `SortKey = { field: root-addressed FieldPath,
+        // direction?: "asc"|"desc" }` (core.lumen#SortKey), NOT stdlib query's `Sort` (which uses
+        // `order`). A first segment outside the nine envelope roots, or a `direction` other than
+        // asc/desc, faults 400 invalid-parameter. The mapping to the shared comparator's `order` key
+        // keeps ONE comparator serving both the stdlib and the core callers.
+        let listSort;
+        if (url.searchParams.has("sort")) {
+          const keys = JSON.parse(url.searchParams.get("sort"));
+          for (const k of keys) {
+            if (!Array.isArray(k.field) || !ENVELOPE_ROOTS.includes(k.field[0]))
+              fail(400, "invalid-parameter");
+            if (k.direction !== undefined && k.direction !== "asc" && k.direction !== "desc")
+              fail(400, "invalid-parameter");
+          }
+          listSort = keys.map((k) => ({ field: k.field, order: k.direction ?? "asc" }));
+        }
         const items = sorted(
           mutation === "filter" ? data : data.filter((r) => where.every((c) => match(c, r))),
-          url.searchParams.has("sort") ? JSON.parse(url.searchParams.get("sort")) : undefined,
+          listSort,
         );
         if (format === "jsonl") {
           if (mutation === "no-jsonl") fail(422, "capability-not-supported");
