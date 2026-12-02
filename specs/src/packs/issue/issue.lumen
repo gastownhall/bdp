@@ -279,6 +279,8 @@ abstract type Dependency is unique rel<Issue, resource> {
 // Issue>`); `unique` is inherited from Dependency and the restipulation keeps it.
 
 /// description: ReadyAffecting — an edge that affects an issue's ready-work status; both endpoints are Issues. Abstract. NOT acyclic as a whole (`WaitsFor` permits mutual waits — see §1.3).
+/// referential-integrity: cascade
+/// normative: `cascade` ([[core.lumen#rel]]) — the ready-affecting Issue→Issue dependency graph does not outlive its issues: deleting an endpoint reaps these edges (or, without `cascade`, restricts the delete with `referential-integrity`). Inherited by `HardBlocking`/`Blocks`/`ConditionalBlocks`/`WaitsFor`/`ParentChild`. The rest of the `Dependency` tree keeps the default `dangle` — an attribution or pointer edge (`AuthoredBy`, `CausedBy`, …) survives a retired endpoint, resolving to its tombstone.
 /// normative: Narrows the parent target from `resource` to `Issue`. (Whether a refinement may narrow a parent rel's endpoints is a Lumen-scrub question; the intent is the conformance list `is Dependency rel<Issue, Issue>`.)
 abstract type ReadyAffecting is Dependency rel<Issue, Issue> {}
 

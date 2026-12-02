@@ -377,6 +377,10 @@ fn error_from(status: u16, body: &[u8], rid: &p::ResourceId) -> p::BdpError {
         // (`already-exists`, a declared `call` failure, and this) and a caller that could not tell
         // them apart would have one handler for three unrelated situations.
         (409, Some("already-settled")) => p::BdpError::AlreadySettled { id: rid.clone() },
+        // #515 RESTRICT: a delete refused because a cascade-typed dependent still points at the
+        // target. Reconstructed from the CODE for the same reason as the two 409s above — three
+        // unrelated conditions share this status, and a caller branches on the error, not the number.
+        (409, Some("referential-integrity")) => p::BdpError::ReferentialIntegrity(rid.clone()),
         (409, _) => p::BdpError::Conflict(p::ConstraintViolation::Cardinality {
             fromprop: String::new(),
             detail: format!("server returned 409 {:?}", code),
@@ -601,15 +605,39 @@ impl BdpScope for RemoteScope {
         &self,
         target: p::ResourceId,
         if_rev: Option<p::Rev>,
-    ) -> Result<p::BdpResult<p::ResourceId>, p::BdpError> {
+        cascade: bool,
+        dry_run: bool,
+    ) -> Result<p::BdpResult<p::DeleteResult>, p::BdpError> {
         let mut headers = vec![];
         if let Some(rev) = &if_rev {
             headers.push(("if-match".into(), rev.0.to_string()));
         }
-        let t = target_for(&target.id, None);
+        // #515: the two sub-modes ride the request line, mirroring the server read. Only set each
+        // when true so a RESTRICT delete sends a bare path (the default needs no flag).
+        let mut t = target_for(&target.id, None);
+        let mut q: Vec<&str> = Vec::new();
+        if cascade { q.push("cascade=true"); }
+        if dry_run { q.push("dryRun=true"); }
+        if !q.is_empty() {
+            t.push('?');
+            t.push_str(&q.join("&"));
+        }
         let resp = self.request("DELETE", &t, headers, vec![]).await?;
         if resp.status == 200 {
-            write_result(&resp)
+            // The 200 body is a DeleteResult, NOT a bare write ref. Decode it and restore the target
+            // id from the request — the body omits it (the URL is authoritative), carrying only the
+            // committed `rev` (absent under dryRun), the `cascaded` set, and the echoed mode.
+            let wdr: crate::wire::WireDeleteResult = serde_json::from_slice(&resp.body)
+                .map_err(|e| p::BdpError::Backend(format!("bad delete response: {e}")))?;
+            let mut dr = wdr.to_trait();
+            dr.target.id = target.id.clone();
+            dr.target.scope = target.scope.clone();
+            let mut res = p::BdpResult::ok(dr);
+            res.protocol = crate::wire::protocol_from_headers(&resp);
+            if res.protocol.rev.is_none() {
+                res.protocol.rev = res.value.as_ref().and_then(|d| d.target.rev.clone());
+            }
+            Ok(res)
         } else if resp.status == 501 {
             Ok(p::BdpResult::not_implemented())
         } else {

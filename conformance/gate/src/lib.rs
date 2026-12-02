@@ -419,11 +419,13 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     },
     // THE BARE-`Rev` WIRE SHAPE. Registered Behavioural with the clause the case does NOT assert
     // named in the evidence, because the ledger's job is to make a partial discharge visible
-    // rather than to round it up.
+    // rather than to round it up. SUBJECT MOVED: `delete` no longer returns a bare `Rev` (it now
+    // lowers to `DeleteResult`); this obligation now governs the OTHER `-> Rev` callables, and the
+    // delete-body / cascade / dryRun behaviour is new and uncovered (held PR, pending cases).
     Registration {
-        text: "Wire body — a bare `Rev` return (`delete`, and any `-> Rev` callable such as `removeDependency`) lowers to a minimal self-describing object `{ \"rev\": <Rev> }`, NOT a raw JSON string; the `ETag` header mirrors it.",
+        text: "Wire body — a bare `Rev` return (any `-> Rev` callable, such as `removeDependency`) lowers to a minimal self-describing object `{ \"rev\": <Rev> }`, NOT a raw JSON string; the `ETag` header mirrors it. `delete` is NOT a bare-`Rev` return: it lowers to a [[core.lumen#DeleteResult]] (a superset of `{ \"rev\": … }`) whose `rev` member the `ETag` mirrors, and which is absent under `dryRun`.",
         disposition: Disposition::Behavioural,
-        evidence: "a_bare_rev_return_is_a_self_describing_object — asserts the OBJECT shape (a raw JSON string fails by name), a string `rev` member, and that the `ETag` equals the quoted body rev. Red-greened on both halves: returning the raw scalar reports \"delete returned a bare JSON string rather than a self-describing object\", and dropping the header reports \"NO ETag header\". THE WORD *MINIMAL* IS NOT ASSERTED: this subject answers with the full pinned reference ({scope, id, rev}), a superset of {rev} that a client written to the prose parses correctly. Whether a superset conforms is a spec-shape question with no ruling, so asserting {rev} exactly would bake in one reading while asserting nothing would leave a normative line with no producer at all. NOTE ALSO that the generated contract declares NO success schema for delete, put, patch or create, so this prose is the only governor of every write body and nothing machine-checkable would catch a raw string",
+        evidence: "a_bare_rev_return_is_a_self_describing_object — asserts the OBJECT shape (a raw JSON string fails by name), a string `rev` member, and that the `ETag` equals the quoted body rev. STALE AS TO SUBJECT after the delete change: this obligation no longer covers `delete` (now `DeleteResult`, a superset); it governs the other `-> Rev` callables (`removeDependency`). The existing case still drives `delete` and MUST be re-aimed at a `-> Rev` callable before it discharges this line. `delete`'s `DeleteResult` body and its `cascade` / `dryRun` / `referential-integrity` behaviour are NEW and UNCOVERED — pending behavioural cases and subject support (held PR). Unlike the other writes, the generated contract now DOES declare delete's success schema, `DeleteResult`",
     },
     // The full-state statement of the same rule, which adds two clauses of its own.
     Registration {
@@ -1697,7 +1699,10 @@ mod tests {
         ("create", &[400, 409]),
         // 400: `If-None-Match` on an op whose `DeleteCaps` carries no `ifAbsent` field — an
         // out-of-vocabulary guard, so malformed rather than a capability decline.
-        ("delete", &[400, 404, 412]),
+        // 409: `referential-integrity` — a delete without `cascade` that would leave a
+        // `cascade`-typed structural dependent dangling (scope-enforced; see DeleteCaps
+        // `referentialIntegrity`). Scope-DEPENDENT, so NOT in tests/gate.rs SCOPE_INDEPENDENT_ROWS.
+        ("delete", &[400, 404, 409, 412]),
         ("export", &[400]),
         ("get", &[400, 404, 410]),
         ("import", &[400]),
@@ -1760,7 +1765,7 @@ mod tests {
                 if removed.is_empty() { "(none)".into() } else { removed.join(", ") },
             );
         }
-        assert_eq!(actual.len(), 45, "the v0.2.3 surface is 45 rows (13 ops + 32 faults)");
+        assert_eq!(actual.len(), 46, "the v0.2.3 surface is 46 rows (13 ops + 33 faults)");
     }
 
     /// The STANDING GENERATOR WITNESS: the surface derived from the normative `core.lumen` source must
@@ -2007,7 +2012,7 @@ mod tests {
         // obligations, 19 registered", the 70-strong backlog I sized by reading — was computed over
         // a population that had since moved. A floor is exactly the shape that survives the change
         // it exists to report.
-        const OBLIGATIONS: usize = 102;
+        const OBLIGATIONS: usize = 104;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
@@ -2329,7 +2334,7 @@ mod tests {
         // (two channel codes registered) the failure sent the reader hunting a bug that was not
         // there. A true check whose words say something else is the same defect as a stale comment;
         // the fix is to let the message name the direction instead of assuming one.
-        const REGISTRY: usize = 17;
+        const REGISTRY: usize = 18;
         assert!(
             codes.len() == REGISTRY,
             "`$defs/ProblemCode` has {} members, expected {REGISTRY}. {} Either way, re-derive \
@@ -2494,7 +2499,7 @@ mod tests {
         // The six it missed all named REGISTERED codes, so the used-but-unregistered result was
         // right while the method was incomplete — a number correct for a reason that would not have
         // held if any of those six had been unregistered.
-        const VERB_SITES: usize = 12;
+        const VERB_SITES: usize = 13;
         assert!(
             found.len() == VERB_SITES,
             "{} codes named by a fault verb, expected {VERB_SITES}. {} Either way the two registry \

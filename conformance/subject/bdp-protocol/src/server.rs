@@ -1145,10 +1145,19 @@ impl<S: BdpScope> Server<S> {
         }
         let target = resource_id_from(id_seg, None);
         let if_rev = req.header("if-match").map(|s| p::Rev(std::sync::Arc::from(s)));
-        match self.scope.delete(target, if_rev).await {
+        // #515: the two referential-integrity sub-modes ride the REQUEST LINE as query bools, never
+        // the (absent) body — same placement as `export`'s `?revisions=`. Absent = the RESTRICT
+        // default. Follows the established `== "true"` read; stricter value-validation is deferred.
+        let cascade = req.query.get("cascade").map(|s| s == "true").unwrap_or(false);
+        let dry_run = req.query.get("dryRun").map(|s| s == "true").unwrap_or(false);
+        match self.scope.delete(target, if_rev, cascade, dry_run).await {
             Ok(res) if res.not_implemented => unmapped("delete not implemented by this scope"),
             Ok(res) => {
-                let (wire, _loc) = write_result_wire(&res);
+                // The 200 body is the DeleteResult `{ rev?, cascaded, dryRun }`; the committed rev
+                // also rides the `ETag` via the protocol meta (attach), so a caller gets it both as
+                // the entity tag and in the body, the same rev by construction.
+                let dr = res.value.as_ref().expect("delete returned no DeleteResult");
+                let wire = crate::wire::WireDeleteResult::from_trait(dr);
                 attach(HttpResponse::json(200, serde_json::to_vec(&wire).unwrap()), &res.protocol)
             }
             Err(e) => problem_response(&e),

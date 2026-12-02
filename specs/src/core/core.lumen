@@ -118,10 +118,21 @@ type Scope =
 type Rev is string
 
 ## RevResult
-/// description: The wire body of a bare-`Rev` return (`delete` and any `-> Rev` callable such as `removeDependency`) — a minimal self-describing object `{ "rev": <Rev> }`, never a raw JSON string; the `ETag` header mirrors it ([[core.lumen#delete]]).
+/// description: The wire body of a bare-`Rev` return (a `-> Rev` callable such as `removeDependency`) — a minimal self-describing object `{ "rev": <Rev> }`, never a raw JSON string; the `ETag` header mirrors it. `delete` does NOT use this shape: it returns the richer [[core.lumen#DeleteResult]], a superset of `{ rev }`, because a delete may retire more than its target (a cascade) and a `dryRun` delete mints no `rev` at all.
 type RevResult = {
-  /// description: The minted revision — a tombstone's `Rev` for `delete`.
+  /// description: The minted revision.
   rev: Rev
+}
+
+## DeleteResult
+/// description: The wire body of [[core.lumen#delete]] — a SUPERSET of [[core.lumen#RevResult]]. It carries the target's tombstone `rev` AND reports any cascade, so a client written to `{ rev }` still finds `rev` on an ordinary delete. `rev` is the minted tombstone and the `ETag` header mirrors it; it is ABSENT under `dryRun`, which mints nothing. `cascaded` lists the `cascade`-typed structural dependents the delete reaped (transitively), or — under `dryRun` — would reap; it is empty when the delete touched only its target.
+type DeleteResult = {
+  /// description: The target's tombstone `Rev` — minted now, or the existing one on an idempotent re-delete. ABSENT under `dryRun` (nothing is minted).
+  rev?:      Rev,
+  /// description: The `cascade`-typed structural dependents reaped (transitively) because the target was retired under `cascade`; under `dryRun`, what WOULD be reaped. Empty when none. A `dangle`-typed reference is never here — it tolerates the tombstone and is left to resolve to it.
+  cascaded:  [ ref<any> ],
+  /// description: Echoes the request. `true` ⇒ nothing was committed; `rev` is absent and `cascaded` is the projection of what a real delete would retire.
+  dryRun:    bool
 }
 
 ## Digest
@@ -359,7 +370,7 @@ type integer is number
 ## rel
 /// description: The relationship construct and its declaration form. `rel<F, T>` is a `Bead` body type that carries `source` (type F, the owning endpoint that asserts the relationship) and `target` (type T), plus the relationship type's own properties; its resource is `rep<rel<F, T>>`. A relationship type is declared `type X is <modifiers> rel<F, T> { <edge-fields> }` — a nominal refinement whose trailing record extends the body; a bare `<modifiers> rel<F, T>` is the same shape without the nominal identity. The declared name is the body type; `ref<X>` references the relationship, `rep<X>` is its representation.
 /// normative: A relationship IS a resource (a bead — its authority is a package): it has its own identity, revision history and provenance. Body is implicit — `source`/`target` are not written, and the `{ <edge-fields> }` are ordinary body properties, not a second "edge metadata" bag. Changing a property mints a new revision of the relationship itself; creating or deleting a relationship does NOT touch either endpoint's revision. A relationship is a valid reference target, and its endpoints MAY themselves be relationships.
-/// normative: Nothing distinguishes a relationship but its structural `source`/`target` pair — a bare `ref<T>` in any other body field is data, not a relationship; an edge is a declared relationship type, never an incidental reference. Referential integrity follows the KIND of reference: `source`/`target` are STRUCTURAL (a scope cascades an endpoint's retirement to the relationship, or restricts the retirement while it stands — a relationship never outlives a structural endpoint); a reference that only points AT a resource (a note, an annotation) is SOFT (it tolerates a retired target and resolves to its tombstone). Deletion is the resource tombstone ([[core.lumen#delete]]) — a terminal revision that keeps the id and history; a true destroy (purge) is a separate, rare operation, not a base primitive.
+/// normative: Nothing distinguishes a relationship but its structural `source`/`target` pair — a bare `ref<T>` in any other body field is data, not a relationship; an edge is a declared relationship type, never an incidental reference. Referential integrity is a DECLARED DISPOSITION, not a fixed property of a reference's kind: a relationship type (governing its `source`/`target`) carries `/// referential-integrity: cascade | dangle`, default `dangle`. A `dangle` reference TOLERATES a retired target — it resolves to the tombstone (an unpinned `get` faults `410 Gone`) and the relationship MAY outlive its endpoint. A `cascade` reference MUST NOT dangle: deleting its target either REAPS the reference (under `delete`'s `cascade`) or is RESTRICTED (`delete` without `cascade` faults `referential-integrity` (409) while a `cascade`-typed dependent stands). The disposition is the only thing `cascade` vs `dangle` changes, and reaping is transitive over `cascade`-typed edges; see [[core.lumen#delete]]. In 0.2.3 the attribute is declared on relationship TYPES only (governing `source`/`target`); a `ref<T>` body property that merely points AT a resource (a note, an annotation) is SOFT and always `dangle` — a per-property opt-in is a later profile. Core declares the disposition MECHANISM and its `dangle` default but NO `cascade` type of its own — `rel<F, T>` and every relationship Core defines are `dangle`; a `cascade` disposition is POLICY a PACK declares on one of its relationship types (inherited down `is`). The `referential-integrity` (409) fault surface is therefore unconditional ([[core.lumen#delete]]), while its triggering population is whatever `cascade`-typed types the loaded packs supply: a scope with none loaded never restricts, and the machinery stands inert but conformant. Deletion is the resource tombstone ([[core.lumen#delete]]) — a terminal revision that keeps the id and history; a true destroy (purge) is a separate, rare operation, not a base primitive.
 /// normative: `unique` is the optional uniqueness modifier — `unique rel<F, T>` keys the relationship by its natural key (`source`, `target`) and derives its id deterministically, so the same logical relationship resolves to one id in every replica. Without `unique`, each takes a surrogate id and several over the same pair coexist as distinct resources. The natural key is (concrete `type`, `source`, `target`): at most one relationship of a GIVEN concrete type per pair, while different concrete types over the same pair (e.g. `Blocks` and `Related` over A→B) coexist as distinct resources with distinct ids. Re-typing a relationship is therefore a delete + create (a new id), not a same-id mutation. Graph modifiers constrain the relation as a whole — `acyclic` (a DAG), `symmetric`, `reflexive`; the default is irreflexive and `acyclic` implies it. Reachability and traversal through relationships are a corelib surface, not Core.
 type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
 
@@ -873,7 +884,7 @@ type Outcome<T, E> = union {
 
 ## ProblemCode
 /// description: The closed set of Core problem codes — Appendix D.9's registry AS A TYPE, so it lowers to a JSON `enum` in the generated schema and a consumer DERIVES the register instead of transcribing the prose catalogue. Each has a stable problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in `Problem.type`. Pack codes are declared in their own packs, not here; a Core+packs scope's `code` is this set OR a pack's (the pack's own `ProblemCode`), which is why Core's set is closed at the Core level, not open.
-type ProblemCode = "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "validation-failed" | "cursor-expired" | "request-too-large" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "channel-not-pullable" | "channel-not-pushable"
+type ProblemCode = "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "channel-not-pullable" | "channel-not-pushable"
 
 ## Problem
 /// description: An RFC 9457 problem document — what a `fault` carries, and the body of a failing response from the data primitives.
@@ -887,7 +898,7 @@ type Problem = {
   title:     string,
   /// description: The HTTP status code.
   status:    integer,
-  /// description: A stable, machine-readable problem code. This Core schema validates exactly the closed [[core.lumen#ProblemCode]] set (the seventeen Core codes, Appendix D.9) — it never widens to admit a pack code. Where a scope offers packs, a pack-owned code appears in this member but is declared and validated by that pack's own `ProblemCode`, not Core's, so a Core+packs scope's Problem validates against whichever register owns its code (Core's or a pack's), never both at once.
+  /// description: A stable, machine-readable problem code. This Core schema validates exactly the closed [[core.lumen#ProblemCode]] set (the eighteen Core codes, Appendix D.9) — it never widens to admit a pack code. Where a scope offers packs, a pack-owned code appears in this member but is declared and validated by that pack's own `ProblemCode`, not Core's, so a Core+packs scope's Problem validates against whichever register owns its code (Core's or a pack's), never both at once.
   code:      ProblemCode,
   /// description: Whether a retry can help.
   retry:     "never" | "after-state-change" | "after-delay",
@@ -1173,34 +1184,34 @@ command patch(
 
 ## delete
 /// bdp = { kind = "primitive", primitive = "delete" }
-/// description: Retire a Resource, minting a final (tombstone) revision. Idempotent. Inbound references are owned by other beads' revisions, so they may dangle; a service that enforces referential integrity faults when inbound references pin it (advertised, not base). Returns the tombstone Rev, not a representation.
-/// normative: Wire body — a bare `Rev` return (`delete`, and any `-> Rev` callable such as `removeDependency`) lowers to a minimal self-describing object `{ "rev": <Rev> }`, NOT a raw JSON string; the `ETag` header mirrors it.
-/// normative: Delete is not erasure — a deleted resource's id stays accounted for, and its tombstone revision is kept with the delete's provenance (naming the last live as `previousRevision`). Keeping that tombstone revision is revision-dependent, so it relaxes under `unversioned` ([[core.lumen#RevisionModel]]); the id accounting does not relax with it. Delete touches exactly one resource and does nothing else; it changes no identifier and no kind.
+/// description: Retire a Resource, minting a final (tombstone) revision. Idempotent. A `dangle`-typed inbound reference tolerates the tombstone; a `cascade`-typed structural dependent is REAPED (under `cascade`) or RESTRICTS the delete (`referential-integrity`, 409) — see [[core.lumen#rel]]. `dryRun` previews the outcome without committing. Returns a [[core.lumen#DeleteResult]] (the tombstone `rev` plus any cascade), not a representation.
+/// normative: Wire body — a bare `Rev` return (any `-> Rev` callable, such as `removeDependency`) lowers to a minimal self-describing object `{ "rev": <Rev> }`, NOT a raw JSON string; the `ETag` header mirrors it. `delete` is NOT a bare-`Rev` return: it lowers to a [[core.lumen#DeleteResult]] (a superset of `{ "rev": … }`) whose `rev` member the `ETag` mirrors, and which is absent under `dryRun`.
+/// normative: Delete is not erasure — a deleted resource's id stays accounted for, and its tombstone revision is kept with the delete's provenance (naming the last live as `previousRevision`). Keeping that tombstone revision is revision-dependent, so it relaxes under `unversioned` ([[core.lumen#RevisionModel]]); the id accounting does not relax with it. A non-cascading delete touches exactly one resource and does nothing else; it changes no identifier and no kind. A `cascade` delete is the one declared exception ([[core.lumen#rel]], and the `cascade` normative below): it additionally reaps `cascade`-typed structural dependents, and even then changes no identifier and no kind of any resource it retires.
 /// normative: Whether the retired id may be minted again is the scope's declared id model ([[core.lumen#IdModel]]), not a property of `delete`: under `permanent` the id is never reused, under `reusable` it may be. These are three separate obligations — id accounting, the tombstone revision, and id permanence — and only the second is revision-dependent.
 /// normative: `delete` is idempotent on an EXISTING resource, not total. Deleting a resource that is already retired is the idempotent case: it returns the same tombstone `Rev` and does not fault, which is why `delete` alone among the writes declares no `410`. Deleting an id that NEVER existed is a different case and faults `404`, because an absent target is not a resource to retire: there is nothing for `delete` to act on, and the declared `404` has no other producer. Retiring an id is a consequence of retiring a resource, never a way to reserve or deny one — so `delete` MUST NOT mint a tombstone for an id it did not retire. That prohibition stands on the sentence before it and not on any implementation's behaviour; note only as a consequence of violating it that under `permanent` ([[core.lumen#IdModel]]) a minting `delete` would let any caller able to delete permanently spend any id in the space, since `create` at that id would then fault `identity-taken` for ever.
 /// normative: `delete`'s idempotency is UNCONDITIONAL; only its `404`'s reachability varies, and it varies with whether the scope can tell the two cases apart. A `permanent` scope retains a record of every retirement (the retired-id accounting, [[core.lumen#IdModel]]) and MUST fault `404` for an id that never existed. A `reusable` scope retains no such record — and keeps no tombstone revision either, since `reusable` ⇒ `unversioned` ([[core.lumen#ScopeCapabilities]]) — so for it "already retired" and "never existed" are the same state: it answers the idempotent success, and its `404` is simply unreachable, exactly as a write's `410` is unreachable under `reusable`. Idempotency sits on the unconditional side because a fault that no scope can produce costs nothing, while a guarantee that varies by model forces every client to learn a scope's models before it can act. It is NOT justified by retry safety, and must not be read as making a `delete` retry safe.
 /// normative: A write that TARGETS a retired resource faults `410 Gone`, so `put` and `patch` both declare it alongside `get`. It is distinct from its two neighbours: a never-retired missing id is `404`, and CLAIMING a spent id is `identity-taken` (409). On `put` the 409 is the **`ifAbsent` guard's** fault, never the operation's — every `put` is id-rooted (`PUT /{id}`), so rooting cannot discriminate and the guard is what does: a bare `put` targets the resource, so a retired target is `410`, while a `put` under `If-None-Match: *` asserts the id is free, so a spent id is `409` — the same status as a `create` collision, keeping one id-taken handler for the claiming path. Updating what is gone and claiming an identity that is spent are different faults, and on `put` the guard is what tells them apart. `put` declares no `404` because an absent id is not an error for it: `put` creates. Like `get`'s 410, a write's 410 is reachable only under `permanent`; under `reusable` a retired id is simply absent, so the write sees `404` or creates.
-/// normative: Delete does not rewrite any other resource, so inbound references may dangle. A reference that pins a revision (`rev` present) still resolves — revisions are immutable, and a deleted resource's history is kept — so only an unpinned inbound reference dangles: resolving it (`get`) returns the current state, now the tombstone, and faults `410 Gone`. Enforcing referential integrity (faulting a delete whose target still has inbound pins) is an advertised capability, not base.
-/// openapi = { operationId = "delete", method = "DELETE", pathItem = "resource", tags = ["Core"], params = { ifRevision = { in = "header", name = "If-Match", schema = "Rev", required = false }, precondition = { in = "query", name = "precondition", schema = "Filter", required = false } }, success = { status = 200, schema = "RevResult" }, problem = { status = [400,404,412] } }
+/// normative: Delete does not rewrite a resource holding a `dangle`-typed reference, so a `dangle` inbound reference may dangle. A reference that pins a revision (`rev` present) still resolves — revisions are immutable, and a deleted resource's history is kept — so only an unpinned `dangle` inbound reference dangles: resolving it (`get`) returns the current state, now the tombstone, and faults `410 Gone`. A `cascade`-typed structural dependent is the exception ([[core.lumen#rel]]): it does NOT dangle — `delete` reaps it under `cascade`, or faults `referential-integrity` (409) without `cascade`. Tracking SOFT inbound pins to restrict on them (beyond the structural `cascade` disposition) remains an advertised capability, not base.
+/// normative: `cascade` chooses the fate of `cascade`-typed structural dependents ([[core.lumen#rel]]) when their endpoint is retired, and ONLY those — a `dangle`-typed reference is never affected by it. Absent or `false`, `delete` RESTRICTS: if any UNPINNED `cascade`-typed dependent would be left pointing at the tombstone, the delete commits NOTHING and faults `referential-integrity` (409). A `cascade`-typed structural ref that PINS a revision does not participate — like a pinned `dangle` ref (the reference-resolution normative above) it resolves to an immutable revision and never dangles, so it neither restricts nor is reaped; only an unpinned `cascade`-typed dependent does. `true` REAPS every such dependent, transitively over `cascade`-typed edges, each listed in [[core.lumen#DeleteResult]] `cascaded`; reaping a dependent mints its own tombstone and is itself subject to this rule. Offering `cascade` is an advertised capability ([[core.lumen#DeleteCaps]]); a scope that does not advertise it faults `invalid-parameter` (400) on a `cascade=true` request — `cascade` is an advertised-false optional capability, refused like any such option (the advertised-false-guard rule), NOT an un-offered primitive (`capability-not-supported` is reserved for a primitive a scope does not offer at all). A scope that advertises neither `cascade` nor integrity enforcement lets every reference dangle.
+/// normative: `dryRun: true` computes the full outcome WITHOUT committing — no tombstone is minted, no dependent is reaped, and the reply is a [[core.lumen#DeleteResult]] with `rev` ABSENT and `cascaded` carrying the dependents that WOULD be reaped (unpinned, since no `Rev` exists). A `dryRun` under restrict (`cascade` absent/`false`) reports the would-reap set rather than faulting `referential-integrity`, so the preview stays usable to decide whether to re-issue with `cascade`. Offering `dryRun` is an advertised capability ([[core.lumen#DeleteCaps]]).
+/// openapi = { operationId = "delete", method = "DELETE", pathItem = "resource", tags = ["Core"], params = { ifRevision = { in = "header", name = "If-Match", schema = "Rev", required = false }, precondition = { in = "query", name = "precondition", schema = "Filter", required = false }, cascade = { in = "query", name = "cascade", schema = "bool", required = false }, dryRun = { in = "query", name = "dryRun", schema = "bool", required = false } }, success = { status = 200, schema = "DeleteResult" }, problem = { status = [400,404,409,412] } }
 idempotent command delete(
     /// description: The resource to retire (its current revision).
     resource:    unpinned<any>,
-
-
-// Cascade and dry-run are NOT flags on the core primitive — they live in the stdlib facade
-// [[stdlib.lumen#deleteResource]] (0.2.3 ruling: `bd delete` has one wire manifestation, and
-// the richer shape goes to stdlib), keeping `delete` minimal and the core wire frozen. 0.2.4
-// may fold the facade's generic shape back into `delete`.
-
-
     /// description: Revision guard → `If-Match`. Delete only if this matches the current revision.
     ifRevision?: Rev,
     /// description: State guard → `?precondition=`. Delete only if the current resource satisfies this Filter; else `precondition-failed`. Direct `DELETE` carries the guard on the request line; an over-budget delete guard MAY use the advertised POST spill (an `Envelope` with `precondition` only, no body).
-    precondition?: Filter
-  ) -> Rev
-// `delete` returns the bare tombstone `Rev`, not a pinned ref — intentionally breaking the
-// "writes return a pinned ref" symmetry, because a tombstone has no typed representation to
-// return (`retired: true`, `body: null`); the tombstone is reachable by pinning that `Rev`.
+    precondition?: Filter,
+    /// description: Cascade intention → `?cascade=`. Absent/`false` = RESTRICT: fault `referential-integrity` (409) if a `cascade`-typed structural dependent would be left ([[core.lumen#rel]]). `true` = REAP those dependents transitively, reported in [[core.lumen#DeleteResult]] `cascaded`. A `dangle`-typed reference is unaffected either way. Advertised ([[core.lumen#DeleteCaps]] `cascade`); a scope that does not advertise it faults `invalid-parameter` (400) on `cascade=true` (an advertised-false optional capability, not an un-offered primitive).
+    cascade?:    bool,
+    /// description: Dry run → `?dryRun=`. `true` computes the full outcome — the tombstone that WOULD be minted and the cascade that WOULD be reaped — WITHOUT committing: nothing is retired, `DeleteResult.rev` is absent, and `cascaded` is the projection. Advertised ([[core.lumen#DeleteCaps]] `dryRun`).
+    dryRun?:     bool
+  ) -> DeleteResult
+// `delete` returns a [[core.lumen#DeleteResult]] (a superset of `RevResult`), not a bare
+// tombstone `Rev`: a delete may retire more than its target (a `cascade`), and a `dryRun`
+// mints no `Rev` at all, so a `{ rev }` body cannot carry the outcome. The `ETag` header
+// mirrors `DeleteResult.rev` when present; a tombstone itself has no typed representation to
+// return (`retired: true`, `body: null`) and is reachable by pinning that `Rev`.
 
 // > **Open** — the CLIENT side of the recycled-id retry. A `reusable` scope must now
 // > advertise a guard on `delete` ([[core.lumen#IdModel]]), so the mechanism is always
@@ -1821,9 +1832,15 @@ type PatchCaps = {
 /// description: Limits advertised for `delete`. The `precondition` operator set is ⊆ [[core.lumen#ListCaps]] `conditions`.
 type DeleteCaps = {
   /// description: Whether the `ifRevision` (If-Match) precondition is honored.
-  ifRevision:   bool,
+  ifRevision:            bool,
   /// description: Whether the `?precondition=` state guard is honored.
-  precondition: bool
+  precondition:          bool,
+  /// description: Present and `true` iff the scope ENFORCES `cascade`-typed structural integrity ([[core.lumen#rel]]): a `delete` without `cascade` faults `referential-integrity` (409) rather than letting a `cascade`-typed dependent dangle. Absent/false ⇒ the scope tracks no such dependents and every reference dangles (the base behaviour).
+  referentialIntegrity?: bool,
+  /// description: Present and `true` iff `delete` accepts `?cascade=true` to REAP `cascade`-typed dependents. Requires `referentialIntegrity` (nothing to reap without the disposition tracked); a `cascade=true` request to a scope without it faults `invalid-parameter` (400) — an advertised-false optional capability, not an un-offered primitive.
+  cascade?:              bool,
+  /// description: Present and `true` iff `delete` accepts `?dryRun=true` to preview the outcome without committing.
+  dryRun?:               bool
 }
 
 ## RevisionsCaps
@@ -1914,6 +1931,12 @@ type CancelCaps = { }
 //   jsonschema — base-type refinements: { format }, { pattern }, { minLength }, { closed }
 //   doc        — reference-rendering mode: { style = "http" | "rpc" }
 //   normative  — a conformance statement, lowered to a numbered MUST/SHOULD line.
+//   referential-integrity — on a relationship TYPE: `cascade` | `dangle` (default
+//                `dangle`), the delete-time disposition of its `source`/`target` edges
+//                ([[core.lumen#rel]], [[core.lumen#delete]]). Inherited through `is`, like
+//                the graph modifiers. Authoring metadata — it governs conformance, not a
+//                wire field; a `ref<T>` body property is always `dangle` in 0.2.3
+//                (a per-property opt-in is a later profile).
 //
 // requestContext → BDP-Cause / BDP-Provenance / BDP-Metadata request headers;
 // replyContext   → BDP-Cause / BDP-Transaction / BDP-Metadata reply headers.
@@ -2215,7 +2238,7 @@ type CancelCaps = { }
 // --- D.9 Problem codes (BDP extension member `code`; stable `type` URIs) -----
 //   `code`/`retry` are BDP extension members, not RFC 9457 core; each code has a stable
 //   problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in the Problem `type` member.
-//   The Core register is the seventeen codes of [[core.lumen#ProblemCode]] — Appendix D.9 AS A
+//   The Core register is the eighteen codes of [[core.lumen#ProblemCode]] — Appendix D.9 AS A
 //   TYPE, lowered to a JSON `enum`. A consumer derives the register from that schema rather than
 //   from any prose catalogue; the set is not transcribed here, so there is no second copy to drift.
 //   (Five more codes are NOT Core codes and NOT in `ProblemCode`: the call-dispatch codes

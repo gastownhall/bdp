@@ -760,6 +760,101 @@ fn one(r: ResourceId) -> BdpResult<ResourceId> {
     BdpResult::ok(r).with_protocol(ProtocolMeta { rev, ..Default::default() })
 }
 
+/// Referential-integrity disposition of a relationship TYPE (core.lumen#rel) — `true` = `cascade`.
+/// Reads the generated index `specs/generated/referential-integrity.json` (Lydia, gastownhall/bdp#515):
+/// a flat `kind-path -> disposition` map, embedded at build time and looked up directly as
+/// `index[stored.type]` with no prefix logic. The generator pre-resolves `/// referential-integrity:`
+/// inheritance onto every rel type, so a stored leaf's OWN path resolves its effective disposition in
+/// one lookup; a type absent from the index (or present as `dangle`) is `dangle`, the base behaviour.
+///
+/// THE KEY IS THE STORED `rep.type` PathString (core.lumen#rep, core.lumen#PathString) — a
+/// slash-delimited, kebab-cased KIND-PATH, one segment per single-`is` refinement, with the
+/// `rel`/`Bead` markers and modifiers contributing no segment (core.lumen#rel). `Blocks` is
+/// `HardBlocking is ReadyAffecting is Dependency is rel<Issue,resource>`, so its stored type path is
+/// `dependency/ready-affecting/hard-blocking/blocks` — the exact spelling core.lumen#rel uses as its
+/// canonical `dependency/ready-affecting/*` capability-query example, so index + case + subject key
+/// on one string. `ready-affecting` is the cascade-declaring ancestor; the generator pre-resolves
+/// inheritance onto the four concrete leaves (blocks, conditional-blocks, waits-for, parent-child),
+/// and the attribution edges stay dangle. A bead's type stores as `type_id` with `type_scope = None`
+/// (the path is scope-`This`; pack identity rides `rep.authority`, not the path), so the scope arg is
+/// unused.
+fn referential_integrity_index() -> &'static std::collections::HashMap<String, String> {
+    static INDEX: std::sync::OnceLock<std::collections::HashMap<String, String>> =
+        std::sync::OnceLock::new();
+    INDEX.get_or_init(|| {
+        serde_json::from_str(include_str!(
+            "../../../../specs/generated/referential-integrity.json"
+        ))
+        .expect("generated referential-integrity.json is a valid kind-path -> disposition map")
+    })
+}
+
+fn is_cascade_typed(_type_scope: Option<&str>, type_id: Option<&str>) -> bool {
+    type_id.is_some_and(|t| {
+        referential_integrity_index().get(t).map(String::as_str) == Some("cascade")
+    })
+}
+
+/// Extract `(scope?, id, pinned)` from a wire ref in a relationship body — a `{ id, scope?, rev? }`
+/// object or a bare path string (the erased form). `None` if the value is not ref-shaped.
+fn parse_body_ref(v: &serde_json::Value) -> Option<(Option<String>, String, bool)> {
+    if let Some(s) = v.as_str() {
+        return Some((None, s.to_string(), false)); // bare path string — unpinned
+    }
+    let obj = v.as_object()?;
+    let id = obj.get("id")?.as_str()?.to_string();
+    let scope = obj.get("scope").and_then(|s| s.as_str()).map(str::to_string);
+    let pinned = obj.get("rev").and_then(|r| r.as_str()).is_some();
+    Some((scope, id, pinned))
+}
+
+/// Does a relationship `row`'s structural `source`/`target` carry a LIVE (unpinned) ref to
+/// `(scope, id)`? A pinned ref resolves to a fixed revision and never dangles, so it neither
+/// restricts nor reaps (core.lumen#delete). A ref with no scope resolves in the edge's own scope.
+fn edge_points_at(row: &Row, node: &(String, String)) -> bool {
+    let Some(props) = row.properties.as_deref() else { return false };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(props) else { return false };
+    ["source", "target"].iter().any(|member| {
+        v.get(member)
+            .and_then(parse_body_ref)
+            .is_some_and(|(ref_scope, ref_id, pinned)| {
+                !pinned && (ref_scope.unwrap_or_else(|| row.scope.clone()), ref_id) == *node
+            })
+    })
+}
+
+/// The transitive set of `cascade`-typed structural dependents that retiring `start` would reap
+/// (core.lumen#delete). BFS over the reverse "points-at" graph among LIVE cascade-typed edges: an
+/// already-tombstoned edge is not a standing dependent, and reaping one then reaps the edges
+/// pointing at IT. Read-only; the `seen` set bounds cycles. Returned in discovery order.
+fn cascade_dependents(store: &Store, start: (String, String)) -> Vec<(String, String)> {
+    let mut reaped: Vec<(String, String)> = Vec::new();
+    let mut seen: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
+    seen.insert(start.clone());
+    let mut frontier = vec![start];
+    while let Some(node) = frontier.pop() {
+        for (key, positions) in &store.by_id {
+            if seen.contains(key) {
+                continue;
+            }
+            let Some(&pos) = positions.last() else { continue };
+            let row = &store.log[pos];
+            if row.op == "delete" {
+                continue; // already tombstoned — not a standing dependent
+            }
+            if !is_cascade_typed(row.type_scope.as_deref(), row.type_id.as_deref()) {
+                continue;
+            }
+            if edge_points_at(row, &node) {
+                seen.insert(key.clone());
+                reaped.push(key.clone());
+                frontier.push(key.clone());
+            }
+        }
+    }
+    reaped
+}
+
 /// Current UTC time as an RFC 3339 instant (no external deps). `Timestamp` is opaque; ordering is
 /// by `ordinal`, not this. Uses the days-from-civil algorithm.
 fn now_rfc3339() -> String {
@@ -1263,7 +1358,12 @@ impl BdpScope for InMemScope {
                 if_absent: !self.restricted_guards,
             }),
             PrimitiveCapabilities::Patch(PatchCaps { if_match: !self.restricted_guards }),
-            PrimitiveCapabilities::Delete(DeleteCaps { if_match: true }),
+            PrimitiveCapabilities::Delete(DeleteCaps {
+                if_match: true,
+                referential_integrity: true,
+                cascade: true,
+                dry_run: true,
+            }),
             // `revisions` — this scope is `versioned` (it mints revisions and `export --revisions`
             // backs up every one), so prior revisions are addressable at `/{id}/-/revisions`.
             // `selector: false` — no projection helper exists in this subject, as for get/list/export.
@@ -1415,9 +1515,88 @@ impl BdpScope for InMemScope {
         Ok(one(r))
     }
 
-    async fn delete(&self, target: ResourceId, if_rev: Option<Rev>) -> Result<BdpResult<ResourceId>, BdpError> {
-        let r = self.commit(&[Write::Delete { target, if_rev }])?.pop().unwrap();
-        Ok(one(r))
+    async fn delete(
+        &self,
+        target: ResourceId,
+        if_rev: Option<Rev>,
+        cascade: bool,
+        dry_run: bool,
+    ) -> Result<BdpResult<DeleteResult>, BdpError> {
+        let target_key = (self.scope_str(&target.scope), target.id.0.to_string());
+
+        // Snapshot: validate existence / `If-Match` and compute the transitive cascade-typed
+        // dependent set under one read lock, WITHOUT committing. Released before any write, so a
+        // `dry_run` or a restricted delete mutates nothing.
+        let dependents = {
+            let store = self.store.read().unwrap();
+            let head = match store.head(&target_key.0, &target_key.1) {
+                None => return Err(BdpError::NotFound(target.clone())),
+                Some(h) => h,
+            };
+            if let Some(want) = &if_rev {
+                if want.0.as_ref() != head.rev {
+                    return Err(BdpError::RevisionMismatch {
+                        id: target.clone(),
+                        expected: want.clone(),
+                        found: Some(Rev(head.rev.as_str().into())),
+                    });
+                }
+            }
+            cascade_dependents(&store, target_key.clone())
+        };
+
+        let scope_of = |s: &str| {
+            if s == self.scope_name {
+                Scope::This
+            } else {
+                Scope::Named(ScopeName(s.into()))
+            }
+        };
+
+        // RESTRICT: a plain delete while a cascade-typed dependent stands faults 409 and commits
+        // nothing. A `dry_run` reports the would-reap set instead of faulting, so the preview stays
+        // usable to decide whether to re-issue with `cascade` (core.lumen#delete).
+        if !cascade && !dry_run && !dependents.is_empty() {
+            return Err(BdpError::ReferentialIntegrity(target.clone()));
+        }
+
+        // DRY RUN: compute-only. `rev` ABSENT (target unpinned); `cascaded` is the would-reap set as
+        // unpinned refs, reported whether or not `cascade` was asked.
+        if dry_run {
+            let cascaded = dependents
+                .iter()
+                .map(|(s, i)| ResourceId::head(scope_of(s), Id(i.as_str().into())))
+                .collect();
+            return Ok(BdpResult::ok(DeleteResult {
+                target: ResourceId::head(target.scope.clone(), target.id.clone()),
+                cascaded,
+                dry_run: true,
+            }));
+        }
+
+        // COMMIT: the reap set (empty for a plain delete with no dependents) then the target,
+        // atomically. `commit` returns the tombstone refs in write order; the last is the target's,
+        // the rest are the reaped dependents.
+        let mut writes: Vec<Write> = dependents
+            .iter()
+            .map(|(s, i)| Write::Delete {
+                target: ResourceId::head(scope_of(s), Id(i.as_str().into())),
+                if_rev: None,
+            })
+            .collect();
+        writes.push(Write::Delete {
+            target: target.clone(),
+            if_rev: if_rev.clone(),
+        });
+        let mut tombs = self.commit(&writes)?;
+        let target_tomb = tombs.pop().expect("delete commit returned no target tombstone");
+        let rev = target_tomb.rev.clone();
+        Ok(BdpResult::ok(DeleteResult {
+            target: target_tomb,
+            cascaded: tombs,
+            dry_run: false,
+        })
+        .with_protocol(ProtocolMeta { rev, ..Default::default() }))
     }
 
     async fn patch(&self, target: ResourceId, patch: JsonPatch, if_rev: Option<Rev>) -> Result<BdpResult<ResourceId>, BdpError> {
