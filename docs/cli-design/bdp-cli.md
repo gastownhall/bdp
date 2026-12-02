@@ -510,8 +510,8 @@ a **hypothesis/roadmap until its phase audit**, not a verified claim.
 |---|---|---|---|---|---|
 | issues.get | GET /issues/{id} | issues.get | primitive `get` | primitives | ok |
 | issues.list | GET /issues | issues.list | primitive `list` (no sort carrier) | primitives | **gap A-001** |
-| issues.query | GET /issues:query | issues.query | stdlib `query` | stdlib | unaudited |
-| issues.count | GET /issues:count | issues.count | stdlib `count` | stdlib | unaudited |
+| issues.query | GET /issues:query | issues.query | stdlib `query` (bool/traversal + `sort` + select) | stdlib | ok |
+| issues.count | GET /issues:count | issues.count | stdlib `count` (scalar; faceted `stats`=A-005) | stdlib | ok |
 | issues.related | GET /issues/{id}/related | issues.related | issue.lumen / graph | issue | unaudited |
 | comments.list | GET /issues/{id}/comments | — | issue.lumen (annotation) | issue | unaudited |
 | issues.create | POST /issues | issues.create | primitive `create` (fields=issue.lumen; batch→stdlib) | primitives | ok |
@@ -524,14 +524,14 @@ a **hypothesis/roadmap until its phase audit**, not a verified claim.
 | issues.casMetadata | POST /issues/{id}:casMetadata | — | primitive `patch` + guard / `call` | primitives | unaudited |
 | issues.claimNext | POST /issues:claimNext | — | issue.lumen `call` | issue | unaudited |
 | issues.sweep | POST /issues:sweep | issues.sweep | issue.lumen `call` | issue | unaudited |
-| issues.batchCreate | POST /issues:batchCreate | — | stdlib `batch` | stdlib | unaudited |
-| issues.batchApply | POST /issues:batchApply | — | stdlib `batch` | stdlib | unaudited |
-| issues.batchClose | POST /issues:batchClose | — | stdlib `batch` | stdlib | unaudited |
+| issues.batchCreate | POST /issues:batchCreate | — | stdlib `batch(atomic:false)` — best-effort matches beads | stdlib | ok |
+| issues.batchApply | POST /issues:batchApply | — | stdlib `batch` of `patch` (CAS per item) | stdlib | ok |
+| issues.batchClose | POST /issues:batchClose | — | stdlib `batch` (best-effort; survivors commit) | stdlib | ok |
 | dependencies.list | GET /dependencies | dependencies.list | issue.lumen (rel) | issue | unaudited |
 | dependencies.count | GET /dependencies:count | dependencies.count | issue.lumen (rel) | issue | unaudited |
 | dependencies.blocking | GET /dependencies/blocking | dependencies.blocking | issue.lumen | issue | unaudited |
-| dependencies.cycles | GET /dependencies/cycles | dependencies.cycles | graph / stdlib | stdlib | unaudited |
-| dependencies.tree | GET /dependencies/tree | dependencies.tree | graph / stdlib | stdlib | unaudited |
+| dependencies.cycles | GET /dependencies/cycles | dependencies.cycles | stdlib `graph` (cycle-closing edges emitted); add-time enforce=A-004 | stdlib | ok (read) |
+| dependencies.tree | GET /dependencies/tree | dependencies.tree | stdlib `graph` (roots/edgeTypes/direction/depth) | stdlib | ok |
 | dependencies.add | POST /dependencies:add | dependencies.add | issue.lumen (rel create) | issue | unaudited |
 | dependencies.remove | POST /dependencies:remove | dependencies.remove | issue.lumen (rel delete) | issue | unaudited |
 | ready.list | GET /ready | ready.list | issue.lumen `call` | issue | unaudited |
@@ -576,6 +576,14 @@ BDP cannot offer sorted paging nor the keyset guarantees on `created`/`priority`
 model (cursor order-tag + the two total keys), not one flag — already filed as #498 for 0.2.4. **Not a
 `bd connect` blocker** (list still works in default order; a client can sort a page), but a real capability
 loss. Sidebar at §Open/deferred `ListCaps.sort`.
+> _Refinement (stdlib pass, 2026-12-01):_ the sort **capability** is not wholly absent — stdlib `query`
+> carries `sort?: [Sort]` (`Sort = { field: FieldPath, order: "asc"|"desc" }`), so a beads-class scope
+> that offers `query` CAN order by `["createdAt"]` / `["body","priority"]`. So the residual gap narrows
+> to two points, both #498's subject: (1) core `list` — the mandatory floor beads' DEFAULT list endpoint
+> maps to — still has no sort, so sort requires the scope to offer the optional `query`; and (2) the
+> **ordering/pagination model** is unspecified — whether `query`/`list`'s opaque `after` cursor is
+> order-tagged so resume is keyset-stable and a cross-`sort` cursor replay faults (beads' `invalid_cursor`
+> guarantee). Severity holds at _degrades_; the capability loss is narrower than first logged.
 
 **A-002 — `issues.delete` is a batch/collection custom method; BDP `delete` is per-id.** _Axis 3 (CLI
 shape). Severity: degrades (ergonomic). Disposition: stdlib `batch` + CLI facade._ beads 1.3.4
@@ -599,3 +607,24 @@ custom methods (`:claim`, `:close`) return typed **409** conflict codes (`alread
 precondition, and on 412 emit the beads-specific 409 conflict code so `bd connect` surfaces what clients
 expect. Not a core-wire gap. _(Revisit in the issue phase — it drives the shape of the `claim`/`close`
 issue.lumen ops.)_
+
+**A-004 — dependency-cycle ENFORCEMENT (add-time `dependency_cycle` 409) has no stdlib home; it is
+issue.lumen.** _Axis 3 (semantics). Severity: ok for reads, degrades for the write guard. Disposition:
+issue.lumen rel-create op._ The dependency READS all map to stdlib `graph`: `dependencies.tree` →
+`graph(roots, edgeTypes, direction, depth)`; `dependencies.cycles` → `graph` emits every cycle-closing
+edge (BFS visits each node once, terminates on cycles, and "a cycle-closing edge is still emitted"), so a
+client detects cycles from the `Subgraph`; `blocking`/`blocked-by` → `graph` with `direction` in/out over
+the blocks rel. What stdlib does NOT provide is the WRITE-TIME guard: beads rejects adding a dependency
+that would create a cycle with a typed `409 dependency_cycle`. That enforcement belongs to the issue.lumen
+`dependencies.add` op (a rel-create authored on `call`) — it runs the cycle check before committing the
+edge and faults the beads conflict code. Not a core/stdlib gap; an issue-pack op responsibility.
+_(Issue phase.)_
+
+**A-005 — faceted `stats` has no single-call stdlib aggregate; `count` is scalar.** _Axis 3 (ergonomic).
+Severity: degrades (works via N calls). Disposition: issue.lumen `stats` op (or N `count` calls)._ stdlib
+`count(scope, where)` returns a single `integer` — no GROUP BY / faceting. beads `stats` (`GET /stats`)
+returns grouped counts (open/closed/in-progress by status, counts by priority). Two routes: issue the
+scalar `count` once per facet value (correct, but N round-trips), or author an issue.lumen `stats` op on
+`call` that computes the faceted reduction service-side and returns the breakdown beads clients expect.
+The latter is the clean parity path (Donna authorized authoring issue.lumen ops). Not a core-wire gap.
+_(Issue phase — pairs with `ready.count` and `context`.)_
