@@ -1073,6 +1073,19 @@ async fn the_capabilities_read_conforms_to_the_resource_schema(
             errors.iter().take(4).cloned().collect::<Vec<_>>().join(" | ")
         ));
     }
+    // A capabilities bead is INTRINSIC (core.lumen#StorageClass "capability beads are intrinsic" —
+    // computed, not stored). The schema admits `storageClass` but does not require it here, so pin
+    // the value: the envelope must self-describe as `intrinsic`, or a reader cannot tell a computed
+    // bead from a stored one. (Lydia's #494 ruling.)
+    match body.get("storageClass").and_then(|s| s.as_str()) {
+        Some("intrinsic") => {}
+        other => {
+            return Err(format!(
+                "`GET /sys/capabilities` has storageClass {other:?}, not \"intrinsic\" — a capability \
+                 bead is computed, not stored (core.lumen#StorageClass); the envelope must say so"
+            ));
+        }
+    }
     Ok(vec![])
 }
 
