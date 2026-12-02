@@ -997,7 +997,15 @@ fn schema_errors(def: &str, instance: &serde_json::Value) -> Vec<String> {
         "$defs": defs,
         "$ref": format!("#/$defs/{def}"),
     });
-    let validator = jsonschema::validator_for(&schema).expect("core.schema.json $defs compile");
+    // Formats are ANNOTATION-ONLY in draft-2020-12 unless the validator opts in, so a rule carried
+    // by a `format` — `AbsoluteUri`'s `uri`, `Timestamp`'s `date-time` — is UNASSERTED by default:
+    // the check runs but silently skips it. Opt in, or this gate passes an illegal uri/date-time the
+    // way the nightly passed a bare `"bdp"` scope token for weeks (Shelly). Same class as the
+    // wrapper/storageClass/kind, one level deeper — a check that runs but reads nothing.
+    let validator = jsonschema::options()
+        .should_validate_formats(true)
+        .build(&schema)
+        .expect("core.schema.json $defs compile");
     validator.iter_errors(instance).map(|e| e.to_string()).collect()
 }
 
