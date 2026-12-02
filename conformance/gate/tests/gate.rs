@@ -18,7 +18,7 @@ use std::future::Future;
 use bdp_gate::{denominator, SurfaceId};
 use bdp_inmem::InMemScope;
 use bdp_primitives::{
-    BdpError, BdpResult, BdpScope, CallMode, CallOutcome, CreateBody, CreateCaps, DeleteCaps, GetCaps,
+    BdpError, BdpResult, BdpScope, CallMode, CallOutcome, CreateBody, CreateCaps, DeleteCaps, DeleteResult, GetCaps,
     Guards, Id, IdModel, JsonPatch, Kind, PatchCaps, PrimitiveCapabilities, PutCaps, RawJson,
     Representation, ExportRecord, FieldPath, ListCondition, ListFilter, Page, PushEvent, PushResult,
     Request, ResourceId, Cursor,
@@ -38,6 +38,36 @@ fn note_body(text: &str) -> CreateBody {
         authority: None,
         properties: RawJson(Bytes::from(
             serde_json::to_vec(&serde_json::json!({ "text": text })).unwrap(),
+        )),
+        metadata: RawJson(Bytes::from_static(b"{}")),
+    }
+}
+
+/// The canonical `cascade`-typed relationship kind-path (#515). `Blocks` is `HardBlocking is
+/// ReadyAffecting is Dependency is rel<Issue,resource>`, and `rep.type` is the slash-delimited,
+/// kebab-cased refinement chain with the `rel`/`Bead` markers dropped (core.lumen#rep, core.lumen#rel) —
+/// so its stored type path is this string, the exact spelling the generated referential-integrity
+/// index keys on (Lydia, #515). `ready-affecting` is the cascade-declaring ancestor; this leaf
+/// inherits it. The subject reads the disposition off this stored path, so the case keys on the one
+/// string the index, the subject and the spec all share.
+const BLOCKS_KIND_PATH: &str = "dependency/ready-affecting/hard-blocking/blocks";
+
+/// A `Blocks`-typed structural relationship whose `target` LIVE-refs `target_id` (unpinned, so it
+/// restricts/cascades) and whose `source` refs `source_id`. The pack `authority` is omitted: the
+/// subject keys the disposition off the stored kind-path, not the package ref, so a bare This-scope
+/// edge is enough to exercise referential integrity at the core tier (Lydia: light coupling — a
+/// type-id string in the case data, no issue-crate dependency).
+fn blocks_edge_body(source_id: &str, target_id: &str) -> CreateBody {
+    CreateBody {
+        kind: Kind(BLOCKS_KIND_PATH.into()),
+        r#type: ResourceId::head(Scope::This, Id(BLOCKS_KIND_PATH.into())),
+        authority: None,
+        properties: RawJson(Bytes::from(
+            serde_json::to_vec(&serde_json::json!({
+                "source": source_id,
+                "target": target_id,
+            }))
+            .unwrap(),
         )),
         metadata: RawJson(Bytes::from_static(b"{}")),
     }
@@ -695,6 +725,146 @@ async fn delete_twice_is_idempotent(r: &RemoteScope) -> Result<Vec<SurfaceId>, S
             "delete is not idempotent: retry minted a NEW revision ({first_rev:?} -> {second_rev:?}). \
              An already-retired resource must report the revision it is retired at."
         ));
+    }
+    Ok(vec![])
+}
+
+/// `delete` WITHOUT cascade of a resource with a standing `cascade`-typed structural dependent
+/// faults 409 `referential-integrity` and commits NOTHING. Covers op/delete/fault/409 (#515).
+///
+/// The first `cascade`-typed structural-integrity fault in Core. RESTRICT is `delete`'s default: the
+/// capability is advertised (`DeleteCaps.referentialIntegrity`) and enforced, so a plain delete that
+/// would leave a `cascade`-typed edge dangling is refused rather than silently orphaning it. The
+/// escape — re-issue with `cascade` — is proved by `delete_cascade_reaps_dependents`, and the
+/// preview a client reaches for after the 409 by `delete_dry_run_previews_without_committing`.
+///
+/// SCOPE-DEPENDENT ROW (a scope that declares no cascade type never reaches it), so it is not in
+/// SCOPE_INDEPENDENT_ROWS. This subject recognises the one canonical cascade type (`Blocks` =
+/// `dependency/ready-affecting/hard-blocking/blocks`), which is enough to drive the row at the core
+/// tier — core declares zero cascade types, so the fault is exercised with the issue pack's
+/// ready-affecting leaf as the DECLARING type, carried as a stored kind-path and nothing more.
+///
+/// NON-VACUOUS: after the 409 the target must STILL BE LIVE — a restrict that committed a tombstone
+/// would be worse than none, and the status alone cannot tell the two apart (the same shape the
+/// put/410 and delete/404 cases guard). `delete_twice`/`delete_404` prove a plain delete of an
+/// UN-referenced id does not fault, so the 409 here is the dependent's doing, not a delete that
+/// refuses everything.
+async fn delete_restricted_by_dependent_409(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    let target = ResourceId::head(Scope::This, Id("ri-target".into()));
+    seed(r, &target, "pointed-at").await?;
+    // A live cascade-typed edge pointing at the target. Its own existence is the standing dependent.
+    let edge = r
+        .create(Some(Id("ri-edge".into())), blocks_edge_body("ri-source", "ri-target"))
+        .await
+        .map_err(|e| format!("seed cascade edge: {e:?}"))?;
+    if edge.not_implemented {
+        return Err("create advertised but not_implemented".into());
+    }
+    match r.delete(target.clone(), None, false, false).await {
+        Err(BdpError::ReferentialIntegrity(_)) => {}
+        other => {
+            return Err(format!(
+                "expected ReferentialIntegrity (409) deleting a resource with a standing \
+                 cascade-typed dependent WITHOUT cascade, got {other:?}"
+            ))
+        }
+    }
+    // The refusal must have written nothing: the target is still live.
+    let after = r.get(&target, None).await.map_err(|e| format!("get after restrict: {e:?}"))?;
+    if after.not_implemented || after.value.is_none() {
+        return Err(
+            "the target was retired by a RESTRICTED delete — restrict must commit nothing".into(),
+        );
+    }
+    Ok(vec![fault("delete", 409)])
+}
+
+/// `delete` WITH cascade reaps the target AND its transitive `cascade`-typed dependents, atomically.
+/// Claims no row (the 409 restrict case owns op/delete/fault/409); this proves the OTHER half of the
+/// disposition — that `cascade=true` is the escape the 409 points a client to, and that it actually
+/// RETIRES the dependent rather than only reporting it.
+async fn delete_cascade_reaps_dependents(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    let target = ResourceId::head(Scope::This, Id("casc-target".into()));
+    let edge_id = Id("casc-edge".into());
+    seed(r, &target, "pointed-at").await?;
+    let edge = r
+        .create(Some(edge_id.clone()), blocks_edge_body("casc-source", "casc-target"))
+        .await
+        .map_err(|e| format!("seed cascade edge: {e:?}"))?;
+    if edge.not_implemented {
+        return Err("create advertised but not_implemented".into());
+    }
+    let res = r
+        .delete(target.clone(), None, true, false)
+        .await
+        .map_err(|e| format!("cascade delete faulted: {e:?}"))?;
+    let dr: &DeleteResult = res.value.as_ref().ok_or("cascade delete returned no DeleteResult")?;
+    if dr.dry_run {
+        return Err("a committed cascade delete reported dryRun=true".into());
+    }
+    if !dr.cascaded.iter().any(|c| c.id == edge_id) {
+        return Err(format!(
+            "cascade delete did not report the dependent in `cascaded`: {:?}",
+            dr.cascaded.iter().map(|c| c.id.0.to_string()).collect::<Vec<_>>()
+        ));
+    }
+    // The reap is not just a report — both endpoints must now be retired.
+    let edge_ref = ResourceId::head(Scope::This, edge_id);
+    for (what, id) in [("target", &target), ("dependent", &edge_ref)] {
+        match r.get(id, None).await {
+            Err(BdpError::Erased { .. }) | Err(BdpError::NotFound(_)) => {}
+            other => {
+                return Err(format!(
+                    "after a cascade delete the {what} must be retired, got {other:?}"
+                ))
+            }
+        }
+    }
+    Ok(vec![])
+}
+
+/// `delete` with `dryRun` PREVIEWS the reap set and commits NOTHING. Claims no row. The preview is
+/// what makes RESTRICT usable: a client that hit the 409 asks `dryRun` what a cascade WOULD reap,
+/// then decides. Invariants: the would-reap set is reported, `rev` is ABSENT (nothing committed, so
+/// no revision to name), and both endpoints are STILL LIVE afterward.
+async fn delete_dry_run_previews_without_committing(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    let target = ResourceId::head(Scope::This, Id("dry-target".into()));
+    let edge_id = Id("dry-edge".into());
+    seed(r, &target, "pointed-at").await?;
+    let edge = r
+        .create(Some(edge_id.clone()), blocks_edge_body("dry-source", "dry-target"))
+        .await
+        .map_err(|e| format!("seed cascade edge: {e:?}"))?;
+    if edge.not_implemented {
+        return Err("create advertised but not_implemented".into());
+    }
+    let res = r
+        .delete(target.clone(), None, false, true)
+        .await
+        .map_err(|e| format!("dryRun delete faulted: {e:?}"))?;
+    let dr: &DeleteResult = res.value.as_ref().ok_or("dryRun delete returned no DeleteResult")?;
+    if !dr.dry_run {
+        return Err("a dryRun delete reported dryRun=false".into());
+    }
+    if dr.target.rev.is_some() {
+        return Err(
+            "a dryRun delete named a committed `rev` — a preview commits nothing, so there is none"
+                .into(),
+        );
+    }
+    if !dr.cascaded.iter().any(|c| c.id == edge_id) {
+        return Err(format!(
+            "dryRun did not preview the dependent in `cascaded`: {:?}",
+            dr.cascaded.iter().map(|c| c.id.0.to_string()).collect::<Vec<_>>()
+        ));
+    }
+    // The preview must have committed NOTHING: both endpoints still live.
+    let edge_ref = ResourceId::head(Scope::This, edge_id);
+    for (what, id) in [("target", &target), ("dependent", &edge_ref)] {
+        let got = r.get(id, None).await.map_err(|e| format!("get {what} after dryRun: {e:?}"))?;
+        if got.not_implemented || got.value.is_none() {
+            return Err(format!("a dryRun delete retired the {what} — a preview must commit nothing"));
+        }
     }
     Ok(vec![])
 }
@@ -5219,6 +5389,9 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
     record("delete/412", &mut covered, &mut failures, delete_stale_412(&remote)).await;
     record("delete/404", &mut covered, &mut failures, delete_never_existed_404(&remote)).await;
     record("delete idempotent", &mut covered, &mut failures, delete_twice_is_idempotent(&remote)).await;
+    record("delete/409 restrict", &mut covered, &mut failures, delete_restricted_by_dependent_409(&remote)).await;
+    record("delete cascade reaps", &mut covered, &mut failures, delete_cascade_reaps_dependents(&remote)).await;
+    record("delete dryRun preview", &mut covered, &mut failures, delete_dry_run_previews_without_committing(&remote)).await;
     record("list", &mut covered, &mut failures, list_the_scopes_resources(&remote)).await;
     record("reads/shape", &mut covered, &mut failures, reads_page_resource_representations(&remote)).await;
     record(
@@ -5625,21 +5798,17 @@ const RESIDUAL: &[(&str, &str)] = &[
     // A census over capability bounds is blind to a schema violation, so the census could not have
     // settled the row even where its conclusion happened to hold.
     //
-    // ---- LIVE ENTRY ---------------------------------------------------------------------------
-    // NEW in this change: core `delete` gained `cascade` / `dryRun` and the 409
-    // `referential-integrity` fault (the first `cascade`-typed structural-integrity primitive).
-    // The row is in the denominator but no case reaches it yet, by design — this change lands the
-    // spec and the pins; the case and the subject support follow and remove this entry.
-    (
-        "op/delete/fault/409",
-        "WHY UNCOVERED: the subject advertises no DeleteCaps.referentialIntegrity and tracks no \
-         cascade-typed structural dependents, so a delete never faults referential-integrity and \
-         no case can construct the trigger. WHAT CLOSES IT: the subject enforces the cascade \
-         disposition (restrict a delete that would leave a cascade-typed dependent dangling), and \
-         a behavioural case deletes an endpoint with a standing cascade-typed dependent WITHOUT \
-         cascade and asserts the 409 referential-integrity fault. Held PR: spec + pins land now; \
-         case + subject support close this row.",
-    ),
+    // `op/delete/fault/409` HAD AN ENTRY HERE and it is gone because the row is now COVERED, not
+    // because the entry was wrong. #515 landed the spec + pins with the row uncovered by design (the
+    // subject advertised no `DeleteCaps.referentialIntegrity` and tracked no cascade-typed
+    // dependents, so nothing could construct the trigger); this change supplies the subject support
+    // and the case that was named as WHAT CLOSES IT — `delete_restricted_by_dependent_409` deletes
+    // an endpoint with a standing cascade-typed dependent WITHOUT cascade and asserts the 409
+    // referential-integrity fault, with `delete_cascade_reaps_dependents` and
+    // `delete_dry_run_previews_without_committing` covering the escape and the preview. The entry
+    // became a false claim the moment the case covered the row, and the staleness guard below said
+    // so by name (RESIDUAL records 1 row now COVERED) — this is that arm of the guard firing on
+    // PROGRESS, the easy one to mistake for a regression, so it is recorded rather than just deleted.
 ];
 
 /// WHY NO UNDECLARATION IS PROPOSED HERE, though two of the three look like candidates.

@@ -377,6 +377,10 @@ fn error_from(status: u16, body: &[u8], rid: &p::ResourceId) -> p::BdpError {
         // (`already-exists`, a declared `call` failure, and this) and a caller that could not tell
         // them apart would have one handler for three unrelated situations.
         (409, Some("already-settled")) => p::BdpError::AlreadySettled { id: rid.clone() },
+        // #515 RESTRICT: a delete refused because a cascade-typed dependent still points at the
+        // target. Reconstructed from the CODE for the same reason as the two 409s above — three
+        // unrelated conditions share this status, and a caller branches on the error, not the number.
+        (409, Some("referential-integrity")) => p::BdpError::ReferentialIntegrity(rid.clone()),
         (409, _) => p::BdpError::Conflict(p::ConstraintViolation::Cardinality {
             fromprop: String::new(),
             detail: format!("server returned 409 {:?}", code),

@@ -762,12 +762,26 @@ fn one(r: ResourceId) -> BdpResult<ResourceId> {
 
 /// Referential-integrity disposition of a relationship TYPE (core.lumen#rel) — `true` = `cascade`.
 /// STUB pending the generated index (Lydia, gastownhall/bdp#515): the agreed FORM is a flat
-/// `type-id -> disposition` map the subject will `include_str!`. Until it lands, exactly the one
-/// cascade-typed type the behavioural cases drive is recognised; everything else defaults `dangle`
-/// (the base behaviour). Swap the body for a lookup in the generated file WITHOUT changing the
-/// signature. The wire type-id spelling (`Blocks` vs `issue/Blocks` vs …) is pending Lydia's word.
+/// `kind-path -> disposition` map (`specs/generated/referential-integrity.json`) the subject will
+/// `include_str!` and look up directly as `index[stored.type]`, no prefix logic. Until it lands,
+/// exactly the one cascade-typed type the behavioural cases drive is recognised; everything else
+/// defaults `dangle` (the base behaviour). Swap the body for the file lookup WITHOUT changing the
+/// signature or the key.
+///
+/// THE KEY IS THE STORED `rep.type` PathString (core.lumen#rep, core.lumen#PathString) — a
+/// slash-delimited, kebab-cased KIND-PATH, one segment per single-`is` refinement, with the
+/// `rel`/`Bead` markers and modifiers contributing no segment (core.lumen#rel). `Blocks` is
+/// `HardBlocking is ReadyAffecting is Dependency is rel<Issue,resource>`, so its stored type path is
+/// `dependency/ready-affecting/hard-blocking/blocks` — the exact spelling core.lumen#rel uses as its
+/// canonical `dependency/ready-affecting/*` capability-query example, so index + case + subject key
+/// on one string (Lydia, #515). `ready-affecting` is the cascade-declaring ancestor; the generator
+/// pre-resolves inheritance onto the four concrete leaves (blocks, conditional-blocks, waits-for,
+/// parent-child), and the attribution edges stay dangle. A bead's type stores as `type_id` with
+/// `type_scope = None` (the path is scope-`This`; pack identity rides `rep.authority`, not the path),
+/// so the scope arg is unused.
+const CASCADE_BLOCKS_PATH: &str = "dependency/ready-affecting/hard-blocking/blocks";
 fn is_cascade_typed(_type_scope: Option<&str>, type_id: Option<&str>) -> bool {
-    matches!(type_id, Some("Blocks"))
+    type_id == Some(CASCADE_BLOCKS_PATH)
 }
 
 /// Extract `(scope?, id, pinned)` from a wire ref in a relationship body — a `{ id, scope?, rev? }`
