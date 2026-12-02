@@ -1083,6 +1083,11 @@ pub struct WireCapabilitiesRep {
     #[serde(rename = "type")]
     pub r#type: String,
     pub body: WireCapabilities,
+    /// core.lumen#StorageClass "capability beads are intrinsic" (computed, not stored). Emitted so the
+    /// envelope is self-describing and matches the spec's own statement — Lydia's #494 ruling.
+    /// `StorageClass` admits `durable`/`ephemeral`/`intrinsic`; a capabilities bead is `intrinsic`.
+    #[serde(rename = "storageClass")]
+    pub storage_class: String,
 }
 
 impl WireCapabilitiesRep {
@@ -1091,6 +1096,7 @@ impl WireCapabilitiesRep {
             id: WireResourceId { scope: None, id: "sys/capabilities".to_string(), rev: None },
             r#type: "core/capabilities".to_string(),
             body,
+            storage_class: "intrinsic".to_string(),
         }
     }
 }
