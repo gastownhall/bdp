@@ -512,32 +512,32 @@ a **hypothesis/roadmap until its phase audit**, not a verified claim.
 | issues.list | GET /issues | issues.list | primitive `list` (no sort carrier) | primitives | **gap A-001** |
 | issues.query | GET /issues:query | issues.query | stdlib `query` (bool/traversal + `sort` + select) | stdlib | ok |
 | issues.count | GET /issues:count | issues.count | stdlib `count` (scalar; faceted `stats`=A-005) | stdlib | ok |
-| issues.related | GET /issues/{id}/related | issues.related | issue.lumen / graph | issue | unaudited |
-| comments.list | GET /issues/{id}/comments | — | issue.lumen (annotation) | issue | unaudited |
+| issues.related | GET /issues/{id}/related | issues.related | issue.lumen `listRelatedIssues` (dep list) | issue | ok |
+| comments.list | GET /issues/{id}/comments | — | `addComment`→`IssueComment` annotation; read via core `list`/`query` | issue | ok |
 | issues.create | POST /issues | issues.create | primitive `create` (fields=issue.lumen; batch→stdlib) | primitives | ok |
 | issues.update | PATCH /issues/{id} | issues.update | primitive `patch`; CAS via `precondition` (compare/has/missing) | primitives | ok (see A-003) |
 | issues.delete | POST /issues:delete | issues.delete | primitive `delete`; batch→stdlib; cascade/dryRun=#515 | primitives | **note A-002** |
-| issues.claim | POST /issues/{id}:claim | issues.claim | issue.lumen `call` | issue | unaudited |
-| issues.release | POST /issues/{id}:release | issues.release | issue.lumen `call` | issue | unaudited |
-| issues.close | POST /issues/{id}:close | issues.close | issue.lumen `call` | issue | unaudited |
-| issues.reopen | POST /issues/{id}:reopen | issues.reopen | issue.lumen `call` | issue | unaudited |
-| issues.casMetadata | POST /issues/{id}:casMetadata | — | primitive `patch` + guard / `call` | primitives | unaudited |
-| issues.claimNext | POST /issues:claimNext | — | issue.lumen `call` | issue | unaudited |
-| issues.sweep | POST /issues:sweep | issues.sweep | issue.lumen `call` | issue | unaudited |
+| issues.claim | POST /issues/{id}:claim | issues.claim | issue.lumen `claimIssue` → `ClaimError`(already-claimed\|closed) | issue | ok |
+| issues.release | POST /issues/{id}:release | issues.release | issue.lumen `releaseIssue` (+`ifAssignee`) → `ReleaseError` | issue | ok |
+| issues.close | POST /issues/{id}:close | issues.close | issue.lumen `closeIssue` → `CloseError` | issue | **gap A-006** |
+| issues.reopen | POST /issues/{id}:reopen | issues.reopen | issue.lumen `reopenIssue` → `ReopenError`(not-closed) | issue | ok |
+| issues.casMetadata | POST /issues/{id}:casMetadata | — | issue.lumen `compareAndSetMetadata` → `CasError` | issue | ok |
+| issues.claimNext | POST /issues:claimNext | — | issue.lumen `claimNextIssue` → `ClaimNextError`(none-ready) | issue | ok |
+| issues.sweep | POST /issues:sweep | issues.sweep | issue.lumen `sweepIssues`(tier, dryRun) | issue | ok |
 | issues.batchCreate | POST /issues:batchCreate | — | stdlib `batch(atomic:false)` — best-effort matches beads | stdlib | ok |
 | issues.batchApply | POST /issues:batchApply | — | stdlib `batch` of `patch` (CAS per item) | stdlib | ok |
 | issues.batchClose | POST /issues:batchClose | — | stdlib `batch` (best-effort; survivors commit) | stdlib | ok |
-| dependencies.list | GET /dependencies | dependencies.list | issue.lumen (rel) | issue | unaudited |
-| dependencies.count | GET /dependencies:count | dependencies.count | issue.lumen (rel) | issue | unaudited |
-| dependencies.blocking | GET /dependencies/blocking | dependencies.blocking | issue.lumen | issue | unaudited |
+| dependencies.list | GET /dependencies | dependencies.list | issue.lumen `listDependencies` (dep edges) | issue | ok |
+| dependencies.count | GET /dependencies:count | dependencies.count | issue.lumen `countDependencyEdges` | issue | ok |
+| dependencies.blocking | GET /dependencies/blocking | dependencies.blocking | issue.lumen `listBlockingAnnotations` / `graph` | issue | ok |
 | dependencies.cycles | GET /dependencies/cycles | dependencies.cycles | stdlib `graph` (cycle-closing edges emitted); add-time enforce=A-004 | stdlib | ok (read) |
 | dependencies.tree | GET /dependencies/tree | dependencies.tree | stdlib `graph` (roots/edgeTypes/direction/depth) | stdlib | ok |
-| dependencies.add | POST /dependencies:add | dependencies.add | issue.lumen (rel create) | issue | unaudited |
-| dependencies.remove | POST /dependencies:remove | dependencies.remove | issue.lumen (rel delete) | issue | unaudited |
-| ready.list | GET /ready | ready.list | issue.lumen `call` | issue | unaudited |
-| ready.count | GET /ready:count | ready.count | issue.lumen `call` | issue | unaudited |
-| stats.get | GET /stats | stats.get | issue.lumen `call` | issue | unaudited |
-| context | GET /context | — | issue.lumen `call` | issue | unaudited |
+| dependencies.add | POST /dependencies:add | dependencies.add | issue.lumen `addDependency` → `DepAddError`(would-cycle) | issue | **gap A-007** |
+| dependencies.remove | POST /dependencies:remove | dependencies.remove | issue.lumen `removeDependency` (by source,target,type) | issue | ok |
+| ready.list | GET /ready | ready.list | issue.lumen `listReadyWork` | issue | ok |
+| ready.count | GET /ready:count | ready.count | issue.lumen `countReadyWork` | issue | ok |
+| stats.get | GET /stats | stats.get | issue.lumen `getStats` → `Resource` (faceted body) | issue | ok (A-005) |
+| context | GET /context | — | issue.lumen `getContext` | issue | ok |
 | config.list | GET /config | config.list | **no BDP home yet** | primitives | watch |
 | config.get | GET /config/{key} | config.get | **no BDP home yet** | primitives | watch |
 | config.set | PUT /config/{key} | config.set | **no BDP home yet** | primitives | watch |
@@ -628,3 +628,37 @@ scalar `count` once per facet value (correct, but N round-trips), or author an i
 `call` that computes the faceted reduction service-side and returns the breakdown beads clients expect.
 The latter is the clean parity path (Donna authorized authoring issue.lumen ops). Not a core-wire gap.
 _(Issue phase — pairs with `ready.count` and `context`.)_
+> **RESOLVED (issue pass, 2026-12-01):** issue.lumen already defines `getStats() -> Resource` — the
+> faceted breakdown rides in the returned `Resource`'s body. The op exists; nothing to author. A-005 closed.
+> _(A-004 likewise: issue.lumen has a dedicated `listDependencyCycles() -> [[rep<Issue>]]` returning cycle
+> PATHS, plus `getDependencyTree`/`listDependencies`/`countDependencyEdges`; the cycle-enforcement home is
+> `addDependency`'s `DepAddError` — see A-007 for its thin context.)_
+
+**A-006 — `closeIssue` cannot express beads' `not_closable` (open-children / live-blocker refusal) and
+has no force override.** _Axis 3 (semantics + CLI). Severity: BLOCKS (a real beads refusal `bd connect`
+cannot reproduce). Disposition: extend issue.lumen `closeIssue` + `CloseError`._ beads `:close` enforces a
+close policy: an issue with OPEN CHILDREN is refused with a `409 not_closable` carrying the open-children
+count (`CloseOpenChildrenError{OpenChildren}` in `internal/httpapi/close.go`), overridable by a force /
+cascade option (`force_close_policy`, `include_dependents`). issue.lumen's `CloseError = "already-closed"`
+has only the already-closed arm — no not-closable arm, no count member — and `closeIssue(issue,
+closeReason?)` has no `force`/`cascade` parameter. So `bd connect` over BDP would close an issue beads
+would refuse, or could not surface WHY beads refused. **Fix (I own it — Donna authorized issue.lumen
+ops):** add a `not-closable` arm to `CloseError` carrying the open-child count, and a `force?: bool`
+(and/or `includeDependents?: bool`) parameter to `closeIssue`. Design in this appendix; land in issue.lumen
+coordinated with Lydia (single-writer on specs/src). _(Issue phase — authored, pending.)_
+
+**A-007 — `addDependency` UPSERTS a duplicate; beads REFUSES it (`dependency_exists`). Plus `would-cycle`
+carries no structured context.** _Axis 3 (semantics). Severity: BLOCKS (behavioural divergence) — NEEDS
+A RULING. Disposition: Donna ruling + extend issue.lumen `DepAddError`._ Two sub-findings:
+> (a) **Re-add semantics diverge — a ruling, not just an op edit.** issue.lumen `addDependency` states a
+> same-key re-add "is the upsert that `unique` already implies" → silent success. beads REFUSES a duplicate
+> edge with `409 dependency_exists` (verified: "a pair carrying another type is `dependency_exists` with
+> both types", `internal/httpapi/dependency_edit_test.go`). A `bd` client that relies on the refusal to
+> detect "already linked" gets a false success over BDP. Which behaviour is canonical is Donna's call
+> ([[fix-direction-needs-the-ruling]]); flag to Lydia → Donna. If beads wins, add a `already-exists` arm to
+> `DepAddError` and drop the silent upsert.
+> (b) **Thin cycle context.** beads' cycle refusal 409 carries `issue_id`, `blocker_id`,
+> `blocker_is_ancestor`; `DepAddError = "would-cycle"` is a bare tag with no members. Enrich the arm to
+> carry those (so `bd connect` can render the ancestor case). _Note: beads v0 REJECTS `skip_cycle_check` as
+> an unknown parameter, so there is NO skip-cycle-flag gap — the check is always enforced._
+_(Issue phase — (a) blocked on a ruling; (b) authored, pending.)_
