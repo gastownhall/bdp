@@ -1919,6 +1919,26 @@ A field path as a segment array (disambiguates dotted keys); selector/patch keep
 type FieldPath = [ string ]
 ```
 
+<a id="SortKey"></a>
+
+### `SortKey`
+
+One ordering term for `list` — a field to order by, and the direction. A `[SortKey]` is lexicographic: the first key is primary, each next breaks ties. Server-side sort is offered iff [ListCaps](#ListCaps) `sort`.
+
+> **Normative.** `field` is a root-addressed `FieldPath` over the resource envelope, exactly as a `Filter` condition's `field`; a first segment that is not an envelope field faults `400` (`invalid-parameter`), the same malformed-field rule as `Filter`. Ordering is LEXICAL in v0 (string comparison, as in `listCondition` `compare`); typed ordering by the field's declared type is the same follow-up. A resource missing the `field` is ordered consistently (it does not fault).
+
+```lumen
+type SortKey = {
+  field:      FieldPath,
+  direction?: "asc" | "desc"
+}
+```
+
+| Member | Type | Description |
+|---|---|---|
+| `field` | `FieldPath` | The field to order by — a root-addressed `FieldPath` (e.g. `["body","status"]`), as in a `Filter` condition. |
+| `direction?` | `"asc" \| "desc"` | Ascending (the default) or descending. |
+
 <a id="RelativeId"></a>
 
 ### `RelativeId`
@@ -2632,7 +2652,7 @@ type ListCaps = {
 |---|---|---|
 | `conditions` | `[ConditionKind]` | The list-condition operators the low-bar filter supports. |
 | `selector` | `bool` | Whether a `select` projection is honored. |
-| `sort` | `bool` | Whether server-side sort is offered. |
+| `sort` | `bool` | Whether server-side `sort` (the `?sort=` ordering param, a `[SortKey]`) is offered. A scope advertising `false` faults `400` (`invalid-parameter`) on a `sort` request; one advertising `true` MUST honor the ordering and MUST NOT silently ignore it (the advertised-capability-governs-behaviour rule, [CoreCapabilities](#CoreCapabilities)). |
 | `compactFilter` | `bool` | Whether the compact `?where=` dialect is accepted, in addition to the URL-encoded JSON Filter floor every scope accepts. |
 | `maxLimit?` | `integer` | The maximum page size, when capped. |
 

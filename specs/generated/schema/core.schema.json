@@ -1632,6 +1632,25 @@
         "type": "string"
       }
     },
+    "SortKey": {
+      "description": "One ordering term for `list` — a field to order by, and the direction. A `[SortKey]` is lexicographic: the first key is primary, each next breaks ties. Server-side sort is offered iff [[core.lumen#ListCaps]] `sort`.",
+      "type": "object",
+      "properties": {
+        "field": {
+          "$ref": "#/$defs/FieldPath"
+        },
+        "direction": {
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "additionalProperties": false
+    },
     "RelativeId": {
       "description": "A type-path as a local id segment, relative to the scope (the target for isType's prefix/exact match).",
       "type": "string"
