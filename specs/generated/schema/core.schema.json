@@ -2077,25 +2077,32 @@
     },
     "Capabilities": {
       "description": "What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource. Its primitive capabilities are partitioned by package (`core` is the base; other packages advertise their own), à la carte: a primitive is supported iff its capability is present. Scope-wide traits that are not per-primitive live in `scope`.",
-      "type": "object",
-      "properties": {
-        "core": {
-          "$ref": "#/$defs/CoreCapabilities"
+      "allOf": [
+        {
+          "$ref": "#/$defs/Bead"
         },
-        "scope": {
-          "$ref": "#/$defs/ScopeCapabilities"
-        },
-        "packs": {
+        {
           "type": "object",
-          "properties": {},
-          "additionalProperties": true
+          "properties": {
+            "core": {
+              "$ref": "#/$defs/CoreCapabilities"
+            },
+            "scope": {
+              "$ref": "#/$defs/ScopeCapabilities"
+            },
+            "packs": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": true
+            }
+          },
+          "required": [
+            "core",
+            "scope"
+          ],
+          "additionalProperties": false
         }
-      },
-      "required": [
-        "core",
-        "scope"
-      ],
-      "additionalProperties": false
+      ]
     },
     "CoreCapabilities": {
       "description": "The `core` package's advertised primitives, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is per-package. The stdlib packs (`apply` = batch, `eval` = query) advertise under their own packages, not here (§3.3).",
