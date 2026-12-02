@@ -284,9 +284,11 @@ async fn fetch_capabilities(
         .await
         .map_err(|e| p::BdpError::Backend(format!("transport: {e}")))?;
     if resp.status == 200 {
-        let wire: crate::wire::WireCapabilities = serde_json::from_slice(&resp.body)
+        // `/sys/capabilities` is a `get` on a /sys bead: the 200 is a `rep<Capabilities>` envelope,
+        // so decode the representation and take its `body` — the capabilities document.
+        let rep: crate::wire::WireCapabilitiesRep = serde_json::from_slice(&resp.body)
             .map_err(|e| p::BdpError::Backend(format!("bad capabilities response: {e}")))?;
-        wire
+        rep.body
             .into_traits()
             .map_err(|e| p::BdpError::Backend(format!("bad capabilities response: {e}")))
     } else {

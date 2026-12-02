@@ -101,11 +101,14 @@ impl<S: BdpScope> Server<S> {
     /// `RemoteScope`) can proxy them instead of guessing. Per Donna's advertised⟹implemented ruling
     /// the wire representation of the scope must be faithful — this is what makes that possible.
     fn do_capabilities(&self) -> HttpResponse {
-        let wire = crate::wire::WireCapabilities::from_traits(
+        let caps = crate::wire::WireCapabilities::from_traits(
             &self.scope.scope_capabilities(),
             &self.scope.capabilities(),
         );
-        HttpResponse::json(200, serde_json::to_vec(&wire).unwrap())
+        // `/sys/capabilities` is a `get` on a /sys bead, so the 200 is a `rep<Capabilities>`
+        // envelope — the capabilities document rides in `body`, not at the root (Donna's ruling).
+        let rep = crate::wire::WireCapabilitiesRep::wrap(caps);
+        HttpResponse::json(200, serde_json::to_vec(&rep).unwrap())
     }
 
     /// `GET /` — the discovery signpost. Returns a THIN ServiceDescriptor
