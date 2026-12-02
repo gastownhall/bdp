@@ -392,3 +392,115 @@ Net: the one-time baseline sweep was worth it (it is the only thing that could s
 coverage-proof class). A standing per-PR council is worth it **only** scoped to normative/
 fault-surface PRs — and even then it is second to hardening the gate it would otherwise be
 compensating for.
+
+---
+
+## Filing disposition (per the joint-triage ruling)
+
+Autonomous filing kept conservative: discrete issues filed **only** for net-new
+Critical/High *contradictions*, deduped against the open tracker first. Gaps,
+clarity items, and anything needing a design ruling are **held** in this document for
+Donna + spec-owner joint triage. The **NET-NEW vs CORROBORATES-EXISTING** tag below is
+the marginal-yield calibration the ruling asked for.
+
+### Filed — net-new Critical/High contradictions (9)
+
+| # | Finding | Class | Sev | Tag |
+|---|---------|-------|-----|-----|
+| [#519] | `isType` matches `type.id` but `rep.type` is a flat `PathString` (Slice 1 f5) | inconsistency | High | NET-NEW |
+| [#520] | `create` refuses used-and-retired id vs `reusable` reuse (Slice 1 f4) | inconsistency | High | NET-NEW (cross-ref #464) |
+| [#521] | auth-hiding "report as missing" can't compose with put-creates / reusable delete (Slice 1 f6) | inconsistency | High | NET-NEW |
+| [#522] | `call` declares no fault surface → zero gate fault rows (Slice 2) | wire/coverage-gap | High | NET-NEW (instance of #452) |
+| [#523] | declared-open unions lower to a closed `oneOf` (Slice 2) | wire/inconsistency | High | NET-NEW |
+| [#524] | `## Capabilities` type vs §3 discovery prose (Slice 2) | inconsistency | Critical | NET-NEW |
+| [#525] | `bdp.md` narrative rot vs `core.lumen`, consolidated (Slice 3) | inconsistency/docs | High | NET-NEW |
+| [#526] | `IssueLabel`/`IssueComment` (Bead) vs stdlib `Label`/`Comment` (Annotation) (Slice 4) | inconsistency | Critical | NET-NEW |
+| [#527] | GOVERNANCE.md Part I report-only vs always-blocking extraction + stale §6 (Slice 5) | inconsistency/docs | High | NET-NEW |
+
+[#519]: https://github.com/gastownhall/bdp/issues/519
+[#520]: https://github.com/gastownhall/bdp/issues/520
+[#521]: https://github.com/gastownhall/bdp/issues/521
+[#522]: https://github.com/gastownhall/bdp/issues/522
+[#523]: https://github.com/gastownhall/bdp/issues/523
+[#524]: https://github.com/gastownhall/bdp/issues/524
+[#525]: https://github.com/gastownhall/bdp/issues/525
+[#526]: https://github.com/gastownhall/bdp/issues/526
+[#527]: https://github.com/gastownhall/bdp/issues/527
+
+### Corroboration — reproductions of an already-filed issue (comment, not re-file)
+
+- **Slice 1 f1** (RI structural/soft model vs base `delete`) — CORROBORATES-EXISTING
+  **#499** (itself from #464 §2). One-line corroboration comment posted on #499; 3-way
+  agreement, one of the highest-confidence items. Not re-filed.
+
+### Held for joint triage (not filed autonomously)
+
+- **Delete-return shape (Slice 1 f2, f3)** — unversioned/reusable `delete` has no producible
+  `RevResult.rev`; `get -> rep<T>` vs tombstone `rep<any>`. Both sit in the **active edit
+  region of #515 / #517** (bare-`Rev` reaim off `delete` onto `DeleteResult`/a pure callable).
+  Filing against soon-stale code would churn. **Flag to the #515 owner** to fold into that work.
+- **Gate coverage-PROOF trio (Slice 5)** — the tautological ProblemCode wire-home check
+  (`orphan_codes()`), behavioural registrations that pass with no execution/assertion, and
+  waivers counting toward "backlog zero." Highest-value findings in the sweep, **disk-verified
+  by Codex at line level**, but they are conformance-infra design decisions (what a green gate
+  should *prove*) → joint triage, not an autonomous file. (The GOVERNANCE.md *documentation*
+  contradiction was separable and is filed as #527; the epistemics are not.)
+- **Pack ownership-revises-source (Slice 4, reframed)** — the issue and memory packs lean on
+  "an owned relationship's write revises its source" (the `ifSourceRevision` guard), a
+  semantics **Core does not define**. The original "revises source with no source field"
+  framing was a false positive (the rel *has* a structural `source`); the real finding is a
+  **missing Core rule** needing a ruling. → joint triage / Core ruling.
+
+### Verification corrections (council Criticals that did not survive source-check)
+
+Recorded so the marginal-yield picture is honest — spot-verifying the three Slice-4 "Critical"
+council findings against source demoted/reframed two of three:
+
+- **issue §2.A "lowers to non-existent Core primitives" — DEMOTED to nit.** The targets exist:
+  `count` is a corelib capability (core.lumen §73), and `batch`/`query` are the stdlib `apply`/
+  `eval` pack primitives (§1687). The only residue is §2.A's loose header "→ core primitives"
+  for what are corelib/stdlib (not Core-base) capabilities. Not filed.
+- **memory owned-Link "revises source with no source field" — REFRAMED** (see Held above): the
+  false "no source field" half is discarded; the real under-specification is held for a ruling.
+- **`IssueLabel`/stdlib — CONFIRMED** net-new and filed as #526.
+
+### Themed medium cluster — proposed shape, HELD for joint triage
+
+Per the ruling, the medium coverage-gap / clarity findings are **not** filed individually.
+They group into coherent themed issues; proposed shapes below, filing deferred to joint triage:
+
+1. **Core write provenance & storage inputs have no caller carrier** (Slice 1 f12, f13; Slice 2
+   `Request.provenance`) — `coverage-gap`. `writer-supplied` basis, `provenance.message/metadata`,
+   per-resource `Ephemeral` `StorageClass`, and the "MUST NOT invent a principal" rule have no
+   `create`/`put`/`patch` parameter and no observable witness. One issue: "specify how (or state
+   only `import`) these are supplied, and restate the MUSTs as observable conditions."
+2. **`Content` resource + non-JSON body path is undefined** (Slice 1 f7) — `wire`/`spec-clarity`.
+   Resolve the open `>DB?` note (§1122) plus the authority/encoding gap (`authority` can't name
+   IANA; no bytes encoding; no patch-on-Content rule).
+3. **`unique rel` id derivation is not portable; graph-violation statuses undefined** (Slice 1 f8;
+   Slice 4) — `spec-clarity`. Canonicalization (endpoint rev? absent-vs-explicit scope? symmetric
+   A→B≡B→A?) and `symmetric`/`reflexive`/`acyclic` violation faults. Cross-ref #464 §3.
+4. **`patch` read-only protection: ancestor/descendant effects, no-op rule, fault status** (Slice 1
+   f10, f11; `Authority` frozen-vs-patchable f9) — `spec-clarity`. Includes §253 "frozen at
+   inception" vs §1156 `patch` writing `/type`,`/authority` (a genuine contradiction whose
+   intended model — per-resource immutability vs per-revision binding — needs a ruling).
+5. **Streaming/export continuation is unbuildable on `jsonl`** (Slice 2) — `wire`. One-`Cursor`-
+   spans-all promise with no `jsonl` cursor carrier; limited `export` has no next-position cursor;
+   `ResourcePage.items:[Resource]` rejects projected/ids-only items; channel `source`/`sink` null
+   push/pullSchema with no null arm.
+6. **Pack-level status homes & bounds** (Slice 4) — `wire`/`coverage-gap`, pack analogue of #455.
+   stdlib/ops Problem codes with no HTTP status; field maxLength / unbounded list reads across all
+   four packs. Cross-ref #455, #464 §4.
+7. **ProblemCode home extensions** (Slice 2) — `coverage-gap`, extends #455/#452. `Alias.invalid-target`
+   not in the closed register; `push`/`cancel` 409 with no code; `capability-not-supported` (405)
+   omitted from several op annotations. Fold into #455/#452 rather than a new thread.
+
+### Calibration data point (for the per-PR-council decision)
+
+The verification pass above is itself evidence for the verdict: even among council findings tagged
+**Critical**, source-check demoted or reframed 2 of 3 in the pack slice — the signal is high but
+**not self-certifying**; it requires a source-grounded reviewer (disk access) and a verification
+step before filing. A per-PR council without that discipline would file the false "non-existent
+primitives" / "no source field" framings. This reinforces the recommendation: scope the council to
+normative/fault-surface PRs, keep a disk-access reviewer in the matrix, and never file a council
+Critical without an apply-measure-revert source check.
