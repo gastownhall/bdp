@@ -1072,6 +1072,29 @@ impl WireCapabilities {
     }
 }
 
+/// The `rep<Capabilities>` envelope for `GET /sys/capabilities` — a `get` on a /sys BEAD (Donna's
+/// ruling, made so across the land), so its 200 is a full representation, NOT the bare
+/// `WireCapabilities` document. `kind` is not a wire member (rep's envelope is closed,
+/// core.lumen#rep); `id` carries only the path — a binding behind a proxy does not know its public
+/// base, and `ResourceId` requires only `id`, so scope/rev are omitted.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WireCapabilitiesRep {
+    pub id: WireResourceId,
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub body: WireCapabilities,
+}
+
+impl WireCapabilitiesRep {
+    pub fn wrap(body: WireCapabilities) -> Self {
+        Self {
+            id: WireResourceId { scope: None, id: "sys/capabilities".to_string(), rev: None },
+            r#type: "core/capabilities".to_string(),
+            body,
+        }
+    }
+}
+
 /// The discovery signpost returned by `GET /` (core.lumen#ServiceDescriptor) — a THIN envelope that
 /// names the protocol and LINKS to the rest, never embedding it. With `get` and `/sys/capabilities`
 /// it is the mandatory floor. `scope`/`base`/`revision` are optional and omitted here; `links` is
