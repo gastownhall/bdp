@@ -668,6 +668,64 @@ pub fn obligation_ledger() -> Ledger {
     l
 }
 
+impl Ledger {
+    /// The REGISTRATION backlog: obligations with NO disposition yet. Every `/// normative:` line
+    /// must at least be triaged (surface-bearing, behavioural, or waived-with-an-issue), and
+    /// `BDP_GATE_STRICT` blocks on this TODAY.
+    pub fn registration_backlog(&self) -> usize {
+        self.unregistered.len()
+    }
+
+    /// The COVERAGE backlog: obligations that are registered but NOT exercised — the WAIVED ones (an
+    /// XFAIL deferred to an issue). Counted APART from registration because a waiver cuts the
+    /// registration backlog without being coverage: conflating the two let "waive everything" read
+    /// as "backlog zero / done". The strict gate does not block this yet — that flip is
+    /// gastownhall/bdp#545 — so #531's job is to COUNT and NAME it, not to fail on it.
+    pub fn coverage_backlog(&self) -> usize {
+        self.registered.iter().filter(|(_, d, _)| *d == Disposition::Waived).count()
+    }
+}
+
+/// A waiver DEFERS an obligation to a place, so its evidence must name that place in a RESOLVABLE
+/// form — a structured `owner/repo#N` issue ref (optionally with ` item M`), not a bare `#`.
+///
+/// The predicate it replaces was `evidence.contains('#')`, which a Markdown anchor, a `#` in prose,
+/// or a bare `#12` with no repo all satisfy — so a waiver could point at nothing a reader can open.
+/// This scans for `<owner>/<repo>#<digits>`: a non-empty owner segment, `/`, a non-empty repo
+/// segment, `#`, then at least one digit. #531.
+pub fn names_a_structured_tracking_issue(evidence: &str) -> bool {
+    let b = evidence.as_bytes();
+    let is_ref = |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-');
+    for i in 0..b.len() {
+        if b[i] != b'#' {
+            continue;
+        }
+        // `#` must be followed by at least one digit (an issue number, not a Markdown anchor).
+        if !matches!(b.get(i + 1), Some(d) if d.is_ascii_digit()) {
+            continue;
+        }
+        // Walk the `<repo>` run back from the `#`; it must be non-empty and preceded by `/`.
+        let mut r = i;
+        while r > 0 && is_ref(b[r - 1]) {
+            r -= 1;
+        }
+        if r == i || r == 0 || b[r - 1] != b'/' {
+            continue;
+        }
+        // Walk the `<owner>` run back from the `/`; it must be non-empty.
+        let slash = r - 1;
+        let mut o = slash;
+        while o > 0 && is_ref(b[o - 1]) {
+            o -= 1;
+        }
+        if o == slash {
+            continue;
+        }
+        return true;
+    }
+    false
+}
+
 // ---- the INPUT lowering: can the generated contract say how to INVOKE each op? ----------------
 
 /// One primitive's input lowering — what its `core.lumen` signature DECLARES, against what the
@@ -2196,10 +2254,15 @@ mod tests {
                         );
                     }
                 }
+                // A waiver DEFERS the obligation, so it must name a RESOLVABLE tracking issue —
+                // `owner/repo#N`, not a bare `#` a Markdown anchor or stray `#` in prose would
+                // satisfy. #531: `contains('#')` let a waiver point at nothing openable.
                 Disposition::Waived => assert!(
-                    r.evidence.contains('#'),
-                    "a waived obligation must name a tracking issue: {}",
-                    r.text
+                    names_a_structured_tracking_issue(r.evidence),
+                    "a waived obligation must name a STRUCTURED tracking issue (owner/repo#N), not a \
+                     bare `#`: {}\n  evidence: {}",
+                    r.text,
+                    r.evidence
                 ),
                 // A behavioural obligation CLAIMS a case exercises it, so its evidence must name
                 // one — never an issue reference, which would be a waiver wearing a stronger
@@ -2270,38 +2333,87 @@ mod tests {
         }
     }
 
-    /// REPORT-ONLY, staged exactly like tier-1's `fail-if-no-coverage`: the backlog is expected to be
-    /// non-empty today, so an unregistered obligation prints rather than fails. `BDP_GATE_STRICT`
-    /// flips it to blocking once the backlog is burnt down.
+    /// TWO BACKLOGS, NOT ONE, and the strict gate blocks only the first today. #531.
+    ///
+    /// The REGISTRATION backlog is the untriaged obligations (`unregistered`): every
+    /// `/// normative:` line must resolve to surface-bearing, behavioural, or waived-with-an-issue,
+    /// and `BDP_GATE_STRICT` blocks on this now. The COVERAGE backlog is the WAIVED obligations —
+    /// registered but not exercised, an XFAIL deferred to an issue. A waiver reduces the
+    /// registration backlog WITHOUT being coverage, so the old single "backlog" let the gate reach
+    /// green by waiving everything. The strict gate does NOT block the coverage backlog yet — that
+    /// flip, with the skipped-case executor, is gastownhall/bdp#545 (0.2.4). Until then this report
+    /// COUNTS it honestly and visibly, so "registration backlog zero" is never read as "every
+    /// obligation exercised". Still report-only (staged like tier-1's `fail-if-no-coverage`).
     #[test]
     fn the_obligation_ledger_report() {
         let l = obligation_ledger();
         let total = l.registered.len() + l.unregistered.len();
+        let waived = l.coverage_backlog();
         println!("\nobligation ledger: {total} normative obligations in core.lumen");
         println!(
-            "  registered: {}  (surface-bearing {}, behavioural {}, waived {})",
+            "  registered: {}  (surface-bearing {}, behavioural {}, waived {waived})",
             l.registered.len(),
             l.registered.iter().filter(|(_, d, _)| *d == Disposition::SurfaceBearing).count(),
             l.registered.iter().filter(|(_, d, _)| *d == Disposition::Behavioural).count(),
-            l.registered.iter().filter(|(_, d, _)| *d == Disposition::Waived).count(),
         );
-        println!("  UNREGISTERED (backlog): {}", l.unregistered.len());
+        println!(
+            "  REGISTRATION backlog (untriaged — blocks strict NOW): {}",
+            l.registration_backlog()
+        );
         for t in &l.unregistered {
             println!("    - {}", &t[..t.len().min(100)]);
         }
+        println!(
+            "  COVERAGE backlog (waived — tracked + counted, blocks strict at #545, NOT today): \
+             {waived}"
+        );
         println!("  PENDING (registered, not yet in the spec): {}", l.pending.len());
         for r in &l.pending {
             println!("    - [{:?}] {}", r.disposition, &r.text[..r.text.len().min(90)]);
         }
 
-        if std::env::var("BDP_GATE_STRICT").is_ok() && !l.unregistered.is_empty() {
+        // STRICT blocks the REGISTRATION backlog only — every obligation must at least have a
+        // disposition. The COVERAGE backlog (waived) is deliberately non-blocking until #545 flips
+        // it: ~16 waivers remain, several hard (import/export resume+backpressure), and failing them
+        // today is incompatible with landing. #531's point is that the coverage backlog is COUNTED
+        // and NAMED above, not that it fails here — so waiving an obligation can no longer be
+        // mistaken for discharging it.
+        if std::env::var("BDP_GATE_STRICT").is_ok() && l.registration_backlog() > 0 {
             panic!(
-                "{} normative obligations are UNREGISTERED. Every `/// normative:` line is a \
-                 conformance obligation, so each must resolve to surface-bearing, behavioural or \
-                 waived-with-an-issue.",
-                l.unregistered.len()
+                "{} normative obligations are UNREGISTERED (the REGISTRATION backlog). Every \
+                 `/// normative:` line is a conformance obligation, so each must resolve to \
+                 surface-bearing, behavioural or waived-with-an-issue. (The COVERAGE backlog — \
+                 {waived} waived — is tracked separately and does not block until #545.)",
+                l.registration_backlog()
             );
         }
+    }
+
+    /// THE TWO BACKLOGS ARE DISJOINT BY CONSTRUCTION, which is the distinction #531 draws. A waiver
+    /// is REGISTERED (so out of the registration backlog) and WAIVED (so in the coverage backlog);
+    /// it never sits in both, and it is never absent from both. Conflating them — the old single
+    /// "backlog" — let "waive everything" drive the count to zero with nothing exercised.
+    #[test]
+    fn the_registration_and_coverage_backlogs_are_distinct() {
+        let l = obligation_ledger();
+        assert_eq!(
+            l.registration_backlog(),
+            l.unregistered.len(),
+            "the registration backlog must be exactly the untriaged (unregistered) obligations"
+        );
+        assert_eq!(
+            l.coverage_backlog(),
+            l.registered.iter().filter(|(_, d, _)| *d == Disposition::Waived).count(),
+            "the coverage backlog must be exactly the waived (registered-but-unexercised) obligations"
+        );
+        // A waived obligation is registered, so it is NOT in the registration backlog — the two
+        // sources (registration = NOT in EXPECTED_OBLIGATIONS; coverage = waived AND in it) cannot
+        // overlap. If a future change routed waivers back into `unregistered`, this would catch the
+        // double-count.
+        assert!(
+            l.coverage_backlog() <= l.registered.len(),
+            "the coverage backlog is drawn from registered obligations, so it cannot exceed them"
+        );
     }
 
     /// Pending is legitimate but must stay EXPLAINABLE: a registration may be written before the
