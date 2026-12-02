@@ -376,16 +376,35 @@ type ClaimNextError = "none-ready"
 type ReleaseError   = "not-claimed" | "not-owner"
 /// description: Domain refusals of `heartbeatIssue`.
 type HeartbeatError = "not-claimed" | "not-owner" | "lease-expired"
-/// description: Domain refusal of `closeIssue`.
-type CloseError     = "already-closed"
+/// description: Domain refusals of `closeIssue`. `not-closable` carries the count of open children that blocked the close when `force` was not set.
+type CloseError = union {
+  /// description: The issue is already closed.
+  alreadyClosed
+  /// description: The issue has open children (or live blockers) and `force` was not set; `openChildren` is how many blocked the close.
+  notClosable { openChildren: integer }
+}
 /// description: Domain refusal of `reopenIssue`.
 type ReopenError    = "not-closed"
 /// description: Domain refusals of `advanceMolecule`.
 type AdvanceError   = "not-a-molecule" | "no-next-step" | "gate-unmet"
 /// description: Domain refusal of `compareAndSetMetadata` (optimistic concurrency).
 type CasError       = "expectation-mismatch"
-/// description: Domain refusal of `addDependency` — the edge would create a cycle in an acyclic graph.
-type DepAddError    = "would-cycle"
+/// description: Domain refusal of `addDependency`. `would-cycle` carries the endpoints and whether the blocker is already an ancestor, so a client can render the cycle it refused.
+type DepAddError = union {
+  /// description: The edge would create a cycle in an acyclic graph. `source`/`target` are the proposed endpoints; `blockerIsAncestor` is true when `target` is already an ancestor of `source`.
+  wouldCycle { source: ref<Issue>, target: ref<resource>, blockerIsAncestor: bool }
+}
+
+// > **Open** — the domain-error family is mixed after this change: `CloseError` and
+// > `DepAddError` carry structured arms (internally-tagged DUs), while the others stay
+// > string-literal unions. Whether to normalize the whole family to the DU form (every
+// > refusal `{kind, …}`, which matches the native 409 `{code, …members}` shape) or keep
+// > string literals where an arm is nullary is one model decision for the pack owner.
+// > **Open** — `addDependency` treats a same-key re-add as an upsert (silent success), but
+// > the native service refuses a duplicate edge with a typed conflict. Whether BDP should
+// > refuse (adding an `already-exists` arm to `DepAddError`) or keep the upsert is
+// > unresolved; a client relying on the refusal to detect "already linked" sees a false
+// > success under the upsert.
 
 
 // -----------------------------------------------------------------------------
@@ -470,10 +489,16 @@ command heartbeatIssue(
 /// cli.name: "close"
 command closeIssue(
     /// cli.positional: 0
-    issue:        ref<Issue>,
+    issue:              ref<Issue>,
     /// cli.alias: -r
     /// cli.flag: --reason
-    closeReason?: text
+    closeReason?:       text,
+    /// cli.flag: --force
+    /// description: Close even when the issue has open children or live blockers — the policy override; without it such a close refuses `not-closable`.
+    force?:             bool = false,
+    /// cli.flag: --include-dependents
+    /// description: Also close the issue's dependents (cascade the close).
+    includeDependents?: bool = false
   ) -> Result<rep<Issue>, CloseError>
 
 /// description: Reopen a closed issue, recording a reason. (`issue/reopen`.)
