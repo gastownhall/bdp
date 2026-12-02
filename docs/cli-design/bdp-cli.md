@@ -508,15 +508,15 @@ a **hypothesis/roadmap until its phase audit**, not a verified claim.
 
 | v0 operation | HTTP | cap token | BDP home (hypothesis) | phase | status |
 |---|---|---|---|---|---|
-| issues.get | GET /issues/{id} | issues.get | primitive `get` | primitives | unaudited |
-| issues.list | GET /issues | issues.list | primitive `list` | primitives | unaudited |
+| issues.get | GET /issues/{id} | issues.get | primitive `get` | primitives | ok |
+| issues.list | GET /issues | issues.list | primitive `list` (no sort carrier) | primitives | **gap A-001** |
 | issues.query | GET /issues:query | issues.query | stdlib `query` | stdlib | unaudited |
 | issues.count | GET /issues:count | issues.count | stdlib `count` | stdlib | unaudited |
 | issues.related | GET /issues/{id}/related | issues.related | issue.lumen / graph | issue | unaudited |
 | comments.list | GET /issues/{id}/comments | — | issue.lumen (annotation) | issue | unaudited |
-| issues.create | POST /issues | issues.create | primitive `create` | primitives | unaudited |
-| issues.update | PATCH /issues/{id} | issues.update | primitive `patch` | primitives | unaudited |
-| issues.delete | POST /issues:delete | issues.delete | primitive `delete` | primitives | unaudited |
+| issues.create | POST /issues | issues.create | primitive `create` (fields=issue.lumen; batch→stdlib) | primitives | ok |
+| issues.update | PATCH /issues/{id} | issues.update | primitive `patch` (CAS via `precondition`) | primitives | ok* verify |
+| issues.delete | POST /issues:delete | issues.delete | primitive `delete`; batch→stdlib; cascade/dryRun=#515 | primitives | **note A-002** |
 | issues.claim | POST /issues/{id}:claim | issues.claim | issue.lumen `call` | issue | unaudited |
 | issues.release | POST /issues/{id}:release | issues.release | issue.lumen `call` | issue | unaudited |
 | issues.close | POST /issues/{id}:close | issues.close | issue.lumen `call` | issue | unaudited |
@@ -546,14 +546,41 @@ a **hypothesis/roadmap until its phase audit**, not a verified claim.
 | memories.get | GET /memories/{key} | memories.get | primitive `get` over `Memory` | deferred | deferred |
 | memories.remember | POST /memories | memories.remember | memory.lumen `remember` command | deferred | deferred |
 | memories.forget | DELETE /memories/{key} | memories.forget | memory.lumen `forget` command (idempotent) | deferred | deferred |
-| events.list | GET /events | events.list | primitive `pull` | primitives | unaudited |
-| events.watch | GET /events:watch | events.watch | primitive `pull` (stream) | primitives | unaudited |
+| events.list | GET /events | events.list | primitive `pull` (page / `from` ordinal) | primitives | ok |
+| events.watch | GET /events:watch | events.watch | primitive `pull` (`sse` follow) | primitives | ok |
 
 ### A.2 misalignment registry
+
+**Resolution principle (Donna, 2026-12-02).** Issue-specific semantics that don't generalize become
+**operations in issue.lumen** (invoked via the `call` primitive — a pack change, *not* a frozen-core-wire
+change), which is the established pattern and the default disposition for issue-workflow gaps. The core
+wire is frozen at 0.2.3-rc1; a genuine core-wire gap is rare and goes to Lydia for combined
+conformance-coverage-in-one-PR. New issue.lumen operations are authored under Donna's grant and landed
+through Lydia's `specs/src` combined-PR process. **`bdp-cli.md` itself is exempt from conformance
+tests for now (Donna, 2026-12-02)** — we iterate freely on it to shape the spec, and the conformance
+piece is built once the spec is good; only core wire + `specs/src` changes carry the coverage gate.
 
 _One entry per confirmed misalignment, keyed `A-NNN`; `watch` rows above become entries here once a
 phase audit confirms them. Severity: **blocks** (no BDP expression of a 1.3.* operation) ·
 **degrades** (expressible but loses semantics/ergonomics) · **cosmetic**. Disposition: fix-in-cli ·
-wire-gap→Lydia · needs-ruling._
+**new/extended issue.lumen op** (default for issue-specific) · stdlib op · wire-gap→Lydia (core, rare) ·
+needs-ruling._
 
-_(empty — populated as the primitives → stdlib → issue phases run.)_
+**A-001 — `list` has no sort / ordering carrier.** _Axis 2 (wire). Severity: degrades. Disposition:
+wire-gap→Lydia (= gastownhall/bdp#498, the ordering model)._ beads 1.3.4 `GET /v0/beads/issues` pages
+with an order-tagged keyset cursor and accepts `sort=created|priority` (both proven-total keys; a cursor
+replayed under a different `sort` is refused `invalid_cursor`). BDP `list` is `page`-only with an opaque
+`after` cursor and **no `sort` parameter on the wire** — `ListCaps.sort` is advertised but nothing carries
+it (measured; #498), and `after`-continuation is defined only relative to an ordering. So `bd connect` over
+BDP cannot offer sorted paging nor the keyset guarantees on `created`/`priority`. The fix is an ordering
+model (cursor order-tag + the two total keys), not one flag — already filed as #498 for 0.2.4. **Not a
+`bd connect` blocker** (list still works in default order; a client can sort a page), but a real capability
+loss. Sidebar at §Open/deferred `ListCaps.sort`.
+
+**A-002 — `issues.delete` is a batch/collection custom method; BDP `delete` is per-id.** _Axis 3 (CLI
+shape). Severity: degrades (ergonomic). Disposition: stdlib `batch` + CLI facade._ beads 1.3.4
+`POST /v0/beads/issues:delete` deletes many ids in one call (`bd delete <id...>`, `--from-file`); BDP
+`delete` is single-id. Multi-id delete maps to stdlib `batch` over `delete`, and the `bdp delete` CLI can
+accept multiple ids and fan out. Cascade/dry-run parity (`bd delete --cascade/--dry-run`) is separately
+covered by the in-flight #515 delete-referential-integrity change. Resolved at stdlib/CLI level, not a core
+gap. _(Revisit in the stdlib phase.)_
