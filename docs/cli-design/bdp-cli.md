@@ -177,6 +177,15 @@ concrete `Page<Resource>` that `list`/`revisions` realize as
 
 `--limit <n>` caps the window, `--cursor <c>` resumes after it. With no `--limit`, a read returns the whole current set in one page, bounded
 by the scope's advertised `maxLimit` (a larger set returns `maxLimit` + a resume cursor).
+`--limit` is ALSO spelled `-n`, matching `bd`'s `-n, --limit`, so the two CLIs can be
+compared side by side without rewriting the flag.
+
+A walk TERMINATES by the cursor going away: the terminal page omits `cursor` entirely and
+sets `head: true` (bdp#492 ruled the field ABSENT on the last page, not present-and-null).
+A client therefore loops while a `cursor` is present and MUST NOT treat a null or missing
+`cursor` as "ask again" — that is the difference between a walk that ends and one that
+spins. `head` is the same fact in positive form, for a reader that would rather test a
+boolean than a field's presence.
 
 ### 5.1 The `text` output mode — tables & property views
 
