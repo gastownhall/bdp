@@ -365,6 +365,12 @@ target's canonical id. See [core.lumen#Alias](../../specs/src/core/core.lumen).
   first argument is a known subcommand (`set`/`unset`/`show`/`list`) it dispatches there, so to
   bind an alias whose name collides with one, use the explicit `set` form.
 - `bdp alias set <name> <target>` — bind or repoint (`PUT /sys/aliases/<name>`).
+- `bdp alias create <name> <target>` — bind only if the name is **free**: `PUT /sys/aliases/<name>`
+  under `If-None-Match: *`, which faults `identity-taken` on a live name (never an overwrite). For
+  muscle-memory parity with `bd` / create-then-fail clients; a bare `set` is the upsert. Per
+  [core.lumen#Alias] **Reading 1** (Donna, 2026-12-02) — `create` is NOT a reserved-root `create`
+  primitive write under `sys/`; it is the standard id-rooted `put` + `ifAbsent`, so no new wire is
+  involved. (`patch` on an alias stays refused — repoint is the one-field `put`.)
 - `bdp alias unset <name>` — remove the binding (`DELETE /sys/aliases/<name>`); the target is untouched.
 - `bdp alias show <name>` — read the alias record (`GET /sys/aliases/<name>`): its `target` and
   repoint history. Succeeds iff `<name>` is a bound alias, so it doubles as the is-an-alias
@@ -558,10 +564,10 @@ WIRE gap for Lydia is #498 (A-001). The rest is issue.lumen/CLI work I own, plus
 | config.get | GET /config/{key} | config.get | ops.lumen `getConfig(key)` (`config get`) | ops | ok |
 | config.set | PUT /config/{key} | config.set | ops.lumen `setConfig` → `config-key-protected` on reserved ns | ops | ok |
 | config.unset | DELETE /config/{key} | config.unset | ops.lumen `unsetConfig(key)` → `Rev` (`config unset`) | ops | ok |
-| memories.list | GET /memories | memories.list | primitive `list` over `Memory` (memory.lumen) | deferred | deferred |
-| memories.get | GET /memories/{key} | memories.get | primitive `get` over `Memory` | deferred | deferred |
-| memories.remember | POST /memories | memories.remember | memory.lumen `remember` command | deferred | deferred |
-| memories.forget | DELETE /memories/{key} | memories.forget | memory.lumen `forget` command (idempotent) | deferred | deferred |
+| memories.list | GET /memories | memories.list | memory.lumen: core `list` / `memories` over `Memory` | memory | ok (doc B-102) |
+| memories.get | GET /memories/{key} | memories.get | memory.lumen: core `get` / `recall` / `show` over `Memory` | memory | ok (doc B-102) |
+| memories.remember | POST /memories | memories.remember | memory.lumen `remember` command (upsert) | memory | ok (doc B-102) |
+| memories.forget | DELETE /memories/{key} | memories.forget | memory.lumen `forget` command (= `delete`, idempotent) | memory | ok (doc B-102) |
 | events.list | GET /events | events.list | primitive `pull` (page / `from` ordinal) | primitives | ok |
 | events.watch | GET /events:watch | events.watch | primitive `pull` (`sse` follow) | primitives | ok |
 
@@ -714,3 +720,168 @@ Lydia's model to set. _(Flagged in the sweep-complete message to Lydia; A-003's 
 whichever convention wins.)_
 
 _End of Appendix A._
+
+---
+
+## Appendix B — Trifecta convergence (`bd` 1.3.* ↔ `bdp-cli.md` ↔ `*.lumen`)
+
+**Why this exists.** Appendix A audited ONE direction — can BDP *express* every beads 1.3.* v0
+operation. Convergence is broader: the three surfaces that describe the same system must agree.
+This appendix is the durable, complete registry of where they do and do not.
+
+1. **`bd` 1.3.* v0 HTTP** — the compatibility floor (38 operations; Appendix A).
+2. **`*.lumen`** — the normative pack specs: `core` (13 primitives) + `stdlib` + `issue` + `memory` + `ops`.
+3. **`bdp-cli.md`** — this document, the CLI surface.
+
+Three axes of coherence: **(α)** every `bd` v0 op expressible over BDP — Appendix A, *done*;
+**(β)** every `*.lumen` operation *documented* in `bdp-cli.md`; **(γ)** every `bd` CLI flag
+covered by a pack `cli` hint (§6 EXACT-correspondence). Appendix A settled α. **This appendix
+settles β and γ** — and β is where the newly-found disconnects live. Note the surfaces are not
+equal sets: `*.lumen` is a SUPERSET of `bd` v0 (BDP adds `search` / `graph` / `similar` / `lint` /
+`stale` / `kv`, the alias registry, the memory relationship ops, and the admin ops), so for those
+extras "coherence" means *documenting* them, not beads-parity.
+
+**Audit coordinate.** `gastownhall/bdp@6e3de3dd`; blobs `core bde5c748` · `stdlib be52af11` ·
+`issue 55517df3` · `memory 1c55d200` · `ops 1a8d7f3e`. Floor: `donnabox/beads@a60c4c3a` (v1.3.4).
+`bdp-cli.md` is conformance-exempt (Donna, 2026-12-02); only core-wire + `specs/src` carry the gate.
+
+> **Triage is deferred (Donna, 2026-12-02).** Wire-change candidates are flagged (§B.4) but NOT
+> assigned to 0.2.3-vs-0.2.4 — that call waits until the whole list is in view. The core wire is
+> frozen at 0.2.3-rc1; a pack op authored on the `call` primitive is NOT a wire change.
+
+### B.1 Convergence verdict (the headline)
+
+The three surfaces are **coherent on the core data plane** and diverge in three bounded clusters:
+
+- **Core primitives** (`get`/`list`/`create`/`put`/`patch`/`delete`/`revisions`/`pull`/`push`/`call`/`cancel`/`export`/`import`)
+  — fully coherent across all three. `bd`'s point / collection / event ops map 1:1 (Appendix A);
+  `core.lumen` is the source; `bdp-cli.md §3` documents the route table. The only blemish is
+  ordering (A-001).
+- **Cluster 1 — four known product gaps** (Appendix A, unchanged): **A-001** sort/ordering (wire,
+  #498, 0.2.4) · **A-002** multi-id/cascade delete (wire, #515, in-flight) · **A-006** `closeIssue`
+  not-closable + force (issue.lumen pack op) · **A-007** dep re-add refuse + cycle context
+  (issue.lumen pack op + one ruling).
+- **Cluster 2 — three `bdp-cli.md` documentation gaps** (the β axis, NEW): the **stdlib**,
+  **memory** and **ops** command surfaces exist in `*.lumen` with `cli` hints and render
+  *generically* via §6's discovery-driven mechanism, but `bdp-cli.md` never *documents* them. A
+  reader cannot see from this document that `bd query` / `bd memory remember` / `bd config set`
+  exist, and the A/B-with-`bd` comparison (§6) cannot be drawn. **B-101 / B-102 / B-103.**
+- **Cluster 3 — one error-model decision** (B-104): typed `Result<_,E>` arms are bare strings;
+  beads' 409s carry structured members. A model call for Lydia (DU-vs-string).
+
+**The load-bearing finding for triage: almost nothing here is a core-wire change.** Of every
+divergence across all three surfaces, exactly **two** touch the frozen core wire — **#498**
+(sort/ordering model) and **#515** (delete referential-integrity / cascade) — and both are already
+filed / in-flight. Everything else is either a **pack operation** authored on the `call` primitive
+(A-006, A-007, and the stdlib / memory / ops ops themselves) or a **`bdp-cli.md` documentation**
+pass (B-101 / B-102 / B-103). So "make all three coherent" is overwhelmingly pack-authoring +
+doc-writing, not wire surgery. (§B.4.)
+
+### B.2 Surface convergence matrix
+
+| capability | `bd` 1.3.* v0 | `*.lumen` home | `bdp-cli.md` | convergence |
+|---|---|---|---|---|
+| point read | `issues.get` | core `get` | §3 `show` ✓ | **coherent** |
+| point write | `issues.create` / `.update` | core `create` / `patch`; `put` | §3 ✓ + §6 ✓ | **coherent** |
+| collection read | `issues.list` | core `list` | §3 `list` ✓ | coherent **except sort** (A-001) |
+| rich query | `issues.query` | stdlib `query` (+`sort`,`select`) | §5 names `query`; **no command section** | **B-101** (doc) |
+| count | `issues.count` | stdlib `count` | undocumented | **B-101** (doc) |
+| faceted stats | `stats.get` | issue `getStats → Resource` | §6 generic | coherent (A-005 closed) |
+| text search | — (not v0 HTTP) | stdlib `search` | undocumented | **B-101** (doc; BDP-native extra) |
+| dedup / lint / stale | — (bd CLI-only) | stdlib `duplicates`/`similar`/`lint`/`stale` | undocumented | **B-101** (doc; BDP-native extra) |
+| kv side-store | — | stdlib `KvEntry` (generic `get`/`put`/`list`/`delete`) | undocumented | **B-101** (doc) |
+| delete | `issues.delete` (batch) | core `delete`; stdlib `deleteResource` | §3 single ✓; **multi/cascade undocumented** | **A-002** + **B-101** |
+| issue workflow | `:claim`/`:release`/`:close`/`:reopen`/`:casMetadata`/`:claimNext`/`:sweep` | issue `claimIssue`/`releaseIssue`/`closeIssue`/… | §6 generic; `bdp claim` named | coherent **except close** (A-006) |
+| dependencies | `:add`/`:remove`/`.list`/`.count`/`.tree`/`.cycles`/`.blocking` | issue `addDependency`/… + stdlib `graph` | §6 edge sugar; **`graph` undocumented** | **A-007** + **B-101** |
+| ready work / context | `ready.list`/`.count`, `context` | issue `listReadyWork`/`countReadyWork`/`getContext` | §6 generic | **coherent** |
+| config | `config.get`/`.set`/`.list`/`.unset` | ops `getConfig`/`setConfig`/`listConfig`/`unsetConfig` | §9 is `bdpd serve` only; **client cmds undocumented** | **B-103** (doc) |
+| admin | — (bd `compact`/`gc`/`purge`, non-v0) | ops `maintain`/`purge`/`recompute`/`health` | undocumented | **B-103** (doc; BDP-native extra) |
+| memory | `memories.list`/`.get`/`.remember`/`.forget` | memory `memories`/`recall`/`remember`/`forget` (+ 5 rel ops) | **absent** | **B-102** (doc) |
+| events / changefeed | `events.list`/`.watch` | core `pull` (`page`/`from`; `sse`) | §3 `pull` ✓ | **coherent** |
+| aliases | — (not v0 HTTP) | `core.lumen#Alias` (`put`/`delete`/`get`/`list`) | §8 ✓ (+`create` now) | **coherent** (Reading 1) |
+
+### B.3 Divergence registry (continues Appendix A's `A-NNN` with `B-NNN`)
+
+_Cluster-1 gaps keep their `A-NNN` ids (Appendix A). The β/model gaps below are new. Disposition
+vocabulary as A.2._
+
+**B-101 — the stdlib command surface is undocumented in `bdp-cli.md`.** _Axis β (doc). Severity:
+degrades (discoverability + A/B parity), NOT behaviour. Disposition: fix-in-cli (new doc section)._
+`stdlib.lumen` declares `query` / `search` / `graph` / `batch` / `count` / `getMany` / `deleteResource`
+/ `stale` / `duplicates` / `similar` / `lint` + the `KvEntry` type, each with `cli.mount:"/"` and a
+`cli.name` so the aggregate tree renders `bd query` / `bd search` / `bd graph` / `bd count` / … and
+the **arity-dispatch** rule (`bd get` / `bd delete` route a SINGLE id to the core primitive and
+MULTIPLE ids to `getMany` / `deleteResource`; `stdlib.lumen` L438–442). §6's discovery-driven
+rendering COVERS this behaviourally, but `bdp-cli.md` has no stdlib section, so the surface is
+invisible to a reader and un-A/B-able against `bd`. _Fix (I own): add a §"Standard-library
+commands" enumerating the stdlib verbs, their flags/positionals (from the `cli` hints), and the
+arity-dispatch. Post-triage authoring pass._
+
+**B-102 — the memory command surface is absent from `bdp-cli.md`; and A.1 mis-marked `memories.*`
+"deferred".** _Axis β (doc) + an Appendix-A correction. Severity: degrades (doc). Disposition:
+fix-in-cli + A.1 corrected in this commit._ `memory.lumen` is landed with a real op surface:
+`remember` (upsert), `forget` (= `delete`, idempotent), `recall` (= `get`), `memories` (= `list`),
+`show` (= `get`), plus the relationship ops `createReference` / `supersedeMemory` / `createRequires`
+/ `createDefines` / `createSubjectTo` and their reads. The beads v0 `memories.list`/`.get`/`.remember`/`.forget`
+map onto `list`/`get`/`remember`/`forget` over the `Memory` type — **not deferred**. The A.1 rows
+are corrected in this commit (phase `memory`, status `ok (doc B-102)`). `bdp-cli.md` documents none
+of it. _Fix (I own): a §"Memory commands" doc section (the canonical `remember`/`forget`/`recall`/`memories`
+spellings + the rel ops). (Supersedes the earlier "agent-memory plane held" belief — that hold was
+lifted 2026-11-25; memory.lumen HAS ops.)_
+
+**B-103 — the ops/admin client command surface is undocumented; §9 covers only `bdpd serve`.**
+_Axis β (doc). Severity: degrades (doc). Disposition: fix-in-cli (new doc section)._ `ops.lumen`
+declares the CLIENT-side ops `getConfig` / `listConfig` / `setConfig` / `unsetConfig` (the v0
+`config.*` parity set, "ok" in A.1), plus `health` / `maintain` / `purge` / `recompute` (BDP-native
+admin, the generalisation of `bd compact`/`gc`/`purge`). These render `bd config get/set/list/unset`,
+`bd maintain`, `bd purge`, … via §6 — but `bdp-cli.md §9` only documents the SERVICE binary
+(`bdpd serve`), so the client admin surface is undocumented. _Fix (I own): a §"Operational commands"
+section (config CRUD + maintain/purge/recompute/health), distinct from §9's service CLI._
+
+**B-104 — typed `Result<_,E>` arms are bare strings; beads' 409s carry structured members.**
+_Axis γ + model. Severity: BLOCKS fidelity where beads attaches context. Disposition: model decision
+→ Lydia._ This is the cross-cutting design point under A-003 / A-006 / A-007(b) and is restated here
+as the registry's single model entry. `CloseError = "already-closed"`, `DepAddError = "would-cycle"`,
+`ClaimError`, `CasError`, … are bare-string unions; beads' RFC 9457 409s carry the open-child COUNT,
+the two dependency TYPES, `blocker_is_ancestor`, etc. Two closures — (i) promote the enriched arms to
+structured DUs; (ii) keep bare strings + a problem-EXTENSION convention on the `call` fault.
+Recommend (i) for the arms beads enriches, (ii) for the rest — **Lydia's model to set** (see A.3's
+error-model note; #528 stages the issue.lumen half pending it).
+
+**B-105 — `cli.summary` / text-mode column hints not yet carried.** _Axis γ. Severity: cosmetic.
+Disposition: fix-in-cli (later pass)._ §5.1's `text` table columns and §5 shaping-rule-2
+(computed-field hiding) both wait on discovery serving `TypeDef`s with `computed` / `cli.summary`
+markers (§5 sidebar). No new divergence — logged so the trifecta list is complete.
+
+### B.4 Wire-change candidates — for the 0.2.3-vs-0.2.4 triage (Donna's call)
+
+Exactly two divergences touch the frozen core wire. Everything else in §B.3 and Cluster-1 is a
+pack op (authored on `call`) or a `bdp-cli.md` doc pass — **no core-wire change**.
+
+- **#498 — ordering model (A-001).** Touches core `list` (no `sort` carrier on the wire) + the
+  cursor order-tag that makes `after`-resume keyset-stable. Pack `query` already carries `sort?`, so
+  the residual is the MANDATORY floor + the pagination model. _Recommendation: **0.2.4** — it is an
+  ordering model, not one flag, and interacts with `after`-continuation (A-001 refinement)._
+- **#515 — delete referential integrity / cascade (A-002).** Touches core `delete`'s
+  inbound-reference-tracking CAPABILITY (advertised) + the stdlib `deleteResource` facade
+  (`onIncident` dangle/fail/sever/cascade, `dryRun`). Held PR `gastownhall/bdp#515`.
+  _Recommendation: **Donna's call** — the facade is pack-level, but the capability bit it needs is a
+  core `delete` advertisement; if that bit ships 0.2.3 the facade follows, else both to 0.2.4._
+
+_Not wire (listed to close the triage): A-006, A-007, B-101, B-102, B-103, B-104 — all pack-op or
+doc. The alias Reading-1 (`create` = `put` + `If-None-Match:*`) is wire-NEUTRAL: it reuses the
+existing `put`/`create` mechanism, no new primitive ([core.lumen#Alias])._
+
+### B.5 Disposition — what lands when
+
+- **Tonight (my file, conformance-exempt):** this Appendix B; the A.1 `memories.*` correction
+  (B-102); the §8 `alias create → put + ifAbsent` mapping (Reading 1, unblocked).
+- **Lydia (her `specs/src` domain):** `core.lumen#Alias` Reading-1 prose (confirmed; wire-neutral;
+  independent of #515) · issue.lumen A-006/A-007b (#528, after #515) · the B-104 error-model
+  convention.
+- **Donna (rulings + triage):** A-007(a) re-add refuse-vs-upsert · the #498 / #515 0.2.3-vs-0.2.4
+  triage (§B.4).
+- **Next authoring pass (post-triage, I own):** the stdlib / memory / ops command sections in
+  `bdp-cli.md` (B-101 / B-102 / B-103), making β coherent.
+
+_End of Appendix B._
