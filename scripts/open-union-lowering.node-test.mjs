@@ -91,15 +91,20 @@ test("the open directive is CONSUMED, never emitted as a schema keyword", () => 
   );
 });
 
-test("an open VALUE union (Basis) lowers to type:string with examples, not enum", () => {
+test("an open VALUE union (Basis) lowers to an open enum: known consts + a not-known escape", () => {
+  // Same partition rule as the record union: enumerate the known members as strict `const`
+  // arms, then ONE escape arm admitting any other string. Not a bare `type:string` — the
+  // known set is normative, so codegen sees `"a"|"b"|string`, not just `string`.
   assert.deepEqual(defs.Basis, {
     description: "demo value union",
-    type: "string",
-    examples: ["a", "b"],
+    oneOf: [{ const: "a" }, { const: "b" }, { type: "string", not: { enum: ["a", "b"] } }],
   });
+  assert.ok(Array.isArray(defs.Basis.oneOf), "Basis is a oneOf, not a bare type:string");
+  assert.equal(defs.Basis.oneOf.length, 3, "two known consts + one not-known escape arm");
   const ok = validatorFor("Basis");
-  assert.equal(ok("a"), true, "a known value validates");
+  assert.equal(ok("a"), true, "a known value validates (via its const, NOT the escape)");
   assert.equal(ok("writer-did-not-exist-yet"), true, "an UNRECOGNIZED value is tolerated");
+  assert.equal(ok(""), true, "the empty string is tolerated (fully open, unconstrained)");
   assert.equal(ok(123), false, "a non-string is still rejected");
 });
 

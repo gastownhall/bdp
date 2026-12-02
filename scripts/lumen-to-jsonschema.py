@@ -384,10 +384,19 @@ def open_union(name, schema, defs):
     meta = {k: v for k, v in schema.items()
             if k not in ("enum", "oneOf", "discriminator")}
     if "enum" in schema:
-        # value union (IdentityBasis): any string validates; the known values survive as
-        # a NON-CONSTRAINING `examples` annotation, never an `enum` that would reject a
-        # future spelling a reader MUST tolerate.
-        return {**meta, "type": "string", "examples": list(schema["enum"])}
+        # value union (IdentityBasis): an OPEN ENUM. The known values survive as strict
+        # `const` arms AND any other string validates through ONE escape arm whose `not.enum`
+        # excludes exactly the known values. This lowers by the SAME partition rule as the
+        # record union below (enumerate known members + a not-known escape), so the two open
+        # unions have one visible open-union story, and the known set is normative — codegen
+        # sees `"v1"|"v2"|…|string`, not a bare `string` with a non-binding `examples`.
+        # `oneOf` exactly-one holds: a known value hits only its `const` (it IS in the enum,
+        # so the escape's `not` fails); an unknown or empty string hits only the escape; a
+        # non-string matches nothing and is rejected.
+        vals = list(schema["enum"])
+        arms = [{"const": v} for v in vals]
+        arms.append({"type": "string", "not": {"enum": vals}})
+        return {**meta, "oneOf": arms}
     if "oneOf" in schema:
         # record union (Outcome): keep the strict known arms — a MALFORMED known arm still
         # fails (it matches no strict arm, and the fallback's `not.enum` excludes its kind)
