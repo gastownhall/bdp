@@ -320,6 +320,33 @@ impl<S: BdpScope> Server<S> {
                 ),
             );
         }
+        // INPUT-DEFENSE ON `authority.scope` (gastownhall/bdp#510). `Scope` is the closed union
+        // `oneOf[null, AbsoluteUri, const "uri"]` (#506); a value outside it — a bare word like
+        // `"peerstore"` — has NO canonical `Scope` form, so it cannot be normalized at read.
+        // `authority` is writable (#495), so admitting such a value and echoing it on a later `get`
+        // would emit a `Resource` whose `authority.scope` fails `#/$defs/Scope`: a non-conformant
+        // EMISSION, and conformance is a property of what the server emits, never inherited-as-excuse
+        // from the client (Lydia). Donna ruled input-defense a MUST on create, so validate the value
+        // HERE and refuse the un-normalizable one `400`. Create INPUT only: `to_trait` is shared with
+        // the storage-echo read path and must not reject a value it is merely reflecting back.
+        if let Some(scope) = wreq.authority.as_ref().and_then(|a| a.scope.as_deref()) {
+            if !scope_is_conformant(scope) {
+                return HttpResponse::json(
+                    400,
+                    problem_body(
+                        400,
+                        "invalid-parameter",
+                        &format!(
+                            "`authority.scope` {scope:?} is not a `Scope`: the closed union admits \
+                             only an absolute URI (a peer store) or the token `\"uri\"` \
+                             (core.lumen#Scope, #506). A bare word has no canonical form, so it \
+                             cannot be stored and echoed conformantly and is refused here rather \
+                             than emitted non-conformant on a later `get`."
+                        ),
+                    ),
+                );
+            }
+        }
         let (proposed, body) = wreq.into_body();
         match self.scope.create(proposed, body).await {
             Ok(res) if res.not_implemented => unmapped("create not implemented by this scope"),
@@ -1226,6 +1253,32 @@ fn problem_body(status: u16, code: &str, detail: &str) -> Vec<u8> {
         conflicts_with: None,
     };
     serde_json::to_vec(&prob).unwrap()
+}
+
+/// A wire `authority.scope` string conforms to `#/$defs/Scope`'s non-`null` arms: the literal
+/// `"uri"` token, or an absolute URI (`AbsoluteUri`, `format: uri`). Absence — the `null` arm,
+/// meaning `This` — never reaches here. Kept deliberately narrow and local: `do_create` is the one
+/// place that must refuse an un-normalizable input, and matching the two non-`null` arms is enough.
+/// The gate validates the full body against the generated schema independently; this is the
+/// subject's own first line of defense.
+fn scope_is_conformant(scope: &str) -> bool {
+    scope == "uri" || is_absolute_uri(scope)
+}
+
+/// The RFC 3986 absolute-URI shape that `format: uri` turns on: a `scheme`
+/// (`ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )`) followed by `:` and a non-empty remainder. Not a
+/// full URI parser — it need only separate a real URI (`https://peer.example/store`) from a bare
+/// token (`peerstore`, `web`), which is exactly the line `#/$defs/Scope` draws.
+fn is_absolute_uri(s: &str) -> bool {
+    let Some((scheme, rest)) = s.split_once(':') else {
+        return false;
+    };
+    if rest.is_empty() {
+        return false;
+    }
+    let mut chars = scheme.chars();
+    matches!(chars.next(), Some(c) if c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
 }
 
 /// Project a settled `Outcome`'s arm onto an HTTP status, reading the INTERNALLY-TAGGED `kind`.
