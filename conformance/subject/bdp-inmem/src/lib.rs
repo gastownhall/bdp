@@ -2211,6 +2211,9 @@ impl BdpScope for InMemScope {
         // `Outcome` lowers INTERNALLY TAGGED — `kind` is explicit in the body precisely so a
         // reader never infers the arm from the HTTP status. The status is the binding's
         // projection of this `kind`, not a second source of truth, so it is not computed here.
+        // A `-> Rev` callable (`remove-dependency`) also mints a revision whose value must ride the
+        // reply's `ETag`; the other built-ins mint nothing, so this stays `None` for them.
+        let mut etag_rev: Option<Rev> = None;
         let outcome = match builtin {
             Builtin::Echo => {
                 let args = json_str(&RawJson(request.0 .0.clone()));
@@ -2223,6 +2226,42 @@ impl BdpScope for InMemScope {
                 r#"{"kind":"failure","error":{"code":"refused","detail":"this operation always refuses"}}"#
                     .to_string()
             }
+            // A pure `-> Rev` callable. It creates a dependency edge and tombstones it in one commit;
+            // the tombstone's `Rev` is the return. The value lowers to the MINIMAL self-describing
+            // object `{ "rev": <Rev> }` — never the raw scalar `"rev-123"`, which a `-> Rev` signature
+            // invites — and the revision is carried out as `etag_rev` so the reply's `ETag` mirrors it
+            // (core.lumen#patch). `delete` no longer demonstrates this: it lowers to `DeleteResult`
+            // (gastownhall/bdp#517).
+            Builtin::RemoveDependency => {
+                let edge_id = Uuid::new_v4().to_string();
+                let kind_path = "dependency/authored-by";
+                let create = Write::Create {
+                    id: Some(Id(edge_id.clone().into())),
+                    body: CreateBody {
+                        kind: Kind(kind_path.into()),
+                        r#type: ResourceId::head(Scope::This, Id(kind_path.into())),
+                        authority: None,
+                        properties: RawJson(Bytes::from(
+                            serde_json::to_vec(&serde_json::json!({
+                                "source": format!("dep-src-{edge_id}"),
+                                "target": format!("dep-tgt-{edge_id}"),
+                            }))
+                            .unwrap(),
+                        )),
+                        metadata: RawJson(Bytes::from_static(b"{}")),
+                    },
+                };
+                let delete = Write::Delete {
+                    target: ResourceId::head(Scope::This, Id(edge_id.into())),
+                    if_rev: None,
+                };
+                let mut refs = self.commit(&[create, delete])?;
+                let tomb = refs.pop().expect("remove-dependency commit returned no tombstone");
+                let rev = tomb.rev.clone().expect("a delete tombstone ref carries its rev");
+                let value = serde_json::json!({ "rev": rev.0.as_ref() });
+                etag_rev = Some(rev);
+                format!(r#"{{"kind":"success","value":{value}}}"#)
+            }
         };
         let reply = format!(
             // `cause` and `callId` are REQUIRED members of `Reply`; `transaction` and `metadata`
@@ -2234,7 +2273,11 @@ impl BdpScope for InMemScope {
             // where they are top-level precisely so they stay queryable while `reply` is absent.
             r#"{{"outcome":{outcome},"cause":"inmem-cause","callId":"inmem-call"}}"#
         );
-        Ok(BdpResult::ok(CallOutcome::Reply(Reply(RawJson(Bytes::from(reply.into_bytes()))))))
+        let result = BdpResult::ok(CallOutcome::Reply(Reply(RawJson(Bytes::from(reply.into_bytes())))));
+        Ok(match etag_rev {
+            Some(rev) => result.with_protocol(ProtocolMeta { rev: Some(rev), ..Default::default() }),
+            None => result,
+        })
     }
 
     /// `cancel` — write `reply.outcome = canceled` onto a RUNNING `AsyncResult`.
@@ -2442,6 +2485,12 @@ enum Builtin {
     Echo,
     /// Settles on the declared-failure arm — the 409 producer.
     AlwaysRefuses,
+    /// A pure `-> Rev` callable: creates a dependency edge, tombstones it, and returns the
+    /// tombstone's `Rev`. Its success value is the minimal self-describing object `{ "rev": <Rev> }`
+    /// and the reply's `ETag` mirrors it (core.lumen#patch). This is the demonstrator for the
+    /// bare-`Rev` wire-shape obligation, which `delete` no longer carries now that it lowers to
+    /// `DeleteResult` (gastownhall/bdp#517).
+    RemoveDependency,
 }
 
 /// Read an Operation bead's chosen built-in out of its `properties`. Unknown or absent ⇒ `None`,
@@ -2451,6 +2500,7 @@ fn builtin_of(properties: Option<&str>) -> Option<Builtin> {
     match v.get("implementation")?.as_str()? {
         "echo" => Some(Builtin::Echo),
         "always-refuses" => Some(Builtin::AlwaysRefuses),
+        "remove-dependency" => Some(Builtin::RemoveDependency),
         _ => None,
     }
 }
