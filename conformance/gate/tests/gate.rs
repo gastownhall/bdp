@@ -981,6 +981,53 @@ async fn representation_type_is_a_pathstring(
     }
 }
 
+/// `list` and `revisions` 200 bodies conform to `#/$defs/ResourcePage`, validated RAW against the
+/// generated schema. Claims no row — this is response-body conformance, not a fault.
+///
+/// #487 pins `success = { status = 200, schema = "ResourcePage" }` for both reads, but nothing
+/// ENFORCED the body against that schema: the shape cases above read individual members back
+/// through a decoder the subject's own client shares, so a serialization both ends agree on
+/// round-trips invisibly — the exact failure the playtest cross-check caught on `rep.type`. This
+/// validates the whole page body against the spec's own artefact (`schema_errors` shares no code
+/// with `wire.rs`), the one instrument that can see an agreement the client would hide.
+///
+/// It catches `cursor: null`. core.lumen#Page and core.lumen#ResourcePage declare `cursor?: Cursor`
+/// with core.lumen#Cursor = string and "ABSENT once `head` is reached — a snapshot at head carries
+/// no cursor". A page at head OMITS `cursor`; a string type admits no `null`, so present-but-null is
+/// not a valid "done" signal — absence is. Read unpaged so both reads are AT HEAD, the state the
+/// cursor divergence lives in ([[walk-it-to-exhaustion]]: the bug is on the last page, not page one).
+async fn a_page_read_conforms_to_the_resourcepage_schema(
+    r: &RemoteScope,
+    host: &str,
+) -> Result<Vec<SurfaceId>, String> {
+    // Seed two resources so `items` is non-empty; no `limit` ⇒ the whole set in one page ⇒ at head.
+    let a = ResourceId::head(Scope::This, Id("rp-schema-a".into()));
+    let b = ResourceId::head(Scope::This, Id("rp-schema-b".into()));
+    seed(r, &a, "a").await?;
+    seed(r, &b, "b").await?;
+
+    for target in ["/-/list", "/rp-schema-a/-/revisions"] {
+        let resp = send(Outgoing { method: "GET", host, target, headers: Vec::new(), body: Vec::new() })
+            .await
+            .map_err(|e| format!("raw {target}: {e:?}"))?;
+        if resp.status != 200 {
+            return Err(format!("`{target}`: expected 200, got {}", resp.status));
+        }
+        let body: serde_json::Value = serde_json::from_slice(&resp.body)
+            .map_err(|e| format!("`{target}` body is not JSON: {e}"))?;
+        let errs = schema_errors("ResourcePage", &body);
+        if !errs.is_empty() {
+            return Err(format!(
+                "`{target}` 200 body does NOT conform to #/$defs/ResourcePage ({} error(s)): {}\n\
+                 body: {body}",
+                errs.len(),
+                errs.join("  |  ")
+            ));
+        }
+    }
+    Ok(vec![])
+}
+
 /// Validate a JSON value against `core.schema.json#/$defs/<def>` with an independent
 /// draft-2020-12 validator. This is the instrument we were missing: the generated schema is the
 /// spec's own artefact, and the validator shares NO code with the subject's `wire.rs` — so it sees
@@ -3132,12 +3179,22 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
         if !v.get("items").map(|i| i.is_array()).unwrap_or(false) {
             return Err(format!("`{target}` has no `items` array: {v}"));
         }
-        if !v.as_object().map(|o| o.contains_key("cursor")).unwrap_or(false) {
-            return Err(format!(
-                "`{target}` omits `cursor` entirely. The `Page` type declares the field, so it is \
-                 present-and-null when the walk is done — omitting it is indistinguishable from a \
-                 response with no envelope at all: {v}"
-            ));
+        // `cursor` is OPTIONAL and, when present, a `string` — NEVER `null`. core.lumen#Page /
+        // core.lumen#ResourcePage: `cursor?: Cursor`, core.lumen#Cursor = string, "ABSENT once
+        // `head` is reached — a snapshot at head carries no cursor". So the done signal is OMISSION,
+        // not `null`. This arm covers two states the schema case at head does not pair: `/-/list?
+        // limit=2` is MID-walk (a resume token, so cursor present-as-string), and the one-revision
+        // `revisions` read is AT HEAD (cursor omitted). This case used to REQUIRE cursor present and
+        // call omission an error — the same present-and-null misreading the subject held (gastownhall/bdp#505);
+        // both ends agreed on a non-spec shape, so it stayed green until an independent validator looked.
+        if let Some(c) = v.as_object().and_then(|o| o.get("cursor")) {
+            if !c.is_string() {
+                return Err(format!(
+                    "`{target}` carries `cursor`: `{c}`, not a string — core.lumen#Cursor is a \
+                     `string` and a page at head OMITS the field (core.lumen#Page: ABSENT once head \
+                     is reached), so `null` is never a valid cursor: {v}"
+                ));
+            }
         }
     }
 
@@ -5080,6 +5137,13 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         &mut covered,
         &mut failures,
         representation_type_is_a_pathstring(&remote, &addr),
+    )
+    .await;
+    record(
+        "reads/page-schema",
+        &mut covered,
+        &mut failures,
+        a_page_read_conforms_to_the_resourcepage_schema(&remote, &addr),
     )
     .await;
     record(
