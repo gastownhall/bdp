@@ -761,12 +761,11 @@ fn one(r: ResourceId) -> BdpResult<ResourceId> {
 }
 
 /// Referential-integrity disposition of a relationship TYPE (core.lumen#rel) — `true` = `cascade`.
-/// STUB pending the generated index (Lydia, gastownhall/bdp#515): the agreed FORM is a flat
-/// `kind-path -> disposition` map (`specs/generated/referential-integrity.json`) the subject will
-/// `include_str!` and look up directly as `index[stored.type]`, no prefix logic. Until it lands,
-/// exactly the one cascade-typed type the behavioural cases drive is recognised; everything else
-/// defaults `dangle` (the base behaviour). Swap the body for the file lookup WITHOUT changing the
-/// signature or the key.
+/// Reads the generated index `specs/generated/referential-integrity.json` (Lydia, gastownhall/bdp#515):
+/// a flat `kind-path -> disposition` map, embedded at build time and looked up directly as
+/// `index[stored.type]` with no prefix logic. The generator pre-resolves `/// referential-integrity:`
+/// inheritance onto every rel type, so a stored leaf's OWN path resolves its effective disposition in
+/// one lookup; a type absent from the index (or present as `dangle`) is `dangle`, the base behaviour.
 ///
 /// THE KEY IS THE STORED `rep.type` PathString (core.lumen#rep, core.lumen#PathString) — a
 /// slash-delimited, kebab-cased KIND-PATH, one segment per single-`is` refinement, with the
@@ -774,14 +773,26 @@ fn one(r: ResourceId) -> BdpResult<ResourceId> {
 /// `HardBlocking is ReadyAffecting is Dependency is rel<Issue,resource>`, so its stored type path is
 /// `dependency/ready-affecting/hard-blocking/blocks` — the exact spelling core.lumen#rel uses as its
 /// canonical `dependency/ready-affecting/*` capability-query example, so index + case + subject key
-/// on one string (Lydia, #515). `ready-affecting` is the cascade-declaring ancestor; the generator
-/// pre-resolves inheritance onto the four concrete leaves (blocks, conditional-blocks, waits-for,
-/// parent-child), and the attribution edges stay dangle. A bead's type stores as `type_id` with
-/// `type_scope = None` (the path is scope-`This`; pack identity rides `rep.authority`, not the path),
-/// so the scope arg is unused.
-const CASCADE_BLOCKS_PATH: &str = "dependency/ready-affecting/hard-blocking/blocks";
+/// on one string. `ready-affecting` is the cascade-declaring ancestor; the generator pre-resolves
+/// inheritance onto the four concrete leaves (blocks, conditional-blocks, waits-for, parent-child),
+/// and the attribution edges stay dangle. A bead's type stores as `type_id` with `type_scope = None`
+/// (the path is scope-`This`; pack identity rides `rep.authority`, not the path), so the scope arg is
+/// unused.
+fn referential_integrity_index() -> &'static std::collections::HashMap<String, String> {
+    static INDEX: std::sync::OnceLock<std::collections::HashMap<String, String>> =
+        std::sync::OnceLock::new();
+    INDEX.get_or_init(|| {
+        serde_json::from_str(include_str!(
+            "../../../../specs/generated/referential-integrity.json"
+        ))
+        .expect("generated referential-integrity.json is a valid kind-path -> disposition map")
+    })
+}
+
 fn is_cascade_typed(_type_scope: Option<&str>, type_id: Option<&str>) -> bool {
-    type_id == Some(CASCADE_BLOCKS_PATH)
+    type_id.is_some_and(|t| {
+        referential_integrity_index().get(t).map(String::as_str) == Some("cascade")
+    })
 }
 
 /// Extract `(scope?, id, pinned)` from a wire ref in a relationship body — a `{ id, scope?, rev? }`
