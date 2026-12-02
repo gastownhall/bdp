@@ -183,7 +183,7 @@ Safe point read — resolve a `ref<T>` to the current representation `rep<T>`, o
 
 > **Normative.** `get` is safe and has no declared failure — it returns a `rep<T>` (the by-value representation of the referenced resource) or faults with a Problem. A `selector`-projected read is a partial representation, cacheable under its own query-string identity.
 
-> **Normative.** A resource outside the caller's authorization view is reported exactly as a missing one — identical status, on every operation and every stream. A service never reveals that a hidden resource exists, including through an error only a hidden resource could cause.
+> **Normative.** A resource outside the caller's authorization view is reported exactly as a missing one by every operation that RESOLVES an existing resource — the reads (`get`/`list`/`revisions`/`pull`) and the targeted mutates (`patch`/`delete`) — identical status, on every operation and every stream; a service never reveals that a hidden resource exists, including through an error only a hidden resource could cause. An identity-ASSERTING write follows its own identity rules instead: `create` and a creating `put` ([create](#create)/[put](#put)) neither read back nor overwrite a hidden resource's representation, and `create` at an occupied identity faults `identity-taken` (409) without disclosing whether the occupant is visible or hidden — the same status a visible occupant yields. (A `reusable` retired id is createable again, [IdModel](#IdModel); a tombstone is a retired revision, not an authorization-hidden resource.)
 
 ```lumen
 fn get<T>(
@@ -419,7 +419,7 @@ type Principal = {
 
 How a service established a principal's identity.
 
-> **Normative.** Open union — a reader MUST tolerate an unrecognized basis. New authentication bases are added without a breaking change.
+> **Normative.** Open union — a reader MUST tolerate an unrecognized basis, and the GENERATED JSON Schema MUST admit one: a declared-open union lowers to an OPEN schema (an `oneOf` that validates an unknown arm — no closed `oneOf`/`enum`, no `unevaluatedProperties` gate), never a closed form that rejects the arm a reader MUST tolerate. New authentication bases are added without a breaking change.
 
 ```lumen
 type IdentityBasis = union {
@@ -1268,7 +1268,7 @@ type Result<T, E> = union {
 
 What happened to an invocation — the domain Result, or a non-domain fate.
 
-> **Normative.** The non-domain set (`fault` · `canceled`) is open — a reader MUST tolerate an unrecognized arm. This is the one sanctioned open union: the evolution surface for invocation fates (a closed union cannot gain arms). A domain failure is `Result.failure`; a non-domain failure is `fault`.
+> **Normative.** The non-domain set (`fault` · `canceled`) is open — a reader MUST tolerate an unrecognized arm, and the GENERATED JSON Schema MUST admit one: a declared-open union lowers to an OPEN schema (its `oneOf` validates an unknown arm — no closed `oneOf`/`enum`, no `unevaluatedProperties` gate), never a closed form. This is the one sanctioned open union: the evolution surface for invocation fates (a closed union cannot gain arms). A domain failure is `Result.failure`; a non-domain failure is `fault`.
 
 > **Normative.** A present `outcome` means the invocation is settled, whichever arm it holds; a transient state (running/waiting) is NOT an arm. Each arm is an open record — a reader MUST ignore a member it does not know. Only `success` means the operation went as intended.
 
@@ -1483,15 +1483,28 @@ and advertised (a minimal scope rejects over-budget with `request-too-large`). S
 
 Discovery, not tiers (§3.3): a scope advertises WHICH primitives it offers, à la carte. The mandatory floor is `get`, the `GET /` ServiceDescriptor, and a readable `/sys/capabilities`; every other primitive is present iff advertised. A request for an un-offered primitive is refused `capability-not-supported`.
 
-Discovery ALSO serves the connected packs' overlay: the TYPE definitions (their property declarations + cli hints — cli.alias / cli.positional / cli.default / cli.edge) and the OPERATION signatures (parameters + each op's declared domain-error set), so a client renders the available typed commands from discovery alone, with no out-of-band pack knowledge.
+```
+Discovery is served by three well-known TYPED artifacts, composed by the reader — there
+is no separate flat "capabilities document":
+  `GET /`                 -> a `ServiceDescriptor` ([[core.lumen#ServiceDescriptor]]): a thin
+                             signpost (protocol version, the scope's identity/base, typed
+                             `links`); it does NOT embed capabilities.
+  `GET /sys/capabilities` -> the scope's `Capabilities` ([[core.lumen#Capabilities]]) =
+                             `{ core, scope, packs? }` — the base (`core`) primitive
+                             advertisements, scope-wide traits (`scope`), and other
+                             packages' advertisements (`packs?`, keyed by package path).
+                             THIS is the live capability document.
+  `GET /bdp/openapi`      -> the static OpenAPI contract.
+A primitive is supported iff its capability is present in `Capabilities`.
+```
 
 ```
-Shape — the capabilities document is { scope, base, repModel, defaultType?,
-capabilities (the primitives + call), packs[] }. (No top-level `operations` list —
-`packs[].operations` is authoritative; the flat bare-path back-compat list is dropped.)
-`defaultType` is the scope's deployment default concrete
-type for a bare `create` (a per-scope RUNTIME fact, NOT a pack hint); absent ⇒ a bare
-create with no --type faults, listing the creatable types.
+> **Open** — pack-catalog overlay and bare-`create` default, deferred to 0.2.4 (gastownhall/bdp#549).
+> Beyond the `Capabilities.packs?` forward slot, the richer per-pack overlay described below —
+> TYPE definitions and OPERATION signatures with cli hints and command placement, plus an
+> offline static catalog — and a scope's bare-`create` `defaultType` default are PROPOSED, not
+> yet normative, and NOT part of the 0.2.3 wire. (`repModel` is removed: representation shape
+> is [[core.lumen#rep]], not a discovery field.) The remainder of this section is that proposal.
 Each pack is { name, version?, cli?{ mount }, types[], operations[] }:
   type = { type (kind-path), bead, abstract, extends?, summary?, properties[
            { name, type, required, computed?, cli?{ alias, flag, positional, default } } ],
@@ -1529,7 +1542,7 @@ source by the same path. ONLY the pack overlay is static — it is the versioned
 deployment-independent part (type defs + op signatures + cli hints), and each pack
 MAY carry its `version` (SemVer) so a checked-in catalog pins exact pack versions
 for reproducible build-time codegen. The scope-level fields (scope / base /
-repModel / capabilities) are per-deployment RUNTIME facts a live endpoint supplies
+capabilities) are per-deployment RUNTIME facts a live endpoint supplies
 and are NOT part of the static catalog: rendering offline, a client assumes the
 full primitive floor, and a live `capabilities` later narrows which generic verbs
 apply. From this the CLI bootstraps — or build-time codegens typed, statically-
@@ -1564,7 +1577,7 @@ type RequestedId = {
 
 Admit a new Bead at `POST /-/create` (under the action fence; the bare root `GET /` is the ServiceDescriptor). Caller-proposed id optional; fail-if-exists → `identity-taken` (409). Returns the created resource's pinned `ref` (rev = the minted revision); its URL in `Location`. (Create-if-absent at a known id is `put` with `ifAbsent` / `If-None-Match: *`, not `create`.)
 
-> **Normative.** `create` input is closed — an envelope member Core does not define is refused, not ignored (this does not reach inside `body`/`metadata`, which Core does not interpret). An id already in use, used and retired, or — when `aliases` is advertised — held by a live alias ([Alias](#Alias)), is refused with `identity-taken`; an unrequested server-minted id likewise avoids live alias names. `clientProposedId` advertises that `requestedId` is honored but does NOT distinguish its [RequestedId](#RequestedId) arms: a scope advertising it MAY support a subset — `exact` but not `prefix`, say — and declines an unsupported arm `400` (`invalid-parameter`) naming it, so a client discovers per-arm support only by proposing. That is the single bool's one accepted cost; a scope that mints under a prefix and one that does not both advertise `clientProposedId: true`.
+> **Normative.** `create` input is closed — an envelope member Core does not define is refused, not ignored (this does not reach inside `body`/`metadata`, which Core does not interpret). An id already in use, PERMANENTLY retired (under a `reusable` id model a retired id MAY be reminted — [IdModel](#IdModel) — so a later `create` at it succeeds), or — when `aliases` is advertised — held by a live alias ([Alias](#Alias)), is refused with `identity-taken`; an unrequested server-minted id likewise avoids live alias names. `clientProposedId` advertises that `requestedId` is honored but does NOT distinguish its [RequestedId](#RequestedId) arms: a scope advertising it MAY support a subset — `exact` but not `prefix`, say — and declines an unsupported arm `400` (`invalid-parameter`) naming it, so a client discovers per-arm support only by proposing. That is the single bool's one accepted cost; a scope that mints under a prefix and one that does not both advertise `clientProposedId: true`.
 
 > **Normative.** IDEMPOTENT CREATE. When `CreateCaps.idempotencyKey` is advertised, `create` honors an `Idempotency-Key` request header — an opaque client string: within a scope-defined replay window, a repeat carrying the same key returns the ORIGINAL result (the same created resource's pinned `ref`), never a second resource and never `identity-taken`. A scope that does not advertise it MAY ignore the header (best-effort). `import` needs no such key — its resume idempotency is per-record `(session, ordinal)` ([import](#import)) — and `call` carries its key in the request body (`Request.idempotencyKey`), not this header. Idempotent create at a KNOWN id needs no key at all: it is `put` under `If-None-Match: *` ([put](#put)).
 
@@ -1862,7 +1875,7 @@ type Filter = [ listCondition ]
 
 ### `listCondition`
 
-One flat field condition. `isType` matches against the type-path (`type.id`): `prefix` ⊑ (the "is it an issue(-ish)?" test), `exact` =.
+One flat field condition. `isType` matches against the resource's flat `type` PathString (the kind-path — there is no nested `type.id`): `prefix` ⊑ (the "is it an issue(-ish)?" test), `exact` =.
 
 > **Normative.** Field paths are root-addressed `FieldPath` ARRAYS (`["body","status"]`, `["metadata","x"]`, `["type"]`) — the array disambiguates a key that itself contains a dot, and the first segment names a root member: one of the resource's CLOSED envelope fields ([rep](#rep) — `id`, `authority`, `type`, `body`, `metadata`, `provenance`, `createdAt`, `storageClass`, `retired`), consistent with root-addressed `patch`/`selector`. NOT a dotted string.
 

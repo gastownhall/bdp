@@ -2487,7 +2487,7 @@
         }
       },
       "listCondition": {
-        "description": "One flat field condition. `isType` matches against the type-path (`type.id`): `prefix` ⊑ (the \"is it an issue(-ish)?\" test), `exact` =.",
+        "description": "One flat field condition. `isType` matches against the resource's flat `type` PathString (the kind-path — there is no nested `type.id`): `prefix` ⊑ (the \"is it an issue(-ish)?\" test), `exact` =.",
         "oneOf": [
           {
             "type": "object",
