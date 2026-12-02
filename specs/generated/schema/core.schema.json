@@ -24,6 +24,19 @@
       "description": "A resource-version token — opaque by definition; compared for exact equality only, never inspected.",
       "type": "string"
     },
+    "RevResult": {
+      "description": "The wire body of a bare-`Rev` return (`delete` and any `-> Rev` callable such as `removeDependency`) — a minimal self-describing object `{ \"rev\": <Rev> }`, never a raw JSON string; the `ETag` header mirrors it ([[core.lumen#delete]]).",
+      "type": "object",
+      "properties": {
+        "rev": {
+          "$ref": "#/$defs/Rev"
+        }
+      },
+      "required": [
+        "rev"
+      ],
+      "additionalProperties": false
+    },
     "Digest": {
       "description": "A content-addressed rev (sha256 / commit) — a Rev that is a digest.",
       "$ref": "#/$defs/Rev"

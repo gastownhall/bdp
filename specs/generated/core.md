@@ -83,6 +83,22 @@ A resource-version token — opaque by definition; compared for exact equality o
 type Rev is string
 ```
 
+<a id="RevResult"></a>
+
+### `RevResult`
+
+The wire body of a bare-`Rev` return (`delete` and any `-> Rev` callable such as `removeDependency`) — a minimal self-describing object `{ "rev": <Rev> }`, never a raw JSON string; the `ETag` header mirrors it ([delete](#delete)).
+
+```lumen
+type RevResult = {
+  rev: Rev
+}
+```
+
+| Member | Type | Description |
+|---|---|---|
+| `rev` | `Rev` | The minted revision — a tombstone's `Rev` for `delete`. |
+
 <a id="Digest"></a>
 
 ### `Digest`

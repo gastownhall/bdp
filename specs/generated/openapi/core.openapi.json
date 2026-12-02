@@ -135,7 +135,14 @@
         },
         "responses": {
           "200": {
-            "description": "success"
+            "description": "success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceRef"
+                }
+              }
+            }
           },
           "400": {
             "description": "problem",
@@ -211,7 +218,14 @@
         },
         "responses": {
           "200": {
-            "description": "success"
+            "description": "success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceRef"
+                }
+              }
+            }
           },
           "400": {
             "description": "problem",
@@ -291,7 +305,14 @@
         ],
         "responses": {
           "200": {
-            "description": "success"
+            "description": "success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "problem",
@@ -427,7 +448,14 @@
         },
         "responses": {
           "200": {
-            "description": "success"
+            "description": "success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushAck"
+                }
+              }
+            }
           },
           "400": {
             "description": "problem",
@@ -956,7 +984,14 @@
         },
         "responses": {
           "200": {
-            "description": "success"
+            "description": "success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportAck"
+                }
+              }
+            }
           },
           "400": {
             "description": "problem",
@@ -995,6 +1030,19 @@
       "Rev": {
         "description": "A resource-version token — opaque by definition; compared for exact equality only, never inspected.",
         "type": "string"
+      },
+      "RevResult": {
+        "description": "The wire body of a bare-`Rev` return (`delete` and any `-> Rev` callable such as `removeDependency`) — a minimal self-describing object `{ \"rev\": <Rev> }`, never a raw JSON string; the `ETag` header mirrors it ([[core.lumen#delete]]).",
+        "type": "object",
+        "properties": {
+          "rev": {
+            "$ref": "#/components/schemas/Rev"
+          }
+        },
+        "required": [
+          "rev"
+        ],
+        "additionalProperties": false
       },
       "Digest": {
         "description": "A content-addressed rev (sha256 / commit) — a Rev that is a digest.",
