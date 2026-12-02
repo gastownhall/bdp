@@ -159,8 +159,8 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          which D.8's 405 row (core.lumen#d8-405) binds to 405, naming `patch where a Scope offers no patch` explicitly. \
          This subject emits that code NOWHERE. A conformance gap with a known answer. \
          (b) 4 sites -- an ADVERTISED-FALSE option, which is a different thing entirely: list \
-         `where` (:258), pull `format=jsonl` (:344) and `format=sse` (:349), async `call` mode \
-         (:700). The capability EXISTS in the op's record and this scope advertises it false \
+         `where` (core.lumen#listCondition), pull `format=jsonl` (core.lumen#PullCaps) and `format=sse` (core.lumen#PullCaps), async `call` mode \
+         (core.lumen#CallCaps). The capability EXISTS in the op's record and this scope advertises it false \
          (`PullCaps { sse: false, jsonl: false, .. }`), so D.8's 400 row (core.lumen#d8-400) makes it a decline the \
          op can STATE: `400 invalid-parameter`. Same reasoning the spec owner ruled for \
          `ExportCaps.selector` and extended to get/list/pull. The binding has this INVERTED -- an \
@@ -182,7 +182,7 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          `call` mode, and list `where` once its filter model lands. \
          WHAT IS STILL OPEN IS THE 400-vs-422 HALF, which that ruling did not engage: \
          #460 makes visible without creating. The scope of `capability-not-supported` is stated \
-         three ways: `un-offered PRIMITIVE` (:993, :1573, :1615), `un-offered CAPABILITY` (core.lumen#d8-405), \
+         three ways: `un-offered PRIMITIVE` (core.lumen lines 993, 1573, 1615), `un-offered CAPABILITY` (core.lumen#d8-405), \
          and, in #460's rewritten 405 row, `any un-offered primitive or FEATURE (an un-offered \
          capability is declined here, never 501)`. An advertised-false `selector` or `sse` is a \
          capability FIELD, so the broader two readings reach it -- at 405. D.8's 400 line \
@@ -202,9 +202,9 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          census of this class had been scoped to where MY instances lived, which is exactly what \
          mine was. I keyed the census on `unmapped(` call sites, so it could only ever find \
          advertised-false cases that already answered 501. A second helper answers the SAME \
-         condition differently: `unadvertised()` (:1193) returns 422 `limit-exceeded` for \
-         `clientProposedId: false` (:219), `ifMatch: false` on put (:843), `ifAbsent: false` \
-         (:850) and `ifMatch: false` on patch (:953). So this subject answers advertised-false \
+         condition differently: `unadvertised()` returns 422 `limit-exceeded` for \
+         `clientProposedId: false` (core.lumen#CreateCaps), `ifMatch: false` on put (core.lumen#PutCaps), `ifAbsent: false` \
+         (core.lumen#PutCaps) and `ifMatch: false` on patch (core.lumen#PatchCaps). So this subject answers advertised-false \
          with 501 at four sites and 422 at four others, depending only on which helper the path \
          reaches -- an inconsistency invisible to any census keyed on a code. \
          THE 422 SITES LOOK WRONG TOO, and this is the consequential part. #460 adds an explicit \
@@ -233,7 +233,7 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          statuses, one cell. \
          THE TWO REFERENCE IMPLEMENTATIONS ARE IN DOCUMENTED CONTRADICTION ON IT, which is better \
          evidence than either tree alone: this subject's `unadvertised()` doc concludes 422 and \
-         says so citing 1626, while the cleanroom's `wire.rs:764` defines `limit-exceeded` as \
+         says so citing core.lumen#ServiceLinks, while the cleanroom's `wire.rs:764` defines `limit-exceeded` as \
          `past its advertised bounds ... DISTINCT from capability-not-supported (not advertised)` \
          and routes the same condition there. Both read real spec text; they diverge because 1626 \
          and 688/1532 disagree. The peer's sites are condemned by her OWN crate's contract and so \
@@ -261,7 +261,7 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          in-memory backends may never do it, so these may be arms with no path to them -- and an \
          unreachable arm holds a false answer with no statistical tell. `Server` wraps any \
          `impl BdpScope`, so reachability is not ours to guarantee either way. \
-         (d) 1 site -- `Route::ScopeEval` (:68), a route this binding does not bind at all. \
+         (d) 1 site -- `Route::ScopeEval`, a route this binding does not bind at all. \
          Plausibly the one place 501 is right, and the only one left needing the per-op \
          vs protocol-wide ruling. \
          NOT FIXED: the core wire is frozen at 0.2.3-rc1 and (a)+(b)+(c) are 28 paths of live \

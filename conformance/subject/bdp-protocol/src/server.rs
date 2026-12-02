@@ -1367,7 +1367,7 @@ fn parse_limit(req: &HttpRequest) -> Result<Option<u32>, HttpResponse> {
 /// AND D.8 STATES THIS SPLIT VERBATIM, which is a better carrier than the derivation this comment
 /// originally gave. D.8: "The line is therefore drawn by the caps record, not by
 /// the sentence — in an operation's vocabulary and advertised false is a decline it can state,
-/// outside its vocabulary is malformed." I reached the same split from :1457's selector precedent
+/// outside its vocabulary is malformed." I reached the same split from core.lumen#export's selector precedent
 /// plus the D.9 vocabulary argument and did not find this line until afterwards; a reader is owed
 /// the direct carrier, not my route to it.
 ///

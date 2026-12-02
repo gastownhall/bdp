@@ -760,7 +760,7 @@ fn civil_from_days(z0: i64) -> (i64, u32, u32) {
 ///
 /// core.lumen#listCondition closes the set: "the first segment names a root member: one of the resource's
 /// CLOSED envelope fields … `id`, `authority`, `type`, `body`, `metadata`, `provenance`,
-/// `createdAt`, `storageClass`, `retired`". :1288 then makes three things unconditional — the
+/// `createdAt`, `storageClass`, `retired`". core.lumen#listCondition then makes three things unconditional — the
 /// filterable roots are EXACTLY that envelope; a first segment outside it faults `400`
 /// (`invalid-parameter`), "a malformed filter, not an unsatisfied one"; and "a scope MUST NOT
 /// resolve it against the body (so a filter on `["id"]` names the resource's identity, never a
@@ -768,7 +768,7 @@ fn civil_from_days(z0: i64) -> (i64, u32, u32) {
 /// absent is a NO-MATCH, not a fault — so absence has to stay expressible, which is what a `null`
 /// root below is.
 ///
-/// THREE ROOTS ARE PRESENT BUT NOT EXPOSED — `null`, the no-match arm of :1288 — and not one of
+/// THREE ROOTS ARE PRESENT BUT NOT EXPOSED — `null`, the no-match arm of core.lumen#listCondition — and not one of
 /// them is invented:
 ///   `authority`    `Representation::Bead` carries no authority member at all (see
 ///                  `bead_from_row`), so this scope has no value to state.
@@ -823,10 +823,10 @@ fn envelope_document(
 ///
 /// THE DEFAULT ARM IS GONE, AND IT WAS A WRONG ANSWER RATHER THAN A GAP. It read
 /// `_ => (props, &segs[..])`, so `["nonsense"]` silently addressed the body and `["id"]` named a
-/// body member called `id` instead of the resource's identity — the one move :1288 says a scope
+/// body member called `id` instead of the resource's identity — the one move core.lumen#listCondition says a scope
 /// MUST NOT make. Its own comment called it "a KNOWN RESIDUAL … what a scope answers for an
 /// unaddressable path is not specified, so it is recorded rather than guessed": a leniency grounded
-/// in the spec's SILENCE, and that silence ended when #468 landed :1287-1288 and specified it
+/// in the spec's SILENCE, and that silence ended when #468 landed core.lumen#listCondition and specified it
 /// exactly. The citation it quoted was stale as well — it named FOUR roots
 /// (`body`/`metadata`/`type`/`authority`) where the ruling closes NINE.
 ///
@@ -1245,7 +1245,7 @@ impl BdpScope for InMemScope {
             // `selector: false`, AND THE `true` I PUT HERE AN HOUR AGO WAS FALSE. I justified it
             // as "measured, not aspirational — `export` forwards the selector to `get`". The
             // forwarding is real and it is not the claim; the claim was that a projection is
-            // HONOURED, and that needed reading `get`. `get` (:1053) discards its selector and
+            // HONOURED, and that needed reading `get`. `get` discards its selector and
             // there is no projection helper anywhere in this subject, so `export` forwards into a
             // void. I verified one link of a two-link chain and reported the chain, stopping at
             // the first thing that confirmed the value I wanted to advertise.
@@ -1283,7 +1283,7 @@ impl BdpScope for InMemScope {
         // all verified here:
         //   1. `get`'s annotation DECLARES the parameter (core.lumen#get,
         //      `select = { in = "query", schema = "selector", required = false }`);
-        //   2. `GetCaps.selector` exists and this scope advertises it `false` (:991);
+        //   2. `GetCaps.selector` exists and this scope advertises it `false`;
         //   3. core.lumen#export names `get` among the ops advertising a selector per-op;
         //   4. `get` declares `problem = { status = [404,410] }` — NO 400 and NO 422.
         //
@@ -1474,12 +1474,12 @@ impl BdpScope for InMemScope {
     /// measuring it. The capability record is DECORATIVE in this subject: across the three
     /// selector-governed reads, NONE reads the flag it advertises. Every mention of `PullCaps`,
     /// `ExportCaps` and `ChangesCaps` in this file is a construction inside `capabilities()`
-    /// (:1010, :1027, :1029) — there is no third kind of mention.
+    /// — there is no third kind of mention.
     ///
-    ///   `pull`     advertises `selector: false`, refuses UNCONDITIONALLY (:1412). Right answer,
+    ///   `pull`     advertises `selector: false`, refuses UNCONDITIONALLY. Right answer,
     ///              and right only because the flag happens to be `false`. Honest by accident:
     ///              set it `true` and `pull` still refuses.
-    ///   `export`   advertises `selector: true`, honours UNCONDITIONALLY (:1300 forwards to
+    ///   `export`   advertises `selector: true`, honours UNCONDITIONALLY (forwards to
     ///              `get`). Also right only by coincidence, and the INVERSE failure — set it
     ///              `false` and `export` keeps projecting, silently, exactly as `changes` does.
     ///   `changes`  advertises `selector: false`, drops it silently. The one case where the
@@ -1706,7 +1706,7 @@ impl BdpScope for InMemScope {
             //
             // `historyRestore` is a bool. No smaller stream imports under it, so it fails the test
             // four normative lines state and the one description-level parenthetical does not
-            // reach. :1646's "(422)" predates the test (it landed at GAP-4) and is reported as a
+            // reach. The description-level "(422)" predates the test (it landed at GAP-4) and is reported as a
             // stale parenthetical, not treated as a competing ruling.
             //
             // NOTE WHAT THIS COSTS: `op/import/fault/422` goes back to having no producer here.
@@ -1741,7 +1741,7 @@ impl BdpScope for InMemScope {
     /// `_filter` IS THE FIELD I DID NOT LOOK AT, and it has the defect I had just finished
     /// removing from `selector` two arguments to its left.
     ///
-    /// MEASURED: this scope advertises `PullCaps { filter: false, .. }` (:1070), and `_filter` is
+    /// MEASURED: this scope advertises `PullCaps { filter: false, .. }`, and `_filter` is
     /// underscore-bound and never read below. So a filter supplied to `pull` is DROPPED SILENTLY —
     /// 200, the unfiltered feed, no error — which is the same shape as the selector drop I fixed
     /// in this file an hour ago, on the same operation.
@@ -1753,7 +1753,7 @@ impl BdpScope for InMemScope {
     /// I'd spent the whole exchange on the selector"), which is what sent me back here. Two of us
     /// independently scoped a census to the flag under discussion.
     ///
-    /// THE OTHER DROP IS `changes` (:1311, `ChangesCaps { filter: false }`). `list` and `export`
+    /// THE OTHER DROP IS `changes` (`ChangesCaps { filter: false }`). `list` and `export`
     /// both bind their filter and use it, so the silent-drop population is exactly these two.
     ///
     /// NOT FIXED, and the grounding is genuinely thinner here than it was for the selector.
@@ -1764,9 +1764,9 @@ impl BdpScope for InMemScope {
     ///
     /// I wrote "(checked, empty)". My pattern was `filter: false\|`filter`` and it returns 0 —
     /// which is a fact about the pattern. `filter.*advertis` and `advertises .*filter` return SIX
-    /// lines (:412 aliases overlay, :1106 write-guards-are-preconditions, :1174 delete's
-    /// `?precondition=`, :1282 DU wire encoding, :1546 import's bulk-write description, :2012 the
-    /// CLI-matching params note). I read all six: none is a per-op filter capability sentence. So
+    /// lines — aliases overlay, write-guards-are-preconditions, delete's
+    /// `?precondition=`, DU wire encoding, import's bulk-write description, the
+    /// CLI-matching params note. I read all six: none is a per-op filter capability sentence. So
     /// the conclusion survives, and it survives because the lines were READ — "empty" and "nothing
     /// on point" are different claims and only the second supports this. A peer caught it by
     /// re-running my search with a wider pattern, which is the fourth time today a search term of

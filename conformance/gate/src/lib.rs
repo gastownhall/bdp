@@ -2694,13 +2694,21 @@ mod tests {
     ///
     /// TWO THINGS THIS GUARD DOES NOT COVER, both measured rather than assumed:
     ///
-    /// 1. A THIRD SPELLING, UNSWEPT: bare `:NNNN` with no `core.lumen` or `D.N` prefix, 73
-    ///    occurrences. It is deliberately out of scope because it is not one class — some index
-    ///    `core.lumen` (two were the same stale `:1457` rule and were fixed), some index the
-    ///    SUBJECT's own lines (`(:991)` for an advertisement that now sits at 1105, so rotten in
-    ///    the same way), and `]:8080` is a port. Sweeping it needs each site read for which file
-    ///    it indexes, and a pattern that does not eat ports. This guard would pass a tree full of
-    ///    them.
+    /// 1. THE BARE SPACE-FORM AND OCCURRENCE-CENSUSES. The parenthesised cite `(:NNNN)` — the
+    ///    third spelling an earlier revision of this comment called unswept and out of scope — IS
+    ///    now caught: `(:` anchors it, and nothing legitimate opens a parenthesis straight onto a
+    ///    colon-number. A port is `host:8080`, a JSON status is `"status":422`, a cross-file ref is
+    ///    `server.rs:1180`, a subject-source line is `lib.rs:1053` — the `(` in front is what tells
+    ///    a reader (and the pattern) that a `(:NNNN)` meant the SPEC and rots like the others did.
+    ///    What stays out of scope, deliberately: (a) the bare SPACE-form ` :NNNN` with no `(`,
+    ///    `core.lumen` or `D.N` in front — a hand-written one still escapes, as it always has, and
+    ///    that residue is recorded, not hidden; (b) the OCCURRENCE-CENSUS, which counts where a
+    ///    phrase lands across several `core.lumen` lines (`primitive` at 993/1573/1615; "fixed by
+    ///    shrinking" four times). A census cannot be anchored without losing its count, so by
+    ///    convention it is written as a PLAIN line-list — `(core.lumen lines 993, 1573, 1615)`,
+    ///    no `:` cite-glyph — which is not the single-cite form `(:NNNN)` the pattern keys on. The
+    ///    price of not eating the censuses is that the space-form escapes; that trade is the reason
+    ///    the pattern is `(:`-anchored and not a bare `:NNNN`.
     /// 2. WHETHER AN ANCHOR NAMES THE RIGHT SECTION. This is a syntactic check over citation
     ///    FORM, not a verification of target. My own sweep proves the gap: its rule was "use the
     ///    appendix enclosing the cited line", which faithfully reproduced wherever a number had
@@ -2738,7 +2746,25 @@ mod tests {
             let name = f.file_name().unwrap_or_default().to_string_lossy().to_string();
             anchors += src.matches("core.lumen#").count();
             for (i, line) in src.lines().enumerate() {
-                for (pat, len) in [("core.lumen:", 11usize), ("D.8:", 4), ("D.9:", 4)] {
+                for (pat, len) in [
+                    ("core.lumen:", 11usize),
+                    // THE APPENDIX-LABEL CENSUS, CLOSED. `D.8:`/`D.9:` were the two labels that
+                    // happened to carry a stale cite the afternoon this guard was written; a
+                    // `D.7:NNNN` or `D.10:NNNN` would have slipped straight through. D.6/D.7/D.10
+                    // match nothing in the tree today — they are here so the census is of the
+                    // appendix, not of the two rows that once rotted.
+                    ("D.6:", 4),
+                    ("D.7:", 4),
+                    ("D.8:", 4),
+                    ("D.9:", 4),
+                    ("D.10:", 5),
+                    // THE PARENTHESISED CITE `(:NNNN)` — see caveat 1. Anchored on `(:` so it
+                    // cannot eat a port (`host:8080`), a JSON status (`"status":422`), a cross-file
+                    // ref (`server.rs:1180`) or a subject-source line (`lib.rs:1053`): none of those
+                    // open a parenthesis onto a colon-number. An occurrence-census writes a plain
+                    // line-list and so is not in this form.
+                    ("(:", 2),
+                ] {
                     let mut from = 0;
                     while let Some(at) = line[from..].find(pat) {
                         let at = from + at;

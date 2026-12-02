@@ -3437,7 +3437,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // TWO MEMBERS OF THE SET ARE DELIBERATELY NOT IN THIS LOOP, and both are MEASURED divergences held
     // pending a ruling rather than fixed. The spec owner is taking to Donna that `put` IGNORES the whole
     // service-managed ENVELOPE -- `id`, `provenance`, `createdAt`, `retired`, `storageClass` -- generalising
-    // core.lumen#rep's `retired` asymmetry, with `create` refusing them under the closed input (:4). Under
+    // core.lumen#rep's `retired` asymmetry, with `create` refusing them under the closed input. Under
     // that ruling this subject diverges twice, in opposite directions:
     //
     //   - `storageClass` on put answers 400. Measured, not inferred: added to this loop it reported "put
@@ -3836,7 +3836,7 @@ async fn pull_with_an_invalid_limit_400(r: &RemoteScope, host: &str) -> Result<V
 /// name". That rejection was right about the route and wrong about the destination. There is a
 /// SECOND route to `400` that it never considered, and it is the one that applies:
 ///
-///   - [[core.lumen#PullCaps]] (main, :1712-1721) carries `sse: bool`, `jsonl: bool`, `filter` and
+///   - [[core.lumen#PullCaps]] (main) carries `sse: bool`, `jsonl: bool`, `filter` and
 ///     `selector`. So `sse` is IN `pull`'s capability vocabulary -- not an exemption from a
 ///     snapshot rule, a capability this op advertises.
 ///   - `InMemScope` advertises `PullCaps { sse: false, jsonl: false, .. }`.
@@ -4471,7 +4471,7 @@ async fn every_required_caps_field_is_advertised(r: &RemoteScope) -> Result<Vec<
 // write down. Verifying the spec text is not the high bar, because the question is not only what
 // the clause says.
 //
-// WHAT I HAD NOT CHECKED: `bdp-primitives`' `LimitExceeded` doc (:710-718) attributes this
+// WHAT I HAD NOT CHECKED: `bdp-primitives`' `LimitExceeded` doc (bdp-primitives/src/lib.rs:710-718) attributes this
 // mapping to DONNA, and names the disputed cell explicitly -- "a batch past `max_batch`, a `List`
 // condition kind not advertised, A SELECTOR WHEN `selector:false`" -- so the attributed ruling
 // covers advertised-false booleans, not merely over-bound requests. A peer found the same conflict
@@ -4645,11 +4645,10 @@ async fn every_required_caps_field_is_advertised(r: &RemoteScope) -> Result<Vec<
 // AND THE REACHABILITY QUESTION IS ANSWERED, MEASURED: none of these four rows has a reachable
 // 422 producer in Core, so rewriting the cases cannot recover them. The complete population of
 // numeric fields across every `*Caps` record in core.lumen is FOUR, and only one of them faults:
-//   `PushCaps.maxBatch`   (:1785) -- "fixed by shrinking the request"      -> 422. THE ONLY ONE.
-//   `PushCaps.window`     (:1787) -- backpressure, "not an error" (:688)   -> no fault
-//   `ImportCaps.window`   (:1778) -- backpressure, "not an error" (:1532)  -> no fault
-//   `ListCaps.maxLimit`   (:1703) -- "returns maxLimit items + a resume cursor, NEVER" (:622)
-//                                                                          -> silently capped
+//   `PushCaps.maxBatch`   -- "fixed by shrinking the request"      -> 422. THE ONLY ONE.
+//   `PushCaps.window`     -- backpressure, "not an error"          -> no fault
+//   `ImportCaps.window`   -- backpressure, "not an error"          -> no fault
+//   `ListCaps.maxLimit`   -- "returns maxLimit items + a resume cursor, NEVER" -> silently capped
 // `CreateCaps`, `PutCaps` and `PatchCaps` carry no numeric field at all, and `ImportCaps`' only
 // one is soft backpressure. `ScopeCapabilities` has none either, so D.8's other 422 producer --
 // "a guard past a scope limit" -- names no advertised carrier anywhere; that phrase is itself a
