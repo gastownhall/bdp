@@ -396,8 +396,9 @@ impl<'de> Deserialize<'de> for WireRepresentation {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WireBead {
-    // `kind` is NOT a wire member of `rep<T>` — it is DERIVED, `kind == type` (the kind path;
-    // core.lumen#rep: kind is not stored, it IS the type path). Dropped here, recovered from `type`.
+    // `kind` is NOT a `rep<T>` envelope member — the envelope is CLOSED (core.lumen#rep: a domain
+    // type contributes only `body`, never a new envelope member), so emitting a `kind` member is
+    // non-conformant. Dropped here; the trait's `kind`, if needed internally, is the type path.
     pub id: WireResourceId,
     #[serde(rename = "type")]
     // PathString (core.lumen#rep: `type: PathString`) — the type ref is ERASED on the wire to its
@@ -436,7 +437,7 @@ impl WireRepresentation {
             } => WireRepresentation::Bead(WireBead {
                 id: WireResourceId::from_trait(id),
                 // `type` is the KIND PATH PathString (Lydia ruling: e.g. "note", slash-delimited),
-                // which `kind` already carries — NOT the `BeadType:`-prefixed ref id. `kind == type`.
+                // which the trait's `kind` already carries — NOT the `BeadType:`-prefixed ref id.
                 r#type: kind.0.to_string(),
                 properties: raw_to_value(properties),
                 metadata: raw_to_value(metadata),
@@ -485,9 +486,9 @@ impl WireRepresentation {
         match self {
             WireRepresentation::Bead(b) => p::Representation::Bead {
                 id: b.id.to_trait(),
-                // `kind == type` — the kind path, recovered from the wire `type` (not a wire member;
-                // core.lumen#rep). The ref is erased, so reconstruct an unpinned one whose id IS that
-                // path; scope and rev are not carried on the wire.
+                // `kind` is not on the wire (rep's envelope is closed; core.lumen#rep), so the trait's
+                // `kind` is taken from the type path here. The ref is erased, so reconstruct an
+                // unpinned one whose id IS that path; scope and rev are not carried on the wire.
                 kind: p::Kind(Arc::from(b.r#type.as_str())),
                 r#type: p::ResourceId::head(p::Scope::This, p::Id(Arc::from(b.r#type.as_str()))),
                 created_at: p::Timestamp(Arc::from(b.created_at.as_str())),
