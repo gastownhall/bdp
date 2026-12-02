@@ -1331,6 +1331,93 @@ async fn a_create_preserves_the_package_authority(host: &str) -> Result<Vec<Surf
     Ok(vec![])
 }
 
+/// A conformant non-`This` authority scope round-trips faithfully. Claims no row.
+///
+/// `Scope` is the closed three-arm union `oneOf[null, AbsoluteUri, const "uri"]` (Lydia, #506).
+/// Every suite resource's own `id.scope` reads back as `This` (#508), so without this case NO
+/// non-`This` scope is ever exercised: the `wire<->trait` projection for a peer/URI scope is
+/// untested and the evidence for its correctness would be an ABSENCE. `authority` is the one
+/// writer-supplied carrier of a scope (#495), so this drives a conformant peer `AbsoluteUri` and
+/// the `"uri"` const arm through create -> store -> read-back and asserts each is echoed back
+/// UNCHANGED and still validates against `#/$defs/Scope`. (A malformed scope the server accepts
+/// and echoes is the SEPARATE, open question of gastownhall/bdp#510 — not asserted here.)
+async fn a_conformant_peer_scope_round_trips(host: &str) -> Result<Vec<SurfaceId>, String> {
+    for (label, scope, id) in [
+        ("peer-absolute-uri", "https://peer.example/store", "pkg/example"),
+        ("uri-arm", "uri", "https://thing.example/t"),
+    ] {
+        let rid = format!("scope-rt-{label}");
+        let draft = serde_json::json!({
+            "type": "note",
+            "body": { "text": "scope-round-trip" },
+            "authority": { "scope": scope, "id": id },
+            "requestedId": { "kind": "exact", "value": rid }
+        });
+        let req_errors = schema_errors("WriteBody", &draft);
+        if !req_errors.is_empty() {
+            return Err(format!(
+                "[{label}] the gate's own create body with a conformant scope {scope:?} does not \
+                 conform to #/$defs/WriteBody ({} error(s)): {}",
+                req_errors.len(),
+                req_errors.iter().take(4).cloned().collect::<Vec<_>>().join(" | ")
+            ));
+        }
+        let created = send(Outgoing {
+            method: "POST",
+            host,
+            target: "/-/create",
+            headers: vec![("content-type".to_string(), "application/json".to_string())],
+            body: serde_json::to_vec(&draft).unwrap(),
+        })
+        .await
+        .map_err(|e| format!("[{label}] raw POST /-/create: {e:?}"))?;
+        if created.status != 201 {
+            let body = String::from_utf8_lossy(&created.body);
+            return Err(format!(
+                "[{label}] a create carrying a conformant scope {scope:?} answered {} not 201: {body}",
+                created.status
+            ));
+        }
+        let got = send(Outgoing {
+            method: "GET",
+            host,
+            target: &format!("/{rid}"),
+            headers: Vec::new(),
+            body: Vec::new(),
+        })
+        .await
+        .map_err(|e| format!("[{label}] raw GET /{rid}: {e:?}"))?;
+        if got.status != 200 {
+            return Err(format!("[{label}] GET /{rid} after a 201 create: expected 200, got {}", got.status));
+        }
+        let rep: serde_json::Value =
+            serde_json::from_slice(&got.body).map_err(|e| format!("[{label}] get body is not JSON: {e}"))?;
+        let inner = rep.get("Bead").or_else(|| rep.get("Generic")).unwrap_or(&rep);
+        let echoed = inner
+            .get("authority")
+            .and_then(|a| a.get("scope"))
+            .ok_or_else(|| {
+                format!("[{label}] read-back authority has no `scope`; authority={:?}", inner.get("authority"))
+            })?;
+        if echoed.as_str() != Some(scope) {
+            return Err(format!(
+                "[{label}] wrote authority.scope {scope:?} but read back {echoed} — the wire<->trait \
+                 scope projection did not preserve a conformant non-`This` scope"
+            ));
+        }
+        let scope_errors = schema_errors("Scope", echoed);
+        if !scope_errors.is_empty() {
+            return Err(format!(
+                "[{label}] read-back authority.scope {echoed} does not conform to #/$defs/Scope \
+                 ({} error(s)): {} — a bare token the closed union never admits",
+                scope_errors.len(),
+                scope_errors.iter().take(3).cloned().collect::<Vec<_>>().join(" | ")
+            ));
+        }
+    }
+    Ok(vec![])
+}
+
 /// A filtered `list` must be REFUSED, not silently unfiltered. Claims no row.
 ///
 /// `capabilities()` advertises `ListCaps { conditions: [] }` over this binding because no `Filter`
@@ -5165,6 +5252,13 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         &mut covered,
         &mut failures,
         a_create_preserves_the_package_authority(&addr),
+    )
+    .await;
+    record(
+        "reads/scope-round-trip",
+        &mut covered,
+        &mut failures,
+        a_conformant_peer_scope_round_trips(&addr),
     )
     .await;
     record(
