@@ -45,7 +45,7 @@ type text is string
 type Issue is Bead {
   // -- required --
   /// cli.positional: 0
-  title:    string { minLength: 1 },
+  title:    string { minLength: 1, maxLength: 255 },
   // a built-in or provider-configured value
   /// cli.alias: -s
   /// cli.default: open
