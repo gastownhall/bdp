@@ -1432,6 +1432,12 @@
       "reason": "Discrimination evidence (checker catches a broken optional wire behaviour) plus Chris Sells's compactFilter regression, preserved census-independent when the v02-provider-kit clause-census was retired (adbbdb20)."
     },
     {
+      "path": "scripts/open-union-lowering.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Declared-open union projection (#523): the generator lowers an `open=true` union to an OPEN schema that validates an unrecognized arm (value union -> type:string; record union -> strict arms + kind-excluding fallback). Red/green plus Ajv2020 semantic cases, validated the way the conformance gate validates wire."
+    },
+    {
       "path": "scripts/check-spec-editorial-test.py",
       "runner": "python",
       "lane": "artifact",
