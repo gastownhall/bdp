@@ -515,7 +515,7 @@ a **hypothesis/roadmap until its phase audit**, not a verified claim.
 | issues.related | GET /issues/{id}/related | issues.related | issue.lumen / graph | issue | unaudited |
 | comments.list | GET /issues/{id}/comments | — | issue.lumen (annotation) | issue | unaudited |
 | issues.create | POST /issues | issues.create | primitive `create` (fields=issue.lumen; batch→stdlib) | primitives | ok |
-| issues.update | PATCH /issues/{id} | issues.update | primitive `patch` (CAS via `precondition`) | primitives | ok* verify |
+| issues.update | PATCH /issues/{id} | issues.update | primitive `patch`; CAS via `precondition` (compare/has/missing) | primitives | ok (see A-003) |
 | issues.delete | POST /issues:delete | issues.delete | primitive `delete`; batch→stdlib; cascade/dryRun=#515 | primitives | **note A-002** |
 | issues.claim | POST /issues/{id}:claim | issues.claim | issue.lumen `call` | issue | unaudited |
 | issues.release | POST /issues/{id}:release | issues.release | issue.lumen `call` | issue | unaudited |
@@ -584,3 +584,18 @@ shape). Severity: degrades (ergonomic). Disposition: stdlib `batch` + CLI facade
 accept multiple ids and fan out. Cascade/dry-run parity (`bd delete --cascade/--dry-run`) is separately
 covered by the in-flight #515 delete-referential-integrity change. Resolved at stdlib/CLI level, not a core
 gap. _(Revisit in the stdlib phase.)_
+
+**A-003 — precondition failure is `precondition-failed` (412); beads v0 returns typed 409 conflict
+codes.** _Axis 3 (CLI / error fidelity). Severity: degrades (error fidelity, not capability). Disposition:
+issue.lumen compound op._ The CAS **mechanism** is present and complete: `patch` + `?precondition=<Filter>`
+with the `listCondition` grammar (`compare` eq/ne/…, `has`, `missing`) over the `body`/`metadata` roots
+covers every beads conditional update — `if-status` (`compare body.status eq`), `if-assignee`
+(`compare body.assignee eq`), **claim-if-unassigned** (`missing body.assignee` — an explicit absence
+predicate, so no absence-is-not-a-guard trap), and `casMetadata` (`compare metadata.<k> eq`). What does
+**not** carry across is the fault: BDP faults a single `precondition-failed` (412), whereas beads v0's
+custom methods (`:claim`, `:close`) return typed **409** conflict codes (`already_claimed`, `not_closable`,
+`dependency_cycle`, …) as RFC 9457 problem+json — the codes `bd` clients match on. The issue.lumen
+`claim`/`close` operations (issue phase, authored on `call`) own the translation: evaluate the
+precondition, and on 412 emit the beads-specific 409 conflict code so `bd connect` surfaces what clients
+expect. Not a core-wire gap. _(Revisit in the issue phase — it drives the shape of the `claim`/`close`
+issue.lumen ops.)_
