@@ -795,8 +795,7 @@
         }
       },
       "required": [
-        "items",
-        "cursor"
+        "items"
       ],
       "additionalProperties": false
     },
@@ -818,8 +817,7 @@
         }
       },
       "required": [
-        "items",
-        "cursor"
+        "items"
       ],
       "additionalProperties": false
     },

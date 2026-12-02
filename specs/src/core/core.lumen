@@ -617,7 +617,7 @@ type Retention = union {
 // envelope, so `list`/`query` return a Page, NOT a bare array. `export` is the one
 // exception: a bulk BACKUP, it is a `jsonl` stream self-framed by `ExportBegin`/`ExportEnd`,
 // not a Page. `cursor`
-// resumes AFTER its last item (exclusive, opaque; null/absent once `head`). With `limit`
+// resumes AFTER its last item (exclusive, opaque; ABSENT once `head`, never a `null` sentinel). With `limit`
 // absent a read returns the whole current set in one Page, BOUNDED by the service's
 // advertised `maxLimit` — a larger set returns `maxLimit` items + a resume `cursor`, never
 // unbounded. One Cursor spans the page / jsonl / sse transports.
@@ -661,8 +661,8 @@ type ReadRequest = {
 type Page<T> = {
   /// description: The items in this window (the stream's element type `T` — `ChangeEvent` for the changefeed, `Resource` for a `list`).
   items:  [T],
-  /// description: Where to resume; opaque, bound to this stream + selection.
-  cursor: Cursor,
+  /// description: Where to resume; opaque, bound to this stream + selection. Present while the stream continues; ABSENT once `head` is reached — a snapshot at head carries no cursor, and a live source always carries one.
+  cursor?: Cursor,
   /// description: Caught up to the live edge?
   head?:  bool
 }
@@ -672,8 +672,8 @@ type Page<T> = {
 type ResourcePage = {
   /// description: The resources in this window, each a (possibly projected) representation.
   items:  [Resource],
-  /// description: Where to resume; opaque, bound to this stream + selection.
-  cursor: Cursor,
+  /// description: Where to resume; opaque, bound to this stream + selection. Present while the stream continues; ABSENT once `head` is reached — a snapshot at head carries no cursor, and a live source always carries one.
+  cursor?: Cursor,
   /// description: Caught up to the live edge?
   head?:  bool
 }
