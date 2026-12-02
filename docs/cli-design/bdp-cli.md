@@ -678,3 +678,39 @@ A RULING. Disposition: Donna ruling + extend issue.lumen `DepAddError`._ Two sub
 > carry those (so `bd connect` can render the ancestor case). _Note: beads v0 REJECTS `skip_cycle_check` as
 > an unknown parameter, so there is NO skip-cycle-flag gap — the check is always enforced._
 _(Issue phase — (a) blocked on a ruling; (b) authored, pending.)_
+
+### A.3 Proposed issue.lumen deltas (A-006, A-007) — design ready, landing blocked
+
+These are the concrete changes to `specs/src/packs/issue/issue.lumen` for the two issue-phase gaps. Design
+here (my file); **the landing is in Lydia's single-writer domain** — hold until she confirms she is not
+mid-edit, then propose on a branch for her review. A-007(a) is additionally blocked on Donna's ruling.
+
+**A-006 — `closeIssue` + `CloseError`.** Add the open-children refusal and a force override:
+```
+command closeIssue(
+    issue:           ref<Issue>,
+    closeReason?:    text,
+    force?:          bool = false,   // override the open-children/live-blocker policy (beads force_close_policy)
+    includeDependents?: bool = false // close dependents too (beads include_dependents)
+  ) -> Result<rep<Issue>, CloseError>
+// CloseError gains a not-closable arm that must CARRY the open-child count (see the error-model note).
+```
+
+**A-007(b) — `DepAddError`.** If A-007(a) rules "refuse", add `already-exists`; enrich `would-cycle` with
+the blocker context (`blocker_is_ancestor`, the two ids) beads' 409 carries.
+
+**Cross-cutting error-model question for Lydia (the real design point under both).** issue.lumen's typed
+errors are **bare string unions** (`CloseError = "already-closed"`, `DepAddError = "would-cycle"`, …). But
+beads' 409s carry **structured extension members** — the open-child COUNT on `not_closable`, both dep TYPES
+and `blocker_is_ancestor` on the dependency conflicts. A bare string arm cannot carry them. Two ways to
+close this, and it is a MODEL decision, not a per-op one:
+- **(i) Promote the error arms to structured DUs** — e.g. `CloseError = union { alreadyClosed {}, notClosable { openChildren: integer } }` — so the context rides the typed `Result`'s `E`.
+- **(ii) Keep bare-string arms and define a problem-EXTENSION convention** — the `call` fault's problem+json
+  carries the members, mirroring how beads' RFC 9457 bodies do, and the string arm stays a discriminator.
+(i) keeps the typing end-to-end but touches every structured error; (ii) is lighter but splits an error's
+identity (the arm) from its data (the extension). This affects `ClaimError`/`ReleaseError`/`CasError` too
+wherever beads attaches context. Recommend (i) for the arms beads enriches, (ii) for the rest — but it is
+Lydia's model to set. _(Flagged in the sweep-complete message to Lydia; A-003's 412→409 translation rides
+whichever convention wins.)_
+
+_End of Appendix A._
