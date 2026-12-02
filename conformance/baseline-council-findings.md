@@ -504,3 +504,49 @@ step before filing. A per-PR council without that discipline would file the fals
 primitives" / "no source field" framings. This reinforces the recommendation: scope the council to
 normative/fault-surface PRs, keep a disk-access reviewer in the matrix, and never file a council
 Critical without an apply-measure-revert source check.
+
+---
+
+## Round 2 — refined ruling applied (now filed)
+
+The spec owner's refined ruling separated a *materialization* (fix direction clear, authoritative
+side known) from a *ruling* (a genuine decision for Donna), and **expanded** the file-now set to
+include the gate-epistemics findings (previously held) and per-pack consolidated trackers.
+
+**Filed now — gate coverage-proof (discrete, routed to the conformance suite):**
+- [#529] tautological ProblemCode wire-home check · [#530] behavioural registrations pass with no
+  execution · [#531] waivers count toward backlog-zero + weak validation · [#532] surface-bearing
+  rows checked for existence not reachability (+ subject hardcodes `from:None`) · [#533] 422 rows
+  "covered" via advertised-false booleans (violates D.8).
+
+**Filed now — per-pack consolidated trackers (packs looser by design):**
+- [#534] pack-issue · [#535] pack-stdlib · [#536] pack-ops · [#537] pack-memory (the owned-rel
+  revises-source item inside #537 is flagged **needs a Core ruling**, no fix asserted).
+
+**Guardrail adjustments to the round-1 issues:**
+- [#523] (open unions → closed `oneOf`): relabeled `wire-change` → `area:tooling` — core.lumen
+  already declares the unions open, so the defect is the **schema generator**, not the wire.
+- [#519] (`isType` vs `rep.type`): commented to route into the **pending `rep.type` ruling**; it is
+  the rep.type residue, resolved with that decision, not as an independent drift fix.
+- [#521] (auth-hiding composition): commented **needs a ruling** (security-adjacent design question);
+  no fix direction asserted.
+- [#524] (`## Capabilities` vs §3 prose): commented — the **type is authoritative** per AGENTS.md, so
+  this is a **drift fix** (correct the prose to the type), not a ruling.
+
+**Routed to Donna's ruling batch (not drift fixes):** #519 (rep.type residue), #521 (auth-hiding),
+and the owned-rel revises-source item in #537.
+**Confirm-on-thread, not re-filed:** GOVERNANCE.md self-admissions (after/from, #434 stale,
+params-blind) — only the net-new generalized/subject parts were filed (#532).
+**Still held for joint triage:** the Medium/speculative cluster items not promoted to pack trackers
+(core write-provenance carriers, `Content` write path, streaming/export continuation) — stay in this
+doc for Donna + spec-owner.
+
+[#529]: https://github.com/gastownhall/bdp/issues/529
+[#530]: https://github.com/gastownhall/bdp/issues/530
+[#531]: https://github.com/gastownhall/bdp/issues/531
+[#532]: https://github.com/gastownhall/bdp/issues/532
+[#533]: https://github.com/gastownhall/bdp/issues/533
+[#534]: https://github.com/gastownhall/bdp/issues/534
+[#535]: https://github.com/gastownhall/bdp/issues/535
+[#536]: https://github.com/gastownhall/bdp/issues/536
+[#537]: https://github.com/gastownhall/bdp/issues/537
