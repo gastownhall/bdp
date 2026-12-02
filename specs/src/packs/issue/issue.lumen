@@ -249,8 +249,8 @@ type IssueComment is Bead {
 // §1.2  Dependency — the relationship, as an edge resource
 // -----------------------------------------------------------------------------
 
-/// description: Dependency — a relationship FROM an Issue, carried as a first-class edge resource. It has its own identity, revision history and provenance; `createdBy`/`threadId` are ordinary body properties, not a second-class metadata bag. `unique` keys the edge by its natural key (source, target); its id derives deterministically — at most one Dependency of a given concrete type between a given pair.
-/// normative: `abstract` — only the concrete subtypes below are instantiated. Creating, re-typing or deleting a Dependency does NOT touch its endpoints' revisions; the edge carries its own identity and history. Delete is a tombstone (a terminal revision), not an erasure.
+/// description: Dependency — a relationship FROM an Issue, carried as a first-class edge resource. It has its own identity, revision history and provenance; `createdBy`/`threadId` are ordinary body properties, not a second-class metadata bag. `unique` keys the edge by its natural key `(source, target)` — at most ONE Dependency between a given pair, regardless of type; its id derives deterministically from that pair, and `type` is a non-key attribute of that single edge.
+/// normative: `abstract` — only the concrete subtypes below are instantiated. Creating a Dependency, changing its type (remove + re-add — there is no in-place retype) or deleting it does NOT touch its endpoints' revisions; the edge carries its own identity and history. Delete is a tombstone (a terminal revision), not an erasure.
 /// normative: TARGET — the parent target is `resource`, not `Issue`. Most edges point at Issues, but the attribution edges point at a PRINCIPAL (`AuthoredBy`/`AssignedTo`/`ApprovedBy`/`DelegatedFrom`), `Attests` at a skill/claim, and `CausedBy` at the triggering event. Only the homogeneous Issue→Issue subset (`ReadyAffecting` and below) narrows the target, and only a homogeneous graph can be `acyclic`.
 abstract type Dependency is unique rel<Issue, resource> {
   createdBy?: text,     // native creator string — NOT a BDP attribution
@@ -371,23 +371,64 @@ type DelegatedFrom is Dependency {}
 // carry no domain `E`. (`Result` / `rep` / `Problem` are core types.)
 
 /// description: Domain refusals of `claimIssue`.
-type ClaimError     = "already-claimed" | "closed"
+type ClaimError = union {
+  /// description: Already claimed by another worker.
+  alreadyClaimed
+  /// description: The issue is closed.
+  closed
+}
 /// description: Domain refusal of `claimNextIssue`.
-type ClaimNextError = "none-ready"
+type ClaimNextError = union {
+  /// description: No issue is ready to claim.
+  noneReady
+}
 /// description: Domain refusals of `releaseIssue`.
-type ReleaseError   = "not-claimed" | "not-owner"
+type ReleaseError = union {
+  /// description: The issue is not claimed.
+  notClaimed
+  /// description: The caller is not the current owner.
+  notOwner
+}
 /// description: Domain refusals of `heartbeatIssue`.
-type HeartbeatError = "not-claimed" | "not-owner" | "lease-expired"
+type HeartbeatError = union {
+  /// description: The issue is not claimed.
+  notClaimed
+  /// description: The caller is not the current owner.
+  notOwner
+  /// description: The claim lease has expired.
+  leaseExpired
+}
 /// description: Domain refusal of `closeIssue`.
-type CloseError     = "already-closed"
+type CloseError = union {
+  /// description: The issue is already closed.
+  alreadyClosed
+}
 /// description: Domain refusal of `reopenIssue`.
-type ReopenError    = "not-closed"
+type ReopenError = union {
+  /// description: The issue is not closed.
+  notClosed
+}
 /// description: Domain refusals of `advanceMolecule`.
-type AdvanceError   = "not-a-molecule" | "no-next-step" | "gate-unmet"
+type AdvanceError = union {
+  /// description: The issue is not a molecule.
+  notAMolecule
+  /// description: There is no next step.
+  noNextStep
+  /// description: The step's gate is unmet.
+  gateUnmet
+}
 /// description: Domain refusal of `compareAndSetMetadata` (optimistic concurrency).
-type CasError       = "expectation-mismatch"
-/// description: Domain refusal of `addDependency` — the edge would create a cycle in an acyclic graph.
-type DepAddError    = "would-cycle"
+type CasError = union {
+  /// description: The expected value did not match the current one.
+  expectationMismatch
+}
+/// description: Domain refusals of `addDependency`.
+type DepAddError = union {
+  /// description: The edge would create a cycle in an acyclic graph. Carries the thin cycle context — the dependent, the blocker, and whether the blocker is already an ancestor; full cycle PATHS are a separate read ([[issue.lumen#listDependencyCycles]]).
+  wouldCycle    { source: ref<Issue>, blocker: ref<Issue>, blockerIsAncestor: bool }
+  /// description: A Dependency already exists between this pair — one edge per pair (`unique` on `(source, target)`, [[issue.lumen#Dependency]]). Carries the existing and requested concrete types; change a type by remove + re-add.
+  alreadyExists { existingType: PathString, requestedType: PathString }
+}
 
 
 // -----------------------------------------------------------------------------
@@ -534,7 +575,7 @@ command sweepIssues(tier?: string, dryRun?: bool) -> ImportReport
 // §2.C  Dependency graph (edge resources + traversal)
 // -----------------------------------------------------------------------------
 
-/// description: Add a dependency edge — CREATES a Dependency resource (default concrete type `Blocks`). `source` = the dependent/blocked issue, `target` = what it depends on (the blocker); `bd dep add <source> <target>`. A same-key re-add is the upsert that `unique` already implies, not a special path. (`issue/dep/add`.)
+/// description: Add a dependency edge — CREATES a Dependency resource (default concrete type `Blocks`) with create-semantics (fail-if-exists). `source` = the dependent/blocked issue, `target` = what it depends on (the blocker); `bd dep add <source> <target>`. A re-add of an EXISTING pair REFUSES — one edge per pair ([[issue.lumen#Dependency]]) — faulting `DepAddError.alreadyExists` (409) with the existing and requested types; it is NOT an upsert. Change an edge's type by remove + re-add (native `bd`'s flow). (`issue/dep/add`.)
 /// cli.name: "dep add"
 command addDependency(
     /// cli.positional: 0
@@ -553,16 +594,13 @@ command addDependency(
     threadId?:  text
   ) -> Result<rep<Dependency>, DepAddError>
 
-/// description: Remove a dependency edge — DELETES (tombstones) the Dependency resource, identified by its `(source, target, type)` endpoint pair (native `bd dep remove <source> <target>`), symmetric with `dep add`. (`issue/dep/remove`.)
+/// description: Remove a dependency edge — DELETES (tombstones) the Dependency resource, identified by its `(source, target)` pair — one edge per pair, so no type is needed (native `bd dep remove <source> <target>`), symmetric with `dep add`. (`issue/dep/remove`.)
 /// cli.name: "dep remove"
 command removeDependency(
     /// cli.positional: 0
     source: ref<Issue>,
     /// cli.positional: 1
-    target: ref<resource>,
-    /// cli.alias: -t
-    /// cli.flag: --type
-    type?:  PathString
+    target: ref<resource>
   ) -> Rev
 
 /// description: The dependency edges of an issue — the Dependency resources on a source. (`issue/dep/edges`.)
