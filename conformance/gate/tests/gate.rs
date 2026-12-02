@@ -51,16 +51,22 @@ fn note_body(text: &str) -> CreateBody {
 /// inherits it. The subject reads the disposition off this stored path, so the case keys on the one
 /// string the index, the subject and the spec all share.
 const BLOCKS_KIND_PATH: &str = "dependency/ready-affecting/hard-blocking/blocks";
+/// A DANGLE-disposition kind-path: the generated index maps `dependency/authored-by -> dangle`, so a
+/// delete past an edge of this type must NOT restrict. The discrimination partner of
+/// `BLOCKS_KIND_PATH` — the two together pin that the subject READS the index rather than treating
+/// every rel type alike. An attribution edge, which core keeps dangle (a `ready-affecting` leaf is
+/// the only cascade family in the issue pack).
+const DANGLE_KIND_PATH: &str = "dependency/authored-by";
 
-/// A `Blocks`-typed structural relationship whose `target` LIVE-refs `target_id` (unpinned, so it
-/// restricts/cascades) and whose `source` refs `source_id`. The pack `authority` is omitted: the
-/// subject keys the disposition off the stored kind-path, not the package ref, so a bare This-scope
-/// edge is enough to exercise referential integrity at the core tier (Lydia: light coupling — a
-/// type-id string in the case data, no issue-crate dependency).
-fn blocks_edge_body(source_id: &str, target_id: &str) -> CreateBody {
+/// A structural relationship of `kind_path` whose `target` LIVE-refs `target_id` (unpinned, so it
+/// restricts/cascades per its disposition) and whose `source` refs `source_id`. The pack `authority`
+/// is omitted: the subject keys the disposition off the stored kind-path, not the package ref, so a
+/// bare This-scope edge is enough to exercise referential integrity at the core tier (Lydia: light
+/// coupling — a type-id string in the case data, no issue-crate dependency).
+fn edge_body(kind_path: &str, source_id: &str, target_id: &str) -> CreateBody {
     CreateBody {
-        kind: Kind(BLOCKS_KIND_PATH.into()),
-        r#type: ResourceId::head(Scope::This, Id(BLOCKS_KIND_PATH.into())),
+        kind: Kind(kind_path.into()),
+        r#type: ResourceId::head(Scope::This, Id(kind_path.into())),
         authority: None,
         properties: RawJson(Bytes::from(
             serde_json::to_vec(&serde_json::json!({
@@ -71,6 +77,11 @@ fn blocks_edge_body(source_id: &str, target_id: &str) -> CreateBody {
         )),
         metadata: RawJson(Bytes::from_static(b"{}")),
     }
+}
+
+/// A `Blocks`-typed (cascade) edge — the common case the restrict/cascade/dryRun cases drive.
+fn blocks_edge_body(source_id: &str, target_id: &str) -> CreateBody {
+    edge_body(BLOCKS_KIND_PATH, source_id, target_id)
 }
 
 fn op(n: &str) -> SurfaceId {
@@ -865,6 +876,63 @@ async fn delete_dry_run_previews_without_committing(r: &RemoteScope) -> Result<V
         if got.not_implemented || got.value.is_none() {
             return Err(format!("a dryRun delete retired the {what} — a preview must commit nothing"));
         }
+    }
+    Ok(vec![])
+}
+
+/// THE SEAL (Donna-ruled the minimal non-vacuity bar for #515): `delete` WITHOUT cascade of a
+/// resource pointed at only by a DANGLE-typed edge SUCCEEDS, reaps nothing, and the edge SURVIVES
+/// (a dangle ref tolerates a retired endpoint — it now resolves to the tombstone). Claims no row.
+///
+/// WHY IT IS THE SEAL. Every other delete-RI case uses a cascade (`Blocks`) edge, so they exercise
+/// only the `cascade` arm. Council found the gap in both reviews: a subject whose `is_cascade_typed`
+/// ignored the generated index and returned `true` for EVERY type — never reading the index, the
+/// inheritance resolution, or the dangle default — would pass 46/46 with the cascade cases alone.
+/// This case is the one that fails exactly that subject: an always-cascade subject RESTRICTS here
+/// and faults 409, so the delete's `map_err` reddens. It therefore red-greens the index
+/// consultation — flip `dependency/authored-by` cascade↔dangle in the index and a correct suite
+/// changes color, which is the property that makes the other three cases mean what they claim.
+///
+/// EXACT on the empty side: `cascaded` must be EMPTY (a dangle dependent is neither restricted nor
+/// reaped), so a subject that over-reaped a dangle edge is caught here even though the cascade cases
+/// only assert PRESENCE. (The richer exact-closure fixture — multi-hop, cycle, pinned, tombstoned,
+/// unrelated — is a tracked follow-up, Donna-ruled out of #515.)
+async fn delete_with_dangle_dependent_succeeds(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    let target = ResourceId::head(Scope::This, Id("dangle-target".into()));
+    let edge_id = Id("dangle-edge".into());
+    seed(r, &target, "pointed-at-by-dangle").await?;
+    let edge = r
+        .create(Some(edge_id.clone()), edge_body(DANGLE_KIND_PATH, "dangle-source", "dangle-target"))
+        .await
+        .map_err(|e| format!("seed dangle edge: {e:?}"))?;
+    if edge.not_implemented {
+        return Err("create advertised but not_implemented".into());
+    }
+    // A dangle dependent does NOT restrict: the plain delete must SUCCEED. An always-cascade subject
+    // faults ReferentialIntegrity here, which is the regression this case exists to catch.
+    let res = r
+        .delete(target.clone(), None, false, false)
+        .await
+        .map_err(|e| format!("a DANGLE dependent must NOT restrict a plain delete, but it faulted: {e:?}"))?;
+    let dr: &DeleteResult = res.value.as_ref().ok_or("delete returned no DeleteResult")?;
+    if !dr.cascaded.is_empty() {
+        return Err(format!(
+            "a plain delete past a DANGLE dependent reaped something — cascaded must be empty: {:?}",
+            dr.cascaded.iter().map(|c| c.id.0.to_string()).collect::<Vec<_>>()
+        ));
+    }
+    // The target is retired; the dangle edge SURVIVES.
+    match r.get(&target, None).await {
+        Err(BdpError::Erased { .. }) | Err(BdpError::NotFound(_)) => {}
+        other => return Err(format!("the target must be retired after the delete, got {other:?}")),
+    }
+    let edge_ref = ResourceId::head(Scope::This, edge_id);
+    let surv = r.get(&edge_ref, None).await.map_err(|e| format!("get dangle edge after delete: {e:?}"))?;
+    if surv.not_implemented || surv.value.is_none() {
+        return Err(
+            "the DANGLE edge was reaped — a dangle disposition must let its endpoint retire while the \
+             edge itself SURVIVES".into(),
+        );
     }
     Ok(vec![])
 }
@@ -5392,6 +5460,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
     record("delete/409 restrict", &mut covered, &mut failures, delete_restricted_by_dependent_409(&remote)).await;
     record("delete cascade reaps", &mut covered, &mut failures, delete_cascade_reaps_dependents(&remote)).await;
     record("delete dryRun preview", &mut covered, &mut failures, delete_dry_run_previews_without_committing(&remote)).await;
+    record("delete/dangle no-restrict", &mut covered, &mut failures, delete_with_dangle_dependent_succeeds(&remote)).await;
     record("list", &mut covered, &mut failures, list_the_scopes_resources(&remote)).await;
     record("reads/shape", &mut covered, &mut failures, reads_page_resource_representations(&remote)).await;
     record(
