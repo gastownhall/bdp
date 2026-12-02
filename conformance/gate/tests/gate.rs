@@ -980,6 +980,14 @@ async fn representation_type_is_a_pathstring(
 /// draft-2020-12 validator. This is the instrument we were missing: the generated schema is the
 /// spec's own artefact, and the validator shares NO code with the subject's `wire.rs` — so it sees
 /// a serialization our own client would round-trip past. Returns the error strings (empty = valid).
+///
+/// ONE SEAM, NAMED. This reads the schema through `jsonschema`'s draft-2020-12 implementation — the
+/// same crate the `bdp-rs` nightly cross-check uses. So the two instruments are independent where
+/// today's bug lived (the wire code our server, client and tests all agreed on) but SHARED in the
+/// validator: if the crate misreads a draft corner, both agree wrongly and that agreement reads as
+/// corroboration when it is one validator's reading, not two. The real independence is UPSTREAM —
+/// what each fetches, how each builds the request, which subjects. Low risk (the assertions leaned
+/// on — `$ref`, `required`, `type`, `enum` — are the well-trodden ones), but the seam is here.
 fn schema_errors(def: &str, instance: &serde_json::Value) -> Vec<String> {
     let full: serde_json::Value =
         serde_json::from_str(bdp_gate::CORE_SCHEMA).expect("core.schema.json parses");
