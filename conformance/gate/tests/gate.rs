@@ -976,6 +976,108 @@ async fn representation_type_is_a_pathstring(
     }
 }
 
+/// Validate a JSON value against `core.schema.json#/$defs/<def>` with an independent
+/// draft-2020-12 validator. This is the instrument we were missing: the generated schema is the
+/// spec's own artefact, and the validator shares NO code with the subject's `wire.rs` — so it sees
+/// a serialization our own client would round-trip past. Returns the error strings (empty = valid).
+///
+/// ONE SEAM, NAMED. This reads the schema through `jsonschema`'s draft-2020-12 implementation — the
+/// same crate the `bdp-rs` nightly cross-check uses. So the two instruments are independent where
+/// today's bug lived (the wire code our server, client and tests all agreed on) but SHARED in the
+/// validator: if the crate misreads a draft corner, both agree wrongly and that agreement reads as
+/// corroboration when it is one validator's reading, not two. The real independence is UPSTREAM —
+/// what each fetches, how each builds the request, which subjects. Low risk (the assertions leaned
+/// on — `$ref`, `required`, `type`, `enum` — are the well-trodden ones), but the seam is here.
+fn schema_errors(def: &str, instance: &serde_json::Value) -> Vec<String> {
+    let full: serde_json::Value =
+        serde_json::from_str(bdp_gate::CORE_SCHEMA).expect("core.schema.json parses");
+    let defs = full.get("$defs").cloned().expect("core.schema.json has $defs");
+    let schema = serde_json::json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$defs": defs,
+        "$ref": format!("#/$defs/{def}"),
+    });
+    // Formats are ANNOTATION-ONLY in draft-2020-12 unless the validator opts in, so a rule carried
+    // by a `format` — `AbsoluteUri`'s `uri`, `Timestamp`'s `date-time` — is UNASSERTED by default:
+    // the check runs but silently skips it. Opt in, or this gate passes an illegal uri/date-time the
+    // way the nightly passed a bare `"bdp"` scope token for weeks (Shelly). Same class as the
+    // wrapper/storageClass/kind, one level deeper — a check that runs but reads nothing.
+    let validator = jsonschema::options()
+        .should_validate_formats(true)
+        .build(&schema)
+        .expect("core.schema.json $defs compile");
+    validator.iter_errors(instance).map(|e| e.to_string()).collect()
+}
+
+/// Both of `core.schema.json`'s load-bearing `format` rules are ASSERTED, not annotation-only.
+/// Shelly enumerated the schema's annotation-only surface to EXACTLY two formats — `AbsoluteUri`'s
+/// `uri` (the `Scope` guard that let a bare `"bdp"` token through for weeks) and `Timestamp`'s
+/// `date-time` — with no `content*` class lurking. This pins both: a valid value passes, a bad one
+/// reds. If someone drops `should_validate_formats(true)`, this reds rather than the gap reopening
+/// silently — a check that runs but reads nothing is the whole class this effort kills.
+#[test]
+fn schema_validation_asserts_both_format_rules() {
+    assert!(
+        schema_errors("Timestamp", &serde_json::json!("2026-12-01T00:00:00Z")).is_empty(),
+        "a valid RFC3339 timestamp must pass"
+    );
+    assert!(
+        !schema_errors("Timestamp", &serde_json::json!("not-a-date")).is_empty(),
+        "a bad date-time must red — `format` is annotation-only unless asserted"
+    );
+    assert!(
+        schema_errors("AbsoluteUri", &serde_json::json!("https://scope.example/x")).is_empty(),
+        "a valid absolute uri must pass"
+    );
+    assert!(
+        !schema_errors("AbsoluteUri", &serde_json::json!("bdp")).is_empty(),
+        "a bare non-uri token must red — the exact scope defect that hid for weeks"
+    );
+}
+
+/// A `get` 200 body conforms to `core.schema.json#/$defs/Resource`. Claims no row.
+///
+/// THE INDEPENDENT INSTRUMENT, and the structural fix for the class behind the `{"Bead":…}`
+/// wrapper + struct `type`. Every other shape case reads through our own client, which shares
+/// `wire.rs` with the subject — so a wrong serialization serializes and deserializes consistently
+/// and nothing complains. This validates the RAW bytes against the spec's generated schema with a
+/// standard validator that shares no code with the subject, so any divergence the schema pins —
+/// an envelope wrapper, a missing/extra member, a wrong member type — fails here without anyone
+/// enumerating it. `get` has no page/cursor, so it needs no spec ruling to run; the page reads
+/// (`list`/`revisions` against `ResourcePage`) follow once `ResourcePage.cursor` optionality is
+/// ruled, and the remaining ops once their success schemas are pinned.
+async fn the_get_200_body_conforms_to_the_resource_schema(
+    r: &RemoteScope,
+    host: &str,
+) -> Result<Vec<SurfaceId>, String> {
+    let target = ResourceId::head(Scope::This, Id("schema-get".into()));
+    seed(r, &target, "schema-get").await?;
+    let resp = send(Outgoing {
+        method: "GET",
+        host,
+        target: "/schema-get",
+        headers: Vec::new(),
+        body: Vec::new(),
+    })
+    .await
+    .map_err(|e| format!("raw GET /schema-get: {e:?}"))?;
+    if resp.status != 200 {
+        return Err(format!("GET /schema-get: expected 200, got {}", resp.status));
+    }
+    let body: serde_json::Value =
+        serde_json::from_slice(&resp.body).map_err(|e| format!("get body is not JSON: {e}"))?;
+    let errors = schema_errors("Resource", &body);
+    if !errors.is_empty() {
+        return Err(format!(
+            "`get` 200 body does not conform to core.schema.json#/$defs/Resource \
+             ({} error(s); showing up to 4): {}",
+            errors.len(),
+            errors.iter().take(4).cloned().collect::<Vec<_>>().join(" | ")
+        ));
+    }
+    Ok(vec![])
+}
+
 /// A filtered `list` must be REFUSED, not silently unfiltered. Claims no row.
 ///
 /// `capabilities()` advertises `ListCaps { conditions: [] }` over this binding because no `Filter`
@@ -4771,6 +4873,13 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         &mut covered,
         &mut failures,
         representation_type_is_a_pathstring(&remote, &addr),
+    )
+    .await;
+    record(
+        "schema/get",
+        &mut covered,
+        &mut failures,
+        the_get_200_body_conforms_to_the_resource_schema(&remote, &addr),
     )
     .await;
     record(
