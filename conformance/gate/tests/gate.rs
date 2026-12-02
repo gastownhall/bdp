@@ -22,7 +22,7 @@ use bdp_primitives::{
     Guards, Id, IdModel, JsonPatch, Kind, PatchCaps, PrimitiveCapabilities, PutCaps, RawJson,
     Representation, ExportRecord, FieldPath, ListCondition, ListFilter, Page, PushEvent, PushResult,
     Request, ResourceId, Cursor,
-    Rev, RevisionModel, Scope, ScopeCapabilities, Selector, StorageClass,
+    Rev, RevisionModel, Scope, ScopeCapabilities, Selector, SortDirection, SortKey, StorageClass,
 };
 use bdp_protocol::http::{send, Outgoing};
 use bdp_protocol::{RemoteScope, Server};
@@ -614,6 +614,81 @@ async fn create_duplicate_409(r: &RemoteScope) -> Result<Vec<SurfaceId>, String>
         Err(BdpError::AlreadyExists(_)) => Ok(vec![fault("create", 409)]),
         other => Err(format!("expected AlreadyExists (409), got {other:?}")),
     }
+}
+
+/// #498/#548 — a scope advertising `ListCaps.sort: true` HONORS the ordering, and a malformed sort
+/// field faults 400. The subject orders a window by the requested `[SortKey]`, so `asc` and `desc`
+/// are REVERSES of each other; a subject that advertises `sort: true` but silently ignores it
+/// returns the default (id-ascending) order both times, so `desc` cannot reverse `asc` — the
+/// advertise-but-ignore path core.lumen#SortKey forbids. A first segment that is not an envelope
+/// root is a bad parameter VALUE: 400 `invalid-parameter` (list's existing row, no new surface).
+async fn list_sort_is_honored_and_a_bad_field_is_refused(
+    r: &RemoteScope,
+) -> Result<Vec<SurfaceId>, String> {
+    // Seed three resources whose ids arrive OUT of sorted order, so a subject that ignored `sort`
+    // would return its default (id-ascending) order and `desc` could not reverse `asc`.
+    for s in ["sortcase-2", "sortcase-3", "sortcase-1"] {
+        seed(r, &ResourceId::head(Scope::This, Id(s.into())), s).await?;
+    }
+    let by_id = |d| vec![SortKey { field: FieldPath(vec!["id".to_string()]), direction: d }];
+
+    let asc_res = r
+        .list(&ListFilter(vec![]), &by_id(SortDirection::Asc), Page::default())
+        .await
+        .map_err(|e| format!("asc list: {e:?}"))?;
+    let asc: Vec<String> = asc_res
+        .value
+        .ok_or("asc list returned no value")?
+        .iter()
+        .map(|rep| rep.id().id.0.to_string())
+        .filter(|s| s.starts_with("sortcase-"))
+        .collect();
+
+    let desc_res = r
+        .list(&ListFilter(vec![]), &by_id(SortDirection::Desc), Page::default())
+        .await
+        .map_err(|e| format!("desc list: {e:?}"))?;
+    let desc: Vec<String> = desc_res
+        .value
+        .ok_or("desc list returned no value")?
+        .iter()
+        .map(|rep| rep.id().id.0.to_string())
+        .filter(|s| s.starts_with("sortcase-"))
+        .collect();
+
+    let want_asc = ["sortcase-1", "sortcase-2", "sortcase-3"];
+    if asc.iter().map(|s| s.as_str()).collect::<Vec<_>>() != want_asc {
+        return Err(format!(
+            "`sort` asc by [\"id\"] gave {asc:?}, want {want_asc:?} — the advertised ordering was \
+             not honored (a subject that ignores `sort` returns its default order)"
+        ));
+    }
+    let want_desc = ["sortcase-3", "sortcase-2", "sortcase-1"];
+    if desc.iter().map(|s| s.as_str()).collect::<Vec<_>>() != want_desc {
+        return Err(format!(
+            "`sort` desc by [\"id\"] gave {desc:?}, want {want_desc:?} — `direction` was ignored; a \
+             scope advertising `sort: true` MUST honor it, so `desc` reverses `asc` rather than \
+             repeating the default order (the advertise-but-ignore path core.lumen#SortKey forbids)"
+        ));
+    }
+
+    // THE MALFORMED-FIELD TRIGGER: a first segment that is not an envelope root → 400
+    // `invalid-parameter`, the same rule a `Filter` condition's field follows.
+    let bad = vec![SortKey {
+        field: FieldPath(vec!["not-an-envelope-root".to_string()]),
+        direction: SortDirection::Asc,
+    }];
+    match r.list(&ListFilter(vec![]), &bad, Page::default()).await {
+        Err(BdpError::InvalidParameter { .. }) => {}
+        other => {
+            return Err(format!(
+                "a `sort` whose first segment is not an envelope field must fault 400 \
+                 `invalid-parameter` (the Filter malformed-field rule); got {other:?}"
+            ))
+        }
+    }
+
+    Ok(vec![fault("list", 400)])
 }
 
 /// Seed an explicit id with `put`, `delete` it, then `get` it → 410 Erased (tombstone: a terminal
@@ -5899,6 +5974,14 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
         &mut failures,
         &mut ran_ok,
         the_format_header_refusals(&remote, &addr),
+    )
+    .await;
+    record(
+        "list sort honored + bad-field 400",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        list_sort_is_honored_and_a_bad_field_is_refused(&remote),
     )
     .await;
     record(
