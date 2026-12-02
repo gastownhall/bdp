@@ -40,6 +40,7 @@ CLI renders it. The pre-v0.2 beads CLI (Links, History, Transfer, …) is archiv
 [core.lumen#ServiceDescriptor]: ../../specs/src/core/core.lumen
 [core.lumen#ResourcePage]: ../../specs/src/core/core.lumen
 [core.lumen#Capabilities]: ../../specs/src/core/core.lumen
+[core.lumen#Alias]: ../../specs/src/core/core.lumen
 
 ---
 
@@ -73,10 +74,28 @@ commands (see §6).
 | flag | effect |
 |---|---|
 | `--scope <uri>` | the target scope (§1) |
-| `--principal <id>` | the acting principal — rides in a write/call's `provenance` |
+| `--principal <id>` | the acting principal — `call` ONLY, see below |
 | `--select` / `--include <ptr>` / `--omit <ptr>` / `--expand <name>` | read projection (§5) |
 | `--output-mode <mode>` | `json` (default, pretty) · `raw` (compact) · `text` (shape-aware: lists → table, singletons → property view — §5.1). *Deferred:* `jsonl`, `ids` |
 | `--if-revision <rev>` | optimistic-concurrency guard on a write (`If-Match`) |
+
+> **`--principal` is a `call` flag, and this table used to claim otherwise.** It said the principal
+> "rides in a write/call's `provenance`". The write half is not merely unimplemented — it is
+> refused by the wire. [core.lumen] lists `provenance` among the SERVICE-SET envelope members
+> (with `createdAt`, `retired`, `storageClass`): supplied on `put` it is IGNORED, and supplied on
+> `create` it is refused `400` `invalid-parameter`, "because `create` is a closed input and a
+> writer MUST NOT forge such a value at birth". `WriteBody` admits the member only so a
+> `get` → `put` round-trip of a whole `rep` validates against the schema.
+>
+> Confirmed against a live scope: a `create` carrying `provenance.principals` answers `400`
+> `invalid-parameter` while the identical `create` without it answers `201`.
+>
+> The one carrier is `Request.provenance` on `call`, which core declares as "the caller's part of
+> provenance only (principals/message/metadata); never server fields" — so `--principal` sends
+> `principals` and nothing else (a caller cannot supply `basis`). **On a write, who is acting
+> reaches the service by authentication, not by a flag**, and a service "MUST NOT invent a
+> principal to fill an absent role". A `--principal` on `create`/`put` is therefore a usage error
+> rather than a silently dropped argument.
 
 ## 3. The primitives — route table
 
@@ -122,6 +141,14 @@ collection read is `GET /-/list` ([core.lumen#ServiceDescriptor]).
 > the split is deterministic AND a crafted `%2D` cannot forge it
 > ([core.lumen#PathString]). No core.lumen fix is pending; the table
 > above is the 0.2.3 wire, and the live deployed reference serves it.
+
+> **All fourteen rows are implemented in the reference client** as of 2026-12-01. Eight were;
+> `call`, `cancel`, `pull`, `push` and `import` were the surface that had never been exposed, and
+> all five already had trait methods behind them, so completing the table needed no wire change and
+> no trait change. `import` resumes (it re-offers from `acceptedThrough` until the ack is
+> `complete`) and refuses a stream that does not end with `ExportEnd`, the same reader obligation
+> `export` discharges on the way out. `call` and `cancel` can only refuse against the backends in
+> that workspace — none implements them — which is the specified behaviour below, not a gap.
 
 **Capability gating.** A scope advertises which primitives it offers; **absent means not
 supported**. `get` + discovery are the only mandatory floor. A request for an un-offered
@@ -333,6 +360,46 @@ target's canonical id. See [core.lumen#Alias](../../specs/src/core/core.lumen).
 - `bdp alias list [<target>]` — the reverse lookup: with `<target>`, the names that point at it
   (`list /sys/aliases` filtered on `target`); with no argument, every alias in the scope.
 
+> **Every one of these is GATED on the advertised `aliases` capability**, checked before anything
+> is sent, and the gate is the substance of the subcommand rather than ceremony. [core.lumen] is
+> explicit that aliases "are present only when the scope advertises the `aliases` capability" — and
+> that "no alias-specific operation exists", which is why these are five wrappers and not a
+> primitive.
+>
+> What the gate protects against, measured against a live `fs`-backed scope advertising no
+> `aliases` **before the service-side guard below landed**: `PUT /sys/aliases/x` answered **200**
+> and stored a resource with `type: "alias"` and a `target`, while `GET /x` answered **404**. The
+> binding looked perfect and resolved nothing. An operator reaching for a bare `put` — the obvious
+> move with no `alias` subcommand — got exactly that. A refusal is strictly better than an inert
+> binding, so an ungated `alias` would be worse than none. The client gate and the service now
+> agree, but they are independent: the gate still earns its place against an older service.
+>
+> **That `200` is now a refusal, and the rule behind it is narrower than "aliases are special".**
+> Reserved first segments (`sys`, `bdp`) refuse every write by DEFAULT — Donna's ruling of
+> 2026-12-01: creating a resource directly under `sys` must fail, and since an intrinsic *may*
+> define writes on its own or a subordinate id but is unlikely to, refusal is the default rather
+> than the exception. The check is segment-bounded, so `system/x` stays an ordinary writable id.
+>
+> The one carve-out is **`put` and `delete`, at a binding under `sys/aliases/`, on a scope that
+> advertises `aliases`** — no other verb and no other path. That is exactly the set
+> [core.lumen#Alias] sanctions: `put` binds or repoints, `delete` removes, `get` reads, `list` over
+> `sys/aliases` filtered on `target` enumerates. `create` is **not** an alias verb, and `patch`
+> appears only in the OVERLAY rule — a patch on an alias *name* acts on the *target*, because "the
+> binding itself is addressed directly at `sys/aliases/{name}`, never through the overlay". The
+> narrowing is load-bearing rather than tidy: with the verb check disabled, a `create` proposing
+> `sys/aliases/byCreate` answered **201**.
+>
+> **This was a design gap, not a conformance defect**, and an earlier draft of this note had it
+> the other way round. core.lumen is *silent* on write semantics under a reserved prefix, so there
+> was no spec'd wire for an implementation to diverge from; it needed a ruling, and got one.
+> (bdp#504 filed it with the class deliberately left open, which was the right call.)
+>
+> **Not yet implemented:** the `bdp alias <name> <target>` git-style precedence shorthand (use the
+> explicit `set`), and the reverse-lookup filter's comparison, which is unsettled — core says the
+> match is `target` "against the canonical id string" while the stored member is a `ref` object,
+> and no scope advertising `aliases` exists to settle which. The reference client builds the
+> string form and labels it unexercised.
+
 ## 9. The service-side CLI — `bdpd serve`
 
 > **First-cut shape, for design** (replaces the ad-hoc `bdp-issue-serve`). The service side
@@ -362,6 +429,15 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
   a declared domain `E`) · `fault` (the Problem's status) · `canceled` (202-settled async).
 - Exit status: `0` ok · `3` capability-not-supported (501) · `4` a 4xx (not-found, conflict,
   domain failure) · `5` other. The Problem/Outcome body is always emitted.
+- **The `Outcome` kinds mapped onto those statuses**, which the list above left implicit:
+  `success` → `0` · `failure` → `4` (it IS the "domain failure" that row names) ·
+  `fault` → the Problem's own status, by the same mapping a pre-dispatch Problem takes, so one
+  Problem gets one exit status whichever side of dispatch raised it · `canceled` → `0`. Canceled
+  is a SETTLED fate the caller asked for, not a breakage; exiting non-zero on it would make
+  cancellation indistinguishable from failure to a script.
+- A **local** refusal — a malformed `--arg`, an unterminated import stream, an unknown `--mode` —
+  never reaches the scope and so has no Problem. Those exit `5` (or `2` for an argument the parser
+  rejects outright); only `0`/`3`/`4` carry wire meaning.
 
 ---
 
@@ -375,6 +451,17 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 - The alias registry mechanism (how names bind/resolve) — confirm in the addressing design.
 - §5 shaping rule 2 (computed-field hiding) — blocked until a scope serves `TypeDef`s with
   `computed` markers; see the note in §5.
+- `ListCaps.sort` has **no carrier on the wire**, so there is no `--sort` flag to add and none is
+  missing. The field is in `ListCaps`' required set and documented "Whether server-side sort is
+  offered", but no operation in [core.lumen] or the generated OpenAPI declares a `sort` parameter
+  (measured at `e4c687ef`: `sort` occurs exactly twice in each file, both times in that one
+  schema), and nothing carries it implicitly — `ConditionKind` is eight predicates, and every
+  `order` in core is stream/commit order in export/import/push. A deployed scope advertises
+  `"sort": true` today. Tracked for 0.2.4 as a wire fix; **not** a CLI gap, and a flag added here
+  would have nothing to send. Sorting also interacts with cursor paging, since `after`-continuation
+  is only defined relative to an ordering, so the carrier is an ordering model and not one
+  parameter.
+- `alias` precedence sugar and the reverse-lookup filter comparison (§8).
 - §9's client/service split — `bdp serve` exists today; see the note in §9.
 - Backend-discovery cleanups this doc assumes: drop the legacy top-level `operations` list
   (the `packs[].operations` are authoritative), filter `apply` out of wire caps, emit the
