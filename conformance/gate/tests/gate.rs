@@ -437,6 +437,10 @@ async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<Sur
     }
     let doc: serde_json::Value = serde_json::from_slice(&resp.body)
         .map_err(|e| format!("capabilities body is not JSON: {e}"))?;
+    // `/sys/capabilities` is a `get` on a /sys bead -> `rep<Capabilities>`, so the capability
+    // document rides in `body`. The envelope shape (id/type/body) is asserted by the
+    // `capabilities/rep` schema case; here we read the document out of `body` and check its surface.
+    let doc = doc.get("body").cloned().unwrap_or(doc);
 
     // `core` — the base package's primitives — must be present and a RECORD keyed by primitive, not
     // the old `primitives` member and not an array of single-key objects. Collect the advertised
@@ -1033,6 +1037,56 @@ fn schema_validation_asserts_both_format_rules() {
         !schema_errors("AbsoluteUri", &serde_json::json!("bdp")).is_empty(),
         "a bare non-uri token must red — the exact scope defect that hid for weeks"
     );
+}
+
+/// The `GET /sys/capabilities` 200 body conforms to `core.schema.json#/$defs/Resource`. Claims no row.
+///
+/// `/sys/capabilities` is a `get` on a /sys BEAD (Donna's ruling, made so across the land), so its
+/// 200 is pinned to `Resource` — the full `rep<T>` envelope, not the bare `{core, scope}` document.
+/// `the_get_200_body_conforms_to_the_resource_schema` validates an ORDINARY resource read and never
+/// this route, so the one read that fails is the one the gate didn't look at — the instrument aimed
+/// just past the defect, the exact shape this effort exists to kill. This points it AT the route.
+async fn the_capabilities_read_conforms_to_the_resource_schema(
+    host: &str,
+) -> Result<Vec<SurfaceId>, String> {
+    let resp = send(Outgoing {
+        method: "GET",
+        host,
+        target: "/sys/capabilities",
+        headers: Vec::new(),
+        body: Vec::new(),
+    })
+    .await
+    .map_err(|e| format!("raw GET /sys/capabilities: {e:?}"))?;
+    if resp.status != 200 {
+        return Err(format!("GET /sys/capabilities: expected 200, got {}", resp.status));
+    }
+    let body: serde_json::Value = serde_json::from_slice(&resp.body)
+        .map_err(|e| format!("capabilities body is not JSON: {e}"))?;
+    let errors = schema_errors("Resource", &body);
+    if !errors.is_empty() {
+        return Err(format!(
+            "`GET /sys/capabilities` 200 body does not conform to core.schema.json#/$defs/Resource \
+             ({} error(s); showing up to 4): {} — a /sys bead read is a `rep<T>` envelope, not a \
+             bare capabilities document",
+            errors.len(),
+            errors.iter().take(4).cloned().collect::<Vec<_>>().join(" | ")
+        ));
+    }
+    // A capabilities bead is INTRINSIC (core.lumen#StorageClass "capability beads are intrinsic" —
+    // computed, not stored). The schema admits `storageClass` but does not require it here, so pin
+    // the value: the envelope must self-describe as `intrinsic`, or a reader cannot tell a computed
+    // bead from a stored one. (Lydia's #494 ruling.)
+    match body.get("storageClass").and_then(|s| s.as_str()) {
+        Some("intrinsic") => {}
+        other => {
+            return Err(format!(
+                "`GET /sys/capabilities` has storageClass {other:?}, not \"intrinsic\" — a capability \
+                 bead is computed, not stored (core.lumen#StorageClass); the envelope must say so"
+            ));
+        }
+    }
+    Ok(vec![])
 }
 
 /// A `get` 200 body conforms to `core.schema.json#/$defs/Resource`. Claims no row.
@@ -4992,6 +5046,13 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         &mut covered,
         &mut failures,
         the_capability_surface_is_the_specs_shape(&addr),
+    )
+    .await;
+    record(
+        "capabilities/rep",
+        &mut covered,
+        &mut failures,
+        the_capabilities_read_conforms_to_the_resource_schema(&addr),
     )
     .await;
     record(
