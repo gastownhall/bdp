@@ -1100,11 +1100,32 @@ fn d9_catalogue() -> (String, String) {
     (block, rest)
 }
 
-/// A declared Problem code that appears NOWHERE outside the D.9 catalogue — so nothing in the spec
-/// binds it to a status, an operation, or a producing condition.
-pub fn orphan_codes() -> Vec<String> {
+/// The corpus `orphan_codes` searches: `core.lumen` with BOTH the D.9 catalogue AND the
+/// `type ProblemCode = …` declaration removed. The declaration enumerates every code by
+/// construction, so a code mentioned ONLY there — with no producing condition, operation or status
+/// anywhere else — would otherwise match itself and never read as an orphan. That is the tautology
+/// of gastownhall/bdp#529: D.9-removal alone is necessary and not sufficient, because the register
+/// has a SECOND home (the type) that lives outside D.9 and so survives `d9_catalogue`. The
+/// declaration is a single line (`type ProblemCode = "…" | "…"`); it is stripped to end-of-line.
+fn code_wire_home_corpus() -> String {
     let (_, rest) = d9_catalogue();
-    problem_codes().into_iter().filter(|c| !rest.contains(c.as_str())).collect()
+    let Some(start) = rest.find("type ProblemCode") else {
+        panic!(
+            "core.lumen no longer declares `type ProblemCode` outside D.9. The orphan search must \
+             exclude that declaration (it lists every code), so this strip must track where it moved."
+        )
+    };
+    let end = rest[start..].find('\n').map(|i| start + i).unwrap_or(rest.len());
+    format!("{}{}", &rest[..start], &rest[end..])
+}
+
+/// A declared Problem code that appears NOWHERE outside the D.9 catalogue AND its own
+/// `type ProblemCode` declaration — so nothing in the spec binds it to a status, an operation, or a
+/// producing condition. Searching the corpus with both registers removed is what makes this a real
+/// check rather than a code supplying its own evidence (gastownhall/bdp#529).
+pub fn orphan_codes() -> Vec<String> {
+    let corpus = code_wire_home_corpus();
+    problem_codes().into_iter().filter(|c| !corpus.contains(c.as_str())).collect()
 }
 
 /// The declared codes with no wire home, registered so the gate is green on the KNOWN set and red
@@ -2276,6 +2297,49 @@ mod tests {
                  is now a false claim. Remove it. ({why})"
             );
         }
+    }
+
+    /// THE ORPHAN SEARCH IS NOT TAUTOLOGICAL — gastownhall/bdp#529. The authoritative
+    /// `type ProblemCode` enumeration lists every code and sits OUTSIDE the D.9 catalogue, so a
+    /// corpus with only D.9 removed contains every code by construction: `orphan_codes` over it was
+    /// structurally incapable of returning a nonempty set, and "removing every producing condition
+    /// for a code still leaves the check green" was literally true. This pins the two halves of the
+    /// repair so it cannot silently return to tautology.
+    #[test]
+    fn the_orphan_search_excludes_the_type_declaration() {
+        // (a) THE OLD CORPUS WAS A TAUTOLOGY: D.9-removed-only homes EVERY declared code, via the
+        // `type ProblemCode` declaration alone — no producing line needed. If this ever stops being
+        // true the declaration moved, and the strip below must move with it.
+        let (_, d9_removed_only) = d9_catalogue();
+        assert!(
+            d9_removed_only.contains("type ProblemCode"),
+            "the `type ProblemCode` declaration is not in the D.9-removed corpus — the premise of \
+             the #529 fix (a second register outside D.9) no longer holds; re-derive the strip"
+        );
+        for code in problem_codes() {
+            assert!(
+                d9_removed_only.contains(&code),
+                "sanity: the declaration should home {code:?} for free in the OLD corpus"
+            );
+        }
+
+        // (b) THE FIX: the search corpus excludes that declaration, so a code is present only via a
+        // real producing line — not via the register enumerating itself.
+        let corpus = code_wire_home_corpus();
+        assert!(
+            !corpus.contains("type ProblemCode"),
+            "the orphan corpus still carries the `type ProblemCode` declaration — the tautology is \
+             back and every code would home itself"
+        );
+
+        // (c) AND IT BITES: a code present in NEITHER a producing line nor the two registers is
+        // flagged. A synthetic home-less code stands in for a real one losing its last producing
+        // line — the exact regression the reviewer removed a condition to provoke, which the old
+        // corpus could not see.
+        assert!(
+            !corpus.contains("a-code-the-spec-never-produces"),
+            "a home-less code must be absent from the orphan corpus so the filter can flag it"
+        );
     }
 
     /// The OpenAPI's COPY of the register agrees with the schema's, member for member.
