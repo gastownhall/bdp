@@ -479,3 +479,81 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 - Backend-discovery cleanups this doc assumes: drop the legacy top-level `operations` list
   (the `packs[].operations` are authoritative), filter `apply` out of wire caps, emit the
   dependency types, disambiguate the type-level `edges` field from the `dep edges` op.
+
+---
+
+## Appendix A — beads 1.3.4 v0 HTTP protocol parity
+
+**Why this exists.** The end goal is `bd connect` speaking BDP alongside the `bdp` client, so
+**every operation in beads 1.3's v0 HTTP protocol must be expressible over BDP** without losing a
+1.3.* capability. This appendix is the durable registry of that audit: the v0 operation checklist,
+each operation's BDP home, and every misalignment found. New `bdp` flags MAY be added; existing
+1.3.* behaviour MUST keep working.
+
+**Pinned surfaces (audit coordinate).**
+- Compatibility floor: `donnabox/beads` tag `v1.3.4` (`a60c4c3a`); v0 protocol = `internal/httpapi/routes.go` + `engdocs/design/bd-serve-v0.md` + the `cmd/bd/*_proxied_server.go` handlers.
+- BDP spec: `gastownhall/bdp@6e3de3dd`, `core.lumen` blob `bde5c748` (13 primitives); stdlib `stdlib.lumen`; issue pack `issue.lumen`.
+- BDP CLI impl: `bdp-cleanroom-v023@61121f9` (`crates/bdp-cli`).
+- Audit order (Donna, 2026-12-02): **primitives → stdlib → issue.lumen.**
+
+**Sidebar convention.** Where a misalignment attaches to a specific place in this doc, a
+recognizable inline marker is left there: a block-quote beginning `> ⚠ PARITY[A-NNN]:` naming the
+registry id below, so the collected view (this appendix) and the co-located view stay linked.
+
+**Status legend.** `unaudited` = not yet checked · `ok` = covered, verified · `gap` = a logged
+misalignment (see registry) · `watch` = suspected gap, not yet confirmed. The "BDP home" column is
+a **hypothesis/roadmap until its phase audit**, not a verified claim.
+
+### A.1 v0 operation checklist (38 operations)
+
+| v0 operation | HTTP | cap token | BDP home (hypothesis) | phase | status |
+|---|---|---|---|---|---|
+| issues.get | GET /issues/{id} | issues.get | primitive `get` | primitives | unaudited |
+| issues.list | GET /issues | issues.list | primitive `list` | primitives | unaudited |
+| issues.query | GET /issues:query | issues.query | stdlib `query` | stdlib | unaudited |
+| issues.count | GET /issues:count | issues.count | stdlib `count` | stdlib | unaudited |
+| issues.related | GET /issues/{id}/related | issues.related | issue.lumen / graph | issue | unaudited |
+| comments.list | GET /issues/{id}/comments | — | issue.lumen (annotation) | issue | unaudited |
+| issues.create | POST /issues | issues.create | primitive `create` | primitives | unaudited |
+| issues.update | PATCH /issues/{id} | issues.update | primitive `patch` | primitives | unaudited |
+| issues.delete | POST /issues:delete | issues.delete | primitive `delete` | primitives | unaudited |
+| issues.claim | POST /issues/{id}:claim | issues.claim | issue.lumen `call` | issue | unaudited |
+| issues.release | POST /issues/{id}:release | issues.release | issue.lumen `call` | issue | unaudited |
+| issues.close | POST /issues/{id}:close | issues.close | issue.lumen `call` | issue | unaudited |
+| issues.reopen | POST /issues/{id}:reopen | issues.reopen | issue.lumen `call` | issue | unaudited |
+| issues.casMetadata | POST /issues/{id}:casMetadata | — | primitive `patch` + guard / `call` | primitives | unaudited |
+| issues.claimNext | POST /issues:claimNext | — | issue.lumen `call` | issue | unaudited |
+| issues.sweep | POST /issues:sweep | issues.sweep | issue.lumen `call` | issue | unaudited |
+| issues.batchCreate | POST /issues:batchCreate | — | stdlib `batch` | stdlib | unaudited |
+| issues.batchApply | POST /issues:batchApply | — | stdlib `batch` | stdlib | unaudited |
+| issues.batchClose | POST /issues:batchClose | — | stdlib `batch` | stdlib | unaudited |
+| dependencies.list | GET /dependencies | dependencies.list | issue.lumen (rel) | issue | unaudited |
+| dependencies.count | GET /dependencies:count | dependencies.count | issue.lumen (rel) | issue | unaudited |
+| dependencies.blocking | GET /dependencies/blocking | dependencies.blocking | issue.lumen | issue | unaudited |
+| dependencies.cycles | GET /dependencies/cycles | dependencies.cycles | graph / stdlib | stdlib | unaudited |
+| dependencies.tree | GET /dependencies/tree | dependencies.tree | graph / stdlib | stdlib | unaudited |
+| dependencies.add | POST /dependencies:add | dependencies.add | issue.lumen (rel create) | issue | unaudited |
+| dependencies.remove | POST /dependencies:remove | dependencies.remove | issue.lumen (rel delete) | issue | unaudited |
+| ready.list | GET /ready | ready.list | issue.lumen `call` | issue | unaudited |
+| ready.count | GET /ready:count | ready.count | issue.lumen `call` | issue | unaudited |
+| stats.get | GET /stats | stats.get | issue.lumen `call` | issue | unaudited |
+| context | GET /context | — | issue.lumen `call` | issue | unaudited |
+| config.list | GET /config | config.list | **no BDP home yet** | primitives | watch |
+| config.get | GET /config/{key} | config.get | **no BDP home yet** | primitives | watch |
+| config.set | PUT /config/{key} | config.set | **no BDP home yet** | primitives | watch |
+| config.unset | DELETE /config/{key} | config.unset | **no BDP home yet** | primitives | watch |
+| memories.list | GET /memories | memories.list | agent-memory plane (**HELD**) | stdlib | watch |
+| memories.get | GET /memories/{key} | memories.get | agent-memory plane (**HELD**) | stdlib | watch |
+| memories.remember | POST /memories | memories.remember | agent-memory plane (**HELD**) | stdlib | watch |
+| memories.forget | DELETE /memories/{key} | memories.forget | agent-memory plane (**HELD**) | stdlib | watch |
+| events.list | GET /events | events.list | primitive `pull` | primitives | unaudited |
+| events.watch | GET /events:watch | events.watch | primitive `pull` (stream) | primitives | unaudited |
+
+### A.2 misalignment registry
+
+_One entry per confirmed misalignment, keyed `A-NNN`; `watch` rows above become entries here once a
+phase audit confirms them. Severity: **blocks** (no BDP expression of a 1.3.* operation) ·
+**degrades** (expressible but loses semantics/ergonomics) · **cosmetic**. Disposition: fix-in-cli ·
+wire-gap→Lydia · needs-ruling._
+
+_(empty — populated as the primitives → stdlib → issue phases run.)_
