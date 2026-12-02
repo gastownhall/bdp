@@ -504,6 +504,22 @@ registry id below, so the collected view (this appendix) and the co-located view
 misalignment (see registry) · `watch` = suspected gap, not yet confirmed. The "BDP home" column is
 a **hypothesis/roadmap until its phase audit**, not a verified claim.
 
+**Sweep status (2026-12-01): all three phases complete — every v0 operation audited.** The beads 1.3.4
+v0 HTTP surface maps onto BDP core primitives + stdlib + issue.lumen + ops.lumen with **four open gaps**,
+none a hard `bd connect` blocker except where noted:
+- **A-001** (degrades) — core `list` has no sort; sort via stdlib `query.sort`; the keyset ordering model
+  is #498 (wire → Lydia).
+- **A-002** (degrades) — `issues:delete` batch → stdlib `batch`; cascade/dryRun = #515 (I own).
+- **A-006** (BLOCKS) — `closeIssue` cannot express `not_closable` (open-children refusal) + no force
+  override (I own: extend issue.lumen).
+- **A-007** (BLOCKS + ruling) — `addDependency` upserts a duplicate; beads refuses (`dependency_exists`)
+  → needs a Donna ruling; `would-cycle` lacks structured context (I own the enrichment).
+
+**A-003 / A-004 / A-005 resolved:** CAS conflict codes ride the issue.lumen ops' typed `Result<_,XError>`;
+dependency reads + cycle detection exist (`graph`, `listDependencyCycles`, `getDependencyTree`); `getStats`
+exists. issue.lumen already covers ~90% of the beads issue surface; config.* lives in ops.lumen. The only
+WIRE gap for Lydia is #498 (A-001). The rest is issue.lumen/CLI work I own, plus one ruling (A-007).
+
 ### A.1 v0 operation checklist (38 operations)
 
 | v0 operation | HTTP | cap token | BDP home (hypothesis) | phase | status |
@@ -538,10 +554,10 @@ a **hypothesis/roadmap until its phase audit**, not a verified claim.
 | ready.count | GET /ready:count | ready.count | issue.lumen `countReadyWork` | issue | ok |
 | stats.get | GET /stats | stats.get | issue.lumen `getStats` → `Resource` (faceted body) | issue | ok (A-005) |
 | context | GET /context | — | issue.lumen `getContext` | issue | ok |
-| config.list | GET /config | config.list | **no BDP home yet** | primitives | watch |
-| config.get | GET /config/{key} | config.get | **no BDP home yet** | primitives | watch |
-| config.set | PUT /config/{key} | config.set | **no BDP home yet** | primitives | watch |
-| config.unset | DELETE /config/{key} | config.unset | **no BDP home yet** | primitives | watch |
+| config.list | GET /config | config.list | ops.lumen `listConfig(prefix?)` (`config list`) | ops | ok |
+| config.get | GET /config/{key} | config.get | ops.lumen `getConfig(key)` (`config get`) | ops | ok |
+| config.set | PUT /config/{key} | config.set | ops.lumen `setConfig` → `config-key-protected` on reserved ns | ops | ok |
+| config.unset | DELETE /config/{key} | config.unset | ops.lumen `unsetConfig(key)` → `Rev` (`config unset`) | ops | ok |
 | memories.list | GET /memories | memories.list | primitive `list` over `Memory` (memory.lumen) | deferred | deferred |
 | memories.get | GET /memories/{key} | memories.get | primitive `get` over `Memory` | deferred | deferred |
 | memories.remember | POST /memories | memories.remember | memory.lumen `remember` command | deferred | deferred |
