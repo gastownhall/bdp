@@ -368,7 +368,7 @@ fn apply_one(
             // uuid is fresh and can't collide.
             if id.is_some() && store.head(&scope, &id_s).is_some() {
                 return Err(BdpError::AlreadyExists(ResourceId::head(
-                    Scope::Named(ScopeName(scope.into())),
+                    Scope::This,
                     Id(id_s.into()),
                 )));
             }
@@ -394,7 +394,7 @@ fn apply_one(
                 created_at: now.clone(),
                 committed_at: now,
             });
-            Ok(ResourceId::pinned(Scope::Named(ScopeName(scope.into())), Id(id_s.into()), Rev(rev.into())))
+            Ok(ResourceId::pinned(Scope::This, Id(id_s.into()), Rev(rev.into())))
         }
         Write::Put { target, body, guards } => {
             let scope = scope_str_of(scope_name, &target.scope);
@@ -1462,8 +1462,15 @@ impl BdpScope for InMemScope {
                 // not refs — so `list` now yields the same element `revisions` does. `bead_from_row`
                 // carries the pinned `rev` from the row, so the id inside each representation still
                 // identifies the exact revision the ref form used to.
+                //
+                // SCOPE IS `This`, NOT `Named(scope_name)` (gastownhall/bdp#506). A resource this
+                // store holds lives in the operating scope, which core.lumen#Scope says has no wire
+                // token (`wire.rs`: "This has no wire token; absence = operating scope"). Stamping
+                // the store's internal key here leaked a bare `"gate"` that is not a valid `BdpScope`
+                // (an `AbsoluteUri`) — invisible until a schema validator read the id back. Every
+                // read-back site in this store is the operating scope, so all now emit `This`.
                 out.push(bead_from_row(
-                    &Scope::Named(ScopeName(self.scope_name.clone().into())),
+                    &Scope::This,
                     &Id(row.id.clone().into()),
                     row,
                 ));
@@ -1590,7 +1597,7 @@ impl BdpScope for InMemScope {
             (None, None) => 0,
         };
         let limit = page.limit.unwrap_or(100) as usize;
-        let scope_du = Scope::Named(ScopeName(self.scope_name.clone().into()));
+        let scope_du = Scope::This;
 
         let mut events = Vec::new();
         let mut last_ordinal = after;
@@ -1667,7 +1674,7 @@ impl BdpScope for InMemScope {
             .iter()
             .map(|rep| rep.id().clone())
             .collect();
-        let scope_du = Scope::Named(ScopeName(self.scope_name.clone().into()));
+        let scope_du = Scope::This;
         let mut count = 0u64;
         for rid in &ids {
             if revisions {
@@ -1703,7 +1710,7 @@ impl BdpScope for InMemScope {
                 for rec in records {
                     if let ExportRecord::Record(Representation::Bead { id, kind, r#type, authority, properties, metadata, .. }) = rec {
                         let target = ResourceId::head(
-                            Scope::Named(ScopeName(self.scope_name.clone().into())),
+                            Scope::This,
                             id.id.clone(),
                         );
                         writes.push(Write::Put {

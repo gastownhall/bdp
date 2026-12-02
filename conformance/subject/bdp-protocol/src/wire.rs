@@ -1227,10 +1227,13 @@ impl WireScopeCapabilities {
 /// `query` · `export` (snapshot) — wire-returns a `Page` window `{ items, cursor, head? }` … so
 /// `list`/`query` return a Page, NOT a bare array."
 ///
-/// `cursor` IS SERIALIZED AS NULL, NOT OMITTED, when there is nothing further to resume from. The
-/// `Page` type declares the field and the prose says "null/absent", so present-but-null satisfies
-/// both — and it distinguishes "this read has an envelope and the walk is done" from "this
-/// response has no envelope at all", which is the state this type exists to end.
+/// `cursor` IS OMITTED, NOT NULL, when there is nothing further to resume from. core.lumen#Page and
+/// core.lumen#ResourcePage declare `cursor?: Cursor` with core.lumen#Cursor = string and "ABSENT
+/// once `head` is reached — a snapshot at head carries no cursor, and a live source always carries
+/// one". A `string` admits no `null`, so absence is the only conformant "done" signal; the earlier
+/// present-but-null here was a misreading of "null/absent" — the spec prose is ABSENT, not null, and
+/// the `Resource` envelope itself (never a bare array) already distinguishes "has an envelope, walk
+/// done" from "no envelope at all". Fixes gastownhall/bdp#505.
 ///
 /// `head` IS OPTIONAL IN THE SPEC and is therefore OMITTED when the scope does not say, rather than
 /// inferred. The tempting heuristic — `items.len() < limit` — is FALSE on a final page that exactly
@@ -1239,7 +1242,9 @@ impl WireScopeCapabilities {
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct WirePage<T> {
     pub items: Vec<T>,
-    /// Null once the walk is complete. NOT `skip_serializing_if`: see the type's own docs.
+    /// Omitted once the walk is complete (ABSENT at head); a string while it continues. See the
+    /// type's own docs — the spec prose is "ABSENT once head is reached", not null.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
     pub cursor: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub head: Option<bool>,
