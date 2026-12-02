@@ -1020,6 +1020,30 @@ fn text_of(v: &serde_json::Value) -> Option<String> {
     }
 }
 
+/// Compare two resources on ONE sort key. Present values compare lexically — v0 ordering is a string
+/// compare (core.lumen#SortKey), the SAME text form `list.where` conditions use via `text_of`, so a
+/// field sorts the way it filters — reversed under `Desc`. A MISSING value (the field is absent on
+/// that resource) sorts AFTER every present value regardless of direction: the ordering stays
+/// consistent and a missing field never faults (the spec says it is ordered consistently, not that it
+/// is an error). Two missing values tie; the caller breaks every tie on id, which is unique, so the
+/// multi-key order is TOTAL and a page walk over it is deterministic.
+fn cmp_sort_value(
+    a: &Option<String>,
+    b: &Option<String>,
+    dir: SortDirection,
+) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    match (a, b) {
+        (Some(x), Some(y)) => match dir {
+            SortDirection::Asc => x.cmp(y),
+            SortDirection::Desc => x.cmp(y).reverse(),
+        },
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+}
+
 /// The advertised selector flag for one read, READ rather than hardcoded.
 ///
 /// This exists because the advertisement was DECORATIVE: across six selector-bearing reads, not
@@ -1409,7 +1433,11 @@ impl BdpScope for InMemScope {
                     ConditionKind::IsType,
                 ],
                 selector: false,
-                sort: false,
+                // This scope OFFERS server-side sort (core.lumen#ListCaps): `do_list` carries the
+                // `?sort=` `[SortKey]` param, validates each key's field like a `Filter` condition
+                // (bad first segment → 400), and HONOURS the lexicographic ordering (§1787's
+                // advertised-capability-governs-behaviour rule — a `true` here must not be ignored).
+                sort: true,
                 max_limit: None,
             }),
         ]
@@ -1611,7 +1639,30 @@ impl BdpScope for InMemScope {
 
     /// list — current resources in THIS scope (latest-rev-per-id, not deleted) matching a flat
     /// `ListFilter`, as pinned refs, ordered by id. Mirrors pg's current-state projection.
-    async fn list(&self, filter: &ListFilter, page: Page) -> Result<BdpResult<Vec<Representation>>, BdpError> {
+    async fn list(
+        &self,
+        filter: &ListFilter,
+        sort: &[SortKey],
+        page: Page,
+    ) -> Result<BdpResult<Vec<Representation>>, BdpError> {
+        // VALIDATE EVERY SORT FIELD UP FRONT, so a bad field faults (→ 400 invalid-parameter) even on
+        // an EMPTY scope: the fault is a property of the REQUEST, not of whether some resource happens
+        // to exercise the field. The probe carries exactly the nine closed roots `envelope_document`
+        // builds (the source of truth), and `field_value` — the SAME resolver `list.where` conditions
+        // use — rejects a first segment outside them. So a scope advertising `sort: true` rejects
+        // `sort=[{field:["nonsense"]}]` identically to the same bad field in a filter, zero resources
+        // present — the field-addressing rule is core.lumen#listCondition's, and core.lumen#SortKey
+        // binds a sort key's field to it.
+        if !sort.is_empty() {
+            let probe = serde_json::json!({
+                "id": null, "authority": null, "type": null, "body": null, "metadata": null,
+                "provenance": null, "createdAt": null, "storageClass": null, "retired": null,
+            });
+            for key in sort {
+                field_value(&probe, "list.sort", &key.field)?;
+            }
+        }
+
         let store = self.store.read().unwrap();
         let mut heads: Vec<&Row> = store
             .by_id
@@ -1623,6 +1674,11 @@ impl BdpScope for InMemScope {
         heads.sort_by(|a, b| a.id.cmp(&b.id));
 
         let mut out = Vec::new();
+        // Sort values are captured BESIDE each representation, because the envelope — the shape
+        // `field_value` reads — is in hand only here in the build loop. This vec stays empty and
+        // untouched when no sort was requested, so the no-sort path is byte for byte what it was
+        // before sort existed.
+        let mut sort_keys: Vec<Vec<Option<String>>> = Vec::new();
         for row in heads {
             let props: serde_json::Value =
                 serde_json::from_str(row.properties.as_deref().unwrap_or("{}")).unwrap_or(serde_json::Value::Null);
@@ -1637,6 +1693,22 @@ impl BdpScope for InMemScope {
                 }
             }
             if keep {
+                if !sort.is_empty() {
+                    // Fields are pre-validated above, so `field_value` cannot fault here on a bad
+                    // root; `ok().flatten()` takes the value (or None for an absent field), and
+                    // `text_of` is the SAME text form `list.where` compares with, so a field SORTS
+                    // the way it FILTERS.
+                    sort_keys.push(
+                        sort.iter()
+                            .map(|k| {
+                                field_value(&envelope, "list.sort", &k.field)
+                                    .ok()
+                                    .flatten()
+                                    .and_then(|v| text_of(&v))
+                            })
+                            .collect(),
+                    );
+                }
                 // #487 pins `list` success as `ResourcePage` — a page of `Resource` REPRESENTATIONS,
                 // not refs — so `list` now yields the same element `revisions` does. `bead_from_row`
                 // carries the pinned `rev` from the row, so the id inside each representation still
@@ -1655,20 +1727,56 @@ impl BdpScope for InMemScope {
                 ));
             }
         }
+        // APPLY THE REQUESTED ORDER. Without a sort the result stays in id order (the default, and
+        // the tiebreaker). A non-empty `sort` reorders by the keys lexically and direction-aware,
+        // missing fields ordered consistently (never faulting), with id as the FINAL tiebreaker so
+        // the order is TOTAL — which is exactly what makes cursor pagination over a sorted result
+        // deterministic below.
+        if !sort.is_empty() {
+            let mut paired: Vec<(Vec<Option<String>>, Representation)> =
+                sort_keys.into_iter().zip(out).collect();
+            paired.sort_by(|(ka, ra), (kb, rb)| {
+                for (i, key) in sort.iter().enumerate() {
+                    let ord = cmp_sort_value(&ka[i], &kb[i], key.direction);
+                    if ord != std::cmp::Ordering::Equal {
+                        return ord;
+                    }
+                }
+                ra.id().id.0.as_ref().cmp(rb.id().id.0.as_ref())
+            });
+            out = paired.into_iter().map(|(_, r)| r).collect();
+        }
+
         // RESUME AFTER THE CURSOR, which this read used to IGNORE. `page.after` was never looked
         // at: only `limit` was, so a caller walking the collection got PAGE ONE AGAIN, FOREVER,
         // with a 200 each time — indistinguishable from a correct first page, which is why neither
         // a test nor a grid row could see it. rc2 names exactly this: "Silently ignoring a resume
         // cursor … is NON-CONFORMANT (the silent-failure class)".
         //
-        // THE CURSOR IS THE LAST ID EMITTED, and the encoding is sound because the result is
-        // ordered BY ID — so the id IS the position, and no side table is needed to interpret it.
+        // THE CURSOR IS THE LAST ID EMITTED. Without a sort the result is ordered BY ID — so the id
+        // IS the position, and the threshold `retain` below resumes with no side table. Under an
+        // explicit sort the result is NOT id-ordered, so the sort branch resumes by POSITION instead;
         // rc2 leaves the encoding to the scope and fixes only the semantics. Found by Shelly in the
         // sibling stores; this binding had the same defect, so applying her finding rather than
         // assuming it stopped at her tree is what caught it.
         if let Some(c) = &page.after {
             let resume_after = String::from_utf8_lossy(&c.0).into_owned();
-            out.retain(|r| r.id().id.0.as_ref() > resume_after.as_str());
+            if sort.is_empty() {
+                out.retain(|r| r.id().id.0.as_ref() > resume_after.as_str());
+            } else {
+                // The cursor (still the last id emitted) names a POSITION in the sorted result, not an
+                // id threshold. Find that id and keep everything AFTER it; the order is total (id
+                // tiebreaker), so the position is unique and stable across identical requests. If the
+                // cursor id is absent — a resource deleted between pages under sort — this keeps the
+                // whole result rather than silently dropping rows: v0 does not specify delete-stability
+                // under sort, and at-least-once is not the silent-drop fault rc2 names.
+                if let Some(pos) = out
+                    .iter()
+                    .position(|r| r.id().id.0.as_ref() == resume_after.as_str())
+                {
+                    out.drain(..=pos);
+                }
+            }
         }
 
         let total_after_cursor = out.len();
@@ -1846,7 +1954,7 @@ impl BdpScope for InMemScope {
         // `list`'s reps would couple export's payload to `list`'s projection path, so a future
         // honored `ListCaps.selector` could leak a projection into a backup export never asked for.
         let ids: Vec<ResourceId> = self
-            .list(filter, page)
+            .list(filter, &[], page)
             .await?
             .value
             .unwrap_or_default()

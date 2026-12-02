@@ -214,6 +214,10 @@ fn remote_forwards(cap: &p::PrimitiveCapabilities) -> bool {
 /// not survive the hop. Forwarding `ListCaps` verbatim would advertise filtering that this
 /// binding silently drops -- and the spec is explicit that "an optional feature is never
 /// half-present". So the conditions are cleared here, where the limitation actually is.
+///
+/// `sort` is the CONTRAST that proves the rule is about encoding, not about filtering: it rides
+/// `?sort=` (a pinned wire shape), so it DOES survive the hop and is kept verbatim by `..l.clone()`.
+/// Only the sub-capability this binding cannot carry — `conditions` — is narrowed.
 fn narrow_to_binding(cap: &p::PrimitiveCapabilities) -> p::PrimitiveCapabilities {
     use p::PrimitiveCapabilities as C;
     match cap {
@@ -663,7 +667,7 @@ impl BdpScope for RemoteScope {
     /// no `Filter` encoding, so sending the request without `where` would return everything to a
     /// caller who asked for a subset. `capabilities()` already advertises `conditions: []` for the
     /// same reason; this is the enforcement behind that advertisement.
-    async fn list(&self, filter: &p::ListFilter, page: p::Page)
+    async fn list(&self, filter: &p::ListFilter, sort: &[p::SortKey], page: p::Page)
         -> Result<p::BdpResult<Vec<p::Representation>>, p::BdpError> {
         if !filter.0.is_empty() {
             return Err(p::BdpError::Backend(
@@ -687,6 +691,25 @@ impl BdpScope for RemoteScope {
         }
         if let Some(limit) = page.limit {
             q.push(format!("limit={limit}"));
+        }
+        // SORT RIDES THE QUERY as a percent-encoded JSON array, the shape `parse_sort` decodes on the
+        // server. Unlike `where`, this binding DOES carry sort (the capability is advertised), so the
+        // ordering is forwarded rather than refused; `direction` is always written explicitly.
+        if !sort.is_empty() {
+            let arr: Vec<serde_json::Value> = sort
+                .iter()
+                .map(|k| {
+                    serde_json::json!({
+                        "field": k.field.0,
+                        "direction": match k.direction {
+                            p::SortDirection::Asc => "asc",
+                            p::SortDirection::Desc => "desc",
+                        },
+                    })
+                })
+                .collect();
+            let json = serde_json::to_string(&arr).expect("sort keys serialize");
+            q.push(format!("sort={}", pct_encode(&json)));
         }
         let mut target = "/-/list".to_string();
         if !q.is_empty() {

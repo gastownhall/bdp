@@ -325,7 +325,15 @@ mod tests {
         // resume points per core.lumen#ReadRequest -- fault `(400, "malformed-request")`. BOTH codes
         // are REGISTERED (D.8's 400 row names both), so `UNREGISTERED_SITES` does not move.
         // (If #543 lands first, this becomes the cumulative value -- see that PR's SITES note.)
-        const SITES: usize = 31;
+        //
+        // 31 -> 32: `do_list` now carries `?sort=` (#548/#498 sort param). `parse_sort` structurally
+        // validates the value and the scanner sees ONE literal refusal: a malformed `sort` (not a JSON
+        // array of sort keys, a bad `direction`, a non-string field segment) faults
+        // `(400, "invalid-parameter")`. The bad-FIELD refusal (a first segment outside the nine roots)
+        // is NOT a literal here -- it rides the scope's `list` via `problem_response(&BdpError)`, the
+        // same instrument blind spot named above. The one visible code is REGISTERED, so
+        // `UNREGISTERED_SITES` does not move.
+        const SITES: usize = 32;
         assert!(
             sites.len() == SITES,
             "parsed {} `problem_body` call sites in the HTTP binding, expected {SITES}. {} Every \

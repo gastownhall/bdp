@@ -235,6 +235,26 @@ pub struct FieldPath(pub Vec<String>);
 #[derive(Clone, Debug, Default)]
 pub struct ListFilter(pub Vec<ListCondition>);
 
+/// `SortKey` — one ordering term for `list` (core.lumen#SortKey): a `field` to order by and a
+/// `direction`. A `[SortKey]` is LEXICOGRAPHIC: the first key is primary, each next breaks ties.
+/// `field` is a root-addressed `FieldPath` over the envelope, exactly as a `Filter` condition's
+/// field — a first segment that is not an envelope field faults `400 invalid-parameter`. Offered
+/// iff `ListCaps.sort`; a scope advertising `false` faults `400` on any sort request, one
+/// advertising `true` MUST honour the ordering (core.lumen#ListCaps).
+#[derive(Clone, Debug)]
+pub struct SortKey {
+    pub field: FieldPath,
+    pub direction: SortDirection,
+}
+
+/// Ascending (the default) or descending (core.lumen#SortKey `direction`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SortDirection {
+    #[default]
+    Asc,
+    Desc,
+}
+
 #[derive(Clone, Debug)]
 pub enum ListCondition {
     Compare { field: FieldPath, op: CompareOp, value: RawJson },
@@ -918,7 +938,7 @@ pub trait BdpScope: Send + Sync {
         Ok(BdpResult::not_implemented())
     }
 
-    async fn list(&self, _filter: &ListFilter, _page: Page)
+    async fn list(&self, _filter: &ListFilter, _sort: &[SortKey], _page: Page)
         -> Result<BdpResult<Vec<Representation>>, BdpError> {
         Ok(BdpResult::not_implemented())
     }

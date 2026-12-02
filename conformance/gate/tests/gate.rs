@@ -22,7 +22,7 @@ use bdp_primitives::{
     Guards, Id, IdModel, JsonPatch, Kind, PatchCaps, PrimitiveCapabilities, PutCaps, RawJson,
     Representation, ExportRecord, FieldPath, ListCondition, ListFilter, Page, PushEvent, PushResult,
     Request, ResourceId, Cursor,
-    Rev, RevisionModel, Scope, ScopeCapabilities, Selector, StorageClass,
+    Rev, RevisionModel, Scope, ScopeCapabilities, Selector, SortDirection, SortKey, StorageClass,
 };
 use bdp_protocol::http::{send, Outgoing};
 use bdp_protocol::{RemoteScope, Server};
@@ -616,6 +616,81 @@ async fn create_duplicate_409(r: &RemoteScope) -> Result<Vec<SurfaceId>, String>
     }
 }
 
+/// #498/#548 — a scope advertising `ListCaps.sort: true` HONORS the ordering, and a malformed sort
+/// field faults 400. The subject orders a window by the requested `[SortKey]`, so `asc` and `desc`
+/// are REVERSES of each other; a subject that advertises `sort: true` but silently ignores it
+/// returns the default (id-ascending) order both times, so `desc` cannot reverse `asc` — the
+/// advertise-but-ignore path core.lumen#SortKey forbids. A first segment that is not an envelope
+/// root is a bad parameter VALUE: 400 `invalid-parameter` (list's existing row, no new surface).
+async fn list_sort_is_honored_and_a_bad_field_is_refused(
+    r: &RemoteScope,
+) -> Result<Vec<SurfaceId>, String> {
+    // Seed three resources whose ids arrive OUT of sorted order, so a subject that ignored `sort`
+    // would return its default (id-ascending) order and `desc` could not reverse `asc`.
+    for s in ["sortcase-2", "sortcase-3", "sortcase-1"] {
+        seed(r, &ResourceId::head(Scope::This, Id(s.into())), s).await?;
+    }
+    let by_id = |d| vec![SortKey { field: FieldPath(vec!["id".to_string()]), direction: d }];
+
+    let asc_res = r
+        .list(&ListFilter(vec![]), &by_id(SortDirection::Asc), Page::default())
+        .await
+        .map_err(|e| format!("asc list: {e:?}"))?;
+    let asc: Vec<String> = asc_res
+        .value
+        .ok_or("asc list returned no value")?
+        .iter()
+        .map(|rep| rep.id().id.0.to_string())
+        .filter(|s| s.starts_with("sortcase-"))
+        .collect();
+
+    let desc_res = r
+        .list(&ListFilter(vec![]), &by_id(SortDirection::Desc), Page::default())
+        .await
+        .map_err(|e| format!("desc list: {e:?}"))?;
+    let desc: Vec<String> = desc_res
+        .value
+        .ok_or("desc list returned no value")?
+        .iter()
+        .map(|rep| rep.id().id.0.to_string())
+        .filter(|s| s.starts_with("sortcase-"))
+        .collect();
+
+    let want_asc = ["sortcase-1", "sortcase-2", "sortcase-3"];
+    if asc.iter().map(|s| s.as_str()).collect::<Vec<_>>() != want_asc {
+        return Err(format!(
+            "`sort` asc by [\"id\"] gave {asc:?}, want {want_asc:?} — the advertised ordering was \
+             not honored (a subject that ignores `sort` returns its default order)"
+        ));
+    }
+    let want_desc = ["sortcase-3", "sortcase-2", "sortcase-1"];
+    if desc.iter().map(|s| s.as_str()).collect::<Vec<_>>() != want_desc {
+        return Err(format!(
+            "`sort` desc by [\"id\"] gave {desc:?}, want {want_desc:?} — `direction` was ignored; a \
+             scope advertising `sort: true` MUST honor it, so `desc` reverses `asc` rather than \
+             repeating the default order (the advertise-but-ignore path core.lumen#SortKey forbids)"
+        ));
+    }
+
+    // THE MALFORMED-FIELD TRIGGER: a first segment that is not an envelope root → 400
+    // `invalid-parameter`, the same rule a `Filter` condition's field follows.
+    let bad = vec![SortKey {
+        field: FieldPath(vec!["not-an-envelope-root".to_string()]),
+        direction: SortDirection::Asc,
+    }];
+    match r.list(&ListFilter(vec![]), &bad, Page::default()).await {
+        Err(BdpError::InvalidParameter { .. }) => {}
+        other => {
+            return Err(format!(
+                "a `sort` whose first segment is not an envelope field must fault 400 \
+                 `invalid-parameter` (the Filter malformed-field rule); got {other:?}"
+            ))
+        }
+    }
+
+    Ok(vec![fault("list", 400)])
+}
+
 /// Seed an explicit id with `put`, `delete` it, then `get` it → 410 Erased (tombstone: a terminal
 /// revision that keeps the id). Covers op/delete + op/get/fault/410.
 async fn delete_then_erased(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
@@ -1078,7 +1153,7 @@ async fn list_the_scopes_resources(r: &RemoteScope) -> Result<Vec<SurfaceId>, St
     seed(r, &b, "b").await?;
 
     let res = r
-        .list(&ListFilter(vec![]), Page::default())
+        .list(&ListFilter(vec![]), &[], Page::default())
         .await
         .map_err(|e| format!("list transport: {e:?}"))?;
     if res.not_implemented {
@@ -1112,7 +1187,7 @@ async fn reads_page_resource_representations(r: &RemoteScope) -> Result<Vec<Surf
     seed(r, &target, "shape-text").await?;
 
     let listed = r
-        .list(&ListFilter(vec![]), Page::default())
+        .list(&ListFilter(vec![]), &[], Page::default())
         .await
         .map_err(|e| format!("list transport: {e:?}"))?;
     if listed.not_implemented {
@@ -1735,7 +1810,7 @@ async fn a_malformed_scope_create_is_refused(host: &str) -> Result<Vec<SurfaceId
 /// different primitive — accepting a constraint and not honouring it.
 async fn a_filtered_list_is_refused_not_ignored(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let filter = ListFilter(vec![ListCondition::Has { field: FieldPath(vec!["body".to_string(), "text".to_string()]) }]);
-    match r.list(&filter, Page::default()).await {
+    match r.list(&filter, &[], Page::default()).await {
         Err(_) => Ok(vec![]),
         Ok(res) => Err(format!(
             "a filtered `list` must not be answered over a binding that cannot carry the filter; \
@@ -3602,7 +3677,7 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
     // not the binding's, which is exactly the kind of thing a hand-picked constant hides: it would
     // have passed had the suite been smaller, and broken again as the suite grew.
     let whole = r
-        .list(&ListFilter(vec![]), Page { after: None, from: None, limit: None })
+        .list(&ListFilter(vec![]), &[], Page { after: None, from: None, limit: None })
         .await
         .map_err(|e| format!("unpaged list: {e:?}"))?
         .value
@@ -3613,7 +3688,7 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
     let mut after: Option<Cursor> = None;
     for step in 0..max_steps {
         let res = r
-            .list(&ListFilter(vec![]), Page { after: after.clone(), from: None, limit: Some(2) })
+            .list(&ListFilter(vec![]), &[], Page { after: after.clone(), from: None, limit: Some(2) })
             .await
             .map_err(|e| format!("list step {step}: {e:?}"))?;
         let reps = res.value.ok_or("list returned no value")?;
@@ -5899,6 +5974,14 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
         &mut failures,
         &mut ran_ok,
         the_format_header_refusals(&remote, &addr),
+    )
+    .await;
+    record(
+        "list sort honored + bad-field 400",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        list_sort_is_honored_and_a_bad_field_is_refused(&remote),
     )
     .await;
     record(

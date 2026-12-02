@@ -1236,7 +1236,7 @@ idempotent command delete(
 ## list
 /// bdp = { kind = "primitive", primitive = "list" }
 /// description: A collection of current resources in a scope, as a snapshot<Resource> (a FINITE cut). `where` is a Filter (the flat low bar every service supports); the full boolean/traversal `query` is a stdlib capability ([[stdlib.lumen#query]]). Snapshot — `--format page` only; `jsonl` and `sse` fault `400` (a windowed resource read, not a bulk stream).
-/// openapi = { operationId = "list", method = "GET", pathItem = "scope", tags = ["Core"], params = { where = { in = "query", schema = "Filter", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false }, after = { in = "query", schema = "Cursor", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", name = "format", schema = "Transport", required = false } }, success = { status = 200, schema = "ResourcePage" }, problem = { status = [400] } }
+/// openapi = { operationId = "list", method = "GET", pathItem = "scope", tags = ["Core"], params = { where = { in = "query", schema = "Filter", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false }, sort = { in = "query", schema = "[SortKey]", required = false }, after = { in = "query", schema = "Cursor", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", name = "format", schema = "Transport", required = false } }, success = { status = 200, schema = "ResourcePage" }, problem = { status = [400] } }
 fn list(
     /// description: The scope to list.
     scope:   Scope,
@@ -1250,6 +1250,8 @@ fn list(
     where?:  Filter,
     /// description: Projection applied to each result (overlaps `request.select`).
     select?: selector,
+    /// description: Server-side ordering — a lexicographic list of sort keys (offered iff `ListCaps.sort`); a `sort` on a scope advertising `sort: false` faults `400` (`invalid-parameter`).
+    sort?:   [ SortKey ],
     /// description: Streaming controls — resume cursor, limit, transport (`page` only).
     request?: ReadRequest
   ) -> snapshot<Resource>
@@ -1361,6 +1363,16 @@ type listCondition = union {
 ## FieldPath
 /// description: A field path as a segment array (disambiguates dotted keys); selector/patch keep JSON Pointer.
 type FieldPath = [ string ]
+
+## SortKey
+/// description: One ordering term for `list` — a field to order by, and the direction. A `[SortKey]` is lexicographic: the first key is primary, each next breaks ties. Server-side sort is offered iff [[core.lumen#ListCaps]] `sort`.
+/// normative: `field` is a root-addressed `FieldPath` over the resource envelope, exactly as a `Filter` condition's `field`; a first segment that is not an envelope field faults `400` (`invalid-parameter`), the same malformed-field rule as `Filter`. Ordering is LEXICAL in v0 (string comparison, as in `listCondition` `compare`); typed ordering by the field's declared type is the same follow-up. A resource missing the `field` is ordered consistently (it does not fault).
+type SortKey = {
+  /// description: The field to order by — a root-addressed `FieldPath` (e.g. `["body","status"]`), as in a `Filter` condition.
+  field:      FieldPath,
+  /// description: Ascending (the default) or descending.
+  direction?: "asc" | "desc"
+}
 
 ## RelativeId
 /// description: A type-path as a local id segment, relative to the scope (the target for isType's prefix/exact match).
@@ -1779,7 +1791,7 @@ type ListCaps = {
   conditions: [ConditionKind],
   /// description: Whether a `select` projection is honored.
   selector:   bool,
-  /// description: Whether server-side sort is offered.
+  /// description: Whether server-side `sort` (the `?sort=` ordering param, a `[SortKey]`) is offered. A scope advertising `false` faults `400` (`invalid-parameter`) on a `sort` request; one advertising `true` MUST honor the ordering and MUST NOT silently ignore it (the advertised-capability-governs-behaviour rule, [[core.lumen#CoreCapabilities]]).
   sort:       bool,
   /// description: Whether the compact `?where=` dialect is accepted, in addition to the URL-encoded JSON Filter floor every scope accepts.
   compactFilter: bool,

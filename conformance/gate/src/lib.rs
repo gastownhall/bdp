@@ -559,6 +559,13 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#430 item 16",
     },
+    // #498/#548 — `list` gains a `sort` wire param; a scope advertising `sort: true` MUST honor the
+    // ordering (the advertise-but-ignore path is forbidden) and a malformed sort field faults 400.
+    Registration {
+        text: "`field` is a root-addressed `FieldPath` over the resource envelope, exactly as a `Filter` condition's `field`; a first segment that is not an envelope field faults `400` (`invalid-parameter`), the same malformed-field rule as `Filter`. Ordering is LEXICAL in v0 (string comparison, as in `listCondition` `compare`); typed ordering by the field's declared type is the same follow-up. A resource missing the `field` is ordered consistently (it does not fault).",
+        disposition: Disposition::Behavioural,
+        evidence: "list_sort_is_honored_and_a_bad_field_is_refused — seeds three notes in non-sorted id order, lists by [\"id\"] asc then desc, and requires `desc` to REVERSE `asc`: a subject advertising `sort: true` but silently ignoring it returns its default (id-ascending) order both times, so the reversal fails (the advertise-but-ignore path this line forbids). The malformed-field trigger is asserted directly — a sort whose first segment is not an envelope root faults 400 `invalid-parameter` (list's existing row, no new surface). NOT asserted here: the LEXICAL-vs-typed distinction (v0 string order is not contrasted with a typed order — a named follow-up), and a field-ABSENT resource for the missing-field-consistent clause (that negative is held by bdp-inmem's own ordered-consistent tests, an argument from the subject rather than a measurement at this gate)",
+    },
 ];
 
 /// EXECUTED-CASE BINDING — which tier-2 case actually discharges each discharged obligation.
@@ -607,6 +614,13 @@ pub const OBLIGATION_CASE_BINDINGS: &[(&str, &[&str])] = &[
     (
         "malformed and faults",
         &["pull/400 both after+from (mutually exclusive resume)"],
+    ),
+    // "`field` is a root-addressed `FieldPath` … a first segment that is not an envelope field
+    // faults `400` … the same malformed-field rule as `Filter`." — bound to the case that drives
+    // BOTH halves: the subject HONORS the ordering (asc/desc reverse) and REFUSES a bad field 400.
+    (
+        "the same malformed-field rule as `Filter`",
+        &["list sort honored + bad-field 400"],
     ),
 ];
 
@@ -2140,7 +2154,7 @@ mod tests {
         // obligations, 19 registered", the 70-strong backlog I sized by reading — was computed over
         // a population that had since moved. A floor is exactly the shape that survives the change
         // it exists to report.
-        const OBLIGATIONS: usize = 104;
+        const OBLIGATIONS: usize = 105;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
@@ -2874,7 +2888,12 @@ mod tests {
         // resume points per core.lumen#ReadRequest -- fault `(400, "malformed-request")`. BOTH codes
         // are REGISTERED (D.8's 400 row names both), so `DIRECT_CODES_NOT_REGISTERED` does not move.
         // (If #543 lands first, this becomes the cumulative value -- see that PR's SITES note.)
-        const DIRECT_SITES: usize = 31;
+        //
+        // 31 -> 32: `do_list` carries `?sort=` (#548/#498). `parse_sort`'s one literal refusal -- a
+        // malformed `sort` value -- is `(400, "invalid-parameter")`, REGISTERED, so
+        // `DIRECT_CODES_NOT_REGISTERED` does not move. The bad-FIELD refusal rides the scope's `list`
+        // through `problem_response(&BdpError)`, not a literal, so the scanner does not see it.
+        const DIRECT_SITES: usize = 32;
         assert!(
             sites.len() == DIRECT_SITES,
             "the direct-producer scan found {} `problem_body` sites, expected {DIRECT_SITES}. {} \
