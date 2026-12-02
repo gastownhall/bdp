@@ -367,7 +367,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "dep add",
-      "summary": "Add a dependency edge — CREATES a Dependency resource (default concrete type `Blocks`)",
+      "summary": "Add a dependency edge — CREATES a Dependency resource (default concrete type `Blocks`) with create-semantics (fail-if-exists)",
       "parameters": [
         {
           "name": "source",
@@ -406,7 +406,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "dep remove",
-      "summary": "Remove a dependency edge — DELETES (tombstones) the Dependency resource, identified by its `(source, target, type)` endpoint pair (native `b",
+      "summary": "Remove a dependency edge — DELETES (tombstones) the Dependency resource, identified by its `(source, target)` pair — one edge per pair, so n",
       "parameters": [
         {
           "name": "source",
@@ -417,11 +417,6 @@
           "name": "target",
           "type": "ref<resource>",
           "required": true
-        },
-        {
-          "name": "type",
-          "type": "PathString",
-          "required": false
         }
       ],
       "returns": "Rev"
