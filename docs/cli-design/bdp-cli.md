@@ -853,20 +853,32 @@ Disposition: fix-in-cli (later pass)._ §5.1's `text` table columns and §5 shap
 (computed-field hiding) both wait on discovery serving `TypeDef`s with `computed` / `cli.summary`
 markers (§5 sidebar). No new divergence — logged so the trifecta list is complete.
 
-### B.4 Wire-change candidates — for the 0.2.3-vs-0.2.4 triage (Donna's call)
+### B.4 Wire-change candidates — 0.2.3-vs-0.2.4 triage
 
-Exactly two divergences touch the frozen core wire. Everything else in §B.3 and Cluster-1 is a
-pack op (authored on `call`) or a `bdp-cli.md` doc pass — **no core-wire change**.
+> **Ruled 2026-12-02 (Donna).** **#498 → accepted into 0.2.3** (take the `sort` param). **#519**
+> (`rep.type` struct-vs-string, filed since this appendix) **→ flat** — `rep.type` stays a flat
+> `PathString`; the fix is prose-only (correct `isType`'s §1319/§1340 wording), **no wire move**.
+> **#515 (delete-RI) has since landed** on `gastownhall/bdp` main (merge `b69b5e5d`). So the RC3
+> core wire = **rc1-frozen + #515 + #498(sort param)**. NOTE: the external-review wave (#520–#525,
+> #504, #499) opened further `area:core` issues after this appendix; none moves the frozen wire
+> beyond #498 — their wire-vs-prose split is the pending triage pass, not yet recorded here.
+
+The two divergences below are the only ones that touch the frozen core wire. Everything else in
+§B.3 and Cluster-1 is a pack op (authored on `call`) or a `bdp-cli.md` doc pass — **no core-wire
+change**.
 
 - **#498 — ordering model (A-001).** Touches core `list` (no `sort` carrier on the wire) + the
   cursor order-tag that makes `after`-resume keyset-stable. Pack `query` already carries `sort?`, so
-  the residual is the MANDATORY floor + the pagination model. _Recommendation: **0.2.4** — it is an
-  ordering model, not one flag, and interacts with `after`-continuation (A-001 refinement)._
+  the residual is the MANDATORY floor + the pagination model. _**Ruled 0.2.3** (Donna, 2026-12-02):
+  take the `sort` param. Core `list` gains the wire carrier (grammar keyed to `ListCaps.sort`);
+  bdp-cli.md's `list` surface mirrors it once Lydia shapes it in `specs/src`._
 - **#515 — delete referential integrity / cascade (A-002).** Touches core `delete`'s
   inbound-reference-tracking CAPABILITY (advertised) + the stdlib `deleteResource` facade
-  (`onIncident` dangle/fail/sever/cascade, `dryRun`). Held PR `gastownhall/bdp#515`.
-  _Recommendation: **Donna's call** — the facade is pack-level, but the capability bit it needs is a
-  core `delete` advertisement; if that bit ships 0.2.3 the facade follows, else both to 0.2.4._
+  (`onIncident` dangle/fail/sever/cascade, `dryRun`).
+  _**Landed** on main (merge `b69b5e5d`, 2026-12-02): core `delete` gained `cascade` + `dryRun`,
+  now returns `DeleteResult` (superset of `{rev}` with `cascaded[]`), and added the
+  `referential-integrity` (409) fault + `DeleteCaps`. The stdlib `deleteResource` facade layers
+  over it. RC3's frozen wire includes this._
 
 _Not wire (listed to close the triage): A-006, A-007, B-101, B-102, B-103, B-104 — all pack-op or
 doc. The alias Reading-1 (`create` = `put` + `If-None-Match:*`) is wire-NEUTRAL: it reuses the
@@ -879,8 +891,9 @@ existing `put`/`create` mechanism, no new primitive ([core.lumen#Alias])._
 - **Lydia (her `specs/src` domain):** `core.lumen#Alias` Reading-1 prose (confirmed; wire-neutral;
   independent of #515) · issue.lumen A-006/A-007b (#528, after #515) · the B-104 error-model
   convention.
-- **Donna (rulings + triage):** A-007(a) re-add refuse-vs-upsert · the #498 / #515 0.2.3-vs-0.2.4
-  triage (§B.4).
+- **Donna (rulings + triage):** A-007(a) re-add refuse-vs-upsert · #498 / #519 / #515 **ruled
+  2026-12-02** (§B.4) · the remaining `area:core` backlog (#520–#525, #504, #499) wire-vs-prose
+  triage is pending.
 - **Next authoring pass (post-triage, I own):** the stdlib / memory / ops command sections in
   `bdp-cli.md` (B-101 / B-102 / B-103), making β coherent.
 
