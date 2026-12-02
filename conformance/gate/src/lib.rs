@@ -561,6 +561,55 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     },
 ];
 
+/// EXECUTED-CASE BINDING — which tier-2 case actually discharges each discharged obligation.
+///
+/// A `Behavioural` or `SurfaceBearing` registration is a CLAIM that some case exercises it; the
+/// ledger tests prove the claim is well-formed (the evidence is non-empty; a surface-bearing
+/// obligation's cited rows are real denominator rows) but NOT that any case reaches the trigger —
+/// the surface model is `Op | Fault` with no params, so `op/pull/fault/400` reads as covered the
+/// moment ANY pull-400 case runs. This table turns the claim into live evidence: it names the
+/// tier-2 case LABEL(s) (the `record(...)` label) bound to each obligation, and the integration
+/// gate (`tier1_gate`) requires every label here to have RUN AND PASSED this session. So deleting a
+/// bound case's `record(...)` call, or a case that stops reaching its trigger and errors, reddens
+/// the gate — it no longer silently un-discharges the obligation.
+///
+/// The key is a stable, unambiguous SUBSTRING of the obligation `text` (kept short and free of the
+/// text's backticks for legibility). `the_executed_case_bindings_bind_every_live_obligation`
+/// requires each key to match EXACTLY ONE registered obligation, and every Behavioural /
+/// SurfaceBearing obligation to be matched by exactly one key — so a stale key, an ambiguous key,
+/// or a newly added obligation with no case bound all fail rather than pass quietly. A `Waived`
+/// obligation is an XFAIL with a tracking issue and binds to nothing.
+pub const OBLIGATION_CASE_BINDINGS: &[(&str, &[&str])] = &[
+    // "The revision changes exactly when the resource's state changes …"
+    (
+        "mints no new revision (and produces no event)",
+        &["a no-change write keeps the revision (obligation, no new row)"],
+    ),
+    // "Wire body — a bare `Rev` return … lowers to a minimal self-describing object …"
+    (
+        "lowers to a minimal self-describing object",
+        &["a bare Rev return is a self-describing object (obligation, no new row)"],
+    ),
+    // "A full-state write that changes nothing succeeds, keeps the revision, records no provenance …"
+    (
+        "records no provenance, and produces no event",
+        &["a no-change write keeps the revision (obligation, no new row)"],
+    ),
+    // "`sse` … a snapshot read (list/query/revisions/export) refuses `format=sse` and faults `400`."
+    // The snapshot-refusal half is the case that WALKS list/revisions/export with `format=sse`,
+    // not any case that merely hits one of those op/…/fault/400 rows for another reason.
+    (
+        "a snapshot read (list/query/revisions/export)",
+        &["format header refusals"],
+    ),
+    // "Supplying both `after` and `from` is malformed and faults `400`." — bound to the case that
+    // actually sends BOTH resume points, not the invalid-limit case that also colours op/pull/fault/400.
+    (
+        "malformed and faults",
+        &["pull/400 both after+from (mutually exclusive resume)"],
+    ),
+];
+
 /// The two lines in `core.lumen` that contain `/// normative:` WITHOUT being obligations: the file
 /// documents its own annotation syntax using that syntax, and Appendix E refers to it in prose.
 ///
@@ -2174,6 +2223,53 @@ mod tests {
         }
     }
 
+    /// THE BINDING TABLE STAYS IN LOCKSTEP WITH THE LEDGER, which is what lets `tier1_gate` trust it.
+    ///
+    /// `every_surface_bearing_registration_names_real_rows` proves a registration is WELL-FORMED; it
+    /// cannot prove a case reaches the trigger (the surface model carries no params — the exact
+    /// #532 gap). [`OBLIGATION_CASE_BINDINGS`] names the case, and the integration gate requires it
+    /// to have run. For that to mean anything, the table and the ledger must not drift: this test
+    /// requires every binding key to resolve to EXACTLY ONE registered obligation that is NOT waived,
+    /// and every Behavioural / SurfaceBearing obligation to be bound by exactly one key. So a
+    /// reworded obligation (its key stops matching), a new discharged obligation with no case, or a
+    /// key that has grown ambiguous all fail HERE rather than letting the gate check a binding that
+    /// no longer corresponds to the ledger.
+    #[test]
+    fn the_executed_case_bindings_bind_every_live_obligation() {
+        // 1. Each binding key matches exactly one obligation, which is a discharged (non-waived) one,
+        //    and lists at least one case label.
+        for (key, labels) in OBLIGATION_CASE_BINDINGS {
+            let matches: Vec<&Registration> =
+                EXPECTED_OBLIGATIONS.iter().filter(|r| r.text.contains(key)).collect();
+            assert_eq!(
+                matches.len(),
+                1,
+                "binding key {key:?} matches {} obligations, expected exactly 1 — an ambiguous or \
+                 stale key would bind a case to the wrong line",
+                matches.len()
+            );
+            assert!(
+                matches[0].disposition != Disposition::Waived,
+                "binding key {key:?} matches a WAIVED obligation; a waiver is an XFAIL and binds to \
+                 no case — drop the binding or change the disposition"
+            );
+            assert!(!labels.is_empty(), "binding key {key:?} names no case label");
+        }
+        // 2. Every discharged obligation is bound by exactly one key — a new Behavioural or
+        //    SurfaceBearing obligation cannot be added without binding an executable case to it.
+        for r in EXPECTED_OBLIGATIONS {
+            if matches!(r.disposition, Disposition::Behavioural | Disposition::SurfaceBearing) {
+                let n = OBLIGATION_CASE_BINDINGS.iter().filter(|(k, _)| r.text.contains(k)).count();
+                assert_eq!(
+                    n, 1,
+                    "obligation is {:?} but {n} binding keys match it (expected exactly 1); every \
+                     discharged obligation must bind exactly one case set:\n  {}",
+                    r.disposition, r.text
+                );
+            }
+        }
+    }
+
     /// REPORT-ONLY, staged exactly like tier-1's `fail-if-no-coverage`: the backlog is expected to be
     /// non-empty today, so an unregistered obligation prints rather than fails. `BDP_GATE_STRICT`
     /// flips it to blocking once the backlog is burnt down.
@@ -2652,14 +2748,21 @@ mod tests {
         // point of a pinned population: `do_create`'s `clientProposedId` dual and its
         // unsupported-arm decline both go through `unadvertised()` -> `problem_response()`, which
         // builds the code from a `BdpError` variant rather than a literal. They are emissions this
-        // scan structurally cannot see, so this count is 29 of 31 actual refusal sites in the
+        // scan structurally cannot see, so this count is 31 of 33 actual refusal sites in the
         // handler file -- a limit of the instrument, not a gap in the change.
         //
         // 28 -> 29: `do_create`'s `authority.scope` input-defense (gastownhall/bdp#510). A bare-word
         // scope has no `Scope` form (#506), so `create` refuses it `(400, "invalid-parameter")` --
         // a REGISTERED code, so `DIRECT_CODES_NOT_REGISTERED` does not move -- rather than store a
         // value it could only echo non-conformantly on a later `get`.
-        const DIRECT_SITES: usize = 29;
+        //
+        // 29 -> 31: `do_pull` now reads `from` instead of hardcoding it to `None` (the executed-case
+        // binding follow-up). Two literal refusals the scanner sees: a malformed `from` value faults
+        // `(400, "invalid-parameter")`, and `after` + `from` supplied together -- mutually exclusive
+        // resume points per core.lumen#ReadRequest -- fault `(400, "malformed-request")`. BOTH codes
+        // are REGISTERED (D.8's 400 row names both), so `DIRECT_CODES_NOT_REGISTERED` does not move.
+        // (If #543 lands first, this becomes the cumulative value -- see that PR's SITES note.)
+        const DIRECT_SITES: usize = 31;
         assert!(
             sites.len() == DIRECT_SITES,
             "the direct-producer scan found {} `problem_body` sites, expected {DIRECT_SITES}. {} \

@@ -119,12 +119,23 @@ async fn seed(r: &RemoteScope, target: &ResourceId, text: &str) -> Result<(), St
     Ok(())
 }
 
-async fn record<F>(name: &str, covered: &mut BTreeSet<SurfaceId>, failures: &mut Vec<String>, fut: F)
-where
+async fn record<F>(
+    name: &str,
+    covered: &mut BTreeSet<SurfaceId>,
+    failures: &mut Vec<String>,
+    ran_ok: &mut BTreeSet<String>,
+    fut: F,
+) where
     F: Future<Output = Result<Vec<SurfaceId>, String>>,
 {
     match fut.await {
         Ok(rows) => {
+            // THE CASE RAN AND PASSED. Its stable label joins `ran_ok`, which the obligation
+            // binding in `tier1_gate` reads: a Behavioural or SurfaceBearing registration is live
+            // evidence only while the case it names is in this set. A case that ERRORS does not
+            // join (its label goes to `failures` instead), so a bound case that silently stops
+            // asserting cannot keep discharging its obligation.
+            ran_ok.insert(name.to_string());
             for r in rows {
                 covered.insert(r);
             }
@@ -4468,6 +4479,123 @@ async fn pull_with_an_invalid_limit_400(r: &RemoteScope, host: &str) -> Result<V
     }
 }
 
+/// `after` AND `from` ARE MUTUALLY EXCLUSIVE RESUME POINTS, and supplying both is `400`.
+///
+/// [[core.lumen#ReadRequest]] is normative: "Supplying both `after` and `from` is malformed and
+/// faults `400`". This case is the EXECUTABLE TRIGGER for that obligation. It exists because
+/// row-existence is NOT reachability: the surface model is `Op | Fault` with no params, so
+/// `op/pull/fault/400` is already "covered" by `pull_with_an_invalid_limit_400` — a DIFFERENT 400
+/// on the same op. Nothing sent BOTH resume points until this case, so the ledger could carry the
+/// obligation while no request ever exercised it. The subject reinforced the gap: `do_pull`
+/// hardcoded `from: None`, so a both-resume request slipped through on `after` alone instead of
+/// faulting.
+///
+/// WHAT IT CATCHES, and what it does not. It pins four things by mutation:
+///   (1) both `after`+`from` → 400 `malformed-request` (the obligation itself);
+///   (2) a non-integer `from` → 400 `invalid-parameter` — which also PROVES `from` is read and
+///       parsed, since a dropped `from` would ignore the garbage and answer 200;
+///   (3) a lone `from` is HONORED, not merely un-rejected: it NARROWS the window below the full
+///       feed. Were `from` parsed-but-dropped (read for the guard, then still passed as `None` to
+///       the page) this returns the whole feed and the strict-subset assertion reddens — the
+///       silent-drop regression the spec names, in a louder form;
+///   (4) a lone `after` still narrows too, so the mutual-exclusion guard is specific to the
+///       COMBINATION and is not rejecting either param outright (without this, (1) would be honest
+///       by accident — tested only on the side where it fires).
+/// It does NOT pin the exact inclusive/exclusive boundary of `from` (a strict-subset count is
+/// robust to that choice); an ordinal-exact honoring case is separate.
+async fn pull_both_resume_points_are_mutually_exclusive_400(
+    r: &RemoteScope,
+    host: &str,
+) -> Result<Vec<SurfaceId>, String> {
+    seed_channel(r, "ch-resume", "duplex", serde_json::json!({})).await?;
+    let _ = r;
+    // Three events → ordinals 1, 2, 3, so a resume point past the first strictly narrows the feed.
+    // Pushed as THREE separate requests, not one batch: the push admission `window` is a SOFT bound
+    // that DEFERS events past the credit WITHIN a batch (rc2: backpressure "is soft and temporal,
+    // not an error"), so a 3-event batch on a window-2 channel lands only 2 and defers the third.
+    // One event per request resets the credit, so all three are admitted and the feed is a known 3.
+    for n in 1..=3 {
+        let (ps, _) = raw_body(
+            host,
+            "POST",
+            "/ch-resume/-/push",
+            ctype("application/jsonl"),
+            format!("{{\"body\":{{\"n\":{n}}}}}\n").as_bytes(),
+        )
+        .await?;
+        if ps >= 300 {
+            return Err(format!("seeding push #{n} answered {ps}, expected a 2xx"));
+        }
+    }
+    let items_at = |target: &'static str| async move {
+        let (status, body) = raw_body(host, "GET", target, Vec::new(), b"").await?;
+        if status != 200 {
+            return Err(format!("`{target}` answered {status}, expected 200"));
+        }
+        let v: serde_json::Value =
+            serde_json::from_str(&body).map_err(|e| format!("`{target}` body not json: {e}"))?;
+        v.get("items")
+            .and_then(|i| i.as_array())
+            .map(|a| a.len())
+            .ok_or_else(|| format!("`{target}` 200 body has no `items` array"))
+    };
+
+    // Baseline: the whole feed, windowed wide enough to hold all three.
+    let full = items_at("/ch-resume/-/pull?limit=50").await?;
+    if full != 3 {
+        return Err(format!("expected 3 events in the full feed, saw {full}"));
+    }
+
+    // (1) Both resume points at once → malformed.
+    let (status, code) =
+        raw_problem(host, "GET", "/ch-resume/-/pull?after=1&from=2", Vec::new(), b"").await?;
+    match (status, code.as_str()) {
+        (400, "malformed-request") => {}
+        (400, c) => {
+            return Err(format!(
+                "400 but the code was `{c}`, not `malformed-request`; the COMBINATION is malformed, \
+                 not a single bad value"
+            ))
+        }
+        (s, c) => {
+            return Err(format!(
+                "expected 400 malformed-request when both `after` and `from` are sent, got {s} / {c}"
+            ))
+        }
+    }
+
+    // (2) A non-integer `from` → invalid-parameter (the value is bad, not the combination). This
+    // only reaches 400 if `from` is actually read from the query.
+    let (status, code) =
+        raw_problem(host, "GET", "/ch-resume/-/pull?from=not-an-ordinal", Vec::new(), b"").await?;
+    match (status, code.as_str()) {
+        (400, "invalid-parameter") => {}
+        (s, c) => {
+            return Err(format!(
+                "expected 400 invalid-parameter on a non-integer `from`, got {s} / {c}"
+            ))
+        }
+    }
+
+    // (3) A lone `from` must be HONORED — it narrows the feed. A dropped `from` returns all three.
+    let from_tail = items_at("/ch-resume/-/pull?from=3&limit=50").await?;
+    if from_tail >= full {
+        return Err(format!(
+            "`?from=3` returned {from_tail} of {full} events; a lone `from` must narrow the feed, \
+             not be silently dropped"
+        ));
+    }
+
+    // (4) A lone `after` must still be honored too, so the guard is specific to the combination.
+    let after_tail = items_at("/ch-resume/-/pull?after=1&limit=50").await?;
+    if after_tail >= full {
+        return Err(format!(
+            "`?after=1` returned {after_tail} of {full} events; a lone `after` must still be honored"
+        ));
+    }
+    Ok(vec![fault("pull", 400)])
+}
+
 /// `pull` IS THE ONE READ THAT ADMITS `sse`, and the stub must say so with its STATUS.
 ///
 /// [[core.lumen#Transport]] is normative: "`sse` transport is valid ONLY on a live source (pull); a
@@ -4815,7 +4943,7 @@ async fn no_case_passes_against_a_subject_that_implements_nothing_inner() {
 
     tokio::select! {
         r = server.serve(listener) => panic!("server stopped before cases finished: {r:?}"),
-        (covered, failures) = collect_cases(addr) => {
+        (covered, failures, _ran_ok) = collect_cases(addr) => {
             let denom = denominator();
             let allowed: BTreeSet<SurfaceId> = SCOPE_INDEPENDENT_ROWS
                 .iter()
@@ -5359,11 +5487,12 @@ impl BdpScope for NullScope {
 }
 
 async fn run_cases(addr: String, restricted_addr: String) {
-    let (mut covered, mut failures) = collect_cases(addr).await;
+    let (mut covered, mut failures, mut ran_ok) = collect_cases(addr).await;
     record(
         "capability duals (restricted subject)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         the_capability_duals_are_refused_400(&restricted_addr),
     )
     .await;
@@ -5427,6 +5556,38 @@ async fn run_cases(addr: String, restricted_addr: String) {
     // A case that should pass but failed is a real wire-level regression — always fail.
     assert!(failures.is_empty(), "tier-1 cases failed:\n  {}", failures.join("\n  "));
 
+    // EXECUTED-CASE BINDING — the teeth behind the obligation ledger. A `Behavioural` or
+    // `SurfaceBearing` registration is live evidence only while the case bound to it in
+    // `OBLIGATION_CASE_BINDINGS` actually RAN AND PASSED this session. The ledger's own tests prove
+    // a registration is well-formed and (surface-bearing) that its cited rows are real, but the
+    // surface model is `Op | Fault` with no params, so it cannot tell that the TRIGGER was reached
+    // — `op/pull/fault/400` reads as covered the moment any pull-400 case runs. `ran_ok` carries the
+    // label of every case that returned `Ok`, so a bound case whose `record(...)` call was deleted,
+    // or one that stopped reaching its trigger and errored, is absent here and the obligation it was
+    // discharging reddens instead of silently reverting to an unexercised claim. This runs AFTER the
+    // failures assert so a case that errored is reported as the wire regression it is first; this
+    // backstops the case that never ran at all (no failure, no coverage, no notice before now). The
+    // table/ledger correspondence is proven in the lib test
+    // `the_executed_case_bindings_bind_every_live_obligation`, so a label here missing from `ran_ok`
+    // means the bound case did not run and pass — never that the binding itself is stale.
+    let mut unbacked: Vec<String> = Vec::new();
+    for (key, labels) in bdp_gate::OBLIGATION_CASE_BINDINGS {
+        for label in *labels {
+            if !ran_ok.contains(*label) {
+                unbacked.push(format!(
+                    "obligation ~{key:?} is bound to case {label:?}, which did not run and pass this \
+                     session — its registration is a claim with no live evidence"
+                ));
+            }
+        }
+    }
+    assert!(
+        unbacked.is_empty(),
+        "executed-case binding: {} discharged obligation(s) have no live case backing them:\n  {}",
+        unbacked.len(),
+        unbacked.join("\n  ")
+    );
+
     // FAILING CASES ARE REPORTED BEFORE THE RESIDUAL IS CHECKED, and the order is load-bearing.
     // It used to be the other way round, and a probe of mine made `op/patch` uncovered: the gate
     // reported "1 uncovered row(s) have no recorded blocker" and NEVER PRINTED the case failure
@@ -5487,44 +5648,48 @@ async fn run_cases(addr: String, restricted_addr: String) {
 
 /// Run every case and return what they covered and how they failed, WITHOUT asserting — so the same
 /// list can be run against a deliberately broken subject by the anti-vacuity test above.
-async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
+async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTreeSet<String>) {
     let remote = RemoteScope::connect(addr.clone()).await.expect("connect (caps discovery)");
 
     let mut covered: BTreeSet<SurfaceId> = BTreeSet::new();
     let mut failures: Vec<String> = Vec::new();
+    // Stable labels of cases that ran AND passed, for the obligation binding in `tier1_gate`.
+    let mut ran_ok: BTreeSet<String> = BTreeSet::new();
 
-    record("create+get", &mut covered, &mut failures, create_then_get(&remote)).await;
-    record("get/404", &mut covered, &mut failures, get_missing_404(&remote)).await;
-    record("create/409", &mut covered, &mut failures, create_duplicate_409(&remote)).await;
-    record("delete+erased", &mut covered, &mut failures, delete_then_erased(&remote)).await;
-    record("patch/410", &mut covered, &mut failures, patch_tombstone_410(&remote)).await;
-    record("put", &mut covered, &mut failures, put_target(&remote)).await;
-    record("put/412", &mut covered, &mut failures, put_stale_guard_412(&remote)).await;
-    record("put/409", &mut covered, &mut failures, put_if_absent_taken_409(&remote)).await;
-    record("put/410", &mut covered, &mut failures, put_tombstone_410(&remote)).await;
+    record("create+get", &mut covered, &mut failures, &mut ran_ok, create_then_get(&remote)).await;
+    record("get/404", &mut covered, &mut failures, &mut ran_ok, get_missing_404(&remote)).await;
+    record("create/409", &mut covered, &mut failures, &mut ran_ok, create_duplicate_409(&remote)).await;
+    record("delete+erased", &mut covered, &mut failures, &mut ran_ok, delete_then_erased(&remote)).await;
+    record("patch/410", &mut covered, &mut failures, &mut ran_ok, patch_tombstone_410(&remote)).await;
+    record("put", &mut covered, &mut failures, &mut ran_ok, put_target(&remote)).await;
+    record("put/412", &mut covered, &mut failures, &mut ran_ok, put_stale_guard_412(&remote)).await;
+    record("put/409", &mut covered, &mut failures, &mut ran_ok, put_if_absent_taken_409(&remote)).await;
+    record("put/410", &mut covered, &mut failures, &mut ran_ok, put_tombstone_410(&remote)).await;
     record(
         "put unguarded updates",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         put_unguarded_still_updates(&remote),
     )
     .await;
-    record("patch", &mut covered, &mut failures, patch_ok(&remote)).await;
-    record("patch/404", &mut covered, &mut failures, patch_missing_404(&remote)).await;
-    record("patch/412", &mut covered, &mut failures, patch_stale_412(&remote)).await;
-    record("delete/412", &mut covered, &mut failures, delete_stale_412(&remote)).await;
-    record("delete/404", &mut covered, &mut failures, delete_never_existed_404(&remote)).await;
-    record("delete idempotent", &mut covered, &mut failures, delete_twice_is_idempotent(&remote)).await;
-    record("delete/409 restrict", &mut covered, &mut failures, delete_restricted_by_dependent_409(&remote)).await;
-    record("delete cascade reaps", &mut covered, &mut failures, delete_cascade_reaps_dependents(&remote)).await;
-    record("delete dryRun preview", &mut covered, &mut failures, delete_dry_run_previews_without_committing(&remote)).await;
-    record("delete/dangle no-restrict", &mut covered, &mut failures, delete_with_dangle_dependent_succeeds(&remote)).await;
-    record("list", &mut covered, &mut failures, list_the_scopes_resources(&remote)).await;
-    record("reads/shape", &mut covered, &mut failures, reads_page_resource_representations(&remote)).await;
+    record("patch", &mut covered, &mut failures, &mut ran_ok, patch_ok(&remote)).await;
+    record("patch/404", &mut covered, &mut failures, &mut ran_ok, patch_missing_404(&remote)).await;
+    record("patch/412", &mut covered, &mut failures, &mut ran_ok, patch_stale_412(&remote)).await;
+    record("delete/412", &mut covered, &mut failures, &mut ran_ok, delete_stale_412(&remote)).await;
+    record("delete/404", &mut covered, &mut failures, &mut ran_ok, delete_never_existed_404(&remote)).await;
+    record("delete idempotent", &mut covered, &mut failures, &mut ran_ok, delete_twice_is_idempotent(&remote)).await;
+    record("delete/409 restrict", &mut covered, &mut failures, &mut ran_ok, delete_restricted_by_dependent_409(&remote)).await;
+    record("delete cascade reaps", &mut covered, &mut failures, &mut ran_ok, delete_cascade_reaps_dependents(&remote)).await;
+    record("delete dryRun preview", &mut covered, &mut failures, &mut ran_ok, delete_dry_run_previews_without_committing(&remote)).await;
+    record("delete/dangle no-restrict", &mut covered, &mut failures, &mut ran_ok, delete_with_dangle_dependent_succeeds(&remote)).await;
+    record("list", &mut covered, &mut failures, &mut ran_ok, list_the_scopes_resources(&remote)).await;
+    record("reads/shape", &mut covered, &mut failures, &mut ran_ok, reads_page_resource_representations(&remote)).await;
     record(
         "rep/type",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         representation_type_is_a_pathstring(&remote, &addr),
     )
     .await;
@@ -5532,6 +5697,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "reads/page-schema",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_page_read_conforms_to_the_resourcepage_schema(&remote, &addr),
     )
     .await;
@@ -5539,6 +5705,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "schema/get",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         the_get_200_body_conforms_to_the_resource_schema(&remote, &addr),
     )
     .await;
@@ -5546,6 +5713,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "create/conformant-type",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_conformant_create_is_accepted_and_preserves_type(&addr),
     )
     .await;
@@ -5553,6 +5721,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "create/authority",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_create_preserves_the_package_authority(&addr),
     )
     .await;
@@ -5560,6 +5729,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "reads/scope-round-trip",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_conformant_peer_scope_round_trips(&addr),
     )
     .await;
@@ -5567,6 +5737,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "create/malformed-scope",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_malformed_scope_create_is_refused(&addr),
     )
     .await;
@@ -5574,32 +5745,36 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "filtered list refused",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_filtered_list_is_refused_not_ignored(&remote),
     )
     .await;
-    record("export", &mut covered, &mut failures, export_is_jsonl_framed(&remote)).await;
+    record("export", &mut covered, &mut failures, &mut ran_ok, export_is_jsonl_framed(&remote)).await;
     record(
         "advertises what it forwards",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         the_client_advertises_what_it_forwards(&remote),
     )
     .await;
-    record("revisions", &mut covered, &mut failures, revisions_history_is_addressable(&remote)).await;
-    record("revisions/404", &mut covered, &mut failures, revisions_never_existed_404(&remote)).await;
+    record("revisions", &mut covered, &mut failures, &mut ran_ok, revisions_history_is_addressable(&remote)).await;
+    record("revisions/404", &mut covered, &mut failures, &mut ran_ok, revisions_never_existed_404(&remote)).await;
     record(
         "revisions survive retirement",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         revisions_survive_retirement(&remote),
     )
     .await;
-    record("call", &mut covered, &mut failures, call_success(&remote)).await;
-    record("call/409", &mut covered, &mut failures, call_declared_failure_409(&remote)).await;
+    record("call", &mut covered, &mut failures, &mut ran_ok, call_success(&remote)).await;
+    record("call/409", &mut covered, &mut failures, &mut ran_ok, call_declared_failure_409(&remote)).await;
     record(
         "call unresolvable never ran",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         call_unresolvable_operation_never_ran(&remote),
     )
     .await;
@@ -5607,16 +5782,18 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "async call mints a pending handle",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         an_async_call_mints_a_pending_handle(&remote),
     )
     .await;
-    record("cancel", &mut covered, &mut failures, cancel_a_running_handle(&remote)).await;
-    record("cancel/404", &mut covered, &mut failures, cancel_absent_handle_404(&remote)).await;
-    record("cancel/409", &mut covered, &mut failures, cancel_a_settled_handle_409(&remote)).await;
+    record("cancel", &mut covered, &mut failures, &mut ran_ok, cancel_a_running_handle(&remote)).await;
+    record("cancel/404", &mut covered, &mut failures, &mut ran_ok, cancel_absent_handle_404(&remote)).await;
+    record("cancel/409", &mut covered, &mut failures, &mut ran_ok, cancel_a_settled_handle_409(&remote)).await;
     record(
         "cancel of a non-handle",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         cancel_of_a_non_handle_does_not_resolve(&remote),
     )
     .await;
@@ -5624,6 +5801,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "cancel refuses a pinned handle",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         cancel_refuses_a_pinned_handle(&remote),
     )
     .await;
@@ -5631,6 +5809,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "get/400 unadvertised selector refused",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_selector_on_get_is_refused_400_invalid_parameter(&addr),
     )
     .await;
@@ -5638,6 +5817,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "list+revisions/400 invalid limit",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         an_invalid_limit_is_an_invalid_parameter_400(&addr),
     )
     .await;
@@ -5645,6 +5825,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "export/400 ordinal resume",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         export_rejects_an_ordinal_resume_400(&addr),
     )
     .await;
@@ -5652,6 +5833,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "export refuses where/select (regression guard, no new row)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         export_refuses_projection_parameters_400(&addr),
     )
     .await;
@@ -5659,6 +5841,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "a no-change write keeps the revision (obligation, no new row)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_no_change_write_is_a_no_op(&remote),
     )
     .await;
@@ -5666,6 +5849,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "a bare Rev return is a self-describing object (obligation, no new row)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_bare_rev_return_is_a_self_describing_object(&addr),
     )
     .await;
@@ -5673,6 +5857,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "page envelope + walk",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         every_read_returns_a_page_and_a_walk_terminates(&remote, &addr),
     )
     .await;
@@ -5680,6 +5865,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "capability surface shape",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         the_capability_surface_is_the_specs_shape(&addr),
     )
     .await;
@@ -5687,6 +5873,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "capabilities/rep",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         the_capabilities_read_conforms_to_the_resource_schema(&addr),
     )
     .await;
@@ -5694,6 +5881,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "emittable problem codes",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         every_emittable_problem_code_is_registered(&addr),
     )
     .await;
@@ -5701,6 +5889,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "pull/404 absent channel",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         pull_of_an_absent_channel_404(&remote, &addr),
     )
     .await;
@@ -5708,6 +5897,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "format header refusals",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         the_format_header_refusals(&remote, &addr),
     )
     .await;
@@ -5715,14 +5905,16 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "closed input + retired divergence",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         the_create_input_is_closed_and_retired_diverges(&addr),
     )
     .await;
-    record("channel round trip", &mut covered, &mut failures, a_duplex_channel_round_trips(&remote)).await;
+    record("channel round trip", &mut covered, &mut failures, &mut ran_ok, a_duplex_channel_round_trips(&remote)).await;
     record(
         "pull/405 sink",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         pull_on_a_sink_is_not_pullable_405(&remote, &addr),
     )
     .await;
@@ -5730,6 +5922,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "push/405 source",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         push_on_a_source_is_not_pushable_405(&remote, &addr),
     )
     .await;
@@ -5737,6 +5930,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "pull/410 retention floor",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_cursor_below_the_retention_floor_expires_410(&remote, &addr),
     )
     .await;
@@ -5744,6 +5938,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "push/400 maxBatch",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_batch_over_max_batch_is_limit_exceeded_400(&remote, &addr),
     )
     .await;
@@ -5751,6 +5946,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "push/409 terminal channel",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         push_to_a_terminal_channel_409(&remote, &addr),
     )
     .await;
@@ -5758,13 +5954,23 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "pull/400 invalid limit",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         pull_with_an_invalid_limit_400(&remote, &addr),
+    )
+    .await;
+    record(
+        "pull/400 both after+from (mutually exclusive resume)",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        pull_both_resume_points_are_mutually_exclusive_400(&remote, &addr),
     )
     .await;
     record(
         "pull format=sse (the one legal sse read)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         pull_is_the_one_read_that_admits_sse(&remote, &addr),
     )
     .await;
@@ -5772,15 +5978,17 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "every spec-required caps field is advertised",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         every_required_caps_field_is_advertised(&remote),
     )
     .await;
-    record("import", &mut covered, &mut failures, import_round_trips_an_export(&remote)).await;
-    record("import/400 truncated", &mut covered, &mut failures, import_truncated_stream_400(&addr)).await;
+    record("import", &mut covered, &mut failures, &mut ran_ok, import_round_trips_an_export(&remote)).await;
+    record("import/400 truncated", &mut covered, &mut failures, &mut ran_ok, import_truncated_stream_400(&addr)).await;
     record(
         "import/400 media type",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         import_wrong_media_type_400(&addr),
     )
     .await;
@@ -5788,6 +5996,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "import/400 history-restore",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         import_history_restore_is_refused_400(&addr),
     )
     .await;
@@ -5795,15 +6004,17 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "import unknown strategy",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         import_unknown_strategy_is_malformed(&addr),
     )
     .await;
-    record("create/400 (raw)", &mut covered, &mut failures, create_malformed_400(&addr)).await;
-    record("put/400 (raw)", &mut covered, &mut failures, put_malformed_400(&addr)).await;
+    record("create/400 (raw)", &mut covered, &mut failures, &mut ran_ok, create_malformed_400(&addr)).await;
+    record("put/400 (raw)", &mut covered, &mut failures, &mut ran_ok, put_malformed_400(&addr)).await;
     record(
         "patch/400 non-array body (raw)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         patch_non_array_body_400(&addr),
     )
     .await;
@@ -5811,14 +6022,16 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "patch/400 out-of-vocabulary guard (raw)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         patch_out_of_vocabulary_guard_400(&addr),
     )
     .await;
-    record("patch/415 (raw)", &mut covered, &mut failures, patch_wrong_media_type_415(&addr)).await;
+    record("patch/415 (raw)", &mut covered, &mut failures, &mut ran_ok, patch_wrong_media_type_415(&addr)).await;
     record(
         "patch/415 absent ctype (raw)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         patch_absent_media_type_415(&addr),
     )
     .await;
@@ -5826,6 +6039,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "patch right media type (raw)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         patch_correct_media_type_is_accepted(&addr),
     )
     .await;
@@ -5837,11 +6051,12 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "delete/400 out-of-vocabulary guard (raw)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         delete_out_of_vocabulary_guard_400(&addr),
     )
     .await;
 
-    (covered, failures)
+    (covered, failures, ran_ok)
 }
 
 /// THE ABSENCE BEHIND ALL THREE IS NOW GROUNDED OVER THE WHOLE POPULATION, not over where I expected
