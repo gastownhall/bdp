@@ -592,7 +592,14 @@
         ],
         "responses": {
           "200": {
-            "description": "success"
+            "description": "success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceRef"
+                }
+              }
+            }
           },
           "404": {
             "description": "problem",

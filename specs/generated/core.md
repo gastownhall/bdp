@@ -231,6 +231,8 @@ The representation of a versioned resource — the protocol envelope around a ty
 
 > **Normative.** A TOMBSTONE — the final revision [delete](#delete) mints — carries `retired: true` and a `null` body, so it is an untyped [Resource](#Resource) (`rep<any>`), never a typed representation. It is a real, pinnable revision: it appears in [revisions](#revisions) (which yields `Resource`) and resolves through a pinned reference. A live revision has `retired` absent or false and a non-null body. An UNPINNED read of a retired resource faults `410 Gone`; the tombstone is still reachable by pinning its `rev`, so retirement is observable, not merely an error. `retired` is SERVICE-MANAGED — minted only by `delete`, refused on `create` and ignored on `put`, and read-only to `patch` ([patch](#patch)); a write can neither forge nor clear a tombstone. A pinned `get<T>` of a tombstone revision therefore yields the untyped tombstone `rep<any>` (`body: null`), NOT a `rep<T>`; `get`'s effective return is `rep<T>` OR a tombstone `rep<any>`, and a typed client checks `retired` before relying on `body: T`.
 
+> **Normative.** `kind` is NOT a `rep` member and never rides the wire. For a bead, `kind` IS its `type` path (`kind == type`) — the single-`is` refinement path a body tagged [Bead](#Bead) roots; a decoder recovers `kind` from `type`, and a producer that emits a separate `kind` member is non-conformant.
+
 ```lumen
 type rep<T> = {
   id:            ResourceId
