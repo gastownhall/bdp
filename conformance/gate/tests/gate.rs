@@ -1418,6 +1418,64 @@ async fn a_conformant_peer_scope_round_trips(host: &str) -> Result<Vec<SurfaceId
     Ok(vec![])
 }
 
+/// A create carrying a MALFORMED `authority.scope` must be refused `400`, not stored. Claims no row.
+///
+/// The paired positive case `a_conformant_peer_scope_round_trips` (#512) proved a conformant
+/// non-`This` scope round-trips; this is its negative. `Scope` is the closed union
+/// `oneOf[null, AbsoluteUri, const "uri"]` (#506), so a bare word like `"peerstore"` is no `Scope`
+/// at all. The subject used to STORE and echo it (`201`), which makes the later `get` emit a
+/// `Resource` whose `authority.scope` fails `#/$defs/Scope` — a non-conformant emission the
+/// read-body gate cannot catch, because every resource the suite itself creates reads `This`.
+/// Lydia ruled read-emission conformance is NOT inherited-as-excuse from the client, and Donna
+/// ruled input-defense a MUST on create (gastownhall/bdp#510): the only way to keep `get`
+/// conformant for a value that has no canonical `Scope` form is to REJECT it at create. So create
+/// MUST fault `400`.
+///
+/// Rides the existing `(create, 400)` pair — claims no new row.
+async fn a_malformed_scope_create_is_refused(host: &str) -> Result<Vec<SurfaceId>, String> {
+    let draft = serde_json::json!({
+        "type": "note",
+        "body": { "text": "malformed-scope" },
+        "authority": { "scope": "peerstore", "id": "pkg/example" },
+        "requestedId": { "kind": "exact", "value": "scope-malformed" }
+    });
+    // ANCHOR: the probe is only meaningful if the body is GENUINELY non-conformant. A bare-word
+    // scope must fail `#/$defs/WriteBody` (via `authority -> PackageRef -> ResourceRef ->
+    // ResourceId.scope: Scope`), so a subject that refuses it is rejecting a truly malformed input,
+    // not a conformant one. Without this the case could pass vacuously against a tightened schema.
+    let body_errors = schema_errors("WriteBody", &draft);
+    if body_errors.is_empty() {
+        return Err(
+            "the gate's own malformed-scope body unexpectedly CONFORMS to #/$defs/WriteBody — a \
+             bare-word `authority.scope` must fail the closed `Scope` union, or this case proves \
+             nothing"
+                .to_string(),
+        );
+    }
+    // The create must FAULT. `raw_problem` reports a `<400` status as "the producer is absent",
+    // which is exactly the live defect (`201` + echo) this case exists to red on.
+    let body = serde_json::to_vec(&draft).unwrap();
+    let got = raw_problem(host, "POST", "/-/create", ctype("application/json"), &body).await?;
+    if got.0 != 400 {
+        return Err(format!(
+            "a create carrying a malformed `authority.scope` must fault 400, got {} `{}`",
+            got.0, got.1
+        ));
+    }
+    // The code must be a 400-class `ProblemCode`: a schema-validation failure of the body is
+    // `invalid-parameter` (a named member with a bad value) or `malformed-request`; `bad-request`
+    // is the registered umbrella. Pinning the VOCABULARY rather than one spelling keeps this from
+    // over-coupling to the subject's exact choice while still proving a real, named 400 fault.
+    if !matches!(got.1.as_str(), "invalid-parameter" | "malformed-request" | "bad-request") {
+        return Err(format!(
+            "a malformed-scope create faulted 400 but with code `{}`; expected a 400-class \
+             ProblemCode (invalid-parameter / malformed-request / bad-request)",
+            got.1
+        ));
+    }
+    Ok(vec![])
+}
+
 /// A filtered `list` must be REFUSED, not silently unfiltered. Claims no row.
 ///
 /// `capabilities()` advertises `ListCaps { conditions: [] }` over this binding because no `Filter`
@@ -5259,6 +5317,13 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         &mut covered,
         &mut failures,
         a_conformant_peer_scope_round_trips(&addr),
+    )
+    .await;
+    record(
+        "create/malformed-scope",
+        &mut covered,
+        &mut failures,
+        a_malformed_scope_create_is_refused(&addr),
     )
     .await;
     record(

@@ -311,9 +311,14 @@ mod tests {
         // point of a pinned population: `do_create`'s `clientProposedId` dual and its
         // unsupported-arm decline both go through `unadvertised()` -> `problem_response()`, which
         // builds the code from a `BdpError` variant rather than a literal. They are emissions this
-        // scan structurally cannot see, so this count is 28 of 30 actual refusal sites in the
+        // scan structurally cannot see, so this count is 29 of 31 actual refusal sites in the
         // handler file -- a limit of the instrument, not a gap in the change.
-        const SITES: usize = 28;
+        //
+        // 28 -> 29: `do_create`'s `authority.scope` input-defense (gastownhall/bdp#510). A bare-word
+        // scope has no `Scope` form (#506), so `create` refuses it `(400, "invalid-parameter")` --
+        // a REGISTERED code, so `UNREGISTERED_SITES` does not move -- rather than store a value it
+        // could only echo non-conformantly on a later `get`.
+        const SITES: usize = 29;
         assert!(
             sites.len() == SITES,
             "parsed {} `problem_body` call sites in the HTTP binding, expected {SITES}. {} Every \
