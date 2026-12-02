@@ -35,6 +35,7 @@ fn note_body(text: &str) -> CreateBody {
     CreateBody {
         kind: Kind("note".into()),
         r#type: ResourceId::head(Scope::This, Id("BeadType:note".into())),
+        authority: None,
         properties: RawJson(Bytes::from(
             serde_json::to_vec(&serde_json::json!({ "text": text })).unwrap(),
         )),
@@ -1132,6 +1133,157 @@ async fn the_get_200_body_conforms_to_the_resource_schema(
     Ok(vec![])
 }
 
+/// A conformant 0.2.3 `create` — body `{type, body}`, NO `kind` — is accepted, and the stored
+/// `type` is the PATH the writer sent. Claims no row (op/create + op/get already covered).
+///
+/// THE WRITE-SIDE OF THE `rep.type` CLASS, and the one an independent writer hit first. `rep/type`
+/// and `schema/get` read `type` on the way OUT; every other create in this gate builds `CreateBody`
+/// through the subject's OWN client, which serializes whatever `wire.rs` emits — so a request the
+/// spec forbids (`WriteBody` is `required:[type,body]`, `additionalProperties:false`, and names no
+/// `kind`) round-trips its own server and no case sees it. This sends the RAW bytes a foreign 0.2.3
+/// writer sends, validates them against `#/$defs/WriteBody` so the probe itself is conformant, and
+/// asserts the read-back echoes the SAME `type`. A subject that requires `kind` answers 400 here; one
+/// that stores `kind` and ignores `type` echoes the wrong path — both defects a conformant writer met.
+async fn a_conformant_create_is_accepted_and_preserves_type(
+    host: &str,
+) -> Result<Vec<SurfaceId>, String> {
+    // The exact bytes a 0.2.3 writer sends: `type` is the PathString kind-path, `body` the content,
+    // `requestedId` the one proposal channel. No `kind` — it is not a `WriteBody` member.
+    let draft = serde_json::json!({
+        "type": "note",
+        "body": { "text": "conformant-writer" },
+        "requestedId": { "kind": "exact", "value": "conformant-create" }
+    });
+    // The probe must itself conform, or a red here could mean the gate sent an illegal body rather
+    // than the subject refusing a legal one. The independent instrument asserts the INPUT too.
+    let req_errors = schema_errors("WriteBody", &draft);
+    if !req_errors.is_empty() {
+        return Err(format!(
+            "the gate's own create body does not conform to #/$defs/WriteBody ({} error(s)): {}",
+            req_errors.len(),
+            req_errors.iter().take(4).cloned().collect::<Vec<_>>().join(" | ")
+        ));
+    }
+
+    let created = send(Outgoing {
+        method: "POST",
+        host,
+        target: "/-/create",
+        headers: vec![("content-type".to_string(), "application/json".to_string())],
+        body: serde_json::to_vec(&draft).unwrap(),
+    })
+    .await
+    .map_err(|e| format!("raw POST /-/create: {e:?}"))?;
+    if created.status != 201 {
+        let body = String::from_utf8_lossy(&created.body);
+        return Err(format!(
+            "a conformant 0.2.3 create `{{type, body}}` (no `kind`) answered {} not 201: {body} — \
+             `WriteBody` is `required:[type,body]` with `additionalProperties:false`; a writer sends \
+             `type` (the PathString kind-path) and never a `kind` member",
+            created.status
+        ));
+    }
+
+    // Read it back: the stored `type` must be the path the writer SENT. A subject that stored a
+    // `kind` the writer never sent, and ignored `type`, echoes a different value here.
+    let got = send(Outgoing {
+        method: "GET",
+        host,
+        target: "/conformant-create",
+        headers: Vec::new(),
+        body: Vec::new(),
+    })
+    .await
+    .map_err(|e| format!("raw GET /conformant-create: {e:?}"))?;
+    if got.status != 200 {
+        return Err(format!(
+            "GET /conformant-create after a 201 create: expected 200, got {}",
+            got.status
+        ));
+    }
+    let rep: serde_json::Value =
+        serde_json::from_slice(&got.body).map_err(|e| format!("get body is not JSON: {e}"))?;
+    let inner = rep.get("Bead").or_else(|| rep.get("Generic")).unwrap_or(&rep);
+    let ty = inner
+        .get("type")
+        .and_then(|t| t.as_str())
+        .ok_or_else(|| format!("created representation has no string `type`: {rep}"))?;
+    if ty != "note" {
+        return Err(format!(
+            "created with `type: \"note\"` but the read-back `type` is {ty:?} — the write `type` was \
+             not preserved (a `kind` the writer never sent was stored, and `type` ignored)"
+        ));
+    }
+    Ok(vec![])
+}
+
+/// A writer's optional `authority` is admitted, STORED, and ECHOED. Claims no row.
+///
+/// `authority?: PackageRef` is a DEFINED, WRITABLE `WriteBody` member (Lydia's #495 ruling). The
+/// closed-input rule refuses only members Core does NOT define, so admitting it is required; and it
+/// is not in the admitted-but-ignored service-managed set (`id`/`createdAt`/`provenance`/
+/// `storageClass`/`retired`), so a `get` -> `put` round-trip must PRESERVE it. A subject that
+/// rejected it answers 400 here; one that admitted-and-dropped it echoes no authority. This sends it
+/// raw, validates the body against `#/$defs/WriteBody`, and asserts the read-back echoes it.
+async fn a_create_preserves_the_package_authority(host: &str) -> Result<Vec<SurfaceId>, String> {
+    let draft = serde_json::json!({
+        "type": "note",
+        "body": { "text": "has-authority" },
+        "authority": { "id": "pkg/example" },
+        "requestedId": { "kind": "exact", "value": "authority-create" }
+    });
+    let req_errors = schema_errors("WriteBody", &draft);
+    if !req_errors.is_empty() {
+        return Err(format!(
+            "the gate's own create body (with authority) does not conform to #/$defs/WriteBody \
+             ({} error(s)): {}",
+            req_errors.len(),
+            req_errors.iter().take(4).cloned().collect::<Vec<_>>().join(" | ")
+        ));
+    }
+    let created = send(Outgoing {
+        method: "POST",
+        host,
+        target: "/-/create",
+        headers: vec![("content-type".to_string(), "application/json".to_string())],
+        body: serde_json::to_vec(&draft).unwrap(),
+    })
+    .await
+    .map_err(|e| format!("raw POST /-/create: {e:?}"))?;
+    if created.status != 201 {
+        let body = String::from_utf8_lossy(&created.body);
+        return Err(format!(
+            "a create carrying `authority` answered {} not 201: {body} — `authority?` is a DEFINED, \
+             writable WriteBody member; the closed-input rule refuses only members Core does not define",
+            created.status
+        ));
+    }
+    let got = send(Outgoing {
+        method: "GET",
+        host,
+        target: "/authority-create",
+        headers: Vec::new(),
+        body: Vec::new(),
+    })
+    .await
+    .map_err(|e| format!("raw GET /authority-create: {e:?}"))?;
+    if got.status != 200 {
+        return Err(format!("GET /authority-create after a 201 create: expected 200, got {}", got.status));
+    }
+    let rep: serde_json::Value =
+        serde_json::from_slice(&got.body).map_err(|e| format!("get body is not JSON: {e}"))?;
+    let inner = rep.get("Bead").or_else(|| rep.get("Generic")).unwrap_or(&rep);
+    let auth_id = inner.get("authority").and_then(|a| a.get("id")).and_then(|s| s.as_str());
+    if auth_id != Some("pkg/example") {
+        return Err(format!(
+            "created with `authority.id = \"pkg/example\"` but the read-back authority is {:?} — a \
+             writable member was admitted-and-dropped instead of stored and echoed (breaks get->put)",
+            inner.get("authority")
+        ));
+    }
+    Ok(vec![])
+}
+
 /// A filtered `list` must be REFUSED, not silently unfiltered. Claims no row.
 ///
 /// `capabilities()` advertises `ListCaps { conditions: [] }` over this binding because no `Filter`
@@ -1360,6 +1512,7 @@ fn operation_body(implementation: &str) -> CreateBody {
     CreateBody {
         kind: Kind("operation".into()),
         r#type: ResourceId::head(Scope::This, Id("BeadType:operation".into())),
+        authority: None,
         properties: RawJson(Bytes::from(
             serde_json::to_vec(&serde_json::json!({ "implementation": implementation })).unwrap(),
         )),
@@ -1848,7 +2001,7 @@ async fn a_bare_rev_return_is_a_self_describing_object(host: &str) -> Result<Vec
     let ty = r#""Note""#;
     let ct = || vec![("content-type".to_string(), "application/json".to_string())];
     let put = raw_status(host, "PUT", "/bare-rev", ct(),
-        format!(r#"{{"kind":"Note","type":{ty},"body":{{"v":1}},"metadata":{{}}}}"#).as_bytes()).await?;
+        format!(r#"{{"type":{ty},"body":{{"v":1}},"metadata":{{}}}}"#).as_bytes()).await?;
     if put != 200 {
         return Err(format!("seeding /bare-rev answered {put}; the case never ran"));
     }
@@ -2787,7 +2940,7 @@ async fn a_selector_on_get_is_refused_400_invalid_parameter(host: &str) -> Resul
     // `id` and must keep naming the id it reads back below, so it moves channels rather than
     // dropping the proposal — a server-minted id here would make every read below a 404.
     let created = raw_status(host, "POST", "/-/create", ct(),
-        format!(r#"{{"kind":"Note","type":{ty},"requestedId":{{"kind":"exact","value":"{id}"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
+        format!(r#"{{"type":{ty},"requestedId":{{"kind":"exact","value":"{id}"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
     if created != 201 {
         return Err(format!("creating `{id}` answered {created}; the refusals below would say nothing"));
     }
@@ -2909,6 +3062,7 @@ fn channel_body(direction: &str, extra: serde_json::Value) -> CreateBody {
     CreateBody {
         kind: Kind("channel".into()),
         r#type: ResourceId::head(Scope::This, Id("BeadType:channel".into())),
+        authority: None,
         properties: RawJson(Bytes::from(serde_json::to_vec(&props).unwrap())),
         metadata: RawJson(Bytes::from_static(b"{}")),
     }
@@ -3261,7 +3415,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // the whole case would report "this subject refuses every create" — true of the probe, not the
     // subject.
     let ok = raw_status(host, "POST", "/-/create", ct(),
-        format!(r#"{{"kind":"Note","type":{ty},"requestedId":{{"kind":"exact","value":"closed-ok"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
+        format!(r#"{{"type":{ty},"requestedId":{{"kind":"exact","value":"closed-ok"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
     if ok != 201 {
         return Err(format!(
             "a well-formed create answered {ok}, so the refusals below say nothing — this subject \
@@ -3271,7 +3425,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
 
     // 1. An undefined envelope member is REFUSED, not ignored.
     let (st, code) = raw_problem(host, "POST", "/-/create", ct(),
-        format!(r#"{{"kind":"Note","type":{ty},"body":{{}},"metadata":{{}},"nonsenseMember":true}}"#).as_bytes()).await?;
+        format!(r#"{{"type":{ty},"body":{{}},"metadata":{{}},"nonsenseMember":true}}"#).as_bytes()).await?;
     if (st, code.as_str()) != (400, "invalid-parameter") {
         return Err(format!(
             "create carrying an undefined envelope member answered {st} / `{code}`; the input is \
@@ -3319,7 +3473,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     for m in ["retired", "provenance", "createdAt"].iter() {
         let v = if *m == "retired" { "true" } else { r#""forged""# };
         let (st, code) = raw_problem(host, "POST", "/-/create", ct(),
-            format!(r#"{{"kind":"Note","type":{ty},"body":{{}},"metadata":{{}},"{m}":{v}}}"#).as_bytes()).await?;
+            format!(r#"{{"type":{ty},"body":{{}},"metadata":{{}},"{m}":{v}}}"#).as_bytes()).await?;
         if (st, code.as_str()) != (400, "invalid-parameter") {
             return Err(format!(
                 "create carrying `{m}` answered {st} / `{code}`; every member of the \
@@ -3366,7 +3520,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
             host,
             target: "/-/create",
             headers: ct(),
-            body: format!(r#"{{"kind":"Note","type":{ty},"body":{{}},"metadata":{{}},"provenance":"forged"}}"#).into_bytes(),
+            body: format!(r#"{{"type":{ty},"body":{{}},"metadata":{{}},"provenance":"forged"}}"#).into_bytes(),
         })
         .await
         .map_err(|e| format!("raw create: {e:?}"))?;
@@ -3398,7 +3552,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // a convenience. Both arms, over the SAME intent (propose `closed-id-ok`), so neither can be
     // satisfied by the subject having lost the capability.
     let (st, code) = raw_problem(host, "POST", "/-/create", ct(),
-        format!(r#"{{"kind":"Note","type":{ty},"id":{{"scope":"this","id":"closed-id-bare"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
+        format!(r#"{{"type":{ty},"id":{{"scope":"this","id":"closed-id-bare"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
     if (st, code.as_str()) != (400, "invalid-parameter") {
         return Err(format!(
             "a create carrying a BARE `id` answered {st} / `{code}`; `id` is a representation \
@@ -3417,7 +3571,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
             host,
             target: "/-/create",
             headers: ct(),
-            body: format!(r#"{{"kind":"Note","type":{ty},"id":{{"scope":"this","id":"closed-id-why"}},"body":{{}},"metadata":{{}}}}"#).into_bytes(),
+            body: format!(r#"{{"type":{ty},"id":{{"scope":"this","id":"closed-id-why"}},"body":{{}},"metadata":{{}}}}"#).into_bytes(),
         })
         .await
         .map_err(|e| format!("raw create: {e:?}"))?;
@@ -3433,7 +3587,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     }
     // THE POSITIVE ARM: the same proposal through the channel that carries it.
     let st = raw_status(host, "POST", "/-/create", ct(),
-        format!(r#"{{"kind":"Note","type":{ty},"requestedId":{{"kind":"exact","value":"closed-id-ok"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
+        format!(r#"{{"type":{ty},"requestedId":{{"kind":"exact","value":"closed-id-ok"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
     if st != 201 {
         return Err(format!(
             "a create proposing `closed-id-ok` via `requestedId` answered {st}; the refusal above \
@@ -3455,7 +3609,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // gets an unrelated id under a success. The decline is what makes the bool's one accepted cost
     // discoverable instead of invisible.
     let (st, code) = raw_problem(host, "POST", "/-/create", ct(),
-        format!(r#"{{"kind":"Note","type":{ty},"requestedId":{{"kind":"prefix","value":"closed-pfx/"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
+        format!(r#"{{"type":{ty},"requestedId":{{"kind":"prefix","value":"closed-pfx/"}},"body":{{}},"metadata":{{}}}}"#).as_bytes()).await?;
     if (st, code.as_str()) != (400, "invalid-parameter") {
         return Err(format!(
             "a `requestedId` with the `prefix` arm answered {st} / `{code}`; this scope lowers to \
@@ -3528,7 +3682,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // together and neither can be collapsed onto the other.
     {
         let (st, code) = raw_problem(host, "PUT", "/closed-3-reqid", ct(),
-            format!(r#"{{"kind":"Note","type":{ty},"requestedId":{{"kind":"exact","value":"elsewhere"}},"body":{{"v":1}},"metadata":{{}}}}"#).as_bytes()).await?;
+            format!(r#"{{"type":{ty},"requestedId":{{"kind":"exact","value":"elsewhere"}},"body":{{"v":1}},"metadata":{{}}}}"#).as_bytes()).await?;
         if (st, code.as_str()) != (400, "invalid-parameter") {
             return Err(format!(
                 "a put carrying `requestedId` answered {st} / `{code}`; it is a `create`-only \
@@ -3546,7 +3700,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     ] {
         let path = format!("/{seg}");
         let st = raw_status(host, "PUT", &path, ct(),
-            format!(r#"{{"kind":"Note","type":{ty},"body":{{"v":1}},"metadata":{{}},"{member}":{forged}}}"#).as_bytes()).await?;
+            format!(r#"{{"type":{ty},"body":{{"v":1}},"metadata":{{}},"{member}":{forged}}}"#).as_bytes()).await?;
         if st != 200 {
             return Err(format!(
                 "put carrying `{member}` answered {st}; a read-only member on a write is IGNORED, \
@@ -4018,7 +4172,7 @@ async fn the_capability_duals_are_refused_400(host: &str) -> Result<Vec<SurfaceI
         "POST",
         "/-/create",
         ctype("application/json"),
-        br#"{"kind":"note","type":"BeadType:note","requestedId":{"kind":"exact","value":"proposed"},"body":{},"metadata":{}}"#,
+        br#"{"type":"note","requestedId":{"kind":"exact","value":"proposed"},"body":{},"metadata":{}}"#,
     )
     .await?;
     match (status, code.as_str()) {
@@ -4047,7 +4201,7 @@ async fn the_capability_duals_are_refused_400(host: &str) -> Result<Vec<SurfaceI
         "PUT",
         "/dual-target",
         ctype("application/json"),
-        br#"{"kind":"note","type":"BeadType:note","body":{},"metadata":{}}"#,
+        br#"{"type":"note","body":{},"metadata":{}}"#,
     )
     .await?;
     if seeded != 200 {
@@ -4057,7 +4211,7 @@ async fn the_capability_duals_are_refused_400(host: &str) -> Result<Vec<SurfaceI
     // `If-Match` against `ifMatch: false`, on put and on patch.
     for (op_name, method, target, ct, body) in [
         ("put", "PUT", "/dual-target", "application/json",
-         br#"{"kind":"note","type":"BeadType:note","body":{},"metadata":{}}"#.as_slice()),
+         br#"{"type":"note","body":{},"metadata":{}}"#.as_slice()),
         ("patch", "PATCH", "/dual-target", "application/json-patch+json",
          br#"[{"op":"replace","path":"/body/text","value":"x"}]"#.as_slice()),
     ] {
@@ -4933,6 +5087,20 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         &mut covered,
         &mut failures,
         the_get_200_body_conforms_to_the_resource_schema(&remote, &addr),
+    )
+    .await;
+    record(
+        "create/conformant-type",
+        &mut covered,
+        &mut failures,
+        a_conformant_create_is_accepted_and_preserves_type(&addr),
+    )
+    .await;
+    record(
+        "create/authority",
+        &mut covered,
+        &mut failures,
+        a_create_preserves_the_package_authority(&addr),
     )
     .await;
     record(

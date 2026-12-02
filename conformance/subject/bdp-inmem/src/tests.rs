@@ -8,6 +8,7 @@ fn body(kind: &str, props: &str) -> CreateBody {
     CreateBody {
         kind: Kind(kind.into()),
         r#type: ResourceId::head(Scope::Named(ScopeName("types".into())), Id(kind.into())),
+        authority: None,
         properties: RawJson(Bytes::from(props.to_string())),
         metadata: RawJson::default(),
     }
@@ -680,6 +681,8 @@ fn test_row(id: &str, op: &str) -> Row {
         kind: "Task".into(),
         type_scope: None,
         type_id: Some("Task".into()),
+        authority_scope: None,
+        authority_id: None,
         properties: Some(r#"{"status":"open"}"#.into()),
         metadata: Some("{}".into()),
         op: op.into(),
