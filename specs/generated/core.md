@@ -83,6 +83,22 @@ A resource-version token — opaque by definition; compared for exact equality o
 type Rev is string
 ```
 
+<a id="RevResult"></a>
+
+### `RevResult`
+
+The wire body of a bare-`Rev` return (`delete` and any `-> Rev` callable such as `removeDependency`) — a minimal self-describing object `{ "rev": <Rev> }`, never a raw JSON string; the `ETag` header mirrors it ([delete](#delete)).
+
+```lumen
+type RevResult = {
+  rev: Rev
+}
+```
+
+| Member | Type | Description |
+|---|---|---|
+| `rev` | `Rev` | The minted revision — a tombstone's `Rev` for `delete`. |
+
 <a id="Digest"></a>
 
 ### `Digest`
@@ -831,7 +847,7 @@ The nature is the logical sequence; `Page` is its one-request window, the univer
 envelope, so `list`/`query` return a Page, NOT a bare array. `export` is the one
 exception: a bulk BACKUP, it is a `jsonl` stream self-framed by `ExportBegin`/`ExportEnd`,
 not a Page. `cursor`
-resumes AFTER its last item (exclusive, opaque; null/absent once `head`). With `limit`
+resumes AFTER its last item (exclusive, opaque; ABSENT once `head`, never a `null` sentinel). With `limit`
 absent a read returns the whole current set in one Page, BOUNDED by the service's
 advertised `maxLimit` — a larger set returns `maxLimit` items + a resume `cursor`, never
 unbounded. One Cursor spans the page / jsonl / sse transports.
@@ -912,7 +928,7 @@ One finite page of a stream — the windowed floor every service offers: one req
 ```lumen
 type Page<T> = {
   items:  [T],
-  cursor: Cursor,
+  cursor?: Cursor,
   head?:  bool
 }
 ```
@@ -920,7 +936,7 @@ type Page<T> = {
 | Member | Type | Description |
 |---|---|---|
 | `items` | `[T]` | The items in this window (the stream's element type `T` — `ChangeEvent` for the changefeed, `Resource` for a `list`). |
-| `cursor` | `Cursor` | Where to resume; opaque, bound to this stream + selection. |
+| `cursor?` | `Cursor` | Where to resume; opaque, bound to this stream + selection. Present while the stream continues; ABSENT once `head` is reached — a snapshot at head carries no cursor, and a live source always carries one. |
 | `head?` | `bool` | Caught up to the live edge? |
 
 <a id="ResourcePage"></a>
@@ -932,7 +948,7 @@ The wire shape of a windowed resource read (`list`, `revisions`) on the `page` t
 ```lumen
 type ResourcePage = {
   items:  [Resource],
-  cursor: Cursor,
+  cursor?: Cursor,
   head?:  bool
 }
 ```
@@ -940,7 +956,7 @@ type ResourcePage = {
 | Member | Type | Description |
 |---|---|---|
 | `items` | `[Resource]` | The resources in this window, each a (possibly projected) representation. |
-| `cursor` | `Cursor` | Where to resume; opaque, bound to this stream + selection. |
+| `cursor?` | `Cursor` | Where to resume; opaque, bound to this stream + selection. Present while the stream continues; ABSENT once `head` is reached — a snapshot at head carries no cursor, and a live source always carries one. |
 | `head?` | `bool` | Caught up to the live edge? |
 
 <a id="pull"></a>

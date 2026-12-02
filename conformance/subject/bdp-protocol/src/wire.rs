@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use bytes::Bytes;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::value::RawValue;
 
 use bdp_primitives as p;
@@ -109,7 +109,11 @@ impl WireResourceId {
 pub struct WireCreateRequest {
     pub kind: String,
     #[serde(rename = "type")]
-    pub r#type: WireResourceId,
+    // PathString — core.lumen#WriteBody `type: PathString`, the same erased `ref<BeadType>` path as
+    // `rep.type`. A `get` -> `put` round-trip of a whole representation only validates if the read
+    // type and the write type are the same PathString (core.lumen#put normative), so this aligns
+    // with `WireBead.r#type`.
+    pub r#type: String,
     /// ADMITTED, NEVER A PROPOSAL CHANNEL. `id` is a representation member, so it rides a
     /// `get` -> `put` round-trip of a whole representation and must parse here; but core.lumen#rep
     /// ("`id` joins this set -- ignored on `put` (the URL is authoritative) and refused on `create`
@@ -252,7 +256,7 @@ impl WireCreateRequest {
     pub fn from_body(id: Option<&p::Id>, body: &p::CreateBody) -> Self {
         Self {
             kind: body.kind.0.to_string(),
-            r#type: WireResourceId::from_trait(&body.r#type),
+            r#type: body.r#type.id.0.to_string(),
             // THE PROPOSAL MOVED OFF `id`. A well-formed client no longer forges one: it sends the
             // tagged `requestedId` with the `exact` arm, which is what this binding's own server
             // now refuses a bare `id` in favour of. `put` passes `None` here and so sends neither.
@@ -288,7 +292,8 @@ impl WireCreateRequest {
             .map(|r| p::Id(Arc::from(r.value.as_str())));
         let body = p::CreateBody {
             kind: p::Kind(Arc::from(self.kind.as_str())),
-            r#type: self.r#type.to_trait(),
+            // Erased `ref<BeadType>` reconstructed from its PathString path; scope/rev not on wire.
+            r#type: p::ResourceId::head(p::Scope::This, p::Id(Arc::from(self.r#type.as_str()))),
             properties: self.properties.as_deref().map(value_to_raw).unwrap_or_default(),
             metadata: self.metadata.as_deref().map(value_to_raw).unwrap_or_default(),
         };
@@ -344,25 +349,66 @@ impl WireProvenance {
 
 // ---- representation (get response: Bead | Generic) ------------------------------
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-// Externally tagged (`{"Bead": {...}}` / `{"Generic": {...}}`). FRICTION: (a) the spec
-// discriminates Bead|Generic STRUCTURALLY (by shape / `kind`), not by an envelope tag — a
-// conformant decoder wouldn't see this wrapper; (b) serde's *internally* tagged form can't
-// round-trip the raw-JSON (`RawValue`) property/metadata bodies, which forced this choice.
+#[derive(Debug, Clone)]
+// FLAT on the wire, discriminated STRUCTURALLY — the spec's `rep<T>` is a flat record, not an
+// envelope-tagged union, so a conformant decoder never sees a `{"Bead": …}` wrapper. Custom
+// Serialize/Deserialize (below) because serde's tagged forms buffer the input and cannot round-trip
+// the raw-JSON (`RawValue`) property/metadata/body members — which is what forced the external tag
+// before. Serialize emits the inner struct flat; Deserialize discriminates on `contentType`
+// (a Generic carries it, a Bead does not) and reparses the raw object, preserving the RawValues.
 pub enum WireRepresentation {
     Bead(WireBead),
     Generic(WireGeneric),
 }
 
+impl Serialize for WireRepresentation {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            WireRepresentation::Bead(b) => b.serialize(s),
+            WireRepresentation::Generic(g) => g.serialize(s),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for WireRepresentation {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::Error;
+        // Capture the whole object's raw JSON so the RawValue members survive (the tagged forms
+        // cannot), then discriminate structurally and reparse the flat object into the variant.
+        let raw: Box<RawValue> = Box::<RawValue>::deserialize(d)?;
+        #[derive(Deserialize)]
+        struct Disc {
+            #[serde(rename = "contentType")]
+            content_type: Option<serde::de::IgnoredAny>,
+        }
+        let disc: Disc = serde_json::from_str(raw.get()).map_err(D::Error::custom)?;
+        if disc.content_type.is_some() {
+            serde_json::from_str::<WireGeneric>(raw.get())
+                .map(WireRepresentation::Generic)
+                .map_err(D::Error::custom)
+        } else {
+            serde_json::from_str::<WireBead>(raw.get())
+                .map(WireRepresentation::Bead)
+                .map_err(D::Error::custom)
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WireBead {
-    pub kind: String,
+    // `kind` is NOT a `rep<T>` envelope member — the envelope is CLOSED (core.lumen#rep: a domain
+    // type contributes only `body`, never a new envelope member), so emitting a `kind` member is
+    // non-conformant. Dropped here; the trait's `kind`, if needed internally, is the type path.
     pub id: WireResourceId,
     #[serde(rename = "type")]
-    pub r#type: WireResourceId,
-    #[serde(rename = "storageClass")]
-    pub storage_class: Box<RawValue>, // FRICTION: trait Representation::Bead has NO storageClass;
-                                      // the server fabricates one here and the client drops it.
+    // PathString (core.lumen#rep: `type: PathString`) — the type ref is ERASED on the wire to its
+    // path string, not emitted as the `{scope,id,rev}` ref struct. Found by the playtest cross-check:
+    // the reference emitted the struct while an independent impl (`bdp-rs`) emitted the string, and
+    // the gate stayed green only because no response-shape case checked `type`.
+    pub r#type: String,
+    // `storageClass?` is OPTIONAL in `rep<T>` and the trait `Representation::Bead` has no storage
+    // class, so it is OMITTED rather than fabricated — the server used to synth a `{durable:…}`
+    // object here, which is neither the trait's data nor the schema's string-enum shape.
     /// `body`, per core.lumen's closed envelope — this emitted `properties`, a member
     /// `rep<T>` does not have, while omitting the `body` it requires always be present.
     #[serde(rename = "body")]
@@ -383,20 +429,16 @@ pub struct WireGeneric {
     pub provenance: WireProvenance,
 }
 
-fn synth_storage_class() -> Box<RawValue> {
-    RawValue::from_string(r#"{"durable":{"versioned":true}}"#.to_string()).unwrap()
-}
-
 impl WireRepresentation {
     pub fn from_trait(rep: &p::Representation) -> Self {
         match rep {
             p::Representation::Bead {
-                id, kind, r#type, created_at, properties, metadata, provenance,
+                id, kind, r#type: _, created_at, properties, metadata, provenance,
             } => WireRepresentation::Bead(WireBead {
-                kind: kind.0.to_string(),
                 id: WireResourceId::from_trait(id),
-                r#type: WireResourceId::from_trait(r#type),
-                storage_class: synth_storage_class(),
+                // `type` is the KIND PATH PathString (Lydia ruling: e.g. "note", slash-delimited),
+                // which the trait's `kind` already carries — NOT the `BeadType:`-prefixed ref id.
+                r#type: kind.0.to_string(),
                 properties: raw_to_value(properties),
                 metadata: raw_to_value(metadata),
                 provenance: WireProvenance::from_trait(provenance),
@@ -444,13 +486,15 @@ impl WireRepresentation {
         match self {
             WireRepresentation::Bead(b) => p::Representation::Bead {
                 id: b.id.to_trait(),
-                kind: p::Kind(Arc::from(b.kind.as_str())),
-                r#type: b.r#type.to_trait(),
+                // `kind` is not on the wire (rep's envelope is closed; core.lumen#rep), so the trait's
+                // `kind` is taken from the type path here. The ref is erased, so reconstruct an
+                // unpinned one whose id IS that path; scope and rev are not carried on the wire.
+                kind: p::Kind(Arc::from(b.r#type.as_str())),
+                r#type: p::ResourceId::head(p::Scope::This, p::Id(Arc::from(b.r#type.as_str()))),
                 created_at: p::Timestamp(Arc::from(b.created_at.as_str())),
                 properties: value_to_raw(&b.properties),
                 metadata: value_to_raw(&b.metadata),
                 provenance: b.provenance.to_trait(),
-                // b.storage_class intentionally dropped — no home on the trait.
             },
             WireRepresentation::Generic(g) => p::Representation::Resource {
                 id: g.id.to_trait(),
@@ -1273,7 +1317,7 @@ mod tests {
     fn the_proposal_rides_requested_id_and_a_bare_id_is_refused_first() {
         let draft = |extra: &str| -> WireCreateRequest {
             serde_json::from_str(&format!(
-                r#"{{"kind":"note","type":{{"scope":"this","id":"BeadType:note"}},"body":{{}}{extra}}}"#
+                r#"{{"kind":"note","type":"BeadType:note","body":{{}}{extra}}}"#
             ))
             .expect("draft parses")
         };
@@ -1334,7 +1378,7 @@ mod tests {
         // in the generated schema, `deny_unknown_fields` here.
         assert!(
             serde_json::from_str::<WireCreateRequest>(
-                r#"{"kind":"note","type":{"scope":"this","id":"BeadType:note"},"body":{},"requestedId":{"kind":"exact","value":"x","extra":1}}"#
+                r#"{"kind":"note","type":"BeadType:note","body":{},"requestedId":{"kind":"exact","value":"x","extra":1}}"#
             )
             .is_err(),
             "`requestedId` is a closed shape"
