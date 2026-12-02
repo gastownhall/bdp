@@ -1009,6 +1009,32 @@ fn schema_errors(def: &str, instance: &serde_json::Value) -> Vec<String> {
     validator.iter_errors(instance).map(|e| e.to_string()).collect()
 }
 
+/// Both of `core.schema.json`'s load-bearing `format` rules are ASSERTED, not annotation-only.
+/// Shelly enumerated the schema's annotation-only surface to EXACTLY two formats — `AbsoluteUri`'s
+/// `uri` (the `Scope` guard that let a bare `"bdp"` token through for weeks) and `Timestamp`'s
+/// `date-time` — with no `content*` class lurking. This pins both: a valid value passes, a bad one
+/// reds. If someone drops `should_validate_formats(true)`, this reds rather than the gap reopening
+/// silently — a check that runs but reads nothing is the whole class this effort kills.
+#[test]
+fn schema_validation_asserts_both_format_rules() {
+    assert!(
+        schema_errors("Timestamp", &serde_json::json!("2026-12-01T00:00:00Z")).is_empty(),
+        "a valid RFC3339 timestamp must pass"
+    );
+    assert!(
+        !schema_errors("Timestamp", &serde_json::json!("not-a-date")).is_empty(),
+        "a bad date-time must red — `format` is annotation-only unless asserted"
+    );
+    assert!(
+        schema_errors("AbsoluteUri", &serde_json::json!("https://scope.example/x")).is_empty(),
+        "a valid absolute uri must pass"
+    );
+    assert!(
+        !schema_errors("AbsoluteUri", &serde_json::json!("bdp")).is_empty(),
+        "a bare non-uri token must red — the exact scope defect that hid for weeks"
+    );
+}
+
 /// A `get` 200 body conforms to `core.schema.json#/$defs/Resource`. Claims no row.
 ///
 /// THE INDEPENDENT INSTRUMENT, and the structural fix for the class behind the `{"Bead":…}`
