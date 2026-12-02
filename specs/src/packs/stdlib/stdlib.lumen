@@ -163,9 +163,10 @@ type Label is Annotation {
 // `maxBatch` — core's existing 422 static-bound code, NOT a new `batch-*` code),
 // `nested-batch-unsupported` (a batch item whose op is `stdlib/batch`),
 // `atomic-unsupported` (an atomic batch before the atomic lowering lands),
-// `referential-integrity` (a `deleteResource onIncident: fail` would leave an inbound soft
-// reference dangling), `capability-not-supported` (a `deleteResource` mode needing
-// inbound-reference tracking the scope does not advertise).
+// `capability-not-supported` (a `deleteResource` with `cascade: true` against a scope that
+// does not advertise `cascade` — [[core.lumen#DeleteCaps]]). (`referential-integrity` is a
+// CORE `delete` fault ([[core.lumen#ProblemCode]]), surfaced here per target as a `blocked`
+// `DeleteOutcome` carrying that `reason`, not a stdlib pack code.)
 
 // -----------------------------------------------------------------------------
 // §2.1  query — list's rich sibling
@@ -396,19 +397,19 @@ fn lint(where?: QueryExpr, limit?: integer) -> [ LintResult ]
 type LintResult = { resource: ref<resource>, findings: [ string ] }
 
 // -----------------------------------------------------------------------------
-// §3.5  deleteResource — the multi-id delete facade (cascade / sever / dry-run)
+// §3.5  deleteResource — the multi-id delete facade (cascade / dry-run)
 // -----------------------------------------------------------------------------
 
-/// description: Multi-id retire with a chosen inbound-reference disposition and an optional dry run — the stdlib facade over the core [[core.lumen#delete]] primitive (the generic form of native `bd delete <id>...`, and of v0's issue-flavoured bulk delete). `delete` retires ONE resource and lets inbound refs dangle; `deleteResource` adds the array request shape and the cascade / sever / fail dispositions the CLI needs, while the wire `delete` stays minimal. Guards and modes ride as call ARGUMENTS (it is a callable, not an HTTP method), not conditional headers. (`stdlib/deleteResource`; `cli.name: "delete"` → `bd delete`.)
-/// normative: Each target is retired as by [[core.lumen#delete]] — a tombstone revision (`retired: true`, `body: null`), idempotent. `onIncident` governs SOFT inbound references (a `ref<T>` body property that points AT a retired resource, e.g. an Annotation); STRUCTURAL `rel<>` endpoints are NOT governed here — a relationship's own cascade/restrict on its `source`/`target` is core behaviour ([[core.lumen#rel]]) and runs regardless. `dangle` leaves soft refs to resolve to the tombstone (the core default); `fail` refuses when a soft ref would be left dangling; `sever` retires the resources that HOLD the inbound soft ref (listed in `severed`); `cascade` transitively retires resources reachable by inbound soft refs (listed per target in `retired`). `fail`/`sever`/`cascade` require inbound-reference tracking (an advertised capability, [[core.lumen#delete]]); a scope offering `deleteResource` without it faults `capability-not-supported` on those modes.
+/// description: Multi-id retire — the stdlib facade over the core [[core.lumen#delete]] primitive (the generic form of native `bd delete <id>...`, and of v0's issue-flavoured bulk delete). `delete` retires ONE resource; `deleteResource` adds the array request shape and a per-batch `cascade` / `dryRun`, settling each target as its own outcome. The cascade disposition and the guards are exactly `delete`'s ([[core.lumen#delete]]) — the facade adds ARITY, not new delete semantics; it rides as call ARGUMENTS (it is a callable, not an HTTP method), not conditional headers. (`stdlib/deleteResource`; `cli.name: "delete"` → `bd delete`.)
+/// normative: Each target is retired as by [[core.lumen#delete]] — a tombstone revision (`retired: true`, `body: null`), idempotent — with the same `cascade` semantics applied per target ([[core.lumen#rel]], [[core.lumen#delete]]). `cascade` false/absent RESTRICTS each target: a target with a `cascade`-typed structural dependent settles `blocked` (reason `referential-integrity`) and does NOT abort its siblings. `cascade: true` reaps those dependents transitively, listed per target in `retired`. A `dangle`-typed reference is unaffected. There is NO soft-reference disposition: a `ref<T>` body property always dangles in 0.2.3 ([[core.lumen#rel]]).
 /// normative: Guards match the `delete` primitive and apply to the explicitly requested `refs`, not to cascaded dependents: `precondition` filters each target; `ifRevision` is SINGLE-ref only — supplied with `len(refs) ≠ 1` it faults `400` malformed. A target failing `precondition` or `ifRevision` settles `blocked`, not a whole-request fault.
-/// normative: The call settles per-ref as a `DeleteOutcome` (`200`, one per requested target in request order). Non-`fail` modes are BEST-EFFORT: a `blocked`/`not-found` target does not abort its siblings (partial commit is normal — read each outcome's `status`), unlike the sibling [[stdlib.lumen#batch]] whose `atomic` arm is all-or-nothing; `DeleteOutcome` is a deliberate per-ref lifecycle shape, not an `Outcome`. `onIncident: fail` is the ONE whole-request mode: if any target would leave an inbound soft ref dangling, the call faults `referential-integrity` and NOTHING commits. `dryRun: true` computes the full outcome WITHOUT committing — a target that would be retired reports `would-delete`, others report `blocked`/`skipped`/`not-found`; a dry run under `onIncident: fail` reports the would-block targets as `blocked` and does NOT raise `referential-integrity`, so the preview stays usable. A never-existed target settles `not-found` (on a `reusable`/`unversioned` scope, indistinguishable from `skipped`, as core `delete`'s 404 is unreachable there).
+/// normative: The call settles per-ref as a `DeleteOutcome` (`200`, one per requested target in request order), BEST-EFFORT: a `blocked`/`not-found` target does not abort its siblings (partial commit is normal — read each outcome's `status`), unlike the sibling [[stdlib.lumen#batch]] whose `atomic` arm is all-or-nothing; `DeleteOutcome` is a deliberate per-ref lifecycle shape, not an `Outcome`. `dryRun: true` computes the full outcome WITHOUT committing — a target that would be retired reports `would-delete` (with the would-reap set in `retired`), others report `blocked`/`skipped`/`not-found`. A never-existed target settles `not-found` (on a `reusable`/`unversioned` scope, indistinguishable from `skipped`, as core `delete`'s 404 is unreachable there).
 /// cli.name: "delete"
 command deleteResource(
     refs:          [ unpinned<any> ],
-    /// description: Disposition for SOFT inbound references when a target is retired — `dangle` (leave them to resolve to the tombstone, the core default), `fail` (refuse the whole request if any soft ref would be left dangling), `sever` (retire the resources holding the inbound soft ref), `cascade` (transitively retire resources reachable by inbound soft refs).
-    onIncident?:   OnIncident = "dangle",
-    /// description: Compute the full outcome — every tombstone and affected reference — without committing.
+    /// description: Cascade intention, applied per target — `false`/absent RESTRICTS (a target with a `cascade`-typed dependent settles `blocked`), `true` REAPS them transitively (listed per target in `DeleteOutcome.retired`). Exactly `delete`'s `cascade` ([[core.lumen#delete]]).
+    cascade?:      bool = false,
+    /// description: Compute the full outcome — every tombstone and cascade — without committing.
     dryRun?:       bool = false,
     /// description: Revision guard; SINGLE-ref only (faults `400` when `len(refs) ≠ 1`). Retire only if the one target still matches this revision; else that target is `blocked`.
     ifRevision?:   Rev,
@@ -416,27 +417,22 @@ command deleteResource(
     precondition?: Filter
   ) -> [ DeleteOutcome ]
 
-/// description: Inbound-reference disposition for [[stdlib.lumen#deleteResource]]; see the op's normative for each mode.
-type OnIncident = "dangle" | "fail" | "sever" | "cascade"
-
 /// description: The fate of one requested target in [[stdlib.lumen#deleteResource]].
 type DeleteOutcome = {
   /// description: The target this outcome is for.
   ref:      ref<any>,
-  /// description: `deleted` (tombstone minted), `would-delete` (a `dryRun` projection of a real retirement), `skipped` (idempotent — already retired), `not-found` (never existed), or `blocked` (a guard or an `onIncident` disposition refused it).
+  /// description: `deleted` (tombstone minted), `would-delete` (a `dryRun` projection of a real retirement), `skipped` (idempotent — already retired), `not-found` (never existed), or `blocked` (a guard refused it, or — under restrict — a `cascade`-typed dependent stands, reason `referential-integrity`).
   status:   "deleted" | "would-delete" | "skipped" | "not-found" | "blocked",
   /// description: The tombstone revision — minted now on `deleted`, or the existing one on `skipped` (matching `delete`'s idempotent return).
   rev?:     Rev,
-  /// description: Every id retired for this target — the target itself plus, under `cascade`, its transitive soft-ref dependents; in a `dryRun`, what WOULD be retired (unpinned refs, since no rev is minted).
+  /// description: Every id retired for this target — the target itself plus, under `cascade`, its transitive `cascade`-typed structural dependents; in a `dryRun`, what WOULD be retired (unpinned refs, since no rev is minted).
   retired?: [ ref<any> ],
-  /// description: The resources retired under `sever` because they held an inbound soft reference to this target.
-  severed?: [ ref<any> ],
-  /// description: Why, when `blocked`, `skipped`, or `not-found`.
+  /// description: Why, when `blocked`, `skipped`, or `not-found` (e.g. `referential-integrity` for a restricted cascade).
   reason?:  string
 }
 
 // CLI arity-dispatch: `bd get` / `bd delete` route a SINGLE id to the core primitive
-// (`get` → `rep`, `delete` → `Rev`) and MULTIPLE ids to these stdlib ops (`getMany` →
+// (`get` → `rep`, `delete` → `DeleteResult`) and MULTIPLE ids to these stdlib ops (`getMany` →
 // `GetManyResult`, `deleteResource` → `[DeleteOutcome]`); the output shape follows the
 // arity. A client whose scope does not advertise stdlib fans the multi-id form out to N
 // core primitives and synthesizes the partition / outcome list itself.

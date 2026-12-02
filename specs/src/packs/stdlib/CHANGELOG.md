@@ -25,24 +25,21 @@ Draft changes toward the next release (pre-1.0, status: draft).
   request. New types `GetManyResult`, `GetManyHit`, `MissingRef`.
   (`cli.name: "get"` → `bd get <id>...`.)
 - **`deleteResource` (§3.5) — multi-id delete facade (new op).** The stdlib facade
-  over the core `delete` primitive: an array of `unpinned<any>` with a chosen
-  inbound-reference disposition and an optional dry run, settling per-ref as a
-  `DeleteOutcome` (`deleted` / `would-delete` / `skipped` / `not-found` / `blocked`),
-  one per target in request order. Each target is retired as by core `delete` (a
-  tombstone revision, `retired: true` + `body: null`, idempotent). `onIncident`
-  governs SOFT inbound references (a `ref<T>` body property pointing at a retired
-  resource) — `dangle` (default; leave them resolving to the tombstone), `fail` (the
-  one whole-request mode: faults `referential-integrity` and nothing commits),
-  `sever` (retire the holders, listed in `severed`), `cascade` (transitively retire
-  soft-ref dependents, listed per target in `retired`); structural `rel<>` endpoints
-  are NOT governed here (a relationship's own cascade/restrict stays core behaviour).
-  `fail` / `sever` / `cascade` require inbound-reference tracking or fault
-  `capability-not-supported`. Guards `ifRevision` (single-ref only — `400` when
-  `len(refs) ≠ 1`) and `precondition` (a `Filter`; else `blocked`); `dryRun`
-  computes the full outcome without committing. New types `OnIncident`,
-  `DeleteOutcome`. (`cli.name: "delete"` → `bd delete`.)
+  over the core `delete` primitive: an array of `unpinned<any>` with a per-batch
+  `cascade` and `dryRun`, settling per-ref as a `DeleteOutcome` (`deleted` /
+  `would-delete` / `skipped` / `not-found` / `blocked`), one per target in request
+  order. Each target is retired as by core `delete` (a tombstone revision,
+  `retired: true` + `body: null`, idempotent) with the same `cascade` semantics
+  applied per target: `cascade` false/absent RESTRICTS (a target with a
+  `cascade`-typed structural dependent settles `blocked`, reason
+  `referential-integrity`, without aborting its siblings), `cascade: true` reaps
+  those dependents transitively (listed per target in `retired`). There is no
+  soft-reference disposition — a `ref<T>` body property always dangles in 0.2.3.
+  Guards `ifRevision` (single-ref only — `400` when `len(refs) ≠ 1`) and
+  `precondition` (a `Filter`; else `blocked`); `dryRun` computes the full outcome
+  without committing. New type `DeleteOutcome`. (`cli.name: "delete"` → `bd delete`.)
 - **CLI arity-dispatch.** `bd get` / `bd delete` route a SINGLE id to the core
-  primitive (`get → rep`, `delete → Rev`) and MULTIPLE ids to these stdlib ops
+  primitive (`get → rep`, `delete → DeleteResult`) and MULTIPLE ids to these stdlib ops
   (`getMany → GetManyResult`, `deleteResource → [DeleteOutcome]`); the output shape
   follows the arity. A client whose scope does not advertise stdlib fans the
   multi-id form out to N core primitives and synthesizes the partition / outcome

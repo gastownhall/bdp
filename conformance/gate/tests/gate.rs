@@ -5622,6 +5622,22 @@ const RESIDUAL: &[(&str, &str)] = &[
     // `validation-failed` at 422 (25 references across 10 files) while this subject answered 409.
     // A census over capability bounds is blind to a schema violation, so the census could not have
     // settled the row even where its conclusion happened to hold.
+    //
+    // ---- LIVE ENTRY ---------------------------------------------------------------------------
+    // NEW in this change: core `delete` gained `cascade` / `dryRun` and the 409
+    // `referential-integrity` fault (the first `cascade`-typed structural-integrity primitive).
+    // The row is in the denominator but no case reaches it yet, by design — this change lands the
+    // spec and the pins; the case and the subject support follow and remove this entry.
+    (
+        "op/delete/fault/409",
+        "WHY UNCOVERED: the subject advertises no DeleteCaps.referentialIntegrity and tracks no \
+         cascade-typed structural dependents, so a delete never faults referential-integrity and \
+         no case can construct the trigger. WHAT CLOSES IT: the subject enforces the cascade \
+         disposition (restrict a delete that would leave a cascade-typed dependent dangling), and \
+         a behavioural case deletes an endpoint with a standing cascade-typed dependent WITHOUT \
+         cascade and asserts the 409 referential-integrity fault. Held PR: spec + pins land now; \
+         case + subject support close this row.",
+    ),
 ];
 
 /// WHY NO UNDECLARATION IS PROPOSED HERE, though two of the three look like candidates.

@@ -25,7 +25,7 @@
       "type": "string"
     },
     "RevResult": {
-      "description": "The wire body of a bare-`Rev` return (`delete` and any `-> Rev` callable such as `removeDependency`) — a minimal self-describing object `{ \"rev\": <Rev> }`, never a raw JSON string; the `ETag` header mirrors it ([[core.lumen#delete]]).",
+      "description": "The wire body of a bare-`Rev` return (a `-> Rev` callable such as `removeDependency`) — a minimal self-describing object `{ \"rev\": <Rev> }`, never a raw JSON string; the `ETag` header mirrors it. `delete` does NOT use this shape: it returns the richer [[core.lumen#DeleteResult]], a superset of `{ rev }`, because a delete may retire more than its target (a cascade) and a `dryRun` delete mints no `rev` at all.",
       "type": "object",
       "properties": {
         "rev": {
@@ -34,6 +34,29 @@
       },
       "required": [
         "rev"
+      ],
+      "additionalProperties": false
+    },
+    "DeleteResult": {
+      "description": "The wire body of [[core.lumen#delete]] — a SUPERSET of [[core.lumen#RevResult]]. It carries the target's tombstone `rev` AND reports any cascade, so a client written to `{ rev }` still finds `rev` on an ordinary delete. `rev` is the minted tombstone and the `ETag` header mirrors it; it is ABSENT under `dryRun`, which mints nothing. `cascaded` lists the `cascade`-typed structural dependents the delete reaped (transitively), or — under `dryRun` — would reap; it is empty when the delete touched only its target.",
+      "type": "object",
+      "properties": {
+        "rev": {
+          "$ref": "#/$defs/Rev"
+        },
+        "cascaded": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ResourceRef"
+          }
+        },
+        "dryRun": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cascaded",
+        "dryRun"
       ],
       "additionalProperties": false
     },
@@ -1162,6 +1185,7 @@
         "revision-mismatch",
         "precondition-failed",
         "identity-taken",
+        "referential-integrity",
         "validation-failed",
         "cursor-expired",
         "request-too-large",
@@ -2352,6 +2376,15 @@
           "type": "boolean"
         },
         "precondition": {
+          "type": "boolean"
+        },
+        "referentialIntegrity": {
+          "type": "boolean"
+        },
+        "cascade": {
+          "type": "boolean"
+        },
+        "dryRun": {
           "type": "boolean"
         }
       },
