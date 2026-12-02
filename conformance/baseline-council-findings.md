@@ -400,7 +400,7 @@ compensating for.
 Autonomous filing kept conservative: discrete issues filed **only** for net-new
 Critical/High *contradictions*, deduped against the open tracker first. Gaps,
 clarity items, and anything needing a design ruling are **held** in this document for
-Donna + spec-owner joint triage. The **NET-NEW vs CORROBORATES-EXISTING** tag below is
+owner + spec-owner joint triage. The **NET-NEW vs CORROBORATES-EXISTING** tag below is
 the marginal-yield calibration the ruling asked for.
 
 ### Filed — net-new Critical/High contradictions (9)
@@ -510,8 +510,8 @@ Critical without an apply-measure-revert source check.
 ## Round 2 — refined ruling applied (now filed)
 
 The spec owner's refined ruling separated a *materialization* (fix direction clear, authoritative
-side known) from a *ruling* (a genuine decision for Donna), and **expanded** the file-now set to
-include the gate-epistemics findings (previously held) and per-pack consolidated trackers.
+side known) from a *ruling* (a genuine decision for the governance owner), and **expanded** the
+file-now set to include the gate-epistemics findings (previously held) and per-pack trackers.
 
 **Filed now — gate coverage-proof (discrete, routed to the conformance suite):**
 - [#529] tautological ProblemCode wire-home check · [#530] behavioural registrations pass with no
@@ -533,13 +533,13 @@ include the gate-epistemics findings (previously held) and per-pack consolidated
 - [#524] (`## Capabilities` vs §3 prose): commented — the **type is authoritative** per AGENTS.md, so
   this is a **drift fix** (correct the prose to the type), not a ruling.
 
-**Routed to Donna's ruling batch (not drift fixes):** #519 (rep.type residue), #521 (auth-hiding),
-and the owned-rel revises-source item in #537.
+**Routed to the governance owner's ruling batch (not drift fixes):** #519 (rep.type residue),
+#521 (auth-hiding), and the owned-rel revises-source item in #537.
 **Confirm-on-thread, not re-filed:** GOVERNANCE.md self-admissions (after/from, #434 stale,
 params-blind) — only the net-new generalized/subject parts were filed (#532).
 **Still held for joint triage:** the Medium/speculative cluster items not promoted to pack trackers
 (core write-provenance carriers, `Content` write path, streaming/export continuation) — stay in this
-doc for Donna + spec-owner.
+doc for owner + spec-owner.
 
 [#529]: https://github.com/gastownhall/bdp/issues/529
 [#530]: https://github.com/gastownhall/bdp/issues/530
