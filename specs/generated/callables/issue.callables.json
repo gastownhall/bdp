@@ -291,7 +291,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "comment",
-      "summary": "Add a comment — writes an `IssueComment` annotation pointing at the issue (rev-neutral); `bd comment <id> <text>` (or read the text from `-f",
+      "summary": "Add a comment — writes a stdlib `Comment` annotation ([[stdlib.lumen#Comment]]) targeting the issue (rev-neutral); `author` is projected fro",
       "parameters": [
         {
           "name": "issue",
@@ -304,7 +304,7 @@
           "required": true
         }
       ],
-      "returns": "rep<IssueComment>"
+      "returns": "rep<Comment>"
     },
     {
       "path": "issue/metadata/compare-and-set",

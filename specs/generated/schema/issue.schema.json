@@ -420,57 +420,6 @@
       "description": "BondRef — a reference to a constituent proto in a compound molecule's lineage.",
       "$ref": "core.schema.json#/$defs/ResourceRef"
     },
-    "IssueLabel": {
-      "description": "IssueLabel — a named tag on an issue (the as-built label).",
-      "allOf": [
-        {
-          "$ref": "core.schema.json#/$defs/Bead"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "issue": {
-              "$ref": "core.schema.json#/$defs/ResourceRef"
-            },
-            "name": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "issue",
-            "name"
-          ],
-          "additionalProperties": false
-        }
-      ]
-    },
-    "IssueComment": {
-      "description": "IssueComment — free-text commentary on an issue (the as-built comment). Many per issue; no natural key.",
-      "allOf": [
-        {
-          "$ref": "core.schema.json#/$defs/Bead"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "issue": {
-              "$ref": "core.schema.json#/$defs/ResourceRef"
-            },
-            "author": {
-              "type": "string"
-            },
-            "body": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "issue",
-            "body"
-          ],
-          "additionalProperties": false
-        }
-      ]
-    },
     "Dependency": {
       "description": "Dependency — a relationship FROM an Issue, carried as a first-class edge resource. It has its own identity, revision history and provenance; `createdBy`/`threadId` are ordinary body properties, not a second-class metadata bag. `unique` keys the edge by its natural key `(source, target)` — at most ONE Dependency between a given pair, regardless of type; its id derives deterministically from that pair, and `type` is a non-key attribute of that single edge.",
       "$comment": "UNLOWERED: unique rel<Issue, resource> {\n  createdBy?: text,\n  threadId?:  text,\n}"
