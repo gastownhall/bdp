@@ -375,7 +375,7 @@
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "resource": {
-          "$ref": "core.schema.json#/$defs/Resource"
+          "$ref": "core.schema.json#/$defs/rep"
         }
       },
       "required": [
@@ -401,7 +401,7 @@
       "additionalProperties": false
     },
     "KvEntry": {
-      "description": "A general-purpose scoped key-value entry — arbitrary string data under a dotted key, outside the domain model (native `bd kv`). Modelled as a RESOURCE: `get`/`put`/`list`/`delete` are the generic primitives, and the CLI sugars `kv get/set/list/clear` (cli.name-mounted) onto them — so no new ops are needed. Distinct from ops `config` (operational settings): kv is user DATA, and the two MUST NOT share keys.",
+      "description": "A general-purpose scoped key-value entry — arbitrary string data under a dotted key, outside the domain model (native `bd kv`). Distinct from ops `config` (operational settings): kv is user DATA.",
       "allOf": [
         {
           "$ref": "core.schema.json#/$defs/Bead"
@@ -419,6 +419,23 @@
           "additionalProperties": false
         }
       ]
+    },
+    "KvItem": {
+      "description": "The lean key→value payload the `kv` verbs return — the `KvEntry`'s key (its id) and opaque `value`, without the resource envelope. The full resource is reached through core [[core.lumen#get]] / `bd show`.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "value"
+      ],
+      "additionalProperties": false
     },
     "DuplicateGroup": {
       "description": "A set of resources sharing identical content.",
@@ -515,6 +532,23 @@
       "required": [
         "ref",
         "status"
+      ],
+      "additionalProperties": false
+    },
+    "AliasBinding": {
+      "description": "The lean name→target payload the `alias` verbs return — the alias name (its id under `sys/aliases/`) and the `target` id it stands for, without the resource envelope.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        }
+      },
+      "required": [
+        "name",
+        "target"
       ],
       "additionalProperties": false
     }
