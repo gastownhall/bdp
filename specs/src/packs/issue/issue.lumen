@@ -90,35 +90,40 @@ type Issue is Bead {
   pinned?: bool,
 
   // -- computed: readiness over the dependency graph (revision-transparent) --
-  // LIFECYCLE (Donna to confirm): the canonical "closed" signal is `closedAt` being
-  // set — NOT the free `status` string; open ⇔ `closedAt` null (and not deferred);
-  // `claimIssue` sets `status` + a lease (+ `startedAt`).
+  // LIFECYCLE (confirmed): the canonical "closed" signal is `closedAt` being set —
+  // NOT the free `status` string; open ⇔ `closedAt` null (and not deferred). Lifecycle
+  // transitions are owned by the verbs, never a raw patch: `claimIssue` sets `status` +
+  // a lease (+ `startedAt`); `closeIssue`/`reopenIssue` write the
+  // `closedAt`/`closeReason`/`closedBySession` bundle. Routing the generic `update`
+  // through a stdlib `updateResource` facade (so `bd update --status <done>` delegates to
+  // the verbs) + the symmetric `createResource` are tracked for RC4.
   // isBlocked(X) = X is the SOURCE of an open hard-blocking edge whose TARGET (the blocker) is unclosed (`closedAt` null)
   computed isBlocked:      bool,
   computed blockedByCount: integer,
 
   // -- computed: annotation + edge projections (reverse lookups; see §1.2 and the stdlib annotation model) --
-  computed labels:       set<ref<Label>>,
-  computed comments:     [ ref<Comment> ],
+  computed labels:       set<ref<Label>>,  // OPEN (lean pass): project label VALUES (set<text>) instead of refs?
+  computed comments:     [ ref<Comment> ],  // OPEN (lean pass): project the product's comment shape instead of refs?
   computed dependencies: [ ref<Dependency> ],
 
   // -- computed: provenance projection --
-  // createdBy is a temporary hack — the create actor, projected from provenance
+  // createdBy — the create actor, projected from provenance (beads' created_by), for
+  // wire-shape parity; the sibling of updatedAt (= provenance.committedAt). Never authored.
   computed createdBy: text,
 
-  // -- serviceManaged: service-stored state — not client-settable, but NOT
+  // -- readonly: service-stored state — non-settable, but NOT
   //    revision-transparent (so NOT `computed`, which is DERIVED). The reference
   //    backend proved the distinction: a lease is stored, not recomputed. --
-  serviceManaged closedBySession:  text,
+  readonly closedBySession:  text,
   // arrivalSeq = commit-ordered create sequence (ephemeral-plane rows)
-  serviceManaged arrivalSeq:       integer,
+  readonly arrivalSeq:       integer,
   // lease / heartbeat (ephemeral, node-local; absent when unclaimed)
-  serviceManaged leaseExpiresAt:   Timestamp,
-  serviceManaged heartbeatAt:      Timestamp,
-  serviceManaged leaseGrantedNode: text,
+  readonly leaseExpiresAt:   Timestamp,
+  readonly heartbeatAt:      Timestamp,
+  readonly leaseGrantedNode: text,
   // compaction state
-  serviceManaged compactionLevel:  integer,
-  serviceManaged compactedAt:      Timestamp,
+  readonly compactionLevel:  integer,
+  readonly compactedAt:      Timestamp,
 }
 
 // Elided from the model — internal routing / hydration that never reaches the wire:
@@ -161,12 +166,14 @@ type Milestone is Issue {
 
 /// description: Message — an inter-agent message. Carries a sender; lives on the ephemeral (wisp) plane (see §1.1.2).
 /// metadata: PLACEHOLDER `bdp.storageClass = "ephemeral"` (§1.1.2).
+/// metadata: `bdp.cutCandidate = true` — old-fleet inter-agent chatter; retired-fleet vestige, review for removal.
 type Message is Issue {
   // native sender string — NOT a ref
   sender?: text,
 }
 
 /// description: Molecule — a swarm/patrol/work coordination unit; `advanceMolecule` (§2.B) steps it.
+/// metadata: `bdp.cutCandidate = true` — old-fleet swarm/patrol coordination; retired-fleet vestige, review for removal.
 type Molecule is Issue {
   molType?:    MolType,          // swarm | patrol | work    (empty = work)
   workType?:   WorkType,         // mutex | open_competition (empty = mutex)
@@ -175,6 +182,7 @@ type Molecule is Issue {
 }
 
 /// description: Gate — an async coordination primitive: it waits on a condition and clears.
+/// metadata: `bdp.cutCandidate` — `sourceFormula`/`sourceLocation` (the formula/cooking language is retired) and `waiters` (fleet mail) are candidates for removal; the `await*` core stays.
 type Gate is Issue {
   awaitType?:      text,         // condition type: gh:run | gh:pr | timer | human | mail
   awaitId?:        text,         // condition identifier (run id, PR number, …)
@@ -186,6 +194,7 @@ type Gate is Issue {
 
 /// description: Event — an operational state change (append-only); lives on the ephemeral (wisp) plane.
 /// metadata: PLACEHOLDER `bdp.storageClass = "ephemeral"` (§1.1.2).
+/// metadata: `bdp.cutCandidate = true` — old-fleet operational chatter; retired-fleet vestige, review for removal.
 type Event is Issue {
   eventKind?: text,              // namespaced, e.g. "patrol.muted", "agent.started"
   actor?:     text,              // entity URI that caused the event
@@ -251,8 +260,9 @@ type BondRef = ref<Issue>
 /// normative: `abstract` — only the concrete subtypes below are instantiated. Creating a Dependency, changing its type (remove + re-add — there is no in-place retype) or deleting it does NOT touch its endpoints' revisions; the edge carries its own identity and history. Delete is a tombstone (a terminal revision), not an erasure.
 /// normative: TARGET — the parent target is `resource`, not `Issue`. Most edges point at Issues, but the attribution edges point at a PRINCIPAL (`AuthoredBy`/`AssignedTo`/`ApprovedBy`/`DelegatedFrom`), `Attests` at a skill/claim, and `CausedBy` at the triggering event. Only the homogeneous Issue→Issue subset (`ReadyAffecting` and below) narrows the target, and only a homogeneous graph can be `acyclic`.
 abstract type Dependency is unique rel<Issue, resource> {
-  createdBy?: text,     // native creator string — NOT a BDP attribution
-  threadId?:  text,     // conversation grouping carried from the native row
+  // createdBy — the create actor, projected from provenance (as Issue.createdBy); never authored
+  computed createdBy: text,
+  threadId?:  text,     // conversation grouping carried from the native row (authored)
 }
 
 // -----------------------------------------------------------------------------
@@ -365,8 +375,10 @@ type DelegatedFrom is Dependency {}
 // OPERATION (a `call` callable) settles as `Outcome<T, E> = Result<T, E> | fault |
 // canceled`, so a command with its own domain "no" declares `Result<T, E>` — `T`
 // is the resulting `rep<Issue>`, `E` is that op's DOMAIN refusals (business rules
-// only; not-found / malformed stay Problems). Safe queries (`fn`) read-or-fault and
-// carry no domain `E`. (`Result` / `rep` / `Problem` are core types.)
+// only; not-found / malformed stay Problems). Safe queries (`fn`) read-or-fault; a
+// `fn` MAY ALSO declare `Result<T, E>` for a read with a domain "no" — the earlier
+// Lumen limit that `fn` could not return `Result` is LIFTED. No read below carries a
+// domain refusal today, so they stay plain `fn`. (`Result` / `rep` / `Problem` are core types.)
 
 /// description: Domain refusals of `claimIssue`.
 type ClaimError = union {
@@ -471,11 +483,11 @@ fn listBlockedIssues(
 fn getContext(
     /// cli.alias: -a
     assignee?: string
-  ) -> Resource
+  ) -> rep<any>
 
 /// description: Aggregate issue statistics. (`issue/stats`.)
 /// cli.name: "stats"
-fn getStats() -> Resource
+fn getStats() -> rep<any>
 
 /// description: Claim an issue for the acting principal (the actor rides in provenance, never a parameter). (`issue/claim`.)
 /// cli.name: "claim"
@@ -547,6 +559,9 @@ command deferIssue(
 /// cli.name: "reclaim"
 command reclaimIssues(where?: Filter) -> [ rep<Issue> ]
 
+// > **Open** — move `addComment` (and the `--labels`/`--add-label` sugar) to the stdlib pack,
+// > beside the Label/Comment types it already owns; cross-pack and shares stdlib.lumen with #572,
+// > so sequence after #572 lands.
 /// description: Add a comment — writes a stdlib `Comment` annotation ([[stdlib.lumen#Comment]]) targeting the issue (rev-neutral); `author` is projected from provenance, not a parameter. `bd comment <id> <text>` (or read the text from `-f FILE`). (`issue/comment`.)
 /// cli.name: "comment"
 command addComment(
@@ -583,11 +598,9 @@ command addDependency(
     /// cli.alias: -t
     /// cli.flag: --type
     type?:      PathString,
-    // Not surfaced on the CLI — native dep/add carries no flag for these; they ride
-    // in provenance/metadata (createdBy is provenance-derived, not caller input), and stay
-    // reachable via the generic `--set-property`. R11 resolved: hidden (match native).
-    /// cli.hidden
-    createdBy?: text,
+    // threadId is not surfaced on the CLI — native dep/add carries no flag; it rides in
+    // metadata, reachable via the generic `--set-property`. (createdBy is the create actor —
+    // now a computed provenance projection on Dependency, §1.2 — never a caller input.)
     /// cli.hidden
     threadId?:  text
   ) -> Result<rep<Dependency>, DepAddError>
