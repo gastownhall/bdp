@@ -198,8 +198,6 @@ type Event is Issue {
 type MolType = "swarm" | "patrol" | "work"
 /// description: WorkType — assignment model.
 type WorkType = "mutex" | "open_competition"
-/// description: Duration — a time span (e.g. a gate timeout); wire form (ISO-8601 vs native span) is a small open.
-type Duration is string
 /// description: BondRef — a reference to a constituent proto in a compound molecule's lineage.
 type BondRef = ref<Issue>
 

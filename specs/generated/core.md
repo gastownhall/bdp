@@ -471,6 +471,16 @@ RFC 3339 date-time; uppercase `T` and `Z`.
 type Timestamp is string
 ```
 
+<a id="Duration"></a>
+
+### `Duration`
+
+A time span (e.g. a gate timeout). Wire form (ISO-8601 duration vs native span) is a small open.
+
+```lumen
+type Duration is string
+```
+
 <a id="AbsoluteUri"></a>
 
 ### `AbsoluteUri`
@@ -556,7 +566,7 @@ Content is a bare Resource — no narrowing: `type` is a media type named by a r
 
 ## 1.9  Aliases — a second name that overlays the scope root
 
-An alias is a second name for a resource. It is itself a resource — an `Alias` bead parked in the reserved `sys/aliases/` namespace — so it is bound, read, repointed and removed with the ordinary primitives, and keeps its own history. No alias-specific operation exists. Aliases are present only when the scope advertises the `aliases` capability ([AliasCaps](#AliasCaps)).
+An alias is a second name for a resource. It is itself a resource — an `Alias` bead parked in the reserved `sys/aliases/` namespace — so it is bound, read, repointed and removed with the ordinary primitives, and keeps its own history. No alias-specific PRIMITIVE exists; the alias verbs are a stdlib facade over these primitives (a callable facade is not itself a primitive). Aliases are present only when the scope advertises the `aliases` capability ([AliasCaps](#AliasCaps)).
 
 <a id="Alias"></a>
 

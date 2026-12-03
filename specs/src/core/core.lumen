@@ -343,6 +343,10 @@ type StorageClass = union {
 /// jsonschema = { format = "date-time" }
 type Timestamp is string
 
+## Duration
+/// description: A time span (e.g. a gate timeout). Wire form (ISO-8601 duration vs native span) is a small open.
+type Duration is string
+
 ## AbsoluteUri
 /// description: Any absolute URI — a Problem `type`, a Principal `id`; need not resolve. NOT a resource reference (those are `ref<T>`).
 /// jsonschema = { format = "uri" }
@@ -422,8 +426,9 @@ type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
 // An alias is a second name for a resource. It is itself a resource — an `Alias`
 // bead parked in the reserved `sys/aliases/` namespace — so it is bound, read,
 // repointed and removed with the ordinary primitives, and keeps its own history.
-// No alias-specific operation exists. Aliases are present only when the scope
-// advertises the `aliases` capability ([[core.lumen#AliasCaps]]).
+// No alias-specific PRIMITIVE exists; the alias verbs are a stdlib facade over
+// these primitives (a callable facade is not itself a primitive). Aliases are
+// present only when the scope advertises the `aliases` capability ([[core.lumen#AliasCaps]]).
 
 ## Alias
 /// description: A named pointer — a second name for a resource. The alias's own id is the name, under the reserved `sys/aliases/` root; its `target` names the resource the name stands for.
