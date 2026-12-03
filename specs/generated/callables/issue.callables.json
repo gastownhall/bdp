@@ -203,11 +203,6 @@
           "name": "force",
           "type": "bool",
           "required": false
-        },
-        {
-          "name": "includeDependents",
-          "type": "bool",
-          "required": false
         }
       ],
       "returns": "rep<Issue>",

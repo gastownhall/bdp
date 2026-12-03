@@ -525,16 +525,13 @@ command heartbeatIssue(
 /// cli.name: "close"
 command closeIssue(
     /// cli.positional: 0
-    issue:              ref<Issue>,
+    issue:        ref<Issue>,
     /// cli.alias: -r
     /// cli.flag: --reason
-    closeReason?:       text,
+    closeReason?: text,
     /// cli.flag: --force
     /// description: Close even when the issue has open children or live blockers — the policy override; without it such a close refuses `not-closable`.
-    force?:             bool = false,
-    /// cli.flag: --include-dependents
-    /// description: Also close the issue's dependents (cascade the close).
-    includeDependents?: bool = false
+    force?:       bool = false
   ) -> Result<rep<Issue>, CloseError>
 
 /// description: Reopen a closed issue, recording a reason. (`issue/reopen`.)
