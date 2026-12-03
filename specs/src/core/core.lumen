@@ -314,6 +314,7 @@ type Principal = {
 ## IdentityBasis
 /// description: How a service established a principal's identity.
 /// normative: Open union — a reader MUST tolerate an unrecognized basis, and the GENERATED JSON Schema MUST admit one: a declared-open union lowers to an OPEN schema (an `oneOf` that validates an unknown arm — no closed `oneOf`/`enum`, no `unevaluatedProperties` gate), never a closed form that rejects the arm a reader MUST tolerate. New authentication bases are added without a breaking change.
+/// jsonschema = { open = true }
 type IdentityBasis = union {
   /// description: The writer asserted the identity; the service did not verify it.
   "writer-supplied"
@@ -870,6 +871,7 @@ type Result<T, E> = union {
 /// normative: The non-domain set (`fault` · `canceled`) is open — a reader MUST tolerate an unrecognized arm, and the GENERATED JSON Schema MUST admit one: a declared-open union lowers to an OPEN schema (its `oneOf` validates an unknown arm — no closed `oneOf`/`enum`, no `unevaluatedProperties` gate), never a closed form. This is the one sanctioned open union: the evolution surface for invocation fates (a closed union cannot gain arms). A domain failure is `Result.failure`; a non-domain failure is `fault`.
 /// normative: A present `outcome` means the invocation is settled, whichever arm it holds; a transient state (running/waiting) is NOT an arm. Each arm is an open record — a reader MUST ignore a member it does not know. Only `success` means the operation went as intended.
 /// normative: Wire encoding — `Result` and `Outcome` lower to an INTERNALLY-TAGGED JSON object with a `kind` discriminator: `{ "kind": "success", "value": T }` · `{ "kind": "failure", "error": E }` · `{ "kind": "fault", "problem": Problem }` · `{ "kind": "canceled", "reason"?: string }`. The HTTP status aligns (200 success · 409 the domain failure · the Problem's own status for a fault · 202 for an async `AsyncResult`), but `kind` is explicit in the body so a reader never infers the arm from the status alone.
+/// jsonschema = { open = true }
 type Outcome<T, E> = union {
   /// description: The domain Result — success | failure.
   Result<T, E>
@@ -1947,7 +1949,10 @@ type CancelCaps = { }
 //   bdp        — protocol markers: { kind = "primitive", primitive = "get", id = "<uri>" }
 //   openapi    — projection control: { operationId, method, pathItem, tags, params,
 //                paramGroups, request, success, problem, responses, responseHeaders }
-//   jsonschema — base-type refinements: { format }, { pattern }, { minLength }, { closed }
+//   jsonschema — base-type refinements { format }, { pattern }, { minLength }, { closed };
+//                and { open = true } on a `union` decl → OPEN lowering (the `oneOf`
+//                admits an unrecognized arm — [[core.lumen#IdentityBasis]],
+//                [[core.lumen#Outcome]]), consumed by the generator, never emitted.
 //   doc        — reference-rendering mode: { style = "http" | "rpc" }
 //   normative  — a conformance statement, lowered to a numbered MUST/SHOULD line.
 //   referential-integrity — on a relationship TYPE: `cascade` | `dangle` (default

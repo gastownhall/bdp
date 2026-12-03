@@ -2909,7 +2909,10 @@ backend. Backends: schema bundle, OpenAPI, Go, reference, CLI.
   bdp        — protocol markers: { kind = "primitive", primitive = "get", id = "<uri>" }
   openapi    — projection control: { operationId, method, pathItem, tags, params,
                paramGroups, request, success, problem, responses, responseHeaders }
-  jsonschema — base-type refinements: { format }, { pattern }, { minLength }, { closed }
+  jsonschema — base-type refinements { format }, { pattern }, { minLength }, { closed };
+               and { open = true } on a `union` decl → OPEN lowering (the `oneOf`
+               admits an unrecognized arm — [[core.lumen#IdentityBasis]],
+               [[core.lumen#Outcome]]), consumed by the generator, never emitted.
   doc        — reference-rendering mode: { style = "http" | "rpc" }
   normative  — a conformance statement, lowered to a numbered MUST/SHOULD line.
   referential-integrity — on a relationship TYPE: `cascade` | `dangle` (default
