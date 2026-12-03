@@ -1249,7 +1249,7 @@
         "$ref": "#/components/schemas/rep"
       },
       "Bead": {
-        "description": "A vacuous kind marker — a body type tagged `is Bead` is a source-document-authored record. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under a source-document authority. It is the implicit ROOT of a bead's kind path and contributes NO path segment: `type Issue is Bead` ⇒ kind `\"issue\"`.",
+        "description": "A vacuous kind marker — a body type tagged `is Bead` is a record authored under an authoritative body. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under such an authority. It is the implicit ROOT of a bead's kind path and contributes NO path segment: `type Issue is Bead` ⇒ kind `\"issue\"`.",
         "type": "object",
         "properties": {},
         "additionalProperties": false
@@ -1265,7 +1265,7 @@
         "type": "string"
       },
       "Authority": {
-        "description": "The resource that names a `type` — the authoritative source document that defines it (for a bead) or a registry like IANA (for content). A `ResourceRef`, which is silent as to whether it is a bdp reference or a plain document URL; either serves.",
+        "description": "The reference and/or identifier of the authoritative body that defines and specifies this type (a bead's defining document, or a registry like IANA for content). A `ResourceRef`, silent as to whether it is a bdp reference or a plain URL; either serves.",
         "$ref": "#/components/schemas/ResourceRef"
       },
       "Metadata": {

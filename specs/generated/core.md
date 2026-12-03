@@ -21,7 +21,7 @@ Recorded as decisions so the design does not read as drift. These reflect the mo
 2. one reference world. `ref<T>` (a typed, phantom `ResourceId`) is the only way one resource names another; the pin lives in `rev`. `AbsoluteUri` survives only for non-ref URIs (a Problem `type`, a Principal `id`).
 3. `ref<T>` is by-reference; `T` itself is by-value — the representation a read returns. `get` turns a `ref<T>` into a `T`.
 4. `kind` is NOT stored — it is `type.id`, the single-`is` refinement path (`type Task is Issue` ⇒ "issue/task"). Single inheritance is what makes the path a unique tree.
-5. A `Resource { fields }` refinement puts the subtype's fields into `body` — the firewall is the default: `Resource { fields } ≡ Resource<XBody>`. A "bead" is just a Resource whose authority is a source document; content is a Resource with a media-type `type` and a raw `body`.
+5. A `Resource { fields }` refinement puts the subtype's fields into `body` — the firewall is the default: `Resource { fields } ≡ Resource<XBody>`. A "bead" is just a Resource whose authority is an authoritative body; content is a Resource with a media-type `type` and a raw `body`.
 6. `union` is for closed value-level sum types only; kind hierarchies are open single-`is` refinement.
 7. Dispatch is implicit — a request routes to its target resource (a bead takes CRUD, an Operation takes `call`, a Channel takes `pull`/`push`). No dispatch table.
 8. error model. A data primitive returns its success value directly and faults with a Problem (an HTTP status). `Result<T,E>` / `Outcome<T,E>` are `call`'s alone — the declared success/failure of a user Operation. Writes return a pinned ref; reads return a resource; `delete` returns the tombstone Rev.
@@ -268,7 +268,7 @@ type rep<T> = {
 | Member | Type | Description |
 |---|---|---|
 | `id` | `ResourceId` | The resource's identity (scope + id); on a representation `rev` is the resolved revision, on a reference the optional pin. |
-| `authority?` | `Authority` | Who names `type` — the source document (bead) or a registry like IANA (content). Absent ⇒ ad-hoc / duck-typed. |
+| `authority?` | `Authority` | The authoritative body that defines `type` — a bead's defining document, or a registry like IANA for content. Absent ⇒ ad-hoc / duck-typed. |
 | `type` | `PathString` | The type path, resolved within `authority`'s namespace. |
 | `body` | `T` | The typed body — the domain payload. `any` for an untyped `Resource`; a record for a bead; raw bytes/text for a content resource. |
 | `metadata?` | `Metadata` | Opaque per-resource sidecar the protocol does not interpret. |
@@ -291,7 +291,7 @@ type Resource = rep<any>
 
 ### `Bead`
 
-A vacuous kind marker — a body type tagged `is Bead` is a source-document-authored record. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under a source-document authority. It is the implicit ROOT of a bead's kind path and contributes NO path segment: `type Issue is Bead` ⇒ kind `"issue"`.
+A vacuous kind marker — a body type tagged `is Bead` is a record authored under an authoritative body. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under such an authority. It is the implicit ROOT of a bead's kind path and contributes NO path segment: `type Issue is Bead` ⇒ kind `"issue"`.
 
 ```lumen
 type Bead {}
@@ -329,11 +329,11 @@ type PathString = string
 
 ### `Authority`
 
-The resource that names a `type` — the authoritative source document that defines it (for a bead) or a registry like IANA (for content). A `ResourceRef`, which is silent as to whether it is a bdp reference or a plain document URL; either serves.
+The reference and/or identifier of the authoritative body that defines and specifies this type (a bead's defining document, or a registry like IANA for content). A `ResourceRef`, silent as to whether it is a bdp reference or a plain URL; either serves.
 
-> **Normative.** The pair (authority, type) fully qualifies a type. `authority.rev` MAY pin the definition revision — present when the authority is revision-addressable (a versioned bdp resource, or a version-bearing URL), absent for a bare/unversioned URL. When a pin is present, the type a resource was born against is frozen at inception and replays identically against that revision; when it is absent, the authority names the type only at document level. The place to REQUIRE the pin is a later packaging/publishing specification, which gives source documents versioned addresses to pin to.
+> **Normative.** The pair (authority, type) fully qualifies a type. `authority.rev` MAY pin the definition revision — present when the authority is revision-addressable (a versioned bdp resource, or a version-bearing URL), absent for a bare/unversioned URL. When a pin is present, the type a resource was born against is frozen at inception and replays identically against that revision; when it is absent, the authority names the type only at document level. The place to REQUIRE the pin is a later packaging/publishing specification, which gives authoritative bodies versioned addresses to pin to.
 
-> **Normative.** `authority` MAY be caller-supplied (accepted as given); when absent on a write it is server-resolved from `type` — an installed default source (the standard types) is consulted before a registry like IANA, and a `type` that resolves to neither is ad-hoc (authority absent / duck-typed). A service SHOULD cache the well-known media types so content resolution need not reach IANA.
+> **Normative.** `authority` MAY be caller-supplied (accepted as given); when absent on a write it is server-resolved from `type` — an installed default authority (the standard types) is consulted before a registry like IANA, and a `type` that resolves to neither is ad-hoc (authority absent / duck-typed). A service SHOULD cache the well-known media types so content resolution need not reach IANA.
 
 ```lumen
 type Authority = ResourceRef
@@ -509,7 +509,7 @@ declared with the `rel<F, T>` form and refined with `is`, e.g.
 
 The relationship construct and its declaration form. `rel<F, T>` is a `Bead` body type that carries `source` (type F, the owning endpoint that asserts the relationship) and `target` (type T), plus the relationship type's own properties; its resource is `rep<rel<F, T>>`. A relationship type is declared `type X is <modifiers> rel<F, T> { <edge-fields> }` — a nominal refinement whose trailing record extends the body; a bare `<modifiers> rel<F, T>` is the same shape without the nominal identity. The declared name is the body type; `ref<X>` references the relationship, `rep<X>` is its representation.
 
-> **Normative.** A relationship IS a resource (a bead — its authority is a source document): it has its own identity, revision history and provenance. Body is implicit — `source`/`target` are not written, and the `{ <edge-fields> }` are ordinary body properties, not a second "edge metadata" bag. Changing a property mints a new revision of the relationship itself; creating or deleting a relationship does NOT touch either endpoint's revision. A relationship is a valid reference target, and its endpoints MAY themselves be relationships.
+> **Normative.** A relationship IS a resource (a bead — its authority is an authoritative body): it has its own identity, revision history and provenance. Body is implicit — `source`/`target` are not written, and the `{ <edge-fields> }` are ordinary body properties, not a second "edge metadata" bag. Changing a property mints a new revision of the relationship itself; creating or deleting a relationship does NOT touch either endpoint's revision. A relationship is a valid reference target, and its endpoints MAY themselves be relationships.
 
 > **Normative.** Nothing distinguishes a relationship but its structural `source`/`target` pair — a bare `ref<T>` in any other body field is data, not a relationship; an edge is a declared relationship type, never an incidental reference. Referential integrity is a DECLARED DISPOSITION, not a fixed property of a reference's kind: a relationship type (governing its `source`/`target`) carries `/// referential-integrity: cascade | dangle`, default `dangle`. A `dangle` reference TOLERATES a retired target — it resolves to the tombstone (an unpinned `get` faults `410 Gone`) and the relationship MAY outlive its endpoint. A `cascade` reference MUST NOT dangle: deleting its target either REAPS the reference (under `delete`'s `cascade`) or is RESTRICTED (`delete` without `cascade` faults `referential-integrity` (409) while a `cascade`-typed dependent stands). The disposition is the only thing `cascade` vs `dangle` changes, and reaping is transitive over `cascade`-typed edges; see [delete](#delete). In 0.2.3 the attribute is declared on relationship TYPES only (governing `source`/`target`); a `ref<T>` body property that merely points AT a resource (a note, an annotation) is SOFT and always `dangle` — a per-property opt-in is a later profile. Core declares the disposition MECHANISM and its `dangle` default but NO `cascade` type of its own — `rel<F, T>` and every relationship Core defines are `dangle`; a `cascade` disposition is POLICY an extension declares on one of its relationship types (inherited down `is`). The `referential-integrity` (409) fault surface is therefore unconditional ([delete](#delete)), while its triggering population is whatever `cascade`-typed types the loaded extensions supply: a scope with none loaded never restricts, and the machinery stands inert but conformant. Deletion is the resource tombstone ([delete](#delete)) — a terminal revision that keeps the id and history; a true destroy (purge) is a separate, rare operation, not a base primitive.
 
@@ -528,13 +528,13 @@ type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
 # 2. Beads
 
 ```
-A bead is a resource whose body is a source-document-defined record and whose authority
-is that source document. A bead type is written as the BODY alone, tagged `is Bead`:
+A bead is a resource whose body is a record defined by an authoritative body and whose authority
+is that body. A bead type is written as the BODY alone, tagged `is Bead`:
 `type Issue is Bead { title: string, status: string }` — `Issue` IS the body
 record, and its resource is `rep<Issue>` (§1.4). `Bead` is a vacuous kind marker
 (intention + static enforcement), the implicit root of the kind path, adding no
 path segment. "Content" (`is Content` — a media-type `type`, an opaque `body`)
-is the complement; the marker also carries the authority intention (a source-document
+is the complement; the marker also carries the authority intention (a defining-document
 ref ⇒ bead; a registry ref like IANA ⇒ content), and `authority` is optional, so
 a bead MAY be duck-typed. The definitional bead kinds (Type, Channel,
 Operation) are how BDP describes types, operations, and
@@ -609,7 +609,7 @@ A type-definition bead body — one node in the single-`is` refinement tree. Its
 
 > **Normative.** A type's element path is parent-path ⊕ its own name. A same-document parent is the path prefix (implicit); `refines` is set only for a cross-document parent. The Types resolver flattens the chain base→leaf per the §2.1 inheritance rules.
 
-> **Normative.** `authority` + `name` are the type's OWN identity, denormalized into the body so a def detached from its id — read from `/sys/types`, or handed around as a value — is self-identifying and globally unique. A def SERVED from `/sys/types` carries both in ABSOLUTE form (`authority` present); the in-document authored form MAY omit them, since the source document is then the authority and the resource `id` gives the name. They describe the type this def defines, not the body of any resource OF that type.
+> **Normative.** `authority` + `name` are the type's OWN identity, denormalized into the body so a def detached from its id — read from `/sys/types`, or handed around as a value — is self-identifying and globally unique. A def SERVED from `/sys/types` carries both in ABSOLUTE form (`authority` present); the in-document authored form MAY omit them, since the current document is then the authority and the resource `id` gives the name. They describe the type this def defines, not the body of any resource OF that type.
 
 ```lumen
 type TypeDef is Bead {
@@ -623,7 +623,7 @@ type TypeDef is Bead {
 
 | Member | Type | Description |
 |---|---|---|
-| `authority?` | `Authority` | The authoritative source document that defines THIS type — its own authority ([Authority](#Authority)). Present (absolute) in a discovered def; MAY be absent in the in-document authored form. |
+| `authority?` | `Authority` | The authoritative body that defines THIS type — its own authority ([Authority](#Authority)). Present (absolute) in a discovered def; MAY be absent in the in-document authored form. |
 | `name?` | `PathString` | This type's own path (its name within `authority`). Carried so a detached def is self-identifying; with `authority` it is the type's global [TypeRef](#TypeRef). |
 | `refines?` | `TypeRef` | Cross-document parent only; a same-document parent is the path prefix. Null + no prefix ⇒ root. |
 | `abstract?` | `bool` | True ⇒ not directly instantiable; a bead must use a leaf. |
@@ -723,7 +723,7 @@ type LocalName is string
 
 The immutable, portable, globally-unique identifier for a nominal type — the same two fields the envelope uses to name a resource's own type (`authority` + `type`), bundled into one value so a definition can cite another type (its parent, a target).
 
-> **Normative.** `authority` is OPTIONAL — a relative (same-document) reference omits it, as `refines` does within one source document. The ABSOLUTE form (authority present) is what makes the pair globally unique and portable; a discovered definition ([TypeDef](#TypeDef)) carries the absolute form. A resource's own type is this same pair unbundled into its `authority` + `type` envelope fields.
+> **Normative.** `authority` is OPTIONAL — a relative (same-document) reference omits it, as `refines` does within one document. The ABSOLUTE form (authority present) is what makes the pair globally unique and portable; a discovered definition ([TypeDef](#TypeDef)) carries the absolute form. A resource's own type is this same pair unbundled into its `authority` + `type` envelope fields.
 
 ```lumen
 type TypeRef = {
@@ -734,7 +734,7 @@ type TypeRef = {
 
 | Member | Type | Description |
 |---|---|---|
-| `authority?` | `Authority` | The authoritative source document that defines the type; absent ⇒ relative to the current document. |
+| `authority?` | `Authority` | The authoritative body that defines the type; absent ⇒ relative to the current document. |
 | `type` | `PathString` | The type path within `authority`'s namespace (the single-`is` chain). |
 
 ## 2.2  Channels & the streaming model — pull, push
@@ -1430,7 +1430,7 @@ is no separate flat "capabilities document":
   /sys/channels              other operation is undefined, exactly as for `/sys/capabilities`.
                              A definition is SELF-DESCRIBING: its body carries the defined
                              type's own `{ authority, name }` ([[core.lumen#TypeDef]]), so an
-                             enumerated def names itself and its authoritative source document
+                             enumerated def names itself and its authoritative body
                              with no package container. HOW definitions come to be installed in
                              these roots — the loading/packaging mechanism — is a later
                              packaging specification's concern, not Core's.
@@ -1505,7 +1505,7 @@ idempotent command put(
 |---|---|---|
 | `resource` | `unpinned<any>` | The resource to write (its id; `rev` ignored — `put` targets the current resource). |
 | `type` | `PathString` | The bead's type path. |
-| `authority?` | `Authority` | The authoritative source document that names `type`. Caller may supply; absent, the server resolves it from `type`. |
+| `authority?` | `Authority` | The authoritative body that defines `type`. Caller may supply; absent, the server resolves it from `type`. |
 | `body` | `any` | The full new body — `put` replaces state wholesale (`any` at core; typed `body: T` at the extension level). On the wire the request payload is the full representation (`type` + `authority?` + this `body` + `metadata?`); the guards below are request metadata, never part of it. |
 | `metadata?` | `Metadata` | Optional open sidecar the protocol does not interpret. |
 | `ifRevision?` | `Rev` | Revision guard → `If-Match`. Apply only if this matches the current revision. |
@@ -1919,7 +1919,7 @@ type ResourceChange = {
 |---|---|---|
 | `subject` | `ResourceId` | The changed resource — { scope, id, rev }; `rev` is the new (or tombstone) revision. |
 | `subjectType?` | `PathString` | The subject's type path (= its kind, `type.id`), denormalized for filtering. |
-| `subjectAuthority?` | `Authority` | Who names the subject's type — the source document or registry, denormalized. Absent ⇒ ad-hoc. |
+| `subjectAuthority?` | `Authority` | The authoritative body that defines the subject's type — a document or registry, denormalized. Absent ⇒ ad-hoc. |
 
 <a id="Created"></a>
 
