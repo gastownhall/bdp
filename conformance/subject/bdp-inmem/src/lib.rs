@@ -298,10 +298,26 @@ impl InMemScope {
         // Read the DECLARED id model rather than assuming one. Retirement semantics are
         // model-dependent — under `permanent` a retired id is spent, under `reusable` it is free —
         // so a write path that hard-coded either would be behaving on an undeclared basis, which
-        // is the defect `delete_then_erased` was built on.
+        // is the defect `delete_then_erased` was built on. Read it BEFORE taking the write guard:
+        // `scope_capabilities` takes the read lock, and acquiring it under the write lock would
+        // deadlock.
         let id_model = self.scope_capabilities().id_model;
-        let txn = Uuid::new_v4().to_string();
         let mut store = self.store.write().unwrap();
+        self.commit_locked(&mut store, writes, id_model)
+    }
+
+    /// The write-set apply, factored out so a caller that must compute WHAT to write under the same
+    /// guard it writes under (the cascading `delete`) can hold the write lock across both steps
+    /// instead of computing under a read lock, dropping it, and re-acquiring to write — a window in
+    /// which another writer could change the dependent set out from under it. The caller passes the
+    /// write guard and the pre-read `id_model`; this routine takes no lock of its own.
+    fn commit_locked(
+        &self,
+        store: &mut Store,
+        writes: &[Write],
+        id_model: IdModel,
+    ) -> Result<Vec<ResourceId>, BdpError> {
+        let txn = Uuid::new_v4().to_string();
 
         let log_rollback = store.log.len();
         // first time a (scope,id) is touched, remember its prior index vec so we can restore it.
@@ -313,7 +329,7 @@ impl InMemScope {
             let key = write_key(self, w);
             touched.entry(key.clone()).or_insert_with(|| store.by_id.get(&key).cloned());
 
-            match apply_one(&mut store, &self.scope_name, w, &txn, id_model) {
+            match apply_one(&mut *store, &self.scope_name, w, &txn, id_model) {
                 Ok(r) => out.push(r),
                 Err(e) => {
                     // roll back: truncate the log and restore every touched index entry.
@@ -808,51 +824,92 @@ fn parse_body_ref(v: &serde_json::Value) -> Option<(Option<String>, String, bool
     Some((scope, id, pinned))
 }
 
-/// Does a relationship `row`'s structural `source`/`target` carry a LIVE (unpinned) ref to
-/// `(scope, id)`? A pinned ref resolves to a fixed revision and never dangles, so it neither
-/// restricts nor reaps (core.lumen#delete). A ref with no scope resolves in the edge's own scope.
-fn edge_points_at(row: &Row, node: &(String, String)) -> bool {
-    let Some(props) = row.properties.as_deref() else { return false };
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(props) else { return false };
-    ["source", "target"].iter().any(|member| {
-        v.get(member)
-            .and_then(parse_body_ref)
-            .is_some_and(|(ref_scope, ref_id, pinned)| {
-                !pinned && (ref_scope.unwrap_or_else(|| row.scope.clone()), ref_id) == *node
-            })
-    })
+/// The LIVE (unpinned) nodes a relationship `row`'s structural `source`/`target` points at. A
+/// pinned ref resolves to a fixed revision and never dangles, so it neither restricts nor reaps
+/// (core.lumen#delete); a ref with no scope resolves in the edge's own scope. One edge may point at
+/// up to two nodes (source and target); de-duplication of the resulting reverse edges is the BFS's
+/// `seen` set, not this function's concern.
+fn edge_points_to(row: &Row) -> Vec<(String, String)> {
+    let Some(props) = row.properties.as_deref() else { return Vec::new() };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(props) else { return Vec::new() };
+    ["source", "target"]
+        .iter()
+        .filter_map(|member| {
+            v.get(*member)
+                .and_then(parse_body_ref)
+                .and_then(|(ref_scope, ref_id, pinned)| {
+                    (!pinned).then(|| (ref_scope.unwrap_or_else(|| row.scope.clone()), ref_id))
+                })
+        })
+        .collect()
 }
 
 /// The transitive set of `cascade`-typed structural dependents that retiring `start` would reap
-/// (core.lumen#delete). BFS over the reverse "points-at" graph among LIVE cascade-typed edges: an
-/// already-tombstoned edge is not a standing dependent, and reaping one then reaps the edges
-/// pointing at IT. Read-only; the `seen` set bounds cycles. Returned in discovery order.
+/// (core.lumen#delete): every LIVE cascade-typed edge whose `source`/`target` points at the target
+/// or at anything transitively reaped by it. An already-tombstoned edge is not a standing dependent,
+/// and reaping one then reaps the edges pointing at IT.
+///
+/// One pass builds the reverse "points-at" adjacency — node -> keys of live cascade-typed edges that
+/// carry an unpinned ref to it — in O(N) over the store; the BFS below then visits each reaped edge
+/// once via that index, for O(reaped + their in-edges). The earlier form rescanned the whole store
+/// for every frontier node (O(N·K) for K reaped), which a wide or deep closure made quadratic. The
+/// `seen` set bounds cycles and de-duplicates an edge that points at a node by both ends. Returned
+/// in discovery order.
 fn cascade_dependents(store: &Store, start: (String, String)) -> Vec<(String, String)> {
+    let mut rev_adj: HashMap<(String, String), Vec<(String, String)>> = HashMap::new();
+    for (key, positions) in &store.by_id {
+        let Some(&pos) = positions.last() else { continue };
+        let row = &store.log[pos];
+        if row.op == "delete" {
+            continue; // already tombstoned — not a standing dependent
+        }
+        if !is_cascade_typed(row.type_scope.as_deref(), row.type_id.as_deref()) {
+            continue;
+        }
+        for node in edge_points_to(row) {
+            rev_adj.entry(node).or_default().push(key.clone());
+        }
+    }
+
     let mut reaped: Vec<(String, String)> = Vec::new();
     let mut seen: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
     seen.insert(start.clone());
     let mut frontier = vec![start];
     while let Some(node) = frontier.pop() {
-        for (key, positions) in &store.by_id {
-            if seen.contains(key) {
-                continue;
-            }
-            let Some(&pos) = positions.last() else { continue };
-            let row = &store.log[pos];
-            if row.op == "delete" {
-                continue; // already tombstoned — not a standing dependent
-            }
-            if !is_cascade_typed(row.type_scope.as_deref(), row.type_id.as_deref()) {
-                continue;
-            }
-            if edge_points_at(row, &node) {
-                seen.insert(key.clone());
+        let Some(edges) = rev_adj.get(&node) else { continue };
+        for key in edges {
+            if seen.insert(key.clone()) {
                 reaped.push(key.clone());
                 frontier.push(key.clone());
             }
         }
     }
     reaped
+}
+
+/// Validate a delete target's head: it must exist (else `404`), and if an `If-Match` revision was
+/// given it must match the head (else `412`). Shared by the dry-run preview and the committing path
+/// so both decide existence and the precondition identically, each under its own guard.
+fn validate_delete_head(
+    store: &Store,
+    target_key: &(String, String),
+    target: &ResourceId,
+    if_rev: &Option<Rev>,
+) -> Result<(), BdpError> {
+    let head = match store.head(&target_key.0, &target_key.1) {
+        None => return Err(BdpError::NotFound(target.clone())),
+        Some(h) => h,
+    };
+    if let Some(want) = if_rev {
+        if want.0.as_ref() != head.rev {
+            return Err(BdpError::RevisionMismatch {
+                id: target.clone(),
+                expected: want.clone(),
+                found: Some(Rev(head.rev.as_str().into())),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Current UTC time as an RFC 3339 instant (no external deps). `Timestamp` is opaque; ordering is
@@ -1552,27 +1609,6 @@ impl BdpScope for InMemScope {
     ) -> Result<BdpResult<DeleteResult>, BdpError> {
         let target_key = (self.scope_str(&target.scope), target.id.0.to_string());
 
-        // Snapshot: validate existence / `If-Match` and compute the transitive cascade-typed
-        // dependent set under one read lock, WITHOUT committing. Released before any write, so a
-        // `dry_run` or a restricted delete mutates nothing.
-        let dependents = {
-            let store = self.store.read().unwrap();
-            let head = match store.head(&target_key.0, &target_key.1) {
-                None => return Err(BdpError::NotFound(target.clone())),
-                Some(h) => h,
-            };
-            if let Some(want) = &if_rev {
-                if want.0.as_ref() != head.rev {
-                    return Err(BdpError::RevisionMismatch {
-                        id: target.clone(),
-                        expected: want.clone(),
-                        found: Some(Rev(head.rev.as_str().into())),
-                    });
-                }
-            }
-            cascade_dependents(&store, target_key.clone())
-        };
-
         let scope_of = |s: &str| {
             if s == self.scope_name {
                 Scope::This
@@ -1581,17 +1617,15 @@ impl BdpScope for InMemScope {
             }
         };
 
-        // RESTRICT: a plain delete while a cascade-typed dependent stands faults 409 and commits
-        // nothing. A `dry_run` reports the would-reap set instead of faulting, so the preview stays
-        // usable to decide whether to re-issue with `cascade` (core.lumen#delete).
-        if !cascade && !dry_run && !dependents.is_empty() {
-            return Err(BdpError::ReferentialIntegrity(target.clone()));
-        }
-
-        // DRY RUN: compute-only. `rev` ABSENT (target unpinned); `cascaded` is the would-reap set as
-        // unpinned refs, reported whether or not `cascade` was asked.
+        // DRY RUN: compute-only preview. It commits nothing, so there is no later write for the
+        // read to be atomic with — a single read lock gives a consistent view of head + dependents,
+        // and the result is built and returned before the lock drops. `rev` is ABSENT (target
+        // unpinned); `cascaded` is the would-reap set as unpinned refs, reported whether or not
+        // `cascade` was asked (core.lumen#delete).
         if dry_run {
-            let cascaded = dependents
+            let store = self.store.read().unwrap();
+            validate_delete_head(&store, &target_key, &target, &if_rev)?;
+            let cascaded = cascade_dependents(&store, target_key.clone())
                 .iter()
                 .map(|(s, i)| ResourceId::head(scope_of(s), Id(i.as_str().into())))
                 .collect();
@@ -1602,9 +1636,28 @@ impl BdpScope for InMemScope {
             }));
         }
 
-        // COMMIT: the reap set (empty for a plain delete with no dependents) then the target,
-        // atomically. `commit` returns the tombstone refs in write order; the last is the target's,
-        // the rest are the reaped dependents.
+        // COMMITTING DELETE: existence/`If-Match` validation, the transitive cascade-typed dependent
+        // set, the RESTRICT decision, and the writes ALL happen under one write guard. The dependent
+        // set was previously computed under a read lock that was released before `commit` re-acquired
+        // the write lock — a TOCTOU window in which a concurrent writer could add a cascade-typed
+        // dependent this delete would then fail to reap (leaving it dangling), or retire the target
+        // out from under the `If-Match`. Holding the write lock across compute + commit closes it:
+        // the set reaped is exactly the set standing at the instant of the write. `id_model` is read
+        // BEFORE the guard because `scope_capabilities` takes the read lock.
+        let id_model = self.scope_capabilities().id_model;
+        let mut store = self.store.write().unwrap();
+        validate_delete_head(&store, &target_key, &target, &if_rev)?;
+        let dependents = cascade_dependents(&store, target_key.clone());
+
+        // RESTRICT: a plain delete (no `cascade`) while a cascade-typed dependent stands faults 409
+        // and commits nothing — the guard drops below with no write issued (core.lumen#delete).
+        if !cascade && !dependents.is_empty() {
+            return Err(BdpError::ReferentialIntegrity(target.clone()));
+        }
+
+        // COMMIT: the reap set (empty for a plain delete with no dependents) then the target, in one
+        // `commit_locked` under the guard already held. It returns the tombstone refs in write order;
+        // the last is the target's, the rest are the reaped dependents.
         let mut writes: Vec<Write> = dependents
             .iter()
             .map(|(s, i)| Write::Delete {
@@ -1616,7 +1669,8 @@ impl BdpScope for InMemScope {
             target: target.clone(),
             if_rev: if_rev.clone(),
         });
-        let mut tombs = self.commit(&writes)?;
+        let mut tombs = self.commit_locked(&mut store, &writes, id_model)?;
+        drop(store);
         let target_tomb = tombs.pop().expect("delete commit returned no target tombstone");
         let rev = target_tomb.rev.clone();
         Ok(BdpResult::ok(DeleteResult {

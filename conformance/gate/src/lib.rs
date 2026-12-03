@@ -2893,13 +2893,17 @@ mod tests {
         // `(400, "invalid-parameter")`, and `after` + `from` supplied together -- mutually exclusive
         // resume points per core.lumen#ReadRequest -- fault `(400, "malformed-request")`. BOTH codes
         // are REGISTERED (D.8's 400 row names both), so `DIRECT_CODES_NOT_REGISTERED` does not move.
-        // (If #543 lands first, this becomes the cumulative value -- see that PR's SITES note.)
         //
         // 31 -> 32: `do_list` carries `?sort=` (#548/#498). `parse_sort`'s one literal refusal -- a
         // malformed `sort` value -- is `(400, "invalid-parameter")`, REGISTERED, so
         // `DIRECT_CODES_NOT_REGISTERED` does not move. The bad-FIELD refusal rides the scope's `list`
         // through `problem_response(&BdpError)`, not a literal, so the scanner does not see it.
-        const DIRECT_SITES: usize = 32;
+        //
+        // 32 -> 33: `query_bool`'s out-of-vocabulary flag value on `do_delete` (delete-RI robustness,
+        // #543). `?cascade=`/`?dryRun=` accept only `true`/`false`; any other spelling was read as
+        // `false` (the typo `?dryRun=tru` silently committed a preview), so it now refuses `(400,
+        // "malformed-request")` -- a REGISTERED code, so `DIRECT_CODES_NOT_REGISTERED` does not move.
+        const DIRECT_SITES: usize = 33;
         assert!(
             sites.len() == DIRECT_SITES,
             "the direct-producer scan found {} `problem_body` sites, expected {DIRECT_SITES}. {} \

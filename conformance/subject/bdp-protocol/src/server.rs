@@ -1193,9 +1193,19 @@ impl<S: BdpScope> Server<S> {
         let if_rev = req.header("if-match").map(|s| p::Rev(std::sync::Arc::from(s)));
         // #515: the two referential-integrity sub-modes ride the REQUEST LINE as query bools, never
         // the (absent) body — same placement as `export`'s `?revisions=`. Absent = the RESTRICT
-        // default. Follows the established `== "true"` read; stricter value-validation is deferred.
-        let cascade = req.query.get("cascade").map(|s| s == "true").unwrap_or(false);
-        let dry_run = req.query.get("dryRun").map(|s| s == "true").unwrap_or(false);
+        // default. A value that is present but is neither `true` nor `false` is OUT OF VOCABULARY and
+        // faults 400 rather than reading as `false`: the lenient `== "true"` read turned the typo
+        // `?dryRun=tru` into `false`, which silently COMMITS a delete the caller asked only to
+        // preview — a flag whose near-miss destroys data. Same disposition as the undefined guard
+        // above (core.lumen#delete).
+        let cascade = match query_bool(req, "cascade") {
+            Ok(v) => v,
+            Err(resp) => return resp,
+        };
+        let dry_run = match query_bool(req, "dryRun") {
+            Ok(v) => v,
+            Err(resp) => return resp,
+        };
         match self.scope.delete(target, if_rev, cascade, dry_run).await {
             Ok(res) if res.not_implemented => unmapped("delete not implemented by this scope"),
             Ok(res) => {
@@ -1219,6 +1229,27 @@ fn attach(mut resp: HttpResponse, meta: &p::ProtocolMeta) -> HttpResponse {
         resp = resp.header(&k, &v);
     }
     resp
+}
+
+/// Read a query-string boolean flag strictly: absent is `false`, `"true"`/`"false"` are the two
+/// accepted spellings, and any OTHER present value faults `400 malformed-request` instead of reading
+/// as `false`. The lenient `== "true"` read made every non-`true` spelling — the typo `tru` among
+/// them — mean `false`, which on `dryRun` turns a preview into a committed delete. A flag whose bad
+/// value changes what the operation DOES must be refused, not defaulted.
+fn query_bool(req: &HttpRequest, name: &str) -> Result<bool, HttpResponse> {
+    match req.query.get(name).map(|s| s.as_str()) {
+        None => Ok(false),
+        Some("true") => Ok(true),
+        Some("false") => Ok(false),
+        Some(other) => Err(HttpResponse::json(
+            400,
+            problem_body(
+                400,
+                "malformed-request",
+                &format!("`{name}` must be `true` or `false`, got `{other}`"),
+            ),
+        )),
+    }
 }
 
 fn resource_id_from(id_seg: &str, revision: Option<&str>) -> p::ResourceId {

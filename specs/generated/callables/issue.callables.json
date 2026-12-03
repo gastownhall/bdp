@@ -88,7 +88,7 @@
           "required": false
         }
       ],
-      "returns": "Resource"
+      "returns": "rep<any>"
     },
     {
       "path": "issue/stats",
@@ -98,7 +98,7 @@
       "cli": "stats",
       "summary": "Aggregate issue statistics",
       "parameters": [],
-      "returns": "Resource"
+      "returns": "rep<any>"
     },
     {
       "path": "issue/claim",
@@ -392,11 +392,6 @@
         {
           "name": "type",
           "type": "PathString",
-          "required": false
-        },
-        {
-          "name": "createdBy",
-          "type": "text",
           "required": false
         },
         {

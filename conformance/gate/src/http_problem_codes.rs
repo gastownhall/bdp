@@ -324,7 +324,6 @@ mod tests {
         // `(400, "invalid-parameter")`, and `after` + `from` supplied together -- mutually exclusive
         // resume points per core.lumen#ReadRequest -- fault `(400, "malformed-request")`. BOTH codes
         // are REGISTERED (D.8's 400 row names both), so `UNREGISTERED_SITES` does not move.
-        // (If #543 lands first, this becomes the cumulative value -- see that PR's SITES note.)
         //
         // 31 -> 32: `do_list` now carries `?sort=` (#548/#498 sort param). `parse_sort` structurally
         // validates the value and the scanner sees ONE literal refusal: a malformed `sort` (not a JSON
@@ -333,7 +332,12 @@ mod tests {
         // is NOT a literal here -- it rides the scope's `list` via `problem_response(&BdpError)`, the
         // same instrument blind spot named above. The one visible code is REGISTERED, so
         // `UNREGISTERED_SITES` does not move.
-        const SITES: usize = 32;
+        //
+        // 32 -> 33: `query_bool`'s out-of-vocabulary flag value on `do_delete` (delete-RI robustness,
+        // #543). `?cascade=`/`?dryRun=` accept only `true`/`false`; any other spelling (the typo `tru`)
+        // was read as `false` and silently committed a preview, so it now refuses `(400,
+        // "malformed-request")` -- a REGISTERED code, so `UNREGISTERED_SITES` does not move.
+        const SITES: usize = 33;
         assert!(
             sites.len() == SITES,
             "parsed {} `problem_body` call sites in the HTTP binding, expected {SITES}. {} Every \
