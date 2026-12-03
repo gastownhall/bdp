@@ -1836,7 +1836,13 @@ mod tests {
     /// very pin because its own gate checked that `$ref`s resolved BY NAME instead of that they
     /// COMPILED. Same shape of mistake, one artifact over. Assert the thing you actually depend on.
     const EXPECTED_SURFACE: &[(&str, &[u16])] = &[
-        ("call", &[409]),
+        // 409 is the DECLARED-FAILURE arm — a Reply on the `failure` arm, not a Problem, and the
+        // only non-problem fault row (see call_409_is_the_only_non_problem_fault_row). 400/404/410
+        // are the PRE-dispatch Problem faults the dispatch rule names: 400 malformed `request`,
+        // 404 unresolvable `operation`, 410 erased `operation`. The `unauthorized` and
+        // idempotency-mismatch pre-dispatch faults are named in core.lumen but NOT yet declared
+        // (no authorization surface / no assigned status), so they are off the surface for now.
+        ("call", &[400, 404, 409, 410]),
         ("cancel", &[404, 409]),
         ("create", &[400, 409]),
         // 400: `If-None-Match` on an op whose `DeleteCaps` carries no `ifAbsent` field — an
@@ -1907,7 +1913,7 @@ mod tests {
                 if removed.is_empty() { "(none)".into() } else { removed.join(", ") },
             );
         }
-        assert_eq!(actual.len(), 46, "the v0.2.3 surface is 46 rows (13 ops + 33 faults)");
+        assert_eq!(actual.len(), 49, "the v0.2.3 surface is 49 rows (13 ops + 36 faults)");
     }
 
     /// The STANDING GENERATOR WITNESS: the surface derived from the normative `core.lumen` source must
