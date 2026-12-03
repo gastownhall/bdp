@@ -394,7 +394,7 @@
       ]
     },
     "PropertyDeclaration": {
-      "description": "One property in a type's body — its name, its type, and its access mode. `computed` marks a derived, revision-transparent property (see §1.8); `serviceManaged` is the sibling write-access mode. Property optionality rides the property's `type`.",
+      "description": "One property in a type's body — its name, its type, and its access mode. `computed` marks a derived, revision-transparent property (see §1.8); `readonly` is the sibling write-access mode. Property optionality rides the property's `type`.",
       "type": "object",
       "properties": {
         "name": {
@@ -406,7 +406,7 @@
         "computed": {
           "type": "boolean"
         },
-        "serviceManaged": {
+        "readonly": {
           "type": "boolean"
         }
       },
