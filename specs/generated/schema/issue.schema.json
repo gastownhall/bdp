@@ -422,7 +422,7 @@
     },
     "Dependency": {
       "description": "Dependency — a relationship FROM an Issue, carried as a first-class edge resource. It has its own identity, revision history and provenance; `createdBy`/`threadId` are ordinary body properties, not a second-class metadata bag. `unique` keys the edge by its natural key `(source, target)` — at most ONE Dependency between a given pair, regardless of type; its id derives deterministically from that pair, and `type` is a non-key attribute of that single edge.",
-      "$comment": "UNLOWERED: unique rel<Issue, resource> {\n  createdBy?: text,\n  threadId?:  text,\n}"
+      "$comment": "UNLOWERED: unique rel<Issue, resource> {\n  computed createdBy: text,\n  threadId?:  text,\n}"
     },
     "ReadyAffecting": {
       "description": "ReadyAffecting — an edge that affects an issue's ready-work status; both endpoints are Issues. Abstract. NOT acyclic as a whole (`WaitsFor` permits mutual waits — see §1.3).",
