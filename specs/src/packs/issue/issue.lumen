@@ -90,9 +90,13 @@ type Issue is Bead {
   pinned?: bool,
 
   // -- computed: readiness over the dependency graph (revision-transparent) --
-  // LIFECYCLE (Donna to confirm): the canonical "closed" signal is `closedAt` being
-  // set — NOT the free `status` string; open ⇔ `closedAt` null (and not deferred);
-  // `claimIssue` sets `status` + a lease (+ `startedAt`).
+  // LIFECYCLE (confirmed): the canonical "closed" signal is `closedAt` being set —
+  // NOT the free `status` string; open ⇔ `closedAt` null (and not deferred). Lifecycle
+  // transitions are owned by the verbs, never a raw patch: `claimIssue` sets `status` +
+  // a lease (+ `startedAt`); `closeIssue`/`reopenIssue` write the
+  // `closedAt`/`closeReason`/`closedBySession` bundle. Routing the generic `update`
+  // through a stdlib `updateResource` facade (so `bd update --status <done>` delegates to
+  // the verbs) + the symmetric `createResource` are tracked for RC4.
   // isBlocked(X) = X is the SOURCE of an open hard-blocking edge whose TARGET (the blocker) is unclosed (`closedAt` null)
   computed isBlocked:      bool,
   computed blockedByCount: integer,
