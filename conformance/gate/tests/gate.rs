@@ -3131,6 +3131,59 @@ async fn delete_out_of_vocabulary_guard_400(host: &str) -> Result<Vec<SurfaceId>
     Ok(vec![fault("delete", 400)])
 }
 
+/// `DELETE /{id}?dryRun=tru` (a near-miss on `dryRun=true`) → 400 `malformed-request`, AND the
+/// target still exists afterward. Covers op/delete/fault/400 by a THIRD, independent producer: an
+/// out-of-vocabulary VALUE on a defined query flag, distinct from the if-none-match guard above and
+/// the retired id:verb producer.
+///
+/// This is the `delete` 400 with teeth. `cascade`/`dryRun` ride the request line as bools; a lenient
+/// `== "true"` read collapsed every non-`true` spelling — the typo `tru` included — to `false`. On
+/// `cascade` that is merely wrong; on `dryRun` it is DESTRUCTIVE: `?dryRun=tru` asks for a preview
+/// and silently COMMITS the delete instead. A flag whose typo deletes data must fault, not default.
+///
+/// The survival GET is the half of the assertion that status alone cannot carry: a `400` says the
+/// request was refused, but only a subsequent `200` on the target says it was refused BEFORE
+/// committing. Without it, a subject that deleted the resource and then returned 400 would pass. The
+/// case seeds its OWN target so that a RED run — the typo committing — cannot perturb a shared
+/// fixture other cases depend on.
+async fn delete_bad_bool_flag_rejected_400(host: &str) -> Result<Vec<SurfaceId>, String> {
+    let draft = serde_json::json!({
+        "type": "note",
+        "body": { "text": "dryrun-typo-survivor" },
+        "requestedId": { "kind": "exact", "value": "dryrun-typo-target" }
+    });
+    let created = send(Outgoing {
+        method: "POST",
+        host,
+        target: "/-/create",
+        headers: vec![("content-type".to_string(), "application/json".to_string())],
+        body: serde_json::to_vec(&draft).unwrap(),
+    })
+    .await
+    .map_err(|e| format!("raw POST /-/create (seed dryrun-typo-target): {e:?}"))?;
+    if created.status != 201 {
+        return Err(format!(
+            "seeding /dryrun-typo-target answered {} not 201: {}",
+            created.status,
+            String::from_utf8_lossy(&created.body)
+        ));
+    }
+
+    // The typo must be REFUSED, not read as `false`.
+    let got = raw_problem(host, "DELETE", "/dryrun-typo-target?dryRun=tru", Vec::new(), b"").await?;
+    expect_problem(got, 400, "malformed-request", "a non-bool `dryRun` value")?;
+
+    // SURVIVAL: the refusal committed nothing — the target is still there.
+    let (status, _) = raw_body(host, "GET", "/dryrun-typo-target", Vec::new(), b"").await?;
+    if status != 200 {
+        return Err(format!(
+            "after a REFUSED `?dryRun=tru` the target must still exist, but GET answered {status} — \
+             the bad flag was read as `false` and the delete COMMITTED (silent data loss)"
+        ));
+    }
+    Ok(vec![fault("delete", 400)])
+}
+
 /// `PATCH` with a media type other than `application/json-patch+json` → 415.
 /// Covers op/patch/fault/415.
 ///
@@ -6220,6 +6273,14 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
         &mut failures,
         &mut ran_ok,
         patch_correct_media_type_is_accepted(&addr),
+    )
+    .await;
+    record(
+        "delete/400 non-bool dryRun flag + survival (raw)",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        delete_bad_bool_flag_rejected_400(&addr),
     )
     .await;
     // LAST ON PURPOSE. It targets `/patch-target` so that a `400` there proves the GUARD fired
