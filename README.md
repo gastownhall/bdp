@@ -12,7 +12,7 @@ This repository — [gastownhall/bdp](https://github.com/gastownhall/bdp) — is
 
 ## Start here
 
-- **The specification.** The normative specification lives under [`specs/generated/`](specs/generated/) — the Core reference [`core.md`](specs/generated/core.md), the OpenAPI catalog, and the JSON Schema bundle. Begin with the [`specs/`](specs/README.md) guide for orientation.
+- **The specification.** The normative specification lives under [`specs/generated/`](specs/generated/): start with the narrative [`bdp.md`](specs/generated/bdp.md) (the model and the rules that span operations), then the Core reference [`core.md`](specs/generated/core.md) (types, primitives, HTTP mappings, and schemas), with the OpenAPI catalog and JSON Schema bundle beside it. The [`specs/`](specs/README.md) guide orients you.
 - **An implementation to build against or run.** The [bdp-rs](https://github.com/donnabox/bdp-rs) repository holds reference implementations of the protocol: a canonical CLI BDP client, and two reference BDP services (one on Postgres, one on filesystem + GitHub + Obsidian).
 
 The standard packs — `stdlib`, `issue`, `memory`, `ops` — are optional capabilities a service may advertise on top of Core, each with a reference under [`specs/generated/`](specs/generated/). Core works without the packs; a pack adds its stated responsibilities without changing Core identity or read meanings.

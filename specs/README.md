@@ -6,7 +6,7 @@ The normative specification is the generated output under **[`generated/`](gener
 
 ## The normative specification — `generated/`
 
-/// OPEN (Lydia): once the bdp.md generator lands, list `generated/bdp.md` (the narrative) first, ahead of the reference.
+- **[`generated/bdp.md`](generated/bdp.md)** — the protocol narrative: the model, the semantics, and the rules that span operations. Start here.
 - **[`generated/core.md`](generated/core.md)** — the Core reference: the type system, the fixed primitives, and each operation's HTTP mapping, schema, and status codes. The JSON Schema bundle and the OpenAPI catalog sit beside it under [`generated/`](generated/).
 - **[`generated/callables/`](generated/callables/)** — the callable catalogs for the standard packs (`stdlib`, `issue`, `memory`, `ops`), each an optional capability a service may advertise on top of Core.
 
