@@ -484,7 +484,7 @@
       "additionalProperties": false
     },
     "DeleteOutcome": {
-      "description": "The fate of one requested target in [[stdlib.lumen#deleteResource]].",
+      "description": "The fate of one requested target in [[stdlib.lumen#deleteMany]].",
       "type": "object",
       "properties": {
         "ref": {
