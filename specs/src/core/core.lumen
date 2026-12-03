@@ -52,8 +52,9 @@
 //     the path a unique tree.
 //  5. A `Resource { fields }` refinement puts the subtype's fields into `body` —
 //     the firewall is the default: `Resource { fields } ≡ Resource<XBody>`. A
-//     "bead" is just a Resource whose authority is an authoritative body; content is a
-//     Resource with a media-type `type` and a raw `body`.
+//     "bead" is just a resource whose body consists of schematized properties that
+//     are specified by the type and authority; content is a Resource with a
+//     media-type `type` and a raw `body`.
 //  6. `union` is for closed value-level sum types only; type hierarchies are open
 //     single-`is` refinement.
 //  7. Dispatch is implicit — a request routes to its target resource (a bead takes
@@ -396,8 +397,9 @@ type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
 // #############################################################################
 // 2. Beads
 // #############################################################################
-// A bead is a resource whose body is a record defined by an authoritative body and whose authority
-// is that body. A bead type is written as the BODY alone, tagged `is Bead`:
+// A bead is a resource whose body consists of schematized properties whose type is
+// identified by a type path and optionally defined by an authority. A bead type is
+// written as the BODY alone, tagged `is Bead`:
 // `type Issue is Bead { title: string, status: string }` — `Issue` IS the body
 // record, and its resource is `rep<Issue>` (§1.4). `Bead` is a vacuous type marker
 // (intention + static enforcement), the implicit root of the type path, adding no

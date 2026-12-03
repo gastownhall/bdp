@@ -21,7 +21,7 @@ Recorded as decisions so the design does not read as drift. These reflect the mo
 2. one reference world. `ref<T>` (a typed, phantom `ResourceId`) is the only way one resource names another; the pin lives in `rev`. `AbsoluteUri` survives only for non-ref URIs (a Problem `type`, a Principal `id`).
 3. `ref<T>` is by-reference; `T` itself is by-value — the representation a read returns. `get` turns a `ref<T>` into a `T`.
 4. The type path (`type.id`) is NOT stored — it is the single-`is` refinement path (`type Task is Issue` ⇒ "issue/task"). Single inheritance is what makes the path a unique tree.
-5. A `Resource { fields }` refinement puts the subtype's fields into `body` — the firewall is the default: `Resource { fields } ≡ Resource<XBody>`. A "bead" is just a Resource whose authority is an authoritative body; content is a Resource with a media-type `type` and a raw `body`.
+5. A `Resource { fields }` refinement puts the subtype's fields into `body` — the firewall is the default: `Resource { fields } ≡ Resource<XBody>`. A "bead" is just a resource whose body consists of schematized properties that are specified by the type and authority; content is a Resource with a media-type `type` and a raw `body`.
 6. `union` is for closed value-level sum types only; type hierarchies are open single-`is` refinement.
 7. Dispatch is implicit — a request routes to its target resource (a bead takes CRUD, an Operation takes `call`, a Channel takes `pull`/`push`). No dispatch table.
 8. error model. A data primitive returns its success value directly and faults with a Problem (an HTTP status). `Result<T,E>` / `Outcome<T,E>` are `call`'s alone — the declared success/failure of a user Operation. Writes return a pinned ref; reads return a resource; `delete` returns the tombstone Rev.
@@ -528,8 +528,9 @@ type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
 # 2. Beads
 
 ```
-A bead is a resource whose body is a record defined by an authoritative body and whose authority
-is that body. A bead type is written as the BODY alone, tagged `is Bead`:
+A bead is a resource whose body consists of schematized properties whose type is
+identified by a type path and optionally defined by an authority. A bead type is
+written as the BODY alone, tagged `is Bead`:
 `type Issue is Bead { title: string, status: string }` — `Issue` IS the body
 record, and its resource is `rep<Issue>` (§1.4). `Bead` is a vacuous type marker
 (intention + static enforcement), the implicit root of the type path, adding no
