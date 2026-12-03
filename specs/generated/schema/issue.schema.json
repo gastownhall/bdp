@@ -107,6 +107,9 @@
             "createdBy": {
               "type": "string"
             },
+            "updatedAt": {
+              "$ref": "core.schema.json#/$defs/Timestamp"
+            },
             "closedBySession": {
               "type": "string"
             },
@@ -139,6 +142,7 @@
             "comments",
             "dependencies",
             "createdBy",
+            "updatedAt",
             "closedBySession",
             "arrivalSeq",
             "leaseExpiresAt",

@@ -176,15 +176,85 @@
       "returns": "GetManyResult"
     },
     {
+      "path": "stdlib/kv/get",
+      "operation": "kvGet",
+      "safe": true,
+      "idempotent": false,
+      "summary": "Read one key — the `KvItem` at `key` (native `bd kv get`)",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "returns": "KvItem"
+    },
+    {
+      "path": "stdlib/kv/set",
+      "operation": "kvSet",
+      "safe": false,
+      "idempotent": false,
+      "summary": "Write one key — upsert the `KvEntry` at `key` to `value` (native `bd kv set`)",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "returns": "KvItem"
+    },
+    {
+      "path": "stdlib/kv/list",
+      "operation": "kvList",
+      "safe": true,
+      "idempotent": false,
+      "summary": "List keys — the `KvEntry` resources, optionally under a key `prefix` (native `bd kv list`)",
+      "parameters": [
+        {
+          "name": "prefix",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "returns": "[ KvItem ]"
+    },
+    {
+      "path": "stdlib/kv/clear",
+      "operation": "kvClear",
+      "safe": false,
+      "idempotent": false,
+      "summary": "Delete one key — retire the `KvEntry` at `key`, freeing it (native `bd kv clear`)",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "returns": "RevResult"
+    },
+    {
       "path": "stdlib/stale",
       "operation": "stale",
       "safe": true,
       "idempotent": false,
-      "summary": "Resources not updated within `olderThan` — the \"possibly abandoned\" view (native `bd stale`)",
+      "summary": "Resources not updated within `days` — the \"possibly abandoned\" view (native `bd stale`)",
       "parameters": [
         {
-          "name": "olderThan",
-          "type": "Duration",
+          "name": "days",
+          "type": "integer",
           "required": true
         },
         {
@@ -320,6 +390,76 @@
         }
       ],
       "returns": "[ DeleteOutcome ]"
+    },
+    {
+      "path": "stdlib/alias/set",
+      "operation": "aliasSet",
+      "safe": false,
+      "idempotent": false,
+      "summary": "Bind or repoint a name — `name` → `target`, an `Alias` at `sys/aliases/{name}` (native `bd alias set`)",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "target",
+          "type": "ref<any>",
+          "required": true
+        }
+      ],
+      "returns": "AliasBinding"
+    },
+    {
+      "path": "stdlib/alias/get",
+      "operation": "aliasGet",
+      "safe": true,
+      "idempotent": false,
+      "summary": "Read a binding — the `AliasBinding` at `sys/aliases/{name}`, i.e",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "returns": "AliasBinding"
+    },
+    {
+      "path": "stdlib/alias/unset",
+      "operation": "aliasUnset",
+      "safe": false,
+      "idempotent": false,
+      "summary": "Remove a binding — delete the `Alias` at `sys/aliases/{name}`, freeing the name (native `bd alias unset`)",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "returns": "RevResult"
+    },
+    {
+      "path": "stdlib/alias/list",
+      "operation": "aliasList",
+      "safe": true,
+      "idempotent": false,
+      "summary": "List bindings — every alias in the scope, or (with `target`) the names pointing AT one resource, the reverse lookup (native `bd alias list`)",
+      "parameters": [
+        {
+          "name": "target",
+          "type": "ref<any>",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "returns": "[ AliasBinding ]"
     }
   ]
 }

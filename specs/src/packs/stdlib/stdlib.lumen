@@ -249,7 +249,7 @@ type GraphNode = { resource: ref<resource>, depth: integer }
 
 /// description: One relationship traversed — the edge resource itself and its endpoints, denormalized so a client renders the graph without re-reading each edge.
 type GraphEdge = {
-  edge:   ref<resource>,
+  edge:   ref<rel<any, any>>,
   type:   PathString,
   source: ref<resource>,
   target: ref<resource>
@@ -334,7 +334,7 @@ type GetManyHit = {
   /// description: The ref the caller passed (an alias name is preserved here, though `resource.id` is the canonical target).
   ref:      ref<any>,
   /// description: The resolved representation, projected by `select`.
-  resource: Resource
+  resource: rep<any>
 }
 
 /// description: One ref that did not resolve in [[stdlib.lumen#getMany]].
