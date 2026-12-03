@@ -35,11 +35,11 @@ type text is string
 
 /// description: Issue — a unit of work. `owner`/`assignee` are native human strings, deliberately NOT BDP refs (outside BDP attribution).
 /// normative: An Issue holds NO dependency edges as fields — a dependency is a `Dependency` relationship resource (§1.2). The blocked facts (`isBlocked`, `blockedByCount`) are COMPUTED: derived from the Dependency graph and revision-transparent — reading or recomputing one never advances the Issue's revision, emits no change event, and never enters its content hash.
-/// normative: Labels and comments are rev-neutral annotation resources that point AT an Issue; they are not fields here.
+/// normative: Labels and comments are rev-neutral annotation resources ([[stdlib.lumen#Annotation]]) that point AT an Issue; they are not fields here. `labels` surfaces stdlib `Label`, `comments` surfaces stdlib `Comment`, each a reverse-lookup on `target = this issue`.
 /// cli.edge: `--blocks TARGET` — this issue blocks TARGET: a `Blocks` edge source = TARGET (the blocked/dependent), target = this issue (the blocker). Native: TARGET depends on this issue.
 /// cli.edge: `--blocked-by TARGET` — this issue is blocked by TARGET: a `Blocks` edge source = this issue (the blocked/dependent), target = TARGET (the blocker). Native `bd dep add <this> <TARGET>`.
 /// cli.edge: `--deps TYPE:ID` creates a dependency of the named concrete type; a bare `ID` defaults to `Blocks`.
-/// cli: `--labels`/`-l` (on create) and `--add-label`/`--remove-label`/`--set-labels` (on update) are annotation sugar — they create/delete rev-neutral `IssueLabel` resources pointing at the issue; `labels` is the computed reverse-lookup projection (§1.1.3), never a written Issue field.
+/// cli: `--labels`/`-l` (on create) and `--add-label`/`--remove-label`/`--set-labels` (on update) are annotation sugar — they create/delete rev-neutral stdlib `Label` resources ([[stdlib.lumen#Label]]) targeting the issue; `labels` is the computed reverse-lookup projection (over `Label.target = this issue`), never a written Issue field.
 /// cli: the gnarly create flows are designated operations (`cli.create`), not flag sugar — `--parent` (hierarchical child + id derivation), `--graph` (plan file), `-f`/`--file` (one issue per `##` heading).
 
 type Issue is Bead {
@@ -97,9 +97,9 @@ type Issue is Bead {
   computed isBlocked:      bool,
   computed blockedByCount: integer,
 
-  // -- computed: annotation + edge projections (reverse lookups; see §1.1.3, §1.2) --
-  computed labels:       set<ref<IssueLabel>>,
-  computed comments:     [ ref<IssueComment> ],
+  // -- computed: annotation + edge projections (reverse lookups; see §1.2 and the stdlib annotation model) --
+  computed labels:       set<ref<Label>>,
+  computed comments:     [ ref<Comment> ],
   computed dependencies: [ ref<Dependency> ],
 
   // -- computed: provenance projection --
@@ -204,27 +204,27 @@ type Duration is string
 type BondRef = ref<Issue>
 
 // -----------------------------------------------------------------------------
-// §1.1.3  As-built annotations — IssueLabel / IssueComment (rev-neutral)
+// §1.1.3  Annotations — labels and comments come from the stdlib pack
 // -----------------------------------------------------------------------------
-// The as-built label and comment, as temporary self-contained types — this file
-// stays a clean as-built; any cross-pack unification is a later sweep, out of scope
-// here. Both are rev-neutral: they point AT an issue and writing one never advances
-// the issue's revision; a target's `labels` / `comments` (§1.1) are the
-// reverse-lookup projections over them.
-
-/// description: IssueLabel — a named tag on an issue (the as-built label).
-/// normative: Natural key (`issue`, `name`) — at most one Label of a given `name` per issue.
-type IssueLabel is Bead {
-  issue: ref<Issue>,     // the labelled issue
-  name:  text,           // the label string
-}
-
-/// description: IssueComment — free-text commentary on an issue (the as-built comment). Many per issue; no natural key.
-type IssueComment is Bead {
-  issue:   ref<Issue>,   // the commented issue
-  author?: text,         // native author string — NOT a ref
-  body:    text,         // the comment text
-}
+// The as-built `IssueLabel` / `IssueComment` are RETIRED. The label and comment are
+// the generic stdlib annotation types — `Label` and `Comment` over `Annotation`
+// ([[stdlib.lumen#Annotation]]) — which target ANY resource through a soft
+// `target: ref<resource>`. An issue's annotations are just those whose `target` IS
+// the issue; §1.1's `computed labels` / `comments` are the reverse-lookup
+// projections over `target`.
+//
+// What carried over in the unification:
+//   - IssueLabel (`issue`, `name`)  →  stdlib Label (`target`, `name`): the
+//     per-issue key generalises to a per-target key (0.2.3 enforces it with a
+//     pack-layer upsert guard — see stdlib §1.2 KEY ENFORCEMENT).
+//   - IssueComment `author?` (a writable field)  →  stdlib Comment `computed
+//     author`: the creating actor is projected from provenance, not a write input,
+//     matching the reference implementation (no author parameter) and mirroring
+//     this file's own `computed createdBy`.
+//   - stdlib Comment additionally gains optional threading (`inReplyTo`); the
+//     issue's flat `comments` projection ignores it and orders by `(createdAt, id)`.
+// Both stay rev-neutral to the issue — writing one never advances the issue's
+// revision.
 
 // -----------------------------------------------------------------------------
 // §1.1.2  Storage class — the "a wisp is ephemeral" finding
@@ -549,14 +549,14 @@ command deferIssue(
 /// cli.name: "reclaim"
 command reclaimIssues(where?: Filter) -> [ rep<Issue> ]
 
-/// description: Add a comment — writes an `IssueComment` annotation pointing at the issue (rev-neutral); `bd comment <id> <text>` (or read the text from `-f FILE`). (`issue/comment`.)
+/// description: Add a comment — writes a stdlib `Comment` annotation ([[stdlib.lumen#Comment]]) targeting the issue (rev-neutral); `author` is projected from provenance, not a parameter. `bd comment <id> <text>` (or read the text from `-f FILE`). (`issue/comment`.)
 /// cli.name: "comment"
 command addComment(
     /// cli.positional: 0
     issue: ref<Issue>,
     /// cli.positional: 1
     body:  text
-  ) -> rep<IssueComment>
+  ) -> rep<Comment>
 
 /// description: Compare-and-set a metadata value under optimistic concurrency. (`issue/metadata/compare-and-set`.)
 /// cli.name: "metadata compare-and-set"
