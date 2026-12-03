@@ -47,14 +47,14 @@
 //     survives only for non-ref URIs (a Problem `type`, a Principal `id`).
 //  3. `ref<T>` is by-reference; `T` itself is by-value — the representation a read
 //     returns. `get` turns a `ref<T>` into a `T`.
-//  4. `kind` is NOT stored — it is `type.id`, the single-`is` refinement path
-//     (`type Task is Issue` ⇒ "issue/task"). Single inheritance is what makes the
-//     path a unique tree.
+//  4. The type path (`type.id`) is NOT stored — it is the single-`is` refinement
+//     path (`type Task is Issue` ⇒ "issue/task"). Single inheritance is what makes
+//     the path a unique tree.
 //  5. A `Resource { fields }` refinement puts the subtype's fields into `body` —
 //     the firewall is the default: `Resource { fields } ≡ Resource<XBody>`. A
 //     "bead" is just a Resource whose authority is an authoritative body; content is a
 //     Resource with a media-type `type` and a raw `body`.
-//  6. `union` is for closed value-level sum types only; kind hierarchies are open
+//  6. `union` is for closed value-level sum types only; type hierarchies are open
 //     single-`is` refinement.
 //  7. Dispatch is implicit — a request routes to its target resource (a bead takes
 //     CRUD, an Operation takes `call`, a Channel takes `pull`/`push`). No dispatch table.
@@ -196,7 +196,7 @@ type pinned<T>   is ref<T> { rev: Rev }
 type unpinned<T> is ref<T> { rev: null }
 
 // -----------------------------------------------------------------------------
-// 1.4  The representation — rep<T> — and the kind markers
+// 1.4  The representation — rep<T> — and the type markers
 // -----------------------------------------------------------------------------
 // A resource splits cleanly in two: a uniform protocol ENVELOPE and a typed BODY.
 // `rep<T>` is the on-wire REPRESENTATION — the envelope around a `body: T`. A
@@ -240,11 +240,11 @@ type rep<T> = {
 type Resource = rep<any>
 
 ## Bead
-/// description: A vacuous kind marker — a body type tagged `is Bead` is a record authored under an authoritative body. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under such an authority. It is the implicit ROOT of a bead's kind path and contributes NO path segment: `type Issue is Bead` ⇒ kind `"issue"`.
+/// description: A vacuous type marker — a body type tagged `is Bead` is a record authored under an authoritative body. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under such an authority. It is the implicit ROOT of a bead's type path and contributes NO path segment: `type Issue is Bead` ⇒ type `"issue"`.
 type Bead {}
 
 ## Content
-/// description: A vacuous kind marker — a body type tagged `is Content` is a registry-named (media-type) resource with an opaque body (bytes / text). The complement of `Bead`; a root marker, no path segment.
+/// description: A vacuous type marker — a body type tagged `is Content` is a registry-named (media-type) resource with an opaque body (bytes / text). The complement of `Bead`; a root marker, no path segment.
 type Content {}
 
 // -----------------------------------------------------------------------------
@@ -254,7 +254,7 @@ type Content {}
 // (The overlay that defines types — TypeDef — is §2.1.)
 
 ## PathString
-/// description: A slash-delimited path — `"issue/task"` (a bead kind) or `"text/plain"` (a content media type).
+/// description: A slash-delimited path — `"issue/task"` (a bead type) or `"text/plain"` (a content media type).
 /// normative: Two first path segments are reserved — `bdp` (the protocol's own fixed routes and artifacts, e.g. `/bdp/openapi`) and `sys` (in-band system resources, e.g. `/sys/changes`).
 /// normative: A bare `-` segment is reserved everywhere as the ACTION FENCE: in any path the segment `-` separates a (possibly slash-bearing) resource id on its left from a protocol action or projection on its right (`/{id}/-/revisions`, `/-/list`). The fence is matched on the RAW path, before percent-decoding, and is the LAST `/-/` in the path; the segment(s) to its right are validated against the closed, fence-free set of protocol actions (a right side that is not a known action faults `404`). No resource-id segment may be a bare `-`: a literal hyphen-only segment inside an id MUST be percent-encoded (`%2D`), and a write that would mint an id with an unencoded bare `-` segment is refused — so a crafted `%2D` never forges the fence and the id/action split is deterministic.
 type PathString = string
@@ -399,12 +399,12 @@ type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
 // A bead is a resource whose body is a record defined by an authoritative body and whose authority
 // is that body. A bead type is written as the BODY alone, tagged `is Bead`:
 // `type Issue is Bead { title: string, status: string }` — `Issue` IS the body
-// record, and its resource is `rep<Issue>` (§1.4). `Bead` is a vacuous kind marker
-// (intention + static enforcement), the implicit root of the kind path, adding no
+// record, and its resource is `rep<Issue>` (§1.4). `Bead` is a vacuous type marker
+// (intention + static enforcement), the implicit root of the type path, adding no
 // path segment. "Content" (`is Content` — a media-type `type`, an opaque `body`)
 // is the complement; the marker also carries the authority intention (a defining-document
 // ref ⇒ bead; a registry ref like IANA ⇒ content), and `authority` is optional, so
-// a bead MAY be duck-typed. The definitional bead kinds (Type, Channel,
+// a bead MAY be duck-typed. The definitional bead types (Type, Channel,
 // Operation) are how BDP describes types, operations, and
 // channels — the overlay system; each is a `Bead` body type whose resource is a
 // `rep<…>`, with no separate `…Bead` wrapper type.
@@ -433,14 +433,14 @@ type Alias is Bead {
 }
 
 // -----------------------------------------------------------------------------
-// 2.1  Types — the kind system, TypeDef & the value-schema
+// 2.1  Types — the type system, TypeDef & the value-schema
 // -----------------------------------------------------------------------------
 // path = chain. Bead subtypes use single inheritance; the `is` chain builds the
-// element path, which is `type.id`, which is `kind`:
+// element path, which is `type.id`:
 //   type Issue is Bead  { … }   → "issue"
 //   type Task  is Issue { … }   → "issue/task"
 // Only one `is` parent is allowed — that is what makes the path (a tree) unique.
-// A kind / type-path PREFIX test is SEGMENT-bounded: a prefix matches only at a `/`
+// A type-path PREFIX test is SEGMENT-bounded: a prefix matches only at a `/`
 // boundary (or the whole path), so `issue` matches `issue` and `issue/task` but NOT
 // `issuecomment`. Naive string-prefix matching false-matches siblings — a real bug,
 // and it governs every capability query (`dependency/ready-affecting/*`) and `is-a` test.
@@ -463,10 +463,10 @@ type Alias is Bead {
 //
 // cross-module: a foreign name never enters the path. A cross-module `is` makes the
 // child a local root whose `refines` holds a resolved ref (identity carries a ref,
-// not a name). Within a module kind == schema-ancestry; across modules kind stays
-// local and "is-a" is a `refines`-graph query (a capability), not a kind-prefix scan.
+// not a name). Within a module the type == schema-ancestry; across modules the type
+// stays local and "is-a" is a `refines`-graph query (a capability), not a type-prefix scan.
 //
-// refinement vs union: refinement (`is`) = open kind hierarchy, path-addressed;
+// refinement vs union: refinement (`is`) = open type hierarchy, path-addressed;
 // `union` = closed value-level sum type.
 
 ## TypeDef
@@ -879,7 +879,7 @@ type ProblemCode = "malformed-request" | "invalid-parameter" | "unauthenticated"
 /// normative: The fault model. Every primitive returns its declared value on success or faults with a Problem — delivered out of band as the HTTP non-2xx response (RFC 9457), never part of the declared return type; a fault is orthogonal to the value. Only `call` additionally carries a declared failure (`Outcome.failure`, HTTP 409) — an operation's own "no". The data primitives have none: a read returns a `rep` or faults. A Problem is the universal fault channel, not the `E` of a `Result`.
 /// normative: The HTTP status line is the NORMATIVE status of a fault; `Problem.status` is a copy that MUST equal it, and where the two disagree the HTTP status governs — a conformance assertion about a fault's status reads the HTTP status line, not the body member.
 type Problem = {
-  /// description: A URI naming the problem kind.
+  /// description: A URI naming the problem type.
   type:      AbsoluteUri,
   /// description: A short human summary.
   title:     string,
@@ -1118,7 +1118,7 @@ command patch(
 /// bdp = { kind = "primitive", primitive = "delete" }
 /// description: Retire a Resource, minting a final (tombstone) revision. Idempotent. A `dangle`-typed inbound reference tolerates the tombstone; a `cascade`-typed structural dependent is REAPED (under `cascade`) or RESTRICTS the delete (`referential-integrity`, 409) — see [[core.lumen#rel]]. `dryRun` previews the outcome without committing. Returns a [[core.lumen#DeleteResult]] (the tombstone `rev` plus any cascade), not a representation.
 /// normative: Wire body — a bare `Rev` return (any `-> Rev` callable, such as `removeDependency`) lowers to a minimal self-describing object `{ "rev": <Rev> }`, NOT a raw JSON string; the `ETag` header mirrors it. `delete` is NOT a bare-`Rev` return: it lowers to a [[core.lumen#DeleteResult]] (a superset of `{ "rev": … }`) whose `rev` member the `ETag` mirrors, and which is absent under `dryRun`.
-/// normative: Delete is not erasure — a deleted resource's id stays accounted for, and its tombstone revision is kept with the delete's provenance (naming the last live as `previousRevision`). Keeping that tombstone revision is revision-dependent, so it relaxes under `unversioned` ([[core.lumen#RevisionModel]]); the id accounting does not relax with it. A non-cascading delete touches exactly one resource and does nothing else; it changes no identifier and no kind. A `cascade` delete is the one declared exception ([[core.lumen#rel]], and the `cascade` normative below): it additionally reaps `cascade`-typed structural dependents, and even then changes no identifier and no kind of any resource it retires.
+/// normative: Delete is not erasure — a deleted resource's id stays accounted for, and its tombstone revision is kept with the delete's provenance (naming the last live as `previousRevision`). Keeping that tombstone revision is revision-dependent, so it relaxes under `unversioned` ([[core.lumen#RevisionModel]]); the id accounting does not relax with it. A non-cascading delete touches exactly one resource and does nothing else; it changes no identifier and no type. A `cascade` delete is the one declared exception ([[core.lumen#rel]], and the `cascade` normative below): it additionally reaps `cascade`-typed structural dependents, and even then changes no identifier and no type of any resource it retires.
 /// normative: Whether the retired id may be minted again is the scope's declared id model ([[core.lumen#IdModel]]), not a property of `delete`: under `permanent` the id is never reused, under `reusable` it may be. These are three separate obligations — id accounting, the tombstone revision, and id permanence — and only the second is revision-dependent.
 /// normative: `delete` is idempotent on an EXISTING resource, not total. Deleting a resource that is already retired is the idempotent case: it returns the same tombstone `Rev` and does not fault, which is why `delete` alone among the writes declares no `410`. Deleting an id that NEVER existed is a different case and faults `404`, because an absent target is not a resource to retire: there is nothing for `delete` to act on, and the declared `404` has no other producer. Retiring an id is a consequence of retiring a resource, never a way to reserve or deny one — so `delete` MUST NOT mint a tombstone for an id it did not retire. That prohibition stands on the sentence before it and not on any implementation's behaviour; note only as a consequence of violating it that under `permanent` ([[core.lumen#IdModel]]) a minting `delete` would let any caller able to delete permanently spend any id in the space, since `create` at that id would then fault `identity-taken` for ever.
 /// normative: `delete`'s idempotency is UNCONDITIONAL; only its `404`'s reachability varies, and it varies with whether the scope can tell the two cases apart. A `permanent` scope retains a record of every retirement (the retired-id accounting, [[core.lumen#IdModel]]) and MUST fault `404` for an id that never existed. A `reusable` scope retains no such record — and keeps no tombstone revision either, since `reusable` ⇒ `unversioned` ([[core.lumen#ScopeCapabilities]]) — so for it "already retired" and "never existed" are the same state: it answers the idempotent success, and its `404` is simply unreachable, exactly as a write's `410` is unreachable under `reusable`. Idempotency sits on the unconditional side because a fault that no scope can produce costs nothing, while a guarantee that varies by model forces every client to learn a scope's models before it can act. It is NOT justified by retry safety, and must not be read as making a `delete` retry safe.
@@ -1261,7 +1261,7 @@ type Envelope = {
 type Filter = [ listCondition ]
 
 ## listCondition
-/// description: One flat field condition. `isType` matches against the resource's flat `type` PathString (the kind-path — there is no nested `type.id`): `prefix` ⊑ (the "is it an issue(-ish)?" test), `exact` =.
+/// description: One flat field condition. `isType` matches against the resource's flat `type` PathString (the type path — there is no nested `type.id`): `prefix` ⊑ (the "is it an issue(-ish)?" test), `exact` =.
 /// normative: Field paths are root-addressed `FieldPath` ARRAYS (`["body","status"]`, `["metadata","x"]`, `["type"]`) — the array disambiguates a key that itself contains a dot, and the first segment names a root member: one of the resource's CLOSED envelope fields ([[core.lumen#rep]] — `id`, `authority`, `type`, `body`, `metadata`, `provenance`, `createdAt`, `storageClass`, `retired`), consistent with root-addressed `patch`/`selector`. NOT a dotted string.
 /// normative: The filterable roots are EXACTLY that closed envelope. A first segment that is not one of those fields faults `400` (`invalid-parameter`) — a malformed filter, not an unsatisfied one — and a scope MUST NOT resolve it against the body (so a filter on `["id"]` names the resource's identity, never a body member called `id`). A first segment that IS an envelope field but whose named sub-member is absent on a given resource is a NO-MATCH for that resource, not a fault. The same grammar and roots govern `list`'s `where`, `export`'s `where`, and a write's `precondition`.
 /// normative: Wire encoding — every protocol DU is INTERNALLY-TAGGED with a `kind` discriminator = the arm name in kebab-case (the convention of [[core.lumen#Outcome]], [[core.lumen#ChangeEvent]]), NEVER externally-tagged (`{"compare":{…}}`). A condition is `{"kind":"compare","field":["body","status"],"op":"eq","value":…}`; a flat `Filter` is a JSON array of them. list and the stdlib `query` share this one encoding. On the query string the baseline floor every scope accepts is the URL-encoded JSON of this `Filter` array — for both `?where=` (list) and `?precondition=` (the write state guard). For `?where=` ONLY, a scope MAY ALSO advertise ([[core.lumen#ListCaps]] `compactFilter`) a compact `field op value` dialect (comma-separated conditions, `/`-separated field paths) for the common `compare`/`has`/`missing` subset — a human-typable convenience, never required, with the gnarly arms (`matches`, `contains*`, array-valued `in`) staying JSON or going to the stdlib `query`. `?precondition=` is JSON-only — it is machine-generated, never the compact dialect.
@@ -1329,7 +1329,7 @@ type ChangeEvent = union {
 // >DB? the delete-provenance shape (provenance per-arm, elided where the post-image
 // carries it, explicit on patch/delete) is the proposal you marked "review this shape".
 // >DB the wire discriminator for this DU is a `kind` field = the arm identifier
-// lowercased (`created` … `call-leave`), NOT the `type` kind-path — deferred to the
+// lowercased (`created` … `call-leave`), NOT the `type` path — deferred to the
 // lumen scrub; the tag field is not written here yet.
 
 ## ChangeEnvelope
@@ -1357,7 +1357,7 @@ type ResourceChange = {
   ...ChangeEnvelope,
   /// description: The changed resource — { scope, id, rev }; `rev` is the new (or tombstone) revision.
   subject:           ResourceId,
-  /// description: The subject's type path (= its kind, `type.id`), denormalized for filtering.
+  /// description: The subject's type path (= `type.id`), denormalized for filtering.
   subjectType?:      PathString,
   /// description: The authoritative body that defines the subject's type — a document or registry, denormalized. Absent ⇒ ad-hoc.
   subjectAuthority?: Authority
@@ -1851,7 +1851,7 @@ type CancelCaps = { }
 //     body:      { title: "Wire the changefeed", status: "open", estimate: 3 },   // firewalled
 //     metadata: {}, provenance: { … }, createdAt: "2026-11-16T18:04:12Z",
 //     storageClass: Durable }
-//   // kind (derived) = type.id = "issue/task"
+//   // type (derived) = type.id = "issue/task"
 //
 // --- a content resource on the wire (text/plain) — a bare Resource ---
 //   { id:        { id: "assets/readme.txt", rev: "r1" },                 // scope absent ⇒ local

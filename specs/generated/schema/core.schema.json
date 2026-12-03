@@ -173,19 +173,19 @@
       "$ref": "#/$defs/rep"
     },
     "Bead": {
-      "description": "A vacuous kind marker — a body type tagged `is Bead` is a record authored under an authoritative body. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under such an authority. It is the implicit ROOT of a bead's kind path and contributes NO path segment: `type Issue is Bead` ⇒ kind `\"issue\"`.",
+      "description": "A vacuous type marker — a body type tagged `is Bead` is a record authored under an authoritative body. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under such an authority. It is the implicit ROOT of a bead's type path and contributes NO path segment: `type Issue is Bead` ⇒ type `\"issue\"`.",
       "type": "object",
       "properties": {},
       "additionalProperties": false
     },
     "Content": {
-      "description": "A vacuous kind marker — a body type tagged `is Content` is a registry-named (media-type) resource with an opaque body (bytes / text). The complement of `Bead`; a root marker, no path segment.",
+      "description": "A vacuous type marker — a body type tagged `is Content` is a registry-named (media-type) resource with an opaque body (bytes / text). The complement of `Bead`; a root marker, no path segment.",
       "type": "object",
       "properties": {},
       "additionalProperties": false
     },
     "PathString": {
-      "description": "A slash-delimited path — `\"issue/task\"` (a bead kind) or `\"text/plain\"` (a content media type).",
+      "description": "A slash-delimited path — `\"issue/task\"` (a bead type) or `\"text/plain\"` (a content media type).",
       "type": "string"
     },
     "Authority": {
@@ -1442,7 +1442,7 @@
       }
     },
     "listCondition": {
-      "description": "One flat field condition. `isType` matches against the resource's flat `type` PathString (the kind-path — there is no nested `type.id`): `prefix` ⊑ (the \"is it an issue(-ish)?\" test), `exact` =.",
+      "description": "One flat field condition. `isType` matches against the resource's flat `type` PathString (the type path — there is no nested `type.id`): `prefix` ⊑ (the \"is it an issue(-ish)?\" test), `exact` =.",
       "oneOf": [
         {
           "type": "object",
