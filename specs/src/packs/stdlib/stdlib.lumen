@@ -92,6 +92,10 @@ type text is string
 // The issue pack KEEPS `labels` / `comments` as computed projections over this
 // model (PRINCIPLE 3); it does not fold them into Issue.
 
+// Implementations typically back annotations with an indexed SIDE-STORE keyed on `target`,
+// so the reverse-lookup projections (PRINCIPLE 3) resolve as a fast scan rather than a full
+// walk. The spec mandates no storage — this is the expected specialization, not a requirement.
+
 /// description: Annotation — a rev-neutral resource that points AT a target resource and carries its own payload. `abstract` — only the concrete annotations below are instantiated.
 /// normative: Rev-neutral w.r.t. the target. Writing, editing or removing an Annotation NEVER advances its `target`'s revision, emits NO change event on the target, and NEVER enters the target's content hash. This holds because the target is not touched by the write: the Annotation is a separate resource and the target does not name it. The Annotation has its own identity, revision history and provenance; its OWN revision advances normally, and its own write DOES emit a change event on the Annotation.
 /// normative: `target` is a SOFT reference ([[core.lumen#rel]]): it is a plain `ref<resource>` body property, NOT the structural `source`/`target` of a `rel<>`. It tolerates a retired target and resolves to the target's tombstone; the target's retirement is never cascaded or restricted by an Annotation. An Annotation is NOT a field on the target — a target's view of its annotations is a COMPUTED projection (see issue.lumen `labels` / `comments`), computed by walking `target` in reverse.
@@ -100,13 +104,13 @@ abstract type Annotation is Bead {
 }
 
 /// description: Comment — free-text commentary on a target resource.
-/// normative: `author` is a native human/agent string — NOT a BDP attribution ref. `body` is the comment text. Two Comments on the same target are distinct resources (no natural key): a target may carry many, each with its own id and history. A Comment keeps its own revision stream, so an edit is observable as a new revision of the Comment (the "edited" affordance) while remaining rev-neutral to its target (PRINCIPLE 1).
+/// normative: `author` is a COMPUTED projection of the creating actor, taken from the Comment's own provenance — server-attributed, read-only, and NOT a client write input. There is no `author` parameter on the create: the service records the authenticated actor and surfaces it here, mirroring issue.lumen's `computed createdBy`. `body` is the comment text. Two Comments on the same target are distinct resources (no natural key): a target may carry many, each with its own id and history. A Comment keeps its own revision stream, so an edit is observable as a new revision of the Comment (the "edited" affordance) while remaining rev-neutral to its target (PRINCIPLE 1).
 /// normative: THREADING — `inReplyTo` is an optional SOFT `ref<Comment>` naming the parent comment of a reply; it carries thread STRUCTURE only, never order. A reply keeps `target` pointing at the SAME target as its parent (so a target's comment projection stays one reverse-lookup on `target`, and threading is an orthogonal overlay); a reply's parent MUST share that target. `inReplyTo` dangles like any soft ref — a reply survives its parent's retirement.
 /// normative: ORDER — comments under one target order by the `(createdAt, id)` keyset. `createdAt` is birth time ([[core.lumen#rep]]), fixed across edits, so editing a comment never reshuffles posting order (NOT the revision's commit time); `id` breaks same-instant ties. There is NO predecessor/linked-list pointer. A flat timeline is the reverse-lookup ordered by `(createdAt, id)` with `inReplyTo` ignored; a threaded view builds the tree from `inReplyTo` and orders each sibling group by the same keyset.
 type Comment is Annotation {
-  body:       text,
-  author?:    text,               // native author string — NOT a ref
-  inReplyTo?: ref<Comment>,       // SOFT ref to the parent comment — thread structure only; shares the parent's target
+  body:            text,
+  computed author: text,          // the creating actor, projected from provenance — not a write input
+  inReplyTo?:      ref<Comment>,  // SOFT ref to the parent comment — thread structure only; shares the parent's target
 }
 
 // -----------------------------------------------------------------------------
@@ -333,7 +337,6 @@ type MissingRef = {
   /// description: True when the target is retired (a tombstone, unpinned 410); absent when the target or pinned revision does not exist (404).
   retired?: bool
 }
-
 
 // #############################################################################
 // §3. Surface-coverage ops — the v0 HTTP data commands beyond core + issue
