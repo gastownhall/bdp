@@ -174,9 +174,13 @@ type Label is Annotation {
 // `nested-batch-unsupported` (a batch item whose op is `stdlib/batch`),
 // `atomic-unsupported` (an atomic batch before the atomic lowering lands),
 // `capability-not-supported` (a `deleteMany` with `cascade: true` against a scope that
-// does not advertise `cascade` — [[core.lumen#DeleteCaps]]). (`referential-integrity` is a
-// CORE `delete` fault ([[core.lumen#ProblemCode]]), surfaced here per target as a `blocked`
-// `DeleteOutcome` carrying that `reason`, not a stdlib pack code.)
+// does not advertise `cascade` — [[core.lumen#DeleteCaps]]; also raised by the `alias`
+// facade against a scope that does not advertise `aliases`), `reserved-key` (a `kvSet`
+// whose key falls under a reserved namespace — `memory.*` / `sync.*` / `config.*` /
+// `bdp.*` / `sys.*`). (`referential-integrity` is a CORE `delete` fault
+// ([[core.lumen#ProblemCode]]), surfaced here per target as a `blocked` `DeleteOutcome`
+// carrying that `reason`, not a stdlib pack code; likewise the `alias` facade surfaces
+// CORE's `invalid-target` / `identity-taken` ([[core.lumen#Alias]]), not new pack codes.)
 
 // -----------------------------------------------------------------------------
 // §2.1  query — list's rich sibling
@@ -357,14 +361,34 @@ type MissingRef = {
 //   — it should move to CORE so the lower packs can use it without an upward dependency.
 
 // -----------------------------------------------------------------------------
-// §3.1  kv — a general key-value side-store (a RESOURCE type, no new primitives)
+// §3.1  kv — a general key-value side-store (a RESOURCE type + a thin op family)
 // -----------------------------------------------------------------------------
+// The CLI verbs bind to OPERATIONS — `cli.name` lives on an op, never on a bare
+// type ([[core.lumen#]] metadata appendix). So `kv` is a four-verb facade over the
+// generic primitives with the key pinned to a KvEntry, not a type the CLI surfaces
+// on its own. The reserved-namespace guard is enforced on the write path (`kvSet`).
 
-/// description: A general-purpose scoped key-value entry — arbitrary string data under a dotted key, outside the domain model (native `bd kv`). Modelled as a RESOURCE: `get`/`put`/`list`/`delete` are the generic primitives, and the CLI sugars `kv get/set/list/clear` (cli.name-mounted) onto them — so no new ops are needed. Distinct from ops `config` (operational settings): kv is user DATA, and the two MUST NOT share keys.
-/// normative: The `id` is the key; `value` is opaque text. Reserved key namespaces (`memory.*`, `sync.*`, `config.*`, …) are refused. A `KvEntry` is an ordinary resource (own revision + provenance), not ephemeral unless stored so.
+/// description: A general-purpose scoped key-value entry — arbitrary string data under a dotted key, outside the domain model (native `bd kv`). Distinct from ops `config` (operational settings): kv is user DATA.
+/// normative: The `id` is the key; `value` is opaque text (stored verbatim, never interpreted). A `KvEntry` is an ordinary resource (own revision + provenance), not ephemeral unless stored so.
 type KvEntry is Bead {
   value: string,
 }
+
+/// description: Read one key — the `KvEntry` at `key` (native `bd kv get`). A thin facade over core [[core.lumen#get]], the type pinned to `KvEntry`. (`stdlib/kv/get`; `cli.name: "kv get"`.)
+/// normative: Read-or-fault over core [[core.lumen#get]]. An absent key is core `get`'s `404`; a retired key faults `410`. No domain `E`.
+fn kvGet(key: string) -> rep<KvEntry>
+
+/// description: Write one key — upsert the `KvEntry` at `key` to `value` (native `bd kv set`). A facade over core [[core.lumen#put]] (the id-rooted upsert), the type pinned to `KvEntry`. (`stdlib/kv/set`; `cli.name: "kv set"`.)
+/// normative: Upsert — binds a free key or repoints a live one, minting a revision ([[core.lumen#put]]). A `key` under a RESERVED namespace (`memory.*`, `sync.*`, `config.*`, `bdp.*`, `sys.*`) is refused `reserved-key` (`400`) — this one write-path guard also keeps kv (user DATA) and ops `config` (operational settings) disjoint, since `config.*` is reserved. `value` is opaque text.
+command kvSet(key: string, value: string) -> rep<KvEntry>
+
+/// description: List keys — the `KvEntry` resources, optionally under a key `prefix` (native `bd kv list`). A facade over core [[core.lumen#list]] of `KvEntry`. (`stdlib/kv/list`; `cli.name: "kv list"`.)
+/// normative: Read-or-fault. `prefix?` filters to keys under a dotted prefix; `limit?` caps. A reserved-namespace key never appears (it cannot be written).
+fn kvList(prefix?: string, limit?: integer) -> snapshot<KvEntry>
+
+/// description: Delete one key — retire the `KvEntry` at `key`, freeing it (native `bd kv clear`). A facade over core [[core.lumen#delete]]. (`stdlib/kv/clear`; `cli.name: "kv clear"`.)
+/// normative: Retire-or-noop over core [[core.lumen#delete]] — idempotent. A never-set key settles as core `delete`'s `404` (indistinguishable from a noop on a `reusable`/`unversioned` scope).
+command kvClear(key: string) -> DeleteResult
 
 // -----------------------------------------------------------------------------
 // §3.2  stale — a named time-predicate query
@@ -445,3 +469,31 @@ type DeleteOutcome = {
 // `GetManyResult`, `deleteMany` → `[DeleteOutcome]`); the output shape follows the
 // arity. A client whose scope does not advertise stdlib fans the multi-id form out to N
 // core primitives and synthesizes the partition / outcome list itself.
+
+// -----------------------------------------------------------------------------
+// §3.6  alias — the sys/aliases facade (set / get / unset / list)
+// -----------------------------------------------------------------------------
+// Aliases are CORE resources at `sys/aliases/{name}` ([[core.lumen#Alias]]) with NO
+// alias-specific primitive — bound, read and removed through put/get/delete, and
+// enumerated through `list sys/aliases` filtered on `target`. Same CLI-binding gap as
+// kv: the verbs need an op to carry `cli.name`. This four-verb facade supplies it over
+// those primitives. Gated on the scope's `aliases` capability ([[core.lumen#AliasCaps]]);
+// absent, each verb faults `capability-not-supported`. The facade writes the BINDING at
+// `sys/aliases/{name}` DIRECTLY — never through the scope-root overlay — so it operates on
+// the alias, not its target ([[core.lumen#Alias]]).
+
+/// description: Bind or repoint a name — `name` → `target`, an `Alias` at `sys/aliases/{name}` (native `bd alias set`). A facade over core [[core.lumen#put]] at the binding's id. (`stdlib/alias/set`; `cli.name: "alias set"`.)
+/// normative: Upsert of the binding, minting a revision on a repoint ([[core.lumen#Alias]], [[core.lumen#put]]). `target` is a SOFT, SINGLE-HOP, same-scope ref: a `target` naming another live `Alias` is refused `invalid-target`, and a `name` already held by a live resource id is refused `identity-taken` (both CORE faults, [[core.lumen#ProblemCode]] / [[core.lumen#Alias]]). Requires the `aliases` capability; absent, faults `capability-not-supported`.
+command aliasSet(name: string, target: ref<any>) -> rep<Alias>
+
+/// description: Read a binding — the `Alias` at `sys/aliases/{name}`, i.e. what the name stands for (native `bd alias get`). Reads the binding DIRECTLY, not through the overlay, so it reveals that `name` IS an alias and names its `target`. (`stdlib/alias/get`; `cli.name: "alias get"`.)
+/// normative: Read-or-fault over core [[core.lumen#get]] at `sys/aliases/{name}`. A name with no alias is a `404` (it is not an alias). Does NOT dereference — returns the `Alias` resource, never the target's representation.
+fn aliasGet(name: string) -> rep<Alias>
+
+/// description: Remove a binding — delete the `Alias` at `sys/aliases/{name}`, freeing the name (native `bd alias unset`). The target is untouched — the binding is soft. (`stdlib/alias/unset`; `cli.name: "alias unset"`.)
+/// normative: Retire-or-noop over core [[core.lumen#delete]] at `sys/aliases/{name}` — idempotent. Deletes the NAME only; `delete {name}` (through the overlay) would delete the TARGET instead ([[core.lumen#Alias]]).
+command aliasUnset(name: string) -> DeleteResult
+
+/// description: List bindings — every alias in the scope, or (with `target`) the names pointing AT one resource, the reverse lookup (native `bd alias list`). A facade over core [[core.lumen#list]] of `sys/aliases` ([[core.lumen#Alias]]). (`stdlib/alias/list`; `cli.name: "alias list"`.)
+/// normative: Read-or-fault. With `target?`, filters to `Alias`es whose `target` matches that resource's canonical id (the reverse lookup, [[core.lumen#Alias]]); absent, lists every `Alias` in the scope. `limit?` caps.
+fn aliasList(target?: ref<any>, limit?: integer) -> snapshot<Alias>
