@@ -352,7 +352,7 @@
               "type": "string"
             },
             "timeout": {
-              "$ref": "#/$defs/Duration"
+              "$ref": "core.schema.json#/$defs/Duration"
             },
             "waiters": {
               "type": "array",
@@ -412,67 +412,12 @@
         "open_competition"
       ]
     },
-    "Duration": {
-      "description": "Duration — a time span (e.g. a gate timeout); wire form (ISO-8601 vs native span) is a small open.",
-      "type": "string"
-    },
     "BondRef": {
       "description": "BondRef — a reference to a constituent proto in a compound molecule's lineage.",
       "$ref": "core.schema.json#/$defs/ResourceRef"
     },
-    "IssueLabel": {
-      "description": "IssueLabel — a named tag on an issue (the as-built label).",
-      "allOf": [
-        {
-          "$ref": "core.schema.json#/$defs/Bead"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "issue": {
-              "$ref": "core.schema.json#/$defs/ResourceRef"
-            },
-            "name": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "issue",
-            "name"
-          ],
-          "additionalProperties": false
-        }
-      ]
-    },
-    "IssueComment": {
-      "description": "IssueComment — free-text commentary on an issue (the as-built comment). Many per issue; no natural key.",
-      "allOf": [
-        {
-          "$ref": "core.schema.json#/$defs/Bead"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "issue": {
-              "$ref": "core.schema.json#/$defs/ResourceRef"
-            },
-            "author": {
-              "type": "string"
-            },
-            "body": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "issue",
-            "body"
-          ],
-          "additionalProperties": false
-        }
-      ]
-    },
     "Dependency": {
-      "description": "Dependency — a relationship FROM an Issue, carried as a first-class edge resource. It has its own identity, revision history and provenance; `createdBy`/`threadId` are ordinary body properties, not a second-class metadata bag. `unique` keys the edge by its natural key (source, target); its id derives deterministically — at most one Dependency of a given concrete type between a given pair.",
+      "description": "Dependency — a relationship FROM an Issue, carried as a first-class edge resource. It has its own identity, revision history and provenance; `createdBy`/`threadId` are ordinary body properties, not a second-class metadata bag. `unique` keys the edge by its natural key `(source, target)` — at most ONE Dependency between a given pair, regardless of type; its id derives deterministically from that pair, and `type` is a non-key attribute of that single edge.",
       "$comment": "UNLOWERED: unique rel<Issue, resource> {\n  createdBy?: text,\n  threadId?:  text,\n}"
     },
     "ReadyAffecting": {
@@ -721,7 +666,9 @@
     },
     "ClaimNextError": {
       "description": "Domain refusal of `claimNextIssue`.",
-      "const": "none-ready"
+      "enum": [
+        "none-ready"
+      ]
     },
     "ReleaseError": {
       "description": "Domain refusals of `releaseIssue`.",
@@ -739,12 +686,37 @@
       ]
     },
     "CloseError": {
-      "description": "Domain refusal of `closeIssue`.",
-      "const": "already-closed"
+      "description": "Domain refusals of `closeIssue`. `notClosable` carries the count of open children (or live blockers) that blocked the close when `force` was not set.",
+      "oneOf": [
+        {
+          "const": "already-closed"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "openChildren": {
+              "type": "integer"
+            },
+            "kind": {
+              "const": "not-closable"
+            }
+          },
+          "required": [
+            "kind",
+            "openChildren"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "discriminator": {
+        "propertyName": "kind"
+      }
     },
     "ReopenError": {
       "description": "Domain refusal of `reopenIssue`.",
-      "const": "not-closed"
+      "enum": [
+        "not-closed"
+      ]
     },
     "AdvanceError": {
       "description": "Domain refusals of `advanceMolecule`.",
@@ -756,11 +728,61 @@
     },
     "CasError": {
       "description": "Domain refusal of `compareAndSetMetadata` (optimistic concurrency).",
-      "const": "expectation-mismatch"
+      "enum": [
+        "expectation-mismatch"
+      ]
     },
     "DepAddError": {
-      "description": "Domain refusal of `addDependency` — the edge would create a cycle in an acyclic graph.",
-      "const": "would-cycle"
+      "description": "Domain refusals of `addDependency`.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "source": {
+              "$ref": "core.schema.json#/$defs/ResourceRef"
+            },
+            "blocker": {
+              "$ref": "core.schema.json#/$defs/ResourceRef"
+            },
+            "blockerIsAncestor": {
+              "type": "boolean"
+            },
+            "kind": {
+              "const": "would-cycle"
+            }
+          },
+          "required": [
+            "kind",
+            "source",
+            "blocker",
+            "blockerIsAncestor"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "existingType": {
+              "$ref": "core.schema.json#/$defs/PathString"
+            },
+            "requestedType": {
+              "$ref": "core.schema.json#/$defs/PathString"
+            },
+            "kind": {
+              "const": "already-exists"
+            }
+          },
+          "required": [
+            "kind",
+            "existingType",
+            "requestedType"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "discriminator": {
+        "propertyName": "kind"
+      }
     }
   }
 }

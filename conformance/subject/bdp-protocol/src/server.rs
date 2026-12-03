@@ -398,7 +398,15 @@ impl<S: BdpScope> Server<S> {
                 Err(resp) => return resp,
             },
         };
-        match self.scope.list(&p::ListFilter(vec![]), page).await {
+        // `?sort=` IS CARRIED, unlike `where`. #548 pins `sort` as a request parameter a scope
+        // advertises (`ListCaps.sort`), and the capability already rides discovery, so this binding
+        // offers the ordering rather than declining it. A bad field reaches the scope and faults
+        // there (even on an empty scope); a malformed `sort` value faults in `parse_sort`.
+        let sort = match parse_sort(req) {
+            Ok(s) => s,
+            Err(resp) => return resp,
+        };
+        match self.scope.list(&p::ListFilter(vec![]), &sort, page).await {
             Ok(res) if res.not_implemented => unmapped("list not implemented by this scope"),
             Ok(res) => match res.value {
                 Some(reps) => {
@@ -486,9 +494,47 @@ impl<S: BdpScope> Server<S> {
                 )
             }
         }
+        // `after` (an opaque cursor) and `from` (a fresh changefeed ordinal) are TWO resume points,
+        // and the spec names them MUTUALLY EXCLUSIVE: core.lumen#ReadRequest holds "Supplying both
+        // `after` and `from` is malformed and faults `400`". `from` was previously hardcoded to
+        // `None` here, which was wrong twice over: a `?from=N` alone was silently dropped (the
+        // silent-failure class the spec condemns — the request paged from the start instead of the
+        // named ordinal), and a request carrying BOTH slipped through on `after` alone instead of
+        // faulting. `from` is legal on `pull` precisely because it is the live-feed read, so it is
+        // read and honored here, not refused the way a snapshot read would refuse it.
+        let after = req
+            .query
+            .get("after")
+            .map(|c| p::Cursor(bytes::Bytes::from(c.clone().into_bytes())));
+        let from = match req.query.get("from") {
+            None => None,
+            Some(raw) => match raw.parse::<u64>() {
+                Ok(o) => Some(p::Ordinal(o)),
+                Err(_) => {
+                    return HttpResponse::json(
+                        400,
+                        problem_body(
+                            400,
+                            "invalid-parameter",
+                            &format!("`from` must be a non-negative integer ordinal; got `{raw}`"),
+                        ),
+                    )
+                }
+            },
+        };
+        if after.is_some() && from.is_some() {
+            return HttpResponse::json(
+                400,
+                problem_body(
+                    400,
+                    "malformed-request",
+                    "`after` and `from` are mutually exclusive resume points; supply at most one",
+                ),
+            );
+        }
         let page = p::Page {
-            after: req.query.get("after").map(|c| p::Cursor(bytes::Bytes::from(c.clone().into_bytes()))),
-            from: None,
+            after,
+            from,
             limit: match parse_limit(req) {
                 Ok(l) => l,
                 Err(resp) => return resp,
@@ -1145,10 +1191,19 @@ impl<S: BdpScope> Server<S> {
         }
         let target = resource_id_from(id_seg, None);
         let if_rev = req.header("if-match").map(|s| p::Rev(std::sync::Arc::from(s)));
-        match self.scope.delete(target, if_rev).await {
+        // #515: the two referential-integrity sub-modes ride the REQUEST LINE as query bools, never
+        // the (absent) body — same placement as `export`'s `?revisions=`. Absent = the RESTRICT
+        // default. Follows the established `== "true"` read; stricter value-validation is deferred.
+        let cascade = req.query.get("cascade").map(|s| s == "true").unwrap_or(false);
+        let dry_run = req.query.get("dryRun").map(|s| s == "true").unwrap_or(false);
+        match self.scope.delete(target, if_rev, cascade, dry_run).await {
             Ok(res) if res.not_implemented => unmapped("delete not implemented by this scope"),
             Ok(res) => {
-                let (wire, _loc) = write_result_wire(&res);
+                // The 200 body is the DeleteResult `{ rev?, cascaded, dryRun }`; the committed rev
+                // also rides the `ETag` via the protocol meta (attach), so a caller gets it both as
+                // the entity tag and in the body, the same rev by construction.
+                let dr = res.value.as_ref().expect("delete returned no DeleteResult");
+                let wire = crate::wire::WireDeleteResult::from_trait(dr);
                 attach(HttpResponse::json(200, serde_json::to_vec(&wire).unwrap()), &res.protocol)
             }
             Err(e) => problem_response(&e),
@@ -1405,6 +1460,55 @@ fn parse_limit(req: &HttpRequest) -> Result<Option<u32>, HttpResponse> {
             )
         }),
     }
+}
+
+/// `?sort=` DECODE. The parameter is a percent-encoded JSON array of sort keys —
+/// `[{"field":["body","name"],"direction":"asc"}]` — because `[SortKey]` is a structured value and
+/// this binding has no flat spelling for a `FieldPath` array (the same reason `where` has none). The
+/// wire SHAPE is judged here: a non-array, a non-object key, a `field` that is not an array of
+/// strings, or a `direction` other than `"asc"`/`"desc"` is `400 invalid-parameter` — a MALFORMED
+/// parameter, D.8's second 400 row. What is NOT judged here is whether the first segment NAMES a real
+/// root: that is a property of the envelope contract, so the scope's `list` faults it (identically to
+/// a filter's field) even on an empty scope, and the one check lives in one place. An absent `?sort=`
+/// is the empty order, not a fault.
+fn parse_sort(req: &HttpRequest) -> Result<Vec<p::SortKey>, HttpResponse> {
+    let Some(raw) = req.query.get("sort") else {
+        return Ok(Vec::new());
+    };
+    let bad = |detail: &str| -> HttpResponse {
+        HttpResponse::json(400, problem_body(400, "invalid-parameter", detail))
+    };
+    let value: serde_json::Value = serde_json::from_str(raw)
+        .map_err(|_| bad("`sort` must be a JSON array of sort keys"))?;
+    let arr = value
+        .as_array()
+        .ok_or_else(|| bad("`sort` must be a JSON array of sort keys"))?;
+    let mut keys = Vec::with_capacity(arr.len());
+    for elem in arr {
+        let obj = elem
+            .as_object()
+            .ok_or_else(|| bad("each sort key must be an object `{ field, direction? }`"))?;
+        let field = obj
+            .get("field")
+            .and_then(|f| f.as_array())
+            .ok_or_else(|| bad("a sort key's `field` must be an array of path segments"))?;
+        let mut segs = Vec::with_capacity(field.len());
+        for s in field {
+            segs.push(
+                s.as_str()
+                    .ok_or_else(|| bad("each `field` segment must be a string"))?
+                    .to_string(),
+            );
+        }
+        let direction = match obj.get("direction") {
+            None | Some(serde_json::Value::Null) => p::SortDirection::Asc,
+            Some(serde_json::Value::String(d)) if d == "asc" => p::SortDirection::Asc,
+            Some(serde_json::Value::String(d)) if d == "desc" => p::SortDirection::Desc,
+            Some(_) => return Err(bad("`direction` must be \"asc\" or \"desc\"")),
+        };
+        keys.push(p::SortKey { field: p::FieldPath(segs), direction });
+    }
+    Ok(keys)
 }
 
 /// The ENFORCE side of the capability dual, read off `capabilities()` and never hard-coded. A

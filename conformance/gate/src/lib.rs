@@ -417,13 +417,15 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         disposition: Disposition::Behavioural,
         evidence: "a_no_change_write_is_a_no_op — put and patch, each no-change arm paired with a changing write that MUST mint, so a subject that never wrote would fail it. The parenthetical \"and produces no event\" is NOT asserted: the resource changefeed is served by `changes`, a retired primitive the protocol client exposes no method for, so the event stream is unobservable over the published surface. One code path serves the revision append and the event, so no row means no event — an argument from the source, not a measurement, and it is not counted as one",
     },
-    // THE BARE-`Rev` WIRE SHAPE. Registered Behavioural with the clause the case does NOT assert
-    // named in the evidence, because the ledger's job is to make a partial discharge visible
-    // rather than to round it up.
+    // THE BARE-`Rev` WIRE SHAPE. Registered Behavioural and now DISCHARGED by a case driving a pure
+    // `-> Rev` callable. SUBJECT MOVED and the case followed it: `delete` no longer returns a bare
+    // `Rev` (it lowers to `DeleteResult`), so this obligation governs the OTHER `-> Rev` callables,
+    // and the case drives `removeDependency` (gastownhall/bdp#517). `delete`'s own `DeleteResult`
+    // body / cascade / dryRun behaviour is a SEPARATE matter and is covered on the enforced surface.
     Registration {
-        text: "Wire body — a bare `Rev` return (`delete`, and any `-> Rev` callable such as `removeDependency`) lowers to a minimal self-describing object `{ \"rev\": <Rev> }`, NOT a raw JSON string; the `ETag` header mirrors it.",
+        text: "Wire body — a bare `Rev` return (any `-> Rev` callable, such as `removeDependency`) lowers to a minimal self-describing object `{ \"rev\": <Rev> }`, NOT a raw JSON string; the `ETag` header mirrors it. `delete` is NOT a bare-`Rev` return: it lowers to a [[core.lumen#DeleteResult]] (a superset of `{ \"rev\": … }`) whose `rev` member the `ETag` mirrors, and which is absent under `dryRun`.",
         disposition: Disposition::Behavioural,
-        evidence: "a_bare_rev_return_is_a_self_describing_object — asserts the OBJECT shape (a raw JSON string fails by name), a string `rev` member, and that the `ETag` equals the quoted body rev. Red-greened on both halves: returning the raw scalar reports \"delete returned a bare JSON string rather than a self-describing object\", and dropping the header reports \"NO ETag header\". THE WORD *MINIMAL* IS NOT ASSERTED: this subject answers with the full pinned reference ({scope, id, rev}), a superset of {rev} that a client written to the prose parses correctly. Whether a superset conforms is a spec-shape question with no ruling, so asserting {rev} exactly would bake in one reading while asserting nothing would leave a normative line with no producer at all. NOTE ALSO that the generated contract declares NO success schema for delete, put, patch or create, so this prose is the only governor of every write body and nothing machine-checkable would catch a raw string",
+        evidence: "a_bare_rev_return_is_a_self_describing_object — drives `removeDependency` (a pure `-> Rev` pack callable: the subject creates a dependency edge, tombstones it, and returns the tombstone's revision through a sync `call`). Asserts all three clauses: the OBJECT shape (a raw JSON string fails by name), a string `rev` member, and that the reply's `ETag` equals the quoted value rev — and MINIMAL exactly, since `removeDependency` answers `{rev}` and nothing else. RE-AIMED off `delete` by the follow-up to the delete-RI change: `delete` now lowers to `DeleteResult`, a superset that satisfied these assertions but was the wrong producer to demonstrate the bare-`Rev` line. That re-aim is landed, not pending — this line is discharged against the callable the prose names",
     },
     // The full-state statement of the same rule, which adds two clauses of its own.
     Registration {
@@ -485,7 +487,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         evidence: "gastownhall/bdp#430 item 7",
     },
     Registration {
-        text: "A patch whose path names an envelope member (`/id`, `/provenance`, `/createdAt`, `/storageClass`, `/retired`), the whole-document root (`\"\"`), or a property declared `computed` or `serviceManaged` faults — for ANY JSON Patch operation, and for the `from` pointer of `move`/`copy` — whatever the implementation's patch document contains.",
+        text: "A patch whose path names an envelope member (`/id`, `/provenance`, `/createdAt`, `/storageClass`, `/retired`), the whole-document root (`\"\"`), or a property declared `computed` or `readonly` faults — for ANY JSON Patch operation, and for the `from` pointer of `move`/`copy` — whatever the implementation's patch document contains.",
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#430 item 8",
     },
@@ -557,6 +559,69 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#430 item 16",
     },
+    // #498/#548 — `list` gains a `sort` wire param; a scope advertising `sort: true` MUST honor the
+    // ordering (the advertise-but-ignore path is forbidden) and a malformed sort field faults 400.
+    Registration {
+        text: "`field` is a root-addressed `FieldPath` over the resource envelope, exactly as a `Filter` condition's `field`; a first segment that is not an envelope field faults `400` (`invalid-parameter`), the same malformed-field rule as `Filter`. Ordering is LEXICAL in v0 (string comparison, as in `listCondition` `compare`); typed ordering by the field's declared type is the same follow-up. A resource missing the `field` is ordered consistently (it does not fault).",
+        disposition: Disposition::Behavioural,
+        evidence: "list_sort_is_honored_and_a_bad_field_is_refused — seeds three notes in non-sorted id order, lists by [\"id\"] asc then desc, and requires `desc` to REVERSE `asc`: a subject advertising `sort: true` but silently ignoring it returns its default (id-ascending) order both times, so the reversal fails (the advertise-but-ignore path this line forbids). The malformed-field trigger is asserted directly — a sort whose first segment is not an envelope root faults 400 `invalid-parameter` (list's existing row, no new surface). NOT asserted here: the LEXICAL-vs-typed distinction (v0 string order is not contrasted with a typed order — a named follow-up), and a field-ABSENT resource for the missing-field-consistent clause (that negative is held by bdp-inmem's own ordered-consistent tests, an argument from the subject rather than a measurement at this gate)",
+    },
+];
+
+/// EXECUTED-CASE BINDING — which tier-2 case actually discharges each discharged obligation.
+///
+/// A `Behavioural` or `SurfaceBearing` registration is a CLAIM that some case exercises it; the
+/// ledger tests prove the claim is well-formed (the evidence is non-empty; a surface-bearing
+/// obligation's cited rows are real denominator rows) but NOT that any case reaches the trigger —
+/// the surface model is `Op | Fault` with no params, so `op/pull/fault/400` reads as covered the
+/// moment ANY pull-400 case runs. This table turns the claim into live evidence: it names the
+/// tier-2 case LABEL(s) (the `record(...)` label) bound to each obligation, and the integration
+/// gate (`tier1_gate`) requires every label here to have RUN AND PASSED this session. So deleting a
+/// bound case's `record(...)` call, or a case that stops reaching its trigger and errors, reddens
+/// the gate — it no longer silently un-discharges the obligation.
+///
+/// The key is a stable, unambiguous SUBSTRING of the obligation `text` (kept short and free of the
+/// text's backticks for legibility). `the_executed_case_bindings_bind_every_live_obligation`
+/// requires each key to match EXACTLY ONE registered obligation, and every Behavioural /
+/// SurfaceBearing obligation to be matched by exactly one key — so a stale key, an ambiguous key,
+/// or a newly added obligation with no case bound all fail rather than pass quietly. A `Waived`
+/// obligation is an XFAIL with a tracking issue and binds to nothing.
+pub const OBLIGATION_CASE_BINDINGS: &[(&str, &[&str])] = &[
+    // "The revision changes exactly when the resource's state changes …"
+    (
+        "mints no new revision (and produces no event)",
+        &["a no-change write keeps the revision (obligation, no new row)"],
+    ),
+    // "Wire body — a bare `Rev` return … lowers to a minimal self-describing object …"
+    (
+        "lowers to a minimal self-describing object",
+        &["a bare Rev return is a self-describing object (obligation, no new row)"],
+    ),
+    // "A full-state write that changes nothing succeeds, keeps the revision, records no provenance …"
+    (
+        "records no provenance, and produces no event",
+        &["a no-change write keeps the revision (obligation, no new row)"],
+    ),
+    // "`sse` … a snapshot read (list/query/revisions/export) refuses `format=sse` and faults `400`."
+    // The snapshot-refusal half is the case that WALKS list/revisions/export with `format=sse`,
+    // not any case that merely hits one of those op/…/fault/400 rows for another reason.
+    (
+        "a snapshot read (list/query/revisions/export)",
+        &["format header refusals"],
+    ),
+    // "Supplying both `after` and `from` is malformed and faults `400`." — bound to the case that
+    // actually sends BOTH resume points, not the invalid-limit case that also colours op/pull/fault/400.
+    (
+        "malformed and faults",
+        &["pull/400 both after+from (mutually exclusive resume)"],
+    ),
+    // "`field` is a root-addressed `FieldPath` … a first segment that is not an envelope field
+    // faults `400` … the same malformed-field rule as `Filter`." — bound to the case that drives
+    // BOTH halves: the subject HONORS the ordering (asc/desc reverse) and REFUSES a bad field 400.
+    (
+        "the same malformed-field rule as `Filter`",
+        &["list sort honored + bad-field 400"],
+    ),
 ];
 
 /// The two lines in `core.lumen` that contain `/// normative:` WITHOUT being obligations: the file
@@ -615,6 +680,64 @@ pub fn obligation_ledger() -> Ledger {
         }
     }
     l
+}
+
+impl Ledger {
+    /// The REGISTRATION backlog: obligations with NO disposition yet. Every `/// normative:` line
+    /// must at least be triaged (surface-bearing, behavioural, or waived-with-an-issue), and
+    /// `BDP_GATE_STRICT` blocks on this TODAY.
+    pub fn registration_backlog(&self) -> usize {
+        self.unregistered.len()
+    }
+
+    /// The COVERAGE backlog: obligations that are registered but NOT exercised — the WAIVED ones (an
+    /// XFAIL deferred to an issue). Counted APART from registration because a waiver cuts the
+    /// registration backlog without being coverage: conflating the two let "waive everything" read
+    /// as "backlog zero / done". The strict gate does not block this yet — that flip is
+    /// gastownhall/bdp#545 — so #531's job is to COUNT and NAME it, not to fail on it.
+    pub fn coverage_backlog(&self) -> usize {
+        self.registered.iter().filter(|(_, d, _)| *d == Disposition::Waived).count()
+    }
+}
+
+/// A waiver DEFERS an obligation to a place, so its evidence must name that place in a RESOLVABLE
+/// form — a structured `owner/repo#N` issue ref (optionally with ` item M`), not a bare `#`.
+///
+/// The predicate it replaces was `evidence.contains('#')`, which a Markdown anchor, a `#` in prose,
+/// or a bare `#12` with no repo all satisfy — so a waiver could point at nothing a reader can open.
+/// This scans for `<owner>/<repo>#<digits>`: a non-empty owner segment, `/`, a non-empty repo
+/// segment, `#`, then at least one digit. #531.
+pub fn names_a_structured_tracking_issue(evidence: &str) -> bool {
+    let b = evidence.as_bytes();
+    let is_ref = |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-');
+    for i in 0..b.len() {
+        if b[i] != b'#' {
+            continue;
+        }
+        // `#` must be followed by at least one digit (an issue number, not a Markdown anchor).
+        if !matches!(b.get(i + 1), Some(d) if d.is_ascii_digit()) {
+            continue;
+        }
+        // Walk the `<repo>` run back from the `#`; it must be non-empty and preceded by `/`.
+        let mut r = i;
+        while r > 0 && is_ref(b[r - 1]) {
+            r -= 1;
+        }
+        if r == i || r == 0 || b[r - 1] != b'/' {
+            continue;
+        }
+        // Walk the `<owner>` run back from the `/`; it must be non-empty.
+        let slash = r - 1;
+        let mut o = slash;
+        while o > 0 && is_ref(b[o - 1]) {
+            o -= 1;
+        }
+        if o == slash {
+            continue;
+        }
+        return true;
+    }
+    false
 }
 
 // ---- the INPUT lowering: can the generated contract say how to INVOKE each op? ----------------
@@ -1098,11 +1221,32 @@ fn d9_catalogue() -> (String, String) {
     (block, rest)
 }
 
-/// A declared Problem code that appears NOWHERE outside the D.9 catalogue — so nothing in the spec
-/// binds it to a status, an operation, or a producing condition.
-pub fn orphan_codes() -> Vec<String> {
+/// The corpus `orphan_codes` searches: `core.lumen` with BOTH the D.9 catalogue AND the
+/// `type ProblemCode = …` declaration removed. The declaration enumerates every code by
+/// construction, so a code mentioned ONLY there — with no producing condition, operation or status
+/// anywhere else — would otherwise match itself and never read as an orphan. That is the tautology
+/// of gastownhall/bdp#529: D.9-removal alone is necessary and not sufficient, because the register
+/// has a SECOND home (the type) that lives outside D.9 and so survives `d9_catalogue`. The
+/// declaration is a single line (`type ProblemCode = "…" | "…"`); it is stripped to end-of-line.
+fn code_wire_home_corpus() -> String {
     let (_, rest) = d9_catalogue();
-    problem_codes().into_iter().filter(|c| !rest.contains(c.as_str())).collect()
+    let Some(start) = rest.find("type ProblemCode") else {
+        panic!(
+            "core.lumen no longer declares `type ProblemCode` outside D.9. The orphan search must \
+             exclude that declaration (it lists every code), so this strip must track where it moved."
+        )
+    };
+    let end = rest[start..].find('\n').map(|i| start + i).unwrap_or(rest.len());
+    format!("{}{}", &rest[..start], &rest[end..])
+}
+
+/// A declared Problem code that appears NOWHERE outside the D.9 catalogue AND its own
+/// `type ProblemCode` declaration — so nothing in the spec binds it to a status, an operation, or a
+/// producing condition. Searching the corpus with both registers removed is what makes this a real
+/// check rather than a code supplying its own evidence (gastownhall/bdp#529).
+pub fn orphan_codes() -> Vec<String> {
+    let corpus = code_wire_home_corpus();
+    problem_codes().into_iter().filter(|c| !corpus.contains(c.as_str())).collect()
 }
 
 /// The declared codes with no wire home, registered so the gate is green on the KNOWN set and red
@@ -1692,12 +1836,21 @@ mod tests {
     /// very pin because its own gate checked that `$ref`s resolved BY NAME instead of that they
     /// COMPILED. Same shape of mistake, one artifact over. Assert the thing you actually depend on.
     const EXPECTED_SURFACE: &[(&str, &[u16])] = &[
-        ("call", &[409]),
+        // 409 is the DECLARED-FAILURE arm — a Reply on the `failure` arm, not a Problem, and the
+        // only non-problem fault row (see call_409_is_the_only_non_problem_fault_row). 400/404/410
+        // are the PRE-dispatch Problem faults the dispatch rule names: 400 malformed `request`,
+        // 404 unresolvable `operation`, 410 erased `operation`. The `unauthorized` and
+        // idempotency-mismatch pre-dispatch faults are named in core.lumen but NOT yet declared
+        // (no authorization surface / no assigned status), so they are off the surface for now.
+        ("call", &[400, 404, 409, 410]),
         ("cancel", &[404, 409]),
         ("create", &[400, 409]),
         // 400: `If-None-Match` on an op whose `DeleteCaps` carries no `ifAbsent` field — an
         // out-of-vocabulary guard, so malformed rather than a capability decline.
-        ("delete", &[400, 404, 412]),
+        // 409: `referential-integrity` — a delete without `cascade` that would leave a
+        // `cascade`-typed structural dependent dangling (scope-enforced; see DeleteCaps
+        // `referentialIntegrity`). Scope-DEPENDENT, so NOT in tests/gate.rs SCOPE_INDEPENDENT_ROWS.
+        ("delete", &[400, 404, 409, 412]),
         ("export", &[400]),
         ("get", &[400, 404, 410]),
         ("import", &[400]),
@@ -1760,7 +1913,7 @@ mod tests {
                 if removed.is_empty() { "(none)".into() } else { removed.join(", ") },
             );
         }
-        assert_eq!(actual.len(), 45, "the v0.2.3 surface is 45 rows (13 ops + 32 faults)");
+        assert_eq!(actual.len(), 49, "the v0.2.3 surface is 49 rows (13 ops + 36 faults)");
     }
 
     /// The STANDING GENERATOR WITNESS: the surface derived from the normative `core.lumen` source must
@@ -1783,7 +1936,7 @@ mod tests {
     /// MEANING moved, not how to make the test quieter.
     const EXPECTED_GUARANTEES: &[(u8, &str)] = &[
         (1, "A stable identity per resource — never changed, and under `permanent` ([[core.lumen#IdModel]]) never reused; opaque local part. Under `reusable` a retired id MAY be minted again, which is what that model declares."),
-        (2, "A type per resource — the (authority, type) pair, frozen at inception."),
+        (2, "A type per resource — the (authority, type) pair, frozen at inception when the authority is pinned."),
         (3, "A body and metadata it stores and does NOT interpret."),
         (4, "A storage class per resource — Durable | Ephemeral | Intrinsic; whether revisions are kept is the scope's revisionModel, not a per-resource field."),
         (5, "Under `versioned` ([[core.lumen#RevisionModel]]), a revision per resource that changes exactly when its state changes. Under `unversioned` no revision is minted and `rev` is absent everywhere, so this guarantee is vacuous rather than violated."),
@@ -2007,7 +2160,7 @@ mod tests {
         // obligations, 19 registered", the 70-strong backlog I sized by reading — was computed over
         // a population that had since moved. A floor is exactly the shape that survives the change
         // it exists to report.
-        const OBLIGATIONS: usize = 102;
+        const OBLIGATIONS: usize = 105;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
@@ -2121,10 +2274,15 @@ mod tests {
                         );
                     }
                 }
+                // A waiver DEFERS the obligation, so it must name a RESOLVABLE tracking issue —
+                // `owner/repo#N`, not a bare `#` a Markdown anchor or stray `#` in prose would
+                // satisfy. #531: `contains('#')` let a waiver point at nothing openable.
                 Disposition::Waived => assert!(
-                    r.evidence.contains('#'),
-                    "a waived obligation must name a tracking issue: {}",
-                    r.text
+                    names_a_structured_tracking_issue(r.evidence),
+                    "a waived obligation must name a STRUCTURED tracking issue (owner/repo#N), not a \
+                     bare `#`: {}\n  evidence: {}",
+                    r.text,
+                    r.evidence
                 ),
                 // A behavioural obligation CLAIMS a case exercises it, so its evidence must name
                 // one — never an issue reference, which would be a waiver wearing a stronger
@@ -2148,38 +2306,134 @@ mod tests {
         }
     }
 
-    /// REPORT-ONLY, staged exactly like tier-1's `fail-if-no-coverage`: the backlog is expected to be
-    /// non-empty today, so an unregistered obligation prints rather than fails. `BDP_GATE_STRICT`
-    /// flips it to blocking once the backlog is burnt down.
+    /// THE BINDING TABLE STAYS IN LOCKSTEP WITH THE LEDGER, which is what lets `tier1_gate` trust it.
+    ///
+    /// `every_surface_bearing_registration_names_real_rows` proves a registration is WELL-FORMED; it
+    /// cannot prove a case reaches the trigger (the surface model carries no params — the exact
+    /// #532 gap). [`OBLIGATION_CASE_BINDINGS`] names the case, and the integration gate requires it
+    /// to have run. For that to mean anything, the table and the ledger must not drift: this test
+    /// requires every binding key to resolve to EXACTLY ONE registered obligation that is NOT waived,
+    /// and every Behavioural / SurfaceBearing obligation to be bound by exactly one key. So a
+    /// reworded obligation (its key stops matching), a new discharged obligation with no case, or a
+    /// key that has grown ambiguous all fail HERE rather than letting the gate check a binding that
+    /// no longer corresponds to the ledger.
+    #[test]
+    fn the_executed_case_bindings_bind_every_live_obligation() {
+        // 1. Each binding key matches exactly one obligation, which is a discharged (non-waived) one,
+        //    and lists at least one case label.
+        for (key, labels) in OBLIGATION_CASE_BINDINGS {
+            let matches: Vec<&Registration> =
+                EXPECTED_OBLIGATIONS.iter().filter(|r| r.text.contains(key)).collect();
+            assert_eq!(
+                matches.len(),
+                1,
+                "binding key {key:?} matches {} obligations, expected exactly 1 — an ambiguous or \
+                 stale key would bind a case to the wrong line",
+                matches.len()
+            );
+            assert!(
+                matches[0].disposition != Disposition::Waived,
+                "binding key {key:?} matches a WAIVED obligation; a waiver is an XFAIL and binds to \
+                 no case — drop the binding or change the disposition"
+            );
+            assert!(!labels.is_empty(), "binding key {key:?} names no case label");
+        }
+        // 2. Every discharged obligation is bound by exactly one key — a new Behavioural or
+        //    SurfaceBearing obligation cannot be added without binding an executable case to it.
+        for r in EXPECTED_OBLIGATIONS {
+            if matches!(r.disposition, Disposition::Behavioural | Disposition::SurfaceBearing) {
+                let n = OBLIGATION_CASE_BINDINGS.iter().filter(|(k, _)| r.text.contains(k)).count();
+                assert_eq!(
+                    n, 1,
+                    "obligation is {:?} but {n} binding keys match it (expected exactly 1); every \
+                     discharged obligation must bind exactly one case set:\n  {}",
+                    r.disposition, r.text
+                );
+            }
+        }
+    }
+
+    /// TWO BACKLOGS, NOT ONE, and the strict gate blocks only the first today. #531.
+    ///
+    /// The REGISTRATION backlog is the untriaged obligations (`unregistered`): every
+    /// `/// normative:` line must resolve to surface-bearing, behavioural, or waived-with-an-issue,
+    /// and `BDP_GATE_STRICT` blocks on this now. The COVERAGE backlog is the WAIVED obligations —
+    /// registered but not exercised, an XFAIL deferred to an issue. A waiver reduces the
+    /// registration backlog WITHOUT being coverage, so the old single "backlog" let the gate reach
+    /// green by waiving everything. The strict gate does NOT block the coverage backlog yet — that
+    /// flip, with the skipped-case executor, is gastownhall/bdp#545 (0.2.4). Until then this report
+    /// COUNTS it honestly and visibly, so "registration backlog zero" is never read as "every
+    /// obligation exercised". Still report-only (staged like tier-1's `fail-if-no-coverage`).
     #[test]
     fn the_obligation_ledger_report() {
         let l = obligation_ledger();
         let total = l.registered.len() + l.unregistered.len();
+        let waived = l.coverage_backlog();
         println!("\nobligation ledger: {total} normative obligations in core.lumen");
         println!(
-            "  registered: {}  (surface-bearing {}, behavioural {}, waived {})",
+            "  registered: {}  (surface-bearing {}, behavioural {}, waived {waived})",
             l.registered.len(),
             l.registered.iter().filter(|(_, d, _)| *d == Disposition::SurfaceBearing).count(),
             l.registered.iter().filter(|(_, d, _)| *d == Disposition::Behavioural).count(),
-            l.registered.iter().filter(|(_, d, _)| *d == Disposition::Waived).count(),
         );
-        println!("  UNREGISTERED (backlog): {}", l.unregistered.len());
+        println!(
+            "  REGISTRATION backlog (untriaged — blocks strict NOW): {}",
+            l.registration_backlog()
+        );
         for t in &l.unregistered {
-            println!("    - {}", &t[..t.len().min(100)]);
+            println!("    - {}", t.chars().take(100).collect::<String>());
         }
+        println!(
+            "  COVERAGE backlog (waived — tracked + counted, blocks strict at #545, NOT today): \
+             {waived}"
+        );
         println!("  PENDING (registered, not yet in the spec): {}", l.pending.len());
         for r in &l.pending {
-            println!("    - [{:?}] {}", r.disposition, &r.text[..r.text.len().min(90)]);
+            println!("    - [{:?}] {}", r.disposition, r.text.chars().take(90).collect::<String>());
         }
 
-        if std::env::var("BDP_GATE_STRICT").is_ok() && !l.unregistered.is_empty() {
+        // STRICT blocks the REGISTRATION backlog only — every obligation must at least have a
+        // disposition. The COVERAGE backlog (waived) is deliberately non-blocking until #545 flips
+        // it: ~16 waivers remain, several hard (import/export resume+backpressure), and failing them
+        // today is incompatible with landing. #531's point is that the coverage backlog is COUNTED
+        // and NAMED above, not that it fails here — so waiving an obligation can no longer be
+        // mistaken for discharging it.
+        if std::env::var("BDP_GATE_STRICT").is_ok() && l.registration_backlog() > 0 {
             panic!(
-                "{} normative obligations are UNREGISTERED. Every `/// normative:` line is a \
-                 conformance obligation, so each must resolve to surface-bearing, behavioural or \
-                 waived-with-an-issue.",
-                l.unregistered.len()
+                "{} normative obligations are UNREGISTERED (the REGISTRATION backlog). Every \
+                 `/// normative:` line is a conformance obligation, so each must resolve to \
+                 surface-bearing, behavioural or waived-with-an-issue. (The COVERAGE backlog — \
+                 {waived} waived — is tracked separately and does not block until #545.)",
+                l.registration_backlog()
             );
         }
+    }
+
+    /// THE TWO BACKLOGS ARE DISJOINT BY CONSTRUCTION, which is the distinction #531 draws. A waiver
+    /// is REGISTERED (so out of the registration backlog) and WAIVED (so in the coverage backlog);
+    /// it never sits in both, and it is never absent from both. Conflating them — the old single
+    /// "backlog" — let "waive everything" drive the count to zero with nothing exercised.
+    #[test]
+    fn the_registration_and_coverage_backlogs_are_distinct() {
+        let l = obligation_ledger();
+        assert_eq!(
+            l.registration_backlog(),
+            l.unregistered.len(),
+            "the registration backlog must be exactly the untriaged (unregistered) obligations"
+        );
+        assert_eq!(
+            l.coverage_backlog(),
+            l.registered.iter().filter(|(_, d, _)| *d == Disposition::Waived).count(),
+            "the coverage backlog must be exactly the waived (registered-but-unexercised) obligations"
+        );
+        // A waived obligation is registered, so it is NOT in the registration backlog — the two
+        // sources (registration = NOT in EXPECTED_OBLIGATIONS; coverage = waived AND in it) cannot
+        // overlap. If a future change routed waivers back into `unregistered`, this would catch the
+        // double-count.
+        assert!(
+            l.coverage_backlog() <= l.registered.len(),
+            "the coverage backlog is drawn from registered obligations, so it cannot exceed them"
+        );
     }
 
     /// Pending is legitimate but must stay EXPLAINABLE: a registration may be written before the
@@ -2273,6 +2527,49 @@ mod tests {
         }
     }
 
+    /// THE ORPHAN SEARCH IS NOT TAUTOLOGICAL — gastownhall/bdp#529. The authoritative
+    /// `type ProblemCode` enumeration lists every code and sits OUTSIDE the D.9 catalogue, so a
+    /// corpus with only D.9 removed contains every code by construction: `orphan_codes` over it was
+    /// structurally incapable of returning a nonempty set, and "removing every producing condition
+    /// for a code still leaves the check green" was literally true. This pins the two halves of the
+    /// repair so it cannot silently return to tautology.
+    #[test]
+    fn the_orphan_search_excludes_the_type_declaration() {
+        // (a) THE OLD CORPUS WAS A TAUTOLOGY: D.9-removed-only homes EVERY declared code, via the
+        // `type ProblemCode` declaration alone — no producing line needed. If this ever stops being
+        // true the declaration moved, and the strip below must move with it.
+        let (_, d9_removed_only) = d9_catalogue();
+        assert!(
+            d9_removed_only.contains("type ProblemCode"),
+            "the `type ProblemCode` declaration is not in the D.9-removed corpus — the premise of \
+             the #529 fix (a second register outside D.9) no longer holds; re-derive the strip"
+        );
+        for code in problem_codes() {
+            assert!(
+                d9_removed_only.contains(&code),
+                "sanity: the declaration should home {code:?} for free in the OLD corpus"
+            );
+        }
+
+        // (b) THE FIX: the search corpus excludes that declaration, so a code is present only via a
+        // real producing line — not via the register enumerating itself.
+        let corpus = code_wire_home_corpus();
+        assert!(
+            !corpus.contains("type ProblemCode"),
+            "the orphan corpus still carries the `type ProblemCode` declaration — the tautology is \
+             back and every code would home itself"
+        );
+
+        // (c) AND IT BITES: a code present in NEITHER a producing line nor the two registers is
+        // flagged. A synthetic home-less code stands in for a real one losing its last producing
+        // line — the exact regression the reviewer removed a condition to provoke, which the old
+        // corpus could not see.
+        assert!(
+            !corpus.contains("a-code-the-spec-never-produces"),
+            "a home-less code must be absent from the orphan corpus so the filter can flag it"
+        );
+    }
+
     /// The OpenAPI's COPY of the register agrees with the schema's, member for member.
     ///
     /// #479 landed the register in two published artefacts, not one: `core.schema.json` declares
@@ -2329,7 +2626,7 @@ mod tests {
         // (two channel codes registered) the failure sent the reader hunting a bug that was not
         // there. A true check whose words say something else is the same defect as a stale comment;
         // the fix is to let the message name the direction instead of assuming one.
-        const REGISTRY: usize = 17;
+        const REGISTRY: usize = 18;
         assert!(
             codes.len() == REGISTRY,
             "`$defs/ProblemCode` has {} members, expected {REGISTRY}. {} Either way, re-derive \
@@ -2494,7 +2791,7 @@ mod tests {
         // The six it missed all named REGISTERED codes, so the used-but-unregistered result was
         // right while the method was incomplete — a number correct for a reason that would not have
         // held if any of those six had been unregistered.
-        const VERB_SITES: usize = 12;
+        const VERB_SITES: usize = 13;
         assert!(
             found.len() == VERB_SITES,
             "{} codes named by a fault verb, expected {VERB_SITES}. {} Either way the two registry \
@@ -2583,14 +2880,26 @@ mod tests {
         // point of a pinned population: `do_create`'s `clientProposedId` dual and its
         // unsupported-arm decline both go through `unadvertised()` -> `problem_response()`, which
         // builds the code from a `BdpError` variant rather than a literal. They are emissions this
-        // scan structurally cannot see, so this count is 29 of 31 actual refusal sites in the
+        // scan structurally cannot see, so this count is 31 of 33 actual refusal sites in the
         // handler file -- a limit of the instrument, not a gap in the change.
         //
         // 28 -> 29: `do_create`'s `authority.scope` input-defense (gastownhall/bdp#510). A bare-word
         // scope has no `Scope` form (#506), so `create` refuses it `(400, "invalid-parameter")` --
         // a REGISTERED code, so `DIRECT_CODES_NOT_REGISTERED` does not move -- rather than store a
         // value it could only echo non-conformantly on a later `get`.
-        const DIRECT_SITES: usize = 29;
+        //
+        // 29 -> 31: `do_pull` now reads `from` instead of hardcoding it to `None` (the executed-case
+        // binding follow-up). Two literal refusals the scanner sees: a malformed `from` value faults
+        // `(400, "invalid-parameter")`, and `after` + `from` supplied together -- mutually exclusive
+        // resume points per core.lumen#ReadRequest -- fault `(400, "malformed-request")`. BOTH codes
+        // are REGISTERED (D.8's 400 row names both), so `DIRECT_CODES_NOT_REGISTERED` does not move.
+        // (If #543 lands first, this becomes the cumulative value -- see that PR's SITES note.)
+        //
+        // 31 -> 32: `do_list` carries `?sort=` (#548/#498). `parse_sort`'s one literal refusal -- a
+        // malformed `sort` value -- is `(400, "invalid-parameter")`, REGISTERED, so
+        // `DIRECT_CODES_NOT_REGISTERED` does not move. The bad-FIELD refusal rides the scope's `list`
+        // through `problem_response(&BdpError)`, not a literal, so the scanner does not see it.
+        const DIRECT_SITES: usize = 32;
         assert!(
             sites.len() == DIRECT_SITES,
             "the direct-producer scan found {} `problem_body` sites, expected {DIRECT_SITES}. {} \

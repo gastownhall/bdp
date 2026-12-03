@@ -18,11 +18,11 @@ use std::future::Future;
 use bdp_gate::{denominator, SurfaceId};
 use bdp_inmem::InMemScope;
 use bdp_primitives::{
-    BdpError, BdpResult, BdpScope, CallMode, CallOutcome, CreateBody, CreateCaps, DeleteCaps, GetCaps,
+    BdpError, BdpResult, BdpScope, CallMode, CallOutcome, CreateBody, CreateCaps, DeleteCaps, DeleteResult, GetCaps,
     Guards, Id, IdModel, JsonPatch, Kind, PatchCaps, PrimitiveCapabilities, PutCaps, RawJson,
     Representation, ExportRecord, FieldPath, ListCondition, ListFilter, Page, PushEvent, PushResult,
     Request, ResourceId, Cursor,
-    Rev, RevisionModel, Scope, ScopeCapabilities, Selector, StorageClass,
+    Rev, RevisionModel, Scope, ScopeCapabilities, Selector, SortDirection, SortKey, StorageClass,
 };
 use bdp_protocol::http::{send, Outgoing};
 use bdp_protocol::{RemoteScope, Server};
@@ -41,6 +41,47 @@ fn note_body(text: &str) -> CreateBody {
         )),
         metadata: RawJson(Bytes::from_static(b"{}")),
     }
+}
+
+/// The canonical `cascade`-typed relationship kind-path (#515). `Blocks` is `HardBlocking is
+/// ReadyAffecting is Dependency is rel<Issue,resource>`, and `rep.type` is the slash-delimited,
+/// kebab-cased refinement chain with the `rel`/`Bead` markers dropped (core.lumen#rep, core.lumen#rel) —
+/// so its stored type path is this string, the exact spelling the generated referential-integrity
+/// index keys on (Lydia, #515). `ready-affecting` is the cascade-declaring ancestor; this leaf
+/// inherits it. The subject reads the disposition off this stored path, so the case keys on the one
+/// string the index, the subject and the spec all share.
+const BLOCKS_KIND_PATH: &str = "dependency/ready-affecting/hard-blocking/blocks";
+/// A DANGLE-disposition kind-path: the generated index maps `dependency/authored-by -> dangle`, so a
+/// delete past an edge of this type must NOT restrict. The discrimination partner of
+/// `BLOCKS_KIND_PATH` — the two together pin that the subject READS the index rather than treating
+/// every rel type alike. An attribution edge, which core keeps dangle (a `ready-affecting` leaf is
+/// the only cascade family in the issue pack).
+const DANGLE_KIND_PATH: &str = "dependency/authored-by";
+
+/// A structural relationship of `kind_path` whose `target` LIVE-refs `target_id` (unpinned, so it
+/// restricts/cascades per its disposition) and whose `source` refs `source_id`. The pack `authority`
+/// is omitted: the subject keys the disposition off the stored kind-path, not the package ref, so a
+/// bare This-scope edge is enough to exercise referential integrity at the core tier (Lydia: light
+/// coupling — a type-id string in the case data, no issue-crate dependency).
+fn edge_body(kind_path: &str, source_id: &str, target_id: &str) -> CreateBody {
+    CreateBody {
+        kind: Kind(kind_path.into()),
+        r#type: ResourceId::head(Scope::This, Id(kind_path.into())),
+        authority: None,
+        properties: RawJson(Bytes::from(
+            serde_json::to_vec(&serde_json::json!({
+                "source": source_id,
+                "target": target_id,
+            }))
+            .unwrap(),
+        )),
+        metadata: RawJson(Bytes::from_static(b"{}")),
+    }
+}
+
+/// A `Blocks`-typed (cascade) edge — the common case the restrict/cascade/dryRun cases drive.
+fn blocks_edge_body(source_id: &str, target_id: &str) -> CreateBody {
+    edge_body(BLOCKS_KIND_PATH, source_id, target_id)
 }
 
 fn op(n: &str) -> SurfaceId {
@@ -78,12 +119,23 @@ async fn seed(r: &RemoteScope, target: &ResourceId, text: &str) -> Result<(), St
     Ok(())
 }
 
-async fn record<F>(name: &str, covered: &mut BTreeSet<SurfaceId>, failures: &mut Vec<String>, fut: F)
-where
+async fn record<F>(
+    name: &str,
+    covered: &mut BTreeSet<SurfaceId>,
+    failures: &mut Vec<String>,
+    ran_ok: &mut BTreeSet<String>,
+    fut: F,
+) where
     F: Future<Output = Result<Vec<SurfaceId>, String>>,
 {
     match fut.await {
         Ok(rows) => {
+            // THE CASE RAN AND PASSED. Its stable label joins `ran_ok`, which the obligation
+            // binding in `tier1_gate` reads: a Behavioural or SurfaceBearing registration is live
+            // evidence only while the case it names is in this set. A case that ERRORS does not
+            // join (its label goes to `failures` instead), so a bound case that silently stops
+            // asserting cannot keep discharging its obligation.
+            ran_ok.insert(name.to_string());
             for r in rows {
                 covered.insert(r);
             }
@@ -158,6 +210,7 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
             E::NotFound(..) => "NotFound",
             E::Erased { .. } => "Erased",
             E::AlreadyExists(..) => "AlreadyExists",
+            E::ReferentialIntegrity(..) => "ReferentialIntegrity",
             E::RevisionMismatch { .. } => "RevisionMismatch",
             E::Conflict(..) => "Conflict",
             E::Unprocessable(..) => "Unprocessable",
@@ -176,6 +229,7 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
         E::NotFound(rid()),
         E::Erased { id: rid(), at: rev() },
         E::AlreadyExists(rid()),
+        E::ReferentialIntegrity(rid()),
         E::RevisionMismatch { id: rid(), expected: rev(), found: Some(rev()) },
         E::Conflict(CV::Uniqueness { fromprop: "p".into(), to: rid() }),
         E::Conflict(CV::Cycle { family: "f".into(), from: rid(), to: rid() }),
@@ -195,7 +249,7 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
     const SAMPLED_VARIANTS: &[&str] = &[
         "AlreadyExists", "AlreadySettled", "Backend", "ChannelClosed", "ChannelNotPullable",
         "ChannelNotPushable", "Conflict", "CursorExpired", "Erased", "InvalidParameter",
-        "LimitExceeded", "NotFound", "RevisionMismatch", "Unprocessable",
+        "LimitExceeded", "NotFound", "ReferentialIntegrity", "RevisionMismatch", "Unprocessable",
     ];
     let sampled: BTreeSet<&str> = all.iter().map(variant_name).collect();
     let expected: BTreeSet<&str> = SAMPLED_VARIANTS.iter().copied().collect();
@@ -562,6 +616,81 @@ async fn create_duplicate_409(r: &RemoteScope) -> Result<Vec<SurfaceId>, String>
     }
 }
 
+/// #498/#548 — a scope advertising `ListCaps.sort: true` HONORS the ordering, and a malformed sort
+/// field faults 400. The subject orders a window by the requested `[SortKey]`, so `asc` and `desc`
+/// are REVERSES of each other; a subject that advertises `sort: true` but silently ignores it
+/// returns the default (id-ascending) order both times, so `desc` cannot reverse `asc` — the
+/// advertise-but-ignore path core.lumen#SortKey forbids. A first segment that is not an envelope
+/// root is a bad parameter VALUE: 400 `invalid-parameter` (list's existing row, no new surface).
+async fn list_sort_is_honored_and_a_bad_field_is_refused(
+    r: &RemoteScope,
+) -> Result<Vec<SurfaceId>, String> {
+    // Seed three resources whose ids arrive OUT of sorted order, so a subject that ignored `sort`
+    // would return its default (id-ascending) order and `desc` could not reverse `asc`.
+    for s in ["sortcase-2", "sortcase-3", "sortcase-1"] {
+        seed(r, &ResourceId::head(Scope::This, Id(s.into())), s).await?;
+    }
+    let by_id = |d| vec![SortKey { field: FieldPath(vec!["id".to_string()]), direction: d }];
+
+    let asc_res = r
+        .list(&ListFilter(vec![]), &by_id(SortDirection::Asc), Page::default())
+        .await
+        .map_err(|e| format!("asc list: {e:?}"))?;
+    let asc: Vec<String> = asc_res
+        .value
+        .ok_or("asc list returned no value")?
+        .iter()
+        .map(|rep| rep.id().id.0.to_string())
+        .filter(|s| s.starts_with("sortcase-"))
+        .collect();
+
+    let desc_res = r
+        .list(&ListFilter(vec![]), &by_id(SortDirection::Desc), Page::default())
+        .await
+        .map_err(|e| format!("desc list: {e:?}"))?;
+    let desc: Vec<String> = desc_res
+        .value
+        .ok_or("desc list returned no value")?
+        .iter()
+        .map(|rep| rep.id().id.0.to_string())
+        .filter(|s| s.starts_with("sortcase-"))
+        .collect();
+
+    let want_asc = ["sortcase-1", "sortcase-2", "sortcase-3"];
+    if asc.iter().map(|s| s.as_str()).collect::<Vec<_>>() != want_asc {
+        return Err(format!(
+            "`sort` asc by [\"id\"] gave {asc:?}, want {want_asc:?} — the advertised ordering was \
+             not honored (a subject that ignores `sort` returns its default order)"
+        ));
+    }
+    let want_desc = ["sortcase-3", "sortcase-2", "sortcase-1"];
+    if desc.iter().map(|s| s.as_str()).collect::<Vec<_>>() != want_desc {
+        return Err(format!(
+            "`sort` desc by [\"id\"] gave {desc:?}, want {want_desc:?} — `direction` was ignored; a \
+             scope advertising `sort: true` MUST honor it, so `desc` reverses `asc` rather than \
+             repeating the default order (the advertise-but-ignore path core.lumen#SortKey forbids)"
+        ));
+    }
+
+    // THE MALFORMED-FIELD TRIGGER: a first segment that is not an envelope root → 400
+    // `invalid-parameter`, the same rule a `Filter` condition's field follows.
+    let bad = vec![SortKey {
+        field: FieldPath(vec!["not-an-envelope-root".to_string()]),
+        direction: SortDirection::Asc,
+    }];
+    match r.list(&ListFilter(vec![]), &bad, Page::default()).await {
+        Err(BdpError::InvalidParameter { .. }) => {}
+        other => {
+            return Err(format!(
+                "a `sort` whose first segment is not an envelope field must fault 400 \
+                 `invalid-parameter` (the Filter malformed-field rule); got {other:?}"
+            ))
+        }
+    }
+
+    Ok(vec![fault("list", 400)])
+}
+
 /// Seed an explicit id with `put`, `delete` it, then `get` it → 410 Erased (tombstone: a terminal
 /// revision that keeps the id). Covers op/delete + op/get/fault/410.
 async fn delete_then_erased(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
@@ -582,7 +711,7 @@ async fn delete_then_erased(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
         return Err("seed: the resource is not live before delete, so 410 would prove nothing".into());
     }
     let del = r
-        .delete(target.clone(), None)
+        .delete(target.clone(), None, false, false)
         .await
         .map_err(|e| format!("delete transport: {e:?}"))?;
     if del.not_implemented {
@@ -626,7 +755,7 @@ async fn patch_tombstone_410(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> 
     let target = ResourceId::head(Scope::This, Id("patch-410".into()));
     seed(r, &target, "doomed").await?;
     let del = r
-        .delete(target.clone(), None)
+        .delete(target.clone(), None, false, false)
         .await
         .map_err(|e| format!("seed delete: {e:?}"))?;
     if del.not_implemented {
@@ -656,7 +785,7 @@ async fn patch_tombstone_410(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> 
 async fn delete_never_existed_404(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let victim = Id("never-existed-delete".into());
     let target = ResourceId::head(Scope::This, victim.clone());
-    match r.delete(target, None).await {
+    match r.delete(target, None, false, false).await {
         Err(BdpError::NotFound(_)) => {}
         other => return Err(format!("expected NotFound (404) deleting a never-created id, got {other:?}")),
     }
@@ -681,18 +810,215 @@ async fn delete_never_existed_404(r: &RemoteScope) -> Result<Vec<SurfaceId>, Str
 async fn delete_twice_is_idempotent(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let target = ResourceId::head(Scope::This, Id("delete-twice".into()));
     seed(r, &target, "v0").await?;
-    let first = r.delete(target.clone(), None).await.map_err(|e| format!("delete #1: {e:?}"))?;
-    let first_rev = first.value.clone().and_then(|id| id.rev).ok_or("delete #1 returned no rev")?;
+    let first = r.delete(target.clone(), None, false, false).await.map_err(|e| format!("delete #1: {e:?}"))?;
+    let first_rev = first.value.clone().and_then(|dr| dr.target.rev).ok_or("delete #1 returned no rev")?;
     let second = r
-        .delete(target, None)
+        .delete(target, None, false, false)
         .await
         .map_err(|e| format!("delete #2 faulted, but an already-retired resource must not: {e:?}"))?;
-    let second_rev = second.value.clone().and_then(|id| id.rev).ok_or("delete #2 returned no rev")?;
+    let second_rev = second.value.clone().and_then(|dr| dr.target.rev).ok_or("delete #2 returned no rev")?;
     if first_rev != second_rev {
         return Err(format!(
             "delete is not idempotent: retry minted a NEW revision ({first_rev:?} -> {second_rev:?}). \
              An already-retired resource must report the revision it is retired at."
         ));
+    }
+    Ok(vec![])
+}
+
+/// `delete` WITHOUT cascade of a resource with a standing `cascade`-typed structural dependent
+/// faults 409 `referential-integrity` and commits NOTHING. Covers op/delete/fault/409 (#515).
+///
+/// The first `cascade`-typed structural-integrity fault in Core. RESTRICT is `delete`'s default: the
+/// capability is advertised (`DeleteCaps.referentialIntegrity`) and enforced, so a plain delete that
+/// would leave a `cascade`-typed edge dangling is refused rather than silently orphaning it. The
+/// escape — re-issue with `cascade` — is proved by `delete_cascade_reaps_dependents`, and the
+/// preview a client reaches for after the 409 by `delete_dry_run_previews_without_committing`.
+///
+/// SCOPE-DEPENDENT ROW (a scope that declares no cascade type never reaches it), so it is not in
+/// SCOPE_INDEPENDENT_ROWS. This subject recognises the one canonical cascade type (`Blocks` =
+/// `dependency/ready-affecting/hard-blocking/blocks`), which is enough to drive the row at the core
+/// tier — core declares zero cascade types, so the fault is exercised with the issue pack's
+/// ready-affecting leaf as the DECLARING type, carried as a stored kind-path and nothing more.
+///
+/// NON-VACUOUS: after the 409 the target must STILL BE LIVE — a restrict that committed a tombstone
+/// would be worse than none, and the status alone cannot tell the two apart (the same shape the
+/// put/410 and delete/404 cases guard). `delete_twice`/`delete_404` prove a plain delete of an
+/// UN-referenced id does not fault, so the 409 here is the dependent's doing, not a delete that
+/// refuses everything.
+async fn delete_restricted_by_dependent_409(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    let target = ResourceId::head(Scope::This, Id("ri-target".into()));
+    seed(r, &target, "pointed-at").await?;
+    // A live cascade-typed edge pointing at the target. Its own existence is the standing dependent.
+    let edge = r
+        .create(Some(Id("ri-edge".into())), blocks_edge_body("ri-source", "ri-target"))
+        .await
+        .map_err(|e| format!("seed cascade edge: {e:?}"))?;
+    if edge.not_implemented {
+        return Err("create advertised but not_implemented".into());
+    }
+    match r.delete(target.clone(), None, false, false).await {
+        Err(BdpError::ReferentialIntegrity(_)) => {}
+        other => {
+            return Err(format!(
+                "expected ReferentialIntegrity (409) deleting a resource with a standing \
+                 cascade-typed dependent WITHOUT cascade, got {other:?}"
+            ))
+        }
+    }
+    // The refusal must have written nothing: the target is still live.
+    let after = r.get(&target, None).await.map_err(|e| format!("get after restrict: {e:?}"))?;
+    if after.not_implemented || after.value.is_none() {
+        return Err(
+            "the target was retired by a RESTRICTED delete — restrict must commit nothing".into(),
+        );
+    }
+    Ok(vec![fault("delete", 409)])
+}
+
+/// `delete` WITH cascade reaps the target AND its transitive `cascade`-typed dependents, atomically.
+/// Claims no row (the 409 restrict case owns op/delete/fault/409); this proves the OTHER half of the
+/// disposition — that `cascade=true` is the escape the 409 points a client to, and that it actually
+/// RETIRES the dependent rather than only reporting it.
+async fn delete_cascade_reaps_dependents(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    let target = ResourceId::head(Scope::This, Id("casc-target".into()));
+    let edge_id = Id("casc-edge".into());
+    seed(r, &target, "pointed-at").await?;
+    let edge = r
+        .create(Some(edge_id.clone()), blocks_edge_body("casc-source", "casc-target"))
+        .await
+        .map_err(|e| format!("seed cascade edge: {e:?}"))?;
+    if edge.not_implemented {
+        return Err("create advertised but not_implemented".into());
+    }
+    let res = r
+        .delete(target.clone(), None, true, false)
+        .await
+        .map_err(|e| format!("cascade delete faulted: {e:?}"))?;
+    let dr: &DeleteResult = res.value.as_ref().ok_or("cascade delete returned no DeleteResult")?;
+    if dr.dry_run {
+        return Err("a committed cascade delete reported dryRun=true".into());
+    }
+    if !dr.cascaded.iter().any(|c| c.id == edge_id) {
+        return Err(format!(
+            "cascade delete did not report the dependent in `cascaded`: {:?}",
+            dr.cascaded.iter().map(|c| c.id.0.to_string()).collect::<Vec<_>>()
+        ));
+    }
+    // The reap is not just a report — both endpoints must now be retired.
+    let edge_ref = ResourceId::head(Scope::This, edge_id);
+    for (what, id) in [("target", &target), ("dependent", &edge_ref)] {
+        match r.get(id, None).await {
+            Err(BdpError::Erased { .. }) | Err(BdpError::NotFound(_)) => {}
+            other => {
+                return Err(format!(
+                    "after a cascade delete the {what} must be retired, got {other:?}"
+                ))
+            }
+        }
+    }
+    Ok(vec![])
+}
+
+/// `delete` with `dryRun` PREVIEWS the reap set and commits NOTHING. Claims no row. The preview is
+/// what makes RESTRICT usable: a client that hit the 409 asks `dryRun` what a cascade WOULD reap,
+/// then decides. Invariants: the would-reap set is reported, `rev` is ABSENT (nothing committed, so
+/// no revision to name), and both endpoints are STILL LIVE afterward.
+async fn delete_dry_run_previews_without_committing(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    let target = ResourceId::head(Scope::This, Id("dry-target".into()));
+    let edge_id = Id("dry-edge".into());
+    seed(r, &target, "pointed-at").await?;
+    let edge = r
+        .create(Some(edge_id.clone()), blocks_edge_body("dry-source", "dry-target"))
+        .await
+        .map_err(|e| format!("seed cascade edge: {e:?}"))?;
+    if edge.not_implemented {
+        return Err("create advertised but not_implemented".into());
+    }
+    let res = r
+        .delete(target.clone(), None, false, true)
+        .await
+        .map_err(|e| format!("dryRun delete faulted: {e:?}"))?;
+    let dr: &DeleteResult = res.value.as_ref().ok_or("dryRun delete returned no DeleteResult")?;
+    if !dr.dry_run {
+        return Err("a dryRun delete reported dryRun=false".into());
+    }
+    if dr.target.rev.is_some() {
+        return Err(
+            "a dryRun delete named a committed `rev` — a preview commits nothing, so there is none"
+                .into(),
+        );
+    }
+    if !dr.cascaded.iter().any(|c| c.id == edge_id) {
+        return Err(format!(
+            "dryRun did not preview the dependent in `cascaded`: {:?}",
+            dr.cascaded.iter().map(|c| c.id.0.to_string()).collect::<Vec<_>>()
+        ));
+    }
+    // The preview must have committed NOTHING: both endpoints still live.
+    let edge_ref = ResourceId::head(Scope::This, edge_id);
+    for (what, id) in [("target", &target), ("dependent", &edge_ref)] {
+        let got = r.get(id, None).await.map_err(|e| format!("get {what} after dryRun: {e:?}"))?;
+        if got.not_implemented || got.value.is_none() {
+            return Err(format!("a dryRun delete retired the {what} — a preview must commit nothing"));
+        }
+    }
+    Ok(vec![])
+}
+
+/// THE SEAL (Donna-ruled the minimal non-vacuity bar for #515): `delete` WITHOUT cascade of a
+/// resource pointed at only by a DANGLE-typed edge SUCCEEDS, reaps nothing, and the edge SURVIVES
+/// (a dangle ref tolerates a retired endpoint — it now resolves to the tombstone). Claims no row.
+///
+/// WHY IT IS THE SEAL. Every other delete-RI case uses a cascade (`Blocks`) edge, so they exercise
+/// only the `cascade` arm. Council found the gap in both reviews: a subject whose `is_cascade_typed`
+/// ignored the generated index and returned `true` for EVERY type — never reading the index, the
+/// inheritance resolution, or the dangle default — would pass 46/46 with the cascade cases alone.
+/// This case is the one that fails exactly that subject: an always-cascade subject RESTRICTS here
+/// and faults 409, so the delete's `map_err` reddens. It therefore red-greens the index
+/// consultation — flip `dependency/authored-by` cascade↔dangle in the index and a correct suite
+/// changes color, which is the property that makes the other three cases mean what they claim.
+///
+/// EXACT on the empty side: `cascaded` must be EMPTY (a dangle dependent is neither restricted nor
+/// reaped), so a subject that over-reaped a dangle edge is caught here even though the cascade cases
+/// only assert PRESENCE. (The richer exact-closure fixture — multi-hop, cycle, pinned, tombstoned,
+/// unrelated — is a tracked follow-up, Donna-ruled out of #515.)
+async fn delete_with_dangle_dependent_succeeds(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    let target = ResourceId::head(Scope::This, Id("dangle-target".into()));
+    let edge_id = Id("dangle-edge".into());
+    seed(r, &target, "pointed-at-by-dangle").await?;
+    let edge = r
+        .create(Some(edge_id.clone()), edge_body(DANGLE_KIND_PATH, "dangle-source", "dangle-target"))
+        .await
+        .map_err(|e| format!("seed dangle edge: {e:?}"))?;
+    if edge.not_implemented {
+        return Err("create advertised but not_implemented".into());
+    }
+    // A dangle dependent does NOT restrict: the plain delete must SUCCEED. An always-cascade subject
+    // faults ReferentialIntegrity here, which is the regression this case exists to catch.
+    let res = r
+        .delete(target.clone(), None, false, false)
+        .await
+        .map_err(|e| format!("a DANGLE dependent must NOT restrict a plain delete, but it faulted: {e:?}"))?;
+    let dr: &DeleteResult = res.value.as_ref().ok_or("delete returned no DeleteResult")?;
+    if !dr.cascaded.is_empty() {
+        return Err(format!(
+            "a plain delete past a DANGLE dependent reaped something — cascaded must be empty: {:?}",
+            dr.cascaded.iter().map(|c| c.id.0.to_string()).collect::<Vec<_>>()
+        ));
+    }
+    // The target is retired; the dangle edge SURVIVES.
+    match r.get(&target, None).await {
+        Err(BdpError::Erased { .. }) | Err(BdpError::NotFound(_)) => {}
+        other => return Err(format!("the target must be retired after the delete, got {other:?}")),
+    }
+    let edge_ref = ResourceId::head(Scope::This, edge_id);
+    let surv = r.get(&edge_ref, None).await.map_err(|e| format!("get dangle edge after delete: {e:?}"))?;
+    if surv.not_implemented || surv.value.is_none() {
+        return Err(
+            "the DANGLE edge was reaped — a dangle disposition must let its endpoint retire while the \
+             edge itself SURVIVES".into(),
+        );
     }
     Ok(vec![])
 }
@@ -762,7 +1088,7 @@ async fn put_tombstone_410(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     }
     let target = ResourceId::head(Scope::This, Id("put-410".into()));
     seed(r, &target, "doomed").await?;
-    let del = r.delete(target.clone(), None).await.map_err(|e| format!("seed delete: {e:?}"))?;
+    let del = r.delete(target.clone(), None, false, false).await.map_err(|e| format!("seed delete: {e:?}"))?;
     if del.not_implemented {
         return Err("delete advertised but not_implemented".into());
     }
@@ -827,7 +1153,7 @@ async fn list_the_scopes_resources(r: &RemoteScope) -> Result<Vec<SurfaceId>, St
     seed(r, &b, "b").await?;
 
     let res = r
-        .list(&ListFilter(vec![]), Page::default())
+        .list(&ListFilter(vec![]), &[], Page::default())
         .await
         .map_err(|e| format!("list transport: {e:?}"))?;
     if res.not_implemented {
@@ -861,7 +1187,7 @@ async fn reads_page_resource_representations(r: &RemoteScope) -> Result<Vec<Surf
     seed(r, &target, "shape-text").await?;
 
     let listed = r
-        .list(&ListFilter(vec![]), Page::default())
+        .list(&ListFilter(vec![]), &[], Page::default())
         .await
         .map_err(|e| format!("list transport: {e:?}"))?;
     if listed.not_implemented {
@@ -1484,7 +1810,7 @@ async fn a_malformed_scope_create_is_refused(host: &str) -> Result<Vec<SurfaceId
 /// different primitive — accepting a constraint and not honouring it.
 async fn a_filtered_list_is_refused_not_ignored(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let filter = ListFilter(vec![ListCondition::Has { field: FieldPath(vec!["body".to_string(), "text".to_string()]) }]);
-    match r.list(&filter, Page::default()).await {
+    match r.list(&filter, &[], Page::default()).await {
         Err(_) => Ok(vec![]),
         Ok(res) => Err(format!(
             "a filtered `list` must not be answered over a binding that cannot carry the filter; \
@@ -1657,7 +1983,7 @@ async fn revisions_survive_retirement(r: &RemoteScope) -> Result<Vec<SurfaceId>,
     let target = ResourceId::head(Scope::This, Id("rev-retired".into()));
     seed(r, &target, "before-delete").await?;
     let del = r
-        .delete(target.clone(), None)
+        .delete(target.clone(), None, false, false)
         .await
         .map_err(|e| format!("delete transport: {e:?}"))?;
     if del.not_implemented {
@@ -1797,19 +2123,80 @@ async fn call_declared_failure_409(r: &RemoteScope) -> Result<Vec<SurfaceId>, St
 }
 
 /// An unresolvable `operation` is a PRE-dispatch failure: a bare Problem with NO Outcome, because
-/// the operation never ran. Claims no row — 404 is not declared on `call` — but it is the anti-
-/// vacuity guard for the two cases above: without it, a subject that answered 409 to every call
-/// would satisfy `call/409`, and one that answered 200 to every call would satisfy `op/call`.
+/// the operation never ran. Covers `call/404`: the operation id resolves to nothing, so the call
+/// faults `404` before dispatch. It is also the anti-vacuity guard for the two cases above:
+/// without it, a subject that answered 409 to every call would satisfy `call/409`, and one that
+/// answered 200 to every call would satisfy `op/call`.
 async fn call_unresolvable_operation_never_ran(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let absent = ResourceId::head(Scope::This, Id("op-does-not-exist".into()));
     match r.call(&absent, Request(RawJson(Bytes::from_static(b"{}"))), CallMode::Sync).await {
-        Err(BdpError::NotFound(_)) => Ok(vec![]),
+        Err(BdpError::NotFound(_)) => Ok(vec![fault("call", 404)]),
         Ok(res) => Err(format!(
             "calling an unresolvable operation must fault with a bare Problem (the operation never \
              ran), not settle into an Outcome. Got Ok({:?})",
             res.value.is_some()
         )),
         Err(other) => Err(format!("expected NotFound for an unresolvable operation, got {other:?}")),
+    }
+}
+
+/// A malformed `call` request is a PRE-dispatch failure: the body cannot be stored, so the
+/// operation never runs. The reference subject validates the request JSON when it mints the async
+/// handle, so a `?mode=async` call with a non-JSON body faults `400` `malformed-request` before
+/// dispatch. Covers `call/400`. Seeds a resolvable operation first, so the fault is the REQUEST
+/// and not a `404` on the operation.
+async fn call_malformed_request_400(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    let op = ResourceId::head(Scope::This, Id("op-echo-400".into()));
+    let seeded = r
+        .put(op.clone(), operation_body("echo"), Guards::default())
+        .await
+        .map_err(|e| format!("seeding the operation for the 400 case failed: {e:?}"))?;
+    if seeded.not_implemented {
+        return Err("seeding the Operation bead returned not_implemented".into());
+    }
+    match r
+        .call(&op, Request(RawJson(Bytes::from_static(b"this is not json"))), CallMode::Async)
+        .await
+    {
+        Err(BdpError::Unprocessable(_)) => Ok(vec![fault("call", 400)]),
+        Ok(res) => Err(format!(
+            "a malformed call request must fault 400 malformed-request pre-dispatch (the body cannot \
+             be stored), not settle; got Ok({:?})",
+            res.value.is_some()
+        )),
+        Err(other) => {
+            Err(format!("expected Unprocessable (400) for a malformed call request, got {other:?}"))
+        }
+    }
+}
+
+/// Calling an ERASED operation is a PRE-dispatch failure: the id resolves to a tombstone, so the
+/// operation never runs and the call faults `410`. Seed an operation, delete it, call it. Covers
+/// `call/410`.
+async fn call_erased_operation_410(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    let op = ResourceId::head(Scope::This, Id("op-erased-410".into()));
+    let seeded = r
+        .put(op.clone(), operation_body("echo"), Guards::default())
+        .await
+        .map_err(|e| format!("seeding the operation for the 410 case failed: {e:?}"))?;
+    if seeded.not_implemented {
+        return Err("seeding the Operation bead returned not_implemented".into());
+    }
+    let del = r
+        .delete(op.clone(), None, false, false)
+        .await
+        .map_err(|e| format!("deleting the operation for the 410 case failed: {e:?}"))?;
+    if del.not_implemented {
+        return Err("delete advertised but not_implemented".into());
+    }
+    match r.call(&op, Request(RawJson(Bytes::from_static(b"{}"))), CallMode::Sync).await {
+        Err(BdpError::Erased { .. }) => Ok(vec![fault("call", 410)]),
+        Ok(res) => Err(format!(
+            "calling an erased operation must fault 410 pre-dispatch (it resolves to a tombstone and \
+             never runs), not settle; got Ok({:?})",
+            res.value.is_some()
+        )),
+        Err(other) => Err(format!("expected Erased (410) for a deleted operation, got {other:?}")),
     }
 }
 
@@ -2167,70 +2554,87 @@ fn json_patch(body: &str) -> JsonPatch {
     JsonPatch(RawJson(Bytes::from(body.as_bytes().to_vec())))
 }
 
-/// `patch` an existing resource with a delta. Covers op/patch.
-/// A bare `Rev` return is a SELF-DESCRIBING OBJECT carrying `rev`, and the `ETag` mirrors it.
-/// Covers no new row — `op/delete` is covered — so this discharges an obligation.
+/// A pure `-> Rev` callable's return is a SELF-DESCRIBING OBJECT carrying `rev`, and the reply's
+/// `ETag` mirrors it. Covers no new row — `op/call` is covered — so this discharges an obligation.
 ///
-/// core.lumen#patch, normative: "a bare `Rev` return (`delete`, and any `-> Rev` callable such as
+/// core.lumen#patch, normative: "a bare `Rev` return (any `-> Rev` callable such as
 /// `removeDependency`) lowers to a minimal self-describing object `{ \"rev\": <Rev> }`, NOT a raw
 /// JSON string; the `ETag` header mirrors it."
 ///
-/// THE GENERATED CONTRACT CANNOT CARRY THIS, which is why it needs a case. `delete`'s 200 declares
-/// NO response schema at all — nor do `put`, `patch` or `create` — so the body shape of every write
-/// rests entirely on this prose. Nothing machine-checkable would notice a write returning a raw
-/// string, and the drift gate would stay green.
+/// RE-AIMED OFF `delete` (gastownhall/bdp#517). Since the referential-integrity change, `delete`
+/// lowers to `DeleteResult`, not a bare `Rev` — a superset of `{rev}` that happens to satisfy these
+/// assertions, which is exactly why driving it would demonstrate the obligation against the wrong
+/// producer. The carrier is now `removeDependency`, a pack callable whose WHOLE return is `Rev`,
+/// invoked synchronously through Core `call`: the subject creates a dependency edge, tombstones it,
+/// and returns the tombstone's revision as the call's success value.
 ///
-/// WHAT IS ASSERTED IS THE UNAMBIGUOUS PART, and the rest is recorded rather than guessed. The
-/// obligation has three clauses: self-describing OBJECT (not a raw string), carrying `rev`, and the
-/// `ETag` mirroring it. All three are asserted. The word "MINIMAL" is NOT: this subject answers
-/// with the full pinned reference (`{scope, id, rev}`), a superset of `{rev}`. A client written to
-/// the prose parses it correctly, so the superset is compatible but not minimal, and whether a
-/// superset conforms is a spec-shape question I have not had ruled. Asserting `{rev}` exactly would
-/// bake in one reading; asserting nothing would leave a normative line with no producer at all.
+/// THE GENERATED CONTRACT CANNOT CARRY THIS, which is why it needs a case. A sync `call` reply's
+/// `outcome.value` has no response schema pinning the Rev's shape, so the body shape rests entirely
+/// on this prose. Nothing machine-checkable would notice the value coming back as a raw string.
 ///
-/// SO THE CASE AND THE LEDGER SPLIT THE OBLIGATION rather than one of them overclaiming it.
+/// ALL THREE CLAUSES ARE ASSERTED: self-describing OBJECT (a raw string fails by name), a string
+/// `rev` member, and the `ETag` mirroring it. The word "MINIMAL" is now asserted too, exactly:
+/// `removeDependency` is this subject's own callable and it answers with `{rev}` precisely — not the
+/// pinned-ref superset `delete` returned — so the demonstrator matches the prose's minimal form
+/// rather than a compatible superset, and no un-ruled superset question is left open.
 async fn a_bare_rev_return_is_a_self_describing_object(host: &str) -> Result<Vec<SurfaceId>, String> {
-    let ty = r#""Note""#;
     let ct = || vec![("content-type".to_string(), "application/json".to_string())];
-    let put = raw_status(host, "PUT", "/bare-rev", ct(),
-        format!(r#"{{"type":{ty},"body":{{"v":1}},"metadata":{{}}}}"#).as_bytes()).await?;
+    // Seed an Operation bead selecting the `remove-dependency` built-in — a pure `-> Rev` callable.
+    let put = raw_status(host, "PUT", "/op-remove-dependency", ct(),
+        br#"{"type":"operation","body":{"implementation":"remove-dependency"},"metadata":{}}"#).await?;
     if put != 200 {
-        return Err(format!("seeding /bare-rev answered {put}; the case never ran"));
+        return Err(format!("seeding /op-remove-dependency answered {put}; the case never ran"));
     }
 
-    let (status, body, etag) = raw_header(host, "DELETE", "/bare-rev", "ETag").await?;
+    // Call it synchronously. The Rev rides the reply's `outcome.value`, and its revision the `ETag`.
+    let (status, body, etag) =
+        raw_header(host, "POST", "/op-remove-dependency/-/call", ct(), b"{}", "ETag").await?;
     if status != 200 {
-        return Err(format!("delete answered {status}, so there is no Rev return to shape"));
+        return Err(format!(
+            "removeDependency call answered {status}, so there is no Rev return to shape: {body}"
+        ));
     }
 
-    // NOT A RAW JSON STRING. This is the defect the obligation names, and it is the one a
-    // `-> Rev` signature invites: serializing the newtype directly yields `"rev-123"`.
-    let parsed: serde_json::Value = serde_json::from_str(&body)
-        .map_err(|e| format!("delete body is not JSON at all ({e}): {body}"))?;
-    let obj = parsed.as_object().ok_or_else(|| format!(
-        "delete returned a bare JSON {} rather than a self-describing object: {body}. \
+    // The Rev is the call outcome's success value. Dig it out of the `Reply` envelope.
+    let reply: serde_json::Value = serde_json::from_str(&body)
+        .map_err(|e| format!("call reply is not JSON at all ({e}): {body}"))?;
+    let value = reply.get("outcome").and_then(|o| o.get("value")).ok_or_else(|| format!(
+        "the call reply carries no `outcome.value`: {body}"
+    ))?;
+
+    // NOT A RAW JSON STRING. This is the defect the obligation names, and it is the one a `-> Rev`
+    // signature invites: serializing the newtype directly yields `"rev-123"`.
+    let obj = value.as_object().ok_or_else(|| format!(
+        "removeDependency returned a bare JSON {} rather than a self-describing object: {value}. \
          core.lumen#patch names exactly this — a `-> Rev` return lowers to an OBJECT, never the \
          raw scalar, so a client can tell a revision from any other string",
-        if parsed.is_string() { "string" } else { "scalar" }
+        if value.is_string() { "string" } else { "scalar" }
     ))?;
 
     let rev = obj.get("rev").and_then(|v| v.as_str()).ok_or_else(|| format!(
-        "delete's body has no string `rev` member: {body}. The object is self-DESCRIBING only if \
-         the member names what it carries"
+        "removeDependency's value has no string `rev` member: {value}. The object is self-DESCRIBING \
+         only if the member names what it carries"
     ))?;
     if rev.is_empty() {
-        return Err("delete's `rev` member is empty".to_string());
+        return Err("removeDependency's `rev` member is empty".to_string());
+    }
+    // MINIMAL, asserted exactly: the value is `{rev}` and nothing else.
+    if obj.len() != 1 {
+        return Err(format!(
+            "removeDependency's value is {value}; the obligation's MINIMAL form is `{{ \"rev\": … }}` \
+             with no other members"
+        ));
     }
 
     // THE ETAG MIRRORS IT — the second half of the same sentence, and the half no body assertion
-    // can reach. A write that returned the right body and no ETag would satisfy a lesser case.
+    // can reach. A reply that returned the right value and no ETag would satisfy a lesser case.
     let etag = etag.ok_or_else(|| format!(
-        "delete returned `rev` {rev:?} and NO ETag header; 1153 says the ETag mirrors the bare Rev, \
-         and a caller using `If-Match` on the next write has nothing to send"
+        "removeDependency returned `rev` {rev:?} and NO ETag header; core.lumen#patch says the ETag \
+         mirrors the bare Rev, and a caller using `If-Match` on the next write has nothing to send"
     ))?;
     if etag != format!("\"{rev}\"") {
         return Err(format!(
-            "ETag is {etag:?} but the body's rev is {rev:?}; the header must MIRROR the body, as a \
+            "ETag is {etag:?} but the value's rev is {rev:?}; the header must MIRROR the value, as a \
              quoted strong entity-tag. Two different values is worse than one missing, because a \
              client may trust either"
         ));
@@ -2424,7 +2828,7 @@ async fn patch_stale_412(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
 async fn delete_stale_412(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let target = ResourceId::head(Scope::This, Id("delete-412".into()));
     seed(r, &target, "v0").await?;
-    match r.delete(target, Some(Rev("stale-rev".into()))).await {
+    match r.delete(target, Some(Rev("stale-rev".into())), false, false).await {
         Err(BdpError::RevisionMismatch { .. }) => Ok(vec![fault("delete", 412)]),
         other => Err(format!("expected RevisionMismatch (412), got {other:?}")),
     }
@@ -2490,9 +2894,11 @@ async fn raw_header(
     host: &str,
     method: &str,
     target: &str,
+    headers: Vec<(String, String)>,
+    body: &[u8],
     header: &str,
 ) -> Result<(u16, String, Option<String>), String> {
-    let resp = send(Outgoing { method, host, target, headers: Vec::new(), body: Vec::new() })
+    let resp = send(Outgoing { method, host, target, headers, body: body.to_vec() })
         .await
         .map_err(|e| format!("raw send: {e:?}"))?;
     let h = resp.header_value(header).map(|v| v.to_string());
@@ -3351,7 +3757,7 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
     // not the binding's, which is exactly the kind of thing a hand-picked constant hides: it would
     // have passed had the suite been smaller, and broken again as the suite grew.
     let whole = r
-        .list(&ListFilter(vec![]), Page { after: None, from: None, limit: None })
+        .list(&ListFilter(vec![]), &[], Page { after: None, from: None, limit: None })
         .await
         .map_err(|e| format!("unpaged list: {e:?}"))?
         .value
@@ -3362,7 +3768,7 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
     let mut after: Option<Cursor> = None;
     for step in 0..max_steps {
         let res = r
-            .list(&ListFilter(vec![]), Page { after: after.clone(), from: None, limit: Some(2) })
+            .list(&ListFilter(vec![]), &[], Page { after: after.clone(), from: None, limit: Some(2) })
             .await
             .map_err(|e| format!("list step {step}: {e:?}"))?;
         let reps = res.value.ok_or("list returned no value")?;
@@ -4228,6 +4634,123 @@ async fn pull_with_an_invalid_limit_400(r: &RemoteScope, host: &str) -> Result<V
     }
 }
 
+/// `after` AND `from` ARE MUTUALLY EXCLUSIVE RESUME POINTS, and supplying both is `400`.
+///
+/// [[core.lumen#ReadRequest]] is normative: "Supplying both `after` and `from` is malformed and
+/// faults `400`". This case is the EXECUTABLE TRIGGER for that obligation. It exists because
+/// row-existence is NOT reachability: the surface model is `Op | Fault` with no params, so
+/// `op/pull/fault/400` is already "covered" by `pull_with_an_invalid_limit_400` — a DIFFERENT 400
+/// on the same op. Nothing sent BOTH resume points until this case, so the ledger could carry the
+/// obligation while no request ever exercised it. The subject reinforced the gap: `do_pull`
+/// hardcoded `from: None`, so a both-resume request slipped through on `after` alone instead of
+/// faulting.
+///
+/// WHAT IT CATCHES, and what it does not. It pins four things by mutation:
+///   (1) both `after`+`from` → 400 `malformed-request` (the obligation itself);
+///   (2) a non-integer `from` → 400 `invalid-parameter` — which also PROVES `from` is read and
+///       parsed, since a dropped `from` would ignore the garbage and answer 200;
+///   (3) a lone `from` is HONORED, not merely un-rejected: it NARROWS the window below the full
+///       feed. Were `from` parsed-but-dropped (read for the guard, then still passed as `None` to
+///       the page) this returns the whole feed and the strict-subset assertion reddens — the
+///       silent-drop regression the spec names, in a louder form;
+///   (4) a lone `after` still narrows too, so the mutual-exclusion guard is specific to the
+///       COMBINATION and is not rejecting either param outright (without this, (1) would be honest
+///       by accident — tested only on the side where it fires).
+/// It does NOT pin the exact inclusive/exclusive boundary of `from` (a strict-subset count is
+/// robust to that choice); an ordinal-exact honoring case is separate.
+async fn pull_both_resume_points_are_mutually_exclusive_400(
+    r: &RemoteScope,
+    host: &str,
+) -> Result<Vec<SurfaceId>, String> {
+    seed_channel(r, "ch-resume", "duplex", serde_json::json!({})).await?;
+    let _ = r;
+    // Three events → ordinals 1, 2, 3, so a resume point past the first strictly narrows the feed.
+    // Pushed as THREE separate requests, not one batch: the push admission `window` is a SOFT bound
+    // that DEFERS events past the credit WITHIN a batch (rc2: backpressure "is soft and temporal,
+    // not an error"), so a 3-event batch on a window-2 channel lands only 2 and defers the third.
+    // One event per request resets the credit, so all three are admitted and the feed is a known 3.
+    for n in 1..=3 {
+        let (ps, _) = raw_body(
+            host,
+            "POST",
+            "/ch-resume/-/push",
+            ctype("application/jsonl"),
+            format!("{{\"body\":{{\"n\":{n}}}}}\n").as_bytes(),
+        )
+        .await?;
+        if ps >= 300 {
+            return Err(format!("seeding push #{n} answered {ps}, expected a 2xx"));
+        }
+    }
+    let items_at = |target: &'static str| async move {
+        let (status, body) = raw_body(host, "GET", target, Vec::new(), b"").await?;
+        if status != 200 {
+            return Err(format!("`{target}` answered {status}, expected 200"));
+        }
+        let v: serde_json::Value =
+            serde_json::from_str(&body).map_err(|e| format!("`{target}` body not json: {e}"))?;
+        v.get("items")
+            .and_then(|i| i.as_array())
+            .map(|a| a.len())
+            .ok_or_else(|| format!("`{target}` 200 body has no `items` array"))
+    };
+
+    // Baseline: the whole feed, windowed wide enough to hold all three.
+    let full = items_at("/ch-resume/-/pull?limit=50").await?;
+    if full != 3 {
+        return Err(format!("expected 3 events in the full feed, saw {full}"));
+    }
+
+    // (1) Both resume points at once → malformed.
+    let (status, code) =
+        raw_problem(host, "GET", "/ch-resume/-/pull?after=1&from=2", Vec::new(), b"").await?;
+    match (status, code.as_str()) {
+        (400, "malformed-request") => {}
+        (400, c) => {
+            return Err(format!(
+                "400 but the code was `{c}`, not `malformed-request`; the COMBINATION is malformed, \
+                 not a single bad value"
+            ))
+        }
+        (s, c) => {
+            return Err(format!(
+                "expected 400 malformed-request when both `after` and `from` are sent, got {s} / {c}"
+            ))
+        }
+    }
+
+    // (2) A non-integer `from` → invalid-parameter (the value is bad, not the combination). This
+    // only reaches 400 if `from` is actually read from the query.
+    let (status, code) =
+        raw_problem(host, "GET", "/ch-resume/-/pull?from=not-an-ordinal", Vec::new(), b"").await?;
+    match (status, code.as_str()) {
+        (400, "invalid-parameter") => {}
+        (s, c) => {
+            return Err(format!(
+                "expected 400 invalid-parameter on a non-integer `from`, got {s} / {c}"
+            ))
+        }
+    }
+
+    // (3) A lone `from` must be HONORED — it narrows the feed. A dropped `from` returns all three.
+    let from_tail = items_at("/ch-resume/-/pull?from=3&limit=50").await?;
+    if from_tail >= full {
+        return Err(format!(
+            "`?from=3` returned {from_tail} of {full} events; a lone `from` must narrow the feed, \
+             not be silently dropped"
+        ));
+    }
+
+    // (4) A lone `after` must still be honored too, so the guard is specific to the combination.
+    let after_tail = items_at("/ch-resume/-/pull?after=1&limit=50").await?;
+    if after_tail >= full {
+        return Err(format!(
+            "`?after=1` returned {after_tail} of {full} events; a lone `after` must still be honored"
+        ));
+    }
+    Ok(vec![fault("pull", 400)])
+}
+
 /// `pull` IS THE ONE READ THAT ADMITS `sse`, and the stub must say so with its STATUS.
 ///
 /// [[core.lumen#Transport]] is normative: "`sse` transport is valid ONLY on a live source (pull); a
@@ -4575,7 +5098,7 @@ async fn no_case_passes_against_a_subject_that_implements_nothing_inner() {
 
     tokio::select! {
         r = server.serve(listener) => panic!("server stopped before cases finished: {r:?}"),
-        (covered, failures) = collect_cases(addr) => {
+        (covered, failures, _ran_ok) = collect_cases(addr) => {
             let denom = denominator();
             let allowed: BTreeSet<SurfaceId> = SCOPE_INDEPENDENT_ROWS
                 .iter()
@@ -5105,7 +5628,7 @@ impl BdpScope for NullScope {
                 client_proposed_id: true, idempotency_key: false }),
             PrimitiveCapabilities::Put(PutCaps { if_match: true, if_absent: true }),
             PrimitiveCapabilities::Patch(PatchCaps { if_match: true }),
-            PrimitiveCapabilities::Delete(DeleteCaps { if_match: true }),
+            PrimitiveCapabilities::Delete(DeleteCaps { if_match: true, referential_integrity: false, cascade: false, dry_run: false }),
         ]
     }
 
@@ -5119,11 +5642,12 @@ impl BdpScope for NullScope {
 }
 
 async fn run_cases(addr: String, restricted_addr: String) {
-    let (mut covered, mut failures) = collect_cases(addr).await;
+    let (mut covered, mut failures, mut ran_ok) = collect_cases(addr).await;
     record(
         "capability duals (restricted subject)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         the_capability_duals_are_refused_400(&restricted_addr),
     )
     .await;
@@ -5187,6 +5711,38 @@ async fn run_cases(addr: String, restricted_addr: String) {
     // A case that should pass but failed is a real wire-level regression — always fail.
     assert!(failures.is_empty(), "tier-1 cases failed:\n  {}", failures.join("\n  "));
 
+    // EXECUTED-CASE BINDING — the teeth behind the obligation ledger. A `Behavioural` or
+    // `SurfaceBearing` registration is live evidence only while the case bound to it in
+    // `OBLIGATION_CASE_BINDINGS` actually RAN AND PASSED this session. The ledger's own tests prove
+    // a registration is well-formed and (surface-bearing) that its cited rows are real, but the
+    // surface model is `Op | Fault` with no params, so it cannot tell that the TRIGGER was reached
+    // — `op/pull/fault/400` reads as covered the moment any pull-400 case runs. `ran_ok` carries the
+    // label of every case that returned `Ok`, so a bound case whose `record(...)` call was deleted,
+    // or one that stopped reaching its trigger and errored, is absent here and the obligation it was
+    // discharging reddens instead of silently reverting to an unexercised claim. This runs AFTER the
+    // failures assert so a case that errored is reported as the wire regression it is first; this
+    // backstops the case that never ran at all (no failure, no coverage, no notice before now). The
+    // table/ledger correspondence is proven in the lib test
+    // `the_executed_case_bindings_bind_every_live_obligation`, so a label here missing from `ran_ok`
+    // means the bound case did not run and pass — never that the binding itself is stale.
+    let mut unbacked: Vec<String> = Vec::new();
+    for (key, labels) in bdp_gate::OBLIGATION_CASE_BINDINGS {
+        for label in *labels {
+            if !ran_ok.contains(*label) {
+                unbacked.push(format!(
+                    "obligation ~{key:?} is bound to case {label:?}, which did not run and pass this \
+                     session — its registration is a claim with no live evidence"
+                ));
+            }
+        }
+    }
+    assert!(
+        unbacked.is_empty(),
+        "executed-case binding: {} discharged obligation(s) have no live case backing them:\n  {}",
+        unbacked.len(),
+        unbacked.join("\n  ")
+    );
+
     // FAILING CASES ARE REPORTED BEFORE THE RESIDUAL IS CHECKED, and the order is load-bearing.
     // It used to be the other way round, and a probe of mine made `op/patch` uncovered: the gate
     // reported "1 uncovered row(s) have no recorded blocker" and NEVER PRINTED the case failure
@@ -5247,40 +5803,48 @@ async fn run_cases(addr: String, restricted_addr: String) {
 
 /// Run every case and return what they covered and how they failed, WITHOUT asserting — so the same
 /// list can be run against a deliberately broken subject by the anti-vacuity test above.
-async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
+async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTreeSet<String>) {
     let remote = RemoteScope::connect(addr.clone()).await.expect("connect (caps discovery)");
 
     let mut covered: BTreeSet<SurfaceId> = BTreeSet::new();
     let mut failures: Vec<String> = Vec::new();
+    // Stable labels of cases that ran AND passed, for the obligation binding in `tier1_gate`.
+    let mut ran_ok: BTreeSet<String> = BTreeSet::new();
 
-    record("create+get", &mut covered, &mut failures, create_then_get(&remote)).await;
-    record("get/404", &mut covered, &mut failures, get_missing_404(&remote)).await;
-    record("create/409", &mut covered, &mut failures, create_duplicate_409(&remote)).await;
-    record("delete+erased", &mut covered, &mut failures, delete_then_erased(&remote)).await;
-    record("patch/410", &mut covered, &mut failures, patch_tombstone_410(&remote)).await;
-    record("put", &mut covered, &mut failures, put_target(&remote)).await;
-    record("put/412", &mut covered, &mut failures, put_stale_guard_412(&remote)).await;
-    record("put/409", &mut covered, &mut failures, put_if_absent_taken_409(&remote)).await;
-    record("put/410", &mut covered, &mut failures, put_tombstone_410(&remote)).await;
+    record("create+get", &mut covered, &mut failures, &mut ran_ok, create_then_get(&remote)).await;
+    record("get/404", &mut covered, &mut failures, &mut ran_ok, get_missing_404(&remote)).await;
+    record("create/409", &mut covered, &mut failures, &mut ran_ok, create_duplicate_409(&remote)).await;
+    record("delete+erased", &mut covered, &mut failures, &mut ran_ok, delete_then_erased(&remote)).await;
+    record("patch/410", &mut covered, &mut failures, &mut ran_ok, patch_tombstone_410(&remote)).await;
+    record("put", &mut covered, &mut failures, &mut ran_ok, put_target(&remote)).await;
+    record("put/412", &mut covered, &mut failures, &mut ran_ok, put_stale_guard_412(&remote)).await;
+    record("put/409", &mut covered, &mut failures, &mut ran_ok, put_if_absent_taken_409(&remote)).await;
+    record("put/410", &mut covered, &mut failures, &mut ran_ok, put_tombstone_410(&remote)).await;
     record(
         "put unguarded updates",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         put_unguarded_still_updates(&remote),
     )
     .await;
-    record("patch", &mut covered, &mut failures, patch_ok(&remote)).await;
-    record("patch/404", &mut covered, &mut failures, patch_missing_404(&remote)).await;
-    record("patch/412", &mut covered, &mut failures, patch_stale_412(&remote)).await;
-    record("delete/412", &mut covered, &mut failures, delete_stale_412(&remote)).await;
-    record("delete/404", &mut covered, &mut failures, delete_never_existed_404(&remote)).await;
-    record("delete idempotent", &mut covered, &mut failures, delete_twice_is_idempotent(&remote)).await;
-    record("list", &mut covered, &mut failures, list_the_scopes_resources(&remote)).await;
-    record("reads/shape", &mut covered, &mut failures, reads_page_resource_representations(&remote)).await;
+    record("patch", &mut covered, &mut failures, &mut ran_ok, patch_ok(&remote)).await;
+    record("patch/404", &mut covered, &mut failures, &mut ran_ok, patch_missing_404(&remote)).await;
+    record("patch/412", &mut covered, &mut failures, &mut ran_ok, patch_stale_412(&remote)).await;
+    record("delete/412", &mut covered, &mut failures, &mut ran_ok, delete_stale_412(&remote)).await;
+    record("delete/404", &mut covered, &mut failures, &mut ran_ok, delete_never_existed_404(&remote)).await;
+    record("delete idempotent", &mut covered, &mut failures, &mut ran_ok, delete_twice_is_idempotent(&remote)).await;
+    record("delete/409 restrict", &mut covered, &mut failures, &mut ran_ok, delete_restricted_by_dependent_409(&remote)).await;
+    record("delete cascade reaps", &mut covered, &mut failures, &mut ran_ok, delete_cascade_reaps_dependents(&remote)).await;
+    record("delete dryRun preview", &mut covered, &mut failures, &mut ran_ok, delete_dry_run_previews_without_committing(&remote)).await;
+    record("delete/dangle no-restrict", &mut covered, &mut failures, &mut ran_ok, delete_with_dangle_dependent_succeeds(&remote)).await;
+    record("list", &mut covered, &mut failures, &mut ran_ok, list_the_scopes_resources(&remote)).await;
+    record("reads/shape", &mut covered, &mut failures, &mut ran_ok, reads_page_resource_representations(&remote)).await;
     record(
         "rep/type",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         representation_type_is_a_pathstring(&remote, &addr),
     )
     .await;
@@ -5288,6 +5852,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "reads/page-schema",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_page_read_conforms_to_the_resourcepage_schema(&remote, &addr),
     )
     .await;
@@ -5295,6 +5860,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "schema/get",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         the_get_200_body_conforms_to_the_resource_schema(&remote, &addr),
     )
     .await;
@@ -5302,6 +5868,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "create/conformant-type",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_conformant_create_is_accepted_and_preserves_type(&addr),
     )
     .await;
@@ -5309,6 +5876,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "create/authority",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_create_preserves_the_package_authority(&addr),
     )
     .await;
@@ -5316,6 +5884,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "reads/scope-round-trip",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_conformant_peer_scope_round_trips(&addr),
     )
     .await;
@@ -5323,6 +5892,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "create/malformed-scope",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_malformed_scope_create_is_refused(&addr),
     )
     .await;
@@ -5330,49 +5900,71 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "filtered list refused",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_filtered_list_is_refused_not_ignored(&remote),
     )
     .await;
-    record("export", &mut covered, &mut failures, export_is_jsonl_framed(&remote)).await;
+    record("export", &mut covered, &mut failures, &mut ran_ok, export_is_jsonl_framed(&remote)).await;
     record(
         "advertises what it forwards",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         the_client_advertises_what_it_forwards(&remote),
     )
     .await;
-    record("revisions", &mut covered, &mut failures, revisions_history_is_addressable(&remote)).await;
-    record("revisions/404", &mut covered, &mut failures, revisions_never_existed_404(&remote)).await;
+    record("revisions", &mut covered, &mut failures, &mut ran_ok, revisions_history_is_addressable(&remote)).await;
+    record("revisions/404", &mut covered, &mut failures, &mut ran_ok, revisions_never_existed_404(&remote)).await;
     record(
         "revisions survive retirement",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         revisions_survive_retirement(&remote),
     )
     .await;
-    record("call", &mut covered, &mut failures, call_success(&remote)).await;
-    record("call/409", &mut covered, &mut failures, call_declared_failure_409(&remote)).await;
+    record("call", &mut covered, &mut failures, &mut ran_ok, call_success(&remote)).await;
+    record("call/409", &mut covered, &mut failures, &mut ran_ok, call_declared_failure_409(&remote)).await;
     record(
         "call unresolvable never ran",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         call_unresolvable_operation_never_ran(&remote),
+    )
+    .await;
+    record(
+        "call/400 malformed request",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        call_malformed_request_400(&remote),
+    )
+    .await;
+    record(
+        "call/410 erased operation",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        call_erased_operation_410(&remote),
     )
     .await;
     record(
         "async call mints a pending handle",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         an_async_call_mints_a_pending_handle(&remote),
     )
     .await;
-    record("cancel", &mut covered, &mut failures, cancel_a_running_handle(&remote)).await;
-    record("cancel/404", &mut covered, &mut failures, cancel_absent_handle_404(&remote)).await;
-    record("cancel/409", &mut covered, &mut failures, cancel_a_settled_handle_409(&remote)).await;
+    record("cancel", &mut covered, &mut failures, &mut ran_ok, cancel_a_running_handle(&remote)).await;
+    record("cancel/404", &mut covered, &mut failures, &mut ran_ok, cancel_absent_handle_404(&remote)).await;
+    record("cancel/409", &mut covered, &mut failures, &mut ran_ok, cancel_a_settled_handle_409(&remote)).await;
     record(
         "cancel of a non-handle",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         cancel_of_a_non_handle_does_not_resolve(&remote),
     )
     .await;
@@ -5380,6 +5972,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "cancel refuses a pinned handle",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         cancel_refuses_a_pinned_handle(&remote),
     )
     .await;
@@ -5387,6 +5980,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "get/400 unadvertised selector refused",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_selector_on_get_is_refused_400_invalid_parameter(&addr),
     )
     .await;
@@ -5394,6 +5988,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "list+revisions/400 invalid limit",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         an_invalid_limit_is_an_invalid_parameter_400(&addr),
     )
     .await;
@@ -5401,6 +5996,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "export/400 ordinal resume",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         export_rejects_an_ordinal_resume_400(&addr),
     )
     .await;
@@ -5408,6 +6004,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "export refuses where/select (regression guard, no new row)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         export_refuses_projection_parameters_400(&addr),
     )
     .await;
@@ -5415,6 +6012,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "a no-change write keeps the revision (obligation, no new row)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_no_change_write_is_a_no_op(&remote),
     )
     .await;
@@ -5422,6 +6020,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "a bare Rev return is a self-describing object (obligation, no new row)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_bare_rev_return_is_a_self_describing_object(&addr),
     )
     .await;
@@ -5429,6 +6028,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "page envelope + walk",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         every_read_returns_a_page_and_a_walk_terminates(&remote, &addr),
     )
     .await;
@@ -5436,6 +6036,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "capability surface shape",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         the_capability_surface_is_the_specs_shape(&addr),
     )
     .await;
@@ -5443,6 +6044,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "capabilities/rep",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         the_capabilities_read_conforms_to_the_resource_schema(&addr),
     )
     .await;
@@ -5450,6 +6052,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "emittable problem codes",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         every_emittable_problem_code_is_registered(&addr),
     )
     .await;
@@ -5457,6 +6060,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "pull/404 absent channel",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         pull_of_an_absent_channel_404(&remote, &addr),
     )
     .await;
@@ -5464,21 +6068,32 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "format header refusals",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         the_format_header_refusals(&remote, &addr),
+    )
+    .await;
+    record(
+        "list sort honored + bad-field 400",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        list_sort_is_honored_and_a_bad_field_is_refused(&remote),
     )
     .await;
     record(
         "closed input + retired divergence",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         the_create_input_is_closed_and_retired_diverges(&addr),
     )
     .await;
-    record("channel round trip", &mut covered, &mut failures, a_duplex_channel_round_trips(&remote)).await;
+    record("channel round trip", &mut covered, &mut failures, &mut ran_ok, a_duplex_channel_round_trips(&remote)).await;
     record(
         "pull/405 sink",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         pull_on_a_sink_is_not_pullable_405(&remote, &addr),
     )
     .await;
@@ -5486,6 +6101,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "push/405 source",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         push_on_a_source_is_not_pushable_405(&remote, &addr),
     )
     .await;
@@ -5493,6 +6109,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "pull/410 retention floor",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_cursor_below_the_retention_floor_expires_410(&remote, &addr),
     )
     .await;
@@ -5500,6 +6117,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "push/400 maxBatch",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         a_batch_over_max_batch_is_limit_exceeded_400(&remote, &addr),
     )
     .await;
@@ -5507,6 +6125,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "push/409 terminal channel",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         push_to_a_terminal_channel_409(&remote, &addr),
     )
     .await;
@@ -5514,13 +6133,23 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "pull/400 invalid limit",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         pull_with_an_invalid_limit_400(&remote, &addr),
+    )
+    .await;
+    record(
+        "pull/400 both after+from (mutually exclusive resume)",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        pull_both_resume_points_are_mutually_exclusive_400(&remote, &addr),
     )
     .await;
     record(
         "pull format=sse (the one legal sse read)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         pull_is_the_one_read_that_admits_sse(&remote, &addr),
     )
     .await;
@@ -5528,15 +6157,17 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "every spec-required caps field is advertised",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         every_required_caps_field_is_advertised(&remote),
     )
     .await;
-    record("import", &mut covered, &mut failures, import_round_trips_an_export(&remote)).await;
-    record("import/400 truncated", &mut covered, &mut failures, import_truncated_stream_400(&addr)).await;
+    record("import", &mut covered, &mut failures, &mut ran_ok, import_round_trips_an_export(&remote)).await;
+    record("import/400 truncated", &mut covered, &mut failures, &mut ran_ok, import_truncated_stream_400(&addr)).await;
     record(
         "import/400 media type",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         import_wrong_media_type_400(&addr),
     )
     .await;
@@ -5544,6 +6175,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "import/400 history-restore",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         import_history_restore_is_refused_400(&addr),
     )
     .await;
@@ -5551,15 +6183,17 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "import unknown strategy",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         import_unknown_strategy_is_malformed(&addr),
     )
     .await;
-    record("create/400 (raw)", &mut covered, &mut failures, create_malformed_400(&addr)).await;
-    record("put/400 (raw)", &mut covered, &mut failures, put_malformed_400(&addr)).await;
+    record("create/400 (raw)", &mut covered, &mut failures, &mut ran_ok, create_malformed_400(&addr)).await;
+    record("put/400 (raw)", &mut covered, &mut failures, &mut ran_ok, put_malformed_400(&addr)).await;
     record(
         "patch/400 non-array body (raw)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         patch_non_array_body_400(&addr),
     )
     .await;
@@ -5567,14 +6201,16 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "patch/400 out-of-vocabulary guard (raw)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         patch_out_of_vocabulary_guard_400(&addr),
     )
     .await;
-    record("patch/415 (raw)", &mut covered, &mut failures, patch_wrong_media_type_415(&addr)).await;
+    record("patch/415 (raw)", &mut covered, &mut failures, &mut ran_ok, patch_wrong_media_type_415(&addr)).await;
     record(
         "patch/415 absent ctype (raw)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         patch_absent_media_type_415(&addr),
     )
     .await;
@@ -5582,6 +6218,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "patch right media type (raw)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         patch_correct_media_type_is_accepted(&addr),
     )
     .await;
@@ -5593,11 +6230,12 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>) {
         "delete/400 out-of-vocabulary guard (raw)",
         &mut covered,
         &mut failures,
+        &mut ran_ok,
         delete_out_of_vocabulary_guard_400(&addr),
     )
     .await;
 
-    (covered, failures)
+    (covered, failures, ran_ok)
 }
 
 /// THE ABSENCE BEHIND ALL THREE IS NOW GROUNDED OVER THE WHOLE POPULATION, not over where I expected
@@ -5687,6 +6325,18 @@ const RESIDUAL: &[(&str, &str)] = &[
     // `validation-failed` at 422 (25 references across 10 files) while this subject answered 409.
     // A census over capability bounds is blind to a schema violation, so the census could not have
     // settled the row even where its conclusion happened to hold.
+    //
+    // `op/delete/fault/409` HAD AN ENTRY HERE and it is gone because the row is now COVERED, not
+    // because the entry was wrong. #515 landed the spec + pins with the row uncovered by design (the
+    // subject advertised no `DeleteCaps.referentialIntegrity` and tracked no cascade-typed
+    // dependents, so nothing could construct the trigger); this change supplies the subject support
+    // and the case that was named as WHAT CLOSES IT — `delete_restricted_by_dependent_409` deletes
+    // an endpoint with a standing cascade-typed dependent WITHOUT cascade and asserts the 409
+    // referential-integrity fault, with `delete_cascade_reaps_dependents` and
+    // `delete_dry_run_previews_without_committing` covering the escape and the preview. The entry
+    // became a false claim the moment the case covered the row, and the staleness guard below said
+    // so by name (RESIDUAL records 1 row now COVERED) — this is that arm of the guard firing on
+    // PROGRESS, the easy one to mistake for a regression, so it is recorded rather than just deleted.
 ];
 
 /// WHY NO UNDECLARATION IS PROPOSED HERE, though two of the three look like candidates.

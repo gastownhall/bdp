@@ -760,6 +760,101 @@ fn one(r: ResourceId) -> BdpResult<ResourceId> {
     BdpResult::ok(r).with_protocol(ProtocolMeta { rev, ..Default::default() })
 }
 
+/// Referential-integrity disposition of a relationship TYPE (core.lumen#rel) — `true` = `cascade`.
+/// Reads the generated index `specs/generated/referential-integrity.json` (Lydia, gastownhall/bdp#515):
+/// a flat `kind-path -> disposition` map, embedded at build time and looked up directly as
+/// `index[stored.type]` with no prefix logic. The generator pre-resolves `/// referential-integrity:`
+/// inheritance onto every rel type, so a stored leaf's OWN path resolves its effective disposition in
+/// one lookup; a type absent from the index (or present as `dangle`) is `dangle`, the base behaviour.
+///
+/// THE KEY IS THE STORED `rep.type` PathString (core.lumen#rep, core.lumen#PathString) — a
+/// slash-delimited, kebab-cased KIND-PATH, one segment per single-`is` refinement, with the
+/// `rel`/`Bead` markers and modifiers contributing no segment (core.lumen#rel). `Blocks` is
+/// `HardBlocking is ReadyAffecting is Dependency is rel<Issue,resource>`, so its stored type path is
+/// `dependency/ready-affecting/hard-blocking/blocks` — the exact spelling core.lumen#rel uses as its
+/// canonical `dependency/ready-affecting/*` capability-query example, so index + case + subject key
+/// on one string. `ready-affecting` is the cascade-declaring ancestor; the generator pre-resolves
+/// inheritance onto the four concrete leaves (blocks, conditional-blocks, waits-for, parent-child),
+/// and the attribution edges stay dangle. A bead's type stores as `type_id` with `type_scope = None`
+/// (the path is scope-`This`; pack identity rides `rep.authority`, not the path), so the scope arg is
+/// unused.
+fn referential_integrity_index() -> &'static std::collections::HashMap<String, String> {
+    static INDEX: std::sync::OnceLock<std::collections::HashMap<String, String>> =
+        std::sync::OnceLock::new();
+    INDEX.get_or_init(|| {
+        serde_json::from_str(include_str!(
+            "../../../../specs/generated/referential-integrity.json"
+        ))
+        .expect("generated referential-integrity.json is a valid kind-path -> disposition map")
+    })
+}
+
+fn is_cascade_typed(_type_scope: Option<&str>, type_id: Option<&str>) -> bool {
+    type_id.is_some_and(|t| {
+        referential_integrity_index().get(t).map(String::as_str) == Some("cascade")
+    })
+}
+
+/// Extract `(scope?, id, pinned)` from a wire ref in a relationship body — a `{ id, scope?, rev? }`
+/// object or a bare path string (the erased form). `None` if the value is not ref-shaped.
+fn parse_body_ref(v: &serde_json::Value) -> Option<(Option<String>, String, bool)> {
+    if let Some(s) = v.as_str() {
+        return Some((None, s.to_string(), false)); // bare path string — unpinned
+    }
+    let obj = v.as_object()?;
+    let id = obj.get("id")?.as_str()?.to_string();
+    let scope = obj.get("scope").and_then(|s| s.as_str()).map(str::to_string);
+    let pinned = obj.get("rev").and_then(|r| r.as_str()).is_some();
+    Some((scope, id, pinned))
+}
+
+/// Does a relationship `row`'s structural `source`/`target` carry a LIVE (unpinned) ref to
+/// `(scope, id)`? A pinned ref resolves to a fixed revision and never dangles, so it neither
+/// restricts nor reaps (core.lumen#delete). A ref with no scope resolves in the edge's own scope.
+fn edge_points_at(row: &Row, node: &(String, String)) -> bool {
+    let Some(props) = row.properties.as_deref() else { return false };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(props) else { return false };
+    ["source", "target"].iter().any(|member| {
+        v.get(member)
+            .and_then(parse_body_ref)
+            .is_some_and(|(ref_scope, ref_id, pinned)| {
+                !pinned && (ref_scope.unwrap_or_else(|| row.scope.clone()), ref_id) == *node
+            })
+    })
+}
+
+/// The transitive set of `cascade`-typed structural dependents that retiring `start` would reap
+/// (core.lumen#delete). BFS over the reverse "points-at" graph among LIVE cascade-typed edges: an
+/// already-tombstoned edge is not a standing dependent, and reaping one then reaps the edges
+/// pointing at IT. Read-only; the `seen` set bounds cycles. Returned in discovery order.
+fn cascade_dependents(store: &Store, start: (String, String)) -> Vec<(String, String)> {
+    let mut reaped: Vec<(String, String)> = Vec::new();
+    let mut seen: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
+    seen.insert(start.clone());
+    let mut frontier = vec![start];
+    while let Some(node) = frontier.pop() {
+        for (key, positions) in &store.by_id {
+            if seen.contains(key) {
+                continue;
+            }
+            let Some(&pos) = positions.last() else { continue };
+            let row = &store.log[pos];
+            if row.op == "delete" {
+                continue; // already tombstoned — not a standing dependent
+            }
+            if !is_cascade_typed(row.type_scope.as_deref(), row.type_id.as_deref()) {
+                continue;
+            }
+            if edge_points_at(row, &node) {
+                seen.insert(key.clone());
+                reaped.push(key.clone());
+                frontier.push(key.clone());
+            }
+        }
+    }
+    reaped
+}
+
 /// Current UTC time as an RFC 3339 instant (no external deps). `Timestamp` is opaque; ordering is
 /// by `ordinal`, not this. Uses the days-from-civil algorithm.
 fn now_rfc3339() -> String {
@@ -922,6 +1017,30 @@ fn text_of(v: &serde_json::Value) -> Option<String> {
         serde_json::Value::Null => None,
         serde_json::Value::String(s) => Some(s.clone()),
         other => Some(other.to_string()),
+    }
+}
+
+/// Compare two resources on ONE sort key. Present values compare lexically — v0 ordering is a string
+/// compare (core.lumen#SortKey), the SAME text form `list.where` conditions use via `text_of`, so a
+/// field sorts the way it filters — reversed under `Desc`. A MISSING value (the field is absent on
+/// that resource) sorts AFTER every present value regardless of direction: the ordering stays
+/// consistent and a missing field never faults (the spec says it is ordered consistently, not that it
+/// is an error). Two missing values tie; the caller breaks every tie on id, which is unique, so the
+/// multi-key order is TOTAL and a page walk over it is deterministic.
+fn cmp_sort_value(
+    a: &Option<String>,
+    b: &Option<String>,
+    dir: SortDirection,
+) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    match (a, b) {
+        (Some(x), Some(y)) => match dir {
+            SortDirection::Asc => x.cmp(y),
+            SortDirection::Desc => x.cmp(y).reverse(),
+        },
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
     }
 }
 
@@ -1263,7 +1382,12 @@ impl BdpScope for InMemScope {
                 if_absent: !self.restricted_guards,
             }),
             PrimitiveCapabilities::Patch(PatchCaps { if_match: !self.restricted_guards }),
-            PrimitiveCapabilities::Delete(DeleteCaps { if_match: true }),
+            PrimitiveCapabilities::Delete(DeleteCaps {
+                if_match: true,
+                referential_integrity: true,
+                cascade: true,
+                dry_run: true,
+            }),
             // `revisions` — this scope is `versioned` (it mints revisions and `export --revisions`
             // backs up every one), so prior revisions are addressable at `/{id}/-/revisions`.
             // `selector: false` — no projection helper exists in this subject, as for get/list/export.
@@ -1309,7 +1433,11 @@ impl BdpScope for InMemScope {
                     ConditionKind::IsType,
                 ],
                 selector: false,
-                sort: false,
+                // This scope OFFERS server-side sort (core.lumen#ListCaps): `do_list` carries the
+                // `?sort=` `[SortKey]` param, validates each key's field like a `Filter` condition
+                // (bad first segment → 400), and HONOURS the lexicographic ordering (§1787's
+                // advertised-capability-governs-behaviour rule — a `true` here must not be ignored).
+                sort: true,
                 max_limit: None,
             }),
         ]
@@ -1415,9 +1543,88 @@ impl BdpScope for InMemScope {
         Ok(one(r))
     }
 
-    async fn delete(&self, target: ResourceId, if_rev: Option<Rev>) -> Result<BdpResult<ResourceId>, BdpError> {
-        let r = self.commit(&[Write::Delete { target, if_rev }])?.pop().unwrap();
-        Ok(one(r))
+    async fn delete(
+        &self,
+        target: ResourceId,
+        if_rev: Option<Rev>,
+        cascade: bool,
+        dry_run: bool,
+    ) -> Result<BdpResult<DeleteResult>, BdpError> {
+        let target_key = (self.scope_str(&target.scope), target.id.0.to_string());
+
+        // Snapshot: validate existence / `If-Match` and compute the transitive cascade-typed
+        // dependent set under one read lock, WITHOUT committing. Released before any write, so a
+        // `dry_run` or a restricted delete mutates nothing.
+        let dependents = {
+            let store = self.store.read().unwrap();
+            let head = match store.head(&target_key.0, &target_key.1) {
+                None => return Err(BdpError::NotFound(target.clone())),
+                Some(h) => h,
+            };
+            if let Some(want) = &if_rev {
+                if want.0.as_ref() != head.rev {
+                    return Err(BdpError::RevisionMismatch {
+                        id: target.clone(),
+                        expected: want.clone(),
+                        found: Some(Rev(head.rev.as_str().into())),
+                    });
+                }
+            }
+            cascade_dependents(&store, target_key.clone())
+        };
+
+        let scope_of = |s: &str| {
+            if s == self.scope_name {
+                Scope::This
+            } else {
+                Scope::Named(ScopeName(s.into()))
+            }
+        };
+
+        // RESTRICT: a plain delete while a cascade-typed dependent stands faults 409 and commits
+        // nothing. A `dry_run` reports the would-reap set instead of faulting, so the preview stays
+        // usable to decide whether to re-issue with `cascade` (core.lumen#delete).
+        if !cascade && !dry_run && !dependents.is_empty() {
+            return Err(BdpError::ReferentialIntegrity(target.clone()));
+        }
+
+        // DRY RUN: compute-only. `rev` ABSENT (target unpinned); `cascaded` is the would-reap set as
+        // unpinned refs, reported whether or not `cascade` was asked.
+        if dry_run {
+            let cascaded = dependents
+                .iter()
+                .map(|(s, i)| ResourceId::head(scope_of(s), Id(i.as_str().into())))
+                .collect();
+            return Ok(BdpResult::ok(DeleteResult {
+                target: ResourceId::head(target.scope.clone(), target.id.clone()),
+                cascaded,
+                dry_run: true,
+            }));
+        }
+
+        // COMMIT: the reap set (empty for a plain delete with no dependents) then the target,
+        // atomically. `commit` returns the tombstone refs in write order; the last is the target's,
+        // the rest are the reaped dependents.
+        let mut writes: Vec<Write> = dependents
+            .iter()
+            .map(|(s, i)| Write::Delete {
+                target: ResourceId::head(scope_of(s), Id(i.as_str().into())),
+                if_rev: None,
+            })
+            .collect();
+        writes.push(Write::Delete {
+            target: target.clone(),
+            if_rev: if_rev.clone(),
+        });
+        let mut tombs = self.commit(&writes)?;
+        let target_tomb = tombs.pop().expect("delete commit returned no target tombstone");
+        let rev = target_tomb.rev.clone();
+        Ok(BdpResult::ok(DeleteResult {
+            target: target_tomb,
+            cascaded: tombs,
+            dry_run: false,
+        })
+        .with_protocol(ProtocolMeta { rev, ..Default::default() }))
     }
 
     async fn patch(&self, target: ResourceId, patch: JsonPatch, if_rev: Option<Rev>) -> Result<BdpResult<ResourceId>, BdpError> {
@@ -1432,7 +1639,30 @@ impl BdpScope for InMemScope {
 
     /// list — current resources in THIS scope (latest-rev-per-id, not deleted) matching a flat
     /// `ListFilter`, as pinned refs, ordered by id. Mirrors pg's current-state projection.
-    async fn list(&self, filter: &ListFilter, page: Page) -> Result<BdpResult<Vec<Representation>>, BdpError> {
+    async fn list(
+        &self,
+        filter: &ListFilter,
+        sort: &[SortKey],
+        page: Page,
+    ) -> Result<BdpResult<Vec<Representation>>, BdpError> {
+        // VALIDATE EVERY SORT FIELD UP FRONT, so a bad field faults (→ 400 invalid-parameter) even on
+        // an EMPTY scope: the fault is a property of the REQUEST, not of whether some resource happens
+        // to exercise the field. The probe carries exactly the nine closed roots `envelope_document`
+        // builds (the source of truth), and `field_value` — the SAME resolver `list.where` conditions
+        // use — rejects a first segment outside them. So a scope advertising `sort: true` rejects
+        // `sort=[{field:["nonsense"]}]` identically to the same bad field in a filter, zero resources
+        // present — the field-addressing rule is core.lumen#listCondition's, and core.lumen#SortKey
+        // binds a sort key's field to it.
+        if !sort.is_empty() {
+            let probe = serde_json::json!({
+                "id": null, "authority": null, "type": null, "body": null, "metadata": null,
+                "provenance": null, "createdAt": null, "storageClass": null, "retired": null,
+            });
+            for key in sort {
+                field_value(&probe, "list.sort", &key.field)?;
+            }
+        }
+
         let store = self.store.read().unwrap();
         let mut heads: Vec<&Row> = store
             .by_id
@@ -1444,6 +1674,11 @@ impl BdpScope for InMemScope {
         heads.sort_by(|a, b| a.id.cmp(&b.id));
 
         let mut out = Vec::new();
+        // Sort values are captured BESIDE each representation, because the envelope — the shape
+        // `field_value` reads — is in hand only here in the build loop. This vec stays empty and
+        // untouched when no sort was requested, so the no-sort path is byte for byte what it was
+        // before sort existed.
+        let mut sort_keys: Vec<Vec<Option<String>>> = Vec::new();
         for row in heads {
             let props: serde_json::Value =
                 serde_json::from_str(row.properties.as_deref().unwrap_or("{}")).unwrap_or(serde_json::Value::Null);
@@ -1458,6 +1693,22 @@ impl BdpScope for InMemScope {
                 }
             }
             if keep {
+                if !sort.is_empty() {
+                    // Fields are pre-validated above, so `field_value` cannot fault here on a bad
+                    // root; `ok().flatten()` takes the value (or None for an absent field), and
+                    // `text_of` is the SAME text form `list.where` compares with, so a field SORTS
+                    // the way it FILTERS.
+                    sort_keys.push(
+                        sort.iter()
+                            .map(|k| {
+                                field_value(&envelope, "list.sort", &k.field)
+                                    .ok()
+                                    .flatten()
+                                    .and_then(|v| text_of(&v))
+                            })
+                            .collect(),
+                    );
+                }
                 // #487 pins `list` success as `ResourcePage` — a page of `Resource` REPRESENTATIONS,
                 // not refs — so `list` now yields the same element `revisions` does. `bead_from_row`
                 // carries the pinned `rev` from the row, so the id inside each representation still
@@ -1476,20 +1727,56 @@ impl BdpScope for InMemScope {
                 ));
             }
         }
+        // APPLY THE REQUESTED ORDER. Without a sort the result stays in id order (the default, and
+        // the tiebreaker). A non-empty `sort` reorders by the keys lexically and direction-aware,
+        // missing fields ordered consistently (never faulting), with id as the FINAL tiebreaker so
+        // the order is TOTAL — which is exactly what makes cursor pagination over a sorted result
+        // deterministic below.
+        if !sort.is_empty() {
+            let mut paired: Vec<(Vec<Option<String>>, Representation)> =
+                sort_keys.into_iter().zip(out).collect();
+            paired.sort_by(|(ka, ra), (kb, rb)| {
+                for (i, key) in sort.iter().enumerate() {
+                    let ord = cmp_sort_value(&ka[i], &kb[i], key.direction);
+                    if ord != std::cmp::Ordering::Equal {
+                        return ord;
+                    }
+                }
+                ra.id().id.0.as_ref().cmp(rb.id().id.0.as_ref())
+            });
+            out = paired.into_iter().map(|(_, r)| r).collect();
+        }
+
         // RESUME AFTER THE CURSOR, which this read used to IGNORE. `page.after` was never looked
         // at: only `limit` was, so a caller walking the collection got PAGE ONE AGAIN, FOREVER,
         // with a 200 each time — indistinguishable from a correct first page, which is why neither
         // a test nor a grid row could see it. rc2 names exactly this: "Silently ignoring a resume
         // cursor … is NON-CONFORMANT (the silent-failure class)".
         //
-        // THE CURSOR IS THE LAST ID EMITTED, and the encoding is sound because the result is
-        // ordered BY ID — so the id IS the position, and no side table is needed to interpret it.
+        // THE CURSOR IS THE LAST ID EMITTED. Without a sort the result is ordered BY ID — so the id
+        // IS the position, and the threshold `retain` below resumes with no side table. Under an
+        // explicit sort the result is NOT id-ordered, so the sort branch resumes by POSITION instead;
         // rc2 leaves the encoding to the scope and fixes only the semantics. Found by Shelly in the
         // sibling stores; this binding had the same defect, so applying her finding rather than
         // assuming it stopped at her tree is what caught it.
         if let Some(c) = &page.after {
             let resume_after = String::from_utf8_lossy(&c.0).into_owned();
-            out.retain(|r| r.id().id.0.as_ref() > resume_after.as_str());
+            if sort.is_empty() {
+                out.retain(|r| r.id().id.0.as_ref() > resume_after.as_str());
+            } else {
+                // The cursor (still the last id emitted) names a POSITION in the sorted result, not an
+                // id threshold. Find that id and keep everything AFTER it; the order is total (id
+                // tiebreaker), so the position is unique and stable across identical requests. If the
+                // cursor id is absent — a resource deleted between pages under sort — this keeps the
+                // whole result rather than silently dropping rows: v0 does not specify delete-stability
+                // under sort, and at-least-once is not the silent-drop fault rc2 names.
+                if let Some(pos) = out
+                    .iter()
+                    .position(|r| r.id().id.0.as_ref() == resume_after.as_str())
+                {
+                    out.drain(..=pos);
+                }
+            }
         }
 
         let total_after_cursor = out.len();
@@ -1667,7 +1954,7 @@ impl BdpScope for InMemScope {
         // `list`'s reps would couple export's payload to `list`'s projection path, so a future
         // honored `ListCaps.selector` could leak a projection into a backup export never asked for.
         let ids: Vec<ResourceId> = self
-            .list(filter, page)
+            .list(filter, &[], page)
             .await?
             .value
             .unwrap_or_default()
@@ -2032,6 +2319,9 @@ impl BdpScope for InMemScope {
         // `Outcome` lowers INTERNALLY TAGGED — `kind` is explicit in the body precisely so a
         // reader never infers the arm from the HTTP status. The status is the binding's
         // projection of this `kind`, not a second source of truth, so it is not computed here.
+        // A `-> Rev` callable (`remove-dependency`) also mints a revision whose value must ride the
+        // reply's `ETag`; the other built-ins mint nothing, so this stays `None` for them.
+        let mut etag_rev: Option<Rev> = None;
         let outcome = match builtin {
             Builtin::Echo => {
                 let args = json_str(&RawJson(request.0 .0.clone()));
@@ -2044,6 +2334,42 @@ impl BdpScope for InMemScope {
                 r#"{"kind":"failure","error":{"code":"refused","detail":"this operation always refuses"}}"#
                     .to_string()
             }
+            // A pure `-> Rev` callable. It creates a dependency edge and tombstones it in one commit;
+            // the tombstone's `Rev` is the return. The value lowers to the MINIMAL self-describing
+            // object `{ "rev": <Rev> }` — never the raw scalar `"rev-123"`, which a `-> Rev` signature
+            // invites — and the revision is carried out as `etag_rev` so the reply's `ETag` mirrors it
+            // (core.lumen#patch). `delete` no longer demonstrates this: it lowers to `DeleteResult`
+            // (gastownhall/bdp#517).
+            Builtin::RemoveDependency => {
+                let edge_id = Uuid::new_v4().to_string();
+                let kind_path = "dependency/authored-by";
+                let create = Write::Create {
+                    id: Some(Id(edge_id.clone().into())),
+                    body: CreateBody {
+                        kind: Kind(kind_path.into()),
+                        r#type: ResourceId::head(Scope::This, Id(kind_path.into())),
+                        authority: None,
+                        properties: RawJson(Bytes::from(
+                            serde_json::to_vec(&serde_json::json!({
+                                "source": format!("dep-src-{edge_id}"),
+                                "target": format!("dep-tgt-{edge_id}"),
+                            }))
+                            .unwrap(),
+                        )),
+                        metadata: RawJson(Bytes::from_static(b"{}")),
+                    },
+                };
+                let delete = Write::Delete {
+                    target: ResourceId::head(Scope::This, Id(edge_id.into())),
+                    if_rev: None,
+                };
+                let mut refs = self.commit(&[create, delete])?;
+                let tomb = refs.pop().expect("remove-dependency commit returned no tombstone");
+                let rev = tomb.rev.clone().expect("a delete tombstone ref carries its rev");
+                let value = serde_json::json!({ "rev": rev.0.as_ref() });
+                etag_rev = Some(rev);
+                format!(r#"{{"kind":"success","value":{value}}}"#)
+            }
         };
         let reply = format!(
             // `cause` and `callId` are REQUIRED members of `Reply`; `transaction` and `metadata`
@@ -2055,7 +2381,11 @@ impl BdpScope for InMemScope {
             // where they are top-level precisely so they stay queryable while `reply` is absent.
             r#"{{"outcome":{outcome},"cause":"inmem-cause","callId":"inmem-call"}}"#
         );
-        Ok(BdpResult::ok(CallOutcome::Reply(Reply(RawJson(Bytes::from(reply.into_bytes()))))))
+        let result = BdpResult::ok(CallOutcome::Reply(Reply(RawJson(Bytes::from(reply.into_bytes())))));
+        Ok(match etag_rev {
+            Some(rev) => result.with_protocol(ProtocolMeta { rev: Some(rev), ..Default::default() }),
+            None => result,
+        })
     }
 
     /// `cancel` — write `reply.outcome = canceled` onto a RUNNING `AsyncResult`.
@@ -2263,6 +2593,12 @@ enum Builtin {
     Echo,
     /// Settles on the declared-failure arm — the 409 producer.
     AlwaysRefuses,
+    /// A pure `-> Rev` callable: creates a dependency edge, tombstones it, and returns the
+    /// tombstone's `Rev`. Its success value is the minimal self-describing object `{ "rev": <Rev> }`
+    /// and the reply's `ETag` mirrors it (core.lumen#patch). This is the demonstrator for the
+    /// bare-`Rev` wire-shape obligation, which `delete` no longer carries now that it lowers to
+    /// `DeleteResult` (gastownhall/bdp#517).
+    RemoveDependency,
 }
 
 /// Read an Operation bead's chosen built-in out of its `properties`. Unknown or absent ⇒ `None`,
@@ -2272,6 +2608,7 @@ fn builtin_of(properties: Option<&str>) -> Option<Builtin> {
     match v.get("implementation")?.as_str()? {
         "echo" => Some(Builtin::Echo),
         "always-refuses" => Some(Builtin::AlwaysRefuses),
+        "remove-dependency" => Some(Builtin::RemoveDependency),
         _ => None,
     }
 }

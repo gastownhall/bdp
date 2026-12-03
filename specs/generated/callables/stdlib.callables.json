@@ -286,12 +286,12 @@
       "returns": "[ LintResult ]"
     },
     {
-      "path": "stdlib/deleteResource",
-      "operation": "deleteResource",
+      "path": "stdlib/deleteMany",
+      "operation": "deleteMany",
       "safe": false,
       "idempotent": false,
       "cli": "delete",
-      "summary": "Multi-id retire with a chosen inbound-reference disposition and an optional dry run — the stdlib facade over the core [[core.lumen#delete]] ",
+      "summary": "Multi-id retire — the stdlib facade over the core [[core.lumen#delete]] primitive (the generic form of native `bd delete <id>...`, and of v0",
       "parameters": [
         {
           "name": "refs",
@@ -299,8 +299,8 @@
           "required": true
         },
         {
-          "name": "onIncident",
-          "type": "OnIncident",
+          "name": "cascade",
+          "type": "bool",
           "required": false
         },
         {

@@ -205,14 +205,17 @@ Further modifiers constrain the relation as a whole — `acyclic` makes it a DAG
 `symmetric` and `reflexive` shape its graph. Reachability and traversal through
 relationships are a corelib surface, outside the core.
 
-Referential integrity follows the **sort** of reference, not one global rule.
-`source` and `target` are structural: a relationship never outlives them, so
-retiring an endpoint either cascades to the relationship or is restricted while
-the relationship stands. A reference that only points at a resource — a note, an
-annotation — is soft: it tolerates a retired target and resolves to that target's
-tombstone. Deletion itself is the tombstone every resource gets: a terminal
-revision that keeps the id and the history, with a true destroy (purge) a
-separate, rare operation.
+Referential integrity is a **declared disposition**, not one global rule and not a
+fixed property of a reference's sort. A relationship type carries
+`referential-integrity: cascade` or `dangle` on its structural `source`/`target`,
+defaulting to `dangle`. A `dangle` reference tolerates a retired endpoint: the
+relationship may outlive it, resolving to the tombstone. A `cascade` reference may
+not dangle — retiring its endpoint either reaps the relationship (when the delete
+asks to cascade) or is restricted while a cascade-typed dependent stands. A
+reference that only points at a resource — a note, an annotation — is soft, and in
+0.2.3 a soft reference is always `dangle`; a per-property opt-in is a later profile.
+Deletion itself is the tombstone every resource gets: a terminal revision that keeps
+the id and the history, with a true destroy (purge) a separate, rare operation.
 
 A body property may be **computed** rather than authored — a pure function of the
 store's state, such as a rollup or a blocked-by flag. `computed` is a field

@@ -40,10 +40,14 @@
             },
             "author": {
               "type": "string"
+            },
+            "inReplyTo": {
+              "$ref": "core.schema.json#/$defs/ResourceRef"
             }
           },
           "required": [
-            "body"
+            "body",
+            "author"
           ],
           "additionalProperties": false
         }
@@ -479,17 +483,8 @@
       ],
       "additionalProperties": false
     },
-    "OnIncident": {
-      "description": "Inbound-reference disposition for [[stdlib.lumen#deleteResource]]; see the op's normative for each mode.",
-      "enum": [
-        "dangle",
-        "fail",
-        "sever",
-        "cascade"
-      ]
-    },
     "DeleteOutcome": {
-      "description": "The fate of one requested target in [[stdlib.lumen#deleteResource]].",
+      "description": "The fate of one requested target in [[stdlib.lumen#deleteMany]].",
       "type": "object",
       "properties": {
         "ref": {
@@ -508,12 +503,6 @@
           "$ref": "core.schema.json#/$defs/Rev"
         },
         "retired": {
-          "type": "array",
-          "items": {
-            "$ref": "core.schema.json#/$defs/ResourceRef"
-          }
-        },
-        "severed": {
           "type": "array",
           "items": {
             "$ref": "core.schema.json#/$defs/ResourceRef"

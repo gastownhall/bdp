@@ -20,6 +20,25 @@ Draft changes toward the next release (pre-1.0, status: draft).
   §452) to match. `--from-revision` recovers *content* from a live resource's
   history only; it does not revive a deleted identity.
 
+- **`delete` gains referential integrity — `cascade` / `dryRun` and a `DeleteResult`
+  body (focused RC3 wire change, folding the facade knobs back onto the primitive).**
+  The wire `delete` was deliberately minimal (a bare `Rev`, with cascade/dry-run punted
+  to the stdlib `deleteMany` facade); this puts both knobs on the primitive. `delete`
+  takes `?cascade=` and `?dryRun=` and returns `DeleteResult` (`{ rev?, cascaded, dryRun }`,
+  a superset of `RevResult`). Referential integrity is now a **declared disposition** on a
+  relationship type — `/// referential-integrity: cascade | dangle` (default `dangle`; a
+  metadata attribute, no new grammar) — governing its `source`/`target`. A `cascade`-typed
+  dependent may not dangle: a `delete` without `cascade` RESTRICTS and faults the new
+  `referential-integrity` (409, added to `ProblemCode`); `cascade=true` reaps it
+  transitively (reported in `DeleteResult.cascaded`). A `dangle`-typed reference — and every
+  soft `ref<T>` body property in 0.2.3 — tolerates the tombstone; a per-property soft-ref
+  opt-in is a later profile. `delete`'s problem surface moves `[400,404,412]` →
+  `[400,404,409,412]`; `DeleteCaps` gains `referentialIntegrity?` / `cascade?` / `dryRun?`.
+  The stdlib `deleteMany` facade simplifies to multi-id + `cascade` + `dryRun` (its
+  soft-ref `onIncident` dispositions and the `OnIncident` type are dropped). Reconciles the
+  #499 / #500 overclaim: bdp.md's "a relationship never outlives a structural endpoint" is
+  replaced by the declared-disposition model.
+
 - **`rep<T>` and the `Bead` / `Content` markers — the canonical resource/bead form**
   (reintroduces `rep<T>`, dropped in 0.2.2, with a cleaner motivation). A resource
   splits into a uniform envelope and a typed body: a domain type is written as the

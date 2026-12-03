@@ -63,7 +63,7 @@ async fn delete_then_erased() {
     let s = scope();
     let id = Id("d1".into());
     s.put(ResourceId::head(Scope::This, id.clone()), body("Task", "{}"), Guards::default()).await.unwrap();
-    s.delete(ResourceId::head(Scope::This, id.clone()), None).await.unwrap();
+    s.delete(ResourceId::head(Scope::This, id.clone()), None, false, false).await.unwrap();
     let got = s.get(&ResourceId::head(Scope::This, id.clone()), None).await;
     assert!(matches!(got, Err(BdpError::Erased { .. })), "got {got:?}");
 }
@@ -82,7 +82,7 @@ async fn put_over_a_tombstone_is_terminal_not_a_revival() {
     let s = scope();
     let id = Id("rev1".into());
     s.put(ResourceId::head(Scope::This, id.clone()), body("Task", r#"{"n":1}"#), Guards::default()).await.unwrap();
-    s.delete(ResourceId::head(Scope::This, id.clone()), None).await.unwrap();
+    s.delete(ResourceId::head(Scope::This, id.clone()), None, false, false).await.unwrap();
 
     // A bare put at a retired target: 410, and it must mint nothing.
     let revived = s
@@ -108,7 +108,7 @@ async fn resolve_batch_present_absent_erased() {
     let erased = Id("r-erased".into());
     s.put(ResourceId::head(Scope::This, present.clone()), body("Task", r#"{"status":"open"}"#), Guards::default()).await.unwrap();
     s.put(ResourceId::head(Scope::This, erased.clone()), body("Task", "{}"), Guards::default()).await.unwrap();
-    s.delete(ResourceId::head(Scope::This, erased.clone()), None).await.unwrap();
+    s.delete(ResourceId::head(Scope::This, erased.clone()), None, false, false).await.unwrap();
     let refs = vec![
         ResourceId::head(Scope::This, present.clone()),
         ResourceId::head(Scope::This, Id("r-missing".into())),
@@ -151,7 +151,7 @@ async fn apply_multi_write_commits_together() {
     let refs = s.apply(&writes).await.unwrap().value.unwrap();
     assert_eq!(refs.len(), 2);
     assert!(refs.iter().all(|r| r.rev.is_some()));
-    assert_eq!(s.list(&ListFilter::default(), Page::default()).await.unwrap().value.unwrap().len(), 2);
+    assert_eq!(s.list(&ListFilter::default(), &[], Page::default()).await.unwrap().value.unwrap().len(), 2);
 }
 
 #[tokio::test]
@@ -198,7 +198,7 @@ async fn delete_if_rev_guards() {
     let s = scope();
     let id = Id("d2".into());
     s.put(ResourceId::head(Scope::This, id.clone()), body("Task", "{}"), Guards::default()).await.unwrap();
-    let r = s.delete(ResourceId::head(Scope::This, id.clone()), Some(Rev("stale".into()))).await;
+    let r = s.delete(ResourceId::head(Scope::This, id.clone()), Some(Rev("stale".into())), false, false).await;
     assert!(matches!(r, Err(BdpError::RevisionMismatch { .. })), "stale if_rev on delete rejected; got {r:?}");
 }
 
@@ -223,10 +223,10 @@ async fn pinned_rev_get_is_time_travel() {
 async fn volatility_fresh_scope_is_empty_and_scopes_isolate() {
     let s1 = InMemScope::new("alpha");
     s1.put(ResourceId::head(Scope::This, Id("x".into())), body("Task", "{}"), Guards::default()).await.unwrap();
-    assert_eq!(s1.list(&ListFilter::default(), Page::default()).await.unwrap().value.unwrap().len(), 1);
+    assert_eq!(s1.list(&ListFilter::default(), &[], Page::default()).await.unwrap().value.unwrap().len(), 1);
     // a separate scope (= a separate RAM store) sees nothing — ephemeral, local, isolated
     let s2 = InMemScope::new("beta");
-    assert!(s2.list(&ListFilter::default(), Page::default()).await.unwrap().value.unwrap().is_empty());
+    assert!(s2.list(&ListFilter::default(), &[], Page::default()).await.unwrap().value.unwrap().is_empty());
     assert!(matches!(s2.get(&ResourceId::head(Scope::This, Id("x".into())), None).await, Err(BdpError::NotFound(_))));
 }
 
@@ -244,7 +244,7 @@ async fn list_empty_and_compare() {
     s.put(ResourceId::head(Scope::This, Id("a".into())), body("Task", r#"{"status":"open"}"#), Guards::default()).await.unwrap();
     s.put(ResourceId::head(Scope::This, Id("b".into())), body("Task", r#"{"status":"closed"}"#), Guards::default()).await.unwrap();
     s.put(ResourceId::head(Scope::This, Id("c".into())), body("Task", r#"{"status":"open"}"#), Guards::default()).await.unwrap();
-    let all = s.list(&ListFilter::default(), Page::default()).await.unwrap().value.unwrap();
+    let all = s.list(&ListFilter::default(), &[], Page::default()).await.unwrap().value.unwrap();
     assert_eq!(all.len(), 3);
     assert!(all.iter().all(|r| r.id().rev.is_some()), "list returns pinned representations");
     let f = ListFilter(vec![ListCondition::Compare {
@@ -252,7 +252,7 @@ async fn list_empty_and_compare() {
         op: CompareOp::Eq,
         value: RawJson(Bytes::from(r#""open""#.to_string())),
     }]);
-    assert_eq!(ids(s.list(&f, Page::default()).await.unwrap().value.unwrap()), vec!["a".to_string(), "c".to_string()]);
+    assert_eq!(ids(s.list(&f, &[], Page::default()).await.unwrap().value.unwrap()), vec!["a".to_string(), "c".to_string()]);
 }
 
 #[tokio::test]
@@ -261,15 +261,15 @@ async fn list_excludes_deleted_and_shows_latest() {
     s.put(ResourceId::head(Scope::This, Id("a".into())), body("Task", r#"{"status":"open"}"#), Guards::default()).await.unwrap();
     s.put(ResourceId::head(Scope::This, Id("a".into())), body("Task", r#"{"status":"closed"}"#), Guards::default()).await.unwrap(); // update
     s.put(ResourceId::head(Scope::This, Id("b".into())), body("Task", "{}"), Guards::default()).await.unwrap();
-    s.delete(ResourceId::head(Scope::This, Id("b".into())), None).await.unwrap(); // tombstoned
+    s.delete(ResourceId::head(Scope::This, Id("b".into())), None, false, false).await.unwrap(); // tombstoned
     let open = ListFilter(vec![ListCondition::Compare {
         field: FieldPath(vec!["body".into(), "status".into()]),
         op: CompareOp::Eq,
         value: RawJson(Bytes::from(r#""closed""#.to_string())),
     }]);
     // a's latest is closed (matches); b is deleted (excluded)
-    assert_eq!(ids(s.list(&open, Page::default()).await.unwrap().value.unwrap()), vec!["a".to_string()]);
-    assert_eq!(ids(s.list(&ListFilter::default(), Page::default()).await.unwrap().value.unwrap()), vec!["a".to_string()]);
+    assert_eq!(ids(s.list(&open, &[], Page::default()).await.unwrap().value.unwrap()), vec!["a".to_string()]);
+    assert_eq!(ids(s.list(&ListFilter::default(), &[], Page::default()).await.unwrap().value.unwrap()), vec!["a".to_string()]);
 }
 
 #[tokio::test]
@@ -278,20 +278,150 @@ async fn list_has_missing_matches_type_limit() {
     s.put(ResourceId::head(Scope::This, Id("x".into())), body("Task", r#"{"assignee":"kai","title":"Fix the Login"}"#), Guards::default()).await.unwrap();
     s.put(ResourceId::head(Scope::This, Id("y".into())), body("Bug", "{}"), Guards::default()).await.unwrap();
     let has = ListFilter(vec![ListCondition::Has { field: FieldPath(vec!["body".into(), "assignee".into()]) }]);
-    assert_eq!(ids(s.list(&has, Page::default()).await.unwrap().value.unwrap()), vec!["x".to_string()]);
+    assert_eq!(ids(s.list(&has, &[], Page::default()).await.unwrap().value.unwrap()), vec!["x".to_string()]);
     let missing = ListFilter(vec![ListCondition::Missing { field: FieldPath(vec!["body".into(), "assignee".into()]) }]);
-    assert_eq!(ids(s.list(&missing, Page::default()).await.unwrap().value.unwrap()), vec!["y".to_string()]);
+    assert_eq!(ids(s.list(&missing, &[], Page::default()).await.unwrap().value.unwrap()), vec!["y".to_string()]);
     let is_bug = ListFilter(vec![ListCondition::IsType { r#type: RelativeId("Bug".into()), exact: false }]);
-    assert_eq!(ids(s.list(&is_bug, Page::default()).await.unwrap().value.unwrap()), vec!["y".to_string()]);
+    assert_eq!(ids(s.list(&is_bug, &[], Page::default()).await.unwrap().value.unwrap()), vec!["y".to_string()]);
     // case-insensitive substring match
     let m = ListFilter(vec![ListCondition::Matches {
         field: FieldPath(vec!["body".into(), "title".into()]),
         pattern: "login".into(),
         using: MatchKind::Substring,
     }]);
-    assert_eq!(ids(s.list(&m, Page::default()).await.unwrap().value.unwrap()), vec!["x".to_string()]);
-    let limited = s.list(&ListFilter::default(), Page { limit: Some(1), ..Default::default() }).await.unwrap().value.unwrap();
+    assert_eq!(ids(s.list(&m, &[], Page::default()).await.unwrap().value.unwrap()), vec!["x".to_string()]);
+    let limited = s.list(&ListFilter::default(), &[], Page { limit: Some(1), ..Default::default() }).await.unwrap().value.unwrap();
     assert_eq!(limited.len(), 1);
+}
+
+// ---- SORT (core.lumen#SortKey) --------------------------------------------------------------
+// `sort` is offered iff `ListCaps.sort`; this store advertises `true`, so these pin the ordering it
+// must then honor: direction-aware single key, lexicographic multi-key with an id tiebreak, a
+// missing field ordered consistently (never faulting), a bad field faulting even on an empty scope,
+// and a page walk that stays deterministic in sorted (not id) order.
+
+fn sort_key(field: &[&str], dir: SortDirection) -> SortKey {
+    SortKey { field: FieldPath(field.iter().map(|s| s.to_string()).collect()), direction: dir }
+}
+
+#[tokio::test]
+async fn sort_is_advertised() {
+    let s = scope();
+    let caps = s.capabilities();
+    let list = caps
+        .iter()
+        .find_map(|c| match c {
+            PrimitiveCapabilities::List(l) => Some(l),
+            _ => None,
+        })
+        .expect("a list capability is advertised");
+    assert!(list.sort, "this store advertises server-side sort");
+}
+
+#[tokio::test]
+async fn sort_single_key_ascending_then_descending() {
+    let s = scope();
+    s.put(ResourceId::head(Scope::This, Id("a".into())), body("Task", r#"{"rank":"m"}"#), Guards::default()).await.unwrap();
+    s.put(ResourceId::head(Scope::This, Id("b".into())), body("Task", r#"{"rank":"a"}"#), Guards::default()).await.unwrap();
+    s.put(ResourceId::head(Scope::This, Id("c".into())), body("Task", r#"{"rank":"z"}"#), Guards::default()).await.unwrap();
+    let asc = vec![sort_key(&["body", "rank"], SortDirection::Asc)];
+    assert_eq!(
+        ids(s.list(&ListFilter::default(), &asc, Page::default()).await.unwrap().value.unwrap()),
+        vec!["b".to_string(), "a".to_string(), "c".to_string()],
+        "ranks a < m < z",
+    );
+    let desc = vec![sort_key(&["body", "rank"], SortDirection::Desc)];
+    assert_eq!(
+        ids(s.list(&ListFilter::default(), &desc, Page::default()).await.unwrap().value.unwrap()),
+        vec!["c".to_string(), "a".to_string(), "b".to_string()],
+        "descending reverses the present values; z > m > a",
+    );
+}
+
+#[tokio::test]
+async fn sort_multi_key_is_lexicographic_with_id_tiebreak() {
+    let s = scope();
+    s.put(ResourceId::head(Scope::This, Id("r1".into())), body("Task", r#"{"group":"b","rank":"2"}"#), Guards::default()).await.unwrap();
+    s.put(ResourceId::head(Scope::This, Id("r2".into())), body("Task", r#"{"group":"a","rank":"9"}"#), Guards::default()).await.unwrap();
+    s.put(ResourceId::head(Scope::This, Id("r3".into())), body("Task", r#"{"group":"a","rank":"1"}"#), Guards::default()).await.unwrap();
+    let keys = vec![
+        sort_key(&["body", "group"], SortDirection::Asc),
+        sort_key(&["body", "rank"], SortDirection::Asc),
+    ];
+    // group `a` before `b`; within `a`, rank 1 before 9 (the secondary key breaks the tie).
+    assert_eq!(
+        ids(s.list(&ListFilter::default(), &keys, Page::default()).await.unwrap().value.unwrap()),
+        vec!["r3".to_string(), "r2".to_string(), "r1".to_string()],
+    );
+}
+
+#[tokio::test]
+async fn sort_missing_field_orders_after_present_and_never_faults() {
+    let s = scope();
+    s.put(ResourceId::head(Scope::This, Id("has1".into())), body("Task", r#"{"rank":"b"}"#), Guards::default()).await.unwrap();
+    s.put(ResourceId::head(Scope::This, Id("has2".into())), body("Task", r#"{"rank":"a"}"#), Guards::default()).await.unwrap();
+    s.put(ResourceId::head(Scope::This, Id("miss1".into())), body("Task", "{}"), Guards::default()).await.unwrap();
+    s.put(ResourceId::head(Scope::This, Id("miss2".into())), body("Task", "{}"), Guards::default()).await.unwrap();
+    let asc = vec![sort_key(&["body", "rank"], SortDirection::Asc)];
+    // present values (a, b) first in order; the two missing sort AFTER them, broken by id — and the
+    // request succeeds (a missing field is ordered, not a fault).
+    assert_eq!(
+        ids(s.list(&ListFilter::default(), &asc, Page::default()).await.unwrap().value.unwrap()),
+        vec!["has2".to_string(), "has1".to_string(), "miss1".to_string(), "miss2".to_string()],
+    );
+}
+
+#[tokio::test]
+async fn sort_bad_field_faults_on_an_empty_scope() {
+    // The fault is a property of the REQUEST, not the data: an empty scope with a first segment
+    // outside the nine roots still faults, exactly as the same bad field would in a filter.
+    let s = scope();
+    let bad = vec![sort_key(&["nonsense"], SortDirection::Asc)];
+    let got = s.list(&ListFilter::default(), &bad, Page::default()).await;
+    assert!(matches!(got, Err(BdpError::InvalidParameter { .. })), "got {got:?}");
+}
+
+#[tokio::test]
+async fn sort_bad_field_faults_with_resources_present() {
+    let s = scope();
+    s.put(ResourceId::head(Scope::This, Id("a".into())), body("Task", r#"{"rank":"x"}"#), Guards::default()).await.unwrap();
+    let bad = vec![sort_key(&["notaroot", "x"], SortDirection::Asc)];
+    let got = s.list(&ListFilter::default(), &bad, Page::default()).await;
+    assert!(matches!(got, Err(BdpError::InvalidParameter { .. })), "got {got:?}");
+}
+
+#[tokio::test]
+async fn sort_pagination_walks_in_sorted_order_to_exhaustion() {
+    let s = scope();
+    // ranks INVERSE to id order, so a walk that resumed by id rather than by position would skip or
+    // repeat: ids a..e carry ranks 5..1.
+    for (id, rank) in [("a", "5"), ("b", "4"), ("c", "3"), ("d", "2"), ("e", "1")] {
+        s.put(ResourceId::head(Scope::This, Id(id.into())), body("Task", &format!(r#"{{"rank":"{rank}"}}"#)), Guards::default()).await.unwrap();
+    }
+    let asc = vec![sort_key(&["body", "rank"], SortDirection::Asc)];
+    // sorted asc by rank: e(1), d(2), c(3), b(4), a(5).
+    let mut seen: Vec<String> = Vec::new();
+    let mut after: Option<Cursor> = None;
+    for _ in 0..10 {
+        let page = s
+            .list(&ListFilter::default(), &asc, Page { after: after.clone(), from: None, limit: Some(2) })
+            .await
+            .unwrap();
+        let reps = page.value.unwrap();
+        if reps.is_empty() {
+            break;
+        }
+        seen.extend(ids(reps));
+        match page.protocol.cursor {
+            Some(c) => after = Some(c),
+            None => break,
+        }
+    }
+    assert_eq!(
+        seen,
+        vec!["e", "d", "c", "b", "a"].into_iter().map(String::from).collect::<Vec<_>>(),
+        "the walk yields the whole scope once, in sorted order, resuming by position",
+    );
 }
 
 #[tokio::test]
@@ -305,11 +435,11 @@ async fn istype_subtype_prefix() {
     }
     s.apply(&writes).await.unwrap();
     let sub = ListFilter(vec![ListCondition::IsType { r#type: RelativeId("bead/issue".into()), exact: false }]);
-    assert_eq!(s.list(&sub, Page::default()).await.unwrap().value.unwrap().len(), n / 2, "subtype prefix matched every bead/issue/*");
+    assert_eq!(s.list(&sub, &[], Page::default()).await.unwrap().value.unwrap().len(), n / 2, "subtype prefix matched every bead/issue/*");
     let leaf = ListFilter(vec![ListCondition::IsType { r#type: RelativeId("bead/issue/bug".into()), exact: true }]);
-    assert_eq!(s.list(&leaf, Page::default()).await.unwrap().value.unwrap().len(), n / 2, "exact leaf");
+    assert_eq!(s.list(&leaf, &[], Page::default()).await.unwrap().value.unwrap().len(), n / 2, "exact leaf");
     let interior = ListFilter(vec![ListCondition::IsType { r#type: RelativeId("bead/issue".into()), exact: true }]);
-    assert_eq!(s.list(&interior, Page::default()).await.unwrap().value.unwrap().len(), 0, "exact interior matches no stored bead");
+    assert_eq!(s.list(&interior, &[], Page::default()).await.unwrap().value.unwrap().len(), 0, "exact interior matches no stored bead");
 }
 
 /// A condition kind outside the advertised set is `InvalidParameter`, NOT `LimitExceeded`.
@@ -328,7 +458,7 @@ async fn list_unadvertised_condition_is_invalid_parameter() {
         field: FieldPath(vec!["body".into(), "tags".into()]),
         value: RawJson(Bytes::from(b"\"x\"".to_vec())),
     }]);
-    match s.list(&filter, Page::default()).await {
+    match s.list(&filter, &[], Page::default()).await {
         Err(BdpError::InvalidParameter { capability, .. }) => assert_eq!(
             capability, "list.conditions",
             "the refusal must name the discovery field a client can read to predict it"
@@ -339,7 +469,7 @@ async fn list_unadvertised_condition_is_invalid_parameter() {
     // that refuses every filter, which is the failure the single-arm version could not see.
     let ok = ListFilter(vec![ListCondition::Has { field: FieldPath(vec!["body".into(), "tags".into()]) }]);
     assert_eq!(
-        s.list(&ok, Page::default()).await.unwrap().value.unwrap().len(),
+        s.list(&ok, &[], Page::default()).await.unwrap().value.unwrap().len(),
         1,
         "an ADVERTISED condition kind must still match"
     );
@@ -353,7 +483,7 @@ async fn changes_reads_the_append_log() {
     s.put(ResourceId::head(Scope::This, Id("x".into())), body("Task", r#"{"n":1}"#), Guards::default()).await.unwrap(); // create
     s.put(ResourceId::head(Scope::This, Id("x".into())), body("Task", r#"{"n":2}"#), Guards::default()).await.unwrap(); // update
     s.put(ResourceId::head(Scope::This, Id("y".into())), body("Task", "{}"), Guards::default()).await.unwrap(); // create
-    s.delete(ResourceId::head(Scope::This, Id("y".into())), None).await.unwrap(); // delete
+    s.delete(ResourceId::head(Scope::This, Id("y".into())), None, false, false).await.unwrap(); // delete
 
     let res = s.changes(Page::default(), None, None).await.unwrap();
     let events = res.value.unwrap();
@@ -405,7 +535,7 @@ async fn export_import_roundtrip_set_current() {
     let b = scope();
     let rep = b.import(&exp, ImportStrategy::SetCurrent).await.unwrap();
     assert!(rep.value.is_some() && !rep.not_implemented, "import reported");
-    assert_eq!(b.list(&ListFilter::default(), Page::default()).await.unwrap().value.unwrap().len(), 2, "both beads imported");
+    assert_eq!(b.list(&ListFilter::default(), &[], Page::default()).await.unwrap().value.unwrap().len(), 2, "both beads imported");
     match b.get(&ResourceId::head(Scope::This, Id("x".into())), None).await.unwrap().value.unwrap() {
         Representation::Bead { kind, properties, .. } => {
             assert_eq!(kind.0.as_ref(), "Task", "kind survived the round-trip");
@@ -723,7 +853,7 @@ async fn every_ruled_root_resolves_without_faulting() {
     // read as a correct refusal rather than the defect it is.
     for root in NINE_ROOTS {
         let f = ListFilter(vec![ListCondition::Has { field: FieldPath(vec![root.to_string()]) }]);
-        let got = s.list(&f, Page::default()).await;
+        let got = s.list(&f, &[], Page::default()).await;
         assert!(got.is_ok(), "`{root}` is a ruled root and must not fault; got {:?}", got.err());
     }
 }
@@ -740,7 +870,7 @@ async fn a_non_envelope_root_is_refused_not_resolved_against_the_body() {
         op: CompareOp::Eq,
         value: RawJson(Bytes::from(r#""found-me""#.to_string())),
     }]);
-    match s.list(&f, Page::default()).await {
+    match s.list(&f, &[], Page::default()).await {
         Err(BdpError::InvalidParameter { detail, .. }) => assert!(
             detail.contains("nonsense") && detail.contains("not a root member"),
             "the refusal must name the offending segment; got {detail}"
@@ -758,7 +888,7 @@ async fn a_non_envelope_root_is_refused_not_resolved_against_the_body() {
         value: RawJson(Bytes::from(r#""found-me""#.to_string())),
     }]);
     assert_eq!(
-        ids(s.list(&ok, Page::default()).await.unwrap().value.unwrap()),
+        ids(s.list(&ok, &[], Page::default()).await.unwrap().value.unwrap()),
         vec!["a".to_string()],
         "the body-rooted form must still match, or the refusal above is satisfied by a `list` that \
          refuses everything"
@@ -786,8 +916,8 @@ async fn a_filter_on_id_names_the_identity_never_a_body_member_called_id() {
     // been observed to fail. The default arm answered both the other way round, which is the exact
     // example the normative line gives, and one message now shows both inversions.
     let hits = (
-        ids(s.list(&by_identity, Page::default()).await.unwrap().value.unwrap()),
-        ids(s.list(&by_body_member, Page::default()).await.unwrap().value.unwrap()),
+        ids(s.list(&by_identity, &[], Page::default()).await.unwrap().value.unwrap()),
+        ids(s.list(&by_body_member, &[], Page::default()).await.unwrap().value.unwrap()),
     );
     assert_eq!(
         hits,
@@ -807,7 +937,7 @@ async fn missing_on_a_non_envelope_root_faults_rather_than_matching_every_resour
     }
     // `["assignee"]` where `["body","assignee"]` was meant — the plausible typo, not a contrived one.
     let typo = ListFilter(vec![ListCondition::Missing { field: FieldPath(vec!["assignee".into()]) }]);
-    match s.list(&typo, Page::default()).await {
+    match s.list(&typo, &[], Page::default()).await {
         Err(BdpError::InvalidParameter { .. }) => {}
         Ok(res) => panic!(
             "a typo'd root in `missing` used to resolve against the body, find nothing, and report \
@@ -820,7 +950,7 @@ async fn missing_on_a_non_envelope_root_faults_rather_than_matching_every_resour
     let correct =
         ListFilter(vec![ListCondition::Missing { field: FieldPath(vec!["body".into(), "assignee".into()]) }]);
     assert_eq!(
-        s.list(&correct, Page::default()).await.unwrap().value.unwrap().len(),
+        s.list(&correct, &[], Page::default()).await.unwrap().value.unwrap().len(),
         2,
         "the well-formed form must still match both"
     );
@@ -838,7 +968,7 @@ async fn a_ruled_root_with_an_absent_sub_member_is_a_no_match_not_a_fault() {
             op: CompareOp::Eq,
             value: RawJson(Bytes::from(r#""x""#.to_string())),
         }]);
-        let got = s.list(&f, Page::default()).await;
+        let got = s.list(&f, &[], Page::default()).await;
         assert!(
             got.is_ok(),
             "an absent SUB-member under a ruled root is a no-match, not a fault \
@@ -850,7 +980,7 @@ async fn a_ruled_root_with_an_absent_sub_member_is_a_no_match_not_a_fault() {
     // A ruled root this scope does not EXPOSE is the same no-match, not a refusal.
     let unexposed = ListFilter(vec![ListCondition::Has { field: FieldPath(vec!["provenance".into()]) }]);
     assert!(
-        s.list(&unexposed, Page::default()).await.unwrap().value.unwrap().is_empty(),
+        s.list(&unexposed, &[], Page::default()).await.unwrap().value.unwrap().is_empty(),
         "`provenance` is a ruled root this scope states as null, so `has` is FALSE — no-match, not \
          a fault, and not a 400 either"
     );

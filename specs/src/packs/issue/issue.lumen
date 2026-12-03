@@ -35,11 +35,11 @@ type text is string
 
 /// description: Issue — a unit of work. `owner`/`assignee` are native human strings, deliberately NOT BDP refs (outside BDP attribution).
 /// normative: An Issue holds NO dependency edges as fields — a dependency is a `Dependency` relationship resource (§1.2). The blocked facts (`isBlocked`, `blockedByCount`) are COMPUTED: derived from the Dependency graph and revision-transparent — reading or recomputing one never advances the Issue's revision, emits no change event, and never enters its content hash.
-/// normative: Labels and comments are rev-neutral annotation resources that point AT an Issue; they are not fields here.
+/// normative: Labels and comments are rev-neutral annotation resources ([[stdlib.lumen#Annotation]]) that point AT an Issue; they are not fields here. `labels` surfaces stdlib `Label`, `comments` surfaces stdlib `Comment`, each a reverse-lookup on `target = this issue`.
 /// cli.edge: `--blocks TARGET` — this issue blocks TARGET: a `Blocks` edge source = TARGET (the blocked/dependent), target = this issue (the blocker). Native: TARGET depends on this issue.
 /// cli.edge: `--blocked-by TARGET` — this issue is blocked by TARGET: a `Blocks` edge source = this issue (the blocked/dependent), target = TARGET (the blocker). Native `bd dep add <this> <TARGET>`.
 /// cli.edge: `--deps TYPE:ID` creates a dependency of the named concrete type; a bare `ID` defaults to `Blocks`.
-/// cli: `--labels`/`-l` (on create) and `--add-label`/`--remove-label`/`--set-labels` (on update) are annotation sugar — they create/delete rev-neutral `IssueLabel` resources pointing at the issue; `labels` is the computed reverse-lookup projection (§1.1.3), never a written Issue field.
+/// cli: `--labels`/`-l` (on create) and `--add-label`/`--remove-label`/`--set-labels` (on update) are annotation sugar — they create/delete rev-neutral stdlib `Label` resources ([[stdlib.lumen#Label]]) targeting the issue; `labels` is the computed reverse-lookup projection (over `Label.target = this issue`), never a written Issue field.
 /// cli: the gnarly create flows are designated operations (`cli.create`), not flag sugar — `--parent` (hierarchical child + id derivation), `--graph` (plan file), `-f`/`--file` (one issue per `##` heading).
 
 type Issue is Bead {
@@ -97,28 +97,28 @@ type Issue is Bead {
   computed isBlocked:      bool,
   computed blockedByCount: integer,
 
-  // -- computed: annotation + edge projections (reverse lookups; see §1.1.3, §1.2) --
-  computed labels:       set<ref<IssueLabel>>,
-  computed comments:     [ ref<IssueComment> ],
+  // -- computed: annotation + edge projections (reverse lookups; see §1.2 and the stdlib annotation model) --
+  computed labels:       set<ref<Label>>,
+  computed comments:     [ ref<Comment> ],
   computed dependencies: [ ref<Dependency> ],
 
   // -- computed: provenance projection --
   // createdBy is a temporary hack — the create actor, projected from provenance
   computed createdBy: text,
 
-  // -- serviceManaged: service-stored state — not client-settable, but NOT
+  // -- readonly: service-stored state — non-settable, but NOT
   //    revision-transparent (so NOT `computed`, which is DERIVED). The reference
   //    backend proved the distinction: a lease is stored, not recomputed. --
-  serviceManaged closedBySession:  text,
+  readonly closedBySession:  text,
   // arrivalSeq = commit-ordered create sequence (ephemeral-plane rows)
-  serviceManaged arrivalSeq:       integer,
+  readonly arrivalSeq:       integer,
   // lease / heartbeat (ephemeral, node-local; absent when unclaimed)
-  serviceManaged leaseExpiresAt:   Timestamp,
-  serviceManaged heartbeatAt:      Timestamp,
-  serviceManaged leaseGrantedNode: text,
+  readonly leaseExpiresAt:   Timestamp,
+  readonly heartbeatAt:      Timestamp,
+  readonly leaseGrantedNode: text,
   // compaction state
-  serviceManaged compactionLevel:  integer,
-  serviceManaged compactedAt:      Timestamp,
+  readonly compactionLevel:  integer,
+  readonly compactedAt:      Timestamp,
 }
 
 // Elided from the model — internal routing / hydration that never reaches the wire:
@@ -198,33 +198,31 @@ type Event is Issue {
 type MolType = "swarm" | "patrol" | "work"
 /// description: WorkType — assignment model.
 type WorkType = "mutex" | "open_competition"
-/// description: Duration — a time span (e.g. a gate timeout); wire form (ISO-8601 vs native span) is a small open.
-type Duration is string
 /// description: BondRef — a reference to a constituent proto in a compound molecule's lineage.
 type BondRef = ref<Issue>
 
 // -----------------------------------------------------------------------------
-// §1.1.3  As-built annotations — IssueLabel / IssueComment (rev-neutral)
+// §1.1.3  Annotations — labels and comments come from the stdlib pack
 // -----------------------------------------------------------------------------
-// The as-built label and comment, as temporary self-contained types — this file
-// stays a clean as-built; any cross-pack unification is a later sweep, out of scope
-// here. Both are rev-neutral: they point AT an issue and writing one never advances
-// the issue's revision; a target's `labels` / `comments` (§1.1) are the
-// reverse-lookup projections over them.
-
-/// description: IssueLabel — a named tag on an issue (the as-built label).
-/// normative: Natural key (`issue`, `name`) — at most one Label of a given `name` per issue.
-type IssueLabel is Bead {
-  issue: ref<Issue>,     // the labelled issue
-  name:  text,           // the label string
-}
-
-/// description: IssueComment — free-text commentary on an issue (the as-built comment). Many per issue; no natural key.
-type IssueComment is Bead {
-  issue:   ref<Issue>,   // the commented issue
-  author?: text,         // native author string — NOT a ref
-  body:    text,         // the comment text
-}
+// The as-built `IssueLabel` / `IssueComment` are RETIRED. The label and comment are
+// the generic stdlib annotation types — `Label` and `Comment` over `Annotation`
+// ([[stdlib.lumen#Annotation]]) — which target ANY resource through a soft
+// `target: ref<resource>`. An issue's annotations are just those whose `target` IS
+// the issue; §1.1's `computed labels` / `comments` are the reverse-lookup
+// projections over `target`.
+//
+// What carried over in the unification:
+//   - IssueLabel (`issue`, `name`)  →  stdlib Label (`target`, `name`): the
+//     per-issue key generalises to a per-target key (0.2.3 enforces it with a
+//     pack-layer upsert guard — see stdlib §1.2 KEY ENFORCEMENT).
+//   - IssueComment `author?` (a writable field)  →  stdlib Comment `computed
+//     author`: the creating actor is projected from provenance, not a write input,
+//     matching the reference implementation (no author parameter) and mirroring
+//     this file's own `computed createdBy`.
+//   - stdlib Comment additionally gains optional threading (`inReplyTo`); the
+//     issue's flat `comments` projection ignores it and orders by `(createdAt, id)`.
+// Both stay rev-neutral to the issue — writing one never advances the issue's
+// revision.
 
 // -----------------------------------------------------------------------------
 // §1.1.2  Storage class — the "a wisp is ephemeral" finding
@@ -249,8 +247,8 @@ type IssueComment is Bead {
 // §1.2  Dependency — the relationship, as an edge resource
 // -----------------------------------------------------------------------------
 
-/// description: Dependency — a relationship FROM an Issue, carried as a first-class edge resource. It has its own identity, revision history and provenance; `createdBy`/`threadId` are ordinary body properties, not a second-class metadata bag. `unique` keys the edge by its natural key (source, target); its id derives deterministically — at most one Dependency of a given concrete type between a given pair.
-/// normative: `abstract` — only the concrete subtypes below are instantiated. Creating, re-typing or deleting a Dependency does NOT touch its endpoints' revisions; the edge carries its own identity and history. Delete is a tombstone (a terminal revision), not an erasure.
+/// description: Dependency — a relationship FROM an Issue, carried as a first-class edge resource. It has its own identity, revision history and provenance; `createdBy`/`threadId` are ordinary body properties, not a second-class metadata bag. `unique` keys the edge by its natural key `(source, target)` — at most ONE Dependency between a given pair, regardless of type; its id derives deterministically from that pair, and `type` is a non-key attribute of that single edge.
+/// normative: `abstract` — only the concrete subtypes below are instantiated. Creating a Dependency, changing its type (remove + re-add — there is no in-place retype) or deleting it does NOT touch its endpoints' revisions; the edge carries its own identity and history. Delete is a tombstone (a terminal revision), not an erasure.
 /// normative: TARGET — the parent target is `resource`, not `Issue`. Most edges point at Issues, but the attribution edges point at a PRINCIPAL (`AuthoredBy`/`AssignedTo`/`ApprovedBy`/`DelegatedFrom`), `Attests` at a skill/claim, and `CausedBy` at the triggering event. Only the homogeneous Issue→Issue subset (`ReadyAffecting` and below) narrows the target, and only a homogeneous graph can be `acyclic`.
 abstract type Dependency is unique rel<Issue, resource> {
   createdBy?: text,     // native creator string — NOT a BDP attribution
@@ -279,6 +277,8 @@ abstract type Dependency is unique rel<Issue, resource> {
 // Issue>`); `unique` is inherited from Dependency and the restipulation keeps it.
 
 /// description: ReadyAffecting — an edge that affects an issue's ready-work status; both endpoints are Issues. Abstract. NOT acyclic as a whole (`WaitsFor` permits mutual waits — see §1.3).
+/// referential-integrity: cascade
+/// normative: `cascade` ([[core.lumen#rel]]) — the ready-affecting Issue→Issue dependency graph does not outlive its issues: deleting an endpoint reaps these edges (or, without `cascade`, restricts the delete with `referential-integrity`). Inherited by `HardBlocking`/`Blocks`/`ConditionalBlocks`/`WaitsFor`/`ParentChild`. The rest of the `Dependency` tree keeps the default `dangle` — an attribution or pointer edge (`AuthoredBy`, `CausedBy`, …) survives a retired endpoint, resolving to its tombstone.
 /// normative: Narrows the parent target from `resource` to `Issue`. (Whether a refinement may narrow a parent rel's endpoints is a Lumen-scrub question; the intent is the conformance list `is Dependency rel<Issue, Issue>`.)
 abstract type ReadyAffecting is Dependency rel<Issue, Issue> {}
 
@@ -369,42 +369,66 @@ type DelegatedFrom is Dependency {}
 // carry no domain `E`. (`Result` / `rep` / `Problem` are core types.)
 
 /// description: Domain refusals of `claimIssue`.
-type ClaimError     = "already-claimed" | "closed"
+type ClaimError = union {
+  /// description: Already claimed by another worker.
+  alreadyClaimed
+  /// description: The issue is closed.
+  closed
+}
 /// description: Domain refusal of `claimNextIssue`.
-type ClaimNextError = "none-ready"
+type ClaimNextError = union {
+  /// description: No issue is ready to claim.
+  noneReady
+}
 /// description: Domain refusals of `releaseIssue`.
-type ReleaseError   = "not-claimed" | "not-owner"
+type ReleaseError = union {
+  /// description: The issue is not claimed.
+  notClaimed
+  /// description: The caller is not the current owner.
+  notOwner
+}
 /// description: Domain refusals of `heartbeatIssue`.
-type HeartbeatError = "not-claimed" | "not-owner" | "lease-expired"
-/// description: Domain refusals of `closeIssue`. `not-closable` carries the count of open children that blocked the close when `force` was not set.
+type HeartbeatError = union {
+  /// description: The issue is not claimed.
+  notClaimed
+  /// description: The caller is not the current owner.
+  notOwner
+  /// description: The claim lease has expired.
+  leaseExpired
+}
+/// description: Domain refusals of `closeIssue`. `notClosable` carries the count of open children (or live blockers) that blocked the close when `force` was not set.
 type CloseError = union {
   /// description: The issue is already closed.
   alreadyClosed
-  /// description: The issue has open children (or live blockers) and `force` was not set; `openChildren` is how many blocked the close.
+  /// description: The issue has open children or a live blocker and `force` was not set; `openChildren` is how many blocked the close.
   notClosable { openChildren: integer }
 }
 /// description: Domain refusal of `reopenIssue`.
-type ReopenError    = "not-closed"
-/// description: Domain refusals of `advanceMolecule`.
-type AdvanceError   = "not-a-molecule" | "no-next-step" | "gate-unmet"
-/// description: Domain refusal of `compareAndSetMetadata` (optimistic concurrency).
-type CasError       = "expectation-mismatch"
-/// description: Domain refusal of `addDependency`. `would-cycle` carries the endpoints and whether the blocker is already an ancestor, so a client can render the cycle it refused.
-type DepAddError = union {
-  /// description: The edge would create a cycle in an acyclic graph. `source`/`target` are the proposed endpoints; `blockerIsAncestor` is true when `target` is already an ancestor of `source`.
-  wouldCycle { source: ref<Issue>, target: ref<resource>, blockerIsAncestor: bool }
+type ReopenError = union {
+  /// description: The issue is not closed.
+  notClosed
 }
-
-// > **Open** — the domain-error family is mixed after this change: `CloseError` and
-// > `DepAddError` carry structured arms (internally-tagged DUs), while the others stay
-// > string-literal unions. Whether to normalize the whole family to the DU form (every
-// > refusal `{kind, …}`, which matches the native 409 `{code, …members}` shape) or keep
-// > string literals where an arm is nullary is one model decision for the pack owner.
-// > **Open** — `addDependency` treats a same-key re-add as an upsert (silent success), but
-// > the native service refuses a duplicate edge with a typed conflict. Whether BDP should
-// > refuse (adding an `already-exists` arm to `DepAddError`) or keep the upsert is
-// > unresolved; a client relying on the refusal to detect "already linked" sees a false
-// > success under the upsert.
+/// description: Domain refusals of `advanceMolecule`.
+type AdvanceError = union {
+  /// description: The issue is not a molecule.
+  notAMolecule
+  /// description: There is no next step.
+  noNextStep
+  /// description: The step's gate is unmet.
+  gateUnmet
+}
+/// description: Domain refusal of `compareAndSetMetadata` (optimistic concurrency).
+type CasError = union {
+  /// description: The expected value did not match the current one.
+  expectationMismatch
+}
+/// description: Domain refusals of `addDependency`.
+type DepAddError = union {
+  /// description: The edge would create a cycle in an acyclic graph. Carries the thin cycle context — the dependent, the blocker, and whether the blocker is already an ancestor; full cycle PATHS are a separate read ([[issue.lumen#listDependencyCycles]]).
+  wouldCycle    { source: ref<Issue>, blocker: ref<Issue>, blockerIsAncestor: bool }
+  /// description: A Dependency already exists between this pair — one edge per pair (`unique` on `(source, target)`, [[issue.lumen#Dependency]]). Carries the existing and requested concrete types; change a type by remove + re-add.
+  alreadyExists { existingType: PathString, requestedType: PathString }
+}
 
 
 // -----------------------------------------------------------------------------
@@ -531,14 +555,14 @@ command deferIssue(
 /// cli.name: "reclaim"
 command reclaimIssues(where?: Filter) -> [ rep<Issue> ]
 
-/// description: Add a comment — writes an `IssueComment` annotation pointing at the issue (rev-neutral); `bd comment <id> <text>` (or read the text from `-f FILE`). (`issue/comment`.)
+/// description: Add a comment — writes a stdlib `Comment` annotation ([[stdlib.lumen#Comment]]) targeting the issue (rev-neutral); `author` is projected from provenance, not a parameter. `bd comment <id> <text>` (or read the text from `-f FILE`). (`issue/comment`.)
 /// cli.name: "comment"
 command addComment(
     /// cli.positional: 0
     issue: ref<Issue>,
     /// cli.positional: 1
     body:  text
-  ) -> rep<IssueComment>
+  ) -> rep<Comment>
 
 /// description: Compare-and-set a metadata value under optimistic concurrency. (`issue/metadata/compare-and-set`.)
 /// cli.name: "metadata compare-and-set"
@@ -557,7 +581,7 @@ command sweepIssues(tier?: string, dryRun?: bool) -> ImportReport
 // §2.C  Dependency graph (edge resources + traversal)
 // -----------------------------------------------------------------------------
 
-/// description: Add a dependency edge — CREATES a Dependency resource (default concrete type `Blocks`). `source` = the dependent/blocked issue, `target` = what it depends on (the blocker); `bd dep add <source> <target>`. A same-key re-add is the upsert that `unique` already implies, not a special path. (`issue/dep/add`.)
+/// description: Add a dependency edge — CREATES a Dependency resource (default concrete type `Blocks`) with create-semantics (fail-if-exists). `source` = the dependent/blocked issue, `target` = what it depends on (the blocker); `bd dep add <source> <target>`. A re-add of an EXISTING pair REFUSES — one edge per pair ([[issue.lumen#Dependency]]) — faulting `DepAddError.alreadyExists` (409) with the existing and requested types; it is NOT an upsert. Change an edge's type by remove + re-add (native `bd`'s flow). (`issue/dep/add`.)
 /// cli.name: "dep add"
 command addDependency(
     /// cli.positional: 0
@@ -576,16 +600,13 @@ command addDependency(
     threadId?:  text
   ) -> Result<rep<Dependency>, DepAddError>
 
-/// description: Remove a dependency edge — DELETES (tombstones) the Dependency resource, identified by its `(source, target, type)` endpoint pair (native `bd dep remove <source> <target>`), symmetric with `dep add`. (`issue/dep/remove`.)
+/// description: Remove a dependency edge — DELETES (tombstones) the Dependency resource, identified by its `(source, target)` pair — one edge per pair, so no type is needed (native `bd dep remove <source> <target>`), symmetric with `dep add`. (`issue/dep/remove`.)
 /// cli.name: "dep remove"
 command removeDependency(
     /// cli.positional: 0
     source: ref<Issue>,
     /// cli.positional: 1
-    target: ref<resource>,
-    /// cli.alias: -t
-    /// cli.flag: --type
-    type?:  PathString
+    target: ref<resource>
   ) -> Rev
 
 /// description: The dependency edges of an issue — the Dependency resources on a source. (`issue/dep/edges`.)

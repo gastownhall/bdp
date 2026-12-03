@@ -235,6 +235,26 @@ pub struct FieldPath(pub Vec<String>);
 #[derive(Clone, Debug, Default)]
 pub struct ListFilter(pub Vec<ListCondition>);
 
+/// `SortKey` — one ordering term for `list` (core.lumen#SortKey): a `field` to order by and a
+/// `direction`. A `[SortKey]` is LEXICOGRAPHIC: the first key is primary, each next breaks ties.
+/// `field` is a root-addressed `FieldPath` over the envelope, exactly as a `Filter` condition's
+/// field — a first segment that is not an envelope field faults `400 invalid-parameter`. Offered
+/// iff `ListCaps.sort`; a scope advertising `false` faults `400` on any sort request, one
+/// advertising `true` MUST honour the ordering (core.lumen#ListCaps).
+#[derive(Clone, Debug)]
+pub struct SortKey {
+    pub field: FieldPath,
+    pub direction: SortDirection,
+}
+
+/// Ascending (the default) or descending (core.lumen#SortKey `direction`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SortDirection {
+    #[default]
+    Asc,
+    Desc,
+}
+
 #[derive(Clone, Debug)]
 pub enum ListCondition {
     Compare { field: FieldPath, op: CompareOp, value: RawJson },
@@ -606,7 +626,33 @@ pub struct PutCaps { pub if_match: bool, pub if_absent: bool }
 pub struct PatchCaps { pub if_match: bool }
 
 #[derive(Clone, Debug, Default)]
-pub struct DeleteCaps { pub if_match: bool }
+pub struct DeleteCaps {
+    pub if_match: bool,
+    /// Present/`true` iff the scope ENFORCES `cascade`-typed referential integrity
+    /// (core.lumen#DeleteCaps): a `delete` without `cascade` faults `referential-integrity` (409)
+    /// rather than leaving a `cascade`-typed dependent dangling.
+    pub referential_integrity: bool,
+    /// Present/`true` iff `delete` accepts `?cascade=true` to REAP `cascade`-typed dependents.
+    /// Requires `referential_integrity` (nothing to reap without the disposition tracked).
+    pub cascade: bool,
+    /// Present/`true` iff `delete` accepts `?dryRun=true` to preview the outcome without committing.
+    pub dry_run: bool,
+}
+
+/// The settled outcome of `delete` (core.lumen#DeleteResult) — a SUPERSET of a bare `Rev` return.
+#[derive(Clone, Debug)]
+pub struct DeleteResult {
+    /// The target's tombstone ref. `rev` is present when the delete committed; ABSENT (the ref is
+    /// unpinned) under `dry_run`, which mints nothing.
+    pub target: ResourceId,
+    /// The `cascade`-typed structural dependents reaped (transitively) because the target was
+    /// retired under `cascade`; under `dry_run`, the set that WOULD be reaped. Pinned tombstone refs
+    /// when committed, unpinned under `dry_run`. Empty when the delete touched only its target.
+    pub cascaded: Vec<ResourceId>,
+    /// Echoes the request — `true` ⇒ nothing was committed (`target.rev` absent, `cascaded` the
+    /// projection of what a real delete would retire).
+    pub dry_run: bool,
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct ApplyCaps { pub max_writes: Option<u32>, pub acyclicity: bool }
@@ -731,6 +777,10 @@ pub enum BdpError {
     /// from `RevisionMismatch` (optimistic concurrency) and from a declared uniqueness constraint.
     /// Wire: 409 `already-exists`.
     AlreadyExists(ResourceId),
+    /// A `delete` without `cascade` while a `cascade`-typed structural dependent stands
+    /// (core.lumen#rel / #delete): the delete commits NOTHING and RESTRICTS. Carries the target
+    /// whose deletion was restricted. Wire: 409 `referential-integrity`.
+    ReferentialIntegrity(ResourceId),
     RevisionMismatch { id: ResourceId, expected: Rev, found: Option<Rev> },
     Conflict(ConstraintViolation),
     /// A MALFORMED payload — a body that does not parse, or a patch document that does not apply.
@@ -888,7 +938,7 @@ pub trait BdpScope: Send + Sync {
         Ok(BdpResult::not_implemented())
     }
 
-    async fn list(&self, _filter: &ListFilter, _page: Page)
+    async fn list(&self, _filter: &ListFilter, _sort: &[SortKey], _page: Page)
         -> Result<BdpResult<Vec<Representation>>, BdpError> {
         Ok(BdpResult::not_implemented())
     }
@@ -971,9 +1021,16 @@ pub trait BdpScope: Send + Sync {
         Ok(BdpResult::not_implemented())
     }
 
-    /// delete — tombstone revision; idempotent.
-    async fn delete(&self, _target: ResourceId, _if_rev: Option<Rev>)
-        -> Result<BdpResult<ResourceId>, BdpError> {
+    /// delete — tombstone revision; idempotent. `cascade` reaps `cascade`-typed structural
+    /// dependents (transitively); without it a standing dependent RESTRICTS the delete
+    /// (`referential-integrity`, 409). `dry_run` previews the outcome without committing.
+    async fn delete(
+        &self,
+        _target: ResourceId,
+        _if_rev: Option<Rev>,
+        _cascade: bool,
+        _dry_run: bool,
+    ) -> Result<BdpResult<DeleteResult>, BdpError> {
         Ok(BdpResult::not_implemented())
     }
 

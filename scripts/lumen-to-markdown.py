@@ -45,6 +45,17 @@ def is_rule(s):   return bool(re.match(r'^// -{5,}', s))
 def collapse(s):  return re.sub(r' {2,}', ' ', s).strip()
 def cell(s):      return collapse(s).replace('|', r'\|')
 
+def bracket_delta(l):
+    # net open-bracket depth a CODE line contributes, used to tell a body-internal
+    # comment (body still open) from a trailing one (body closed). `///` metadata
+    # is prose, not structure; a trailing `// comment` and quoted strings may carry
+    # unbalanced brackets — strip all three before counting.
+    if l.lstrip().startswith('///'): return 0
+    s = re.sub(r'\s+//.*$', '', l)
+    s = re.sub(r'"(?:[^"\\]|\\.)*"', '', s)
+    return (s.count('{') + s.count('(') + s.count('[')
+            - s.count('}') - s.count(')') - s.count(']'))
+
 def split_top(s, sep='|'):
     # split on `sep` only at bracket depth 0 and outside quotes, so a `|` inside
     # a `{ of: "string" | "number" }` payload does not split the arm
@@ -240,7 +251,7 @@ while i < n:
         # own heading-slug rules.
         out += [f'<a id="{name}"></a>', '', f'### `{name}`', '']
         i += 1
-        desc, norms, decl, in_decl = [], [], [], False
+        desc, norms, decl, in_decl, depth = [], [], [], False, 0
         while i < n:
             l = src[i]
             if re.match(r'^## ', l) or is_banner(l) or is_rule(l): break
@@ -256,8 +267,10 @@ while i < n:
             if not in_decl and l.lstrip().startswith('//'):   # leading comment before the decl
                 i += 1; continue
             if in_decl and l.lstrip().startswith('//') and not l.lstrip().startswith('///'):
-                break                                          # trailing comment after the decl
-            in_decl = True; decl.append(l); i += 1
+                if depth > 0:                                  # body-internal comment — not the end
+                    i += 1; continue
+                break                                          # trailing comment after the decl body
+            in_decl = True; depth += bracket_delta(l); decl.append(l); i += 1
         for d in desc:    out += [collapse(d), '']
         for nrm in norms: out += [f'> **Normative.** {collapse(nrm)}', '']
         while decl and decl[-1].strip() == '': decl.pop()
