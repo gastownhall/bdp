@@ -7,11 +7,16 @@ name: conformance
 # THE PATH LIST MUST INCLUDE THE GATE'S LIVE SPEC INPUTS, not just conformance/.
 #
 # This is a LOCKSTEP gate: its whole purpose is that a spec change which alters a wire shape, with no
-# covering case, fails CI and cannot merge. It derives its coverage denominator at runtime by
-# `include_str!`ing two files OUTSIDE this directory:
+# covering case, fails CI and cannot merge. It derives its coverage denominator and its witnesses at
+# runtime from files OUTSIDE this directory — three `include_str!`d and one directory walked:
 #
 #   specs/generated/openapi/core.openapi.json   -> the denominator (ops + declared >=400 faults)
 #   specs/src/core/core.lumen                   -> the independent source-side witness
+#   specs/generated/schema/core.schema.json     -> the ProblemCode-register witness (2nd published artefact; #479)
+#   apps/bdptest/src/**                         -> the TS subsumption ledger's live file listing (walked, not include_str!'d)
+#
+# Only CORE's generated artefacts are inputs — the gate reads no pack `.lumen` (stdlib / issue /
+# memory), so a pack-only spec change correctly does not trigger it.
 #
 # Scoped to `conformance/**` alone, the gate NEVER RAN ON A SPEC CHANGE — the exact event it exists to
 # catch. A PR touching only `specs/` would not trigger it, and because the `push` filter matched too,
@@ -21,7 +26,8 @@ name: conformance
 #
 # Found when PR #411 (declaring `put/410` and `patch/410`, moving the surface 52 -> 54) was mergeable
 # with the gate never having run on it. Keep these paths in step with the `include_str!`s in
-# conformance/gate/src/lib.rs: adding a live input without adding it here silently re-opens this hole.
+# conformance/gate/src — the include_str!s AND the directory walks (subsumption's TS listing): adding
+# a live input without adding it here silently re-opens this hole.
 on:
   pull_request:
     paths:
@@ -29,6 +35,8 @@ on:
       - ".github/workflows/conformance.yml"
       - "specs/generated/openapi/core.openapi.json"
       - "specs/src/core/core.lumen"
+      - "specs/generated/schema/core.schema.json"
+      - "apps/bdptest/src/**"
   push:
     branches: [main]
     paths:
@@ -36,6 +44,8 @@ on:
       - ".github/workflows/conformance.yml"
       - "specs/generated/openapi/core.openapi.json"
       - "specs/src/core/core.lumen"
+      - "specs/generated/schema/core.schema.json"
+      - "apps/bdptest/src/**"
 
 jobs:
   gate:
