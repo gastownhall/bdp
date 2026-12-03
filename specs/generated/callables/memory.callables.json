@@ -42,11 +42,6 @@
           "name": "new",
           "type": "ref<Memory>",
           "required": true
-        },
-        {
-          "name": "ifSourceRevision",
-          "type": "Rev",
-          "required": false
         }
       ],
       "returns": "rep<SupersededBy>",
@@ -71,11 +66,6 @@
           "name": "dependency",
           "type": "ref<Constraint>",
           "required": true
-        },
-        {
-          "name": "ifSourceRevision",
-          "type": "Rev",
-          "required": false
         }
       ],
       "returns": "rep<Requires>",
@@ -100,11 +90,6 @@
           "name": "child",
           "type": "ref<Constraint>",
           "required": true
-        },
-        {
-          "name": "ifSourceRevision",
-          "type": "Rev",
-          "required": false
         }
       ],
       "returns": "rep<Subrequirement>",
@@ -129,11 +114,6 @@
           "name": "constraint",
           "type": "ref<Constraint>",
           "required": true
-        },
-        {
-          "name": "ifSourceRevision",
-          "type": "Rev",
-          "required": false
         }
       ],
       "returns": "rep<SubjectTo>",
