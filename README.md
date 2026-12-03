@@ -1,27 +1,25 @@
-# Beads Protocol
+# Beads Protocol (BDP)
 
-BDP is an HTTP and JSON protocol for reading and changing Beads and Links across independently implemented stores.
+BDP is an HTTP and JSON protocol for reading and changing **beads** and **links** across independently implemented stores. A *bead* is an addressable, versioned resource; a *link* is a typed relationship between beads. A service exposes a fixed set of primitive operations over them and advertises which it supports through discovery.
 
-This repository — [gastownhall/bdp](https://github.com/gastownhall/bdp) — is the canonical source of truth for BDP. Wherever you are reading a vendored copy, the original lives here.
+This repository — [gastownhall/bdp](https://github.com/gastownhall/bdp) — is the canonical source of truth for BDP. Any vendored copy originates here.
 
-## The specification
+**Status:** Core is at **v0.2.3** (release candidate); the Core wire protocol is frozen for 0.2.3 while implementations stabilize. Unfamiliar terms are defined in the [glossary](CONTEXT.md).
 
-These are the human-readable specification — read them in this order:
+## Start here
 
-1. **[`specs/src/bdp.md`](specs/src/bdp.md)** — the protocol: the model, the semantics, and the HTTP rules that span operations — identity, reads, writes, change events, authorization, and the wire details. Authored prose.
-2. **[`specs/generated/core.md`](specs/generated/core.md)** — the Core reference: the type system, the fixed set of primitives, and the Core operations, each with its HTTP mapping and schema.
-3. The standard packs — `stdlib`, `issue`, `memory`, `ops` — optional capabilities a service may advertise on top of Core; each has a reference under **[`specs/generated/`](specs/generated/)**.
-4. **[`docs/cli-design/bdp-cli.md`](docs/cli-design/bdp-cli.md)** — the `bdp` command-line surface, a client specification over the protocol (not a separate wire profile).
+- **New to BDP — want the model and the rules?** Read **[`specs/src/bdp.md`](specs/src/bdp.md)**: the protocol narrative — identity, reads, writes, change events, authorization, and the wire rules that span operations.
+- **Implementing a service?** Read the generated reference **[`specs/generated/core.md`](specs/generated/core.md)** — the type system, the fixed primitives, and each operation's HTTP mapping and schema — alongside the [`specs/`](specs/README.md) guide.
+- **Using the CLI?** See **[`docs/cli-design/bdp-cli.md`](docs/cli-design/bdp-cli.md)**: the `bdp` command-line surface, a client specification over the protocol (not a separate wire profile).
+- **Looking up a term?** The [glossary](CONTEXT.md).
 
-Core works without the packs. A pack adds its stated responsibilities without changing Core identity or read meanings.
+The standard packs — `stdlib`, `issue`, `memory`, `ops` — are optional capabilities a service may advertise on top of Core, each with a reference under [`specs/generated/`](specs/generated/). Core works without the packs: a pack adds its stated responsibilities without changing Core identity or read meanings.
 
-### How it is built
+## What is authoritative
 
-The Core and pack references under **[`specs/generated/`](specs/generated/)**, together with the JSON Schema bundle and the OpenAPI catalog, are **generated** from the authoring sources in **[`specs/src/`](specs/src/)** — `core/core.lumen` and `packs/*.lumen`, alongside the authored `bdp.md`. Read the generated references; the `.lumen` files are the authoring form and are not meant to be read directly. **[`specs/formats/`](specs/formats/)** holds the Markdown ↔ JSON Schema / OpenAPI conventions the generated documents follow, and **[`docs/history/`](docs/history/)** preserves the historical inputs. Nothing under `specs/generated/` is hand-edited.
+The references under [`specs/generated/`](specs/generated/) — Core and packs, the JSON Schema bundle, the OpenAPI catalog — are **generated** from the authoring sources in [`specs/src/`](specs/src/) (`core/core.lumen`, `packs/*.lumen`, and the authored `bdp.md`). **Read the generated references; the `.lumen` files are the authoring form and are not meant to be read directly.** Nothing under `specs/generated/` is hand-edited. [`specs/formats/`](specs/formats/) holds the Markdown ↔ JSON Schema / OpenAPI conventions those documents follow.
 
-## Consolidation complete
-
-The earlier per-profile documents and type documents have been **consolidated into `bdp.md`, `core.lumen`, and the packs** under `specs/src/`, and the retired per-profile structure has been relocated to `docs/history/profiles/` and `docs/history/types/`. It is kept for history only, is not the current source of truth, and must not be read as current. Prefer `specs/src/`.
+Earlier per-profile and type documents have been consolidated into the sources above; the retired structure is kept for history only under [`docs/history/`](docs/history/) and must not be read as current.
 
 ## Building and checking
 
