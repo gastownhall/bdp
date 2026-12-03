@@ -14,9 +14,11 @@
 // This refines the as-needed record landed with #403 (commit 07b65251): the §1
 // OPEN is now RESOLVED (annotations are resources that SOFT-reference their target,
 // not `rel<>` edges — see §1.0), and the rev-neutrality guarantee is stated
-// normatively (§1, PRINCIPLE 1). One question remains, and it belongs to Core, not
-// here: Core has no resource-level natural-key constraint yet (`unique` is rel-only),
-// so Label's (target, name) key is spelled as intent and flagged CORE-OPEN (§1.2).
+// normatively (§1, PRINCIPLE 1). Comment carries a `computed author` (projected from
+// provenance, not a write input) and model-B threading (`inReplyTo`, a reply sharing
+// its parent's target); Label's (target, name) key is RULED (§1.2) — enforced at the
+// pack layer in 0.2.3 (an upsert guard, no Core change), with a Core resource
+// natural-key primitive deferred to 0.2.4 to restore the replica guarantee.
 //
 // SCOPE — what lives here:
 //   Annotation — a rev-neutral resource that points AT a target resource and
@@ -105,8 +107,8 @@ abstract type Annotation is Bead {
 
 /// description: Comment — free-text commentary on a target resource.
 /// normative: `author` is a COMPUTED projection of the creating actor, taken from the Comment's own provenance — server-attributed, read-only, and NOT a client write input. There is no `author` parameter on the create: the service records the authenticated actor and surfaces it here, mirroring issue.lumen's `computed createdBy`. `body` is the comment text. Two Comments on the same target are distinct resources (no natural key): a target may carry many, each with its own id and history. A Comment keeps its own revision stream, so an edit is observable as a new revision of the Comment (the "edited" affordance) while remaining rev-neutral to its target (PRINCIPLE 1).
-/// normative: THREADING — `inReplyTo` is an optional SOFT `ref<Comment>` naming the parent comment of a reply; it carries thread STRUCTURE only, never order. A reply keeps `target` pointing at the SAME target as its parent (so a target's comment projection stays one reverse-lookup on `target`, and threading is an orthogonal overlay); a reply's parent MUST share that target. `inReplyTo` dangles like any soft ref — a reply survives its parent's retirement.
-/// normative: ORDER — comments under one target order by the `(createdAt, id)` keyset. `createdAt` is birth time ([[core.lumen#rep]]), fixed across edits, so editing a comment never reshuffles posting order (NOT the revision's commit time); `id` breaks same-instant ties. There is NO predecessor/linked-list pointer. A flat timeline is the reverse-lookup ordered by `(createdAt, id)` with `inReplyTo` ignored; a threaded view builds the tree from `inReplyTo` and orders each sibling group by the same keyset.
+/// normative: THREADING — `inReplyTo` is an optional SOFT `ref<Comment>` naming the parent comment of a reply; it carries thread STRUCTURE only, never order. A reply keeps `target` pointing at the SAME target as its parent (so a target's comment projection stays one reverse-lookup on `target`, and threading is an orthogonal overlay); a reply's parent MUST share that target. ENFORCEMENT — this MUST is a service-enforced input-defense invariant on the write path: a create/annotate of a `Comment` whose `inReplyTo` names a parent with a different `target` faults `invalid-parameter` (400). (`addComment` exposes no `inReplyTo`, so it cannot violate it; the guard covers the generic create path.) `inReplyTo` dangles like any soft ref — a reply survives its parent's retirement.
+/// normative: ORDER — comments under one target order by the `(createdAt, id)` keyset. `createdAt` is birth time ([[core.lumen#rep]]) — service-populated, so always present and the keyset is total — fixed across edits, so editing a comment never reshuffles posting order (NOT the revision's commit time); `id` breaks same-instant ties. There is NO predecessor/linked-list pointer. A flat timeline is the reverse-lookup ordered by `(createdAt, id)` with `inReplyTo` ignored; a threaded view builds the tree from `inReplyTo` and orders each sibling group by the same keyset.
 type Comment is Annotation {
   body:            text,
   computed author: text,          // the creating actor, projected from provenance — not a write input
@@ -114,11 +116,11 @@ type Comment is Annotation {
 }
 
 // -----------------------------------------------------------------------------
-// §1.2  Label — a named tag; the natural-key question is CORE-OPEN.
+// §1.2  Label — a named tag; (target, name) key enforced pack-layer in 0.2.3, Core in 0.2.4.
 // -----------------------------------------------------------------------------
 
 /// description: Label — a named tag on a target resource. Its natural key is (`target`, `name`): at most one Label of a given `name` on a given target, and a same-key re-add is an upsert onto the one id.
-/// normative: The natural key (`target`, `name`) is a RESOURCE natural-key constraint, NOT `unique` on a rel. `unique rel<F, T>` keys ONLY on the structural (`source`, `target`) pair and explicitly excludes body fields ([[core.lumen#rel]]); Label is not a rel, and `name` is a value, not a resource endpoint — so a rel's `unique` cannot express this key. The key must be carried by the resource, over one ref property (`target`) and one value property (`name`).
+/// normative: The natural key (`target`, `name`) is a RESOURCE natural-key constraint, NOT `unique` on a rel. `unique rel<F, T>` keys on its natural key (concrete `type`, `source`, `target`) and excludes ordinary body fields ([[core.lumen#rel]]); Label is not a rel, and `name` is a value, not a resource endpoint — so a rel's `unique` cannot express this key. The key must be carried by the resource, over one ref property (`target`) and one value property (`name`).
 /// normative: KEY ENFORCEMENT (ruled) — Core has no resource-level natural-key primitive, so `unique` is defined for `rel<>` only, deriving the id deterministically from (`source`, `target`). For 0.2.3 the at-most-one-per-(`target`, `name`) invariant is enforced at the PACK/operation layer, NOT by a Core-derived id: a label-add with an existing (`target`, `name`) UPSERTS onto the existing Label rather than minting a second, and a service MUST NOT surface two Labels with the same (`target`, `name`) on one target. Because the id is not key-derived, 0.2.3 does NOT get the same-key-resolves-to-one-id replica guarantee that rel `unique` gives Dependency — concurrent same-key adds on separate replicas may transiently produce two ids that a later reconcile collapses.
 /// normative: CORE-DEFERRED (0.2.4) — a resource natural-key modifier (the resource analogue of rel `unique`, deriving the id deterministically from a declared key tuple that MAY mix ref and value properties, e.g. `unique(target, name)`) is the 0.2.4 upgrade: it makes the key a Core invariant and restores the replica guarantee. The key tuple is written explicitly here so the 0.2.4 substitution is mechanical — the 0.2.3 pack-layer guard simply retires once Core carries the key.
 type Label is Annotation {
@@ -171,7 +173,7 @@ type Label is Annotation {
 // `maxBatch` — core's existing 422 static-bound code, NOT a new `batch-*` code),
 // `nested-batch-unsupported` (a batch item whose op is `stdlib/batch`),
 // `atomic-unsupported` (an atomic batch before the atomic lowering lands),
-// `capability-not-supported` (a `deleteResource` with `cascade: true` against a scope that
+// `capability-not-supported` (a `deleteMany` with `cascade: true` against a scope that
 // does not advertise `cascade` — [[core.lumen#DeleteCaps]]). (`referential-integrity` is a
 // CORE `delete` fault ([[core.lumen#ProblemCode]]), surfaced here per target as a `blocked`
 // `DeleteOutcome` carrying that `reason`, not a stdlib pack code.)
@@ -404,15 +406,15 @@ fn lint(where?: QueryExpr, limit?: integer) -> [ LintResult ]
 type LintResult = { resource: ref<resource>, findings: [ string ] }
 
 // -----------------------------------------------------------------------------
-// §3.5  deleteResource — the multi-id delete facade (cascade / dry-run)
+// §3.5  deleteMany — the multi-id delete facade (cascade / dry-run)
 // -----------------------------------------------------------------------------
 
-/// description: Multi-id retire — the stdlib facade over the core [[core.lumen#delete]] primitive (the generic form of native `bd delete <id>...`, and of v0's issue-flavoured bulk delete). `delete` retires ONE resource; `deleteResource` adds the array request shape and a per-batch `cascade` / `dryRun`, settling each target as its own outcome. The cascade disposition and the guards are exactly `delete`'s ([[core.lumen#delete]]) — the facade adds ARITY, not new delete semantics; it rides as call ARGUMENTS (it is a callable, not an HTTP method), not conditional headers. (`stdlib/deleteResource`; `cli.name: "delete"` → `bd delete`.)
+/// description: Multi-id retire — the stdlib facade over the core [[core.lumen#delete]] primitive (the generic form of native `bd delete <id>...`, and of v0's issue-flavoured bulk delete). `delete` retires ONE resource; `deleteMany` adds the array request shape and a per-batch `cascade` / `dryRun`, settling each target as its own outcome. The cascade disposition and the guards are exactly `delete`'s ([[core.lumen#delete]]) — the facade adds ARITY, not new delete semantics; it rides as call ARGUMENTS (it is a callable, not an HTTP method), not conditional headers. (`stdlib/deleteMany`; `cli.name: "delete"` → `bd delete`.)
 /// normative: Each target is retired as by [[core.lumen#delete]] — a tombstone revision (`retired: true`, `body: null`), idempotent — with the same `cascade` semantics applied per target ([[core.lumen#rel]], [[core.lumen#delete]]). `cascade` false/absent RESTRICTS each target: a target with a `cascade`-typed structural dependent settles `blocked` (reason `referential-integrity`) and does NOT abort its siblings. `cascade: true` reaps those dependents transitively, listed per target in `retired`. A `dangle`-typed reference is unaffected. There is NO soft-reference disposition: a `ref<T>` body property always dangles in 0.2.3 ([[core.lumen#rel]]).
 /// normative: Guards match the `delete` primitive and apply to the explicitly requested `refs`, not to cascaded dependents: `precondition` filters each target; `ifRevision` is SINGLE-ref only — supplied with `len(refs) ≠ 1` it faults `400` malformed. A target failing `precondition` or `ifRevision` settles `blocked`, not a whole-request fault.
 /// normative: The call settles per-ref as a `DeleteOutcome` (`200`, one per requested target in request order), BEST-EFFORT: a `blocked`/`not-found` target does not abort its siblings (partial commit is normal — read each outcome's `status`), unlike the sibling [[stdlib.lumen#batch]] whose `atomic` arm is all-or-nothing; `DeleteOutcome` is a deliberate per-ref lifecycle shape, not an `Outcome`. `dryRun: true` computes the full outcome WITHOUT committing — a target that would be retired reports `would-delete` (with the would-reap set in `retired`), others report `blocked`/`skipped`/`not-found`. A never-existed target settles `not-found` (on a `reusable`/`unversioned` scope, indistinguishable from `skipped`, as core `delete`'s 404 is unreachable there).
 /// cli.name: "delete"
-command deleteResource(
+command deleteMany(
     refs:          [ unpinned<any> ],
     /// description: Cascade intention, applied per target — `false`/absent RESTRICTS (a target with a `cascade`-typed dependent settles `blocked`), `true` REAPS them transitively (listed per target in `DeleteOutcome.retired`). Exactly `delete`'s `cascade` ([[core.lumen#delete]]).
     cascade?:      bool = false,
@@ -424,7 +426,7 @@ command deleteResource(
     precondition?: Filter
   ) -> [ DeleteOutcome ]
 
-/// description: The fate of one requested target in [[stdlib.lumen#deleteResource]].
+/// description: The fate of one requested target in [[stdlib.lumen#deleteMany]].
 type DeleteOutcome = {
   /// description: The target this outcome is for.
   ref:      ref<any>,
@@ -440,6 +442,6 @@ type DeleteOutcome = {
 
 // CLI arity-dispatch: `bd get` / `bd delete` route a SINGLE id to the core primitive
 // (`get` → `rep`, `delete` → `DeleteResult`) and MULTIPLE ids to these stdlib ops (`getMany` →
-// `GetManyResult`, `deleteResource` → `[DeleteOutcome]`); the output shape follows the
+// `GetManyResult`, `deleteMany` → `[DeleteOutcome]`); the output shape follows the
 // arity. A client whose scope does not advertise stdlib fans the multi-id form out to N
 // core primitives and synthesizes the partition / outcome list itself.
