@@ -52,7 +52,7 @@
 //     path a unique tree.
 //  5. A `Resource { fields }` refinement puts the subtype's fields into `body` —
 //     the firewall is the default: `Resource { fields } ≡ Resource<XBody>`. A
-//     "bead" is just a Resource whose authority is a package; content is a
+//     "bead" is just a Resource whose authority is a source document; content is a
 //     Resource with a media-type `type` and a raw `body`.
 //  6. `union` is for closed value-level sum types only; kind hierarchies are open
 //     single-`is` refinement.
@@ -217,7 +217,7 @@ type unpinned<T> is ref<T> { rev: null }
 type rep<T> = {
   /// description: The resource's identity (scope + id); on a representation `rev` is the resolved revision, on a reference the optional pin.
   id:            ResourceId
-  /// description: Who names `type` — a package (bead) or a registry like IANA (content). Absent ⇒ ad-hoc / duck-typed.
+  /// description: Who names `type` — the source document (bead) or a registry like IANA (content). Absent ⇒ ad-hoc / duck-typed.
   authority?:    Authority
   /// description: The type path, resolved within `authority`'s namespace.
   type:          PathString
@@ -240,7 +240,7 @@ type rep<T> = {
 type Resource = rep<any>
 
 ## Bead
-/// description: A vacuous kind marker — a body type tagged `is Bead` is a package-authored record. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under a package authority. It is the implicit ROOT of a bead's kind path and contributes NO path segment: `type Issue is Bead` ⇒ kind `"issue"`.
+/// description: A vacuous kind marker — a body type tagged `is Bead` is a source-document-authored record. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under a source-document authority. It is the implicit ROOT of a bead's kind path and contributes NO path segment: `type Issue is Bead` ⇒ kind `"issue"`.
 type Bead {}
 
 ## Content
@@ -345,7 +345,7 @@ type Timestamp is string
 type AbsoluteUri is string
 
 ## SemVer
-/// description: A semantic-version string (a package's declared version).
+/// description: A semantic-version string.
 type SemVer is string
 
 ## integer
@@ -366,8 +366,8 @@ type integer is number
 
 ## rel
 /// description: The relationship construct and its declaration form. `rel<F, T>` is a `Bead` body type that carries `source` (type F, the owning endpoint that asserts the relationship) and `target` (type T), plus the relationship type's own properties; its resource is `rep<rel<F, T>>`. A relationship type is declared `type X is <modifiers> rel<F, T> { <edge-fields> }` — a nominal refinement whose trailing record extends the body; a bare `<modifiers> rel<F, T>` is the same shape without the nominal identity. The declared name is the body type; `ref<X>` references the relationship, `rep<X>` is its representation.
-/// normative: A relationship IS a resource (a bead — its authority is a package): it has its own identity, revision history and provenance. Body is implicit — `source`/`target` are not written, and the `{ <edge-fields> }` are ordinary body properties, not a second "edge metadata" bag. Changing a property mints a new revision of the relationship itself; creating or deleting a relationship does NOT touch either endpoint's revision. A relationship is a valid reference target, and its endpoints MAY themselves be relationships.
-/// normative: Nothing distinguishes a relationship but its structural `source`/`target` pair — a bare `ref<T>` in any other body field is data, not a relationship; an edge is a declared relationship type, never an incidental reference. Referential integrity is a DECLARED DISPOSITION, not a fixed property of a reference's kind: a relationship type (governing its `source`/`target`) carries `/// referential-integrity: cascade | dangle`, default `dangle`. A `dangle` reference TOLERATES a retired target — it resolves to the tombstone (an unpinned `get` faults `410 Gone`) and the relationship MAY outlive its endpoint. A `cascade` reference MUST NOT dangle: deleting its target either REAPS the reference (under `delete`'s `cascade`) or is RESTRICTED (`delete` without `cascade` faults `referential-integrity` (409) while a `cascade`-typed dependent stands). The disposition is the only thing `cascade` vs `dangle` changes, and reaping is transitive over `cascade`-typed edges; see [[core.lumen#delete]]. In 0.2.3 the attribute is declared on relationship TYPES only (governing `source`/`target`); a `ref<T>` body property that merely points AT a resource (a note, an annotation) is SOFT and always `dangle` — a per-property opt-in is a later profile. Core declares the disposition MECHANISM and its `dangle` default but NO `cascade` type of its own — `rel<F, T>` and every relationship Core defines are `dangle`; a `cascade` disposition is POLICY a PACK declares on one of its relationship types (inherited down `is`). The `referential-integrity` (409) fault surface is therefore unconditional ([[core.lumen#delete]]), while its triggering population is whatever `cascade`-typed types the loaded packs supply: a scope with none loaded never restricts, and the machinery stands inert but conformant. Deletion is the resource tombstone ([[core.lumen#delete]]) — a terminal revision that keeps the id and history; a true destroy (purge) is a separate, rare operation, not a base primitive.
+/// normative: A relationship IS a resource (a bead — its authority is a source document): it has its own identity, revision history and provenance. Body is implicit — `source`/`target` are not written, and the `{ <edge-fields> }` are ordinary body properties, not a second "edge metadata" bag. Changing a property mints a new revision of the relationship itself; creating or deleting a relationship does NOT touch either endpoint's revision. A relationship is a valid reference target, and its endpoints MAY themselves be relationships.
+/// normative: Nothing distinguishes a relationship but its structural `source`/`target` pair — a bare `ref<T>` in any other body field is data, not a relationship; an edge is a declared relationship type, never an incidental reference. Referential integrity is a DECLARED DISPOSITION, not a fixed property of a reference's kind: a relationship type (governing its `source`/`target`) carries `/// referential-integrity: cascade | dangle`, default `dangle`. A `dangle` reference TOLERATES a retired target — it resolves to the tombstone (an unpinned `get` faults `410 Gone`) and the relationship MAY outlive its endpoint. A `cascade` reference MUST NOT dangle: deleting its target either REAPS the reference (under `delete`'s `cascade`) or is RESTRICTED (`delete` without `cascade` faults `referential-integrity` (409) while a `cascade`-typed dependent stands). The disposition is the only thing `cascade` vs `dangle` changes, and reaping is transitive over `cascade`-typed edges; see [[core.lumen#delete]]. In 0.2.3 the attribute is declared on relationship TYPES only (governing `source`/`target`); a `ref<T>` body property that merely points AT a resource (a note, an annotation) is SOFT and always `dangle` — a per-property opt-in is a later profile. Core declares the disposition MECHANISM and its `dangle` default but NO `cascade` type of its own — `rel<F, T>` and every relationship Core defines are `dangle`; a `cascade` disposition is POLICY an extension declares on one of its relationship types (inherited down `is`). The `referential-integrity` (409) fault surface is therefore unconditional ([[core.lumen#delete]]), while its triggering population is whatever `cascade`-typed types the loaded extensions supply: a scope with none loaded never restricts, and the machinery stands inert but conformant. Deletion is the resource tombstone ([[core.lumen#delete]]) — a terminal revision that keeps the id and history; a true destroy (purge) is a separate, rare operation, not a base primitive.
 /// normative: `unique` is the optional uniqueness modifier — `unique rel<F, T>` keys the relationship by its natural key (`source`, `target`) and derives its id deterministically, so the same logical relationship resolves to one id in every replica. Without `unique`, each takes a surrogate id and several over the same pair coexist as distinct resources. The natural key is (concrete `type`, `source`, `target`): at most one relationship of a GIVEN concrete type per pair, while different concrete types over the same pair (e.g. `Blocks` and `Related` over A→B) coexist as distinct resources with distinct ids. Re-typing a relationship is therefore a delete + create (a new id), not a same-id mutation. Graph modifiers constrain the relation as a whole — `acyclic` (a DAG), `symmetric`, `reflexive`; the default is irreflexive and `acyclic` implies it. Reachability and traversal through relationships are a corelib surface, not Core.
 type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
 
@@ -385,7 +385,7 @@ type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
 // authored). Its storage is unspecified — recompute on read, or cache — provided
 // the authoritative value stays the function of authored state and the cache
 // never appears in the revision stream. Core declares only the category and this
-// contract; the derivation itself is supplied by a pack, never by Core.
+// contract; the derivation itself is supplied by an extension, never by Core.
 //
 // > **Open** — the exact grammar by which `computed` and the access-mode
 // > modifiers attach to a field is settled with that modifier family in the
@@ -396,16 +396,16 @@ type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
 // #############################################################################
 // 2. Beads
 // #############################################################################
-// A bead is a resource whose body is a package-defined record and whose authority
-// is that package. A bead type is written as the BODY alone, tagged `is Bead`:
+// A bead is a resource whose body is a source-document-defined record and whose authority
+// is that source document. A bead type is written as the BODY alone, tagged `is Bead`:
 // `type Issue is Bead { title: string, status: string }` — `Issue` IS the body
 // record, and its resource is `rep<Issue>` (§1.4). `Bead` is a vacuous kind marker
 // (intention + static enforcement), the implicit root of the kind path, adding no
 // path segment. "Content" (`is Content` — a media-type `type`, an opaque `body`)
-// is the complement; the marker also carries the authority intention (a package
+// is the complement; the marker also carries the authority intention (a source-document
 // ref ⇒ bead; a registry ref like IANA ⇒ content), and `authority` is optional, so
-// a bead MAY be duck-typed. The four definitional bead kinds (Type, Channel,
-// Operation, Package) are how BDP describes and distributes types, operations, and
+// a bead MAY be duck-typed. The definitional bead kinds (Type, Channel,
+// Operation) are how BDP describes types, operations, and
 // channels — the overlay system; each is a `Bead` body type whose resource is a
 // `rep<…>`, with no separate `…Bead` wrapper type.
 
@@ -458,7 +458,7 @@ type Alias is Bead {
 //
 // resolver (Types-layer capability, NOT core): walk the pinned path base→leaf and
 // merge per the rules — the path is the plan. A pinned authority ⇒ the effective
-// schema is immutable and cacheable. A cross-package parent is a `refines` ref the
+// schema is immutable and cacheable. A cross-document parent is a `refines` ref the
 // resolver follows across authorities.
 //
 // cross-module: a foreign name never enters the path. A cross-module `is` makes the
@@ -761,7 +761,7 @@ type PushResult = union {
 type Operation is Bead {
   /// description: The call contract.
   signature:       Signature
-  /// description: The mounted AST. Present ⇒ stored (ships in the pack) · absent ⇒ intrinsic (native).
+  /// description: The mounted AST. Present ⇒ stored (ships in the extension) · absent ⇒ intrinsic (native).
   implementation?: any
   /// description: Known to neither read nor write external state.
   pure?:           bool
@@ -773,7 +773,7 @@ type Operation is Bead {
   atomic?:         bool
 }
 
-// Open: define `fn` / `command` at the core level, or leave it to the upper layers (packs induce it)?
+// Open: define `fn` / `command` at the core level, or leave it to the upper layers (extensions induce it)?
 
 ## Signature
 /// description: An operation's call contract — its interface, kept separate from the implementation and the effect markers.
@@ -870,7 +870,7 @@ type Outcome<T, E> = union {
 // old readers tolerate. Confirm this is the resolution you want.
 
 ## ProblemCode
-/// description: The closed set of Core problem codes — Appendix D.9's registry AS A TYPE, so it lowers to a JSON `enum` in the generated schema and a consumer DERIVES the register instead of transcribing the prose catalogue. Each has a stable problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in `Problem.type`. Pack codes are declared in their own packs, not here; a Core+packs scope's `code` is this set OR a pack's (the pack's own `ProblemCode`), which is why Core's set is closed at the Core level, not open.
+/// description: The closed set of Core problem codes — Appendix D.9's registry AS A TYPE, so it lowers to a JSON `enum` in the generated schema and a consumer DERIVES the register instead of transcribing the prose catalogue. Each has a stable problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in `Problem.type`. Extension codes are declared in their own extensions, not here; a Core+extensions scope's `code` is this set OR an extension's (the extension's own `ProblemCode`), which is why Core's set is closed at the Core level, not open.
 type ProblemCode = "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "channel-not-pullable" | "channel-not-pushable"
 
 ## Problem
@@ -885,7 +885,7 @@ type Problem = {
   title:     string,
   /// description: The HTTP status code.
   status:    integer,
-  /// description: A stable, machine-readable problem code. This Core schema validates exactly the closed [[core.lumen#ProblemCode]] set (the eighteen Core codes, Appendix D.9) — it never widens to admit a pack code. Where a scope offers packs, a pack-owned code appears in this member but is declared and validated by that pack's own `ProblemCode`, not Core's, so a Core+packs scope's Problem validates against whichever register owns its code (Core's or a pack's), never both at once.
+  /// description: A stable, machine-readable problem code. This Core schema validates exactly the closed [[core.lumen#ProblemCode]] set (the eighteen Core codes, Appendix D.9) — it never widens to admit an extension code. Where a scope offers extensions, an extension-owned code appears in this member but is declared and validated by that extension's own `ProblemCode`, not Core's, so a Core+extensions scope's Problem validates against whichever register owns its code (Core's or an extension's), never both at once.
   code:      ProblemCode,
   /// description: Whether a retry can help.
   retry:     "never" | "after-state-change" | "after-delay",
@@ -1055,7 +1055,7 @@ command create(
     type:         PathString,
     /// description: The authoritative source document that names `type`. Caller may supply; absent, the server resolves it from `type`.
     authority?:   Authority,
-    /// description: The bead's body — the domain payload (`any` at core; the typed `body: T` is the pack-level view). The CLI lowers property flags into this record.
+    /// description: The bead's body — the domain payload (`any` at core; the typed `body: T` is the extension-level view). The CLI lowers property flags into this record.
     body:         any,
     /// description: Optional open sidecar the protocol does not interpret.
     metadata?:    Metadata,
@@ -1079,7 +1079,7 @@ idempotent command put(
     type:        PathString,
     /// description: The authoritative source document that names `type`. Caller may supply; absent, the server resolves it from `type`.
     authority?:  Authority,
-    /// description: The full new body — `put` replaces state wholesale (`any` at core; typed `body: T` at the pack level). On the wire the request payload is the full representation (`type` + `authority?` + this `body` + `metadata?`); the guards below are request metadata, never part of it.
+    /// description: The full new body — `put` replaces state wholesale (`any` at core; typed `body: T` at the extension level). On the wire the request payload is the full representation (`type` + `authority?` + this `body` + `metadata?`); the guards below are request metadata, never part of it.
     body:        any,
     /// description: Optional open sidecar the protocol does not interpret.
     metadata?:   Metadata,
@@ -1359,7 +1359,7 @@ type ResourceChange = {
   subject:           ResourceId,
   /// description: The subject's type path (= its kind, `type.id`), denormalized for filtering.
   subjectType?:      PathString,
-  /// description: Who names the subject's type — the package or registry, denormalized. Absent ⇒ ad-hoc.
+  /// description: Who names the subject's type — the source document or registry, denormalized. Absent ⇒ ad-hoc.
   subjectAuthority?: Authority
 }
 
@@ -1492,7 +1492,7 @@ type ImportConflict = {
 }
 
 ## ImportReport
-/// description: The import tally — counts and any conflicted records. It is the `tallies` of the final [[core.lumen#ImportAck]] (the call that consumes `ExportEnd`); the old terminal whole-batch report folds here. Also returned directly by pack ops that summarize a bulk load.
+/// description: The import tally — counts and any conflicted records. It is the `tallies` of the final [[core.lumen#ImportAck]] (the call that consumes `ExportEnd`); the old terminal whole-batch report folds here. Also returned directly by extension ops that summarize a bulk load.
 type ImportReport = {
   /// description: How many records were written.
   imported:  integer,
@@ -1586,9 +1586,9 @@ command import(
 //   well-known discovery resource. `get` and discovery are the mandatory floor;
 //   every other primitive is present iff advertised. A request for an un-offered
 //   primitive is refused `capability-not-supported`; an optional feature is never
-//   half-present. The stdlib packs (apply = batch, eval = query) advertise under
-//   their own packages, not core; call / cancel advertise in core — the invoke /
-//   cancel mechanism is Core, only the callable catalog an operation names is per-pack.
+//   half-present. The stdlib operations (apply = batch, eval = query) are discovered
+//   through /sys/operations, not core; call / cancel advertise in core — the invoke /
+//   cancel mechanism is Core, only the callable catalog an operation names is per-extension.
 //
 //   Well-known resources (addressed by convention):
 //     /sys/changes       — the scope's changefeed Channel (source; pullSchema = ChangeEvent)
@@ -1669,7 +1669,7 @@ type CoreCapabilities = {
 }
 
 ## ScopeCapabilities
-/// description: A scope's scope-wide traits — the capabilities that are neither per-primitive nor pack-specific. Storage classes, the revision model, and whether aliases are supported live here.
+/// description: A scope's scope-wide traits — the capabilities that are not per-primitive. Storage classes, the revision model, and whether aliases are supported live here.
 /// normative: THE SCOPE-WIDE TRAITS DO NOT COMBINE FREELY. `versioned` ([[core.lumen#RevisionModel]]) with `reusable` ([[core.lumen#IdModel]]) is FORBIDDEN, and a scope MUST NOT advertise that pair. Such a scope would keep a tombstone revision and then re-admit the id, so [[core.lumen#revisions]] at that id would answer with the history of TWO unrelated resources — contradicting its own definition, "the history of one resource" — and the `previousRevision` chain, the basis for compensation, would walk across the boundary into a resource the caller never named. A pinned `get` under `?revision=` would likewise resolve one id to two different resources. The prohibition is a consequence of what a revision chain MEANS, not of any implementation's behaviour. So `versioned` ⇒ `permanent`, and equivalently `reusable` ⇒ `unversioned`. The other three combinations are legal and each has its own read of `delete`'s `404` ([[core.lumen#delete]]): `versioned`+`permanent`, `unversioned`+`permanent`, `unversioned`+`reusable`.
 type ScopeCapabilities = {
   /// description: Which persistence classes the scope can honor — a set over `Durable` / `Ephemeral`. A resource whose class is not honored cannot be hosted. `Intrinsic` is universal and never appears here.
@@ -1723,7 +1723,7 @@ type ListCaps = {
 }
 
 ## ConditionKind
-/// description: One operator in the low-bar `list` filter. The richer filter / query language is a corelib (query-pack) capability, not core.
+/// description: One operator in the low-bar `list` filter. The richer filter / query language is a corelib (query extension) capability, not core.
 type ConditionKind = "compare" | "matches" | "has" | "missing" | "contains" | "containsAny" | "excludes" | "isType"
 
 ## PullCaps
@@ -2188,11 +2188,11 @@ type CancelCaps = { }
 //   from any prose catalogue; the set is not transcribed here, so there is no second copy to drift.
 //   (Five more codes are NOT Core codes and NOT in `ProblemCode`: the call-dispatch codes
 //   `callable-not-found`, `callable-unavailable`, `mode-not-supported` and `mode-refused`, and the
-//   Types code `type-not-installed`, which belong to the `call`/`cancel` and Types packages. Those
-//   packs are NOT YET WRITTEN, so these five are currently registered NOWHERE — a Core+packs scope
+//   Types code `type-not-installed`, which belong to the `call`/`cancel` and Types extensions. Those
+//   extensions are NOT YET WRITTEN, so these five are currently registered NOWHERE — a Core+extensions scope
 //   MAY emit them (the reference subject emits `mode-refused`), and each gains a declared home when
-//   its pack lands its own `ProblemCode`. Until then they are deliberately unregistered, by design,
-//   not promised to packs that exist. `temporarily-unavailable` is likewise NOT a declared code:
+//   its extension lands its own `ProblemCode`. Until then they are deliberately unregistered, by design,
+//   not promised to extensions that exist. `temporarily-unavailable` is likewise NOT a declared code:
 //   the 5xx band is off-surface (see D.8 above), a convention shape a scope MAY emit.)
 
 
@@ -2226,7 +2226,7 @@ type CancelCaps = { }
 //  1. A stable identity per resource — never changed, and under `permanent`
 //     ([[core.lumen#IdModel]]) never reused; opaque local part. Under `reusable` a retired id
 //     MAY be minted again, which is what that model declares.
-//  2. A type per resource — the (authority, type) pair, frozen at inception.
+//  2. A type per resource — the (authority, type) pair, frozen at inception when the authority is pinned.
 //  3. A body and metadata it stores and does NOT interpret.
 //  4. A storage class per resource — Durable | Ephemeral | Intrinsic; whether
 //     revisions are kept is the scope's revisionModel, not a per-resource field.
