@@ -72,7 +72,7 @@
 // cancel + compensation); the `/sys/` scheme beyond `/sys/changes`; capability
 // discovery; full filter / query / search / count / graph (corelib capabilities,
 // advertised, not base); Transfer; the `canceled` HTTP status;
-// the deferred types pass (BeadSchema ⇄ PackageElementRef).
+// the deferred types pass (BeadSchema ⇄ TypeRef).
 //
 // Review markers: a line beginning `>DB?` is an open question for the owner;
 // `// TYPES-PASS:` marks work deferred to the type-value reconciliation.
@@ -260,14 +260,10 @@ type Content {}
 type PathString = string
 
 ## Authority
-/// description: The resource that names a `type` — a package (for a bead) or a registry like IANA (for content). A ResourceRef, so the pin lives in its `rev`.
-/// normative: The pair (authority, type) fully qualifies a type. The authority is pinned (its `rev` = the resolved digest/semver), so the type a resource was born against is frozen at inception and replays identically.
-/// normative: `authority` MAY be caller-supplied (accepted as given); when absent on a write it is server-resolved from `type` — an installed default package (the standard types) is consulted before a registry like IANA, and a `type` that resolves to neither is ad-hoc (authority absent / duck-typed). A service SHOULD cache the well-known media types so content resolution need not reach IANA.
+/// description: The resource that names a `type` — the authoritative source document that defines it (for a bead) or a registry like IANA (for content). A `ResourceRef`, which is silent as to whether it is a bdp reference or a plain document URL; either serves.
+/// normative: The pair (authority, type) fully qualifies a type. `authority.rev` MAY pin the definition revision — present when the authority is revision-addressable (a versioned bdp resource, or a version-bearing URL), absent for a bare/unversioned URL. When a pin is present, the type a resource was born against is frozen at inception and replays identically against that revision; when it is absent, the authority names the type only at document level. The place to REQUIRE the pin is a later packaging/publishing specification, which gives source documents versioned addresses to pin to.
+/// normative: `authority` MAY be caller-supplied (accepted as given); when absent on a write it is server-resolved from `type` — an installed default source (the standard types) is consulted before a registry like IANA, and a `type` that resolves to neither is ad-hoc (authority absent / duck-typed). A service SHOULD cache the well-known media types so content resolution need not reach IANA.
 type Authority = ResourceRef
-
-## PackageRef
-/// description: A pinned reference to a Package resource — an Authority that is a package (a bead's authority).
-type PackageRef = ref<PackageDef>
 
 // -----------------------------------------------------------------------------
 // 1.6  Metadata & provenance
@@ -474,10 +470,15 @@ type Alias is Bead {
 // `union` = closed value-level sum type.
 
 ## TypeDef
-/// description: A type-definition bead body — one node in the single-`is` refinement tree. Its resource is `rep<TypeDef>`.
-/// normative: A type's element path is parent-path ⊕ its own name. A same-package parent is the path prefix (implicit); `refines` is set only for a cross-package parent. The Types resolver flattens the chain base→leaf per the §2.1 inheritance rules.
+/// description: A type-definition bead body — one node in the single-`is` refinement tree. Its resource is `rep<TypeDef>`. A def discovered under `/sys/types` is self-describing: `authority` + `name` carry the type's own global [[core.lumen#TypeRef]].
+/// normative: A type's element path is parent-path ⊕ its own name. A same-document parent is the path prefix (implicit); `refines` is set only for a cross-document parent. The Types resolver flattens the chain base→leaf per the §2.1 inheritance rules.
+/// normative: `authority` + `name` are the type's OWN identity, denormalized into the body so a def detached from its id — read from `/sys/types`, or handed around as a value — is self-identifying and globally unique. A def SERVED from `/sys/types` carries both in ABSOLUTE form (`authority` present); the in-document authored form MAY omit them, since the source document is then the authority and the resource `id` gives the name. They describe the type this def defines, not the body of any resource OF that type.
 type TypeDef is Bead {
-  /// description: Cross-package parent only; a same-package parent is the path prefix. Null + no prefix ⇒ root.
+  /// description: The authoritative source document that defines THIS type — its own authority ([[core.lumen#Authority]]). Present (absolute) in a discovered def; MAY be absent in the in-document authored form.
+  authority?: Authority
+  /// description: This type's own path (its name within `authority`). Carried so a detached def is self-identifying; with `authority` it is the type's global [[core.lumen#TypeRef]].
+  name?:      PathString
+  /// description: Cross-document parent only; a same-document parent is the path prefix. Null + no prefix ⇒ root.
   refines?:   TypeRef
   /// description: True ⇒ not directly instantiable; a bead must use a leaf.
   /// normative: An `abstract` type is not directly instantiable; a bead MUST use a concrete (leaf) type.
@@ -512,7 +513,7 @@ type ParameterDeclaration = {
 /// description: A type written down as a value — the ref-preserving type representation. (A `schema` has no identity, so a type-as-value is a `schema`.)
 /// normative: On export a BeadSchema lowers to a JSON Schema document (and an OpenAPI contract) for external consumers; the exported/wire form is byte-identical to the pre-BeadSchema JSON Schema, so the v0.2.0 freeze is NOT reopened. Only genuinely open data uses `{ ...: any }`; a written-down type uses this.
 // TYPES-PASS: the whole of BeadSchema is the deferred type-value reconciliation.
-//   - `TypeRef { to: ... }` must align to `PackageElementRef` (authority? + path); `Kind` is gone.
+//   - `TypeRef { to: ... }` is the global authority/type pair ([[core.lumen#TypeRef]]); `Kind` is gone.
 //   - renamed BeadValueSchema → BeadSchema. Still open: do we need the `Nominal`
 //     arm? · `Opaque` → `JsonSchema { text }`?
 //     directly? · is `LocalName` needed, and if so why isn't it the type of a DU tag?
@@ -533,33 +534,17 @@ type BeadSchema =
 /// jsonschema = { pattern = "^[A-Za-z][A-Za-z0-9_-]*$" }
 type LocalName is string
 
-// --- element references (how one overlay element names another) ---
+// --- type references (how one type names another, across documents) ---
 
-## PackageElementRef
-/// description: A bundled reference to a package element — a package authority plus the element's relative path.
-/// normative: `authority` is OPTIONAL — a same-package (relative) reference omits it, as `refines` does within a package. A resource's own type is this pair unbundled into its `authority` + `type` envelope fields; PackageElementRef is the standalone / cross-package form.
-type PackageElementRef {
-  /// description: The package that names the element; absent ⇒ relative to the current package.
-  authority?: PackageRef
-  /// description: The element's package-relative path.
-  path:       ElementPath
-}
-
-## ElementPath
-/// description: A package-relative element path (the single-`is` chain).
-type ElementPath = PathString
-
-
-// Open: could `TypeRef` / `OperationRef` / `ChannelRef` collapse into one `packref<T>`?
 ## TypeRef
-/// description: A reference to a type element.
-type TypeRef      = PackageElementRef
-## OperationRef
-/// description: A reference to an operation element.
-type OperationRef = PackageElementRef
-## ChannelRef
-/// description: A reference to a channel element.
-type ChannelRef   = PackageElementRef
+/// description: The immutable, portable, globally-unique identifier for a nominal type — the same two fields the envelope uses to name a resource's own type (`authority` + `type`), bundled into one value so a definition can cite another type (its parent, a target).
+/// normative: `authority` is OPTIONAL — a relative (same-document) reference omits it, as `refines` does within one source document. The ABSOLUTE form (authority present) is what makes the pair globally unique and portable; a discovered definition ([[core.lumen#TypeDef]]) carries the absolute form. A resource's own type is this same pair unbundled into its `authority` + `type` envelope fields.
+type TypeRef = {
+  /// description: The authoritative source document that defines the type; absent ⇒ relative to the current document.
+  authority?: Authority
+  /// description: The type path within `authority`'s namespace (the single-`is` chain).
+  type:       PathString
+}
 
 // -----------------------------------------------------------------------------
 // 2.2  Channels & the streaming model — pull, push
@@ -959,24 +944,6 @@ command cancel(
     asyncResult: unpinned<AsyncResult>
   ) -> pinned<AsyncResult>
 
-// -----------------------------------------------------------------------------
-// 2.4  Packages
-// -----------------------------------------------------------------------------
-// A package is the authority that names a bead's type — a versioned bundle of
-// overlay elements (type / operation / channel defs) and file assets.
-
-## PackageDef
-/// description: A package bead body — its declared version and its elements. Its resource is `rep<PackageDef>`.
-/// normative: A package is a resource; its canonical identity is its own `id` ({ scope:"uri", id:<url>, rev:<pin> }) — exactly what beads stamp as their `authority`. It is NOT restated in the body.
-type PackageDef is Bead {
-  /// description: The version this package declares; refs pin to a resolved one via their `rev`.
-  semVer:   SemVer
-  /// description: Elements keyed by package-relative path; value = any resource — bead defs and file assets.
-  elements: { ...: Resource }
-}
-
-
-
 // #############################################################################
 // 3. Primitives — the uniform set
 // #############################################################################
@@ -1033,76 +1000,28 @@ type PackageDef is Bead {
 // `/sys/capabilities`; every other primitive is present iff advertised. A request for
 // an un-offered primitive is refused `capability-not-supported`.
 //
-// Discovery is served by three well-known TYPED artifacts, composed by the reader — there
+// Discovery is served by well-known TYPED artifacts, composed by the reader — there
 // is no separate flat "capabilities document":
 //   `GET /`                 -> a `ServiceDescriptor` ([[core.lumen#ServiceDescriptor]]): a thin
 //                              signpost (protocol version, the scope's identity/base, typed
 //                              `links`); it does NOT embed capabilities.
 //   `GET /sys/capabilities` -> the scope's `Capabilities` ([[core.lumen#Capabilities]]) =
-//                              `{ core, scope, packs? }` — the base (`core`) primitive
-//                              advertisements, scope-wide traits (`scope`), and other
-//                              packages' advertisements (`packs?`, keyed by package path).
-//                              THIS is the live capability document.
+//                              `{ core, scope }` — the base (`core`) primitive advertisements
+//                              and the scope-wide traits (`scope`). THIS is the live capability
+//                              document, and it advertises the CORE surface only.
 //   `GET /bdp/openapi`      -> the static OpenAPI contract.
-// A primitive is supported iff its capability is present in `Capabilities`.
-//
-// > **Open** — pack-catalog overlay and bare-`create` default, deferred to 0.2.4 (gastownhall/bdp#549).
-// > Beyond the `Capabilities.packs?` forward slot, the richer per-pack overlay described below —
-// > TYPE definitions and OPERATION signatures with cli hints and command placement, plus an
-// > offline static catalog — and a scope's bare-`create` `defaultType` default are PROPOSED, not
-// > yet normative, and NOT part of the 0.2.3 wire. (`repModel` is removed: representation shape
-// > is [[core.lumen#rep]], not a discovery field.) The remainder of this section is that proposal.
-// Each pack is { name, version?, cli?{ mount }, types[], operations[] }:
-//   type = { type (kind-path), bead, abstract, extends?, summary?, properties[
-//            { name, type, required, computed?, cli?{ alias, flag, positional, default } } ],
-//            (`computed: true` marks a derived read-only property, so a client can omit
-//             EMPTY computed collections by default without guessing — §5 shaping)
-//            edgeFlags[ { flag, summary?, op, self, other, args? } ] (type-level cli.edge,
-//            lowered — one `create` flag that also invokes an edge op; named `edgeFlags`
-//            to disambiguate from a `dep edges` op; see bdp-cli.md) }
-//   op   = { path (call-by-path), kind ("command" | "fn"), summary?, parameters[
-//            { name, type, required, cli?{ … } } ], errors[] (the Result E set), returns }
-// `cli.alias` is the bare short letter ("s" → the CLI renders -s); `cli.positional` is
-// a 0-based slot; `cli.default` is a JSON value; `cli.flag` overrides the long flag name
-// (presentational only — e.g. `estimatedMinutes` renders `--estimate`; the property name
-// is unchanged). An op `path` splits on "/" into nested
-// subcommands (`issue/dep/add` → `bdp issue dep add`). The generic CRUD verbs
-// (create/show/list/update/delete/get) are the UNIVERSAL primitives the CLI knows
-// intrinsically — it parameterises `create <type>` from the type's properties + cli
-// hints; the catalog's `operations` are the pack callables, rendered as typed verbs
-// (not duplicated per-type). An abstract type (e.g. `issue`) is not directly
-// instantiable: with no explicit `--type`, `create` takes the scope's
-// advertised `defaultType` (the deployment default; a client `$BDP_DEFAULT_TYPE` may
-// override), else it lists the subtypes. A pack MUST NOT declare a default type — there
-// is no `cli.defaultType` catalog hint; the default is a scope/client fact ONLY, and the
-// feature is discouraged (prefer an explicit `--type`).
-//
-// Command placement — a pack sets `cli.mount` (where its commands attach to the
-// aggregate `bd` tree: "/" = top-level so `bd ready`, a prefix like "issue" → `bd
-// issue …`; default the pack name), and an operation sets `cli.name` (its command
-// name, overriding the path-derived default; may contain spaces to nest, e.g.
-// `issue/dep/add` → "dep add"). So `issue/ready` with `cli.name:"ready"` under a
-// top-level pack renders `bd ready`, while the call-by-path (`bdp call issue/ready`)
-// always works. `cli.mount` is the SINGLE placement choice — "/" renders the pack's
-// commands flat with NO namespaced form, a prefix renders them only under that prefix;
-// a pack does not get both. The call-by-path (`bdp call issue/ready`) is the invariant
-// long form — for scripting, and for disambiguating a `cli.name` collision between two
-// "/"-mounted packs. `--help` is rendered from the catalog (summaries, parameters,
-// defaults, error sets).
-//
-// Static catalog — the pack overlay MAY be checked in and rendered offline. Its
-// canonical form is the `packs` member VERBATIM: `{ packs: [ … ] }` (well-known
-// `catalog.json`), byte-identical to `/sys/capabilities`.`packs`, so a client slices
-// `.packs` off a live doc to produce one and renders typed commands from either
-// source by the same path. ONLY the pack overlay is static — it is the versioned,
-// deployment-independent part (type defs + op signatures + cli hints), and each pack
-// MAY carry its `version` (SemVer) so a checked-in catalog pins exact pack versions
-// for reproducible build-time codegen. The scope-level fields (scope / base /
-// capabilities) are per-deployment RUNTIME facts a live endpoint supplies
-// and are NOT part of the static catalog: rendering offline, a client assumes the
-// full primitive floor, and a live `capabilities` later narrows which generic verbs
-// apply. From this the CLI bootstraps — or build-time codegens typed, statically-
-// checked commands — when it cannot reach a live endpoint.
+//   `list` / `get` on       -> the installed nominal TYPES, OPERATIONS and CHANNELS. Each is a
+//   /sys/types,                `get`-able definition bead ([[core.lumen#TypeDef]]); `list` over
+//   /sys/operations,           the root enumerates them. These three roots are READ-ONLY — any
+//   /sys/channels              other operation is undefined, exactly as for `/sys/capabilities`.
+//                              A definition is SELF-DESCRIBING: its body carries the defined
+//                              type's own `{ authority, name }` ([[core.lumen#TypeDef]]), so an
+//                              enumerated def names itself and its authoritative source document
+//                              with no package container. HOW definitions come to be installed in
+//                              these roots — the loading/packaging mechanism — is a later
+//                              packaging specification's concern, not Core's.
+// A primitive is supported iff its capability is present in `Capabilities`; the installed
+// type / operation / channel surface is discovered through the three `/sys` roots above.
 //
 // Error model: a data primitive returns its success value and faults with a Problem.
 // Writes return a pinned ref; reads a rep; `delete` a tombstone Rev. (Ruling §0.8.)
@@ -1134,8 +1053,8 @@ command create(
     requestedId?: RequestedId,
     /// description: The bead's type path (e.g. `issue/task`).
     type:         PathString,
-    /// description: The package that names `type`. Caller may supply; absent, the server resolves it from `type`.
-    authority?:   PackageRef,
+    /// description: The authoritative source document that names `type`. Caller may supply; absent, the server resolves it from `type`.
+    authority?:   Authority,
     /// description: The bead's body — the domain payload (`any` at core; the typed `body: T` is the pack-level view). The CLI lowers property flags into this record.
     body:         any,
     /// description: Optional open sidecar the protocol does not interpret.
@@ -1158,8 +1077,8 @@ idempotent command put(
     resource:    unpinned<any>,
     /// description: The bead's type path.
     type:        PathString,
-    /// description: The package that names `type`. Caller may supply; absent, the server resolves it from `type`.
-    authority?:  PackageRef,
+    /// description: The authoritative source document that names `type`. Caller may supply; absent, the server resolves it from `type`.
+    authority?:  Authority,
     /// description: The full new body — `put` replaces state wholesale (`any` at core; typed `body: T` at the pack level). On the wire the request payload is the full representation (`type` + `authority?` + this `body` + `metadata?`); the guards below are request metadata, never part of it.
     body:        any,
     /// description: Optional open sidecar the protocol does not interpret.
@@ -1314,7 +1233,7 @@ type JsonPatch = [ JsonPatchOp ]
 /// description: The request body of `create` and `put`. Its WRITABLE members are the representation a writer supplies — `type`, an optional `authority`, the `body`, optional `metadata`. `create` also reads `requestedId`, the caller-proposed identity; `put` REFUSES `requestedId` `400` (`invalid-parameter`) — it is a `create`-only input, not a representation member, and the URL is authoritative on `put` ([[core.lumen#put]]). The remaining representation members — `id`, `createdAt`, `provenance`, `storageClass`, `retired` — are ADMITTED so a `get` → `put` round-trip of a whole [[core.lumen#rep]] validates against this schema, but they are IGNORED on `put` (service-managed, or URL-authoritative for `id`) and REFUSED on `create` (a closed input: a writer forges no identity or service value at birth — propose an id via `requestedId`, never a bare `id`). So the schema is the full representation plus `requestedId`; the per-member write rules are [[core.lumen#put]]/§472, not the shape. Media type `application/json`.
 type WriteBody = {
   type:          PathString,
-  authority?:    PackageRef,
+  authority?:    Authority,
   body:          any,
   metadata?:     Metadata,
   requestedId?:  RequestedId,
@@ -1708,19 +1627,17 @@ type ServiceLinks = {
 }
 
 ## Capabilities
-/// description: What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource. Its primitive capabilities are partitioned by package (`core` is the base; other packages advertise their own), à la carte: a primitive is supported iff its capability is present. Scope-wide traits that are not per-primitive live in `scope`.
+/// description: What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource. It carries the CORE primitive capabilities (`core`), à la carte — a primitive is supported iff its capability is present — and the scope-wide traits that are not per-primitive (`scope`). The installed type / operation / channel surface is NOT advertised here; it is discovered through the read-only `/sys/types`, `/sys/operations` and `/sys/channels` roots.
 /// normative: Every scope offers `get` and a readable `/sys/capabilities`. A caller reads it once and relies on it: a primitive is supported iff its capability is present; a request that needs an un-offered primitive is refused `capability-not-supported` (the enforce side of this advertisement), and an optional feature is never half-present.
 type Capabilities is Bead {
-  /// description: The base (`core`) package's advertised primitive capabilities — what every BDP caller can use by name.
+  /// description: The base (`core`) primitive capabilities — what every BDP caller can use by name.
   core:   CoreCapabilities,
-  /// description: Scope-wide traits that are neither per-primitive nor pack-specific — storage classes and the revision model.
-  scope:  ScopeCapabilities,
-  /// description: Other packages' advertised capabilities, keyed by package path (the query / batch / domain packs). The package system fills these in; `core` is the base.
-  packs?: { ...: any }
+  /// description: Scope-wide traits that are not per-primitive — storage classes and the revision model.
+  scope:  ScopeCapabilities
 }
 
 ## CoreCapabilities
-/// description: The `core` package's advertised primitives, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is per-package. The stdlib packs (`apply` = batch, `eval` = query) advertise under their own packages, not here (§3.3).
+/// description: The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are discovered through `/sys/operations`, not advertised here.
 /// normative: An advertised capability value GOVERNS behaviour; it is not decorative. A scope MUST act on what it advertises — honour an option it advertises support for, and decline the request `400` when it advertises `false` — and MUST NOT silently ignore the parameter and return an unqualified success. A discovery flag a client cannot rely on to predict the outcome is a conformance defect, not a nicety.
 type CoreCapabilities = {
   /// description: Always present — point reads are the floor. See [[core.lumen#GetCaps]].
