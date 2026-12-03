@@ -15,7 +15,7 @@
           "required": true
         },
         {
-          "name": "target",
+          "name": "referent",
           "type": "ref<resource>",
           "required": true
         }
@@ -63,12 +63,12 @@
       "summary": "Record that one Constraint requires another — creates the owned, cyclic `Requires` Link (§1.3.3)",
       "parameters": [
         {
-          "name": "source",
+          "name": "dependent",
           "type": "ref<Constraint>",
           "required": true
         },
         {
-          "name": "target",
+          "name": "dependency",
           "type": "ref<Constraint>",
           "required": true
         },
