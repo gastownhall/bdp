@@ -23,7 +23,7 @@ Draft changes toward the next release (pre-1.0, status: draft).
 - **`delete` gains referential integrity — `cascade` / `dryRun` and a `DeleteResult`
   body (focused RC3 wire change, folding the facade knobs back onto the primitive).**
   The wire `delete` was deliberately minimal (a bare `Rev`, with cascade/dry-run punted
-  to the stdlib `deleteResource` facade); this puts both knobs on the primitive. `delete`
+  to the stdlib `deleteMany` facade); this puts both knobs on the primitive. `delete`
   takes `?cascade=` and `?dryRun=` and returns `DeleteResult` (`{ rev?, cascaded, dryRun }`,
   a superset of `RevResult`). Referential integrity is now a **declared disposition** on a
   relationship type — `/// referential-integrity: cascade | dangle` (default `dangle`; a
@@ -34,7 +34,7 @@ Draft changes toward the next release (pre-1.0, status: draft).
   soft `ref<T>` body property in 0.2.3 — tolerates the tombstone; a per-property soft-ref
   opt-in is a later profile. `delete`'s problem surface moves `[400,404,412]` →
   `[400,404,409,412]`; `DeleteCaps` gains `referentialIntegrity?` / `cascade?` / `dryRun?`.
-  The stdlib `deleteResource` facade simplifies to multi-id + `cascade` + `dryRun` (its
+  The stdlib `deleteMany` facade simplifies to multi-id + `cascade` + `dryRun` (its
   soft-ref `onIncident` dispositions and the `OnIncident` type are dropped). Reconciles the
   #499 / #500 overclaim: bdp.md's "a relationship never outlives a structural endpoint" is
   replaced by the declared-disposition model.

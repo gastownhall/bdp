@@ -352,7 +352,7 @@
               "type": "string"
             },
             "timeout": {
-              "$ref": "#/$defs/Duration"
+              "$ref": "core.schema.json#/$defs/Duration"
             },
             "waiters": {
               "type": "array",
@@ -411,10 +411,6 @@
         "mutex",
         "open_competition"
       ]
-    },
-    "Duration": {
-      "description": "Duration — a time span (e.g. a gate timeout); wire form (ISO-8601 vs native span) is a small open.",
-      "type": "string"
     },
     "BondRef": {
       "description": "BondRef — a reference to a constituent proto in a compound molecule's lineage.",
