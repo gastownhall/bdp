@@ -219,7 +219,7 @@ def lower_inline_record(body):
 # The hyphenated spellings are REMOVED rather than kept as aliases: no field in any of the six
 # `.lumen` sources uses one (verified, with a positive control), and accepting a spelling the spec
 # does not declare is a divergence that no test covers.
-MODIFIERS = ('computed', 'serviceManaged', 'readOnly', 'initOnly',
+MODIFIERS = ('computed', 'readonly', 'initOnly',
              'unique', 'acyclic', 'abstract')
 def parse_field(field):
     toks = field.split()                          # strip leading access modifiers

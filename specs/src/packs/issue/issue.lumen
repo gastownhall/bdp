@@ -107,19 +107,19 @@ type Issue is Bead {
   // wire-shape parity; the sibling of updatedAt (= provenance.committedAt). Never authored.
   computed createdBy: text,
 
-  // -- serviceManaged: service-stored state — not client-settable, but NOT
+  // -- readonly: service-stored state — non-settable, but NOT
   //    revision-transparent (so NOT `computed`, which is DERIVED). The reference
   //    backend proved the distinction: a lease is stored, not recomputed. --
-  serviceManaged closedBySession:  text,
+  readonly closedBySession:  text,
   // arrivalSeq = commit-ordered create sequence (ephemeral-plane rows)
-  serviceManaged arrivalSeq:       integer,
+  readonly arrivalSeq:       integer,
   // lease / heartbeat (ephemeral, node-local; absent when unclaimed)
-  serviceManaged leaseExpiresAt:   Timestamp,
-  serviceManaged heartbeatAt:      Timestamp,
-  serviceManaged leaseGrantedNode: text,
+  readonly leaseExpiresAt:   Timestamp,
+  readonly heartbeatAt:      Timestamp,
+  readonly leaseGrantedNode: text,
   // compaction state
-  serviceManaged compactionLevel:  integer,
-  serviceManaged compactedAt:      Timestamp,
+  readonly compactionLevel:  integer,
+  readonly compactedAt:      Timestamp,
 }
 
 // Elided from the model — internal routing / hydration that never reaches the wire:
