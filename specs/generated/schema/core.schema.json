@@ -173,27 +173,23 @@
       "$ref": "#/$defs/rep"
     },
     "Bead": {
-      "description": "A vacuous kind marker — a body type tagged `is Bead` is a package-authored record. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under a package authority. It is the implicit ROOT of a bead's kind path and contributes NO path segment: `type Issue is Bead` ⇒ kind `\"issue\"`.",
+      "description": "A vacuous type marker — a body type tagged `is Bead` is a record authored under an authoritative body. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under such an authority. It is the implicit ROOT of a bead's type path and contributes NO path segment: `type Issue is Bead` ⇒ type `\"issue\"`.",
       "type": "object",
       "properties": {},
       "additionalProperties": false
     },
     "Content": {
-      "description": "A vacuous kind marker — a body type tagged `is Content` is a registry-named (media-type) resource with an opaque body (bytes / text). The complement of `Bead`; a root marker, no path segment.",
+      "description": "A vacuous type marker — a body type tagged `is Content` is a registry-named (media-type) resource with an opaque body (bytes / text). The complement of `Bead`; a root marker, no path segment.",
       "type": "object",
       "properties": {},
       "additionalProperties": false
     },
     "PathString": {
-      "description": "A slash-delimited path — `\"issue/task\"` (a bead kind) or `\"text/plain\"` (a content media type).",
+      "description": "A slash-delimited path — `\"issue/task\"` (a bead type) or `\"text/plain\"` (a content media type).",
       "type": "string"
     },
     "Authority": {
-      "description": "The resource that names a `type` — a package (for a bead) or a registry like IANA (for content). A ResourceRef, so the pin lives in its `rev`.",
-      "$ref": "#/$defs/ResourceRef"
-    },
-    "PackageRef": {
-      "description": "A pinned reference to a Package resource — an Authority that is a package (a bead's authority).",
+      "description": "The reference and/or identifier of the authoritative body that defines and specifies this type (a bead's defining document, or a registry like IANA for content). A `ResourceRef`, silent as to whether it is a bdp reference or a plain URL; either serves.",
       "$ref": "#/$defs/ResourceRef"
     },
     "Metadata": {
@@ -305,13 +301,17 @@
       "type": "string",
       "format": "date-time"
     },
+    "Duration": {
+      "description": "A time span (e.g. a gate timeout). Wire form (ISO-8601 duration vs native span) is a small open.",
+      "type": "string"
+    },
     "AbsoluteUri": {
       "description": "Any absolute URI — a Problem `type`, a Principal `id`; need not resolve. NOT a resource reference (those are `ref<T>`).",
       "type": "string",
       "format": "uri"
     },
     "SemVer": {
-      "description": "A semantic-version string (a package's declared version).",
+      "description": "A semantic-version string.",
       "type": "string"
     },
     "integer": {
@@ -363,7 +363,7 @@
       ]
     },
     "TypeDef": {
-      "description": "A type-definition bead body — one node in the single-`is` refinement tree. Its resource is `rep<TypeDef>`.",
+      "description": "A type-definition bead body — one node in the single-`is` refinement tree. Its resource is `rep<TypeDef>`. A def discovered under `/sys/types` is self-describing: `authority` + `name` carry the type's own global [[core.lumen#TypeRef]].",
       "allOf": [
         {
           "$ref": "#/$defs/Bead"
@@ -371,6 +371,12 @@
         {
           "type": "object",
           "properties": {
+            "authority": {
+              "$ref": "#/$defs/Authority"
+            },
+            "name": {
+              "$ref": "#/$defs/PathString"
+            },
             "refines": {
               "$ref": "#/$defs/TypeRef"
             },
@@ -392,7 +398,7 @@
       ]
     },
     "PropertyDeclaration": {
-      "description": "One property in a type's body — its name, its type, and its access mode. `computed` marks a derived, revision-transparent property (see §1.8); `serviceManaged` is the sibling write-access mode. Property optionality rides the property's `type`.",
+      "description": "One property in a type's body — its name, its type, and its access mode. `computed` marks a derived, revision-transparent property (see §1.8); `readonly` is the sibling write-access mode. Property optionality rides the property's `type`.",
       "type": "object",
       "properties": {
         "name": {
@@ -404,7 +410,7 @@
         "computed": {
           "type": "boolean"
         },
-        "serviceManaged": {
+        "readonly": {
           "type": "boolean"
         }
       },
@@ -667,37 +673,21 @@
       "type": "string",
       "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
     },
-    "PackageElementRef": {
-      "description": "A bundled reference to a package element — a package authority plus the element's relative path.",
+    "TypeRef": {
+      "description": "The immutable, portable, globally-unique identifier for a nominal type — the same two fields the envelope uses to name a resource's own type (`authority` + `type`), bundled into one value so a definition can cite another type (its parent, a target).",
       "type": "object",
       "properties": {
         "authority": {
-          "$ref": "#/$defs/PackageRef"
+          "$ref": "#/$defs/Authority"
         },
-        "path": {
-          "$ref": "#/$defs/ElementPath"
+        "type": {
+          "$ref": "#/$defs/PathString"
         }
       },
       "required": [
-        "path"
+        "type"
       ],
       "additionalProperties": false
-    },
-    "ElementPath": {
-      "description": "A package-relative element path (the single-`is` chain).",
-      "$ref": "#/$defs/PathString"
-    },
-    "TypeRef": {
-      "description": "A reference to a type element.",
-      "$ref": "#/$defs/PackageElementRef"
-    },
-    "OperationRef": {
-      "description": "A reference to an operation element.",
-      "$ref": "#/$defs/PackageElementRef"
-    },
-    "ChannelRef": {
-      "description": "A reference to a channel element.",
-      "$ref": "#/$defs/PackageElementRef"
     },
     "Channel": {
       "description": "A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics. Its resource is `rep<Channel>`.",
@@ -1209,7 +1199,7 @@
       }
     },
     "ProblemCode": {
-      "description": "The closed set of Core problem codes — Appendix D.9's registry AS A TYPE, so it lowers to a JSON `enum` in the generated schema and a consumer DERIVES the register instead of transcribing the prose catalogue. Each has a stable problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in `Problem.type`. Pack codes are declared in their own packs, not here; a Core+packs scope's `code` is this set OR a pack's (the pack's own `ProblemCode`), which is why Core's set is closed at the Core level, not open.",
+      "description": "The closed set of Core problem codes — Appendix D.9's registry AS A TYPE, so it lowers to a JSON `enum` in the generated schema and a consumer DERIVES the register instead of transcribing the prose catalogue. Each has a stable problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in `Problem.type`. Extension codes are declared in their own extensions, not here; a Core+extensions scope's `code` is this set OR an extension's (the extension's own `ProblemCode`), which is why Core's set is closed at the Core level, not open.",
       "enum": [
         "malformed-request",
         "invalid-parameter",
@@ -1309,32 +1299,6 @@
         }
       ]
     },
-    "PackageDef": {
-      "description": "A package bead body — its declared version and its elements. Its resource is `rep<PackageDef>`.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Bead"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "semVer": {
-              "$ref": "#/$defs/SemVer"
-            },
-            "elements": {
-              "type": "object",
-              "properties": {},
-              "additionalProperties": true
-            }
-          },
-          "required": [
-            "semVer",
-            "elements"
-          ],
-          "additionalProperties": false
-        }
-      ]
-    },
     "RequestedId": {
       "description": "A caller-proposed identity at `create` ([[core.lumen#CreateCaps]] `clientProposedId`). A TAGGED shape so the two arms are unambiguous on the wire — a reader branches on `kind`, never inferring from which field is present. Absent, the server assigns the id.",
       "type": "object",
@@ -1427,7 +1391,7 @@
           "$ref": "#/$defs/PathString"
         },
         "authority": {
-          "$ref": "#/$defs/PackageRef"
+          "$ref": "#/$defs/Authority"
         },
         "body": {},
         "metadata": {
@@ -1482,7 +1446,7 @@
       }
     },
     "listCondition": {
-      "description": "One flat field condition. `isType` matches against the resource's flat `type` PathString (the kind-path — there is no nested `type.id`): `prefix` ⊑ (the \"is it an issue(-ish)?\" test), `exact` =.",
+      "description": "One flat field condition. `isType` matches against the resource's flat `type` PathString (the type path — there is no nested `type.id`): `prefix` ⊑ (the \"is it an issue(-ish)?\" test), `exact` =.",
       "oneOf": [
         {
           "type": "object",
@@ -1973,7 +1937,7 @@
       "additionalProperties": false
     },
     "ImportReport": {
-      "description": "The import tally — counts and any conflicted records. It is the `tallies` of the final [[core.lumen#ImportAck]] (the call that consumes `ExportEnd`); the old terminal whole-batch report folds here. Also returned directly by pack ops that summarize a bulk load.",
+      "description": "The import tally — counts and any conflicted records. It is the `tallies` of the final [[core.lumen#ImportAck]] (the call that consumes `ExportEnd`); the old terminal whole-batch report folds here. Also returned directly by extension ops that summarize a bulk load.",
       "type": "object",
       "properties": {
         "imported": {
@@ -2154,7 +2118,7 @@
       "additionalProperties": false
     },
     "Capabilities": {
-      "description": "What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource. Its primitive capabilities are partitioned by package (`core` is the base; other packages advertise their own), à la carte: a primitive is supported iff its capability is present. Scope-wide traits that are not per-primitive live in `scope`.",
+      "description": "What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource. It carries the CORE primitive capabilities (`core`), à la carte — a primitive is supported iff its capability is present — and the scope-wide traits that are not per-primitive (`scope`). The installed type / operation / channel surface is NOT advertised here; it is discovered through the read-only `/sys/types`, `/sys/operations` and `/sys/channels` roots.",
       "allOf": [
         {
           "$ref": "#/$defs/Bead"
@@ -2167,11 +2131,6 @@
             },
             "scope": {
               "$ref": "#/$defs/ScopeCapabilities"
-            },
-            "packs": {
-              "type": "object",
-              "properties": {},
-              "additionalProperties": true
             }
           },
           "required": [
@@ -2183,7 +2142,7 @@
       ]
     },
     "CoreCapabilities": {
-      "description": "The `core` package's advertised primitives, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is per-package. The stdlib packs (`apply` = batch, `eval` = query) advertise under their own packages, not here (§3.3).",
+      "description": "The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are discovered through `/sys/operations`, not advertised here.",
       "type": "object",
       "properties": {
         "get": {
@@ -2232,7 +2191,7 @@
       "additionalProperties": false
     },
     "ScopeCapabilities": {
-      "description": "A scope's scope-wide traits — the capabilities that are neither per-primitive nor pack-specific. Storage classes, the revision model, and whether aliases are supported live here.",
+      "description": "A scope's scope-wide traits — the capabilities that are not per-primitive. Storage classes, the revision model, and whether aliases are supported live here.",
       "type": "object",
       "properties": {
         "storageClasses": {
@@ -2326,7 +2285,7 @@
       "additionalProperties": false
     },
     "ConditionKind": {
-      "description": "One operator in the low-bar `list` filter. The richer filter / query language is a corelib (query-pack) capability, not core.",
+      "description": "One operator in the low-bar `list` filter. The richer filter / query language is a corelib (query extension) capability, not core.",
       "enum": [
         "compare",
         "matches",

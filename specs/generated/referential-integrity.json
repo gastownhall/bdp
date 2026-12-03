@@ -23,7 +23,7 @@
   "dependency/validates": "dangle",
   "references": "dangle",
   "requires": "dangle",
-  "requires/defines": "dangle",
+  "requires/subrequirement": "dangle",
   "subject-to": "dangle",
   "superseded-by": "dangle"
 }

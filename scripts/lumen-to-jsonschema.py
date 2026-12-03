@@ -201,7 +201,7 @@ def lower_inline_record(body):
     sch["additionalProperties"] = True if additional else False
     return sch
 
-# The access modes EXACTLY as `PropertyDeclaration` declares them in core.lumen, camelCase.
+# The access modes EXACTLY as `PropertyDeclaration` declares them in core.lumen.
 #
 # THIS LIST USED TO CARRY THE HYPHENATED SPELLINGS and silently deleted fields because of it. It
 # read `'service-managed', 'init-only', 'read-only'` — the spelling in core.lumen's own §1.8

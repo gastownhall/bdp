@@ -24,7 +24,7 @@ Draft changes toward the next release (pre-1.0, status: draft).
   `limit-exceeded`, or a cross-scope ref); an absent or retired ref never faults the
   request. New types `GetManyResult`, `GetManyHit`, `MissingRef`.
   (`cli.name: "get"` → `bd get <id>...`.)
-- **`deleteResource` (§3.5) — multi-id delete facade (new op).** The stdlib facade
+- **`deleteMany` (§3.5) — multi-id delete facade (new op).** The stdlib facade
   over the core `delete` primitive: an array of `unpinned<any>` with a per-batch
   `cascade` and `dryRun`, settling per-ref as a `DeleteOutcome` (`deleted` /
   `would-delete` / `skipped` / `not-found` / `blocked`), one per target in request
@@ -40,7 +40,7 @@ Draft changes toward the next release (pre-1.0, status: draft).
   without committing. New type `DeleteOutcome`. (`cli.name: "delete"` → `bd delete`.)
 - **CLI arity-dispatch.** `bd get` / `bd delete` route a SINGLE id to the core
   primitive (`get → rep`, `delete → DeleteResult`) and MULTIPLE ids to these stdlib ops
-  (`getMany → GetManyResult`, `deleteResource → [DeleteOutcome]`); the output shape
+  (`getMany → GetManyResult`, `deleteMany → [DeleteOutcome]`); the output shape
   follows the arity. A client whose scope does not advertise stdlib fans the
   multi-id form out to N core primitives and synthesizes the partition / outcome
   list itself.

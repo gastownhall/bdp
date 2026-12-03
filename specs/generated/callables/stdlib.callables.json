@@ -286,8 +286,8 @@
       "returns": "[ LintResult ]"
     },
     {
-      "path": "stdlib/deleteResource",
-      "operation": "deleteResource",
+      "path": "stdlib/deleteMany",
+      "operation": "deleteMany",
       "safe": false,
       "idempotent": false,
       "cli": "delete",
