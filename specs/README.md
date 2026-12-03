@@ -1,20 +1,17 @@
 # BDP specification — `specs/`
 
-The canonical BDP specification lives here: **[`src/`](src/)** holds the authoring sources, and **[`generated/`](generated/)** the references generated from them. See the [repository README](../README.md) for orientation, status, and build steps, and the [glossary](../CONTEXT.md) for terms.
+**Nothing outside this `specs/` directory is normative.** `specs/` is the fence for what BDP *is* — all of its syntax and semantics.
 
-**Read the generated references, not the `.lumen` sources** — the `.lumen` files are the authoring form.
+The normative specification is the generated output under **[`generated/`](generated/)**. It is deterministically generated from the authoring sources under `src/`, and CI fails on any drift. Read and cite the generated specification; the `src/` sources are the authoring form and are not read directly — to change the spec, edit the source and regenerate.
 
-## Canonical
+## The normative specification — `generated/`
 
-- **[`generated/core.md`](generated/core.md)** — the generated Core reference; start here to implement. The JSON Schema bundle and the OpenAPI catalog sit beside it under [`generated/`](generated/).
-- **[`src/bdp.md`](src/bdp.md)** — the authored protocol narrative: the model, the semantics, and the rules that span operations.
-- **[`src/core/core.lumen`](src/core/core.lumen)** — the normative Core source the reference is generated from (authoring form).
-- **[`src/packs/`](src/packs/)** — the standard packs: `stdlib`, `issue`, `memory`, `ops`.
-- **[`src/CHANGELOG.md`](src/CHANGELOG.md)** — the Core spec delta log.
-- **[`formats/`](formats/)** — the Markdown ↔ JSON Schema / OpenAPI conventions the generated documents follow.
+/// OPEN (Lydia): once the bdp.md generator lands, list `generated/bdp.md` (the narrative) first, ahead of the reference.
+- **[`generated/core.md`](generated/core.md)** — the Core reference: the type system, the fixed primitives, and each operation's HTTP mapping, schema, and status codes. The JSON Schema bundle and the OpenAPI catalog sit beside it under [`generated/`](generated/).
+- **[`generated/callables/`](generated/callables/)** — the callable catalogs for the standard packs (`stdlib`, `issue`, `memory`, `ops`), each an optional capability a service may advertise on top of Core.
 
-Core works without the packs; a pack adds its stated responsibilities without changing Core identity or read meanings.
+/// OPEN (Donna): rename `src/packs` → `profiles` and adopt that terminology — a repo-wide wave, needs your go + coordination; left pending.
 
-## History — not the source of truth
+## Changing the spec
 
-The earlier per-profile structure (`profiles/`, `types/`) has been consolidated into `src/` and relocated to [`../docs/history/`](../docs/history/). It is retained for history only and must not be read as current. (The live v0.2 Types draft remains at [`types.md`](types.md).)
+The specification is authored under `src/` and regenerated into `generated/`. [`formats/`](formats/) holds the Markdown ↔ JSON Schema / OpenAPI conventions the generated documents follow. A hand-edit to anything under `generated/` fails CI; edit the source and regenerate.
