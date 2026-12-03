@@ -2123,19 +2123,80 @@ async fn call_declared_failure_409(r: &RemoteScope) -> Result<Vec<SurfaceId>, St
 }
 
 /// An unresolvable `operation` is a PRE-dispatch failure: a bare Problem with NO Outcome, because
-/// the operation never ran. Claims no row — 404 is not declared on `call` — but it is the anti-
-/// vacuity guard for the two cases above: without it, a subject that answered 409 to every call
-/// would satisfy `call/409`, and one that answered 200 to every call would satisfy `op/call`.
+/// the operation never ran. Covers `call/404`: the operation id resolves to nothing, so the call
+/// faults `404` before dispatch. It is also the anti-vacuity guard for the two cases above:
+/// without it, a subject that answered 409 to every call would satisfy `call/409`, and one that
+/// answered 200 to every call would satisfy `op/call`.
 async fn call_unresolvable_operation_never_ran(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let absent = ResourceId::head(Scope::This, Id("op-does-not-exist".into()));
     match r.call(&absent, Request(RawJson(Bytes::from_static(b"{}"))), CallMode::Sync).await {
-        Err(BdpError::NotFound(_)) => Ok(vec![]),
+        Err(BdpError::NotFound(_)) => Ok(vec![fault("call", 404)]),
         Ok(res) => Err(format!(
             "calling an unresolvable operation must fault with a bare Problem (the operation never \
              ran), not settle into an Outcome. Got Ok({:?})",
             res.value.is_some()
         )),
         Err(other) => Err(format!("expected NotFound for an unresolvable operation, got {other:?}")),
+    }
+}
+
+/// A malformed `call` request is a PRE-dispatch failure: the body cannot be stored, so the
+/// operation never runs. The reference subject validates the request JSON when it mints the async
+/// handle, so a `?mode=async` call with a non-JSON body faults `400` `malformed-request` before
+/// dispatch. Covers `call/400`. Seeds a resolvable operation first, so the fault is the REQUEST
+/// and not a `404` on the operation.
+async fn call_malformed_request_400(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    let op = ResourceId::head(Scope::This, Id("op-echo-400".into()));
+    let seeded = r
+        .put(op.clone(), operation_body("echo"), Guards::default())
+        .await
+        .map_err(|e| format!("seeding the operation for the 400 case failed: {e:?}"))?;
+    if seeded.not_implemented {
+        return Err("seeding the Operation bead returned not_implemented".into());
+    }
+    match r
+        .call(&op, Request(RawJson(Bytes::from_static(b"this is not json"))), CallMode::Async)
+        .await
+    {
+        Err(BdpError::Unprocessable(_)) => Ok(vec![fault("call", 400)]),
+        Ok(res) => Err(format!(
+            "a malformed call request must fault 400 malformed-request pre-dispatch (the body cannot \
+             be stored), not settle; got Ok({:?})",
+            res.value.is_some()
+        )),
+        Err(other) => {
+            Err(format!("expected Unprocessable (400) for a malformed call request, got {other:?}"))
+        }
+    }
+}
+
+/// Calling an ERASED operation is a PRE-dispatch failure: the id resolves to a tombstone, so the
+/// operation never runs and the call faults `410`. Seed an operation, delete it, call it. Covers
+/// `call/410`.
+async fn call_erased_operation_410(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    let op = ResourceId::head(Scope::This, Id("op-erased-410".into()));
+    let seeded = r
+        .put(op.clone(), operation_body("echo"), Guards::default())
+        .await
+        .map_err(|e| format!("seeding the operation for the 410 case failed: {e:?}"))?;
+    if seeded.not_implemented {
+        return Err("seeding the Operation bead returned not_implemented".into());
+    }
+    let del = r
+        .delete(op.clone(), None, false, false)
+        .await
+        .map_err(|e| format!("deleting the operation for the 410 case failed: {e:?}"))?;
+    if del.not_implemented {
+        return Err("delete advertised but not_implemented".into());
+    }
+    match r.call(&op, Request(RawJson(Bytes::from_static(b"{}"))), CallMode::Sync).await {
+        Err(BdpError::Erased { .. }) => Ok(vec![fault("call", 410)]),
+        Ok(res) => Err(format!(
+            "calling an erased operation must fault 410 pre-dispatch (it resolves to a tombstone and \
+             never runs), not settle; got Ok({:?})",
+            res.value.is_some()
+        )),
+        Err(other) => Err(format!("expected Erased (410) for a deleted operation, got {other:?}")),
     }
 }
 
@@ -5851,6 +5912,22 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
         &mut failures,
         &mut ran_ok,
         call_unresolvable_operation_never_ran(&remote),
+    )
+    .await;
+    record(
+        "call/400 malformed request",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        call_malformed_request_400(&remote),
+    )
+    .await;
+    record(
+        "call/410 erased operation",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        call_erased_operation_410(&remote),
     )
     .await;
     record(
