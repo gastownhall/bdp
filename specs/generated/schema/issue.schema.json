@@ -686,10 +686,31 @@
       ]
     },
     "CloseError": {
-      "description": "Domain refusal of `closeIssue`.",
-      "enum": [
-        "already-closed"
-      ]
+      "description": "Domain refusals of `closeIssue`. `notClosable` carries the count of open children (or live blockers) that blocked the close when `force` was not set.",
+      "oneOf": [
+        {
+          "const": "already-closed"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "openChildren": {
+              "type": "integer"
+            },
+            "kind": {
+              "const": "not-closable"
+            }
+          },
+          "required": [
+            "kind",
+            "openChildren"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "discriminator": {
+        "propertyName": "kind"
+      }
     },
     "ReopenError": {
       "description": "Domain refusal of `reopenIssue`.",

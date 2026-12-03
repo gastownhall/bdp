@@ -198,6 +198,11 @@
           "name": "closeReason",
           "type": "text",
           "required": false
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "required": false
         }
       ],
       "returns": "rep<Issue>",

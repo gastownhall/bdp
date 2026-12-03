@@ -408,10 +408,12 @@ type HeartbeatError = union {
   /// description: The claim lease has expired.
   leaseExpired
 }
-/// description: Domain refusal of `closeIssue`.
+/// description: Domain refusals of `closeIssue`. `notClosable` carries the count of open children (or live blockers) that blocked the close when `force` was not set.
 type CloseError = union {
   /// description: The issue is already closed.
   alreadyClosed
+  /// description: The issue has open children or a live blocker and `force` was not set; `openChildren` is how many blocked the close.
+  notClosable { openChildren: integer }
 }
 /// description: Domain refusal of `reopenIssue`.
 type ReopenError = union {
@@ -526,7 +528,10 @@ command closeIssue(
     issue:        ref<Issue>,
     /// cli.alias: -r
     /// cli.flag: --reason
-    closeReason?: text
+    closeReason?: text,
+    /// cli.flag: --force
+    /// description: Close even when the issue has open children or live blockers — the policy override; without it such a close refuses `not-closable`.
+    force?:       bool = false
   ) -> Result<rep<Issue>, CloseError>
 
 /// description: Reopen a closed issue, recording a reason. (`issue/reopen`.)
