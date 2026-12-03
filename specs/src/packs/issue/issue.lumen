@@ -105,6 +105,10 @@ type Issue is Bead {
   // -- computed: provenance projection --
   // createdBy is a temporary hack — the create actor, projected from provenance
   computed createdBy: text,
+  // updatedAt — the CURRENT revision's provenance.committedAt, projected onto the body
+  // for wire-shape parity (beads' `updated_at`). The datum lives in provenance; this is a
+  // read-only DERIVED view, never a stored/authored field (same logic as labels/comments).
+  computed updatedAt: Timestamp,
 
   // -- serviceManaged: service-stored state — not client-settable, but NOT
   //    revision-transparent (so NOT `computed`, which is DERIVED). The reference

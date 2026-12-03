@@ -357,8 +357,10 @@ type MissingRef = {
 // issue-flavoured native command — the generic form is parameterised and the type/pack
 // supplies the specifics; each is flagged for the review's placement call.
 //
-// >Review: `Duration` is used here and in ops.lumen but currently lives in issue.lumen
-//   — it should move to CORE so the lower packs can use it without an upward dependency.
+// >Review: `Duration` is now used ONLY in ops.lumen (stale takes integer `days`, matching
+//   the native CLI) but still lives in issue.lumen — it should move to CORE so ops can use
+//   it without an upward dependency. Its wire form (ISO-8601 vs native) is a separate open,
+//   to settle with ops; the native CLI parses no duration string today.
 
 // -----------------------------------------------------------------------------
 // §3.1  kv — a general key-value side-store (a RESOURCE type + a thin op family)
@@ -400,9 +402,9 @@ command kvClear(key: string) -> RevResult
 // §3.2  stale — a named time-predicate query
 // -----------------------------------------------------------------------------
 
-/// description: Resources not updated within `olderThan` — the "possibly abandoned" view (native `bd stale`). A NAMED entry point over `query`: it composes the `updatedAt`-age predicate so callers need not hand-roll it. Generic over any resource carrying an `updatedAt`. (`stdlib/stale`; `cli.name: "stale"`.)
-/// normative: Read-or-fault. The generic predicate is `updatedAt` age ONLY; a pack MAY refine it (issue additionally excludes actively-leased/claimed work and filters by status) in its own `stale`-flavoured op — those refinements do not live here. `where?` pre-filters, `limit?` caps.
-fn stale(olderThan: Duration, where?: QueryExpr, limit?: integer) -> snapshot<Resource>
+/// description: Resources not updated within `days` — the "possibly abandoned" view (native `bd stale`). A NAMED entry point over `query`: it composes the staleness predicate so callers need not hand-roll it. Staleness is measured from the CURRENT revision's `provenance.committedAt` ([[core.lumen#Provenance]]) — the last-write time, server-set and universal — so it is generic over EVERY resource, not only those carrying a body timestamp. (`stdlib/stale`; `cli.name: "stale"`.)
+/// normative: Read-or-fault. The generic predicate is the age of `["provenance","committedAt"]` (the current revision's commit time) ONLY, in whole `days`; a pack MAY refine it (issue additionally excludes actively-leased/claimed work and filters by status) in its own `stale`-flavoured op — those refinements do not live here. `days` ≥ 1 (the native flag is `--days`, a plain integer — no duration string is parsed). `where?` pre-filters, `limit?` caps.
+fn stale(days: integer, where?: QueryExpr, limit?: integer) -> snapshot<Resource>
 
 // -----------------------------------------------------------------------------
 // §3.3  duplicates / similar — DETECTION only (never merge)
