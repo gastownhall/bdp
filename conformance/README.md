@@ -1,5 +1,18 @@
 # `conformance/` — the BDP wire-level conformance gate (Rust)
 
+**New here? Start with these three lines.** This directory is the Beads Protocol's lockstep merge
+gate: a native-Rust, **wire-level, black-box** conformance suite whose cases run over HTTP against
+one in-memory reference endpoint. Build and run all of it in one command:
+
+```
+cd conformance && cargo test -p bdp-gate -- --nocapture
+```
+
+Everything below is the **grounding** — what the gate measures, how each figure is produced, and the
+rulings behind every disposition. Read it for the *why*; you don't need any of it to run the suite.
+
+---
+
 **Spec:** core **v0.2.3**, read from `specs/generated/` in this working tree (merged commits, never
 draft tips). This is the lockstep merge gate for the Beads Protocol.
 
