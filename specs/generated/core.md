@@ -642,6 +642,8 @@ type PropertyDeclaration = {
   name:            string,
   type:            BeadSchema,
   computed?:       bool,
+  readonly?: bool
+}
 ```
 
 | Member | Type | Description |
@@ -649,6 +651,7 @@ type PropertyDeclaration = {
 | `name` | `string` |  |
 | `type` | `BeadSchema` |  |
 | `computed?` | `bool` |  |
+| `readonly?` | `bool` |  |
 
 <a id="ParameterDeclaration"></a>
 
@@ -1161,6 +1164,8 @@ type Request = {
   calledBy?:      CallId,
   provenance?:    Provenance,
   idempotencyKey: IdempotencyKey,
+  metadata?:      Metadata
+}
 ```
 
 | Member | Type | Description |
@@ -1171,6 +1176,7 @@ type Request = {
 | `calledBy?` | `CallId` | The parent call — its CallId (correlation, diagnostic-tier). |
 | `provenance?` | `Provenance` | The caller's part of provenance only (principals/message/metadata); never server fields. |
 | `idempotencyKey` | `IdempotencyKey` | Collapses a retried call onto the first effect. |
+| `metadata?` | `Metadata` | Opaque per-call sidecar. |
 
 <a id="Reply"></a>
 
@@ -1472,7 +1478,27 @@ Admit a new Bead at `POST /-/create` (under the action fence; the bare root `GET
 
 ```lumen
 command create(
+    scope:        Scope,
+    requestedId?: RequestedId,
+    type:         PathString,
+    authority?:   Authority,
+    body:         any,
+    metadata?:    Metadata,
+    idempotencyKey?: IdempotencyKey
+  ) -> pinned<any>
 ```
+
+| Parameter | Type | Description |
+|---|---|---|
+| `scope` | `Scope` | The scope to create the resource in. |
+| `requestedId?` | `RequestedId` | Caller-proposed identity (no rev yet) — the tagged [RequestedId](#RequestedId): an exact id, or a prefix the server mints a leaf under. Absent, the server assigns the id. Carried in the `create` body. |
+| `type` | `PathString` | The bead's type path (e.g. `issue/task`). |
+| `authority?` | `Authority` | The authoritative body that defines `type`. Caller may supply; absent, the server resolves it from `type`. |
+| `body` | `any` | The bead's body — the domain payload (`any` at core; the typed `body: T` is the extension-level view). The CLI lowers property flags into this record. |
+| `metadata?` | `Metadata` | Optional open sidecar the protocol does not interpret. |
+| `idempotencyKey?` | `IdempotencyKey` | Optional client replay key → `Idempotency-Key` header (see the idempotent-create normative). Honored iff `CreateCaps.idempotencyKey`. |
+
+**Returns** `pinned<any>`
 
 <a id="put"></a>
 
