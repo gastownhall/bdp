@@ -40,10 +40,14 @@
             },
             "author": {
               "type": "string"
+            },
+            "inReplyTo": {
+              "$ref": "core.schema.json#/$defs/ResourceRef"
             }
           },
           "required": [
-            "body"
+            "body",
+            "author"
           ],
           "additionalProperties": false
         }
