@@ -2554,70 +2554,87 @@ fn json_patch(body: &str) -> JsonPatch {
     JsonPatch(RawJson(Bytes::from(body.as_bytes().to_vec())))
 }
 
-/// `patch` an existing resource with a delta. Covers op/patch.
-/// A bare `Rev` return is a SELF-DESCRIBING OBJECT carrying `rev`, and the `ETag` mirrors it.
-/// Covers no new row — `op/delete` is covered — so this discharges an obligation.
+/// A pure `-> Rev` callable's return is a SELF-DESCRIBING OBJECT carrying `rev`, and the reply's
+/// `ETag` mirrors it. Covers no new row — `op/call` is covered — so this discharges an obligation.
 ///
-/// core.lumen#patch, normative: "a bare `Rev` return (`delete`, and any `-> Rev` callable such as
+/// core.lumen#patch, normative: "a bare `Rev` return (any `-> Rev` callable such as
 /// `removeDependency`) lowers to a minimal self-describing object `{ \"rev\": <Rev> }`, NOT a raw
 /// JSON string; the `ETag` header mirrors it."
 ///
-/// THE GENERATED CONTRACT CANNOT CARRY THIS, which is why it needs a case. `delete`'s 200 declares
-/// NO response schema at all — nor do `put`, `patch` or `create` — so the body shape of every write
-/// rests entirely on this prose. Nothing machine-checkable would notice a write returning a raw
-/// string, and the drift gate would stay green.
+/// RE-AIMED OFF `delete` (gastownhall/bdp#517). Since the referential-integrity change, `delete`
+/// lowers to `DeleteResult`, not a bare `Rev` — a superset of `{rev}` that happens to satisfy these
+/// assertions, which is exactly why driving it would demonstrate the obligation against the wrong
+/// producer. The carrier is now `removeDependency`, a pack callable whose WHOLE return is `Rev`,
+/// invoked synchronously through Core `call`: the subject creates a dependency edge, tombstones it,
+/// and returns the tombstone's revision as the call's success value.
 ///
-/// WHAT IS ASSERTED IS THE UNAMBIGUOUS PART, and the rest is recorded rather than guessed. The
-/// obligation has three clauses: self-describing OBJECT (not a raw string), carrying `rev`, and the
-/// `ETag` mirroring it. All three are asserted. The word "MINIMAL" is NOT: this subject answers
-/// with the full pinned reference (`{scope, id, rev}`), a superset of `{rev}`. A client written to
-/// the prose parses it correctly, so the superset is compatible but not minimal, and whether a
-/// superset conforms is a spec-shape question I have not had ruled. Asserting `{rev}` exactly would
-/// bake in one reading; asserting nothing would leave a normative line with no producer at all.
+/// THE GENERATED CONTRACT CANNOT CARRY THIS, which is why it needs a case. A sync `call` reply's
+/// `outcome.value` has no response schema pinning the Rev's shape, so the body shape rests entirely
+/// on this prose. Nothing machine-checkable would notice the value coming back as a raw string.
 ///
-/// SO THE CASE AND THE LEDGER SPLIT THE OBLIGATION rather than one of them overclaiming it.
+/// ALL THREE CLAUSES ARE ASSERTED: self-describing OBJECT (a raw string fails by name), a string
+/// `rev` member, and the `ETag` mirroring it. The word "MINIMAL" is now asserted too, exactly:
+/// `removeDependency` is this subject's own callable and it answers with `{rev}` precisely — not the
+/// pinned-ref superset `delete` returned — so the demonstrator matches the prose's minimal form
+/// rather than a compatible superset, and no un-ruled superset question is left open.
 async fn a_bare_rev_return_is_a_self_describing_object(host: &str) -> Result<Vec<SurfaceId>, String> {
-    let ty = r#""Note""#;
     let ct = || vec![("content-type".to_string(), "application/json".to_string())];
-    let put = raw_status(host, "PUT", "/bare-rev", ct(),
-        format!(r#"{{"type":{ty},"body":{{"v":1}},"metadata":{{}}}}"#).as_bytes()).await?;
+    // Seed an Operation bead selecting the `remove-dependency` built-in — a pure `-> Rev` callable.
+    let put = raw_status(host, "PUT", "/op-remove-dependency", ct(),
+        br#"{"type":"operation","body":{"implementation":"remove-dependency"},"metadata":{}}"#).await?;
     if put != 200 {
-        return Err(format!("seeding /bare-rev answered {put}; the case never ran"));
+        return Err(format!("seeding /op-remove-dependency answered {put}; the case never ran"));
     }
 
-    let (status, body, etag) = raw_header(host, "DELETE", "/bare-rev", "ETag").await?;
+    // Call it synchronously. The Rev rides the reply's `outcome.value`, and its revision the `ETag`.
+    let (status, body, etag) =
+        raw_header(host, "POST", "/op-remove-dependency/-/call", ct(), b"{}", "ETag").await?;
     if status != 200 {
-        return Err(format!("delete answered {status}, so there is no Rev return to shape"));
+        return Err(format!(
+            "removeDependency call answered {status}, so there is no Rev return to shape: {body}"
+        ));
     }
 
-    // NOT A RAW JSON STRING. This is the defect the obligation names, and it is the one a
-    // `-> Rev` signature invites: serializing the newtype directly yields `"rev-123"`.
-    let parsed: serde_json::Value = serde_json::from_str(&body)
-        .map_err(|e| format!("delete body is not JSON at all ({e}): {body}"))?;
-    let obj = parsed.as_object().ok_or_else(|| format!(
-        "delete returned a bare JSON {} rather than a self-describing object: {body}. \
+    // The Rev is the call outcome's success value. Dig it out of the `Reply` envelope.
+    let reply: serde_json::Value = serde_json::from_str(&body)
+        .map_err(|e| format!("call reply is not JSON at all ({e}): {body}"))?;
+    let value = reply.get("outcome").and_then(|o| o.get("value")).ok_or_else(|| format!(
+        "the call reply carries no `outcome.value`: {body}"
+    ))?;
+
+    // NOT A RAW JSON STRING. This is the defect the obligation names, and it is the one a `-> Rev`
+    // signature invites: serializing the newtype directly yields `"rev-123"`.
+    let obj = value.as_object().ok_or_else(|| format!(
+        "removeDependency returned a bare JSON {} rather than a self-describing object: {value}. \
          core.lumen#patch names exactly this — a `-> Rev` return lowers to an OBJECT, never the \
          raw scalar, so a client can tell a revision from any other string",
-        if parsed.is_string() { "string" } else { "scalar" }
+        if value.is_string() { "string" } else { "scalar" }
     ))?;
 
     let rev = obj.get("rev").and_then(|v| v.as_str()).ok_or_else(|| format!(
-        "delete's body has no string `rev` member: {body}. The object is self-DESCRIBING only if \
-         the member names what it carries"
+        "removeDependency's value has no string `rev` member: {value}. The object is self-DESCRIBING \
+         only if the member names what it carries"
     ))?;
     if rev.is_empty() {
-        return Err("delete's `rev` member is empty".to_string());
+        return Err("removeDependency's `rev` member is empty".to_string());
+    }
+    // MINIMAL, asserted exactly: the value is `{rev}` and nothing else.
+    if obj.len() != 1 {
+        return Err(format!(
+            "removeDependency's value is {value}; the obligation's MINIMAL form is `{{ \"rev\": … }}` \
+             with no other members"
+        ));
     }
 
     // THE ETAG MIRRORS IT — the second half of the same sentence, and the half no body assertion
-    // can reach. A write that returned the right body and no ETag would satisfy a lesser case.
+    // can reach. A reply that returned the right value and no ETag would satisfy a lesser case.
     let etag = etag.ok_or_else(|| format!(
-        "delete returned `rev` {rev:?} and NO ETag header; 1153 says the ETag mirrors the bare Rev, \
-         and a caller using `If-Match` on the next write has nothing to send"
+        "removeDependency returned `rev` {rev:?} and NO ETag header; core.lumen#patch says the ETag \
+         mirrors the bare Rev, and a caller using `If-Match` on the next write has nothing to send"
     ))?;
     if etag != format!("\"{rev}\"") {
         return Err(format!(
-            "ETag is {etag:?} but the body's rev is {rev:?}; the header must MIRROR the body, as a \
+            "ETag is {etag:?} but the value's rev is {rev:?}; the header must MIRROR the value, as a \
              quoted strong entity-tag. Two different values is worse than one missing, because a \
              client may trust either"
         ));
@@ -2877,9 +2894,11 @@ async fn raw_header(
     host: &str,
     method: &str,
     target: &str,
+    headers: Vec<(String, String)>,
+    body: &[u8],
     header: &str,
 ) -> Result<(u16, String, Option<String>), String> {
-    let resp = send(Outgoing { method, host, target, headers: Vec::new(), body: Vec::new() })
+    let resp = send(Outgoing { method, host, target, headers, body: body.to_vec() })
         .await
         .map_err(|e| format!("raw send: {e:?}"))?;
     let h = resp.header_value(header).map(|v| v.to_string());

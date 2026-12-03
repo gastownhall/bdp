@@ -417,15 +417,15 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         disposition: Disposition::Behavioural,
         evidence: "a_no_change_write_is_a_no_op — put and patch, each no-change arm paired with a changing write that MUST mint, so a subject that never wrote would fail it. The parenthetical \"and produces no event\" is NOT asserted: the resource changefeed is served by `changes`, a retired primitive the protocol client exposes no method for, so the event stream is unobservable over the published surface. One code path serves the revision append and the event, so no row means no event — an argument from the source, not a measurement, and it is not counted as one",
     },
-    // THE BARE-`Rev` WIRE SHAPE. Registered Behavioural with the clause the case does NOT assert
-    // named in the evidence, because the ledger's job is to make a partial discharge visible
-    // rather than to round it up. SUBJECT MOVED: `delete` no longer returns a bare `Rev` (it now
-    // lowers to `DeleteResult`); this obligation now governs the OTHER `-> Rev` callables, and the
-    // delete-body / cascade / dryRun behaviour is new and uncovered (held PR, pending cases).
+    // THE BARE-`Rev` WIRE SHAPE. Registered Behavioural and now DISCHARGED by a case driving a pure
+    // `-> Rev` callable. SUBJECT MOVED and the case followed it: `delete` no longer returns a bare
+    // `Rev` (it lowers to `DeleteResult`), so this obligation governs the OTHER `-> Rev` callables,
+    // and the case drives `removeDependency` (gastownhall/bdp#517). `delete`'s own `DeleteResult`
+    // body / cascade / dryRun behaviour is a SEPARATE matter and is covered on the enforced surface.
     Registration {
         text: "Wire body — a bare `Rev` return (any `-> Rev` callable, such as `removeDependency`) lowers to a minimal self-describing object `{ \"rev\": <Rev> }`, NOT a raw JSON string; the `ETag` header mirrors it. `delete` is NOT a bare-`Rev` return: it lowers to a [[core.lumen#DeleteResult]] (a superset of `{ \"rev\": … }`) whose `rev` member the `ETag` mirrors, and which is absent under `dryRun`.",
         disposition: Disposition::Behavioural,
-        evidence: "a_bare_rev_return_is_a_self_describing_object — asserts the OBJECT shape (a raw JSON string fails by name), a string `rev` member, and that the `ETag` equals the quoted body rev. STALE AS TO SUBJECT after the delete change: this obligation no longer covers `delete` (now `DeleteResult`, a superset); it governs the other `-> Rev` callables (`removeDependency`). The existing case still drives `delete` and MUST be re-aimed at a `-> Rev` callable before it discharges this line. `delete`'s `DeleteResult` body and its `cascade` / `dryRun` / `referential-integrity` behaviour are NEW and UNCOVERED — pending behavioural cases and subject support (held PR). Unlike the other writes, the generated contract now DOES declare delete's success schema, `DeleteResult`",
+        evidence: "a_bare_rev_return_is_a_self_describing_object — drives `removeDependency` (a pure `-> Rev` pack callable: the subject creates a dependency edge, tombstones it, and returns the tombstone's revision through a sync `call`). Asserts all three clauses: the OBJECT shape (a raw JSON string fails by name), a string `rev` member, and that the reply's `ETag` equals the quoted value rev — and MINIMAL exactly, since `removeDependency` answers `{rev}` and nothing else. RE-AIMED off `delete` by the follow-up to the delete-RI change: `delete` now lowers to `DeleteResult`, a superset that satisfied these assertions but was the wrong producer to demonstrate the bare-`Rev` line. That re-aim is landed, not pending — this line is discharged against the callable the prose names",
     },
     // The full-state statement of the same rule, which adds two clauses of its own.
     Registration {
