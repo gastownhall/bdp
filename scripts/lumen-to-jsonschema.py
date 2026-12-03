@@ -201,7 +201,7 @@ def lower_inline_record(body):
     sch["additionalProperties"] = True if additional else False
     return sch
 
-# The access modes EXACTLY as `PropertyDeclaration` declares them in core.lumen, camelCase.
+# The access modes EXACTLY as `PropertyDeclaration` declares them in core.lumen.
 #
 # THIS LIST USED TO CARRY THE HYPHENATED SPELLINGS and silently deleted fields because of it. It
 # read `'service-managed', 'init-only', 'read-only'` — the spelling in core.lumen's own §1.8
@@ -219,7 +219,7 @@ def lower_inline_record(body):
 # The hyphenated spellings are REMOVED rather than kept as aliases: no field in any of the six
 # `.lumen` sources uses one (verified, with a positive control), and accepting a spelling the spec
 # does not declare is a divergence that no test covers.
-MODIFIERS = ('computed', 'serviceManaged', 'readOnly', 'initOnly',
+MODIFIERS = ('computed', 'serviceManaged', 'readonly', 'initOnly',
              'unique', 'acyclic', 'abstract')
 def parse_field(field):
     toks = field.split()                          # strip leading access modifiers

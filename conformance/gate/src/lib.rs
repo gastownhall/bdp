@@ -487,7 +487,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         evidence: "gastownhall/bdp#430 item 7",
     },
     Registration {
-        text: "A patch whose path names an envelope member (`/id`, `/provenance`, `/createdAt`, `/storageClass`, `/retired`), the whole-document root (`\"\"`), or a property declared `computed` or `serviceManaged` faults — for ANY JSON Patch operation, and for the `from` pointer of `move`/`copy` — whatever the implementation's patch document contains.",
+        text: "A patch whose path names an envelope member (`/id`, `/provenance`, `/createdAt`, `/storageClass`, `/retired`), the whole-document root (`\"\"`), or a property declared `computed` or `readonly` faults — for ANY JSON Patch operation, and for the `from` pointer of `move`/`copy` — whatever the implementation's patch document contains.",
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#430 item 8",
     },
@@ -1936,7 +1936,7 @@ mod tests {
     /// MEANING moved, not how to make the test quieter.
     const EXPECTED_GUARANTEES: &[(u8, &str)] = &[
         (1, "A stable identity per resource — never changed, and under `permanent` ([[core.lumen#IdModel]]) never reused; opaque local part. Under `reusable` a retired id MAY be minted again, which is what that model declares."),
-        (2, "A type per resource — the (authority, type) pair, frozen at inception."),
+        (2, "A type per resource — the (authority, type) pair, frozen at inception when the authority is pinned."),
         (3, "A body and metadata it stores and does NOT interpret."),
         (4, "A storage class per resource — Durable | Ephemeral | Intrinsic; whether revisions are kept is the scope's revisionModel, not a per-resource field."),
         (5, "Under `versioned` ([[core.lumen#RevisionModel]]), a revision per resource that changes exactly when its state changes. Under `unversioned` no revision is minted and `rev` is absent everywhere, so this guarantee is vacuous rather than violated."),
@@ -2381,7 +2381,7 @@ mod tests {
             l.registration_backlog()
         );
         for t in &l.unregistered {
-            println!("    - {}", &t[..t.len().min(100)]);
+            println!("    - {}", t.chars().take(100).collect::<String>());
         }
         println!(
             "  COVERAGE backlog (waived — tracked + counted, blocks strict at #545, NOT today): \
@@ -2389,7 +2389,7 @@ mod tests {
         );
         println!("  PENDING (registered, not yet in the spec): {}", l.pending.len());
         for r in &l.pending {
-            println!("    - [{:?}] {}", r.disposition, &r.text[..r.text.len().min(90)]);
+            println!("    - [{:?}] {}", r.disposition, r.text.chars().take(90).collect::<String>());
         }
 
         // STRICT blocks the REGISTRATION backlog only — every obligation must at least have a
