@@ -310,6 +310,11 @@
       "type": "string",
       "format": "uri"
     },
+    "AbsoluteHttpUrl": {
+      "description": "An absolute, dereferenceable http(s) URL — a `Location` response header, a service link, an export stream's scope URL. Distinct from `AbsoluteUri` (any absolute URI, which need not resolve and may be a non-HTTP ref): an `AbsoluteHttpUrl` is expected to resolve over HTTP.",
+      "type": "string",
+      "format": "uri"
+    },
     "SemVer": {
       "description": "A semantic-version string.",
       "type": "string"
@@ -1860,8 +1865,7 @@
           "const": "export-begin"
         },
         "scope": {
-          "type": "string",
-          "format": "uri"
+          "$ref": "#/$defs/AbsoluteHttpUrl"
         },
         "cursor": {
           "$ref": "#/$defs/Cursor"
@@ -2081,8 +2085,7 @@
           "$ref": "#/$defs/BdpScope"
         },
         "base": {
-          "type": "string",
-          "format": "uri"
+          "$ref": "#/$defs/AbsoluteHttpUrl"
         },
         "links": {
           "$ref": "#/$defs/ServiceLinks"
@@ -2099,20 +2102,16 @@
       "type": "object",
       "properties": {
         "serviceDesc": {
-          "type": "string",
-          "format": "uri"
+          "$ref": "#/$defs/AbsoluteHttpUrl"
         },
         "serviceMeta": {
-          "type": "string",
-          "format": "uri"
+          "$ref": "#/$defs/AbsoluteHttpUrl"
         },
         "serviceDoc": {
-          "type": "string",
-          "format": "uri"
+          "$ref": "#/$defs/AbsoluteHttpUrl"
         },
         "changes": {
-          "type": "string",
-          "format": "uri"
+          "$ref": "#/$defs/AbsoluteHttpUrl"
         }
       },
       "additionalProperties": false
