@@ -18,21 +18,6 @@
           "name": "target",
           "type": "ref<resource>",
           "required": true
-        },
-        {
-          "name": "title",
-          "type": "string",
-          "required": false
-        },
-        {
-          "name": "body",
-          "type": "markdown",
-          "required": false
-        },
-        {
-          "name": "status",
-          "type": "string",
-          "required": false
         }
       ],
       "returns": "rep<References>",
@@ -61,21 +46,6 @@
         {
           "name": "ifSourceRevision",
           "type": "Rev",
-          "required": false
-        },
-        {
-          "name": "title",
-          "type": "string",
-          "required": false
-        },
-        {
-          "name": "body",
-          "type": "markdown",
-          "required": false
-        },
-        {
-          "name": "status",
-          "type": "string",
           "required": false
         }
       ],
@@ -106,21 +76,6 @@
           "name": "ifSourceRevision",
           "type": "Rev",
           "required": false
-        },
-        {
-          "name": "title",
-          "type": "string",
-          "required": false
-        },
-        {
-          "name": "body",
-          "type": "markdown",
-          "required": false
-        },
-        {
-          "name": "status",
-          "type": "string",
-          "required": false
         }
       ],
       "returns": "rep<Requires>",
@@ -129,12 +84,12 @@
       ]
     },
     {
-      "path": "memory/defines",
-      "operation": "createDefines",
+      "path": "memory/subrequirement",
+      "operation": "createSubrequirement",
       "safe": false,
       "idempotent": false,
-      "cli": "defines",
-      "summary": "Add a Constraint as a defining child of another — creates the owned, ≤1-incoming, acyclic `Defines` Link (§1.3.4)",
+      "cli": "subrequirement",
+      "summary": "Nest a Constraint as a subrequirement of another — creates the owned, ≤1-incoming, acyclic `Subrequirement` Link (§1.3.4)",
       "parameters": [
         {
           "name": "parent",
@@ -150,26 +105,11 @@
           "name": "ifSourceRevision",
           "type": "Rev",
           "required": false
-        },
-        {
-          "name": "title",
-          "type": "string",
-          "required": false
-        },
-        {
-          "name": "body",
-          "type": "markdown",
-          "required": false
-        },
-        {
-          "name": "status",
-          "type": "string",
-          "required": false
         }
       ],
-      "returns": "rep<Defines>",
+      "returns": "rep<Subrequirement>",
       "errors": [
-        "DefinesError"
+        "SubrequirementError"
       ]
     },
     {
@@ -193,21 +133,6 @@
         {
           "name": "ifSourceRevision",
           "type": "Rev",
-          "required": false
-        },
-        {
-          "name": "title",
-          "type": "string",
-          "required": false
-        },
-        {
-          "name": "body",
-          "type": "markdown",
-          "required": false
-        },
-        {
-          "name": "status",
-          "type": "string",
           "required": false
         }
       ],
@@ -235,7 +160,7 @@
           "required": false
         }
       ],
-      "returns": "[ Resource ]"
+      "returns": "[ rep<resource> ]"
     },
     {
       "path": "memory/referenced-by",
@@ -272,7 +197,7 @@
           "required": false
         }
       ],
-      "returns": "[ rep<Memory> ]"
+      "returns": "[ MemorySummary ]"
     },
     {
       "path": "memory/supersedes",
@@ -288,7 +213,7 @@
           "required": true
         }
       ],
-      "returns": "[ rep<Memory> ]"
+      "returns": "[ MemorySummary ]"
     },
     {
       "path": "memory/requirements",
@@ -296,7 +221,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "requirements",
-      "summary": "A Constraint's requirements — the Constraints reached by following Requires (Defines included, as a Requires refinement) from the root(s), t",
+      "summary": "A Constraint's requirements — the Constraints reached by following Requires (Subrequirement included, as a Requires refinement) from the roo",
       "parameters": [
         {
           "name": "root",
@@ -309,7 +234,7 @@
           "required": false
         }
       ],
-      "returns": "[ rep<Constraint> ]"
+      "returns": "[ MemorySummary ]"
     },
     {
       "path": "memory/required-by",
@@ -325,15 +250,15 @@
           "required": true
         }
       ],
-      "returns": "[ rep<Constraint> ]"
+      "returns": "[ MemorySummary ]"
     },
     {
-      "path": "memory/definition",
-      "operation": "getDefinition",
+      "path": "memory/subrequirements",
+      "operation": "getSubrequirements",
       "safe": true,
       "idempotent": false,
-      "cli": "definition",
-      "summary": "A Constraint's definition — its defining children over the Defines subgraph, to `depth` (Defines children shown before other Requires depend",
+      "cli": "subrequirements",
+      "summary": "A Constraint's subrequirements — its child subrequirements over the Subrequirement subgraph, to `depth` (nested children shown before other ",
       "parameters": [
         {
           "name": "root",
@@ -346,15 +271,15 @@
           "required": false
         }
       ],
-      "returns": "[ rep<Constraint> ]"
+      "returns": "[ MemorySummary ]"
     },
     {
-      "path": "memory/defined-by",
-      "operation": "getDefiningParent",
+      "path": "memory/parent",
+      "operation": "getParent",
       "safe": true,
       "idempotent": false,
-      "cli": "defined-by",
-      "summary": "The ≤1 defining parent of a Constraint — the incoming Defines Link (one hop; 0 or 1)",
+      "cli": "parent",
+      "summary": "The ≤1 parent of a Constraint — the incoming Subrequirement Link (one hop; 0 or 1)",
       "parameters": [
         {
           "name": "root",
@@ -362,7 +287,7 @@
           "required": true
         }
       ],
-      "returns": "[ rep<Constraint> ]"
+      "returns": "[ MemorySummary ]"
     },
     {
       "path": "memory/constraints",
@@ -378,7 +303,7 @@
           "required": true
         }
       ],
-      "returns": "[ rep<Constraint> ]"
+      "returns": "[ MemorySummary ]"
     },
     {
       "path": "memory/subjects",
@@ -420,7 +345,7 @@
           "required": false
         }
       ],
-      "returns": "rep<Memory>"
+      "returns": "MemoryView"
     },
     {
       "path": "memory/recall",
@@ -428,7 +353,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "recall",
-      "summary": "Recall a Memory by id — the Memory spelling of `show`/`get`, returning the full representation",
+      "summary": "Recall a Memory by id — returns its content (`title`/`status`/`body`), not the provenance envelope; `bd show`/`get` is the full `rep<Memory>",
       "parameters": [
         {
           "name": "key",
@@ -436,7 +361,7 @@
           "required": true
         }
       ],
-      "returns": "rep<Memory>"
+      "returns": "MemoryView"
     },
     {
       "path": "memory/forget",
@@ -460,7 +385,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "memories",
-      "summary": "List Memories — the Memory spelling of `list`, optionally narrowed by `searchText`",
+      "summary": "List Memories — the Memory spelling of `list`, optionally narrowed by `searchText`; returns lean `MemorySummary` rows (`recall`/`bd show` fo",
       "parameters": [
         {
           "name": "searchText",
@@ -468,7 +393,7 @@
           "required": false
         }
       ],
-      "returns": "[ rep<Memory> ]"
+      "returns": "[ MemorySummary ]"
     }
   ]
 }
