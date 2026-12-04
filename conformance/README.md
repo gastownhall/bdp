@@ -33,6 +33,8 @@ in-memory reference endpoint. It is its own **self-contained** cargo workspace �
 purpose: a spec change that alters a wire shape **with no covering case fails CI and cannot merge**
 (`fail-if-no-coverage`).
 
+//// these two sections have A LOT of historical stuff that may be stale.  Either way, these two sections should be at the bottom of the file - just put a brief description of what the tier-1 gate and tier-2 obligation ledger are here.
+
 ## The tier-1 gate (`gate/`)
 
 - **Denominator** — `bdp_gate::denominator()` parses the repo's generated v0.2.3 OpenAPI catalog, read
@@ -431,6 +433,7 @@ Those are different properties, and conflating them is how a suite comes to over
   red-then-green: the fix removed, the case observed failing with the right diagnostic, the fix
   restored.
 
+//// THIS IS INCREDIBLY CONFUSING. ALSO USELESS HISTORICAL INFO. plese just describe what this is, why it exists and how to use it.
 ## Not the TypeScript `packages/conformance`
 
 The existing `packages/conformance` is the Sprint-1 **TypeScript** suite. This Rust `conformance/`
@@ -438,7 +441,11 @@ does not path-collide with it. Intended shape: **one language-neutral case corpu
 against the v0.2.3 model, with Rust + TS as two runners over it. Coexist / supersede / reuse is an
 open ruling, not settled here.
 
+/// this should be near the top of the file.  After your excellent opener showing how to run the gate.
+
 ## Layout
+
+//// this should be followed with a table of what the top level directories are for. Two to three sentences.
 
 ```
 conformance/
@@ -452,6 +459,7 @@ conformance/
     tests/liveness.rs #   RemoteScope <-> Server over HTTP: a create -> get round-trip
   subject/            # the SUBJECT UNDER TEST — suite-internal, no external contract (see below)
 ```
+
 
 ## `subject/` — the subject under test
 
