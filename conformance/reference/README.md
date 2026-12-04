@@ -1,30 +1,35 @@
-# `conformance/reference/` — `bdp-ref`: the reference endpoint
+# `conformance/reference/` — the reference BDP server
 
-**New here?** This is a standalone binary that serves one in-memory BDP scope over HTTP — the
-single reference endpoint a wire-level harness can point a `RemoteScope` at. It is **pin-agnostic**:
-it wires `Server` to `InMemScope` and serves whatever that scope implements, so the spec pin governs
-the *cases*, never this binary.
+**What this is.** A small program that serves one BDP scope over plain HTTP. It is the endpoint the
+conformance cases talk to, and it is useful on its own as a live BDP server to point a client or a
+tool at. It makes no spec claims of its own — it simply serves whatever the in-memory subject
+implements.
 
-Run the liveness test (what CI runs), or the binary by hand:
+**Start it at an address you choose:**
 
 ```
-cd conformance && cargo test -p bdp-ref            # build + run the liveness test
-cd conformance && cargo run -p bdp-ref             # serve; then point a client at $BDP_REF_ADDR
+cd conformance && BDP_REF_ADDR=127.0.0.1:8787 cargo run -p bdp-ref
 ```
 
-## What's in here
+It then serves a BDP scope over HTTP at `http://127.0.0.1:8787`. Set `BDP_REF_ADDR` to any
+`host:port`; use `127.0.0.1:0` to let the OS pick a free port, which it prints on startup. Point any
+BDP client or HTTP tool at that URL.
+
+## Does CI run against the HTTP path?
+
+**Yes — that is the important signal.** The conformance cases talk to the subject *only over HTTP*:
+every case opens a real socket, sends an HTTP request, and checks the response. There is no in-memory
+shortcut and no language-level back door. CI runs the end-to-end liveness check (`cargo test -p
+bdp-ref` — a write and a read actually crossing a socket) and the full conformance suite
+(`cargo test -p bdp-gate`), both over real loopback HTTP.
+
+Today those cases drive a reference endpoint the suite starts itself, on loopback — the same cases
+would run unchanged against an external endpoint once the harness takes one (see `../gate`).
+
+## Files in this directory
 
 | Path | What it is |
 | --- | --- |
-| `src/main.rs` | The `bdp-ref` binary. Binds `$BDP_REF_ADDR` (default `127.0.0.1:8787`; set `127.0.0.1:0` for an OS-picked ephemeral port), serves `Server(InMemScope)`, and announces the bound address on stderr. |
-| `tests/liveness.rs` | End-to-end **liveness** over real loopback HTTP: a `RemoteScope` does capability discovery on connect plus a `create` → `get` round-trip, and a second case proves a base-URL *prefix* actually reaches the wire (not just composes in the client). It asserts the mechanism — a write and a read crossing a socket — not any normative behaviour. |
-| `Cargo.toml` | Crate manifest (`bdp-ref`, library + binary). Suite-internal, `publish = false`. |
-
-## How CI exercises it
-
-CI builds the whole workspace, then runs `cargo test -p bdp-ref --locked`. That test spins up its
-**own** in-process `Server(InMemScope)` on an ephemeral loopback port and drives it — it does not
-launch the `bdp-ref` binary as a background service. The tier-1 gate's cases (in `../gate`) likewise
-stand up their own in-process server rather than dialling this binary. The binary is the endpoint the
-re-derived spec cases will slot onto via `$BDP_REF_ADDR` once the `lumendoc --to surfaces` emitter
-lands them.
+| `src/main.rs` | The server program: binds `$BDP_REF_ADDR` (default `127.0.0.1:8787`) and serves a BDP scope over HTTP, printing the address it bound. |
+| `tests/liveness.rs` | An end-to-end check that a write and a read actually cross a socket, and that a base-URL prefix reaches the wire rather than only composing in the client. It asserts the mechanism, not any spec behaviour. |
+| `Cargo.toml` | Build manifest. Suite-internal, `publish = false`. |

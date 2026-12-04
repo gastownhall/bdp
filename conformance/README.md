@@ -63,17 +63,6 @@ purpose: a spec change that alters a wire shape **with no covering case fails CI
   is silently uncovered. Report-only today; under strict, an unregistered obligation fails. Full
   detail in the second appendix at the end of this file.
 
-## This Rust suite and the TypeScript `packages/conformance`
-
-There are two conformance suites in the repository, and they do not collide.
-[`packages/conformance`](../packages/README.md) is the older Sprint-1 **TypeScript** suite; this
-`conformance/` is the **Rust** gate described above, and it is the one that gates merges today. They
-sit at different paths and share no code. The intended end state is a single language-neutral case
-corpus, re-derived against the v0.2.3 model, with the Rust and TypeScript suites as two runners over
-it — but whether the two coexist, one supersedes the other, or they come to share that corpus is an
-**open ruling**, not settled here. Until it is: run this Rust suite (the command at the top), and
-treat the TypeScript suite as a separate thing.
-
 ## `subject/` — the subject under test
 
 Four crates, **owned here**, which the cases drive:
@@ -167,6 +156,22 @@ BDP_GATE_STRICT=1 cargo test -p bdp-gate # fail-if-no-coverage (blocking)
 cargo test -p bdp-ref                    # the liveness round-trip
 cargo run  -p bdp-ref                    # serve the reference at 127.0.0.1:8787 (BDP_REF_ADDR)
 ```
+
+**Running the suite against an external endpoint is not yet wired.** The point of a conformance
+suite is to judge *someone else's* server, and the cases are a black-box HTTP client that could do
+exactly that — but today the harness always starts its own reference endpoint on loopback rather than
+taking an address from you. Aiming it at an arbitrary `http://host:port` is real, worthwhile work,
+with one wrinkle to design around: full coverage currently needs two reference subjects (a permissive
+one and a restricted one, for the guard-refusal rows) plus a do-nothing subject for the anti-vacuity
+check, so a single external endpoint yields only partial coverage until that is designed.
+
+## This Rust suite and the legacy TypeScript suite
+
+There is an older conformance suite under [`packages/conformance`](../packages/README.md) — the
+**TypeScript** suite that covered the v0.1 estate. You do **not** need it to conform a current
+(v0.2.3) implementation: it is slated for retirement (`#422`) and its cases are being subsumed into
+this Rust gate, which is the one that blocks merges today. Run this Rust suite (the command at the
+top); the TypeScript suite is legacy and on its way out, not a second gate to run alongside it.
 
 ---
 
