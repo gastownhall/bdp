@@ -165,13 +165,10 @@ with one wrinkle to design around: full coverage currently needs two reference s
 one and a restricted one, for the guard-refusal rows) plus a do-nothing subject for the anti-vacuity
 check, so a single external endpoint yields only partial coverage until that is designed.
 
-## This Rust suite and the legacy TypeScript suite
+## The TypeScript `packages/conformance` suite is deprecated
 
-There is an older conformance suite under [`packages/conformance`](../packages/README.md) — the
-**TypeScript** suite that covered the v0.1 estate. You do **not** need it to conform a current
-(v0.2.3) implementation: it is slated for retirement (`#422`) and its cases are being subsumed into
-this Rust gate, which is the one that blocks merges today. Run this Rust suite (the command at the
-top); the TypeScript suite is legacy and on its way out, not a second gate to run alongside it.
+The [`packages/conformance`](../packages/README.md) package is **deprecated and slated for removal —
+do not use it.** This Rust `conformance/` suite is the gate.
 
 ---
 
@@ -182,8 +179,10 @@ is produced. They are reference material, not part of the quickstart; read them 
 
 - **Denominator** — `bdp_gate::denominator()` parses the repo's generated v0.2.3 OpenAPI catalog, read
   **live** from `specs/generated/openapi/core.openapi.json`, into the tier-1 coverage surface: every
-  primitive operation plus each of its declared `>=400` fault statuses. The v0.2.3 surface is
-  **45 rows** (13 ops + 32 faults). Reading it live is what makes the gate *lockstep*: when the spec's
+  primitive operation plus each of its declared `>=400` fault statuses. This file does not pin the
+  surface's size — read it from `cargo test -p bdp-gate -- --nocapture`; the only enforced count is
+  the assertion in `gate/src/lib.rs`, and prose copies of it have drifted repeatedly. Reading the
+  surface live is what makes the gate *lockstep*: when the spec's
   wire surface moves, the denominator moves with it (and a unit test tripwires on the row count so the
   change gets reviewed). A frozen vendored copy would silently stop catching spec changes.
 - **Generator witness** — `bdp_gate::source_surface()` derives the SAME surface independently, straight
@@ -196,7 +195,7 @@ is produced. They are reference material, not part of the quickstart; read them 
   `problem = { status = [...] }` (shorthand for "these statuses return a `Problem`"); `call` alone uses
   the explicit `responses = [ { status = ..., schema = ... }, ... ]`, which is load-bearing rather than an
   inconsistency — its statuses carry distinct schemas. A counter that knows only the shorthand
-  undercounts by one and reports 44 instead of 45.
+  undercounts the surface by one.
 - **`call/409` is the one `>=400` row that is NOT a `Problem`** — it responds `application/json` with a
   `Reply` (a declared domain failure; the caller branches on the arm), where every other fault row
   responds `application/problem+json`. A case covering it must assert a `Reply`; expecting a Problem
@@ -244,12 +243,13 @@ obligation is reachable".
 - **Registered-ahead-of-the-spec is a real state, reported as `pending`.** That is what lets #428's
   twelve be registered before #428 merges, which is what its merge gate needs.
 - **Report-only, staged exactly like tier-1.** The backlog is expected to be non-empty today, so an
-  unregistered obligation prints; `BDP_GATE_STRICT=1` makes it fail. Current ledger: **102
-  obligations, 21 registered (2 surface-bearing, 3 behavioural, 16 waived), 81 backlog**.
+  unregistered obligation prints; `BDP_GATE_STRICT=1` makes it fail. Read the current ledger from the
+  gate — `cargo test -p bdp-gate --lib -- --nocapture` prints the obligation report; this file does
+  not pin it.
 
-  That line previously read "67 obligations, 1 registered, 66 backlog" — stale by two merges, and
-  note the **backlog figure was accidentally still correct**, which is how a stale number passes for
-  a current one. Re-read it from the gate rather than trusting the part that looks familiar.
+  A hard-coded copy here once read "67 obligations, 1 registered, 66 backlog" — stale by two merges,
+  and note the **backlog figure was accidentally still correct**, which is how a stale number passes
+  for a current one. That is why this file defers to the gate rather than printing the number.
 - **The parse is ANCHORED, and a test enforces that.** `core.lumen` documents its own annotation
   syntax *using that syntax*, so an unanchored `grep -c '/// normative:'` counts two lines that are
   not obligations and reports 87 where the answer is 85. That hazard has now hit this file four times
@@ -268,8 +268,8 @@ obligation is reachable".
   revision"*, guarded for `delete` only (#412) and not on `put`/`patch`. Tracked separately in
   gastownhall/bdp#433, because it predates #428's cohort.
 
-**Current coverage: 45/45 — every surface row covered, nothing uncovered.** Measured by running the
-gate, not derived. The number is the gate's, not this file's: read the composition from
+**Current coverage — every surface row covered, nothing uncovered.** The count itself is the gate's
+to report, not this file's: read the composition from
 `cargo test -p bdp-gate -- --nocapture`, which prints the covered set and any uncovered rows live. A
 count written here is a second source of truth about a list the gate already holds, and this one
 drifted from it repeatedly — once *mechanically*, when a merge auto-resolved the figure from one
@@ -305,7 +305,7 @@ rather than a case papering over a hole — recorded because the distinction is 
   invalid-parameter` over the ordinary binding (C2/BDP-04). The input each row needs is now
   expressible without `bodyFormSpill`, so the rows are reachable and covered. **This retires the
   earlier `BDP_GATE_STRICT` caveat** that a blocking flip would need a "rows unreachable because of a
-  declared capability" exemption for these: `45/45` is reachable today.
+  declared capability" exemption for these: full coverage is reachable today.
 - **`get/400` was the last uncovered row, and it was UNCOVERED, not producerless.** `InMemScope::get`
   already answered `invalid-parameter` with `capability: "get.selector"` for a `select` to a scope
   advertising `selector: false` — but `do_get` passed `None` for the selector, so the producer sat
@@ -537,7 +537,7 @@ Two things follow that are easy to get backwards:
   status is right that only reads D.8 cannot reach the answer.
 - **`patch/400` is now one row with two producers** — a non-array body and the out-of-vocabulary
   guard. `SurfaceId` is `(op, status)` and cannot hold that, so "covered" for this row means *a*
-  trigger was exercised. Both cases exist; removing either leaves 45/45 unchanged with a live
+  trigger was exercised. Both cases exist; removing either leaves the figure unchanged with a live
   producer untested, which was verified by removing each in turn rather than argued.
 
 The same unit retired a case that had read green since it was written. `patch_unprocessable_422` sent
