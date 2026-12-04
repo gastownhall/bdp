@@ -26,10 +26,10 @@ python3 scripts/lumen-to-markdown.py specs/src/core/core.lumen specs/generated/c
 
 ## Rules for `core.lumen`
 
-1. **Nominal types are the surface.** BDP models its shapes as Lumen types. Write `type X is T` for a nominal newtype — a distinct identity over a base type, for a scalar that deserves its own name (e.g. `type Rev is string`, `type Ordinal is number`). Write `type X = T` for a transparent alias or a structural shape — a record, a union, or an enum (e.g. `type ResourceRef = ResourceId`, `type PushResult = union { … }`). On the wire the only type system is the media type; these names are the authoring surface.
-2. **The primitives are a fixed set, not callables.** Each is marked `bdp = { kind = "primitive" }`. A service offers a subset, advertised through discovery; do not invent a new one. Anything more goes into a callable in another specification.
+1. **Nominal types are the surface.** BDP models its shapes as Lumen types. Write `type X is T` for a nominal newtype — a distinct identity over a base type, for a scalar that deserves its own name (e.g. `type Rev is string`, `type Ordinal is integer`). Write `type X = T` for a transparent alias or a structural shape — a record, a union, or an enum (e.g. `type ResourceRef = ResourceId`, `type PushResult = union { … }`). On the wire the only type system is the media type; these names are the authoring surface.
+2. **The primitives are a fixed set, not callables.** Each is marked `bdp = { kind = "primitive", primitive = "<name>" }` (e.g. `bdp = { kind = "primitive", primitive = "get" }`). A service offers a subset, advertised through discovery; do not invent a new one. Anything more goes into a callable in another specification.
 3. **This is an HTTP specification.** Describe each operation as HTTP: the method, the URL, the query parameters, the headers, the bodies and the status codes. The only type system on the wire is the media type.
-4. **Semantics go in metadata comments.** The meaning of a schema, a member, an operation or a parameter is written in the `///` lines above it. The appendix of `core.lumen` lists the metadata keys.
+4. **Semantics go in metadata comments.** The meaning of a schema, a member, an operation or a parameter is written in the `///` lines above it. Appendix B of `core.lumen` (the `///` backend metadata vocabulary) lists the metadata keys.
 
 ## Marking what is not settled
 
