@@ -1587,7 +1587,7 @@ fn unadvertised(op: &str, field: &str, detail: &str) -> HttpResponse {
 /// The refusal for a write body that will not parse — `create` and `put` SHARE it, because the
 /// ruling gives them the same two codes and a copy at each site is how two sites drift apart.
 ///
-/// TWO DIFFERENT FAULTS WEAR ONE serde ERROR. core.lumen#PropertyDeclaration, as corrected by the
+/// TWO DIFFERENT FAULTS WEAR ONE serde ERROR. core.lumen#rep, as corrected by the
 /// write-model ruling (materialized in #468 @95451584): `create`'s input is closed and `put`'s is
 /// too, so an envelope member Core does not define is refused `400` (`invalid-parameter`) on
 /// either. But a body that is not JSON, whose member has the wrong type, or that repeats a member

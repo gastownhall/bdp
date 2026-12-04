@@ -4287,7 +4287,7 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     // than refuses, and the gap was the member count, not the direction.
     //
     // THREE WRITES, THREE TREATMENTS, and the spec is coherent across them: a read-only member is
-    // REFUSED on `create` (the input is closed), IGNORED on `put` (core.lumen#PropertyDeclaration, so a
+    // REFUSED on `create` (the input is closed), IGNORED on `put` (core.lumen#rep, so a
     // `get` -> `put` round-trip of a whole representation is safe), and FAULTS under `patch`
     // (core.lumen#put, because the caller NAMES an unwritable path). Collapsing any pair of those
     // is a real divergence, and this arm is what stops the create-side refusal spreading to `put`.
