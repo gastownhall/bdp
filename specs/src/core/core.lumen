@@ -173,7 +173,7 @@ type ref<T> = ResourceRef
 /// description: Safe point read — resolve a `ref<T>` to the current representation `rep<T>`, or a pinned revision when the ref pins `rev` (or `?revision=`). An optional `selector` projects the result (which gets its own cacheable identity). Faults 404/410 when absent or erased.
 /// normative: `get` is safe and has no declared failure — it returns a `rep<T>` (the by-value representation of the referenced resource) or faults with a Problem. A `selector`-projected read is a partial representation, cacheable under its own query-string identity.
 /// normative: A resource outside the caller's authorization view is reported exactly as a missing one by every operation that RESOLVES an existing resource — the reads (`get`/`list`/`revisions`/`pull`) and the targeted mutates (`patch`/`delete`) — identical status, on every operation and every stream; a service never reveals that a hidden resource exists, including through an error only a hidden resource could cause. An identity-ASSERTING write follows its own identity rules instead: `create` and a creating `put` ([[core.lumen#create]]/[[core.lumen#put]]) neither read back nor overwrite a hidden resource's representation, and `create` at an occupied identity faults `identity-taken` (409) without disclosing whether the occupant is visible or hidden — the same status a visible occupant yields. (A `reusable` retired id is createable again, [[core.lumen#IdModel]]; a tombstone is a retired revision, not an authorization-hidden resource.)
-/// openapi = { operationId = "get", method = "GET", pathItem = "resource", tags = ["Core"], params = { revision = { in = "query", schema = "Rev", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false } }, success = { status = 200, schema = "Resource" }, problem = { status = [400,404,410] } }
+/// openapi = { operationId = "get", method = "GET", pathItem = "resource", tags = ["Core"], params = { revision = { in = "query", schema = "Rev", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false } }, success = { status = 200, schema = "ProjectedResource" }, problem = { status = [400,404,410] } }
 fn get<T>(
     /// description: The reference to resolve — current revision, or the pinned one when `rev` is set (or `?revision=`).
     resource:  ref<T>,
@@ -201,7 +201,7 @@ type unpinned<T> is ref<T> { rev: null }
 // -----------------------------------------------------------------------------
 // A resource splits cleanly in two: a uniform protocol ENVELOPE and a typed BODY.
 // `rep<T>` is the on-wire REPRESENTATION — the envelope around a `body: T`. A
-// domain type (`Issue`, `TypeDef`, `rel<…>`) is written as a plain record — the
+// domain type (`Issue`, `Channel`, `rel<…>`) is written as a plain record — the
 // body ALONE — and the envelope is applied by `rep<T>` at the point of use:
 //     type Issue is Bead { title: string, status: string }   // Issue IS the body
 //     get(ref<Issue>) -> rep<Issue>                           // { id, …, body: Issue }
@@ -214,7 +214,8 @@ type unpinned<T> is ref<T> { rev: null }
 ## rep
 /// description: The representation of a versioned resource — the protocol envelope around a typed `body: T`. The by-value form a read returns; `ref<T>` is the by-reference form. `Resource` is `rep<any>`, an untyped representation.
 /// normative: The envelope members are fixed and closed — a domain type contributes only `body`, never a new envelope member. `id`, `type` and `body` are always present; the rest is optional. On a representation `id.rev` is the resolved revision; a reference floats to the current revision when its `rev` is absent.
-/// normative: A TOMBSTONE — the final revision [[core.lumen#delete]] mints — carries `retired: true` and a `null` body, so it is an untyped [[core.lumen#Resource]] (`rep<any>`), never a typed representation. It is a real, pinnable revision: it appears in [[core.lumen#revisions]] (which yields `Resource`) and resolves through a pinned reference. A live revision has `retired` absent or false and a non-null body. An UNPINNED read of a retired resource faults `410 Gone`; the tombstone is still reachable by pinning its `rev`, so retirement is observable, not merely an error. `retired` is SERVICE-MANAGED — minted only by `delete`, refused on `create` and ignored on `put`, and read-only to `patch` ([[core.lumen#patch]]); a write can neither forge nor clear a tombstone. A pinned `get<T>` of a tombstone revision therefore yields the untyped tombstone `rep<any>` (`body: null`), NOT a `rep<T>`; `get`'s effective return is `rep<T>` OR a tombstone `rep<any>`, and a typed client checks `retired` before relying on `body: T`.
+/// normative: At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `readonly` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A NON-SETTABLE member — a body property marked `computed`/`readonly`, OR a SERVICE-SET envelope member (`createdAt`, `provenance`, `retired`, `storageClass`), each set by the service and never by a writer — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation is safe; supplied on `create` it is refused `400` (`invalid-parameter`), because `create` is a closed input and a writer MUST NOT forge such a value at birth. `id` joins this set — ignored on `put` (the URL is authoritative) and refused on `create` as a bare representation member — because the caller-proposed identity is carried instead by `create`'s `requestedId` ([[core.lumen#RequestedId]]), the one proposal channel. Refusing a bare `id` on `create` therefore does NOT break `clientProposedId` ([[core.lumen#CreateCaps]]): a client proposes through `requestedId`, not by forging an `id` into the representation.
+/// normative: A TOMBSTONE — the final revision [[core.lumen#delete]] mints — carries `retired: true` and a `null` body, so it is an untyped [[core.lumen#Resource]] (`rep<any>`), never a typed representation. It is a real, pinnable revision: it appears in [[core.lumen#revisions]] (which yields `Resource`) and resolves through a pinned reference. A live revision has `retired` absent or false and a non-null body. An UNPINNED read of a retired resource faults `410 Gone`; the tombstone is still reachable by pinning its `rev`, so retirement is observable, not merely an error. `retired` is SERVICE-SET — minted only by `delete`, refused on `create` and ignored on `put`, and read-only to `patch` ([[core.lumen#patch]]); a write can neither forge nor clear a tombstone. A pinned `get<T>` of a tombstone revision therefore yields the untyped tombstone `rep<any>` (`body: null`), NOT a `rep<T>`; `get`'s effective return is `rep<T>` OR a tombstone `rep<any>`, and a typed client checks `retired` before relying on `body: T`.
 type rep<T> = {
   /// description: The resource's identity (scope + id); on a representation `rev` is the resolved revision, on a reference the optional pin.
   id:            ResourceId
@@ -240,6 +241,30 @@ type rep<T> = {
 /// description: An untyped representation — `rep<any>`. Used where the body type is unknown or open (a mixed listing, a generic read).
 type Resource = rep<any>
 
+## ProjectedResource
+/// description: A possibly-projected representation — the read envelope whose payload MAY be omitted by a `selector`. A projection ([[core.lumen#selector]]) never drops `id` or `type`, so those are unconditional; `body` and every other envelope member MAY be absent. An UNPROJECTED read carries the full `body` (and is a [[core.lumen#rep]] / [[core.lumen#Resource]], which validates as a `ProjectedResource`); an ids-only or metadata-only projection — expressly contemplated by [[core.lumen#revisions]] — omits `body`. Projection-capable reads (`get` under a `selector`, and the items of projected `list` / `revisions`) declare THIS shape, so a valid projected response is in-schema.
+/// normative: `id` and `type` are present on every `ProjectedResource`; a `selector` never drops them. Any other member, `body` included, MAY be absent because a projection omitted it — its absence here does NOT mean the resource lacks it. A read with no `selector` returns the full representation ([[core.lumen#rep]]), so `body` is then present.
+type ProjectedResource = {
+  /// description: The resource's identity — never dropped by a projection.
+  id:            ResourceId,
+  /// description: The authoritative body that defines `type`; absent ⇒ ad-hoc / duck-typed, or omitted by projection.
+  authority?:    Authority,
+  /// description: The type path — never dropped by a projection.
+  type:          PathString,
+  /// description: The typed body — present on an unprojected read; MAY be omitted by a projection.
+  body?:         any,
+  /// description: Opaque per-resource sidecar; MAY be omitted by a projection.
+  metadata?:     Metadata,
+  /// description: Who caused this revision; MAY be omitted by a projection.
+  provenance?:   Provenance,
+  /// description: The resource's birth time; MAY be omitted by a projection.
+  createdAt?:    Timestamp,
+  /// description: How the resource is kept; MAY be omitted by a projection.
+  storageClass?: StorageClass,
+  /// description: True on a tombstone; MAY be omitted by a projection.
+  retired?:      bool
+}
+
 ## Bead
 /// description: A vacuous type marker — a body type tagged `is Bead` is a record authored under an authoritative body. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under such an authority. It is the implicit ROOT of a bead's type path and contributes NO path segment: `type Issue is Bead` ⇒ type `"issue"`.
 type Bead {}
@@ -252,7 +277,6 @@ type Content {}
 // 1.5  Types on a resource — the (authority, type) pair
 // -----------------------------------------------------------------------------
 // A resource's type is a path, fully qualified by the authority that names it.
-// (The overlay that defines types — TypeDef — is §2.1.)
 
 ## PathString
 /// description: A slash-delimited path — `"issue/task"` (a bead type) or `"text/plain"` (a content media type).
@@ -321,6 +345,29 @@ type IdentityBasis = union {
   "unknown"
 }
 
+## CallerProvenance
+/// description: The caller-suppliable part of provenance, sent on `call` ([[core.lumen#Request]]) — the principals the caller attests, a free-text message, and opaque metadata. The service-supplied fields of [[core.lumen#Provenance]] (`inception`, `committedAt`, `previousRevision`) are NEVER caller input and are absent here; the service composes the stored `Provenance` from this plus what it establishes.
+/// normative: A caller supplies only this shape. Its `principals` carry only caller-assertable fields ([[core.lumen#CallerPrincipal]]) — no `basis` (service-assigned) and no channel-auth `authority`; the service sets each principal's `basis` when it records the revision (`writer-supplied` for a caller-attested principal, `channel-authenticated` for one it authenticates itself). The input is closed: a member Core does not define here — including a service-only provenance field (`inception`, `committedAt`, `previousRevision`) — is refused `400` (`invalid-parameter`).
+type CallerProvenance = {
+  /// description: The principals the caller attests took part. Optional — a caller may send only a `message`.
+  principals?: [ CallerPrincipal ],
+  /// description: An optional free-text note describing the change.
+  message?:    string,
+  /// description: Per-call opaque data (data, open).
+  metadata?:   Metadata
+}
+
+## CallerPrincipal
+/// description: The caller-suppliable subset of [[core.lumen#Principal]] — an attested identity with its optional label and roles. `basis` and the channel-auth `authority` are service-assigned, never caller input, so they are absent here.
+type CallerPrincipal = {
+  /// description: The principal's identity URI. Need not be resolvable.
+  id:           AbsoluteUri,
+  /// description: A saved human label — never identity, never a matching key.
+  displayName?: string,
+  /// description: Open set of roles this principal played in the change (initiator, contributor, …). A role grants no permission.
+  roles?:       [ string ]
+}
+
 ## StorageClass
 /// description: How a Resource is kept — whether it is persisted, not whether it is versioned (that is the scope's revision model). Durable is replicated and exported; ephemeral is local and never exported; intrinsic is computed by the service, not stored (capability beads are intrinsic).
 /// normative: Export (the primitive) includes only `Durable` resources; `StorageClass` is per-resource, so a `Durable` scope MAY hold individual `Ephemeral` resources, and an `Ephemeral` resource is local state that is NEVER included in an export stream; `Intrinsic` is computed by the service, not stored.
@@ -348,6 +395,11 @@ type Duration is string
 /// description: Any absolute URI — a Problem `type`, a Principal `id`; need not resolve. NOT a resource reference (those are `ref<T>`).
 /// jsonschema = { format = "uri" }
 type AbsoluteUri is string
+
+## AbsoluteHttpUrl
+/// description: An absolute, dereferenceable http(s) URL — a `Location` response header, a service link, an export stream's scope URL. Distinct from `AbsoluteUri` (any absolute URI, which need not resolve and may be a non-HTTP ref): an `AbsoluteHttpUrl` is expected to resolve over HTTP.
+/// jsonschema = { format = "uri" }
+type AbsoluteHttpUrl is string
 
 ## SemVer
 /// description: A semantic-version string.
@@ -410,10 +462,10 @@ type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
 // path segment. "Content" (`is Content` — a media-type `type`, an opaque `body`)
 // is the complement; the marker also carries the authority intention (a defining-document
 // ref ⇒ bead; a registry ref like IANA ⇒ content), and `authority` is optional, so
-// a bead MAY be duck-typed. The definitional bead types (Type, Channel,
-// Operation) are how BDP describes types, operations, and
-// channels — the overlay system; each is a `Bead` body type whose resource is a
-// `rep<…>`, with no separate `…Bead` wrapper type.
+// a bead MAY be duck-typed. The definitional bead types (`Channel`, `Operation`)
+// are how BDP describes channels and operations — each is a `Bead` body type whose
+// resource is a `rep<…>`, with no separate `…Bead` wrapper type. The type-definition
+// bead moves to a stdlib profile in a later RC — it is not a Core concern.
 
 // Content is a bare Resource — no narrowing: `type` is a media type named by a
 // registry, `body` is raw bytes/text. (See the worked examples at the end.)
@@ -440,7 +492,7 @@ type Alias is Bead {
 }
 
 // -----------------------------------------------------------------------------
-// 2.1  Types — the type system, TypeDef & the value-schema
+// 2.1  Types — the type-path model & the value-schema
 // -----------------------------------------------------------------------------
 // path = chain. Bead subtypes use single inheritance; the `is` chain builds the
 // element path, which is `type.id`:
@@ -461,7 +513,6 @@ type Alias is Bead {
 //   - narrowing-only override: narrow a type, or optional→required; never widen or
 //     drop — preserves substitutability (ref<Issue> may hold a Task)
 //   - a same-named child field must be a narrowing, else a diagnostic
-//   - `abstract?` on a TypeDef ⇒ not directly instantiable (a bead must use a leaf)
 //
 // resolver (Types-layer capability, NOT core): walk the pinned path base→leaf and
 // merge per the rules — the path is the plan. A pinned authority ⇒ the effective
@@ -476,38 +527,6 @@ type Alias is Bead {
 // refinement vs union: refinement (`is`) = open type hierarchy, path-addressed;
 // `union` = closed value-level sum type.
 
-## TypeDef
-/// description: A type-definition bead body — one node in the single-`is` refinement tree. Its resource is `rep<TypeDef>`. A def discovered under `/sys/types` is self-describing: `authority` + `name` carry the type's own global [[core.lumen#TypeRef]].
-/// normative: A type's element path is parent-path ⊕ its own name. A same-document parent is the path prefix (implicit); `refines` is set only for a cross-document parent. The Types resolver flattens the chain base→leaf per the §2.1 inheritance rules.
-/// normative: `authority` + `name` are the type's OWN identity, denormalized into the body so a def detached from its id — read from `/sys/types`, or handed around as a value — is self-identifying and globally unique. A def SERVED from `/sys/types` carries both in ABSOLUTE form (`authority` present); the in-document authored form MAY omit them, since the current document is then the authority and the resource `id` gives the name. They describe the type this def defines, not the body of any resource OF that type.
-type TypeDef is Bead {
-  /// description: The authoritative body that defines THIS type — its own authority ([[core.lumen#Authority]]). Present (absolute) in a discovered def; MAY be absent in the in-document authored form.
-  authority?: Authority
-  /// description: This type's own path (its name within `authority`). Carried so a detached def is self-identifying; with `authority` it is the type's global [[core.lumen#TypeRef]].
-  name?:      PathString
-  /// description: Cross-document parent only; a same-document parent is the path prefix. Null + no prefix ⇒ root.
-  refines?:   TypeRef
-  /// description: True ⇒ not directly instantiable; a bead must use a leaf.
-  /// normative: An `abstract` type is not directly instantiable; a bead MUST use a concrete (leaf) type.
-  abstract?:  bool
-  /// description: The body properties of resources of this type; inherited properties merge per the §2.1 rules.
-  properties: [ PropertyDeclaration ]
-}
-
-## PropertyDeclaration
-/// description: One property in a type's body — its name, its type, and its access mode. `computed` marks a derived, revision-transparent property (see §1.8); `readonly` is the sibling write-access mode. Property optionality rides the property's `type`.
-/// normative: At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `readonly` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A NON-SETTABLE member — a body property marked `computed`/`readonly`, OR a SERVICE-SET envelope member (`createdAt`, `provenance`, `retired`, `storageClass`), each set by the service and never by a writer — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation is safe; supplied on `create` it is refused `400` (`invalid-parameter`), because `create` is a closed input and a writer MUST NOT forge such a value at birth. `id` joins this set — ignored on `put` (the URL is authoritative) and refused on `create` as a bare representation member — because the caller-proposed identity is carried instead by `create`'s `requestedId` ([[core.lumen#RequestedId]]), the one proposal channel. Refusing a bare `id` on `create` therefore does NOT break `clientProposedId` ([[core.lumen#CreateCaps]]): a client proposes through `requestedId`, not by forging an `id` into the representation.
-type PropertyDeclaration = {
-  name:            string,
-  type:            BeadSchema,
-  computed?:       bool,
-  // RESOLVED (Lumen scrub): `readonly` earns its place — it is revisioned state, so it
-  // obeys the `Rev` state-change rule, where `computed` is explicitly carved out of it. That is
-  // the whole distinction and it is observable: a lease renewal advances the revision and emits
-  // a change event, a recomputed projection does neither. `initOnly` is dropped.
-  readonly?: bool
-}
-
 ## ParameterDeclaration
 /// description: One parameter of an operation — its name, its type, and whether it is required. A default value is NOT a core concern; it is a CLI surface hint carried outside the protocol.
 type ParameterDeclaration = {
@@ -518,7 +537,7 @@ type ParameterDeclaration = {
 
 ## BeadSchema
 /// description: A type written down as a value — the ref-preserving type representation. (A `schema` has no identity, so a type-as-value is a `schema`.)
-/// normative: On export a BeadSchema lowers to a JSON Schema document (and an OpenAPI contract) for external consumers; the exported/wire form is byte-identical to the pre-BeadSchema JSON Schema, so the v0.2.0 freeze is NOT reopened. Only genuinely open data uses `{ ...: any }`; a written-down type uses this.
+/// normative: A `BeadSchema` value serializes as the discriminated union declared below (`Scalar { of }`, `Record { fields }`, `JsonSchema { text }`, …) — that is its wire form, and a descriptor producer and consumer exchange THAT shape. Separately, an external tooling step PROJECTS a `BeadSchema` to a JSON Schema document (and an OpenAPI contract) for external consumers; it is that projection — not the `BeadSchema` value itself — that is byte-identical to the pre-BeadSchema JSON Schema, so the v0.2.0 freeze is NOT reopened. Only genuinely open data uses `{ ...: any }`; a written-down type uses this.
 // TYPES-PASS: the whole of BeadSchema is the deferred type-value reconciliation.
 //   - `TypeRef { to: ... }` is the global authority/type pair ([[core.lumen#TypeRef]]); `Kind` is gone.
 //   - renamed BeadValueSchema → BeadSchema. Still open: do we need the `Nominal`
@@ -544,8 +563,8 @@ type LocalName is string
 // --- type references (how one type names another, across documents) ---
 
 ## TypeRef
-/// description: The immutable, portable, globally-unique identifier for a nominal type — the same two fields the envelope uses to name a resource's own type (`authority` + `type`), bundled into one value so a definition can cite another type (its parent, a target).
-/// normative: `authority` is OPTIONAL — a relative (same-document) reference omits it, as `refines` does within one document. The ABSOLUTE form (authority present) is what makes the pair globally unique and portable; a discovered definition ([[core.lumen#TypeDef]]) carries the absolute form. A resource's own type is this same pair unbundled into its `authority` + `type` envelope fields.
+/// description: The immutable, portable, globally-unique identifier for a nominal type — the same two fields the envelope uses to name a resource's own type (`authority` + `type`), bundled into one value so a type-as-value ([[core.lumen#BeadSchema]]) can name a nominal type.
+/// normative: `authority` is OPTIONAL — a relative (same-document) reference omits it, as `refines` does within one document. The ABSOLUTE form (authority present) is what makes the pair globally unique and portable. A resource's own type is this same pair unbundled into its `authority` + `type` envelope fields.
 type TypeRef = {
   /// description: The authoritative body that defines the type; absent ⇒ relative to the current document.
   authority?: Authority
@@ -679,10 +698,10 @@ type Page<T> = {
 }
 
 ## ResourcePage
-/// description: The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport — a `Page` whose items are `Resource` representations, each projected by the request's selection parameters (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). The concrete `Page<Resource>` the reads' `snapshot<Resource>` nature realizes as; naming it pins the element type in the generated schema, which the generic `Page<T>` leaves open.
+/// description: The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport — a `Page` whose items are (possibly projected) representations ([[core.lumen#ProjectedResource]]), each shaped by the request's selection parameters (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). The concrete `Page<ProjectedResource>` the reads' `snapshot` nature realizes as; naming it pins the element type in the generated schema, which the generic `Page<T>` leaves open.
 type ResourcePage = {
-  /// description: The resources in this window, each a (possibly projected) representation.
-  items:  [Resource],
+  /// description: The resources in this window, each a (possibly projected) representation ([[core.lumen#ProjectedResource]]).
+  items:  [ProjectedResource],
   /// description: Where to resume; opaque, bound to this stream + selection. Present while the stream continues; ABSENT once `head` is reached — a snapshot at head carries no cursor, and a live source always carries one.
   cursor?: Cursor,
   /// description: Caught up to the live edge?
@@ -824,8 +843,8 @@ type Request = {
   causedBy?:      Cause,
   /// description: The parent call — its CallId (correlation, diagnostic-tier).
   calledBy?:      CallId,
-  /// description: The caller's part of provenance only (principals/message/metadata); never server fields.
-  provenance?:    Provenance,
+  /// description: The caller's part of provenance only — attested principals, message, metadata; never server fields ([[core.lumen#CallerProvenance]]).
+  provenance?:    CallerProvenance,
   /// description: Collapses a retried call onto the first effect.
   idempotencyKey: IdempotencyKey,
   /// description: Opaque per-call sidecar.
@@ -1017,18 +1036,12 @@ command cancel(
 //                              and the scope-wide traits (`scope`). THIS is the live capability
 //                              document, and it advertises the CORE surface only.
 //   `GET /bdp/openapi`      -> the static OpenAPI contract.
-//   `list` / `get` on       -> the installed nominal TYPES, OPERATIONS and CHANNELS. Each is a
-//   /sys/types,                `get`-able definition bead ([[core.lumen#TypeDef]]); `list` over
-//   /sys/operations,           the root enumerates them. These three roots are READ-ONLY — any
-//   /sys/channels              other operation is undefined, exactly as for `/sys/capabilities`.
-//                              A definition is SELF-DESCRIBING: its body carries the defined
-//                              type's own `{ authority, name }` ([[core.lumen#TypeDef]]), so an
-//                              enumerated def names itself and its authoritative body
-//                              with no package container. HOW definitions come to be installed in
-//                              these roots — the loading/packaging mechanism — is a later
-//                              packaging specification's concern, not Core's.
+//   The installed nominal TYPE, OPERATION and CHANNEL surface is NOT discovered through Core.
+//   Core defines the primitives, the `GET /` signpost and `/sys/capabilities`; a typed catalog
+//   of the types, operations and channels a scope installs — and how they come to be installed —
+//   is a stdlib profile's concern, published in a later RC, not Core's.
 // A primitive is supported iff its capability is present in `Capabilities`; the installed
-// type / operation / channel surface is discovered through the three `/sys` roots above.
+// type / operation / channel surface is a stdlib-profile concern (above), not Core's.
 //
 // Error model: a data primitive returns its success value and faults with a Problem.
 // Writes return a pinned ref; reads a rep; `delete` a tombstone Rev. (Ruling §0.8.)
@@ -1127,7 +1140,7 @@ command patch(
 /// normative: Wire body — a bare `Rev` return (any `-> Rev` callable, such as `removeDependency`) lowers to a minimal self-describing object `{ "rev": <Rev> }`, NOT a raw JSON string; the `ETag` header mirrors it. `delete` is NOT a bare-`Rev` return: it lowers to a [[core.lumen#DeleteResult]] (a superset of `{ "rev": … }`) whose `rev` member the `ETag` mirrors, and which is absent under `dryRun`.
 /// normative: Delete is not erasure — a deleted resource's id stays accounted for, and its tombstone revision is kept with the delete's provenance (naming the last live as `previousRevision`). Keeping that tombstone revision is revision-dependent, so it relaxes under `unversioned` ([[core.lumen#RevisionModel]]); the id accounting does not relax with it. A non-cascading delete touches exactly one resource and does nothing else; it changes no identifier and no type. A `cascade` delete is the one declared exception ([[core.lumen#rel]], and the `cascade` normative below): it additionally reaps `cascade`-typed structural dependents, and even then changes no identifier and no type of any resource it retires.
 /// normative: Whether the retired id may be minted again is the scope's declared id model ([[core.lumen#IdModel]]), not a property of `delete`: under `permanent` the id is never reused, under `reusable` it may be. These are three separate obligations — id accounting, the tombstone revision, and id permanence — and only the second is revision-dependent.
-/// normative: `delete` is idempotent on an EXISTING resource, not total. Deleting a resource that is already retired is the idempotent case: it returns the same tombstone `Rev` and does not fault, which is why `delete` alone among the writes declares no `410`. Deleting an id that NEVER existed is a different case and faults `404`, because an absent target is not a resource to retire: there is nothing for `delete` to act on, and the declared `404` has no other producer. Retiring an id is a consequence of retiring a resource, never a way to reserve or deny one — so `delete` MUST NOT mint a tombstone for an id it did not retire. That prohibition stands on the sentence before it and not on any implementation's behaviour; note only as a consequence of violating it that under `permanent` ([[core.lumen#IdModel]]) a minting `delete` would let any caller able to delete permanently spend any id in the space, since `create` at that id would then fault `identity-taken` for ever.
+/// normative: `delete` is idempotent on an EXISTING resource, not total. Deleting a resource that is already retired is the idempotent case: it returns the same tombstone `Rev` and does not fault, which is why `delete` alone among the writes declares no `410`. Deleting an id that NEVER existed is a different case and faults `404`, because an absent target is not a resource to retire: there is nothing for `delete` to act on, and the declared `404` has no other producer the caller can observe as distinct — an authorization-hidden resource ([[core.lumen#get]]) is reported identically to a never-existed one, deliberately indistinguishable rather than a second observable producer. Retiring an id is a consequence of retiring a resource, never a way to reserve or deny one — so `delete` MUST NOT mint a tombstone for an id it did not retire. That prohibition stands on the sentence before it and not on any implementation's behaviour; note only as a consequence of violating it that under `permanent` ([[core.lumen#IdModel]]) a minting `delete` would let any caller able to delete permanently spend any id in the space, since `create` at that id would then fault `identity-taken` for ever.
 /// normative: `delete`'s idempotency is UNCONDITIONAL; only its `404`'s reachability varies, and it varies with whether the scope can tell the two cases apart. A `permanent` scope retains a record of every retirement (the retired-id accounting, [[core.lumen#IdModel]]) and MUST fault `404` for an id that never existed. A `reusable` scope retains no such record — and keeps no tombstone revision either, since `reusable` ⇒ `unversioned` ([[core.lumen#ScopeCapabilities]]) — so for it "already retired" and "never existed" are the same state: it answers the idempotent success, and its `404` is simply unreachable, exactly as a write's `410` is unreachable under `reusable`. Idempotency sits on the unconditional side because a fault that no scope can produce costs nothing, while a guarantee that varies by model forces every client to learn a scope's models before it can act. It is NOT justified by retry safety, and must not be read as making a `delete` retry safe.
 /// normative: A write that TARGETS a retired resource faults `410 Gone`, so `put` and `patch` both declare it alongside `get`. It is distinct from its two neighbours: a never-retired missing id is `404`, and CLAIMING a spent id is `identity-taken` (409). On `put` the 409 is the **`ifAbsent` guard's** fault, never the operation's — every `put` is id-rooted (`PUT /{id}`), so rooting cannot discriminate and the guard is what does: a bare `put` targets the resource, so a retired target is `410`, while a `put` under `If-None-Match: *` asserts the id is free, so a spent id is `409` — the same status as a `create` collision, keeping one id-taken handler for the claiming path. Updating what is gone and claiming an identity that is spent are different faults, and on `put` the guard is what tells them apart. `put` declares no `404` because an absent id is not an error for it: `put` creates. Like `get`'s 410, a write's 410 is reachable only under `permanent`; under `reusable` a retired id is simply absent, so the write sees `404` or creates.
 /// normative: Delete does not rewrite a resource holding a `dangle`-typed reference, so a `dangle` inbound reference may dangle. A reference that pins a revision (`rev` present) still resolves — revisions are immutable, and a deleted resource's history is kept — so only an unpinned `dangle` inbound reference dangles: resolving it (`get`) returns the current state, now the tombstone, and faults `410 Gone`. A `cascade`-typed structural dependent is the exception ([[core.lumen#rel]]): it does NOT dangle — `delete` reaps it under `cascade`, or faults `referential-integrity` (409) without `cascade`. Tracking SOFT inbound pins to restrict on them (beyond the structural `cascade` disposition) remains an advertised capability, not base.
@@ -1593,9 +1606,10 @@ command import(
 //   well-known discovery resource. `get` and discovery are the mandatory floor;
 //   every other primitive is present iff advertised. A request for an un-offered
 //   primitive is refused `capability-not-supported`; an optional feature is never
-//   half-present. The stdlib operations (apply = batch, eval = query) are discovered
-//   through /sys/operations, not core; call / cancel advertise in core — the invoke /
-//   cancel mechanism is Core, only the callable catalog an operation names is per-extension.
+//   half-present. The stdlib operations (apply = batch, eval = query) are not advertised
+//   in core; discovering installed operations is a stdlib-profile concern. call / cancel
+//   advertise in core — the invoke / cancel mechanism is Core, only the callable catalog
+//   an operation names is per-extension.
 //
 //   Well-known resources (addressed by convention):
 //     /sys/changes       — the scope's changefeed Channel (source; pullSchema = ChangeEvent)
@@ -1634,7 +1648,7 @@ type ServiceLinks = {
 }
 
 ## Capabilities
-/// description: What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource. It carries the CORE primitive capabilities (`core`), à la carte — a primitive is supported iff its capability is present — and the scope-wide traits that are not per-primitive (`scope`). The installed type / operation / channel surface is NOT advertised here; it is discovered through the read-only `/sys/types`, `/sys/operations` and `/sys/channels` roots.
+/// description: What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource. It carries the CORE primitive capabilities (`core`), à la carte — a primitive is supported iff its capability is present — and the scope-wide traits that are not per-primitive (`scope`). The installed type / operation / channel surface is NOT advertised here; a typed catalog of it is a stdlib-profile concern, not Core's.
 /// normative: Every scope offers `get` and a readable `/sys/capabilities`. A caller reads it once and relies on it: a primitive is supported iff its capability is present; a request that needs an un-offered primitive is refused `capability-not-supported` (the enforce side of this advertisement), and an optional feature is never half-present.
 type Capabilities is Bead {
   /// description: The base (`core`) primitive capabilities — what every BDP caller can use by name.
@@ -1644,7 +1658,7 @@ type Capabilities is Bead {
 }
 
 ## CoreCapabilities
-/// description: The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are discovered through `/sys/operations`, not advertised here.
+/// description: The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are not advertised here; discovering which operations a scope installs is a stdlib-profile concern.
 /// normative: An advertised capability value GOVERNS behaviour; it is not decorative. A scope MUST act on what it advertises — honour an option it advertises support for, and decline the request `400` when it advertises `false` — and MUST NOT silently ignore the parameter and return an unqualified success. A discovery flag a client cannot rely on to predict the outcome is a conformance defect, not a nicety.
 type CoreCapabilities = {
   /// description: Always present — point reads are the floor. See [[core.lumen#GetCaps]].
@@ -1731,7 +1745,8 @@ type ListCaps = {
 
 ## ConditionKind
 /// description: One operator in the low-bar `list` filter. The richer filter / query language is a corelib (query extension) capability, not core.
-type ConditionKind = "compare" | "matches" | "has" | "missing" | "contains" | "containsAny" | "excludes" | "isType"
+/// normative: Each value IS the wire `kind` discriminator — the kebab-cased [[core.lumen#listCondition]] arm name (e.g. the `containsAny` arm is advertised and sent as `contains-any`, `isType` as `is-type`), per the internally-tagged DU encoding ([[core.lumen#Filter]]). A scope advertises and accepts the same spelling.
+type ConditionKind = "compare" | "matches" | "has" | "missing" | "contains" | "contains-any" | "excludes" | "is-type"
 
 ## PullCaps
 /// description: Limits advertised for `pull` (the changefeed and declared streams).
@@ -2005,7 +2020,7 @@ type CancelCaps = { }
 //
 // --- D.2 discovery (the floor) ----------------------------------------------
 //   GET /                → ServiceDescriptor ([[core.lumen#ServiceDescriptor]]) —
-//                          a thin signpost: { bdp, scope?, base?, links }. The
+//                          a thin signpost: { version, scope?, base?, links }. The
 //                          `links` repeat in a `Link` header (RFC 8288).
 //   GET /sys/capabilities → the scope's live Capabilities (a `get` on a bead).
 //   GET /bdp/openapi     → the static OpenAPI contract.

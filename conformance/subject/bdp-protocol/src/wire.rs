@@ -208,7 +208,7 @@ pub struct WireCreateRequest {
     /// create behaviour — and this file already carved `id` out by hand, which was the tell.
     ///
     /// THE REAL GROUNDING, which reaches the same behaviour by a different route:
-    /// core.lumen#PropertyDeclaration, as corrected by the write-model ruling (#468 @18ac8796),
+    /// core.lumen#rep, as corrected by the write-model ruling (#468 @18ac8796),
     /// refuses a read-only member on `create` keyed on the `serviceManaged`/`computed` ACCESS MODE,
     /// and now says so explicitly, naming `id` as the counterexample a set-wide reading would break.
     /// `retired` was declared here first and the other two were left to `deny_unknown_fields`, which

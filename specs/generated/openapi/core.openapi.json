@@ -56,7 +56,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Resource"
+                  "$ref": "#/components/schemas/ProjectedResource"
                 }
               }
             }
@@ -1248,6 +1248,42 @@
         "description": "An untyped representation — `rep<any>`. Used where the body type is unknown or open (a mixed listing, a generic read).",
         "$ref": "#/components/schemas/rep"
       },
+      "ProjectedResource": {
+        "description": "A possibly-projected representation — the read envelope whose payload MAY be omitted by a `selector`. A projection ([[core.lumen#selector]]) never drops `id` or `type`, so those are unconditional; `body` and every other envelope member MAY be absent. An UNPROJECTED read carries the full `body` (and is a [[core.lumen#rep]] / [[core.lumen#Resource]], which validates as a `ProjectedResource`); an ids-only or metadata-only projection — expressly contemplated by [[core.lumen#revisions]] — omits `body`. Projection-capable reads (`get` under a `selector`, and the items of projected `list` / `revisions`) declare THIS shape, so a valid projected response is in-schema.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ResourceId"
+          },
+          "authority": {
+            "$ref": "#/components/schemas/Authority"
+          },
+          "type": {
+            "$ref": "#/components/schemas/PathString"
+          },
+          "body": {},
+          "metadata": {
+            "$ref": "#/components/schemas/Metadata"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/Provenance"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "storageClass": {
+            "$ref": "#/components/schemas/StorageClass"
+          },
+          "retired": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "additionalProperties": false
+      },
       "Bead": {
         "description": "A vacuous type marker — a body type tagged `is Bead` is a record authored under an authoritative body. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under such an authority. It is the implicit ROOT of a bead's type path and contributes NO path segment: `type Issue is Bead` ⇒ type `\"issue\"`.",
         "type": "object",
@@ -1364,6 +1400,47 @@
           }
         ]
       },
+      "CallerProvenance": {
+        "description": "The caller-suppliable part of provenance, sent on `call` ([[core.lumen#Request]]) — the principals the caller attests, a free-text message, and opaque metadata. The service-supplied fields of [[core.lumen#Provenance]] (`inception`, `committedAt`, `previousRevision`) are NEVER caller input and are absent here; the service composes the stored `Provenance` from this plus what it establishes.",
+        "type": "object",
+        "properties": {
+          "principals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CallerPrincipal"
+            }
+          },
+          "message": {
+            "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/Metadata"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CallerPrincipal": {
+        "description": "The caller-suppliable subset of [[core.lumen#Principal]] — an attested identity with its optional label and roles. `basis` and the channel-auth `authority` are service-assigned, never caller input, so they are absent here.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AbsoluteUri"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
       "StorageClass": {
         "description": "How a Resource is kept — whether it is persisted, not whether it is versioned (that is the scope's revision model). Durable is replicated and exported; ephemeral is local and never exported; intrinsic is computed by the service, not stored (capability beads are intrinsic).",
         "enum": [
@@ -1383,6 +1460,11 @@
       },
       "AbsoluteUri": {
         "description": "Any absolute URI — a Problem `type`, a Principal `id`; need not resolve. NOT a resource reference (those are `ref<T>`).",
+        "type": "string",
+        "format": "uri"
+      },
+      "AbsoluteHttpUrl": {
+        "description": "An absolute, dereferenceable http(s) URL — a `Location` response header, a service link, an export stream's scope URL. Distinct from `AbsoluteUri` (any absolute URI, which need not resolve and may be a non-HTTP ref): an `AbsoluteHttpUrl` is expected to resolve over HTTP.",
         "type": "string",
         "format": "uri"
       },
@@ -1437,64 +1519,6 @@
             "additionalProperties": false
           }
         ]
-      },
-      "TypeDef": {
-        "description": "A type-definition bead body — one node in the single-`is` refinement tree. Its resource is `rep<TypeDef>`. A def discovered under `/sys/types` is self-describing: `authority` + `name` carry the type's own global [[core.lumen#TypeRef]].",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/Bead"
-          },
-          {
-            "type": "object",
-            "properties": {
-              "authority": {
-                "$ref": "#/components/schemas/Authority"
-              },
-              "name": {
-                "$ref": "#/components/schemas/PathString"
-              },
-              "refines": {
-                "$ref": "#/components/schemas/TypeRef"
-              },
-              "abstract": {
-                "type": "boolean"
-              },
-              "properties": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/PropertyDeclaration"
-                }
-              }
-            },
-            "required": [
-              "properties"
-            ],
-            "additionalProperties": false
-          }
-        ]
-      },
-      "PropertyDeclaration": {
-        "description": "One property in a type's body — its name, its type, and its access mode. `computed` marks a derived, revision-transparent property (see §1.8); `readonly` is the sibling write-access mode. Property optionality rides the property's `type`.",
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "type": {
-            "$ref": "#/components/schemas/BeadSchema"
-          },
-          "computed": {
-            "type": "boolean"
-          },
-          "readonly": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "name",
-          "type"
-        ],
-        "additionalProperties": false
       },
       "ParameterDeclaration": {
         "description": "One parameter of an operation — its name, its type, and whether it is required. A default value is NOT a core concern; it is a CLI surface hint carried outside the protocol.",
@@ -1750,7 +1774,7 @@
         "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
       },
       "TypeRef": {
-        "description": "The immutable, portable, globally-unique identifier for a nominal type — the same two fields the envelope uses to name a resource's own type (`authority` + `type`), bundled into one value so a definition can cite another type (its parent, a target).",
+        "description": "The immutable, portable, globally-unique identifier for a nominal type — the same two fields the envelope uses to name a resource's own type (`authority` + `type`), bundled into one value so a type-as-value ([[core.lumen#BeadSchema]]) can name a nominal type.",
         "type": "object",
         "properties": {
           "authority": {
@@ -1918,13 +1942,13 @@
         "additionalProperties": false
       },
       "ResourcePage": {
-        "description": "The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport — a `Page` whose items are `Resource` representations, each projected by the request's selection parameters (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). The concrete `Page<Resource>` the reads' `snapshot<Resource>` nature realizes as; naming it pins the element type in the generated schema, which the generic `Page<T>` leaves open.",
+        "description": "The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport — a `Page` whose items are (possibly projected) representations ([[core.lumen#ProjectedResource]]), each shaped by the request's selection parameters (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). The concrete `Page<ProjectedResource>` the reads' `snapshot` nature realizes as; naming it pins the element type in the generated schema, which the generic `Page<T>` leaves open.",
         "type": "object",
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Resource"
+              "$ref": "#/components/schemas/ProjectedResource"
             }
           },
           "cursor": {
@@ -2134,7 +2158,7 @@
             "$ref": "#/components/schemas/CallId"
           },
           "provenance": {
-            "$ref": "#/components/schemas/Provenance"
+            "$ref": "#/components/schemas/CallerProvenance"
           },
           "idempotencyKey": {
             "$ref": "#/components/schemas/IdempotencyKey"
@@ -2936,8 +2960,7 @@
             "const": "export-begin"
           },
           "scope": {
-            "type": "string",
-            "format": "uri"
+            "$ref": "#/components/schemas/AbsoluteHttpUrl"
           },
           "cursor": {
             "$ref": "#/components/schemas/Cursor"
@@ -3157,8 +3180,7 @@
             "$ref": "#/components/schemas/BdpScope"
           },
           "base": {
-            "type": "string",
-            "format": "uri"
+            "$ref": "#/components/schemas/AbsoluteHttpUrl"
           },
           "links": {
             "$ref": "#/components/schemas/ServiceLinks"
@@ -3175,26 +3197,22 @@
         "type": "object",
         "properties": {
           "serviceDesc": {
-            "type": "string",
-            "format": "uri"
+            "$ref": "#/components/schemas/AbsoluteHttpUrl"
           },
           "serviceMeta": {
-            "type": "string",
-            "format": "uri"
+            "$ref": "#/components/schemas/AbsoluteHttpUrl"
           },
           "serviceDoc": {
-            "type": "string",
-            "format": "uri"
+            "$ref": "#/components/schemas/AbsoluteHttpUrl"
           },
           "changes": {
-            "type": "string",
-            "format": "uri"
+            "$ref": "#/components/schemas/AbsoluteHttpUrl"
           }
         },
         "additionalProperties": false
       },
       "Capabilities": {
-        "description": "What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource. It carries the CORE primitive capabilities (`core`), à la carte — a primitive is supported iff its capability is present — and the scope-wide traits that are not per-primitive (`scope`). The installed type / operation / channel surface is NOT advertised here; it is discovered through the read-only `/sys/types`, `/sys/operations` and `/sys/channels` roots.",
+        "description": "What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource. It carries the CORE primitive capabilities (`core`), à la carte — a primitive is supported iff its capability is present — and the scope-wide traits that are not per-primitive (`scope`). The installed type / operation / channel surface is NOT advertised here; a typed catalog of it is a stdlib-profile concern, not Core's.",
         "allOf": [
           {
             "$ref": "#/components/schemas/Bead"
@@ -3218,7 +3236,7 @@
         ]
       },
       "CoreCapabilities": {
-        "description": "The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are discovered through `/sys/operations`, not advertised here.",
+        "description": "The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are not advertised here; discovering which operations a scope installs is a stdlib-profile concern.",
         "type": "object",
         "properties": {
           "get": {
@@ -3368,9 +3386,9 @@
           "has",
           "missing",
           "contains",
-          "containsAny",
+          "contains-any",
           "excludes",
-          "isType"
+          "is-type"
         ]
       },
       "PullCaps": {

@@ -11,6 +11,48 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Projected reads get a schema that admits an omitted payload — `ProjectedResource`
+  (#588).** `get` declared `Resource` and `list`/`revisions` items were `[Resource]`,
+  but `body` is required on `Resource` while a `selector` projection (ids-only or
+  metadata-only — expressly contemplated by `revisions`) omits it, so a valid projected
+  response failed its own declared schema. New `ProjectedResource` keeps `id`/`type`
+  unconditional (a selector never drops them) and makes `body` + the rest optional;
+  `get`'s success schema and `ResourcePage.items` now use it. A full (unprojected) read
+  still carries `body` and validates as a `ProjectedResource`. (Design note for review:
+  this WIDENS the static success schema of `get`/`list`/`revisions` — body-present is no
+  longer asserted by the schema alone; it is governed by the request's `selector`.)
+
+- **`call`'s caller-supplied provenance gets its own input shapes — `CallerProvenance`
+  / `CallerPrincipal` (#585).** `Request.provenance` was typed as the service-produced
+  `Provenance`, which requires `inception`, `committedAt` and `principals[].basis` — all
+  server-supplied and caller-forbidden — so the advertised caller-provenance input was
+  unusable. `Request.provenance` is now `CallerProvenance` (attested `principals`,
+  `message`, `metadata`; a closed input), whose principals are `CallerPrincipal`
+  (`id`/`displayName`/`roles`, no `basis` or channel `authority`). The service composes
+  the stored `Provenance` from this plus what it establishes. The service-produced
+  `Provenance`/`Principal` are unchanged for representations.
+
+- **`ConditionKind` discovery enum corrected to the wire kebab spelling (#606).**
+  `ListCaps.conditions` advertised camelCase (`containsAny`, `isType`) while the
+  wire `kind` discriminator is the kebab-cased arm name (`contains-any`,
+  `is-type`), so a client sending the advertised spelling got `400`. The
+  advertised enum now matches the wire; the `listCondition` encoding itself is
+  unchanged. (Also #604, comment-only: the D.2 signpost comment listed `bdp`
+  where `ServiceDescriptor` declares `version`.)
+
+- **Typed discovery (`/sys/types`, `/sys/operations`, `/sys/channels`) and the
+  `TypeBead` leave Core (RC3 wire change).** Core no longer defines the three
+  read-only enumeration roots or the type-definition bead (`TypeDef` +
+  `PropertyDeclaration`); a typed catalog of the types, operations and channels a
+  scope installs — and the grammar for writing a type down as a published
+  definition — is deferred to a stdlib profile in a later RC. Core keeps what the
+  wire needs: the `{authority, type}` type-path identity on every resource,
+  `TypeRef`, `BeadSchema` (the operation/channel value-schema), `Operation` and
+  `Channel` (resolved by `call`/`pull`/`push`), and `/sys/changes` +
+  `/sys/capabilities` + `/sys/aliases/*`. The `computed`/`readonly` write
+  semantics stay in Core (§1.8, `put`/`patch`); only the property-declaration
+  grammar moves. Resolves #580 by deletion rather than specification.
+
 - **Deletion is terminal — no resurrection.** A deleted id is never reused and never
   revived: `create`/`put` over a retired id fault `identity-taken`, and an unpinned
   read or `update` of a tombstone faults `410 Gone` (distinct from a missing

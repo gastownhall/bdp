@@ -350,10 +350,11 @@ pub struct Registration {
 /// agreeing, which they would have done by coincidence either way.
 ///
 /// SO A RE-CENSUS DOES NOT FIX IT. Re-running the manifest against HEAD yields 89 and still misses
-/// the two indented obligations — core.lumen#Principal (`displayName` is never identity and never a
-/// matching/resolution key) and core.lumen#TypeDef (an `abstract` type is not directly instantiable).
-/// This ledger carries both, because it does not anchor on column 0. The staleness is the visible
-/// problem and the blind spot is the durable one.
+/// the indented obligation core.lumen#Principal (`displayName` is never identity and never a
+/// matching/resolution key), which this ledger carries because it does not anchor on column 0. A
+/// second indented obligation, the `abstract`-type rule (an `abstract` type is not directly
+/// instantiable), was a like case until RC3 removed it from core (deferred to RC4) and its
+/// registration was dropped. The staleness is the visible problem and the blind spot is the durable one.
 ///
 /// IT IS ALSO THE FIFTH INSTANCE TODAY of one defect class: a pattern anchored on FORMATTING that
 /// systematically omits members. `problem_codes()` required a hyphen and dropped two codes; a grep
@@ -455,11 +456,6 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         text: "A `Timestamp` is RFC 3339 with an uppercase `T` and `Z`.",
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#430 item 4",
-    },
-    Registration {
-        text: "An `abstract` type is not directly instantiable; a bead MUST use a concrete (leaf) type.",
-        disposition: Disposition::Waived,
-        evidence: "gastownhall/bdp#430 item 5",
     },
     Registration {
         text: "`sse` transport is valid ONLY on a live source (pull); a snapshot read (list/query/revisions/export) refuses `format=sse` and faults `400`.",
