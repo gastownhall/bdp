@@ -230,12 +230,12 @@ which is what keeps the path a tree and an id unique.
 The type path is also the resource's **type**. The type is not a stored field; it is
 the type's id. A filter that asks "is this an issue?" tests the path by prefix.
 
-Types can also be written down and published. A `TypeBead` carries a
-[TypeDef](core.md#TypeDef), and a [BeadSchema](core.md#BeadSchema) is a type represented as a
-value — the form a package exports and the form that lowers to a JSON Schema for
-consumers outside BDP. Reading, resolving and constraining type definitions is
-the work of the Types layer; the core only needs the type path and the authority
-that qualifies it.
+A [BeadSchema](core.md#BeadSchema) is a type represented as a value — the form an
+operation or channel schema takes, and the form that lowers to a JSON Schema for
+consumers outside BDP. Writing a type down as a published definition — and
+discovering the types, operations and channels a scope installs — is the work of a
+stdlib profile, not Core; Core needs only the type path and the authority that
+qualifies it.
 
 ## 6. Channels and the streaming model
 
