@@ -2,7 +2,7 @@
 
 This file is non-normative navigation only. The sole specification authority is
 [specs/](../../specs/README.md). Read [Core and Read](../../docs/history/profiles/core/core.md) and
-[Write](../../docs/history/profiles/write/write.md); the [conformance index](../../specs/conformance.md) is shared.
+[Write](../../docs/history/profiles/write/write.md).
 
 Old section links below lead to the historical pre-canonical corpus. They do not
 add a competing current authority. Historical citation tests use separately pinned
@@ -568,35 +568,3 @@ Do not add requirements here.
 <a id="part-iii--transactional"></a>
 
 [part-iii--transactional](../../docs/history/pre-canonical-20261101/profiles/write/write.md#part-iii--transactional)
-
-<a id="conformance-index-and-informative-end-matter"></a>
-
-[conformance-index-and-informative-end-matter](../../specs/conformance.md#conformance-index-and-informative-end-matter)
-
-<a id="normative-conformance-matrix"></a>
-
-[normative-conformance-matrix](../../specs/conformance.md#normative-conformance-matrix)
-
-<a id="owned-link-wildcard-conformance-rows"></a>
-
-[owned-link-wildcard-conformance-rows](../../specs/conformance.md#owned-link-wildcard-conformance-rows)
-
-<a id="numeric-model-conformance-rows"></a>
-
-[numeric-model-conformance-rows](../../specs/conformance.md#numeric-model-conformance-rows)
-
-<a id="history-conformance-rows"></a>
-
-[history-conformance-rows](../../specs/conformance.md#history-conformance-rows)
-
-<a id="readupdate-conformance-rows"></a>
-
-[readupdate-conformance-rows](../../specs/conformance.md#readupdate-conformance-rows)
-
-<a id="transactional-conformance-rows"></a>
-
-[transactional-conformance-rows](../../specs/conformance.md#transactional-conformance-rows)
-
-<a id="deferred-model-features"></a>
-
-[deferred-model-features](../../specs/conformance.md#deferred-model-features)

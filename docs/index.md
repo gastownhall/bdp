@@ -43,11 +43,13 @@ client (`bdp`) and a deterministic test server (`bdptest`).
 
 Conformance has two halves:
 
-- [`specs/conformance.md`](https://github.com/gastownhall/bdp/blob/main/specs/conformance.md)
-  — the normative catalog of executable scenarios.
-- [`packages/conformance`](https://github.com/gastownhall/bdp/tree/main/packages/conformance)
-  — the black-box suite that runs them, with its catalog, fixtures and
-  matrices.
+- [`conformance/`](https://github.com/gastownhall/bdp/tree/main/conformance)
+  — the Rust conformance gate. It derives its coverage denominator and witnesses
+  from the generated Core artifacts (`specs/generated/`) and fails CI on a wire
+  change with no covering case.
+
+The v0.1 TypeScript conformance suite (`specs/conformance.md` and
+`packages/conformance`) was retired in #422.
 
 [STATUS.md](https://github.com/gastownhall/bdp/blob/main/STATUS.md) records
 which profiles are specified versus validated, and the sealed evidence behind
