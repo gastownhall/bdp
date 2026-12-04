@@ -1,16 +1,46 @@
 # `conformance/` — the BDP wire-level conformance gate (Rust)
 
-**Spec:** core **v0.2.3**, read from `specs/generated/` in this working tree (merged commits, never
-draft tips). This is the lockstep merge gate for the Beads Protocol.
-
-This line used to pin a commit — `main` @`488a2d01` — and the figures below have since moved four
-times under it. A pin on a tree the gate reads **live** cannot be a pin; `git rev-parse HEAD` names
-what you are reading, and no commit written here can be more current than that. Every count in this
-file is reproducible in one command, so prefer running it to trusting the prose:
+**New here? Start with these three lines.** This directory is the Beads Protocol's lockstep merge
+gate: a native-Rust, **wire-level, black-box** conformance suite whose cases run over HTTP against
+one in-memory reference endpoint. Build and run all of it in one command:
 
 ```
 cd conformance && cargo test -p bdp-gate -- --nocapture
 ```
+
+Below: the layout, a short description of each part, and how to run it. The full grounding — how each
+figure is produced and the rulings behind every disposition — is in the two appendices at the end of
+this file; read those for the *why*, not to run the suite.
+
+---
+
+**Spec:** core **v0.2.3**, read **live** from `specs/generated/` in this working tree (merged
+commits, never draft tips). Because the gate reads the spec tree directly, `git rev-parse HEAD` is
+the only pin there is, and every count in this file is reproducible by running the gate — so prefer
+running it to trusting the prose.
+
+## Layout
+
+```
+conformance/
+  Cargo.toml          # the gate workspace
+  gate/               # the TIER-1 gate
+    src/lib.rs        #   denominator(): the generated OpenAPI -> the coverage surface
+                      #   (include_str! of ../../specs/generated/openapi/core.openapi.json, LIVE)
+    tests/gate.rs     #   wire-level cases + coverage report (BDP_GATE_STRICT to block)
+  reference/          # bdp-ref: the ONE green endpoint (InMemScope over HTTP), pin-agnostic
+    src/main.rs       #   Server::new(InMemScope).with_public_base(base).serve(listener)
+    tests/liveness.rs #   RemoteScope <-> Server over HTTP: a create -> get round-trip
+  subject/            # the SUBJECT UNDER TEST — suite-internal, no external contract (see below)
+```
+
+The three directories directly under `conformance/`:
+
+| directory | what it is for |
+|---|---|
+| **`gate/`** (`bdp-gate`) | The gate itself — the tier-1 wire-surface gate plus the tier-2 obligation ledger. It derives the coverage surface from the generated spec and drives the wire-level cases, and it is the crate CI runs to block a non-conforming merge. |
+| **`reference/`** (`bdp-ref`) | The single green endpoint the cases run against — `Server(InMemScope)` served over HTTP — packaged so it can also be launched as a standalone service. Pin-agnostic: it serves whatever the in-memory scope implements. |
+| **`subject/`** | The subject under test: four suite-internal crates (`bdp-primitives`, `bdp-jsonpatch`, `bdp-protocol`, `bdp-inmem`) the cases drive. Owned here, with no external contract or stability promise — detailed in the `subject/` section below. |
 
 ## What this is
 
@@ -20,12 +50,139 @@ in-memory reference endpoint. It is its own **self-contained** cargo workspace �
 purpose: a spec change that alters a wire shape **with no covering case fails CI and cannot merge**
 (`fail-if-no-coverage`).
 
-## The tier-1 gate (`gate/`)
+## The two tiers, briefly
+
+- **The tier-1 gate (`gate/`)** derives a coverage surface — every primitive operation plus each of
+  its declared `>=400` fault statuses — **live** from the generated OpenAPI, and drives wire-level
+  cases against the reference endpoint. A case that should pass but fails always fails the gate (a
+  wire regression); a surface row no case covers is reported and, under `BDP_GATE_STRICT=1`, fails
+  the gate. Full detail in the first appendix at the end of this file.
+- **The tier-2 obligation ledger (`gate/src/lib.rs`)** covers what the wire cannot see: it enumerates
+  every `/// normative:` obligation in `core.lumen` (most have no wire status) and resolves each to
+  exactly one disposition — **surface-bearing**, **behavioural**, or **waived** — so nothing normative
+  is silently uncovered. Report-only today; under strict, an unregistered obligation fails. Full
+  detail in the second appendix at the end of this file.
+
+## `subject/` — the subject under test
+
+Four crates, **owned here**, which the cases drive:
+
+- `bdp-primitives` — the `BdpScope` trait + wire types.
+- `bdp-jsonpatch` — the RFC-6902 subset used by `patch`.
+- `bdp-protocol` — the framework-free HTTP `Server` + the `RemoteScope` client (`impl BdpScope`).
+- `bdp-inmem` — the in-memory scope the reference serves.
+
+### No external contract
+
+These crates are **suite-internal**. They are owned in `gastownhall/bdp` and they exist to be
+measured by the cases next to them. There is **no semver, no published API, and no stability
+promise**, and there is no upstream to track or re-vendor from — they change whenever a case needs
+them to. `publish = false` enforces the mechanical half of that; this section is the half that
+reaches a person before they depend on the wrong thing.
+
+An implementation may copy them and then owns whatever churn follows. **Divergence from any
+similarly-named crate elsewhere is expected, not a defect to reconcile.**
+
+The directory was previously called `vendor/`, which was the wrong name: it implied these were
+copies tracking an upstream. They are not.
+
+### The subject is implemented from the spec, never from the cases
+
+> The subject is implemented **from the spec, never from the cases**; the cases are derived **from the
+> spec, never from the subject**. Two artifacts independently derived from the same normative text
+> remain independent even when one hand writes both — the tautology only materialises when one is
+> written by reading the other.
+
+This matters more now than it used to. The subject is owned here, so the gate and the thing it
+measures share one owner, and that erodes the property that makes a conformance suite worth running:
+that something in the loop has **no authorship stake in the artifact it checks**. The rule above
+preserves most of that independence under a single owner.
+
+What makes it worth writing down rather than merely intending is that it turns a matter of care into
+something **reviewable**. The question at review time is concrete:
+
+> Does this subject change cite normative text, or does it cite a case?
+
+A change justified by *"to make the case pass"* is the failure mode, and it is visible in a diff. So
+is a correct change for a case-shaped reason — see the `415` check in `subject/bdp-protocol`, which
+cites the media-type clause and flags the one sub-case the spec leaves ambiguous rather than settling
+it by appeal to existing behaviour.
+
+**Flagging beats resolving.** When the spec is genuinely ambiguous, the discipline does not tell you
+which reading to take — it tells you to take one and *say so*. Record which reading, and why the other
+is live, in the code. That is what makes a wrong choice correctable:
+
+> The discipline's value isn't that it makes you right. It's that it makes you **legible when you are
+> wrong.**
+
+The `415` check is the worked example. Its first version exempted an absent `Content-Type` on the
+narrower reading that the fault clause named only *"another media type"* — and flagged the ambiguity
+rather than closing it by appeal to what the code already did. The spec then ruled present-or-fault,
+against that reading, and the fix was one condition because the open question was already written down.
+Had it instead said *"preserves existing behaviour"*, the gap would have sat there looking deliberate
+and the ruling would have had nothing to land on.
+
+This is a different claim from the independence principle above. That one is about **who** checks; this
+one is about **why flagging beats resolving** when you cannot check.
+
+**Two limits, so this isn't oversold:**
+
+- It does **not** protect against the spec itself being wrong. That is what the independent
+  `core.lumen` witness (`source_surface()`) and cross-lane probing are for. Someone reading only the
+  discipline could conclude they are covered when they are not.
+- The mechanism is cheap **only when the checker already exists for another reason**. A discipline
+  that requires standing up a new checker for each artifact will not hold.
+
+### Fixing the subject is in scope
+
+When a case covers a row the subject does not implement correctly, **fixing the subject is part of
+the work**, not a cross-repo request. Two consequences worth stating, because they cut against the
+instinct to treat a green run as success:
+
+- A spec change propagates to the subject **only as far as coverage reaches**. The gate grows with
+  coverage; it does not hold the spec to implementation speed.
+- `not_implemented` is an **`Ok` signal**, not an error (a 501 is converted to it client-side, since
+  `RemoteScope` is itself a `BdpScope`). So a case that merely propagates errors passes against a
+  subject that implements *nothing*. The harness refuses a `not_implemented` response for any row a
+  case claims, rather than trusting each case to remember — see `record()` in `gate/tests/gate.rs`.
+
+## Run
+
+```
+cargo test -p bdp-gate                   # denominator asserts + wire cases + anti-vacuity + report
+cargo test -p bdp-gate implements_nothing # the anti-vacuity backstop on its own
+cargo test -p bdp-gate -- --nocapture    # also print the covered/uncovered surface
+BDP_GATE_STRICT=1 cargo test -p bdp-gate # fail-if-no-coverage (blocking)
+cargo test -p bdp-ref                    # the liveness round-trip
+cargo run  -p bdp-ref                    # serve the reference at 127.0.0.1:8787 (BDP_REF_ADDR)
+```
+
+**Running the suite against an external endpoint is not yet wired.** The point of a conformance
+suite is to judge *someone else's* server, and the cases are a black-box HTTP client that could do
+exactly that — but today the harness always starts its own reference endpoint on loopback rather than
+taking an address from you. Aiming it at an arbitrary `http://host:port` is real, worthwhile work,
+with one wrinkle to design around: full coverage currently needs two reference subjects (a permissive
+one and a restricted one, for the guard-refusal rows) plus a do-nothing subject for the anti-vacuity
+check, so a single external endpoint yields only partial coverage until that is designed.
+
+## The TypeScript `packages/conformance` suite is deprecated
+
+The [`packages/conformance`](../packages/README.md) package is **deprecated and slated for removal —
+do not use it.** This Rust `conformance/` suite is the gate.
+
+---
+
+*The two appendices below are the detailed grounding — the history, the rulings, and how each figure
+is produced. They are reference material, not part of the quickstart; read them for the why.*
+
+## Appendix: the tier-1 gate (`gate/`) in detail
 
 - **Denominator** — `bdp_gate::denominator()` parses the repo's generated v0.2.3 OpenAPI catalog, read
   **live** from `specs/generated/openapi/core.openapi.json`, into the tier-1 coverage surface: every
-  primitive operation plus each of its declared `>=400` fault statuses. The v0.2.3 surface is
-  **45 rows** (13 ops + 32 faults). Reading it live is what makes the gate *lockstep*: when the spec's
+  primitive operation plus each of its declared `>=400` fault statuses. This file does not pin the
+  surface's size — read it from `cargo test -p bdp-gate -- --nocapture`; the only enforced count is
+  the assertion in `gate/src/lib.rs`, and prose copies of it have drifted repeatedly. Reading the
+  surface live is what makes the gate *lockstep*: when the spec's
   wire surface moves, the denominator moves with it (and a unit test tripwires on the row count so the
   change gets reviewed). A frozen vendored copy would silently stop catching spec changes.
 - **Generator witness** — `bdp_gate::source_surface()` derives the SAME surface independently, straight
@@ -38,7 +195,7 @@ purpose: a spec change that alters a wire shape **with no covering case fails CI
   `problem = { status = [...] }` (shorthand for "these statuses return a `Problem`"); `call` alone uses
   the explicit `responses = [ { status = ..., schema = ... }, ... ]`, which is load-bearing rather than an
   inconsistency — its statuses carry distinct schemas. A counter that knows only the shorthand
-  undercounts by one and reports 44 instead of 45.
+  undercounts the surface by one.
 - **`call/409` is the one `>=400` row that is NOT a `Problem`** — it responds `application/json` with a
   `Reply` (a declared domain failure; the caller branches on the arm), where every other fault row
   responds `application/problem+json`. A case covering it must assert a `Reply`; expecting a Problem
@@ -51,7 +208,7 @@ purpose: a spec change that alters a wire shape **with no covering case fails CI
   (`fail-if-no-coverage`) — kept non-blocking while tier-1 is filled in, flipped to blocking once the
   surface is covered.
 
-## The tier-2 obligation ledger (`gate/src/lib.rs`)
+## Appendix: the tier-2 obligation ledger (`gate/src/lib.rs`) in detail
 
 Tier 1 measures the **wire surface**. It cannot see an obligation with no wire status, and most of
 `core.lumen`'s obligations have none. Under the conformance-plumbing policy every `/// normative:`
@@ -86,12 +243,13 @@ obligation is reachable".
 - **Registered-ahead-of-the-spec is a real state, reported as `pending`.** That is what lets #428's
   twelve be registered before #428 merges, which is what its merge gate needs.
 - **Report-only, staged exactly like tier-1.** The backlog is expected to be non-empty today, so an
-  unregistered obligation prints; `BDP_GATE_STRICT=1` makes it fail. Current ledger: **102
-  obligations, 21 registered (2 surface-bearing, 3 behavioural, 16 waived), 81 backlog**.
+  unregistered obligation prints; `BDP_GATE_STRICT=1` makes it fail. Read the current ledger from the
+  gate — `cargo test -p bdp-gate --lib -- --nocapture` prints the obligation report; this file does
+  not pin it.
 
-  That line previously read "67 obligations, 1 registered, 66 backlog" — stale by two merges, and
-  note the **backlog figure was accidentally still correct**, which is how a stale number passes for
-  a current one. Re-read it from the gate rather than trusting the part that looks familiar.
+  A hard-coded copy here once read "67 obligations, 1 registered, 66 backlog" — stale by two merges,
+  and note the **backlog figure was accidentally still correct**, which is how a stale number passes
+  for a current one. That is why this file defers to the gate rather than printing the number.
 - **The parse is ANCHORED, and a test enforces that.** `core.lumen` documents its own annotation
   syntax *using that syntax*, so an unanchored `grep -c '/// normative:'` counts two lines that are
   not obligations and reports 87 where the answer is 85. That hazard has now hit this file four times
@@ -110,8 +268,8 @@ obligation is reachable".
   revision"*, guarded for `delete` only (#412) and not on `put`/`patch`. Tracked separately in
   gastownhall/bdp#433, because it predates #428's cohort.
 
-**Current coverage: 45/45 — every surface row covered, nothing uncovered.** Measured by running the
-gate, not derived. The number is the gate's, not this file's: read the composition from
+**Current coverage — every surface row covered, nothing uncovered.** The count itself is the gate's
+to report, not this file's: read the composition from
 `cargo test -p bdp-gate -- --nocapture`, which prints the covered set and any uncovered rows live. A
 count written here is a second source of truth about a list the gate already holds, and this one
 drifted from it repeatedly — once *mechanically*, when a merge auto-resolved the figure from one
@@ -147,7 +305,7 @@ rather than a case papering over a hole — recorded because the distinction is 
   invalid-parameter` over the ordinary binding (C2/BDP-04). The input each row needs is now
   expressible without `bodyFormSpill`, so the rows are reachable and covered. **This retires the
   earlier `BDP_GATE_STRICT` caveat** that a blocking flip would need a "rows unreachable because of a
-  declared capability" exemption for these: `45/45` is reachable today.
+  declared capability" exemption for these: full coverage is reachable today.
 - **`get/400` was the last uncovered row, and it was UNCOVERED, not producerless.** `InMemScope::get`
   already answered `invalid-parameter` with `capability: "get.selector"` for a `select` to a scope
   advertising `selector: false` — but `do_get` passed `None` for the selector, so the producer sat
@@ -379,7 +537,7 @@ Two things follow that are easy to get backwards:
   status is right that only reads D.8 cannot reach the answer.
 - **`patch/400` is now one row with two producers** — a non-array body and the out-of-vocabulary
   guard. `SurfaceId` is `(op, status)` and cannot hold that, so "covered" for this row means *a*
-  trigger was exercised. Both cases exist; removing either leaves 45/45 unchanged with a live
+  trigger was exercised. Both cases exist; removing either leaves the figure unchanged with a live
   producer untested, which was verified by removing each in turn rather than argued.
 
 The same unit retired a case that had read green since it was written. `patch_unprocessable_422` sent
@@ -417,119 +575,3 @@ Those are different properties, and conflating them is how a suite comes to over
 - A case that has **never been seen to fail is not yet evidence.** Each fix here was verified
   red-then-green: the fix removed, the case observed failing with the right diagnostic, the fix
   restored.
-
-## Not the TypeScript `packages/conformance`
-
-The existing `packages/conformance` is the Sprint-1 **TypeScript** suite. This Rust `conformance/`
-does not path-collide with it. Intended shape: **one language-neutral case corpus**, re-derived
-against the v0.2.3 model, with Rust + TS as two runners over it. Coexist / supersede / reuse is an
-open ruling, not settled here.
-
-## Layout
-
-```
-conformance/
-  Cargo.toml          # the gate workspace
-  gate/               # the TIER-1 gate
-    src/lib.rs        #   denominator(): the generated OpenAPI -> the coverage surface
-                      #   (include_str! of ../../specs/generated/openapi/core.openapi.json, LIVE)
-    tests/gate.rs     #   wire-level cases + coverage report (BDP_GATE_STRICT to block)
-  reference/          # bdp-ref: the ONE green endpoint (InMemScope over HTTP), pin-agnostic
-    src/main.rs       #   Server::new(InMemScope).with_public_base(base).serve(listener)
-    tests/liveness.rs #   RemoteScope <-> Server over HTTP: a create -> get round-trip
-  subject/            # the SUBJECT UNDER TEST — suite-internal, no external contract (see below)
-```
-
-## `subject/` — the subject under test
-
-Four crates, **owned here**, which the cases drive:
-
-- `bdp-primitives` — the `BdpScope` trait + wire types.
-- `bdp-jsonpatch` — the RFC-6902 subset used by `patch`.
-- `bdp-protocol` — the framework-free HTTP `Server` + the `RemoteScope` client (`impl BdpScope`).
-- `bdp-inmem` — the in-memory scope the reference serves.
-
-### No external contract
-
-These crates are **suite-internal**. They are owned in `gastownhall/bdp` and they exist to be
-measured by the cases next to them. There is **no semver, no published API, and no stability
-promise**, and there is no upstream to track or re-vendor from — they change whenever a case needs
-them to. `publish = false` enforces the mechanical half of that; this section is the half that
-reaches a person before they depend on the wrong thing.
-
-An implementation may copy them and then owns whatever churn follows. **Divergence from any
-similarly-named crate elsewhere is expected, not a defect to reconcile.**
-
-The directory was previously called `vendor/`, which was the wrong name: it implied these were
-copies tracking an upstream. They are not.
-
-### The subject is implemented from the spec, never from the cases
-
-> The subject is implemented **from the spec, never from the cases**; the cases are derived **from the
-> spec, never from the subject**. Two artifacts independently derived from the same normative text
-> remain independent even when one hand writes both — the tautology only materialises when one is
-> written by reading the other.
-
-This matters more now than it used to. The subject is owned here, so the gate and the thing it
-measures share one owner, and that erodes the property that makes a conformance suite worth running:
-that something in the loop has **no authorship stake in the artifact it checks**. The rule above
-preserves most of that independence under a single owner.
-
-What makes it worth writing down rather than merely intending is that it turns a matter of care into
-something **reviewable**. The question at review time is concrete:
-
-> Does this subject change cite normative text, or does it cite a case?
-
-A change justified by *"to make the case pass"* is the failure mode, and it is visible in a diff. So
-is a correct change for a case-shaped reason — see the `415` check in `subject/bdp-protocol`, which
-cites the media-type clause and flags the one sub-case the spec leaves ambiguous rather than settling
-it by appeal to existing behaviour.
-
-**Flagging beats resolving.** When the spec is genuinely ambiguous, the discipline does not tell you
-which reading to take — it tells you to take one and *say so*. Record which reading, and why the other
-is live, in the code. That is what makes a wrong choice correctable:
-
-> The discipline's value isn't that it makes you right. It's that it makes you **legible when you are
-> wrong.**
-
-The `415` check is the worked example. Its first version exempted an absent `Content-Type` on the
-narrower reading that the fault clause named only *"another media type"* — and flagged the ambiguity
-rather than closing it by appeal to what the code already did. The spec then ruled present-or-fault,
-against that reading, and the fix was one condition because the open question was already written down.
-Had it instead said *"preserves existing behaviour"*, the gap would have sat there looking deliberate
-and the ruling would have had nothing to land on.
-
-This is a different claim from the independence principle above. That one is about **who** checks; this
-one is about **why flagging beats resolving** when you cannot check.
-
-**Two limits, so this isn't oversold:**
-
-- It does **not** protect against the spec itself being wrong. That is what the independent
-  `core.lumen` witness (`source_surface()`) and cross-lane probing are for. Someone reading only the
-  discipline could conclude they are covered when they are not.
-- The mechanism is cheap **only when the checker already exists for another reason**. A discipline
-  that requires standing up a new checker for each artifact will not hold.
-
-### Fixing the subject is in scope
-
-When a case covers a row the subject does not implement correctly, **fixing the subject is part of
-the work**, not a cross-repo request. Two consequences worth stating, because they cut against the
-instinct to treat a green run as success:
-
-- A spec change propagates to the subject **only as far as coverage reaches**. The gate grows with
-  coverage; it does not hold the spec to implementation speed.
-- `not_implemented` is an **`Ok` signal**, not an error (a 501 is converted to it client-side, since
-  `RemoteScope` is itself a `BdpScope`). So a case that merely propagates errors passes against a
-  subject that implements *nothing*. The harness refuses a `not_implemented` response for any row a
-  case claims, rather than trusting each case to remember — see `record()` in `gate/tests/gate.rs`.
-
-## Run
-
-```
-cargo test -p bdp-gate                   # denominator asserts + wire cases + anti-vacuity + report
-cargo test -p bdp-gate implements_nothing # the anti-vacuity backstop on its own
-cargo test -p bdp-gate -- --nocapture    # also print the covered/uncovered surface
-BDP_GATE_STRICT=1 cargo test -p bdp-gate # fail-if-no-coverage (blocking)
-cargo test -p bdp-ref                    # the liveness round-trip
-cargo run  -p bdp-ref                    # serve the reference at 127.0.0.1:8787 (BDP_REF_ADDR)
-```

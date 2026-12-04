@@ -25,6 +25,10 @@ def run(cmd):
 def regenerate():
     run(["python3", "scripts/lumen-to-markdown.py",
          "specs/src/core/core.lumen", "specs/generated/core.md"])
+    # The narrative is authored with wikilinks; this light pass resolves them to
+    # core.md anchors. It reads the core.md produced just above, so it runs after it.
+    run(["python3", "scripts/generate-bdp-narrative.py",
+         "specs/src/bdp.md", "specs/generated/core.md", "specs/generated/bdp.md"])
     run(["python3", "scripts/generate-schema-bundles.py"])
     run(["python3", "scripts/lumen-to-openapi.py",
          "specs/src/core/core.lumen", "specs/generated/openapi/core.openapi.json"])

@@ -1,8 +1,10 @@
 //! `bdp-ref` — the conformance gate's single reference endpoint.
 //!
-//! Serves an in-memory BDP scope over HTTP. The wire-level conformance harness connects a
-//! `RemoteScope` to this address and runs the case suite black-box. In CI this runs as a
-//! background process (`bdp-ref &`) and the gate job points the harness at `$BDP_REF_ADDR`.
+//! Serves an in-memory BDP scope over HTTP — the single reference endpoint a wire-level harness
+//! can point a `RemoteScope` at. Today CI builds this binary (`cargo build --workspace`) and runs
+//! the liveness test (`cargo test -p bdp-ref`), which stands up its OWN in-process `Server(InMemScope)`
+//! over loopback; the tier-1 gate's cases likewise spin up their own in-process server rather than
+//! dialling this binary. The re-derived spec cases slot onto this endpoint via `$BDP_REF_ADDR` later.
 //!
 //! Pin-agnostic by construction: it wires `Server` to `InMemScope` and serves whatever that
 //! scope implements — the spec pin (`ca298b04`) governs the CASES, never this binary.
