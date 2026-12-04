@@ -2538,8 +2538,10 @@ type ListCaps = {
 
 One operator in the low-bar `list` filter. The richer filter / query language is a corelib (query extension) capability, not core.
 
+> **Normative.** Each value IS the wire `kind` discriminator — the kebab-cased [listCondition](#listCondition) arm name (e.g. the `containsAny` arm is advertised and sent as `contains-any`, `isType` as `is-type`), per the internally-tagged DU encoding ([Filter](#Filter)). A scope advertises and accepts the same spelling.
+
 ```lumen
-type ConditionKind = "compare" | "matches" | "has" | "missing" | "contains" | "containsAny" | "excludes" | "isType"
+type ConditionKind = "compare" | "matches" | "has" | "missing" | "contains" | "contains-any" | "excludes" | "is-type"
 ```
 
 <a id="PullCaps"></a>
@@ -2914,7 +2916,7 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
 ```
 --- D.2 discovery (the floor) ----------------------------------------------
   GET /                → ServiceDescriptor ([[core.lumen#ServiceDescriptor]]) —
-                         a thin signpost: { bdp, scope?, base?, links }. The
+                         a thin signpost: { version, scope?, base?, links }. The
                          `links` repeat in a `Link` header (RFC 8288).
   GET /sys/capabilities → the scope's live Capabilities (a `get` on a bead).
   GET /bdp/openapi     → the static OpenAPI contract.

@@ -11,6 +11,14 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **`ConditionKind` discovery enum corrected to the wire kebab spelling (#606).**
+  `ListCaps.conditions` advertised camelCase (`containsAny`, `isType`) while the
+  wire `kind` discriminator is the kebab-cased arm name (`contains-any`,
+  `is-type`), so a client sending the advertised spelling got `400`. The
+  advertised enum now matches the wire; the `listCondition` encoding itself is
+  unchanged. (Also #604, comment-only: the D.2 signpost comment listed `bdp`
+  where `ServiceDescriptor` declares `version`.)
+
 - **Typed discovery (`/sys/types`, `/sys/operations`, `/sys/channels`) and the
   `TypeBead` leave Core (RC3 wire change).** Core no longer defines the three
   read-only enumeration roots or the type-definition bead (`TypeDef` +

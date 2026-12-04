@@ -1697,7 +1697,8 @@ type ListCaps = {
 
 ## ConditionKind
 /// description: One operator in the low-bar `list` filter. The richer filter / query language is a corelib (query extension) capability, not core.
-type ConditionKind = "compare" | "matches" | "has" | "missing" | "contains" | "containsAny" | "excludes" | "isType"
+/// normative: Each value IS the wire `kind` discriminator — the kebab-cased [[core.lumen#listCondition]] arm name (e.g. the `containsAny` arm is advertised and sent as `contains-any`, `isType` as `is-type`), per the internally-tagged DU encoding ([[core.lumen#Filter]]). A scope advertises and accepts the same spelling.
+type ConditionKind = "compare" | "matches" | "has" | "missing" | "contains" | "contains-any" | "excludes" | "is-type"
 
 ## PullCaps
 /// description: Limits advertised for `pull` (the changefeed and declared streams).
@@ -1971,7 +1972,7 @@ type CancelCaps = { }
 //
 // --- D.2 discovery (the floor) ----------------------------------------------
 //   GET /                → ServiceDescriptor ([[core.lumen#ServiceDescriptor]]) —
-//                          a thin signpost: { bdp, scope?, base?, links }. The
+//                          a thin signpost: { version, scope?, base?, links }. The
 //                          `links` repeat in a `Link` header (RFC 8288).
 //   GET /sys/capabilities → the scope's live Capabilities (a `get` on a bead).
 //   GET /bdp/openapi     → the static OpenAPI contract.

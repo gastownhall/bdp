@@ -2233,9 +2233,9 @@
         "has",
         "missing",
         "contains",
-        "containsAny",
+        "contains-any",
         "excludes",
-        "isType"
+        "is-type"
       ]
     },
     "PullCaps": {
