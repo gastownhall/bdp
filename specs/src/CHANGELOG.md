@@ -11,6 +11,19 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Typed discovery (`/sys/types`, `/sys/operations`, `/sys/channels`) and the
+  `TypeBead` leave Core (RC3 wire change).** Core no longer defines the three
+  read-only enumeration roots or the type-definition bead (`TypeDef` +
+  `PropertyDeclaration`); a typed catalog of the types, operations and channels a
+  scope installs — and the grammar for writing a type down as a published
+  definition — is deferred to a stdlib profile in a later RC. Core keeps what the
+  wire needs: the `{authority, type}` type-path identity on every resource,
+  `TypeRef`, `BeadSchema` (the operation/channel value-schema), `Operation` and
+  `Channel` (resolved by `call`/`pull`/`push`), and `/sys/changes` +
+  `/sys/capabilities` + `/sys/aliases/*`. The `computed`/`readonly` write
+  semantics stay in Core (§1.8, `put`/`patch`); only the property-declaration
+  grammar moves. Resolves #580 by deletion rather than specification.
+
 - **Deletion is terminal — no resurrection.** A deleted id is never reused and never
   revived: `create`/`put` over a retired id fault `identity-taken`, and an unpinned
   read or `update` of a tombstone faults `410 Gone` (distinct from a missing

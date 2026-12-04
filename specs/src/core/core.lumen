@@ -201,7 +201,7 @@ type unpinned<T> is ref<T> { rev: null }
 // -----------------------------------------------------------------------------
 // A resource splits cleanly in two: a uniform protocol ENVELOPE and a typed BODY.
 // `rep<T>` is the on-wire REPRESENTATION — the envelope around a `body: T`. A
-// domain type (`Issue`, `TypeDef`, `rel<…>`) is written as a plain record — the
+// domain type (`Issue`, `Channel`, `rel<…>`) is written as a plain record — the
 // body ALONE — and the envelope is applied by `rep<T>` at the point of use:
 //     type Issue is Bead { title: string, status: string }   // Issue IS the body
 //     get(ref<Issue>) -> rep<Issue>                           // { id, …, body: Issue }
@@ -252,7 +252,6 @@ type Content {}
 // 1.5  Types on a resource — the (authority, type) pair
 // -----------------------------------------------------------------------------
 // A resource's type is a path, fully qualified by the authority that names it.
-// (The overlay that defines types — TypeDef — is §2.1.)
 
 ## PathString
 /// description: A slash-delimited path — `"issue/task"` (a bead type) or `"text/plain"` (a content media type).
@@ -415,10 +414,10 @@ type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
 // path segment. "Content" (`is Content` — a media-type `type`, an opaque `body`)
 // is the complement; the marker also carries the authority intention (a defining-document
 // ref ⇒ bead; a registry ref like IANA ⇒ content), and `authority` is optional, so
-// a bead MAY be duck-typed. The definitional bead types (Type, Channel,
-// Operation) are how BDP describes types, operations, and
-// channels — the overlay system; each is a `Bead` body type whose resource is a
-// `rep<…>`, with no separate `…Bead` wrapper type.
+// a bead MAY be duck-typed. The definitional bead types (`Channel`, `Operation`)
+// are how BDP describes channels and operations — each is a `Bead` body type whose
+// resource is a `rep<…>`, with no separate `…Bead` wrapper type. The type-definition
+// bead moves to a stdlib profile in a later RC — it is not a Core concern.
 
 // Content is a bare Resource — no narrowing: `type` is a media type named by a
 // registry, `body` is raw bytes/text. (See the worked examples at the end.)
@@ -445,7 +444,7 @@ type Alias is Bead {
 }
 
 // -----------------------------------------------------------------------------
-// 2.1  Types — the type system, TypeDef & the value-schema
+// 2.1  Types — the type-path model & the value-schema
 // -----------------------------------------------------------------------------
 // path = chain. Bead subtypes use single inheritance; the `is` chain builds the
 // element path, which is `type.id`:
@@ -466,7 +465,6 @@ type Alias is Bead {
 //   - narrowing-only override: narrow a type, or optional→required; never widen or
 //     drop — preserves substitutability (ref<Issue> may hold a Task)
 //   - a same-named child field must be a narrowing, else a diagnostic
-//   - `abstract?` on a TypeDef ⇒ not directly instantiable (a bead must use a leaf)
 //
 // resolver (Types-layer capability, NOT core): walk the pinned path base→leaf and
 // merge per the rules — the path is the plan. A pinned authority ⇒ the effective
@@ -480,38 +478,6 @@ type Alias is Bead {
 //
 // refinement vs union: refinement (`is`) = open type hierarchy, path-addressed;
 // `union` = closed value-level sum type.
-
-## TypeDef
-/// description: A type-definition bead body — one node in the single-`is` refinement tree. Its resource is `rep<TypeDef>`. A def discovered under `/sys/types` is self-describing: `authority` + `name` carry the type's own global [[core.lumen#TypeRef]].
-/// normative: A type's element path is parent-path ⊕ its own name. A same-document parent is the path prefix (implicit); `refines` is set only for a cross-document parent. The Types resolver flattens the chain base→leaf per the §2.1 inheritance rules.
-/// normative: `authority` + `name` are the type's OWN identity, denormalized into the body so a def detached from its id — read from `/sys/types`, or handed around as a value — is self-identifying and globally unique. A def SERVED from `/sys/types` carries both in ABSOLUTE form (`authority` present); the in-document authored form MAY omit them, since the current document is then the authority and the resource `id` gives the name. They describe the type this def defines, not the body of any resource OF that type.
-type TypeDef is Bead {
-  /// description: The authoritative body that defines THIS type — its own authority ([[core.lumen#Authority]]). Present (absolute) in a discovered def; MAY be absent in the in-document authored form.
-  authority?: Authority
-  /// description: This type's own path (its name within `authority`). Carried so a detached def is self-identifying; with `authority` it is the type's global [[core.lumen#TypeRef]].
-  name?:      PathString
-  /// description: Cross-document parent only; a same-document parent is the path prefix. Null + no prefix ⇒ root.
-  refines?:   TypeRef
-  /// description: True ⇒ not directly instantiable; a bead must use a leaf.
-  /// normative: An `abstract` type is not directly instantiable; a bead MUST use a concrete (leaf) type.
-  abstract?:  bool
-  /// description: The body properties of resources of this type; inherited properties merge per the §2.1 rules.
-  properties: [ PropertyDeclaration ]
-}
-
-## PropertyDeclaration
-/// description: One property in a type's body — its name, its type, and its access mode. `computed` marks a derived, revision-transparent property (see §1.8); `readonly` is the sibling write-access mode. Property optionality rides the property's `type`.
-/// normative: At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `readonly` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A NON-SETTABLE member — a body property marked `computed`/`readonly`, OR a SERVICE-SET envelope member (`createdAt`, `provenance`, `retired`, `storageClass`), each set by the service and never by a writer — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation is safe; supplied on `create` it is refused `400` (`invalid-parameter`), because `create` is a closed input and a writer MUST NOT forge such a value at birth. `id` joins this set — ignored on `put` (the URL is authoritative) and refused on `create` as a bare representation member — because the caller-proposed identity is carried instead by `create`'s `requestedId` ([[core.lumen#RequestedId]]), the one proposal channel. Refusing a bare `id` on `create` therefore does NOT break `clientProposedId` ([[core.lumen#CreateCaps]]): a client proposes through `requestedId`, not by forging an `id` into the representation.
-type PropertyDeclaration = {
-  name:            string,
-  type:            BeadSchema,
-  computed?:       bool,
-  // RESOLVED (Lumen scrub): `readonly` earns its place — it is revisioned state, so it
-  // obeys the `Rev` state-change rule, where `computed` is explicitly carved out of it. That is
-  // the whole distinction and it is observable: a lease renewal advances the revision and emits
-  // a change event, a recomputed projection does neither. `initOnly` is dropped.
-  readonly?: bool
-}
 
 ## ParameterDeclaration
 /// description: One parameter of an operation — its name, its type, and whether it is required. A default value is NOT a core concern; it is a CLI surface hint carried outside the protocol.
@@ -549,8 +515,8 @@ type LocalName is string
 // --- type references (how one type names another, across documents) ---
 
 ## TypeRef
-/// description: The immutable, portable, globally-unique identifier for a nominal type — the same two fields the envelope uses to name a resource's own type (`authority` + `type`), bundled into one value so a definition can cite another type (its parent, a target).
-/// normative: `authority` is OPTIONAL — a relative (same-document) reference omits it, as `refines` does within one document. The ABSOLUTE form (authority present) is what makes the pair globally unique and portable; a discovered definition ([[core.lumen#TypeDef]]) carries the absolute form. A resource's own type is this same pair unbundled into its `authority` + `type` envelope fields.
+/// description: The immutable, portable, globally-unique identifier for a nominal type — the same two fields the envelope uses to name a resource's own type (`authority` + `type`), bundled into one value so a type-as-value ([[core.lumen#BeadSchema]]) can name a nominal type.
+/// normative: `authority` is OPTIONAL — a relative (same-document) reference omits it, as `refines` does within one document. The ABSOLUTE form (authority present) is what makes the pair globally unique and portable. A resource's own type is this same pair unbundled into its `authority` + `type` envelope fields.
 type TypeRef = {
   /// description: The authoritative body that defines the type; absent ⇒ relative to the current document.
   authority?: Authority
@@ -1022,18 +988,12 @@ command cancel(
 //                              and the scope-wide traits (`scope`). THIS is the live capability
 //                              document, and it advertises the CORE surface only.
 //   `GET /bdp/openapi`      -> the static OpenAPI contract.
-//   `list` / `get` on       -> the installed nominal TYPES, OPERATIONS and CHANNELS. Each is a
-//   /sys/types,                `get`-able definition bead ([[core.lumen#TypeDef]]); `list` over
-//   /sys/operations,           the root enumerates them. These three roots are READ-ONLY — any
-//   /sys/channels              other operation is undefined, exactly as for `/sys/capabilities`.
-//                              A definition is SELF-DESCRIBING: its body carries the defined
-//                              type's own `{ authority, name }` ([[core.lumen#TypeDef]]), so an
-//                              enumerated def names itself and its authoritative body
-//                              with no package container. HOW definitions come to be installed in
-//                              these roots — the loading/packaging mechanism — is a later
-//                              packaging specification's concern, not Core's.
+//   The installed nominal TYPE, OPERATION and CHANNEL surface is NOT discovered through Core.
+//   Core defines the primitives, the `GET /` signpost and `/sys/capabilities`; a typed catalog
+//   of the types, operations and channels a scope installs — and how they come to be installed —
+//   is a stdlib profile's concern, published in a later RC, not Core's.
 // A primitive is supported iff its capability is present in `Capabilities`; the installed
-// type / operation / channel surface is discovered through the three `/sys` roots above.
+// type / operation / channel surface is a stdlib-profile concern (above), not Core's.
 //
 // Error model: a data primitive returns its success value and faults with a Problem.
 // Writes return a pinned ref; reads a rep; `delete` a tombstone Rev. (Ruling §0.8.)
@@ -1598,9 +1558,10 @@ command import(
 //   well-known discovery resource. `get` and discovery are the mandatory floor;
 //   every other primitive is present iff advertised. A request for an un-offered
 //   primitive is refused `capability-not-supported`; an optional feature is never
-//   half-present. The stdlib operations (apply = batch, eval = query) are discovered
-//   through /sys/operations, not core; call / cancel advertise in core — the invoke /
-//   cancel mechanism is Core, only the callable catalog an operation names is per-extension.
+//   half-present. The stdlib operations (apply = batch, eval = query) are not advertised
+//   in core; discovering installed operations is a stdlib-profile concern. call / cancel
+//   advertise in core — the invoke / cancel mechanism is Core, only the callable catalog
+//   an operation names is per-extension.
 //
 //   Well-known resources (addressed by convention):
 //     /sys/changes       — the scope's changefeed Channel (source; pullSchema = ChangeEvent)
@@ -1639,7 +1600,7 @@ type ServiceLinks = {
 }
 
 ## Capabilities
-/// description: What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource. It carries the CORE primitive capabilities (`core`), à la carte — a primitive is supported iff its capability is present — and the scope-wide traits that are not per-primitive (`scope`). The installed type / operation / channel surface is NOT advertised here; it is discovered through the read-only `/sys/types`, `/sys/operations` and `/sys/channels` roots.
+/// description: What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource. It carries the CORE primitive capabilities (`core`), à la carte — a primitive is supported iff its capability is present — and the scope-wide traits that are not per-primitive (`scope`). The installed type / operation / channel surface is NOT advertised here; a typed catalog of it is a stdlib-profile concern, not Core's.
 /// normative: Every scope offers `get` and a readable `/sys/capabilities`. A caller reads it once and relies on it: a primitive is supported iff its capability is present; a request that needs an un-offered primitive is refused `capability-not-supported` (the enforce side of this advertisement), and an optional feature is never half-present.
 type Capabilities is Bead {
   /// description: The base (`core`) primitive capabilities — what every BDP caller can use by name.
@@ -1649,7 +1610,7 @@ type Capabilities is Bead {
 }
 
 ## CoreCapabilities
-/// description: The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are discovered through `/sys/operations`, not advertised here.
+/// description: The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are not advertised here; discovering which operations a scope installs is a stdlib-profile concern.
 /// normative: An advertised capability value GOVERNS behaviour; it is not decorative. A scope MUST act on what it advertises — honour an option it advertises support for, and decline the request `400` when it advertises `false` — and MUST NOT silently ignore the parameter and return an unqualified success. A discovery flag a client cannot rely on to predict the outcome is a conformance defect, not a nicety.
 type CoreCapabilities = {
   /// description: Always present — point reads are the floor. See [[core.lumen#GetCaps]].

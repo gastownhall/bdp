@@ -367,64 +367,6 @@
         }
       ]
     },
-    "TypeDef": {
-      "description": "A type-definition bead body — one node in the single-`is` refinement tree. Its resource is `rep<TypeDef>`. A def discovered under `/sys/types` is self-describing: `authority` + `name` carry the type's own global [[core.lumen#TypeRef]].",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Bead"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "authority": {
-              "$ref": "#/$defs/Authority"
-            },
-            "name": {
-              "$ref": "#/$defs/PathString"
-            },
-            "refines": {
-              "$ref": "#/$defs/TypeRef"
-            },
-            "abstract": {
-              "type": "boolean"
-            },
-            "properties": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/PropertyDeclaration"
-              }
-            }
-          },
-          "required": [
-            "properties"
-          ],
-          "additionalProperties": false
-        }
-      ]
-    },
-    "PropertyDeclaration": {
-      "description": "One property in a type's body — its name, its type, and its access mode. `computed` marks a derived, revision-transparent property (see §1.8); `readonly` is the sibling write-access mode. Property optionality rides the property's `type`.",
-      "type": "object",
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "type": {
-          "$ref": "#/$defs/BeadSchema"
-        },
-        "computed": {
-          "type": "boolean"
-        },
-        "readonly": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "name",
-        "type"
-      ],
-      "additionalProperties": false
-    },
     "ParameterDeclaration": {
       "description": "One parameter of an operation — its name, its type, and whether it is required. A default value is NOT a core concern; it is a CLI surface hint carried outside the protocol.",
       "type": "object",
@@ -679,7 +621,7 @@
       "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
     },
     "TypeRef": {
-      "description": "The immutable, portable, globally-unique identifier for a nominal type — the same two fields the envelope uses to name a resource's own type (`authority` + `type`), bundled into one value so a definition can cite another type (its parent, a target).",
+      "description": "The immutable, portable, globally-unique identifier for a nominal type — the same two fields the envelope uses to name a resource's own type (`authority` + `type`), bundled into one value so a type-as-value ([[core.lumen#BeadSchema]]) can name a nominal type.",
       "type": "object",
       "properties": {
         "authority": {
@@ -2117,7 +2059,7 @@
       "additionalProperties": false
     },
     "Capabilities": {
-      "description": "What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource. It carries the CORE primitive capabilities (`core`), à la carte — a primitive is supported iff its capability is present — and the scope-wide traits that are not per-primitive (`scope`). The installed type / operation / channel surface is NOT advertised here; it is discovered through the read-only `/sys/types`, `/sys/operations` and `/sys/channels` roots.",
+      "description": "What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource. It carries the CORE primitive capabilities (`core`), à la carte — a primitive is supported iff its capability is present — and the scope-wide traits that are not per-primitive (`scope`). The installed type / operation / channel surface is NOT advertised here; a typed catalog of it is a stdlib-profile concern, not Core's.",
       "allOf": [
         {
           "$ref": "#/$defs/Bead"
@@ -2141,7 +2083,7 @@
       ]
     },
     "CoreCapabilities": {
-      "description": "The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are discovered through `/sys/operations`, not advertised here.",
+      "description": "The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are not advertised here; discovering which operations a scope installs is a stdlib-profile concern.",
       "type": "object",
       "properties": {
         "get": {
