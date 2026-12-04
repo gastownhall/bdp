@@ -11,15 +11,18 @@
 //! it and the uncovered row surfaces here. A vendored snapshot would freeze the denominator and
 //! silently stop catching spec changes, which is why it was dropped once #405 merged.
 //!
-//! Pin: `gastownhall/bdp` `main` — merged commits, never draft tips. The surface is
-//! **51 rows (13 ops + 38 faults)**, and it is DERIVED AT RUN TIME, never pinned here.
+//! Pin: `gastownhall/bdp` `main` — merged commits, never draft tips. The surface is DERIVED AT RUN
+//! TIME; this doc does NOT restate its size. The current total is asserted in exactly one place —
+//! the `expected_surface` test below, against the row-by-row `EXPECTED_SURFACE` — and the gate run
+//! prints it.
 //!
-//! THIS LINE SAID 48 AT `488a2d01` and stayed there while the surface moved to 50 and then 51.
-//! It is the first thing anyone reads, and two sweeps missed it: one grepped for the stale value I
-//! expected (50) rather than for the SHAPE of a surface claim, and the other looked only at the
-//! declaration it sat above. The number now carries the derivation rather than a pin, so there is
-//! one fewer hand-maintained copy to drift — and the sha is dropped, because a pinned sha in prose
-//! is a second copy of something `git` already knows.
+//! That is the hard-won rule, not a style preference. This line has carried a pinned total before:
+//! it read 48 at `488a2d01` and stayed there while the surface moved past it, then later read 51
+//! while the assertion said otherwise — and each stale copy was "the first thing anyone reads". Two
+//! sweeps missed one: one grepped for the stale value expected (50) rather than for the SHAPE of a
+//! surface claim, the other looked only at the declaration it sat above. So the total lives with its
+//! derivation and its one assertion, never as a prose copy here — and the sha is dropped too, because
+//! a pinned sha in prose is a second copy of something `git` already knows.
 //!
 //! **The `paths` block HAS moved, and that is the point of recording it.** It was `770e3ccc…` and
 //! byte-identical from `aa439827` through #407, #408, #410 and #412 — a stability that made it
@@ -1755,8 +1758,9 @@ mod tests {
     }
 
     /// The v0.2.3 tier-1 surface, written out ROW BY ROW: each primitive and its declared `>=400`
-    /// fault statuses. **13 ops + 32 faults = 45** — #456 declared `pull/404`, and I updated the
-    /// assertion below and left this line saying 50.
+    /// fault statuses. The total is NOT restated here — it is whatever this list contains, asserted
+    /// once below; a prose copy of it on this very line has drifted more than once (it has read 45
+    /// and 50 while the assertion said otherwise).
     ///
     /// AND THIS TABLE MUST NOT BE DERIVED, which is the scope limit on "make the drift
     /// unrepresentable rather than detectable". Deriving it from the generated OpenAPI is exactly
@@ -1771,8 +1775,10 @@ mod tests {
     /// So this stays a hand-maintained row-by-row list, and the cost is exactly what just happened:
     /// a hand-maintained expectation drifts from its own prose, and the prose is what drifted.
     ///
-    /// RE-PINNED FOUR TIMES. Each re-pin corrects the one before it, and the corrections are the
-    /// argument for spelling the surface out row by row instead of asserting a total.
+    /// RE-PINNED REPEATEDLY. Each re-pin corrects the one before it, and the corrections are the
+    /// argument for spelling the surface out row by row instead of asserting a total. The totals in
+    /// the re-pins below are the states each one LEFT, recorded as history; the live total is the one
+    /// the assertion holds, never a number restated in this prose.
     ///
     /// **1. Rulings #2/#3 (#435)** moved 7 rows out and 7 in while the TOTAL STAYED AT 54 — precisely
     /// the case a count-only tripwire cannot see. The comment below about `patch/415` was written as
