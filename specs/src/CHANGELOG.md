@@ -11,6 +11,16 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **`call`'s caller-supplied provenance gets its own input shapes — `CallerProvenance`
+  / `CallerPrincipal` (#585).** `Request.provenance` was typed as the service-produced
+  `Provenance`, which requires `inception`, `committedAt` and `principals[].basis` — all
+  server-supplied and caller-forbidden — so the advertised caller-provenance input was
+  unusable. `Request.provenance` is now `CallerProvenance` (attested `principals`,
+  `message`, `metadata`; a closed input), whose principals are `CallerPrincipal`
+  (`id`/`displayName`/`roles`, no `basis` or channel `authority`). The service composes
+  the stored `Provenance` from this plus what it establishes. The service-produced
+  `Provenance`/`Principal` are unchanged for representations.
+
 - **`ConditionKind` discovery enum corrected to the wire kebab spelling (#606).**
   `ListCaps.conditions` advertised camelCase (`containsAny`, `isType`) while the
   wire `kind` discriminator is the kebab-cased arm name (`contains-any`,

@@ -320,6 +320,29 @@ type IdentityBasis = union {
   "unknown"
 }
 
+## CallerProvenance
+/// description: The caller-suppliable part of provenance, sent on `call` ([[core.lumen#Request]]) — the principals the caller attests, a free-text message, and opaque metadata. The service-supplied fields of [[core.lumen#Provenance]] (`inception`, `committedAt`, `previousRevision`) are NEVER caller input and are absent here; the service composes the stored `Provenance` from this plus what it establishes.
+/// normative: A caller supplies only this shape. Its `principals` carry only caller-assertable fields ([[core.lumen#CallerPrincipal]]) — no `basis` (service-assigned) and no channel-auth `authority`; the service sets each principal's `basis` when it records the revision (`writer-supplied` for a caller-attested principal, `channel-authenticated` for one it authenticates itself). The input is closed: a member Core does not define here — including a service-only provenance field (`inception`, `committedAt`, `previousRevision`) — is refused `400` (`invalid-parameter`).
+type CallerProvenance = {
+  /// description: The principals the caller attests took part. Optional — a caller may send only a `message`.
+  principals?: [ CallerPrincipal ],
+  /// description: An optional free-text note describing the change.
+  message?:    string,
+  /// description: Per-call opaque data (data, open).
+  metadata?:   Metadata
+}
+
+## CallerPrincipal
+/// description: The caller-suppliable subset of [[core.lumen#Principal]] — an attested identity with its optional label and roles. `basis` and the channel-auth `authority` are service-assigned, never caller input, so they are absent here.
+type CallerPrincipal = {
+  /// description: The principal's identity URI. Need not be resolvable.
+  id:           AbsoluteUri,
+  /// description: A saved human label — never identity, never a matching key.
+  displayName?: string,
+  /// description: Open set of roles this principal played in the change (initiator, contributor, …). A role grants no permission.
+  roles?:       [ string ]
+}
+
 ## StorageClass
 /// description: How a Resource is kept — whether it is persisted, not whether it is versioned (that is the scope's revision model). Durable is replicated and exported; ephemeral is local and never exported; intrinsic is computed by the service, not stored (capability beads are intrinsic).
 /// normative: Export (the primitive) includes only `Durable` resources; `StorageClass` is per-resource, so a `Durable` scope MAY hold individual `Ephemeral` resources, and an `Ephemeral` resource is local state that is NEVER included in an export stream; `Intrinsic` is computed by the service, not stored.
@@ -795,8 +818,8 @@ type Request = {
   causedBy?:      Cause,
   /// description: The parent call — its CallId (correlation, diagnostic-tier).
   calledBy?:      CallId,
-  /// description: The caller's part of provenance only (principals/message/metadata); never server fields.
-  provenance?:    Provenance,
+  /// description: The caller's part of provenance only — attested principals, message, metadata; never server fields ([[core.lumen#CallerProvenance]]).
+  provenance?:    CallerProvenance,
   /// description: Collapses a retried call onto the first effect.
   idempotencyKey: IdempotencyKey,
   /// description: Opaque per-call sidecar.

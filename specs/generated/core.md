@@ -425,6 +425,48 @@ type IdentityBasis = union {
 | `"channel-authenticated"` | — | The channel authenticated the identity when the change arrived. |
 | `"unknown"` | — | The basis is not recorded. |
 
+<a id="CallerProvenance"></a>
+
+### `CallerProvenance`
+
+The caller-suppliable part of provenance, sent on `call` ([Request](#Request)) — the principals the caller attests, a free-text message, and opaque metadata. The service-supplied fields of [Provenance](#Provenance) (`inception`, `committedAt`, `previousRevision`) are NEVER caller input and are absent here; the service composes the stored `Provenance` from this plus what it establishes.
+
+> **Normative.** A caller supplies only this shape. Its `principals` carry only caller-assertable fields ([CallerPrincipal](#CallerPrincipal)) — no `basis` (service-assigned) and no channel-auth `authority`; the service sets each principal's `basis` when it records the revision (`writer-supplied` for a caller-attested principal, `channel-authenticated` for one it authenticates itself). The input is closed: a member Core does not define here — including a service-only provenance field (`inception`, `committedAt`, `previousRevision`) — is refused `400` (`invalid-parameter`).
+
+```lumen
+type CallerProvenance = {
+  principals?: [ CallerPrincipal ],
+  message?:    string,
+  metadata?:   Metadata
+}
+```
+
+| Member | Type | Description |
+|---|---|---|
+| `principals?` | `[ CallerPrincipal ]` | The principals the caller attests took part. Optional — a caller may send only a `message`. |
+| `message?` | `string` | An optional free-text note describing the change. |
+| `metadata?` | `Metadata` | Per-call opaque data (data, open). |
+
+<a id="CallerPrincipal"></a>
+
+### `CallerPrincipal`
+
+The caller-suppliable subset of [Principal](#Principal) — an attested identity with its optional label and roles. `basis` and the channel-auth `authority` are service-assigned, never caller input, so they are absent here.
+
+```lumen
+type CallerPrincipal = {
+  id:           AbsoluteUri,
+  displayName?: string,
+  roles?:       [ string ]
+}
+```
+
+| Member | Type | Description |
+|---|---|---|
+| `id` | `AbsoluteUri` | The principal's identity URI. Need not be resolvable. |
+| `displayName?` | `string` | A saved human label — never identity, never a matching key. |
+| `roles?` | `[ string ]` | Open set of roles this principal played in the change (initiator, contributor, …). A role grants no permission. |
+
 <a id="StorageClass"></a>
 
 ### `StorageClass`
@@ -1130,7 +1172,7 @@ type Request = {
   async:          bool = false,
   causedBy?:      Cause,
   calledBy?:      CallId,
-  provenance?:    Provenance,
+  provenance?:    CallerProvenance,
   idempotencyKey: IdempotencyKey,
   metadata?:      Metadata
 }
@@ -1142,7 +1184,7 @@ type Request = {
 | `async` | `bool = false` | Request async disposition (default sync). |
 | `causedBy?` | `Cause` | The cause that triggered this call (correlation). |
 | `calledBy?` | `CallId` | The parent call — its CallId (correlation, diagnostic-tier). |
-| `provenance?` | `Provenance` | The caller's part of provenance only (principals/message/metadata); never server fields. |
+| `provenance?` | `CallerProvenance` | The caller's part of provenance only — attested principals, message, metadata; never server fields ([CallerProvenance](#CallerProvenance)). |
 | `idempotencyKey` | `IdempotencyKey` | Collapses a retried call onto the first effect. |
 | `metadata?` | `Metadata` | Opaque per-call sidecar. |
 
