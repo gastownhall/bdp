@@ -1,6 +1,3 @@
-This feels WILDLY STALE.  The fact that it links to docs/history is a tell :-|
-
-
 ---
 status: draft
 intended-status: normative
