@@ -287,6 +287,40 @@ An untyped representation — `rep<any>`. Used where the body type is unknown or
 type Resource = rep<any>
 ```
 
+<a id="ProjectedResource"></a>
+
+### `ProjectedResource`
+
+A possibly-projected representation — the read envelope whose payload MAY be omitted by a `selector`. A projection ([selector](#selector)) never drops `id` or `type`, so those are unconditional; `body` and every other envelope member MAY be absent. An UNPROJECTED read carries the full `body` (and is a [rep](#rep) / [Resource](#Resource), which validates as a `ProjectedResource`); an ids-only or metadata-only projection — expressly contemplated by [revisions](#revisions) — omits `body`. Projection-capable reads (`get` under a `selector`, and the items of projected `list` / `revisions`) declare THIS shape, so a valid projected response is in-schema.
+
+> **Normative.** `id` and `type` are present on every `ProjectedResource`; a `selector` never drops them. Any other member, `body` included, MAY be absent because a projection omitted it — its absence here does NOT mean the resource lacks it. A read with no `selector` returns the full representation ([rep](#rep)), so `body` is then present.
+
+```lumen
+type ProjectedResource = {
+  id:            ResourceId,
+  authority?:    Authority,
+  type:          PathString,
+  body?:         any,
+  metadata?:     Metadata,
+  provenance?:   Provenance,
+  createdAt?:    Timestamp,
+  storageClass?: StorageClass,
+  retired?:      bool
+}
+```
+
+| Member | Type | Description |
+|---|---|---|
+| `id` | `ResourceId` | The resource's identity — never dropped by a projection. |
+| `authority?` | `Authority` | The authoritative body that defines `type`; absent ⇒ ad-hoc / duck-typed, or omitted by projection. |
+| `type` | `PathString` | The type path — never dropped by a projection. |
+| `body?` | `any` | The typed body — present on an unprojected read; MAY be omitted by a projection. |
+| `metadata?` | `Metadata` | Opaque per-resource sidecar; MAY be omitted by a projection. |
+| `provenance?` | `Provenance` | Who caused this revision; MAY be omitted by a projection. |
+| `createdAt?` | `Timestamp` | The resource's birth time; MAY be omitted by a projection. |
+| `storageClass?` | `StorageClass` | How the resource is kept; MAY be omitted by a projection. |
+| `retired?` | `bool` | True on a tombstone; MAY be omitted by a projection. |
+
 <a id="Bead"></a>
 
 ### `Bead`
@@ -930,11 +964,11 @@ type Page<T> = {
 
 ### `ResourcePage`
 
-The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport — a `Page` whose items are `Resource` representations, each projected by the request's selection parameters (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). The concrete `Page<Resource>` the reads' `snapshot<Resource>` nature realizes as; naming it pins the element type in the generated schema, which the generic `Page<T>` leaves open.
+The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport — a `Page` whose items are (possibly projected) representations ([ProjectedResource](#ProjectedResource)), each shaped by the request's selection parameters (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). The concrete `Page<ProjectedResource>` the reads' `snapshot` nature realizes as; naming it pins the element type in the generated schema, which the generic `Page<T>` leaves open.
 
 ```lumen
 type ResourcePage = {
-  items:  [Resource],
+  items:  [ProjectedResource],
   cursor?: Cursor,
   head?:  bool
 }
@@ -942,7 +976,7 @@ type ResourcePage = {
 
 | Member | Type | Description |
 |---|---|---|
-| `items` | `[Resource]` | The resources in this window, each a (possibly projected) representation. |
+| `items` | `[ProjectedResource]` | The resources in this window, each a (possibly projected) representation ([ProjectedResource](#ProjectedResource)). |
 | `cursor?` | `Cursor` | Where to resume; opaque, bound to this stream + selection. Present while the stream continues; ABSENT once `head` is reached — a snapshot at head carries no cursor, and a live source always carries one. |
 | `head?` | `bool` | Caught up to the live edge? |
 

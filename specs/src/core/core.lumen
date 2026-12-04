@@ -173,7 +173,7 @@ type ref<T> = ResourceRef
 /// description: Safe point read — resolve a `ref<T>` to the current representation `rep<T>`, or a pinned revision when the ref pins `rev` (or `?revision=`). An optional `selector` projects the result (which gets its own cacheable identity). Faults 404/410 when absent or erased.
 /// normative: `get` is safe and has no declared failure — it returns a `rep<T>` (the by-value representation of the referenced resource) or faults with a Problem. A `selector`-projected read is a partial representation, cacheable under its own query-string identity.
 /// normative: A resource outside the caller's authorization view is reported exactly as a missing one by every operation that RESOLVES an existing resource — the reads (`get`/`list`/`revisions`/`pull`) and the targeted mutates (`patch`/`delete`) — identical status, on every operation and every stream; a service never reveals that a hidden resource exists, including through an error only a hidden resource could cause. An identity-ASSERTING write follows its own identity rules instead: `create` and a creating `put` ([[core.lumen#create]]/[[core.lumen#put]]) neither read back nor overwrite a hidden resource's representation, and `create` at an occupied identity faults `identity-taken` (409) without disclosing whether the occupant is visible or hidden — the same status a visible occupant yields. (A `reusable` retired id is createable again, [[core.lumen#IdModel]]; a tombstone is a retired revision, not an authorization-hidden resource.)
-/// openapi = { operationId = "get", method = "GET", pathItem = "resource", tags = ["Core"], params = { revision = { in = "query", schema = "Rev", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false } }, success = { status = 200, schema = "Resource" }, problem = { status = [400,404,410] } }
+/// openapi = { operationId = "get", method = "GET", pathItem = "resource", tags = ["Core"], params = { revision = { in = "query", schema = "Rev", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false } }, success = { status = 200, schema = "ProjectedResource" }, problem = { status = [400,404,410] } }
 fn get<T>(
     /// description: The reference to resolve — current revision, or the pinned one when `rev` is set (or `?revision=`).
     resource:  ref<T>,
@@ -239,6 +239,30 @@ type rep<T> = {
 ## Resource
 /// description: An untyped representation — `rep<any>`. Used where the body type is unknown or open (a mixed listing, a generic read).
 type Resource = rep<any>
+
+## ProjectedResource
+/// description: A possibly-projected representation — the read envelope whose payload MAY be omitted by a `selector`. A projection ([[core.lumen#selector]]) never drops `id` or `type`, so those are unconditional; `body` and every other envelope member MAY be absent. An UNPROJECTED read carries the full `body` (and is a [[core.lumen#rep]] / [[core.lumen#Resource]], which validates as a `ProjectedResource`); an ids-only or metadata-only projection — expressly contemplated by [[core.lumen#revisions]] — omits `body`. Projection-capable reads (`get` under a `selector`, and the items of projected `list` / `revisions`) declare THIS shape, so a valid projected response is in-schema.
+/// normative: `id` and `type` are present on every `ProjectedResource`; a `selector` never drops them. Any other member, `body` included, MAY be absent because a projection omitted it — its absence here does NOT mean the resource lacks it. A read with no `selector` returns the full representation ([[core.lumen#rep]]), so `body` is then present.
+type ProjectedResource = {
+  /// description: The resource's identity — never dropped by a projection.
+  id:            ResourceId,
+  /// description: The authoritative body that defines `type`; absent ⇒ ad-hoc / duck-typed, or omitted by projection.
+  authority?:    Authority,
+  /// description: The type path — never dropped by a projection.
+  type:          PathString,
+  /// description: The typed body — present on an unprojected read; MAY be omitted by a projection.
+  body?:         any,
+  /// description: Opaque per-resource sidecar; MAY be omitted by a projection.
+  metadata?:     Metadata,
+  /// description: Who caused this revision; MAY be omitted by a projection.
+  provenance?:   Provenance,
+  /// description: The resource's birth time; MAY be omitted by a projection.
+  createdAt?:    Timestamp,
+  /// description: How the resource is kept; MAY be omitted by a projection.
+  storageClass?: StorageClass,
+  /// description: True on a tombstone; MAY be omitted by a projection.
+  retired?:      bool
+}
 
 ## Bead
 /// description: A vacuous type marker — a body type tagged `is Bead` is a record authored under an authoritative body. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under such an authority. It is the implicit ROOT of a bead's type path and contributes NO path segment: `type Issue is Bead` ⇒ type `"issue"`.
@@ -673,10 +697,10 @@ type Page<T> = {
 }
 
 ## ResourcePage
-/// description: The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport — a `Page` whose items are `Resource` representations, each projected by the request's selection parameters (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). The concrete `Page<Resource>` the reads' `snapshot<Resource>` nature realizes as; naming it pins the element type in the generated schema, which the generic `Page<T>` leaves open.
+/// description: The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport — a `Page` whose items are (possibly projected) representations ([[core.lumen#ProjectedResource]]), each shaped by the request's selection parameters (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). The concrete `Page<ProjectedResource>` the reads' `snapshot` nature realizes as; naming it pins the element type in the generated schema, which the generic `Page<T>` leaves open.
 type ResourcePage = {
-  /// description: The resources in this window, each a (possibly projected) representation.
-  items:  [Resource],
+  /// description: The resources in this window, each a (possibly projected) representation ([[core.lumen#ProjectedResource]]).
+  items:  [ProjectedResource],
   /// description: Where to resume; opaque, bound to this stream + selection. Present while the stream continues; ABSENT once `head` is reached — a snapshot at head carries no cursor, and a live source always carries one.
   cursor?: Cursor,
   /// description: Caught up to the live edge?

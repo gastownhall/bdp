@@ -11,6 +11,17 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Projected reads get a schema that admits an omitted payload — `ProjectedResource`
+  (#588).** `get` declared `Resource` and `list`/`revisions` items were `[Resource]`,
+  but `body` is required on `Resource` while a `selector` projection (ids-only or
+  metadata-only — expressly contemplated by `revisions`) omits it, so a valid projected
+  response failed its own declared schema. New `ProjectedResource` keeps `id`/`type`
+  unconditional (a selector never drops them) and makes `body` + the rest optional;
+  `get`'s success schema and `ResourcePage.items` now use it. A full (unprojected) read
+  still carries `body` and validates as a `ProjectedResource`. (Design note for review:
+  this WIDENS the static success schema of `get`/`list`/`revisions` — body-present is no
+  longer asserted by the schema alone; it is governed by the request's `selector`.)
+
 - **`call`'s caller-supplied provenance gets its own input shapes — `CallerProvenance`
   / `CallerPrincipal` (#585).** `Request.provenance` was typed as the service-produced
   `Provenance`, which requires `inception`, `committedAt` and `principals[].basis` — all
