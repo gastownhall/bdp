@@ -1,34 +1,47 @@
-# Beads Protocol
+# Beads Protocol (BDP)
 
-BDP is an HTTP and JSON protocol for reading and changing Beads and Links across independently implemented stores.
+BDP is an HTTP and JSON protocol for interacting with graphs of structured information. The access mechanisms are conventions over HTTP and REST that support features like provenance, revision history, and metadata.
 
-This repository — [gastownhall/bdp](https://github.com/gastownhall/bdp) — is the canonical source of truth for BDP. Wherever you are reading a vendored copy, the original lives here.
+BDP is based on Resources. As with HTTP, the representation/body of a Resource is opaque. The interpretation of the body is aided somewhat by the Content-Type (e.g., `text/html`, `image/jpeg`), but any other interpretation requires additional context.
 
-## The specification
+BDP also defines a kind of resource called a *Bead*. A bead is a resource whose representation/body is nominally typed: it defines the representation's schematized properties and supports uniform mechanisms to read, filter, and update individual properties of the resource.
 
-These are the human-readable specification — read them in this order:
+This repository — [gastownhall/bdp](https://github.com/gastownhall/bdp) — is the canonical source of truth for BDP. Any vendored copy originates here.
 
-1. **[`specs/src/bdp.md`](specs/src/bdp.md)** — the protocol: the model, the semantics, and the HTTP rules that span operations — identity, reads, writes, change events, authorization, and the wire details. Authored prose.
-2. **[`specs/generated/core.md`](specs/generated/core.md)** — the Core reference: the type system, the fixed set of primitives, and the Core operations, each with its HTTP mapping and schema.
-3. The standard packs — `stdlib`, `issue`, `memory`, `ops` — optional capabilities a service may advertise on top of Core; each has a reference under **[`specs/generated/`](specs/generated/)**.
-4. **[`docs/cli-design/bdp-cli.md`](docs/cli-design/bdp-cli.md)** — the `bdp` command-line surface, a client specification over the protocol (not a separate wire profile).
+**Status:** Core is at **v0.2.3** (release candidate); the Core wire protocol is frozen for 0.2.3 while implementations stabilize.
 
-Core works without the packs. A pack adds its stated responsibilities without changing Core identity or read meanings.
+## Start here
 
-### How it is built
+- **The specification.** The normative specification lives under [`specs/generated/`](specs/generated/): start with the narrative [`bdp.md`](specs/generated/bdp.md) (the model and the rules that span operations), then the Core reference [`core.md`](specs/generated/core.md) (types, primitives, HTTP mappings, and schemas), with the OpenAPI catalog and JSON Schema bundle beside it. The [`specs/`](specs/README.md) guide orients you.
+- **The conformance suite.** [`conformance/`](conformance/README.md) is the wire-level, black-box gate: cases run over HTTP against a reference endpoint, and a spec change that moves a wire shape with no covering case fails CI and cannot merge. It is how "conformant" is made checkable rather than asserted.
+- **Reference implementations.** The [bdp-rs](https://github.com/donnabox/bdp-rs) repository holds reference implementations of the protocol: a canonical CLI BDP client, and two reference BDP services (one on Postgres, one on filesystem + GitHub + Obsidian). These implementations are INFORMATIVE and not NORMATIVE. When they disagree, the spec and conformance suite in this repo are authoritative. Feel free to file GitHub issues noting discrepancies between the implementation and the spec. Spec bugs should be filed in this repo.
 
-The Core and pack references under **[`specs/generated/`](specs/generated/)**, together with the JSON Schema bundle and the OpenAPI catalog, are **generated** from the authoring sources in **[`specs/src/`](specs/src/)** — `core/core.lumen` and `packs/*.lumen`, alongside the authored `bdp.md`. Read the generated references; the `.lumen` files are the authoring form and are not meant to be read directly. **[`specs/formats/`](specs/formats/)** holds the Markdown ↔ JSON Schema / OpenAPI conventions the generated documents follow, and **[`docs/history/`](docs/history/)** preserves the historical inputs. Nothing under `specs/generated/` is hand-edited.
+The [`core.md`](specs/generated/core.md) reference specifies the HTTP conventions used by BDP.
 
-## Consolidation complete
+BDP also specifies a number of schemas, operations, and channels that provide useful domain-specific capabilities that are organized into profiles. Profiles do not specify ANY protocol specifics. They are just applications on top of the core protocol.
 
-The earlier per-profile documents and type documents have been **consolidated into `bdp.md`, `core.lumen`, and the packs** under `specs/src/`, and the retired per-profile structure has been relocated to `docs/history/profiles/` and `docs/history/types/`. It is kept for history only, is not the current source of truth, and must not be read as current. Prefer `specs/src/`.
+Support for these profiles is optional, but likely of use:
+
+- **`stdlib`** — a set of operations that are useful across multiple domains.
+- **`issue`** — BDP projections of task-management types and operations that are implemented by the beads open source project.
+- **`memory`** — a set of foundational types and operations for including memories in a BDP graph.
+- **`ops`** — a set of utility operations useful to do operational work with a scope.
+
+/// todo: the profile names should link to their specs, but no reader-facing per-profile reference exists yet (only the generated callables/schema JSON, which aren't it). Proper fix is to generate a per-profile markdown reference (deferred, structural). Also need the public "beads" project URL for `issue` (donnabox/beads or gastownhall/beads?).
+
+
+## What is authoritative
+
+Everything BDP *is* — all of its syntax and semantics — is defined inside the [`specs/`](specs/README.md) directory. **Nothing outside `specs/` is normative.**
+
+Within `specs/`, the normative specification is the generated output under [`specs/generated/`](specs/generated/). It is **deterministically generated** from the authoring sources under `specs/src/`, and CI fails on any drift ([`scripts/check-generated.py`](scripts/check-generated.py)) — so the generated specification and its source cannot disagree. Read and cite the generated specification; the `specs/src/` sources are the authoring form and are not meant to be read directly. Nothing under `specs/generated/` is hand-edited: to change the specification, edit the source and regenerate.
 
 ## Building and checking
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm openapi:check   # regenerate the OpenAPI catalog and verify it matches the sources
-pnpm test            # the full artifact, schema, markdown and boundary checks
+python3 scripts/check-generated.py   # regenerate specs/generated and fail on any drift
+pnpm test                            # the full artifact, schema, markdown and boundary checks
 ```
 
 Specification-artifact checks (schemas, generated projections and authored contracts agree) are distinct from endpoint-interoperability checks (behaviour exercised through public HTTP). A specification edit does not by itself qualify an implementation.
