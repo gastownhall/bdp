@@ -437,6 +437,18 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         disposition: Disposition::Behavioural,
         evidence: "a_no_change_write_is_a_no_op — PARTIAL, and the case names what it leaves. Succeeds, keeps the revision and records no provenance are asserted (no new revision means no provenance row, since they are the same append). Produces no event is unobservable, as above. The reply carries no `transaction` would pass VACUOUSLY: this subject never carries one on a write reply under any circumstances, so the assertion could not fail and is deliberately absent — a probe that cannot fail is not evidence",
     },
+    // THE UNPINNED REV-ABSENCE RULE (#586). RC4 fixes the contradictory `rev: null` refinement by
+    // dropping it: `unpinned<T> is ref<T>`, rev-absence carried in PROSE, `unpinned<T>` left
+    // SATISFIABLE. There is no enforceable RC4 wire obligation to discharge — a `rev`-bearing ref
+    // still validates against `unpinned<T>` — so this is Waived, not Behavioural: no case can
+    // exercise "left satisfiable". The dischargeable tightening (structurally FORBID `rev` via a
+    // `not`-present / `rev: false` lowering) is tracked for 0.2.4 at #639; when it lands this moves
+    // to a case asserting a `rev`-bearing ref is REJECTED as `unpinned<T>`.
+    Registration {
+        text: "An unpinned reference carries NO `rev`: it is a `ref<T>` with `rev` absent, so it resolves to the current revision. It is deliberately not a `rev: null` refinement — the base `rev` is a string-valued `Rev`, so a required `null` is unsatisfiable (`{id}` fails the pin while `{id, rev: null}` fails the base). Structurally FORBIDDING `rev` (a `not`-present / `rev: false` lowering) is a later tightening tracked for 0.2.4; here the absence is carried in prose and `unpinned<T>` is left satisfiable.",
+        disposition: Disposition::Waived,
+        evidence: "gastownhall/bdp#639 — the dischargeable tightening (structurally forbid `rev` on `unpinned<T>`) is deferred to 0.2.4; RC4 carries absence in prose and leaves the type satisfiable, so there is no RC4 wire obligation a case can assert",
+    },
     Registration {
         text: "A `Rev` is opaque: compared for equality only, never parsed or inspected.",
         disposition: Disposition::Waived,
@@ -2162,7 +2174,7 @@ mod tests {
         // obligations, 19 registered", the 70-strong backlog I sized by reading — was computed over
         // a population that had since moved. A floor is exactly the shape that survives the change
         // it exists to report.
-        const OBLIGATIONS: usize = 105;
+        const OBLIGATIONS: usize = 106;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
