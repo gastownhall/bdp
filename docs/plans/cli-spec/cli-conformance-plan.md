@@ -100,13 +100,25 @@ against `core/core.lumen`:
   structure; `/-/` reserved). v0: id `a/b/c` → one opaque `%2F`-encoded segment with a literal
   trailing `:verb`. The CLI/bridge must translate losslessly between structured-multi-segment and
   opaque-encoded ids.
-- **Revision is `?revision=<Rev>`**, `Rev` opaque and equality-only, never inspected
-  (`core.lumen` Rev/`get`). History at `/{id}/-/revisions`; both offered only by a **versioned**
-  scope (inert on chris-bot, `revisionModel: unversioned`). The CLI textual forms `@<token>` /
-  `@#<ordinal>` (`bdp-cli.md`; unparsed, `donnabox/bdp-rs#18`) are **CLI sugar, not wire**:
-  `@<token>` → `?revision=<token>` directly; **`@#<ordinal>` has no wire analog** — the wire
-  carries no ordinal, so the CLI must resolve the ordinal via `/{id}/-/revisions` to an opaque
-  token first. Pin that resolution rule; do not invent a wire ordinal.
+- **Revision addressing is opaque-token-only (Donna ruled, 2026-12-04).** On the wire a read at
+  a revision is `GET /{id}?revision=<Rev>`, `Rev` opaque and equality-only, never inspected
+  (`core.lumen` Rev/`get`); history is `GET /{id}/-/revisions`; both are offered only by a
+  **versioned** scope (inert on chris-bot, `revisionModel: unversioned`). The ordinal form
+  `@#<ordinal>` is **dropped**: a snapshot read has no stable ordinals (`core.lumen`), the wire
+  carries no ordinal, and a client-side ordinal→token resolution (resolve via
+  `/{id}/-/revisions`, then read) would set exactly the wrong expectation — the map can move
+  between the two calls. The CLI offers only the opaque token, which maps straight to
+  `?revision=<token>` with no round-trip. **Note:** `@#<ordinal>` was never actually written into
+  `bdp-cli.md` — it lived only in the audit (`cli-mismatches` CLI-03) and `donnabox/bdp-rs#18`,
+  so there is nothing to delete; cli1 specs the read-at-revision spelling fresh, token-only.
+- **The `@`-token delimiter collides with `@` inside an id (Donna, 2026-12-04).** Arbitrary ids —
+  and the current beads product — may contain `@`, so a bare `id@token` cannot be split reliably.
+  Options for the kept token form: an **optional bracket form `[id]@token`** (brackets wrap the id
+  so the trailing `@` is unambiguously the revision delimiter), or avoid the delimiter entirely
+  with a `--revision <token>` flag on a clean positional id. **cli1 picks the canonical spelling
+  (open decision for Donna).** Separately — **product-side future work:** begin warning on
+  `@`-in-id usage in the beads product and offer a migration path, so the ambiguity can be
+  designed out rather than escaped. CLI/product ergonomics, not a core wire change.
 - **`%2F` in ids — v0 interop rule (confirmed by black-box testing).** On the v0 wire a `/` inside
   an id is carried as one opaque path segment, `%2F`-encoded; an unencoded `/` reads as a different
   multi-segment path (and 404s), so the client MUST percent-encode an id-internal `/`, while the
