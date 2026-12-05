@@ -82,6 +82,34 @@ the interop oracle for Appendix A.
 3. **CLI-xx ownership.** The 19-row audit names Trish; confirm Shelly now carries the CLI-spec
    rows so cli1 can close them under one owner.
 
+## Wire grounding to pin (cli1)
+
+From the BDP-side OpenAPI (chris-bot `GET /bdp/openapi`, traced on Briana's lane) cross-checked
+against `core/core.lumen`:
+
+- **The `/-/` action fence** (`core.lumen` §1 `PathString`, normative): a bare `-` segment
+  separates a (slash-bearing) resource id on its left from a protocol action/projection on its
+  right — `/{id}/-/revisions`, `/-/list`, `/-/create`, `/{opPath}/-/call`,
+  `/{asyncResultId}/-/cancel`. It is matched on the **raw path, before percent-decoding**, is the
+  **last** `/-/`, and its right side is validated against the **closed** action set (404
+  otherwise). **No id segment may be a bare `-`** — a hyphen-only segment MUST be `%2D`-encoded,
+  and a write minting an unencoded bare-`-` segment is refused (so a crafted `%2D` can't forge the
+  fence). → `bdp-cli.md` §3/§4 and the `bdp` parser MUST match this exactly; conformance case:
+  reject/encode a `-`-segment id.
+- **Addressing is the inverse of v0.** BDP: id `a/b/c` → `GET /a/b/c` (slashes are real path
+  structure; `/-/` reserved). v0: id `a/b/c` → one opaque `%2F`-encoded segment with a literal
+  trailing `:verb`. The CLI/bridge must translate losslessly between structured-multi-segment and
+  opaque-encoded ids.
+- **Revision is `?revision=<Rev>`**, `Rev` opaque and equality-only, never inspected
+  (`core.lumen` Rev/`get`). History at `/{id}/-/revisions`; both offered only by a **versioned**
+  scope (inert on chris-bot, `revisionModel: unversioned`). The CLI textual forms `@<token>` /
+  `@#<ordinal>` (`bdp-cli.md`; unparsed, `donnabox/bdp-rs#18`) are **CLI sugar, not wire**:
+  `@<token>` → `?revision=<token>` directly; **`@#<ordinal>` has no wire analog** — the wire
+  carries no ordinal, so the CLI must resolve the ordinal via `/{id}/-/revisions` to an opaque
+  token first. Pin that resolution rule; do not invent a wire ordinal.
+- **`%2F` mux hazard** is a v0-router concern (being verified on the bd-serve side); chris-bot
+  uses real path segments and does not exercise it.
+
 ## Related
 - Methodology mirrors `docs/plans/conformance/conformance-build-plan.md` (staged milestones with
   real entrance/exit, doc-canonical through ratification, then shredded to a linked issue graph).
