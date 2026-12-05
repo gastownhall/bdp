@@ -251,6 +251,33 @@ pub fn denominator() -> BTreeSet<SurfaceId> {
     out
 }
 
+/// Routes this SUBJECT serves that the generated catalog declares for no operation — the subject's
+/// OWN surface, registered as an accepted divergence with what each costs.
+///
+/// THIS IS A REGISTER, NOT A SUPPRESSION LIST, and the tests assert it in BOTH directions: a route
+/// the subject serves outside the catalog and outside this list fails
+/// (`the_subject_serves_no_primitive_at_an_undeclared_path`), and an entry the subject has stopped
+/// serving — or has started serving as a catalog primitive — fails too
+/// (`the_subject_route_register_names_only_live_subject_routes`). So inventing a route turns the
+/// gate red until it is registered, and retiring one turns it red until the entry goes.
+///
+/// WHY THESE ARE ACCEPTED RATHER THAN DEFECTS. The catalog's paths bind the 13 primitives and
+/// nothing else, so discovery and the stdlib packs have no declared path to conform to: `GET /` is
+/// the discovery signpost (core.lumen#ServiceDescriptor), `/sys/capabilities` is the discovery
+/// document, and `apply`/`eval`/alias resolution are pack or capability surface the Core catalog
+/// does not describe. An entry here says "the catalog is silent", which is different from "the
+/// catalog says otherwise" — the second is what #637 exists to catch and no entry may claim it. If
+/// a pack catalog is ever read by this gate, its routes leave this list for that catalog.
+///
+/// Keyed by the SHAPE (`{}` for an id slot), because that is what the router distinguishes.
+pub const SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE: &[(&str, &str, &str)] = &[
+    ("GET", "/", "the discovery SIGNPOST — a ServiceDescriptor, not the scope's collection (core.lumen#ServiceDescriptor). The catalog binds no operation at the bare root: `create`/`list` are fenced at `/-/create` and `/-/list`."),
+    ("GET", "/sys/capabilities", "the discovery document — a `get` on a reserved `/sys` bead (core.lumen#Capabilities). The catalog declares `get` at `/{id}`, and this IS a `get` by a different name; it is registered rather than cross-checked because the gate cannot tell a reserved system bead from a route without reading the `/sys` reservation, which is prose."),
+    ("GET", "/:resolve-alias", "the `aliases` capability, not a Core primitive — no declared path exists to diverge from."),
+    ("POST", "/:apply", "the batch-write pack (`apply`), which advertises under its own package. The catalog read by this gate is CORE-ONLY (#577), so a pack route is outside the witness, not against it."),
+    ("POST", "/:eval", "the query pack (`eval`), same disposition as `apply`."),
+];
+
 /// The 13 core primitives, for sanity-checking the denominator against the spec surface.
 pub const CORE_PRIMITIVES: [&str; 13] = [
     "get", "pull", "push", "call", "cancel", "create", "put", "patch", "delete", "list",
@@ -3417,6 +3444,508 @@ mod tests {
             offenders.len(),
             offenders.join("\n  ")
         );
+    }
+
+
+    // ---- #637: the request-path cross-check ---------------------------------
+    //
+    // THE WITNESS THE GATE WAS NOT CONSULTING. The denominator is keyed by `operationId` (+ fault
+    // `status`), and the wire cases hardcode request URLs that match this subject's own routing.
+    // Both halves are authored in-house, so they corroborate EACH OTHER: they cannot distinguish
+    // "serves at the path the spec declares" from "serves at some other path both halves happen to
+    // share". The catalog's `paths` KEYS are the only independent statement of where an operation
+    // lives, and until #637 nothing read them — `denominator()` walked `paths.values()`.
+    //
+    // What follows is ONE-SIDED on purpose: subject-versus-generated-catalog. The other side
+    // (generated-versus-normative paths) is structurally unavailable today — the `/// openapi =`
+    // annotations carry `pathItem`, a CATEGORY (`resource`, `channel`, `scope`), never a literal
+    // path, and the literals live only in the generator script. Making the catalog's paths
+    // checkable against core.lumen needs a spec pass promoting path literals into the annotations;
+    // that is captured on #637 as separate work and deliberately not attempted here. So a WRONG
+    // path that the generator and the subject both implement stays green: this check binds the
+    // subject to the catalog, not the catalog to the spec.
+
+    /// A concrete id that no declared path and no action word contains, so that replacing it back
+    /// out of a request path cannot hit anything else.
+    const WITNESS_ID: &str = "path-witness-id";
+
+    /// What the SUBJECT serves at a (method, request path): one of the catalog's primitives (with
+    /// the id its router extracted), one of the subject's own non-primitive routes, or nothing.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum Serving {
+        Primitive(&'static str, Option<String>),
+        SubjectOwn,
+        NotARoute,
+    }
+
+    /// Ask the subject's router what it serves at `(method, path)`.
+    ///
+    /// THE MATCH IS EXHAUSTIVE ON PURPOSE — there is no `_` arm. A new `Route` variant then fails to
+    /// COMPILE here, which forces whoever adds a route to say whether it is a catalog primitive, the
+    /// subject's own surface, or not a route at all. A wildcard would answer that question for them,
+    /// with the one answer that makes this check blind to the route they just added: a field left
+    /// out is not a field protected, and `_ =>` is a wrong answer rather than a gap.
+    ///
+    /// WHITE-BOX, AND THAT IS THE POINT. `tests/gate.rs` is black-box and must stay so; this is a
+    /// CAUSE-level check in the same idiom as the `SERVER_RS`/`WIRE_RS` scans — the wire cases can
+    /// only observe the route that resulted, never which path produced it, so the binding between a
+    /// path and an operation is not reachable from a response. The subject's own sources are
+    /// already live dependencies of this crate for exactly that reason. The `route` dependency is
+    /// `#[cfg(test)]`-only, so the LIBRARY stays pure.
+    fn serving(method: &str, path: &str) -> Serving {
+        use bdp_protocol::route::{parse_raw, Route};
+        let decoded = bdp_protocol::http::pct_decode(path);
+        let (route, _style) = parse_raw(method, path, &decoded);
+        match route {
+            Route::ScopeCreate => Serving::Primitive("create", None),
+            Route::ScopeList => Serving::Primitive("list", None),
+            Route::ScopeImport => Serving::Primitive("import", None),
+            Route::ScopeExport => Serving::Primitive("export", None),
+            Route::Pull(id) => Serving::Primitive("pull", Some(id)),
+            Route::Push(id) => Serving::Primitive("push", Some(id)),
+            Route::Call(id) => Serving::Primitive("call", Some(id)),
+            Route::Cancel(id) => Serving::Primitive("cancel", Some(id)),
+            Route::Revisions(id) => Serving::Primitive("revisions", Some(id)),
+            Route::Get(id) => Serving::Primitive("get", Some(id)),
+            Route::Put(id) => Serving::Primitive("put", Some(id)),
+            Route::Patch(id) => Serving::Primitive("patch", Some(id)),
+            Route::Delete(id) => Serving::Primitive("delete", Some(id)),
+            // The subject's own surface: the catalog binds no operation at any of these.
+            Route::ScopeApply
+            | Route::ScopeEval
+            | Route::ScopeCapabilities
+            | Route::ServiceDescriptor
+            | Route::ScopeResolveAlias => Serving::SubjectOwn,
+            // Defined REFUSALS, not routes. Each answers a 404 by design (the fence split
+            // succeeded and named nothing, or the id left of the fence is ill-formed), so neither
+            // serves an operation anywhere and neither belongs in a register of served routes.
+            Route::UnknownAction | Route::InvalidFencedId | Route::Unroutable => Serving::NotARoute,
+        }
+    }
+
+    /// The SHAPE the subject served a request at: the request path with the id the router extracted
+    /// replaced by `{}`, so a concrete path can be compared with a declared template.
+    ///
+    /// The shape is computed from the ROUTER'S OWN ANSWER, not from how the candidate was spelled,
+    /// and that is what keeps the check honest in both directions. `GET /note-1:revisions` is an
+    /// ordinary `get` of an id that happens to contain a colon (route.rs pins that: a `:` is an id
+    /// character now), and `GET /export` is a `get` of a resource called `export`. Judged by
+    /// spelling, both look like an operation served at an undeclared path; judged by the id the
+    /// router extracted, both are instances of the declared `/{id}` and neither is a divergence.
+    fn served_shape(path: &str, id: Option<&String>) -> Option<String> {
+        let Some(id) = id else { return Some(path.to_string()) };
+        if id.is_empty() {
+            return Some(path.to_string());
+        }
+        let at = path.find(id.as_str())?;
+        Some(format!("{}{{}}{}", &path[..at], &path[at + id.len()..]))
+    }
+
+    /// Every action word the candidate space exercises: the fence actions the catalog itself uses,
+    /// every primitive name, this subject's own verbs, and a decoy that is none of them.
+    ///
+    /// Derived from the catalog rather than hand-listed, so a new fenced action in the spec enters
+    /// the space without anyone remembering to add it here.
+    fn action_words(declared: &[DeclaredRoute]) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut push = |w: &str| {
+            if !out.iter().any(|s| s == w) {
+                out.push(w.to_string());
+            }
+        };
+        for r in declared {
+            for seg in r.path.split('/') {
+                if !seg.is_empty() && !seg.starts_with('{') && seg != "-" {
+                    push(seg);
+                }
+            }
+            push(&r.op);
+        }
+        for p in CORE_PRIMITIVES {
+            push(p);
+        }
+        // The subject's own verbs, so the enumeration REACHES its extra surface instead of leaving
+        // the register to be checked only against itself.
+        for w in ["apply", "eval", "resolve-alias", "capabilities"] {
+            push(w);
+        }
+        // A word that is in no vocabulary, so the space contains paths that must route NOWHERE.
+        push("no-such-action");
+        out
+    }
+
+    /// The candidate request space: every (method, path) the subject's routing grammar can
+    /// distinguish in the families the declared paths live in.
+    ///
+    /// EXHAUSTIVE OVER THE GRAMMAR, NOT OVER ALL STRINGS, and the limit is worth naming. The space
+    /// crosses all eight OpenAPI methods with every action word above, in each of the shape
+    /// families the conventions have ever used: the 0.2.3 action fence at the scope root and on a
+    /// resource, the bare resource path, the bare scope root, the RETIRED sub-path form
+    /// (`/{id}/pull`), the RETIRED custom-method form (`/{id}:pull`, `/:apply`), a bare action word
+    /// as an id, and the reserved `/sys/` root. Those are the spellings a route divergence has
+    /// actually taken here — the `pull` fence (#634) and the `push` fence (#649) are both moves
+    /// WITHIN this space. What the space does NOT contain is a path shape outside the families, for
+    /// example a versioned prefix (`/v2/{id}/-/pull`) or a multi-segment action; a divergence that
+    /// invented one of those would be caught by the DECLARED direction (the catalog's path would
+    /// stop routing) but not by the undeclared direction.
+    fn candidate_requests(declared: &[DeclaredRoute]) -> Vec<(String, String)> {
+        const METHODS: [&str; 8] =
+            ["GET", "PUT", "POST", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE"];
+        let mut out: Vec<(String, String)> = Vec::new();
+        for m in METHODS {
+            out.push((m.to_string(), "/".to_string()));
+            out.push((m.to_string(), format!("/{WITNESS_ID}")));
+            for a in action_words(declared) {
+                for path in [
+                    format!("/-/{a}"),              // the fence at the scope root
+                    format!("/{WITNESS_ID}/-/{a}"), // the fence on a resource
+                    format!("/{WITNESS_ID}/{a}"),   // the retired sub-path form
+                    format!("/{WITNESS_ID}:{a}"),   // the retired custom-method form
+                    format!("/:{a}"),               // the custom-method form at the scope root
+                    format!("/{a}"),                // the action word used as a bare id
+                    format!("/sys/{a}"),            // the reserved system root
+                ] {
+                    out.push((m.to_string(), path));
+                }
+            }
+        }
+        out
+    }
+
+    /// Declared routes the subject does NOT serve at the declared path — the first direction.
+    ///
+    /// Takes `declared` as a PARAMETER rather than calling [`declared_routes`], which is what lets
+    /// the mutant arms below drive a deliberately diverged catalog through the real comparison. A
+    /// check whose input cannot be varied can only be observed passing.
+    fn declared_paths_the_subject_does_not_serve(declared: &[DeclaredRoute]) -> Vec<String> {
+        let mut out = Vec::new();
+        for r in declared {
+            let path = r.render(WITNESS_ID);
+            match serving(&r.method, &path) {
+                Serving::Primitive(op, _) if op == r.op => {}
+                other => out.push(format!(
+                    "the catalog declares `{}` at `{} {}` (as `{} {}`), but the subject serves \
+                     {:?} there",
+                    r.op, r.method, r.path, r.method, path, other
+                )),
+            }
+        }
+        out
+    }
+
+    /// Primitives the subject serves at a path the catalog does not declare for them, and subject
+    /// routes outside both the catalog and the register — the second direction.
+    ///
+    /// `declared` and `register` are both PARAMETERS, so each arm can be driven against a mutated
+    /// input: an operation whose declaration is removed or repointed must red here, and so must a
+    /// subject route whose register entry is missing.
+    fn undeclared_servings(
+        declared: &[DeclaredRoute],
+        register: &[(&str, &str, &str)],
+    ) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for (method, path) in candidate_requests(declared) {
+            let s = serving(&method, &path);
+            let (op, id) = match &s {
+                Serving::Primitive(op, id) => (*op, id.as_ref()),
+                Serving::SubjectOwn => {
+                    let shape = served_shape(&path, None).expect("no id to find");
+                    if !register.iter().any(|(m, p, _)| *m == method && *p == shape) {
+                        out.push(format!(
+                            "the subject serves its own route at `{method} {shape}`, which the \
+                             catalog declares for no operation and the register does not name"
+                        ));
+                    }
+                    continue;
+                }
+                Serving::NotARoute => continue,
+            };
+            let Some(shape) = served_shape(&path, id) else {
+                out.push(format!(
+                    "`{method} {path}` routed to `{op}` with an id (`{id:?}`) that is not a \
+                     substring of the request path — `served_shape` cannot compare it, so this \
+                     candidate is UNMEASURED rather than clean"
+                ));
+                continue;
+            };
+            let Some(d) = declared.iter().find(|r| r.op == op) else {
+                out.push(format!(
+                    "the subject serves `{op}` at `{method} {shape}`, but the catalog declares \
+                     `{op}` at no path at all"
+                ));
+                continue;
+            };
+            if d.method != method || d.shape() != shape {
+                out.push(format!(
+                    "the subject serves `{op}` at `{method} {shape}`, but the catalog declares it \
+                     at `{} {}`",
+                    d.method, d.path
+                ));
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// THE PARSE MUST NOT BE VACUOUS. Every check below is clean if `declared_routes()` returns
+    /// nothing or returns paths it never really read: an empty set has no path to disagree with,
+    /// and a parse that lost the fence would compare two uniformly wrong shapes and agree with
+    /// itself. So the FORM is asserted directly.
+    #[test]
+    fn the_declared_route_parse_reaches_every_primitive() {
+        let routes = declared_routes();
+        for op in CORE_PRIMITIVES {
+            let found: Vec<&DeclaredRoute> = routes.iter().filter(|r| r.op == op).collect();
+            assert_eq!(
+                found.len(),
+                1,
+                "the catalog declares `{op}` at {} route(s); the path cross-check reads one route \
+                 per operation, so two declarations or none makes it meaningless for `{op}`: {:?}",
+                found.len(),
+                found
+            );
+        }
+        assert_eq!(
+            routes.len(),
+            CORE_PRIMITIVES.len(),
+            "the catalog declares {} route(s) for {} primitives — a route for something else is \
+             either a new operation (which belongs in the denominator too) or a parse that is \
+             reading the wrong object: {:?}",
+            routes.len(),
+            CORE_PRIMITIVES.len(),
+            routes
+        );
+        for r in &routes {
+            assert!(
+                r.path.starts_with('/'),
+                "`{}` is declared at `{}`, which is not an absolute path — the path KEY is not \
+                 being read",
+                r.op,
+                r.path
+            );
+            assert_eq!(
+                r.method,
+                r.method.to_ascii_uppercase(),
+                "`{}`'s method is not uppercased; the subject's router matches the request-line \
+                 spelling, so the comparison would be between two vocabularies",
+                r.op
+            );
+            assert!(
+                r.path.matches('{').count() <= 1,
+                "`{}` is declared at `{}`, which has more than one parameter — `render` fills one \
+                 slot and the shape comparison assumes one id, so this needs reading, not \
+                 defaulting",
+                r.op,
+                r.path
+            );
+        }
+        // AND IT MUST READ THE FORM, not just a string. The catalog uses three distinct families
+        // and they are the distinctions a route divergence moves between: a bare parameterised
+        // resource path, a fenced path with NO parameter, and a fenced path WITH one. If the parse
+        // dropped the fence or the parameter, one of these would collapse into another.
+        let shapes: Vec<(String, String, String)> = routes
+            .iter()
+            .map(|r| (r.op.clone(), r.method.clone(), r.shape()))
+            .collect();
+        let shape_of = |op: &str| {
+            shapes
+                .iter()
+                .find(|(o, _, _)| o == op)
+                .map(|(_, m, s)| format!("{m} {s}"))
+                .unwrap_or_default()
+        };
+        assert_eq!(shape_of("get"), "GET /{}", "the bare parameterised resource family");
+        assert_eq!(shape_of("create"), "POST /-/create", "the fenced scope family, no parameter");
+        assert_eq!(shape_of("pull"), "GET /{}/-/pull", "the fenced resource family, parameterised");
+        // `render` must put the id in the slot rather than returning the template.
+        let pull = declared_route("pull").expect("pull is declared");
+        assert_eq!(pull.render("abc"), "/abc/-/pull");
+        assert_eq!(declared_route("create").expect("create is declared").render("abc"), "/-/create");
+    }
+
+    /// THE CANDIDATE SPACE MUST NOT BE VACUOUS. `undeclared_servings` is clean if the space it
+    /// walks reaches nothing — a check that passes because it matched nothing is the failure mode
+    /// this crate keeps re-learning. So the space is asserted to REACH the whole routing table: all
+    /// thirteen primitives and every one of the subject's own routes.
+    #[test]
+    fn the_candidate_request_space_reaches_the_whole_routing_table() {
+        let declared = declared_routes();
+        let candidates = candidate_requests(&declared);
+        assert!(
+            candidates.len() > 500,
+            "the candidate space is {} request(s) — too small to be the eight-method cross of the \
+             action vocabulary with seven shape families",
+            candidates.len()
+        );
+        let mut reached: BTreeSet<&str> = BTreeSet::new();
+        let mut own = 0usize;
+        for (m, p) in &candidates {
+            match serving(m, p) {
+                Serving::Primitive(op, _) => {
+                    reached.insert(op);
+                }
+                Serving::SubjectOwn => own += 1,
+                Serving::NotARoute => {}
+            }
+        }
+        let want: BTreeSet<&str> = CORE_PRIMITIVES.into_iter().collect();
+        assert_eq!(
+            reached, want,
+            "the candidate space reaches {} of the 13 primitives. A primitive the space never \
+             routes to is a primitive whose path this check does not measure at all",
+            reached.len()
+        );
+        assert_eq!(
+            own,
+            SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE.len(),
+            "the space reaches {own} of the subject's own route(s) but the register names {} — if \
+             the space cannot reach a registered route, the register is checked only against \
+             itself",
+            SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE.len()
+        );
+    }
+
+    /// DIRECTION ONE: every operation the catalog declares is served by the subject AT THE DECLARED
+    /// PATH. This is the row #637 asks for — the gate consulted the `paths` block for the
+    /// denominator and never for a request path.
+    #[test]
+    fn the_subject_serves_every_declared_path() {
+        let diverged = declared_paths_the_subject_does_not_serve(&declared_routes());
+        assert!(
+            diverged.is_empty(),
+            "{} operation(s) are not served at the path the catalog declares:\n  {}\n\nEither the \
+             subject routes the operation somewhere else, or the catalog moved its path. Both \
+             halves of this repo author their own URLs and agree with each other, so only the \
+             catalog can tell you which.",
+            diverged.len(),
+            diverged.join("\n  ")
+        );
+    }
+
+    /// DIRECTION TWO: the subject serves NO primitive at a path the catalog does not declare for
+    /// it, and no route of its own outside the register.
+    ///
+    /// The directions are not redundant. One catches an operation that moved AWAY from its declared
+    /// path; this one catches an operation served at a SECOND path as well, which the first cannot
+    /// see because the declared path still answers.
+    #[test]
+    fn the_subject_serves_no_primitive_at_an_undeclared_path() {
+        let extra = undeclared_servings(
+            &declared_routes(),
+            SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE,
+        );
+        assert!(
+            extra.is_empty(),
+            "{} route(s) the subject serves are not what the catalog declares there:\n  {}",
+            extra.len(),
+            extra.join("\n  ")
+        );
+    }
+
+    /// THE REGISTER'S STALE ARM. An entry whose route the subject no longer serves is a claim about
+    /// a surface that is gone, and an entry that has BECOME a catalog primitive is worse: it would
+    /// hold the path exempt from the very cross-check it now belongs to.
+    #[test]
+    fn the_subject_route_register_names_only_live_subject_routes() {
+        for (method, shape, _why) in SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE {
+            let path = shape.replace("{}", WITNESS_ID);
+            match serving(method, &path) {
+                Serving::SubjectOwn => {}
+                Serving::NotARoute => panic!(
+                    "the register names `{method} {shape}` as a route the subject serves, but the \
+                     subject does not route it at all — the entry outlived the surface it describes"
+                ),
+                Serving::Primitive(op, _) => panic!(
+                    "the register names `{method} {shape}` as outside the catalog, but the subject \
+                     now serves the primitive `{op}` there — a registered entry must never exempt a \
+                     declared operation's path from the cross-check"
+                ),
+            }
+        }
+    }
+
+    /// THE CROSS-CHECK MUST RED ON THE DEFECT CLASS, not merely pass on a clean tree. Each arm
+    /// drives the real comparison against a mutated catalog — the plausible wrong way, which is the
+    /// spelling this repo's own route divergences have actually taken.
+    #[test]
+    fn the_cross_check_reds_on_a_declared_path_the_subject_does_not_serve() {
+        // The pre-#634 declaration of `pull`: the catalog said bare `GET /{channel}` while the
+        // subject served the fence. That divergence was live and green, and it surfaced only
+        // because an obligation COUNT moved. Re-stated as a mutation of the input rather than
+        // re-derived from history: the merged fence is on main and does not reproduce.
+        let mut mutated = declared_routes();
+        let pull = mutated.iter_mut().find(|r| r.op == "pull").expect("pull is declared");
+        pull.path = "/{channel}".to_string();
+        let diverged = declared_paths_the_subject_does_not_serve(&mutated);
+        assert!(
+            diverged.iter().any(|d| d.contains("`pull`")),
+            "a catalog declaring `pull` at the bare resource path must red, naming pull; got {diverged:?}"
+        );
+
+        // A method move is the other half of a route and must red the same way.
+        let mut mutated = declared_routes();
+        let create = mutated.iter_mut().find(|r| r.op == "create").expect("create is declared");
+        create.method = "GET".to_string();
+        assert!(
+            declared_paths_the_subject_does_not_serve(&mutated)
+                .iter()
+                .any(|d| d.contains("`create`")),
+            "a catalog declaring `create` at GET must red: the path is only half of a route"
+        );
+    }
+
+    #[test]
+    fn the_cross_check_reds_on_a_primitive_served_at_an_undeclared_path() {
+        // THE NEGATIVE DIRECTION, demonstrated. Repoint the catalog's `push` at the bare channel
+        // path: the subject still serves push behind the fence, which is now a path the catalog
+        // declares for no operation.
+        let mut mutated = declared_routes();
+        let push = mutated.iter_mut().find(|r| r.op == "push").expect("push is declared");
+        push.path = "/{channel}".to_string();
+        let extra = undeclared_servings(&mutated, SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE);
+        assert!(
+            extra.iter().any(|e| e.contains("`push`") && e.contains("/-/push")),
+            "a subject serving push behind a fence the catalog no longer declares must red, naming \
+             push and the path it served at; got {extra:?}"
+        );
+
+        // And an operation the catalog declares NOWHERE while the subject still answers it — the
+        // "served at an undeclared path" arm in its strongest form.
+        let without_revisions: Vec<DeclaredRoute> =
+            declared_routes().into_iter().filter(|r| r.op != "revisions").collect();
+        assert!(
+            undeclared_servings(&without_revisions, SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE)
+                .iter()
+                .any(|e| e.contains("`revisions`") && e.contains("no path at all")),
+            "an operation the subject serves and the catalog declares nowhere must red"
+        );
+    }
+
+    #[test]
+    fn the_cross_check_reds_on_an_unregistered_subject_route() {
+        // THE REGISTER'S OTHER ARM: with the register empty, the subject's own five routes are
+        // unaccounted for and must each red. An empty result here would mean the register is
+        // suppressing rather than accounting.
+        let unregistered = undeclared_servings(&declared_routes(), &[]);
+        // Counted over the register's OWN arm only. Totalling every line would couple this
+        // population claim to any unrelated primitive divergence in the tree, which would red here
+        // for a reason this test is not about.
+        let own: Vec<&String> =
+            unregistered.iter().filter(|u| u.contains("its own route")).collect();
+        assert_eq!(
+            own.len(),
+            SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE.len(),
+            "with no register, every route the subject serves outside the catalog must be named; \
+             got {own:?}"
+        );
+        for (method, shape, _why) in SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE {
+            assert!(
+                unregistered.iter().any(|u| u.contains(&format!("`{method} {shape}`"))),
+                "`{method} {shape}` is registered but an empty register does not name it — the \
+                 entry is not what is holding it out of the result"
+            );
+        }
     }
 
 }
