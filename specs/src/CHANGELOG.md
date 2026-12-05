@@ -11,6 +11,19 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **`bdp.md` §2 bead definition reframed to the canonical Resource/Bead contrast
+  (editorial; follows #525).** Narrative-only; no wire change, and no §2 claim
+  changed. §2 now leads with the model's own framing — a resource body is
+  **opaque** (interpretation aided only by the Content-Type), and a *bead* is a
+  resource whose body is **nominally typed**: it defines schematized properties
+  and so supports uniform mechanisms to read, filter, and update the *individual*
+  properties of the body (the §3 selector and the §8 `patch`), where a piece of
+  content can only be fetched or replaced whole. This is the Resource/Bead
+  definition from the repository `README`, used consistently. Drops the authoring-
+  syntax demo (`type X is Bead { fields }`) and the "vacuous marker / no firewall
+  rule / no envelope magic" phrasing, stating the same facts positively; adds the
+  `patch` cross-link.
+
 - **`bdp.md` narrative reconciled with `core.lumen` — the `rep<T>` envelope, the
   relationship key, id reuse, snapshot formats, and two broken cross-refs (#525).**
   Narrative-only; no wire change. §2/§3 predated the `rep<T>` representation envelope:
