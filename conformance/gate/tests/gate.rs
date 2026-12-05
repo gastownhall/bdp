@@ -3299,6 +3299,123 @@ async fn import_round_trips_an_export(r: &RemoteScope) -> Result<Vec<SurfaceId>,
     Ok(vec![op("import")])
 }
 
+/// A record whose target id is RETIRED imports as a per-record `Conflicted` result — 200, the rest
+/// of the batch applies, NEVER a request-level 410. Behaviour pin for gastownhall/bdp#452 (A').
+///
+/// GROUNDING: core.lumen#import (the #645 line) — "a record the scope cannot apply ... INCLUDING a
+/// non-tombstone record whose target id is RETIRED (the unpinned write a bare `put` would alone
+/// fault `410`): under `import` it is one `Conflicted` result and the load continues." The subject
+/// used to `?`-propagate that per-record `Erased` as a request-level `410`, aborting the whole load
+/// on the first spent id.
+///
+/// EXPORT BEFORE DELETE, same reasoning as the round-trip case: the record is the exporter's own
+/// output, captured while the resource is live, then its id is retired under it — so a hand-built
+/// shape is never the thing under test. The batch keeps the frames (an import with no `ExportEnd`
+/// is a 400) and only our two records.
+///
+/// Keyed on `permanent`: under `reusable` a retired id is free, so the same record would CREATE
+/// (Accepted) rather than conflict and the behaviour is simply unreachable — reported as covering
+/// nothing, never as a false pass.
+async fn import_retired_target_is_per_record_conflicted(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    if r.scope_capabilities().id_model != IdModel::Permanent {
+        return Ok(vec![]); // a retired id is not spent under `reusable`; the conflict is unreachable
+    }
+    let live = ResourceId::head(Scope::This, Id("imp452-live".into()));
+    let retired = ResourceId::head(Scope::This, Id("imp452-retired".into()));
+    seed(r, &live, "stays live").await?;
+    seed(r, &retired, "about to be retired").await?;
+
+    // Capture both as exported records WHILE LIVE, then keep only our two (plus the frames).
+    let exported = r
+        .export(&ListFilter(vec![]), None, false, Page { after: None, from: None, limit: None })
+        .await
+        .map_err(|e| format!("export: {e:?}"))?;
+    let all = exported.value.ok_or("export returned no records")?;
+    let batch: Vec<ExportRecord> = all
+        .into_iter()
+        .filter(|rec| match rec {
+            ExportRecord::Record(Representation::Bead { id, .. }) => {
+                let s = id.id.0.as_ref();
+                s == "imp452-live" || s == "imp452-retired"
+            }
+            ExportRecord::Record(_) => false,
+            _ => true, // ExportBegin / ExportEnd frames
+        })
+        .collect();
+    if !batch.iter().any(|rec| matches!(rec, ExportRecord::Record(Representation::Bead { .. }))) {
+        return Err("export did not carry our two seeded records".into());
+    }
+
+    // Retire one id and CONFIRM it is erased, so a Conflicted result means conflicted-from-retired
+    // rather than conflicted-from-nothing.
+    r.delete(retired.clone(), None, false, false)
+        .await
+        .map_err(|e| format!("delete transport: {e:?}"))?;
+    match r.get(&retired, None).await {
+        Err(BdpError::Erased { .. }) => {}
+        other => return Err(format!("retired id did not read back Erased before import: {other:?}")),
+    }
+
+    // Import MUST 200 (a client Ok), NOT a request-level 410: a per-record apply failure never
+    // aborts the load.
+    let res = r
+        .import(&batch, p_import_set_current())
+        .await
+        .map_err(|e| format!("a retired-target record must not fault the import at the request level; got {e:?}"))?;
+    if res.not_implemented {
+        return Err("import advertised but answered not_implemented".into());
+    }
+    let body = res.value.ok_or("import returned no ImportAck body")?;
+    let ack: serde_json::Value =
+        serde_json::from_slice(&body.0 .0).map_err(|e| format!("ImportAck is not JSON: {e}"))?;
+
+    let id_of = |v: &serde_json::Value| -> Option<String> {
+        v.get("id").and_then(|i| i.get("id")).and_then(|s| s.as_str()).map(str::to_string)
+    };
+
+    // The retired-target record is a per-record Conflicted result keyed on its id, reason naming it.
+    let results = ack
+        .get("results")
+        .and_then(|v| v.as_array())
+        .ok_or("ImportAck carries no `results` array")?;
+    let conflicted = results
+        .iter()
+        .find(|v| {
+            v.get("kind").and_then(|k| k.as_str()) == Some("conflicted")
+                && id_of(v).as_deref() == Some("imp452-retired")
+        })
+        .ok_or_else(|| format!("no Conflicted result for the retired id: {results:?}"))?;
+    let reason = conflicted.get("reason").and_then(|s| s.as_str()).unwrap_or_default();
+    if !reason.contains("imp452-retired") {
+        return Err(format!("the Conflicted reason does not name the erased target: {reason:?}"));
+    }
+
+    // The rest of the batch applied: an Accepted arm is present (it carries ordinal only, no id) and
+    // the live record reads back — the observable proof the load continued past the conflict.
+    if !results.iter().any(|v| v.get("kind").and_then(|k| k.as_str()) == Some("accepted")) {
+        return Err(format!("no Accepted result for the live record: {results:?}"));
+    }
+    let back = r.get(&live, None).await.map_err(|e| format!("live read-back: {e:?}"))?;
+    if back.not_implemented || back.value.is_none() {
+        return Err("the live record did not read back after import".into());
+    }
+
+    // The folded tally agrees with the per-record fate: one conflict, keyed on the retired id.
+    let conflicts = ack
+        .get("tallies")
+        .and_then(|t| t.get("conflicts"))
+        .and_then(|c| c.as_array())
+        .ok_or("ImportAck tallies carries no `conflicts` array")?;
+    if !conflicts
+        .iter()
+        .any(|c| c.get("id").and_then(|i| i.get("id")).and_then(|s| s.as_str()) == Some("imp452-retired"))
+    {
+        return Err(format!("tallies.conflicts does not record the retired id: {conflicts:?}"));
+    }
+
+    Ok(vec![op("import")])
+}
+
 /// A stream that does not end with `ExportEnd` → 400. Covers op/import/fault/400.
 ///
 /// GROUNDED IN THE SPEC'S OWN WORDS, which is why this is a `400` and not a `422`: core.lumen's
@@ -6215,6 +6332,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
     )
     .await;
     record("import", &mut covered, &mut failures, &mut ran_ok, import_round_trips_an_export(&remote)).await;
+    record("import/retired-conflicted", &mut covered, &mut failures, &mut ran_ok, import_retired_target_is_per_record_conflicted(&remote)).await;
     record("import/400 truncated", &mut covered, &mut failures, &mut ran_ok, import_truncated_stream_400(&addr)).await;
     record(
         "import/400 media type",

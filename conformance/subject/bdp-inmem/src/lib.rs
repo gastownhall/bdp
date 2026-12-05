@@ -367,6 +367,23 @@ fn write_key(scope: &InMemScope, w: &Write) -> (String, String) {
     }
 }
 
+/// Why a per-record `import` could not apply, for the `Conflicted` result's `reason` — it NAMES
+/// the cause. A retired-target write (the defect gastownhall/bdp#452 was filed on) names the erased
+/// target explicitly, so the per-record fate is self-describing and the folded tally agrees.
+fn import_conflict_reason(e: &BdpError) -> String {
+    match e {
+        BdpError::Erased { id, at } => format!(
+            "target `{}` is retired in the scope (erased at revision `{}`); a non-tombstone record \
+             cannot apply to a spent id",
+            id.id.0, at.0
+        ),
+        BdpError::AlreadyExists(id) => {
+            format!("id `{}` is already taken by a live resource", id.id.0)
+        }
+        other => format!("record could not be applied: {other:?}"),
+    }
+}
+
 /// Apply one write to the store in place (mutating real state so later writes in the same set see
 /// it — pg's in-transaction visibility). Any `Err` leaves `commit` to roll the whole set back.
 fn apply_one(
@@ -2047,14 +2064,28 @@ impl BdpScope for InMemScope {
         -> Result<BdpResult<ImportReport>, BdpError> {
         match strategy {
             ImportStrategy::SetCurrent => {
-                let mut writes = Vec::new();
+                // PER-RECORD application. core.lumen#import (the #645 line, A' ruling on
+                // gastownhall/bdp#452): a record the scope cannot apply — INCLUDING a non-tombstone
+                // record whose target id is RETIRED (the unpinned write a bare `put` would alone
+                // fault `410`) — is a per-record `Conflicted` result (`reason` names the cause),
+                // counts toward `acceptedThrough`, and the load CONTINUES. It is never a
+                // request-level fault; `import`'s only request-level fault stays `400`. The bug this
+                // fixes batched every record into one `commit` and `?`-propagated a retired target's
+                // `Erased` as a request-level `410`, aborting the whole load on the first spent id.
+                //
+                // Ordinals here count the applied DATA records (Bead representations) in stream
+                // order; frames carry no per-record fate. Resume/backpressure (importId/fromOrdinal,
+                // a bounded admission window) are not modelled by this scope — it is one-shot, so the
+                // ack is already `complete` and `credit` is the batch size.
+                let mut results: Vec<serde_json::Value> = Vec::new();
+                let mut conflicts: Vec<serde_json::Value> = Vec::new();
+                let mut imported: u64 = 0;
+                let mut ordinal: u64 = 0;
                 for rec in records {
                     if let ExportRecord::Record(Representation::Bead { id, kind, r#type, authority, properties, metadata, .. }) = rec {
-                        let target = ResourceId::head(
-                            Scope::This,
-                            id.id.clone(),
-                        );
-                        writes.push(Write::Put {
+                        ordinal += 1;
+                        let target = ResourceId::head(Scope::This, id.id.clone());
+                        let write = Write::Put {
                             // An import replays stored state; it asserts no precondition.
                             guards: Guards::default(),
                             target,
@@ -2065,13 +2096,37 @@ impl BdpScope for InMemScope {
                                 properties: properties.clone(),
                                 metadata: metadata.clone(),
                             },
-                        });
+                        };
+                        // Apply this record ALONE so a failure is isolated to it rather than
+                        // aborting (or rolling back) the whole batch.
+                        match self.commit(&[write]) {
+                            Ok(_) => {
+                                imported += 1;
+                                results.push(serde_json::json!({ "kind": "accepted", "ordinal": ordinal }));
+                            }
+                            Err(e) => {
+                                let rid = id.id.0.to_string();
+                                let reason = import_conflict_reason(&e);
+                                results.push(serde_json::json!({
+                                    "kind": "conflicted", "ordinal": ordinal,
+                                    "id": { "id": rid.clone() }, "reason": reason.clone(),
+                                }));
+                                conflicts.push(serde_json::json!({
+                                    "ordinal": ordinal, "id": { "id": rid }, "reason": reason,
+                                }));
+                            }
+                        }
                     }
                 }
-                let imported = writes.len() as u64;
-                self.commit(&writes)?;
-                let report = format!(r#"{{"strategy":"set-current","imported":{imported}}}"#);
-                Ok(BdpResult::ok(ImportReport(RawJson(Bytes::from(report.into_bytes())))))
+                let ack = serde_json::json!({
+                    "acceptedThrough": ordinal,
+                    "credit": records.len() as u64,
+                    "results": results,
+                    "complete": true,
+                    "tallies": { "imported": imported, "skipped": 0, "conflicts": conflicts },
+                });
+                let body = serde_json::to_vec(&ack).expect("ImportAck serializes");
+                Ok(BdpResult::ok(ImportReport(RawJson(Bytes::from(body)))))
             }
             // THE CAPABILITY DUAL, not an absent op — and 400, not 422.
             //
