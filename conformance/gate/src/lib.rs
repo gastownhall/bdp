@@ -76,8 +76,6 @@ impl fmt::Display for SurfaceId {
 pub const CORE_OPENAPI: &str =
     include_str!("../../../specs/generated/openapi/core.openapi.json");
 
-/// Derive the tier-1 denominator from the pinned OpenAPI: one `Op` per operation and one `Fault`
-/// per declared `>=400` response. This is the set the gate measures coverage against.
 /// The spec version, READ from the generated document rather than written here.
 ///
 /// The report used to print a hand-written `v0.2.3` directly beneath a comment explaining that a
@@ -97,16 +95,98 @@ pub fn spec_version() -> String {
         .expect("the generated OpenAPI carries info.version")
 }
 
-pub fn denominator() -> BTreeSet<SurfaceId> {
+/// The (method, path template) at which the generated catalog DECLARES an operation — the half of
+/// the `paths` block this gate used to throw away.
+///
+/// `denominator()` walked `paths.values()`, which discards the path KEY, and `SurfaceId` is keyed by
+/// `operationId` alone. So the catalog's own statement of WHERE an operation lives never reached any
+/// assertion: a subject could serve `pull` at one path while the spec declared another and the gate
+/// stayed green, because nothing it read mentioned a path (#637). This struct is that discarded
+/// half, named and exposed.
+///
+/// ONE DERIVATION, NOT A SECOND PARSER. Both this and the denominator come out of the single
+/// [`walk_declared_operations`] pass below, for a measured reason recorded at
+/// `generated_catalog_matches_the_normative_source`: an uncoordinated second implementation of this
+/// crate's parsing logic dropped the first status of every list and manufactured a twelve-row
+/// phantom divergence, which would have sent a peer hunting a generator bug that did not exist. A
+/// path cross-check built on its own copy of the `paths` walk would be the same mistake with a
+/// different field.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DeclaredRoute {
+    /// The HTTP method UPPERCASED — the spelling a request line carries, not the lowercase key the
+    /// OpenAPI path item uses. The subject's router matches on the request-line spelling, so the
+    /// cross-check would compare two different vocabularies if this were left as read.
+    pub method: String,
+    /// The OpenAPI path template, verbatim: `/{channel}/-/pull`, `/-/create`, `/{id}`.
+    pub path: String,
+    /// The `operationId` the catalog binds at this (method, path).
+    pub op: String,
+}
+
+impl DeclaredRoute {
+    /// The path with every `{param}` segment collapsed to `{}` — the form in which a TEMPLATE and a
+    /// CONCRETE request path can be compared.
+    ///
+    /// The parameter NAME is not part of the route: the catalog spells the same resource slot
+    /// `{id}`, `{channel}`, `{opPath}` and `{asyncResultId}` depending on the operation, and a
+    /// comparison that kept the names would call `GET /{id}` and `GET /{channel}` different routes
+    /// when they are the same shape. What the subject's router can actually distinguish is the
+    /// shape, so that is what is compared.
+    pub fn shape(&self) -> String {
+        path_shape(&self.path)
+    }
+
+    /// The declared path with its single `{param}` filled in by `id` — the request path a case
+    /// MUST drive to exercise this operation at the path the spec declares.
+    ///
+    /// `id` is substituted verbatim: percent-encoding is the caller's business, because the fence
+    /// split is normative over the RAW path (see the subject's `route.rs`) and an encoder here would
+    /// quietly decide an id's spelling for every case at once.
+    pub fn render(&self, id: &str) -> String {
+        let mut out = String::with_capacity(self.path.len() + id.len());
+        let mut rest = self.path.as_str();
+        while let Some(open) = rest.find('{') {
+            out.push_str(&rest[..open]);
+            let Some(close) = rest[open..].find('}') else { break };
+            out.push_str(id);
+            rest = &rest[open + close + 1..];
+        }
+        out.push_str(rest);
+        out
+    }
+}
+
+/// Collapse every `{param}` segment of an OpenAPI path template to `{}`. See
+/// [`DeclaredRoute::shape`] for why the parameter name is dropped.
+pub fn path_shape(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    let mut rest = path;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let Some(close) = rest[open..].find('}') else { break };
+        out.push_str("{}");
+        rest = &rest[open + close + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// THE ONE WALK of the generated catalog's `paths` block: every declared operation, with the
+/// (method, path) it is declared at and its declared response statuses.
+///
+/// Everything this gate derives from `paths` comes through here — the denominator, the declared
+/// routes, and the path cross-check — so there is exactly one place that knows the document's shape
+/// and exactly one place a reading of it can be wrong.
+fn walk_declared_operations() -> Vec<(DeclaredRoute, Vec<u16>)> {
     let doc: serde_json::Value =
         serde_json::from_str(CORE_OPENAPI).expect("specs/generated/openapi/core.openapi.json parses");
-    let mut out = BTreeSet::new();
     let paths = doc
         .get("paths")
         .and_then(|p| p.as_object())
         .expect("OpenAPI document has a `paths` object");
     const METHODS: [&str; 8] = ["get", "put", "post", "patch", "delete", "head", "options", "trace"];
-    for item in paths.values() {
+    let mut out: Vec<(DeclaredRoute, Vec<u16>)> = Vec::new();
+    for (path, item) in paths {
         let Some(item) = item.as_object() else { continue };
         for (method, op) in item {
             if !METHODS.contains(&method.as_str()) {
@@ -114,15 +194,57 @@ pub fn denominator() -> BTreeSet<SurfaceId> {
             }
             let Some(op) = op.as_object() else { continue };
             let Some(opid) = op.get("operationId").and_then(|v| v.as_str()) else { continue };
-            out.insert(SurfaceId::Op(opid.to_string()));
+            let mut statuses: Vec<u16> = Vec::new();
             if let Some(resps) = op.get("responses").and_then(|r| r.as_object()) {
                 for code in resps.keys() {
                     if let Ok(n) = code.parse::<u16>() {
-                        if n >= 400 {
-                            out.insert(SurfaceId::Fault(opid.to_string(), n));
-                        }
+                        statuses.push(n);
                     }
                 }
+            }
+            out.push((
+                DeclaredRoute {
+                    method: method.to_ascii_uppercase(),
+                    path: path.clone(),
+                    op: opid.to_string(),
+                },
+                statuses,
+            ));
+        }
+    }
+    out
+}
+
+/// Every (method, path template, operationId) the generated catalog declares, sorted.
+///
+/// This is the INDEPENDENT WITNESS of an operation's request path. The subject's router and the
+/// subject's typed client are both authored in-house and agree with each other; only the catalog
+/// can say whether what they agree on is what the spec declares (#637).
+pub fn declared_routes() -> Vec<DeclaredRoute> {
+    let mut out: Vec<DeclaredRoute> =
+        walk_declared_operations().into_iter().map(|(r, _)| r).collect();
+    out.sort();
+    out
+}
+
+/// The route declared for one `operationId`, or `None` when the catalog declares none.
+///
+/// Returns at most one: `the_declared_route_parse_reaches_every_primitive` asserts that no
+/// operation is declared at two paths, so a second declaration is a tripwire rather than a case to
+/// handle here.
+pub fn declared_route(op: &str) -> Option<DeclaredRoute> {
+    declared_routes().into_iter().find(|r| r.op == op)
+}
+
+/// Derive the tier-1 denominator from the pinned OpenAPI: one `Op` per operation and one `Fault`
+/// per declared `>=400` response. This is the set the gate measures coverage against.
+pub fn denominator() -> BTreeSet<SurfaceId> {
+    let mut out = BTreeSet::new();
+    for (route, statuses) in walk_declared_operations() {
+        out.insert(SurfaceId::Op(route.op.clone()));
+        for n in statuses {
+            if n >= 400 {
+                out.insert(SurfaceId::Fault(route.op.clone(), n));
             }
         }
     }
