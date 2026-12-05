@@ -271,6 +271,23 @@ it("closes the actual owner when listener startup cleanup fails and preserves bo
   vi.spyOn(Server.prototype, "close").mockImplementationOnce(function (this: Server, callback) {
     return close.call(this, (error?: Error) => callback?.(error ?? cleanup));
   });
+  // This runtime, unlike the installed candidate, derives its Scope from the
+  // bound port, so the reopen has to rebind the port the failed start took.
+  // Read that port from the bind itself: a port chosen before any bind is held
+  // by nobody until one, and the operating system may give it away in between.
+  // Only this test's own close-then-reopen window remains.
+  let boundPort = 0;
+  const listen = Server.prototype.listen as (this: Server, ...args: unknown[]) => Server;
+  vi.spyOn(Server.prototype, "listen").mockImplementationOnce(function (
+    this: Server,
+    ...args: unknown[]
+  ) {
+    this.once("listening", () => {
+      const address = this.address();
+      if (address !== null && typeof address === "object") boundPort = address.port;
+    });
+    return listen.apply(this, args);
+  } as typeof Server.prototype.listen);
   let failure: unknown;
   try {
     await runtime.startDevelopmentReferenceRuntime(options, undefined, undefined, {
@@ -286,7 +303,13 @@ it("closes the actual owner when listener startup cleanup fails and preserves bo
   expect((failure as AggregateError).cause).toBe(original);
   expect((failure as AggregateError).errors).toEqual([original, cleanup]);
   vi.restoreAllMocks();
-  const reopened = await runtime.startDevelopmentReferenceRuntime({ ...options, create: false });
+  expect(boundPort).toBeGreaterThan(0);
+  const reopened = await runtime.startDevelopmentReferenceRuntime({
+    ...options,
+    port: boundPort,
+    create: false,
+  });
+  expect(reopened.listenUrl).toBe(`http://127.0.0.1:${boundPort}/`);
   await reopened.close();
 });
 
