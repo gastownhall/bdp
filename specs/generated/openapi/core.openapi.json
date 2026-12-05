@@ -373,7 +373,7 @@
         }
       }
     },
-    "/{channel}": {
+    "/{channel}/-/pull": {
       "get": {
         "operationId": "pull",
         "summary": "Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream — as a `source<T>` (a LIVE feed) of its",
@@ -459,7 +459,9 @@
             }
           }
         }
-      },
+      }
+    },
+    "/{channel}": {
       "post": {
         "operationId": "push",
         "summary": "Append one or more events to a Channel",

@@ -992,6 +992,8 @@ Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stre
 
 > **Normative.** A channel is a resource (`rep<Channel>`, [Channel](#Channel)), so its absence and retirement resolve as `get`'s do: `pull` of an ABSENT channel faults `404` (`resource-not-found`), and `pull` of a RETIRED channel faults `410` (`resource-erased`) — distinct from `cursor-expired`, the other `410` (below the retention floor). Offering `pull` advertises the operation, not a channel inventory; which channels exist is discovered per-channel.
 
+> **Normative.** `pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([PathString](#PathString)), consistent with `call`/`cancel`. This disambiguates it from `get`: a bare `GET /{channel}` is a `get` that reads the channel's DESCRIPTOR (`rep<Channel>`), while `GET /{channel}/-/pull` reads the channel's EVENTS (the `source<T>` feed). Because a Channel is a `get`-addressable resource, the descriptor read and the event read would otherwise be the same HTTP request; the fence separates them.
+
 ```lumen
 fn pull(
     channel: unpinned<Channel>,
@@ -1449,7 +1451,7 @@ So `GET /` is free to be the discovery signpost, and nothing collides with an id
   revisions   GET     /{id}/-/revisions          the resource's history → Page
   call        POST    /{opPath}/-/call           +?mode=async → 202 + AsyncResult Location
   cancel      POST    /{asyncResultId}/-/cancel  {asyncResultId} = the async Location
-  pull        GET     /{channel}                 a Channel, e.g. /sys/changes (changefeed)
+  pull        GET     /{channel}/-/pull          read a Channel's events, e.g. /sys/changes/-/pull (changefeed)
   push        POST    /{channel}                 append jsonl to a sink/duplex Channel
   export      GET     /-/export                  bulk scope serialization → JSONL (scope action)
   import      POST    /-/import                  bulk load ← JSONL → ImportAck (resumable; scope action)
@@ -2979,7 +2981,7 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
       protocol's own fixed routes & artifacts (`/bdp/openapi` — static only).
     • the ACTION FENCE `/-/` — a bare `-` segment separates a resource id
       (left) from a protocol action or projection (right): `/{id}/-/revisions`,
-      `/{opPath}/-/call`, `/{asyncResultId}/-/cancel`; at the scope root the
+      `/{opPath}/-/call`, `/{asyncResultId}/-/cancel`, `/{channel}/-/pull`; at the scope root the
       left side is empty, so `/-/list`, `/-/create`.
   The fence, not a `:verb` suffix, carries actions: an id is a free string, a
   `:` has URL-reference scheme ambiguity, and real-world ids already bear colons.

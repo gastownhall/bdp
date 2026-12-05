@@ -20,7 +20,7 @@ ROUTES = {
     "get": "/{id}", "create": "/-/create", "put": "/{id}", "patch": "/{id}",
     "delete": "/{id}", "list": "/-/list", "revisions": "/{id}/-/revisions",
     "call": "/{opPath}/-/call", "cancel": "/{asyncResultId}/-/cancel",
-    "pull": "/{channel}", "push": "/{channel}", "export": "/-/export", "import": "/-/import",
+    "pull": "/{channel}/-/pull", "push": "/{channel}", "export": "/-/export", "import": "/-/import",
 }
 
 def split_top(s, sep=','):
