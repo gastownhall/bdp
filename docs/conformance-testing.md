@@ -4,6 +4,14 @@ This page is the entry point for people implementing or reviewing BDP. The
 repository has three distinct testing responsibilities. Passing one category
 does not stand in for another.
 
+> **Retirement note (#422).** The v0.1 TypeScript conformance estate
+> (`packages/conformance`, the provider kits, and several of the `pnpm`/`node`
+> procedures described below) has been retired. The live conformance gate is now
+> the Rust suite under [`conformance/`](../conformance/README.md); the generated
+> specification artifacts under `specs/generated/` are kept current and valid by
+> `python3 scripts/check-generated.py`. The TypeScript-era procedures below are
+> retained for historical reference and await a refresh.
+
 ## 1. Specification artifact consistency
 
 These checks catch drift among authored specification text, schemas, and
@@ -18,11 +26,10 @@ pnpm test:markdown
 pnpm openapi:check
 ```
 
-`pnpm test` also runs the conformance package's catalog, schema, citation, and
-boundary tests as part of the wider Vitest suite. The normative obligations are
-indexed in [`specs/conformance.md`](../specs/conformance.md); executable matrix
-artifacts and their evidence limits are described in
-[`packages/conformance/matrices/README.md`](../packages/conformance/matrices/README.md).
+The authored specification and its generated projections are kept consistent by
+`python3 scripts/check-generated.py` (drift, `$ref` resolution, and schema
+compilability) and `python3 scripts/check-spec-editorial.py` (canonical
+documents, local links, and JSON examples).
 
 ## 2. Public endpoint interoperability
 

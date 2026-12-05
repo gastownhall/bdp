@@ -141,15 +141,7 @@
     "event-id-and-checkpoint-character-profile": "docs/history/pre-canonical-20261101/profiles/write/write.md",
     "transactional-conformance": "docs/history/pre-canonical-20261101/profiles/write/write.md",
     "batch-local-resource-references": "docs/history/pre-canonical-20261101/profiles/write/write.md",
-    "part-iii--transactional": "docs/history/pre-canonical-20261101/profiles/write/write.md",
-    "conformance-index-and-informative-end-matter": "specs/conformance.md",
-    "normative-conformance-matrix": "specs/conformance.md",
-    "owned-link-wildcard-conformance-rows": "specs/conformance.md",
-    "numeric-model-conformance-rows": "specs/conformance.md",
-    "history-conformance-rows": "specs/conformance.md",
-    "readupdate-conformance-rows": "specs/conformance.md",
-    "transactional-conformance-rows": "specs/conformance.md",
-    "deferred-model-features": "specs/conformance.md"
+    "part-iii--transactional": "docs/history/pre-canonical-20261101/profiles/write/write.md"
   },
   "files": {
     "specs/types.md": "docs/history/profiles/types/types.md",
