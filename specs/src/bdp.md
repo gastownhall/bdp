@@ -37,7 +37,7 @@ There are three layers, and each has one job.
 
 The normative rules are not lost in this split. Each one is a `/// normative:`
 line on its form in the formal source. They are the conformance points, and the
-[conformance section](#11-conformance-and-the-normative-rules) below gathers the
+[conformance section](#12-conformance-and-the-normative-rules) below gathers the
 store-wide ones.
 
 A service may offer only part of the operation set. What it offers, it advertises
@@ -117,16 +117,21 @@ aliases.
 
 ## 2. The resource model
 
-Everything a store holds is a [[core.lumen#Resource]]. The shape is small on
-purpose: an id, a type, and a body are always present; a scope, metadata,
-provenance, a creation time, and a storage class are optional. The type is a
-path, such as `text/plain` or `issue/task`. The body is the content.
+Everything a store holds is a [[core.lumen#Resource]]. The model is small on
+purpose: an id, a type, and a body are always present, and the rest of the
+envelope — the scope and the optional sidecars the protocol carries but does not
+interpret — is not required. The reference lists the exact members; this narrative
+does not restate them. The type is a path, such as `text/plain` or `issue/task`.
+The body is the content.
 
 A **bead** is a [[core.lumen#Resource]] whose body follows a package-declared
-schema. There is no separate bead type: `type X is Resource { fields }` puts the
-subtype's fields under `body` — never beside the id and type. This is the firewall:
-domain fields live in the body, and the envelope stays the same for every resource
-in the store. That is what lets one set of operations serve every type.
+schema. A bead type is written as the body alone, tagged `is Bead` — `type X is
+Bead { fields }` — so the fields a type declares *are* its body, never members
+beside the id and type. [[core.lumen#Bead]] is a vacuous marker, not a wrapper:
+there is no firewall rule and no envelope magic. The envelope members are fixed
+and closed, and a domain type contributes only `body`, so the envelope stays the
+same for every resource in the store. That is what lets one set of operations
+serve every type.
 
 Content — a `text/plain` file, an image — is a bare resource. Its type is a media
 type, and its body is the raw bytes. A bead and a piece of content differ only in
@@ -149,14 +154,15 @@ and does not claim it is true.
 ## 3. References and representations
 
 A [[core.lumen#ref]] is a reference: a resource's name, nothing resolved. The type
-parameter on it is for the checker only; it is gone on the wire. The representation
-is just the resolved value — a `T` — so `ref<T>` is the by-reference form and `T`
-itself is the by-value form; there is no separate representation type.
+parameter on it is for the checker only; it is gone on the wire. The by-value form
+is the representation, [[core.lumen#rep]] — the protocol envelope around a
+`body: T`. So `ref<T>` is the by-reference form and `rep<T>` is the by-value form,
+and [[core.lumen#Resource]] is the untyped representation, `rep<any>`.
 
-[[core.lumen#get]] resolves a `ref<T>` to a `T`. It is safe — it never changes
-anything — and it has no declared failure: it returns the resource or it faults
-with a [[core.lumen#Problem]]. A read can carry a selector that keeps only part of
-the representation, and a projected read gets its own cacheable identity.
+[[core.lumen#get]] resolves a `ref<T>` to a `rep<T>`. It is safe — it never changes
+anything — and it has no declared failure: it returns the representation or it
+faults with a [[core.lumen#Problem]]. A read can carry a selector that keeps only
+part of the representation, and a projected read gets its own cacheable identity.
 
 A reference either pins a revision or it does not. [[core.lumen#pinned]] carries a
 `rev`; [[core.lumen#unpinned]] floats to the current one. The distinction
@@ -196,10 +202,13 @@ started or stopped depending on it. The edge carries its own identity and its ow
 history; the endpoints carry theirs.
 
 Whether a relationship type is unique is a modifier it declares, not a rule of the
-model. `unique` keys the relationship by its natural pair — `source` and
-`target` — and derives its id deterministically from that key, so the same
-logical relationship resolves to one id in every replica; the relationship `type`
-is not part of the key. Without `unique`, each relationship takes a surrogate id,
+model. `unique` keys the relationship by its natural key — the concrete `type`
+together with `source` and `target` — and derives its id deterministically from
+that key, so the same logical relationship resolves to one id in every replica. At
+most one relationship of a given concrete type holds between a pair; different
+concrete types over the same pair — `Blocks` and `Related` over A→B — coexist as
+distinct resources with distinct ids, and re-typing one is a delete plus a create,
+not a same-id mutation. Without `unique`, each relationship takes a surrogate id,
 and several of the same type over the same pair coexist as distinct resources.
 Further modifiers constrain the relation as a whole — `acyclic` makes it a DAG,
 `symmetric` and `reflexive` shape its graph. Reachability and traversal through
@@ -255,9 +264,11 @@ A reader consumes a sequence by its NATURE — a `source` (a live feed, `pull`ed
 from a channel) or a `snapshot` (a finite cut: `list`, `revisions`, `export`) —
 in one of three transport forms, chosen by `--format`. Windowed JSON returns one
 page at a time and is the floor every service offers. Bulk JSONL returns the whole
-sequence, one item per line. Live SSE follows the sequence as it grows. The nature
-decides which forms are valid: SSE is live-only, so a `source` supports all three
-while a `snapshot` offers JSON and JSONL — it has no live edge to follow. One
+sequence, one item per line. Live SSE follows the sequence as it grows. SSE is
+live-only, so a `source` supports all three while a `snapshot` has no live edge to
+follow and never carries SSE. Among the snapshots the form then depends on the
+read: the windowed resource reads, `list` and `revisions`, are JSON-page only and
+refuse JSONL, while the bulk backup path, `export`, is JSONL. One
 [[core.lumen#Cursor]] spans a source's three forms: page through in JSON, catch up
 in JSONL, then hand the same cursor to SSE to go live.
 
@@ -281,10 +292,12 @@ split matters: a declared failure is a normal, expected answer (the operation ra
 and said no), while a fault is the call itself going wrong. On HTTP, a declared
 failure is a 409; a fault takes the Problem's status.
 
-[[core.lumen#Result]] and [[core.lumen#Outcome]] belong to `call` alone. Data
-operations never carry them — a read returns a representation, a write returns a
-pinned reference, a delete returns a tombstone revision. Keeping the rich result
-in one place keeps the other operations simple.
+[[core.lumen#Reply]], [[core.lumen#Outcome]] and [[core.lumen#Result]] belong to
+`call` alone — the reply envelope, the fate it carries, and the domain
+success-or-failure nested inside that fate. Data operations never carry them — a
+read returns a representation, a write returns a pinned reference, a delete returns
+a tombstone revision. Keeping the rich result in one place keeps the other
+operations simple.
 
 A call can run asynchronously. Then it returns at once with an
 [[core.lumen#AsyncResult]] — a resource you poll or watch until it settles.
@@ -329,8 +342,10 @@ user-defined callable. A service advertises which it offers.
   write that changes nothing keeps the revision and records nothing.
 - [[core.lumen#patch]] applies a JSON Patch to the body and metadata.
 - [[core.lumen#delete]] retires a resource, minting a tombstone revision. Delete
-  is not erasure: the id stays accounted for, the tombstone is kept with its
-  provenance, and the id is never reused.
+  is not erasure: the id stays accounted for, and the tombstone is kept with its
+  provenance. Whether a retired id may be minted again is the scope's declared id
+  model ([[core.lumen#IdModel]]), not a property of `delete` — never under
+  `permanent`, possibly under `reusable` (§1).
 - [[core.lumen#get]], [[core.lumen#list]] and [[core.lumen#revisions]] are the
   reads — one resource, a scope's current resources, and one resource's history.
 
@@ -363,7 +378,7 @@ still appears on the feed.
 
 An event carries the new revision and the time, and three correlation tokens
 spread from a shared [[core.lumen#ChangeEnvelope]]: its call, its cause, and its
-transaction (§6). With them a consumer groups the changes of one commit, traces
+transaction (§7). With them a consumer groups the changes of one commit, traces
 them to one initiation, and sees which committed atomically — without a second
 query. An update's payload is either a full post-image or a patch; a delete
 carries explicit provenance, because there is no post-image to carry it.
@@ -429,9 +444,10 @@ point, and a service either meets it or does not.
 The rules come in two sorts. Most sit on a single form and govern it — how
 `delete` treats inbound references, when a revision changes, how a hidden
 resource reads. Those travel with their form in the reference. The store-wide
-guarantees — a change produces exactly one event, an id is never reused, a hidden
-resource reads exactly as a missing one — are gathered in the reference's
-conformance checklist.
+guarantees — a change produces exactly one event, a hidden resource reads exactly
+as a missing one — are gathered in the reference's conformance checklist. Id
+permanence is not among them: whether a retired id is ever reused is a scope-wide
+trait (the id model, §1), held under `permanent` and not under `reusable`.
 
 There are no fixed tiers. The floor is `get` and a readable `/sys/capabilities`;
 everything else — list, the writes, pull and push, the operation calls, and export

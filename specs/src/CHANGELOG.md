@@ -11,6 +11,20 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **`bdp.md` narrative reconciled with `core.lumen` — the `rep<T>` envelope, the
+  relationship key, id reuse, snapshot formats, and two broken cross-refs (#525).**
+  Narrative-only; no wire change. §2/§3 predated the `rep<T>` representation envelope:
+  a bead type is now written as the body alone tagged `is Bead` (not `is Resource`),
+  there is no firewall rule, and `get` resolves `ref<T>` to a `rep<T>` (not a bare `T`).
+  §4 now states the relationship natural key as (concrete `type`, `source`, `target`)
+  per `core.lumen`, not `source`/`target` alone. §8/§12 no longer state "the id is never
+  reused" as universal — id permanence is the scope's declared `IdModel` (`permanent`
+  vs `reusable`), consistent with §1. §6 no longer says a snapshot offers JSON and JSONL
+  uniformly: `list`/`revisions` are JSON-page only (JSONL faults `400`) while `export`
+  is JSONL. Fixed the conformance-section anchor (§11 → §12) and the call/cause/
+  transaction cross-ref (§6 → §7). The `Reply`/`Outcome`/`Result` triad is named
+  explicitly. §2 no longer restates the `Resource` envelope fields (AGENTS.md).
+
 - **Projected reads get a schema that admits an omitted payload — `ProjectedResource`
   (#588).** `get` declared `Resource` and `list`/`revisions` items were `[Resource]`,
   but `body` is required on `Resource` while a `selector` projection (ids-only or
