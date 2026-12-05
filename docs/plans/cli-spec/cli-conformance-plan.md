@@ -107,8 +107,13 @@ against `core/core.lumen`:
   `@<token>` → `?revision=<token>` directly; **`@#<ordinal>` has no wire analog** — the wire
   carries no ordinal, so the CLI must resolve the ordinal via `/{id}/-/revisions` to an opaque
   token first. Pin that resolution rule; do not invent a wire ordinal.
-- **`%2F` mux hazard** is a v0-router concern (being verified on the bd-serve side); chris-bot
-  uses real path segments and does not exercise it.
+- **`%2F` in ids — v0 interop rule (confirmed by black-box testing).** On the v0 wire a `/` inside
+  an id is carried as one opaque path segment, `%2F`-encoded; an unencoded `/` reads as a different
+  multi-segment path (and 404s), so the client MUST percent-encode an id-internal `/`, while the
+  trailing `:verb` stays literal. Operational caveat for any v0 conformance env: it must not sit
+  behind a `%2F`-normalizing fronting proxy (nginx `merge_slashes`, envoy `normalize_path`, and many
+  CDN/ingress defaults collapse or reject encoded slashes), or encoded-slash ids break before
+  reaching the service. Moot for chris-bot (native BDP, real path segments).
 
 ## Related
 - Methodology mirrors `docs/plans/conformance/conformance-build-plan.md` (staged milestones with
