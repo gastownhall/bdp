@@ -3086,7 +3086,7 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
 ```
 --- D.7 content types ------------------------------------------------------
   application/json              a value / one windowed page; a ServiceDescriptor
-  application/jsonl             bulk stream (pull / list / export; push / import body)
+  application/jsonl             bulk stream (pull / export; push / import body)
   text/event-stream            live pull (SSE); the SSE event id is the cursor, so a
                                reconnect's `Last-Event-ID` resumes exactly as `after`
   application/json-patch+json  the direct `patch` body (RFC 6902). REQUIRED means
