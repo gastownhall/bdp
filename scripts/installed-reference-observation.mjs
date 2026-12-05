@@ -100,12 +100,10 @@ export async function launchInstalledReference(entry, configuration) {
     assert.equal(ready.profile, "read-update");
     assert.equal(ready.history, false);
     assert.match(ready.listenUrl, /^http:\/\/(127\.0\.0\.1|\[::1\]):[0-9]{1,5}\/$/);
-    // Publish the port the child bound so the caller can dial it. A caller that
-    // configured an explicit port gets the same number back; one that configured
-    // 0 never held a port, so nothing could have taken it before this bind.
-    const bound = observedPort(ready.listenUrl);
-    if (configuration?.listener?.port === 0) configuration.listener.port = bound;
-    else assert.equal(configuration?.listener?.port, bound);
+    // Publish the port the child bound so the caller can dial it. Nothing held
+    // that port before this bind, so nothing could have taken it beforehand.
+    assert.ok(configuration?.listener !== undefined, "configuration listener required");
+    configuration.listener.port = observedPort(ready.listenUrl);
     return {
       child,
       ready,

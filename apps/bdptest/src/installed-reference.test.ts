@@ -531,7 +531,13 @@ it("binds resolved fast-uri runtime bytes in an isolated installed payload", asy
     path.join(dependency, "lib/utils.js"),
     "\n// isolated payload identity regression\n",
   );
-  const second = await helpers.launchInstalledReference(copiedEntry, { ...config, create: false });
+  // A fresh listener object: a spread would inherit the first child's bound
+  // port and rebind a port nothing held between that child's exit and this one.
+  const second = await helpers.launchInstalledReference(copiedEntry, {
+    ...config,
+    listener: { ...config.listener, port: 0 },
+    create: false,
+  });
   children.push(second);
   expect(second.ready.payloadIdentity).not.toBe(first.ready.payloadIdentity);
   expect(second.ready.configurationIdentity).toBe(first.ready.configurationIdentity);
@@ -552,8 +558,11 @@ it("reports actual captured policy and authentication bindings over private IPC"
   });
   expect(JSON.stringify(first.ready)).not.toContain(token);
   await first.close();
+  // Each launch draws its port at its own bind; inheriting the previous
+  // child's would rebind a port nothing held in between.
   const changedPolicy = {
     ...config,
+    listener: { ...config.listener, port: 0 },
     create: false,
     policies: { operator: { create: false, write: false, hidden: [], readOnly: [] } },
   };
@@ -565,6 +574,7 @@ it("reports actual captured policy and authentication bindings over private IPC"
   await second.close();
   const changedAuth = {
     ...changedPolicy,
+    listener: { ...changedPolicy.listener, port: 0 },
     credentials: [{ token: "other_installed_01234567890123456789012345", principal: "operator" }],
   };
   const third = await helpers.launchInstalledReference(entry, changedAuth);
