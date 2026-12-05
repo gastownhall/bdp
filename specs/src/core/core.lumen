@@ -194,7 +194,8 @@ type pinned<T>   is ref<T> { rev: Rev }
 
 ## unpinned
 /// description: An unpinned reference (`rev` absent) — floats to the current revision.
-type unpinned<T> is ref<T> { rev: null }
+/// normative: An unpinned reference carries NO `rev`: it is a `ref<T>` with `rev` absent, so it resolves to the current revision. It is deliberately not a `rev: null` refinement — the base `rev` is a string-valued `Rev`, so a required `null` is unsatisfiable (`{id}` fails the pin while `{id, rev: null}` fails the base). Structurally FORBIDDING `rev` (a `not`-present / `rev: false` lowering) is a later tightening tracked for 0.2.4; here the absence is carried in prose and `unpinned<T>` is left satisfiable.
+type unpinned<T> is ref<T>
 
 // -----------------------------------------------------------------------------
 // 1.4  The representation — rep<T> — and the type markers
