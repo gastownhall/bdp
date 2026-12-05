@@ -31,13 +31,16 @@ function searchNeedle(resources, scope) {
   const carriers = new Map(),
     candidates = [];
   for (const r of resources) {
+    // How wide a word is gets counted over the WHOLE body, since `search` matches resource
+    // bodies and not merely the field the needle is drawn from. Field names ride along in the
+    // count, which over-counts — the safe direction, as it can only prefer a rarer needle.
+    const body = JSON.stringify(r.body ?? null).toLowerCase();
+    for (const w of new Set(body.match(searchWord) ?? []))
+      carriers.set(w, (carriers.get(w) ?? 0) + 1);
     const text = searchableText(r);
     if (text === undefined) continue;
     const words = [...text.matchAll(searchWord)];
-    if (!words.length) continue;
-    candidates.push({ r, text, words });
-    for (const w of new Set(words.map((m) => m[0].toLowerCase())))
-      carriers.set(w, (carriers.get(w) ?? 0) + 1);
+    if (words.length) candidates.push({ r, text, words });
   }
   let best;
   for (const { r, text, words } of candidates) {
