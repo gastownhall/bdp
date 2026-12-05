@@ -1,12 +1,71 @@
 // Independent observable assertions for optional read-only stdlib operations.
 import { requireThat, resource, reference } from "./contract.mjs";
 import { canonical, identity, projected } from "./evaluate.mjs";
+// Whole words only, punctuation excluded: a needle cut mid-word, or carrying a quote or a
+// bracket, asks a service to parse text the kit never meant as syntax.
+const searchWord = /[\p{L}\p{N}]{2,}/gu;
+const searchableText = (r) =>
+  typeof r.body?.text === "string"
+    ? r.body.text
+    : typeof r.body?.title === "string"
+      ? r.body.title
+      : undefined;
+// The needle `searchCase` queries with. What `search` owes a caller is the prefilter, `limit`,
+// descending scores, case-insensitive matching and the `select` projection
+// (specs/src/packs/stdlib/stdlib.lumen:221-223) — none of which is a claim about how much
+// corpus a service will sweep. A fixed 64-character prefix of whichever resource happened to
+// sort first asked for more than that in two ways (gastownhall/bdp#632): the cut could land
+// mid-word, so the needle matched only under SUBSTRING matching while `lexical` is "substring /
+// full-text" and a tokenizing service owes no match for half a word; and common opening words
+// made the unfiltered call sweep the whole corpus, so the verdict moved with the data.
+// So anchor on the rarest word the sampled inventory holds and extend rightward through whole
+// words: deterministic for a given inventory (ties broken on identity, not on arrival order),
+// as narrow as the sample allows, and matched by substring and full-text alike.
+// This does NOT relax what a service may refuse. v0.2 advertises no search-breadth bound — the
+// pack's advertised bounds are the `SearchMode`s, `via`, `maxGraphDepth` and `maxBatch`
+// (stdlib.lumen:160-161) — and `limit-exceeded` is the dual of a STATIC advertised bound
+// (core.lumen:732, core.lumen:1664). A decline on an unadvertised breadth estimate is still a
+// red here, for the reason core.lumen:2163-2168 gives for leaving `413` undeclared: a threshold
+// advertised nowhere is not something a conformance case can construct or a client predict.
+function searchNeedle(resources, scope) {
+  const carriers = new Map(),
+    candidates = [];
+  for (const r of resources) {
+    const text = searchableText(r);
+    if (text === undefined) continue;
+    const words = [...text.matchAll(searchWord)];
+    if (!words.length) continue;
+    candidates.push({ r, text, words });
+    for (const w of new Set(words.map((m) => m[0].toLowerCase())))
+      carriers.set(w, (carriers.get(w) ?? 0) + 1);
+  }
+  let best;
+  for (const { r, text, words } of candidates) {
+    let anchor = words[0],
+      breadth = Number.POSITIVE_INFINITY;
+    for (const m of words) {
+      const held = carriers.get(m[0].toLowerCase());
+      if (held < breadth) {
+        breadth = held;
+        anchor = m;
+      }
+    }
+    let end = anchor.index + anchor[0].length;
+    for (const m of words)
+      if (m.index >= anchor.index && m.index + m[0].length - anchor.index <= 64)
+        end = m.index + m[0].length;
+    const key = identity(r.id, scope),
+      phrase = text.slice(anchor.index, end);
+    if (!best || breadth < best.breadth || (breadth === best.breadth && key < best.key))
+      best = { witness: r, phrase, breadth, key };
+  }
+  return best;
+}
 export async function searchCase({ caps, resources, scope, invoke, fault }) {
-  const witness =
-    resources.find((r) => typeof r.body?.text === "string" && r.body.text.length > 80) ??
-    resources.find((r) => typeof r.body?.title === "string");
-  requireThat(!!witness, "Search needs a text-bearing inventory witness");
-  const text = (witness.body.text ?? witness.body.title).slice(0, 64).trim();
+  const needle = searchNeedle(resources, scope);
+  requireThat(!!needle, "Search needs a text-bearing inventory witness");
+  const witness = needle.witness,
+    text = needle.phrase;
   const where = {
     kind: "cond",
     condition: { kind: "compare", field: ["id", "id"], op: "eq", value: witness.id.id },
@@ -30,8 +89,18 @@ export async function searchCase({ caps, resources, scope, invoke, fault }) {
         "Invalid search snippet",
       );
   }
+  // `where` is optional (stdlib.lumen#search), so one call omits it — the only call here that
+  // sweeps the unprefiltered scope, and the needle above is what keeps that sweep narrow. Read
+  // this as `limit` the BOUND, not `limit` the TRUNCATION: a needle rare enough to be cheap
+  // usually matches fewer resources than `limit`, so an equality would be asserting over the
+  // service's match count, which no spec line fixes — `lexical` admits full-text matching, whose
+  // tokenizing and stop words are service-defined, so no text the kit can choose has a match
+  // count derivable from the inventory.
   const all = await invoke("search", { text, limit: 3 });
-  requireThat(Array.isArray(all) && all.length > 0 && all.length <= 3, "Search limit ignored");
+  requireThat(
+    Array.isArray(all) && all.length > 0 && all.length <= 3,
+    "Unfiltered search must answer with a nonempty array bounded by limit",
+  );
   requireThat(
     all.every((h, i) => Number.isFinite(h.score) && (!i || all[i - 1].score >= h.score)),
     "Search scores must descend",
