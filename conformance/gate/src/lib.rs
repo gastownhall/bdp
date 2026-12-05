@@ -36,9 +36,24 @@
 //! cares about entirely. This gate reads only `paths`: a whole-file change is noise to it, and a
 //! `paths` change is the signal.
 //!
+//! **ALL of `paths`, including the KEYS — that is new as of #637.** Until then this gate read the
+//! operations UNDER each path and discarded the path itself: `denominator()` walked
+//! `paths.values()`, and [`SurfaceId`] is keyed by `operationId` plus a fault status. So a path
+//! literal could move and nothing here would notice — which is exactly what happened when `pull`
+//! was fenced, where the gate stayed green and only an obligation COUNT moved. The path keys are
+//! now a live reading too (see [`DeclaredRoute`] and the cross-check tests): a change to a path
+//! literal in `paths` no longer moves the DENOMINATOR, but it does move the GATE, because the
+//! subject's routes and the typed client's request paths are both checked against it.
+//!
 //! This gate does NOT consume `specs/generated/schema/*.schema.json`, so #407's self-cycle was never
 //! reachable from here. It DOES read `specs/src/core/core.lumen` (see [`source_surface`]), so both
 //! that path and the catalog path are live dependencies: moving either fails the build.
+//!
+//! The LIBRARY stays pure and dependency-light. Its `#[cfg(test)]` module does not: the #637 path
+//! cross-check calls the subject's own router, because a path-to-operation binding is not
+//! observable from a response — a wire case can see the route that resulted, never the path that
+//! produced it. That is the same cause-level stance as the `SERVER_RS` / `WIRE_RS` scans below, and
+//! `tests/gate.rs` stays black-box.
 
 use std::collections::BTreeSet;
 use std::fmt;
