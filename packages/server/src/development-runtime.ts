@@ -299,6 +299,9 @@ export async function startDevelopmentReferenceRuntime(
   let serving = false;
   const pending = new Set<Promise<void>>();
   let scope = "";
+  // The address the listener actually took. A configured port of 0 is bound by
+  // the operating system at listen time, so this is the only reachable value.
+  let listenUrl = "";
   const handle = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     try {
       if (!serving || closing || !authority) throw new ReceivingError("temporarily-unavailable");
@@ -513,6 +516,7 @@ export async function startDevelopmentReferenceRuntime(
     });
     const address = server.address();
     if (address === null || typeof address === "string") throw new Error("no development address");
+    listenUrl = `http://${address.family === "IPv6" ? `[${address.address}]` : address.address}:${address.port}/`;
     scope =
       transport === undefined
         ? `http://127.0.0.1:${address.port}${scopePath}`
@@ -568,6 +572,7 @@ export async function startDevelopmentReferenceRuntime(
   let ownerCompletion: Promise<void> | undefined;
   return Object.freeze({
     scope,
+    listenUrl,
     close(): Promise<void> {
       if (!completion) {
         closing = true;

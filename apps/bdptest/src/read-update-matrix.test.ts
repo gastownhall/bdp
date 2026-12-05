@@ -43,13 +43,13 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 const helpers = (await import(
   new URL("../../../scripts/installed-reference-observation.mjs", import.meta.url).href
 )) as {
-  availablePort(): Promise<number>;
   referenceConfiguration(
     directory: string,
     port: number,
     token: string,
     scope: string,
   ): Record<string, unknown>;
+  observedPort(listenUrl: string): number;
   launchInstalledReference(
     entry: string,
     configuration: unknown,
@@ -1284,9 +1284,11 @@ async function run(
   const coverage = JSON.parse(
     source("packages/conformance/test-support/read-update-coverage-v1.json").bytes.toString(),
   ) as { rows: { id: string; wholeContract: boolean }[] };
-  const port = await helpers.availablePort();
   const directory = mkdtempSync(path.join(tmpdir(), "bdp-cumulative-ru-"));
-  const dialRoute = { transport: "plain" as const, host: "127.0.0.1", port };
+  // Each child binds a port the operating system chooses at that bind and
+  // reports it back; the dial route follows the live child. A port drawn here
+  // and released before the child binds is held by nobody in between.
+  const dialRoute = { transport: "plain" as const, host: "127.0.0.1", port: 0 };
   const mode: ExactHttpModeOptions = {
     scope,
     profile: "read-update",
@@ -1330,12 +1332,7 @@ async function run(
       fixture: fixtureSource,
     });
   }
-  const bootstrapConfig = cohortConfiguration(
-    path.join(directory, "bootstrap"),
-    port,
-    token,
-    scope,
-  );
+  const bootstrapConfig = cohortConfiguration(path.join(directory, "bootstrap"), 0, token, scope);
   const expectedCapture = configModule.captureInstalledReferenceConfiguration(bootstrapConfig);
   // All three are assigned by successful bootstrap; failures are rethrown after cleanup.
   let baseline!: ReturnType<typeof bindReceipt>;
@@ -1473,16 +1470,12 @@ async function run(
       sequenceCalls = 0;
       retryClientIndex = 0;
       lastPatchKey = "";
-      const configuration = cohortConfiguration(
-        path.join(directory, scenario.id),
-        port,
-        token,
-        scope,
-      );
+      const configuration = cohortConfiguration(path.join(directory, scenario.id), 0, token, scope);
       const captured = configModule.captureInstalledReferenceConfiguration(configuration);
       signal.throwIfAborted();
       const child = await helpers.launchInstalledReference(entry, configuration);
       try {
+        dialRoute.port = helpers.observedPort(child.ready.listenUrl as string);
         lifecycle?.launched?.(child.child);
         signal.throwIfAborted();
         assertSameServedProfileConfiguration(baseline, bindReceipt(child.ready));
@@ -1677,23 +1670,26 @@ async function run(
   };
   async function observe() {
     if (!target.exactConfiguration) throw Error("exact target configuration missing");
-    const executeClient = createInstalledExactClient(exactMode, dialRoute, (observation) => {
-      observations.push({ scenario: currentScenario, observation });
-      if (currentScenario === coldDirectoryId) {
-        if (coldClients.length >= 11) throw Error("extra cold directory client observation");
-        const actual = coldClient(observation);
-        const ordinal = coldClients.length;
-        coldClients.push(actual);
-        coldMixed.push({
-          family: "client",
-          ordinal,
-          method: coldString(actual.request.method),
-          url: coldString(actual.request.url),
-          status: actual.status,
-          ...actual.observation,
-        });
-      }
-    });
+    // The client copies its dial route on construction, so build it per action:
+    // the live child's bound port is only known once that child has bound it.
+    const executeClient = () =>
+      createInstalledExactClient(exactMode, dialRoute, (observation) => {
+        observations.push({ scenario: currentScenario, observation });
+        if (currentScenario === coldDirectoryId) {
+          if (coldClients.length >= 11) throw Error("extra cold directory client observation");
+          const actual = coldClient(observation);
+          const ordinal = coldClients.length;
+          coldClients.push(actual);
+          coldMixed.push({
+            family: "client",
+            ordinal,
+            method: coldString(actual.request.method),
+            url: coldString(actual.request.url),
+            status: actual.status,
+            ...actual.observation,
+          });
+        }
+      });
     const result = await runConformanceMatrix({
       ...(signal === undefined ? {} : { signal }),
       scope,
@@ -1706,7 +1702,7 @@ async function run(
       ),
       exactExecution: { execute: executeExact, configuration: target.exactConfiguration },
       actionExecutor: async (execution) => {
-        const actual = await executeClient(execution);
+        const actual = await executeClient()(execution);
         lifecycle?.observed?.();
         const clientAction = bundle.manifest.scenarios
           .find((row) => row.id === currentScenario)
