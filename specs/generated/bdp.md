@@ -110,34 +110,39 @@ aliases.
 
 ## 2. The resource model
 
-Everything a store holds is a [Resource](core.md#Resource). The model is small on
-purpose: an id, a type, and a body are always present, and the rest of the
+Everything a store holds is a [Resource](core.md#Resource). The model is deliberately
+small: an id, a type, and a body are always present, and the rest of the
 envelope — the scope and the optional sidecars the protocol carries but does not
 interpret — is not required. The reference lists the exact members; this narrative
-does not restate them. The type is a path, such as `text/plain` or `issue/task`.
-The body is the content.
+does not restate them. The type is a path, such as `text/plain` or `issue/task`,
+and the body is the content.
 
-A **bead** is a [Resource](core.md#Resource) whose body follows a package-declared
-schema. A bead type is written as the body alone, tagged `is Bead` — `type X is
-Bead { fields }` — so the fields a type declares *are* its body, never members
-beside the id and type. [Bead](core.md#Bead) is a vacuous marker, not a wrapper:
-there is no firewall rule and no envelope magic. The envelope members are fixed
-and closed, and a domain type contributes only `body`, so the envelope stays the
-same for every resource in the store. That is what lets one set of operations
-serve every type.
+As with HTTP, a resource's body is **opaque**. The Content-Type aids its
+interpretation — `text/html`, `image/jpeg` — but reading anything *inside* the
+body otherwise takes context the protocol does not have. A piece of content, such
+as a text file or an image, is exactly this: its type is a media type and its body
+is raw bytes the protocol moves but never looks into.
 
-Content — a `text/plain` file, an image — is a bare resource. Its type is a media
-type, and its body is the raw bytes. A bead and a piece of content differ only in
-what names the type: a package names a bead's type; a registry such as IANA names
-a content type. The one question that classifies a resource is which of these it
-is: a `type` that is a package-defined type-path makes a bead; a media type makes
-content.
+A **bead** is the resource that lifts this restriction. A bead is a resource whose
+body is **nominally typed**: a package names the type, and the type defines the
+body's schematized properties. Because those properties are declared rather than
+opaque, a bead supports uniform mechanisms to read, filter, and update the
+individual properties of its body — the selector on a read (§3) and the
+field-level [patch](core.md#patch) on an update (§8), where a piece of content can
+only be fetched or replaced whole. The marker [Bead](core.md#Bead) tags such a type,
+and the fields it declares *are* the body: they are not new members set beside the
+id and type. The envelope stays the same fixed, closed shape for a bead and for a
+piece of content alike, which is what lets one set of primitive operations serve
+every type in the store.
 
-Who named the type is the [Authority](core.md#Authority). A caller may supply it; absent
-on a write, the server resolves it from the type. An installed default package of
-standard types is consulted first, then a registry such as IANA, and a type that
-resolves to neither is ad-hoc. A service caches the well-known media types so
-resolving content does not reach out to IANA every time.
+What classifies a resource is therefore a single question: who named its type. A
+package-defined type-path makes a bead, whose body is schematized; a media type
+from a registry such as IANA makes content, whose body is opaque. The
+[Authority](core.md#Authority) records that answer. A caller may supply it; absent on a
+write, the server resolves it from the type — an installed default package of
+standard types first, then a registry such as IANA, and a type that resolves to
+neither is ad-hoc. A service caches the well-known media types so resolving content
+does not reach out to IANA every time.
 
 The optional parts carry the record around the record. [Metadata](core.md#Metadata) is
 an open sidecar the protocol does not read. [Provenance](core.md#Provenance) says who
