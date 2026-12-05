@@ -113,23 +113,7 @@
     },
     "unpinned": {
       "description": "An unpinned reference (`rev` absent) — floats to the current revision.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/ref"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "rev": {
-              "type": "null"
-            }
-          },
-          "required": [
-            "rev"
-          ],
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/ref"
     },
     "rep": {
       "description": "The representation of a versioned resource — the protocol envelope around a typed `body: T`. The by-value form a read returns; `ref<T>` is the by-reference form. `Resource` is `rep<any>`, an untyped representation.",
