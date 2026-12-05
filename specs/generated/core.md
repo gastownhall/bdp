@@ -994,6 +994,8 @@ Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stre
 
 > **Normative.** A channel is a resource (`rep<Channel>`, [Channel](#Channel)), so its absence and retirement resolve as `get`'s do: `pull` of an ABSENT channel faults `404` (`resource-not-found`), and `pull` of a RETIRED channel faults `410` (`resource-erased`) — distinct from `cursor-expired`, the other `410` (below the retention floor). Offering `pull` advertises the operation, not a channel inventory; which channels exist is discovered per-channel.
 
+> **Normative.** `pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([PathString](#PathString)), consistent with `call`/`cancel`. This disambiguates it from `get`: a bare `GET /{channel}` is a `get` that reads the channel's DESCRIPTOR (`rep<Channel>`), while `GET /{channel}/-/pull` reads the channel's EVENTS (the `source<T>` feed). Because a Channel is a `get`-addressable resource, the descriptor read and the event read would otherwise be the same HTTP request; the fence separates them.
+
 ```lumen
 fn pull(
     channel: unpinned<Channel>,
@@ -1021,6 +1023,8 @@ Append one or more events to a Channel. The pusher offers a batch and the channe
 > **Normative.** Backpressure rides the acknowledgement, not a reverse stream. The channel accepts a prefix of the batch up to its current admission `credit` (advertised as `window` in discovery), marks the remainder `Deferred`, and returns `acceptedThrough` (the high-water ordinal) with `credit` (how many more it will take now) and an optional `retryAfter`. The pusher holds the deferred tail and re-offers from `acceptedThrough + 1` after `retryAfter`; because re-offer is idempotent, the pusher tracks no per-event acknowledgement. The channel initiates nothing — it only annotates each pusher-initiated call.
 
 > **Normative.** Backpressure — a `PushAck` carrying `credit: 0` and a deferred tail — is soft and temporal, not an error. It is distinct from `limit-exceeded` (`400`), the hard rejection of a request that exceeds a static capability bound (e.g. `maxBatch`), fixed by shrinking the request.
+
+> **Normative.** `push` rides the ACTION FENCE at `POST /{channel}/-/push` ([PathString](#PathString)), consistent with `pull`'s `GET /{channel}/-/pull` and with `call`/`cancel`. A Channel is a `get`-addressable resource, so appending events is an ACTION on that resource, not a write OF it: `put`/`patch` at the bare `/{channel}` replace or amend the channel's own representation, while `POST /{channel}/-/push` appends to its event feed. The fence carries the action and keeps the bare path for the resource's representation.
 
 ```lumen
 command push(
@@ -1451,8 +1455,8 @@ So `GET /` is free to be the discovery signpost, and nothing collides with an id
   revisions   GET     /{id}/-/revisions          the resource's history → Page
   call        POST    /{opPath}/-/call           +?mode=async → 202 + AsyncResult Location
   cancel      POST    /{asyncResultId}/-/cancel  {asyncResultId} = the async Location
-  pull        GET     /{channel}                 a Channel, e.g. /sys/changes (changefeed)
-  push        POST    /{channel}                 append jsonl to a sink/duplex Channel
+  pull        GET     /{channel}/-/pull          read a Channel's events, e.g. /sys/changes/-/pull (changefeed)
+  push        POST    /{channel}/-/push          append jsonl to a sink/duplex Channel's feed
   export      GET     /-/export                  bulk scope serialization → JSONL (scope action)
   import      POST    /-/import                  bulk load ← JSONL → ImportAck (resumable; scope action)
 ```
@@ -2981,7 +2985,8 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
       protocol's own fixed routes & artifacts (`/bdp/openapi` — static only).
     • the ACTION FENCE `/-/` — a bare `-` segment separates a resource id
       (left) from a protocol action or projection (right): `/{id}/-/revisions`,
-      `/{opPath}/-/call`, `/{asyncResultId}/-/cancel`; at the scope root the
+      `/{opPath}/-/call`, `/{asyncResultId}/-/cancel`, `/{channel}/-/pull`,
+      `/{channel}/-/push`; at the scope root the
       left side is empty, so `/-/list`, `/-/create`.
   The fence, not a `:verb` suffix, carries actions: an id is a free string, a
   `:` has URL-reference scheme ambiguity, and real-world ids already bear colons.
