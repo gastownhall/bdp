@@ -2187,7 +2187,18 @@ mod tests {
         // obligations, 19 registered", the 70-strong backlog I sized by reading — was computed over
         // a population that had since moved. A floor is exactly the shape that survives the change
         // it exists to report.
-        const OBLIGATIONS: usize = 106;
+        //
+        // 106 -> 108: the channel-fence pass (gastownhall/bdp#634 pull + #637 push) moves BOTH
+        // `pull` and `push` onto the `/-/` action fence and adds ONE `/// normative:` line to each
+        // — `GET /{channel}/-/pull` (events-read vs bare-`GET /{channel}` = `get`-descriptor
+        // disambiguation) and `POST /{channel}/-/push` (append-is-an-action, symmetric with pull
+        // and call/cancel). This count is the whole conformance delta: the tier-1 denominator is
+        // operationId-keyed (still 49 rows = 13 ops + 36 faults), so the path move changes no
+        // denominator row, and the subject already routes both at the fence with every wire case
+        // driving the fenced paths. The two new obligations surface as named REGISTRATION-backlog
+        // items here; their disposition (Behavioural-vs-Waived) is separate triage, deliberately
+        // NOT ruled unmeasured in this land (the half-true-Behavioural trap, cf. the import line).
+        const OBLIGATIONS: usize = 108;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
