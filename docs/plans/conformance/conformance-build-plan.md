@@ -1,8 +1,8 @@
 # BDP Conformance — Staged Build Plan
 
-**Status:** Draft — *informational, post-ratification.* This plan sequences the build of the apparatus proposed in [`conformance-architecture.md`](./conformance-architecture.md). It changes no design decision; it only orders them into milestones with explicit entrance/exit criteria. **No milestone starts until the proposal is ratified** (the proposal's own standing rule).
+**Status:** Draft — *informational, post-ratification.* This plan sequences the build of the apparatus proposed in [`conformance-architecture.md`](../../design/conformance-architecture.md). It changes no design decision; it only orders them into milestones with explicit entrance/exit criteria. **No milestone starts until the proposal is ratified** (the proposal's own standing rule).
 
-**Companion.** A sibling staged plan for the Lumen conformance effort sequences on its own track; the two are coherent, not interleaved.
+**Companion.** A sibling staged plan for the Lumen conformance effort sequences on its own track; the two are coherent, not interleaved. Milestone numbers here are `bdp-conformance-dev0 … dev5`; the Lumen plan's `lumen-0.3.0-dev0 …` form an independent track with different per-milestone meaning, so qualify them when co-spoken.
 
 ---
 
@@ -60,19 +60,19 @@ dev0→dev2 are strictly sequential (each witnesses against the prior). dev3 and
 
 **Scope:** a **corpus-blind, second-language cleanroom** core implementation — its author reads the catalog + a generic architecture note only, never the corpus. The runner replays the core corpus against T2 as an ordinary subject. Every divergence is dispositioned before fixing (spec-ambiguity / corpus-bug / impl-bug / harness-bug) and each implementer's and corpus author's **initial independent reading is archived immutably** before any convergence.
 
-**Exit — this declares the CORE PHASE complete (ruling #7):** core-T2 passes the core corpus with every divergence dispositioned and fixed on the right artifact; initial independent readings archived. If T2 cost forces a slip, the claim is downgraded honestly ("core phase proves realizability only; independence to follow") rather than declaring the phase done on T0-green.
+**Exit — this declares the CORE PHASE complete (ruling #7):** core-T2 passes the core corpus with every divergence dispositioned and fixed on the right artifact; initial independent readings archived. A `spec-ambiguity` disposition is **not** self-resolved by the cleanroom or corpus author — it routes to the spec owner (→ Donna for a ruling), and the fix lands only after the ruling, so a genuine spec hole cannot be silently patched on the corpus. If T2 cost forces a slip, the claim is downgraded honestly ("core phase proves realizability only; independence to follow") rather than declaring the phase done on T0-green.
 
 ## dev3 — Engineering realism, published interface, gateway subject
 
 **Entrance:** dev2 exit green (core independently witnessed).
 
-**Scope:** the reference implementation's backends wired as **T1** subjects over the runner, exercising genuine-concurrency behavior T0 cannot reach (racing writers, revision guards under contention) and restart-persistence. The **release manifest + compatibility policy** stood up — a manifest binding content identities of the catalog, corpus, coverage/obligation list, and runner + assertion-library versions, with semver-style additive-vs-breaking classification and stale-pin detection. The **subject execution contract** implemented: capabilities from the subject's discovery surface; base URL / auth / seeding / inter-case reset in a runner-side config, with a config fallback for subjects lacking discovery. At least one **gateway-fronted** subject validated (contract-conformance scope, with the T1 caveat for its consistency/concurrency behavior).
+**Scope:** the reference implementation's backends wired as **T1** subjects over the runner, exercising genuine-concurrency behavior T0 cannot reach (racing writers, revision guards under contention) and restart-persistence. The **release manifest + compatibility policy** stood up — a manifest binding content identities of the catalog, corpus, coverage/obligation list, and runner + assertion-library versions, with semver-style additive-vs-breaking classification and stale-pin detection. The catalog's content-identity **is** the existing core-only `BDP_SPEC_REVISION` stamp (`canonical-spec-revision.mjs`, invariant across pack moves) — optionally a superset also pinning corpus + runner + assertion-lib — never a second competing revision scheme. The **subject execution contract** implemented: capabilities from the subject's discovery surface; base URL / auth / seeding / inter-case reset in a runner-side config, with a config fallback for subjects lacking discovery. At least one **gateway-fronted** subject validated (contract-conformance scope, with the T1 caveat for its consistency/concurrency behavior).
 
 **Exit:** T1 backends green over the wire including concurrency races; a tagged release emits a manifest; a downstream consumer can pin a release and validate against it; ≥1 gateway subject validated through the subject-agnostic seam.
 
 ## dev4 — Packs: loader + first fault-bearing pack
 
-**Entrance:** dev3 exit green **and** the core-wire ruling on pack outcomes + the Problem-vs-Reply taxonomy landed.
+**Entrance:** dev3 exit green **and** the core-wire ruling on pack outcomes + the Problem-vs-Reply taxonomy landed (tracked at `gastownhall/bdp#638`).
 
 **Scope:** the Python pack loader and the language-neutral declared pack contract; the first real pack (issue) authored under the §8 independence discipline — independent implementer (bodies from the rendered markdown, blind to the corpus) and a blind corpus. Per-loaded-catalog obligation/fault denominator. The sub-obligation authoring contract applied at the pack **hardening gate** (ratchet, not tax). The Problem-vs-Reply outcome identity live in the gate.
 
