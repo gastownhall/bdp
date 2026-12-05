@@ -1,0 +1,22 @@
+// =============================================================================
+// induced/ops.lumen — the v0 custom-method operations AS BUILT  (SCAFFOLD)
+// =============================================================================
+// Induced from the published beads v0 HTTP protocol. v0 exposes its non-CRUD
+// operations as AIP-style `:verb` custom methods. Scaffold: outlined here,
+// induced in full next. Protocol surface only.
+// =============================================================================
+
+// > **Todo** — induce the custom methods as v0 spells them (all `:verb` on the
+// > issues collection or an {id}):
+// >   lifecycle:  :claim  :claimNext  :release  :heartbeat  :close  :reopen
+// >               :compareAndSetMetadata
+// >   bulk/admin: :sweep  :batchClose  :applyBatch  :batchCreate
+// >   graph:      dependencies:{add, remove, tree, blocking, cycles}
+// >   changes:    events:watch  (the SSE channel — see table row 11; a passthrough,
+// >               not an op to re-model)
+
+// > **Open** — the enhanced gap: these become model-as-op callables reached
+// > through the generic `call` (BDP `/{opPath}/-/call`), with pack-partitioned
+// > target paths (`issue/claim`, `memory/supersede`, `stdlib/query`). The v0
+// > `:verb` forms stay for the frozen surface; new ops ride `call`. (Table rows
+// > 2–4.)

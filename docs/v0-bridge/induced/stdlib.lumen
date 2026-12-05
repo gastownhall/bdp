@@ -1,0 +1,18 @@
+// =============================================================================
+// induced/stdlib.lumen — the v0 read primitives AS BUILT  (SCAFFOLD)
+// =============================================================================
+// Induced from the published beads v0 HTTP protocol. The generic read surface as
+// it exists over the Issue domain today. Scaffold: outlined here, induced in full
+// next. Protocol surface only.
+// =============================================================================
+
+// > **Todo** — induce the read primitives as v0 exposes them:
+// >   get    — GET  /v0/beads/issues/{id}          (single read; a miss is 404)
+// >   list   — GET  /v0/beads/issues               (collection; cursor paging)
+// >   query  — GET  /v0/beads/issues:query?q=…      (boolean expression over fields)
+// > Note the search-vs-query split: `:query` takes a parsed boolean `q`; the
+// > memory plane's list takes a substring `search` and deliberately NOT `q`.
+
+// > **Open** — the enhanced gap: a generic, type-agnostic get/list/query that is
+// > not Issue-bound, with selector → field projection and Filter → query, carried
+// > through `call`. (Table rows 1–2.)

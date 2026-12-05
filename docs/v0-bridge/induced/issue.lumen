@@ -1,0 +1,25 @@
+// =============================================================================
+// induced/issue.lumen — the v0 Issue surface AS BUILT  (SCAFFOLD)
+// =============================================================================
+// Induced from the published beads v0 HTTP protocol. The Issue path is the rich,
+// frozen core of v0. This file is a scaffold: the surface is outlined here and
+// induced in full in the next iteration. Protocol surface only.
+// =============================================================================
+
+/// description: A v0 issue id — one opaque path segment on the wire (a structured BDP id is percent-encoded into it; dispatch is type-agnostic).
+type IssueId is string
+
+// > **Todo** — induce the full Issue representation (the single flat schema with
+// > its domain field-families) and the reads/writes:
+// >   GET    /v0/beads/issues/{id}                 (get)
+// >   GET    /v0/beads/issues                       (list)
+// >   GET    /v0/beads/issues:query?q=…             (query — boolean expr)
+// >   POST   /v0/beads/issues:batchCreate           (create; RequestedId exact|prefix)
+// >   PATCH  /v0/beads/issues/{id}                  (update)
+// >   DELETE /v0/beads/issues                       (delete)
+// > `issue_type` is a free-string LABEL, not a type. The sole edge is Dependency
+// > (Issue↔Issue, hard-blocking). Lifecycle and graph verbs live in ops.lumen.
+
+// > **Open** — the enhanced gap: typed-resource framing, and routing lifecycle /
+// > graph verbs as model-as-op callables over `call` rather than as fixed v0
+// > custom methods. (Table rows 2–4.)

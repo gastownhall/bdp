@@ -1,0 +1,78 @@
+// =============================================================================
+// induced/memory.lumen — the v0 memory surface AS BUILT
+// =============================================================================
+// Induced from the published beads v0 HTTP protocol. This is the AS-BUILT
+// baseline, not the target: it models what v0 does today so the gap to the
+// idealized Memory pack (specs/src/packs/memory) is explicit. Protocol surface
+// only — routes, envelope, parameters, status codes.
+//
+// THE HEADLINE GAP. In v0, a memory is a flat (key, value) pair. It is NOT a
+// Bead: no id-as-identity, no revision, no provenance, no type, no
+// relationships. The idealized pack models Memory as a Bead with the Constraint
+// family and five rel<Source, Target> relationship beads. Closing that gap is
+// the enhanced set (cross-impact table rows 6–10); this file states the start.
+// =============================================================================
+
+/// description: A v0 memory key — one opaque string. When a caller stores without a key, the key is derived from the content.
+type MemoryKey is string
+
+/// description: A v0 memory — a flat key/value pair. NOT a Bead: it carries no id, revision, provenance, type or relationship. `value` is stored verbatim and is never withheld.
+/// normative: This is the whole representation. There is no envelope beyond these two members on the released v0 wire.
+type Memory = {
+  key:   MemoryKey,
+  value: string,
+}
+
+/// description: The result of a store: the stored pair plus whether it replaced an existing value under the same key.
+type RememberedMemory = {
+  key:      MemoryKey,
+  value:    string,
+  replaced: boolean,
+}
+
+/// description: A page of memories. `hasMore` is present for forward compatibility; the released surface returns the whole set at once, ordered by key.
+type MemoriesPage = {
+  items:   [Memory],
+  hasMore: boolean,
+}
+
+// -----------------------------------------------------------------------------
+// The four verbs — the frozen CLI surface over the v0 memory plane.
+// -----------------------------------------------------------------------------
+
+/// description: remember — store a memory. With a key, upsert in place; without one, the key is derived from the content.
+/// cli.name: remember
+/// openapi: POST /v0/beads/memories  (body { content, key? })
+fn remember(content: string, key?: MemoryKey) -> RememberedMemory
+
+/// description: recall — read one memory by key. A miss is a 404.
+/// cli.name: recall
+/// openapi: GET /v0/beads/memories/{key}
+fn recall(key: MemoryKey) -> Memory
+
+/// description: memories — list memories, optionally filtered by a substring search over content. The search parameter is `search`, deliberately not `q`.
+/// cli.name: memories
+/// openapi: GET /v0/beads/memories?search={substring}
+fn memories(search?: string) -> MemoriesPage
+
+/// description: forget — delete one memory by key. Nothing-to-remove is a 404, so a retried forget can tell removal from absence.
+/// cli.name: forget
+/// openapi: DELETE /v0/beads/memories/{key}
+fn forget(key: MemoryKey) -> Memory
+
+// -----------------------------------------------------------------------------
+// Gaps to close (enhanced set).
+// -----------------------------------------------------------------------------
+
+// > **Open** — memory is not a Bead here. The enhanced set makes the memory id a
+// > bead id (so an un-keyed `remember` allocates an id rather than hashing
+// > content), and adds a revision carrier (`?revision=` on recall, a history
+// > listing), provenance, and type/authority to the representation. The four
+// > verbs above do not change; their backing does. (Table rows 6–9.)
+
+// > **Open** — no relationships. The idealized pack carries five rel<Source,
+// > Target> relationship beads (References, SupersededBy, Requires,
+// > Subrequirement, SubjectTo), some heterogeneous (one endpoint may be any
+// > bead, including an Issue). v0 has no carrier for them; the enhanced set
+// > tunnels them as callables over `call`, backend-capability-gated, with new
+// > additive CLI verbs (e.g. `bd memory references`). (Table rows 3, 10.)
