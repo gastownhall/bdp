@@ -1,0 +1,87 @@
+---
+title: Canonical CLI spec — wire↔CLI conformance plan
+status: source
+owner: shelly
+updated: 2026-12-04
+---
+
+# Canonical CLI spec — wire↔CLI conformance plan
+
+`bdp-cli.md` is promoted to `specs/src/bdp-cli.md` — a first-class normative spec beside
+`core/core.lumen`, `bdp.md` and `packs/`, not a design note under `docs/cli-design/`.
+
+**Goal:** every protocol element the wire defines is accounted for in the canonical CLI spec,
+and the `bdp` CLI implements that spec conformantly — with a drift gate that fails when the two
+part ways, the same way `core.lumen → specs/generated/{openapi,schema,core.md}` is drift-gated
+today. Donna's standing framing: *we are wildly off* right now; this plan makes "off" visible
+and closeable instead of discovered by hand at demo time.
+
+**Scope order:** **core first** (Donna), then packs.
+
+## Where this starts from (not a blank page)
+
+- `specs/src/bdp-cli.md` — 900 lines, §1 Connecting · §2 Universal flags · §3 primitives route
+  table · §4 scope-in-id · §5 projection · §6 typed commands · §7 introspection · §8 aliases ·
+  §9 service CLI · §10 errors/exit · Appendix A (beads 1.3.4 v0 parity) · Appendix B (trifecta
+  convergence).
+- `docs/spec-review/cli-mismatches.md` — the prior reconciliation of the CLI against
+  Core/Write/Types: **CLI-01 … CLI-19**. Several are still **Open** and are squarely this scrub's
+  work: CLI-09 (Callables `call`), CLI-10 (idempotency keys minted unconditionally),
+  CLI-13 (`delete` lacks a `revisionProvenance` flag the wire's `deleteBead` admits),
+  CLI-14 (`connect`), CLI-15 (response envelope), CLI-17 (short Type names), CLI-18 (human
+  output), CLI-19 (`--revision-provenance` open `metadata`). These rows name owner *Trish*
+  historically; ownership now sits with Shelly for `bdp-cli.md` (the wire-neutral CLI spec).
+- `specs/generated/{openapi,schema,core.md}` — the generated catalog: the machine-readable
+  inventory of core ops and their request fields that the CLI must cover.
+- `core/core.lumen` (2278 lines) — the authoritative wire source the catalog is generated from.
+
+## The conformance machinery (to build)
+
+A **CLI-coverage gate**, modelled on the existing spec drift gate:
+
+1. **Enumerate the wire surface** from the generated catalog (`specs/generated/openapi` +
+   `schema`): every core operation and every request field it carries — not re-parsed by hand,
+   read from the producer (so the gate can't drift from the wire).
+2. **Enumerate the CLI surface** from `specs/src/bdp-cli.md`: the §3 route table (op → verb) and
+   the flags/args/positionals each verb accepts (§2 universal, §5 projection, §6 typed).
+3. **Assert the mapping both ways:** every (op, wire-field) has a CLI spelling (flag / arg /
+   positional / documented omission with a reason), and every CLI arg has a wire backing. A gap
+   on either side is a finding, keyed like the conformance fault surface so it can't pass by
+   measuring nothing.
+4. **Implementation conformance:** the `bdp` CLI (bdp-rs `crates/bdp-cli`) is checked against the
+   spec — the verbs, flags and exit codes it actually exposes match §3/§10.
+
+Oracle: Donna names `bd connect` over **v0 HTTP** as the bar (gaps: id syntax, likely more; if it
+conflicts with BDP we may tweak the beads codebase). Note the live demo target
+**chris-bot.sellsbrothers.com speaks *native* BDP 0.2.3**, not the `/v0/beads` legacy wire — so it
+is the live BDP conformance target, while the v0 id-encoding / colon-verb edge (Briana's lane) is
+the interop oracle for Appendix A.
+
+## Stages
+
+- **cli0 — promote + scaffold *(this PR)*.** Move `bdp-cli.md` → `specs/src/`; fix its internal
+  links; this plan. A draft PR to iterate the spec text on. *(This PR does NOT yet sweep the ~25
+  inbound references to the old path or build the gate — see open decisions.)*
+- **cli1 — core wire↔CLI inventory.** Build the coverage gate (steps 1–3) over core; produce the
+  discrepancy list; fold in / close the Open core CLI-xx rows. Exit: gate green over core, every
+  gap either spelled in the CLI or a documented, reasoned omission.
+- **cli2 — `bdp` implementation conformance.** Reconcile `crates/bdp-cli` with the spec (verbs,
+  flags, exit codes); the CLI implements what the spec says. Exit: step 4 green.
+- **cli3 — packs.** Extend the gate to the typed/pack surface (§6), stdlib + issue.
+
+## Open decisions (to settle with Donna on this PR)
+
+1. **Move scope.** This PR moves *only* `bdp-cli.md`. Its companions stay under
+   `docs/cli-design/` (`scope-and-references.md`, `read-output.md`, `overview/`, `query-ir/`).
+   Do we also promote the companions, or keep them as design notes and let the canonical spec
+   absorb what's normative?
+2. **Inbound references.** ~25 files still point at `docs/cli-design/bdp-cli.md` (active:
+   `cli-mismatches.md`, `test-cli-correspondence.md`, `experimental/packs.md`, `apps/README.md`,
+   `fixtures/client-handoff/*`, the `docs/spec-review/*` set; the rest are historical/review and
+   should NOT change). Sweep them in cli1.
+3. **CLI-xx ownership.** The 19-row audit names Trish; confirm Shelly now carries the CLI-spec
+   rows so cli1 can close them under one owner.
+
+## Related
+- Methodology mirrors `docs/plans/conformance/conformance-build-plan.md` (staged milestones with
+  real entrance/exit, doc-canonical through ratification, then shredded to a linked issue graph).

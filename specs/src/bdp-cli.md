@@ -10,8 +10,8 @@ The `bdp` CLI is a **generic, discovery-driven `rep<T>` client**. Two layers:
   because the connected scope advertises the Issue pack.
 
 This document is the **universal surface**: the primitives and the projection rules. The
-typed surface is specified by each pack ([issue.lumen](../../specs/src/packs/issue/issue.lumen),
-[stdlib.lumen](../../specs/src/packs/stdlib/stdlib.lumen)); §"Typed commands" pins how the
+typed surface is specified by each pack ([issue.lumen](packs/issue/issue.lumen),
+[stdlib.lumen](packs/stdlib/stdlib.lumen)); §"Typed commands" pins how the
 CLI renders it. The pre-v0.2 beads CLI (Links, History, Transfer, …) is archived in
 [legacy-beads-cli.md](legacy-beads-cli.md) and is NOT part of v0.2.3.
 
@@ -35,12 +35,12 @@ CLI renders it. The pre-v0.2 beads CLI (Links, History, Transfer, …) is archiv
 > `list`/`revisions` returning `ResourcePage` with full `rep` items. The reasoning that produced
 > the old `:verb` proposal was sound and is preserved in §3 — only its conclusion was overtaken.
 
-[core.lumen]: ../../specs/src/core/core.lumen
-[core.lumen#PathString]: ../../specs/src/core/core.lumen
-[core.lumen#ServiceDescriptor]: ../../specs/src/core/core.lumen
-[core.lumen#ResourcePage]: ../../specs/src/core/core.lumen
-[core.lumen#Capabilities]: ../../specs/src/core/core.lumen
-[core.lumen#Alias]: ../../specs/src/core/core.lumen
+[core.lumen]: core/core.lumen
+[core.lumen#PathString]: core/core.lumen
+[core.lumen#ServiceDescriptor]: core/core.lumen
+[core.lumen#ResourcePage]: core/core.lumen
+[core.lumen#Capabilities]: core/core.lumen
+[core.lumen#Alias]: core/core.lumen
 
 ---
 
@@ -165,7 +165,7 @@ internal scope *name* (`inmem`, …). `This`/absent and the base URL are the onl
 ## 5. Projection — read-shaping
 
 Every read (`show`, `list`, `revisions`, and the discovered `query`) accepts a **selector**
-that projects the `rep` before it is returned ([core.lumen#selector](../../specs/src/core/core.lumen)):
+that projects the `rep` before it is returned ([core.lumen#selector](core/core.lumen)):
 
 - `--include <json-pointer>` — keep only these subtrees (repeatable).
 - `--omit <json-pointer>` — drop these subtrees (repeatable).
@@ -359,7 +359,7 @@ A human-friendly name bound to a resource, kept in a well-known registry at
 `/sys/aliases/<name>` (a system resource, like `/sys/changes` / `/sys/capabilities`). An alias
 is a **single-hop, same-scope** pointer (never an alias of an alias, never cross-scope);
 resolving through it is a transparent rewrite — the reply carries `Content-Location` naming the
-target's canonical id. See [core.lumen#Alias](../../specs/src/core/core.lumen).
+target's canonical id. See [core.lumen#Alias](core/core.lumen).
 
 - `bdp alias <name> <target>` — bind; the shorthand for `set`. **Git-style precedence:** if the
   first argument is a known subcommand (`set`/`unset`/`show`/`list`) it dispatches there, so to
