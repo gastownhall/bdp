@@ -498,9 +498,9 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         evidence: "gastownhall/bdp#430 item 7",
     },
     Registration {
-        text: "A patch whose path names an envelope member (`/id`, `/provenance`, `/createdAt`, `/storageClass`, `/retired`), the whole-document root (`\"\"`), or a property declared `computed` or `readonly` faults — for ANY JSON Patch operation, and for the `from` pointer of `move`/`copy` — whatever the implementation's patch document contains.",
+        text: "A patch whose path names an envelope member (`/id`, `/provenance`, `/createdAt`, `/storageClass`, `/retired`), the whole-document root (`\"\"`), or a property declared `computed` or `readonly` faults — for ANY JSON Patch operation, and for the `from` pointer of `move`/`copy` — whatever the implementation's patch document contains. The protection is on the ACCESS-MODE CONTRACT of the resulting representation, not the literal path set: a patch that would ADD, CHANGE or REMOVE any non-settable member (a `computed`/`readonly` property or a service-set envelope member) faults EVEN WHEN no operation names it directly — as when `replace`/`remove` targets an ANCESTOR (such as `/body` or `/body/settings`) whose value carries or drops a nested non-settable member, or a `move`/`copy` lands one. A service MUST validate against the representation the patch would produce, never only the paths it mentions; the fault is `400` (`invalid-parameter`), as for a forged non-settable member on `create`.",
         disposition: Disposition::Waived,
-        evidence: "gastownhall/bdp#430 item 8",
+        evidence: "gastownhall/bdp#593 (ancestor / resulting-representation tightening); gastownhall/bdp#430 item 8",
     },
     Registration {
         // RULED since this was first registered: the obligation now says ANY reader of an export
