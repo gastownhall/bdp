@@ -278,6 +278,14 @@ pub const SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE: &[(&str, &str, &str)] = &
     ("POST", "/:eval", "the query pack (`eval`), same disposition as `apply`."),
 ];
 
+/// A concrete id that no declared path and no action word contains, so that substituting it into a
+/// path template and then replacing it back out cannot hit anything else.
+///
+/// Shared by both halves of the #637 cross-check — the router check in this file and the typed
+/// client's recorded-path check in `tests/gate.rs` — so the sentinel is one string, not two that
+/// could drift apart.
+pub const PATH_WITNESS_ID: &str = "path-witness-id";
+
 /// The 13 core primitives, for sanity-checking the denominator against the spec surface.
 pub const CORE_PRIMITIVES: [&str; 13] = [
     "get", "pull", "push", "call", "cancel", "create", "put", "patch", "delete", "list",
@@ -3465,10 +3473,6 @@ mod tests {
     // path that the generator and the subject both implement stays green: this check binds the
     // subject to the catalog, not the catalog to the spec.
 
-    /// A concrete id that no declared path and no action word contains, so that replacing it back
-    /// out of a request path cannot hit anything else.
-    const WITNESS_ID: &str = "path-witness-id";
-
     /// What the SUBJECT serves at a (method, request path): one of the catalog's primitives (with
     /// the id its router extracted), one of the subject's own non-primitive routes, or nothing.
     #[derive(Debug, Clone, PartialEq, Eq)]
@@ -3594,13 +3598,13 @@ mod tests {
         let mut out: Vec<(String, String)> = Vec::new();
         for m in METHODS {
             out.push((m.to_string(), "/".to_string()));
-            out.push((m.to_string(), format!("/{WITNESS_ID}")));
+            out.push((m.to_string(), format!("/{PATH_WITNESS_ID}")));
             for a in action_words(declared) {
                 for path in [
                     format!("/-/{a}"),              // the fence at the scope root
-                    format!("/{WITNESS_ID}/-/{a}"), // the fence on a resource
-                    format!("/{WITNESS_ID}/{a}"),   // the retired sub-path form
-                    format!("/{WITNESS_ID}:{a}"),   // the retired custom-method form
+                    format!("/{PATH_WITNESS_ID}/-/{a}"), // the fence on a resource
+                    format!("/{PATH_WITNESS_ID}/{a}"),   // the retired sub-path form
+                    format!("/{PATH_WITNESS_ID}:{a}"),   // the retired custom-method form
                     format!("/:{a}"),               // the custom-method form at the scope root
                     format!("/{a}"),                // the action word used as a bare id
                     format!("/sys/{a}"),            // the reserved system root
@@ -3620,7 +3624,7 @@ mod tests {
     fn declared_paths_the_subject_does_not_serve(declared: &[DeclaredRoute]) -> Vec<String> {
         let mut out = Vec::new();
         for r in declared {
-            let path = r.render(WITNESS_ID);
+            let path = r.render(PATH_WITNESS_ID);
             match serving(&r.method, &path) {
                 Serving::Primitive(op, _) if op == r.op => {}
                 other => out.push(format!(
@@ -3849,7 +3853,7 @@ mod tests {
     #[test]
     fn the_subject_route_register_names_only_live_subject_routes() {
         for (method, shape, _why) in SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE {
-            let path = shape.replace("{}", WITNESS_ID);
+            let path = shape.replace("{}", PATH_WITNESS_ID);
             match serving(method, &path) {
                 Serving::SubjectOwn => {}
                 Serving::NotARoute => panic!(

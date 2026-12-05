@@ -22,6 +22,7 @@ use bdp_primitives::{
     Guards, Id, IdModel, JsonPatch, Kind, PatchCaps, PrimitiveCapabilities, PutCaps, RawJson,
     Representation, ExportRecord, FieldPath, ListCondition, ListFilter, Page, PushEvent, PushResult,
     Request, ResourceId, Cursor,
+    ImportStrategy,
     Rev, RevisionModel, Scope, ScopeCapabilities, Selector, SortDirection, SortKey, StorageClass,
 };
 use bdp_protocol::http::{send, Outgoing};
@@ -6553,4 +6554,226 @@ fn the_reported_spec_version_is_read_from_the_document() {
         "the reported version must come from the document's `info.version`, not from a literal"
     );
     assert!(!from_doc.is_empty(), "a blank version would print as `v` and read as a formatting bug");
+}
+
+
+// ---- #637: the typed client's request paths --------------------------------
+//
+// THE HALF A ROUTER CHECK DOES NOT REACH. `bdp_gate`'s `the_subject_serves_every_declared_path`
+// cross-checks the paths the subject SERVES against the catalog. This cross-checks the paths the
+// typed `RemoteScope` SENDS. They are different surfaces in different files, and most cases here
+// drive the client rather than `raw_*`, so they inherit its templates: `client.rs` builds
+// `/{}/-/pull`, `/-/create`, `/{}/-/revisions` and the rest as format strings of its own. A
+// cross-check that covered only the router would leave #637 half-closed while looking done — the
+// catalog could move a path, the router could move with it, and every typed case would keep
+// driving the old URL.
+//
+// OBSERVED, NOT DERIVED, and that distinction is the instrument. Having `client.rs` BUILD its
+// targets from the catalog would make the two agree by construction and destroy the independence
+// that catches the divergence: the client is this repo's own code, as the router is. So the client
+// is left alone and its request line is read off a socket.
+
+/// A listener that answers nothing and records what was asked of it.
+///
+/// A real `Server` is deliberately NOT used: a scope behind the socket would answer, and a case
+/// that reads an answer measures what the subject did with the request rather than the request. The
+/// recorder replies `500` to every request, so each client method returns an error that is
+/// discarded — the request LINE is the whole measurement.
+struct PathRecorder {
+    listener: TcpListener,
+}
+
+impl PathRecorder {
+    /// Accept ONE request, record its (method, target), and answer 500.
+    async fn take(&self) -> (String, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (mut sock, _) = self.listener.accept().await.expect("the recorder accepts");
+        let mut head = Vec::new();
+        let mut chunk = [0u8; 2048];
+        loop {
+            let n = sock.read(&mut chunk).await.expect("the recorder reads the request");
+            if n == 0 {
+                break;
+            }
+            head.extend_from_slice(&chunk[..n]);
+            if head.windows(4).any(|w| w == b"\r\n\r\n") {
+                break;
+            }
+        }
+        let _ = sock
+            .write_all(b"HTTP/1.1 500 Internal Server Error\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+            .await;
+        let _ = sock.shutdown().await;
+        let text = String::from_utf8_lossy(&head);
+        let first = text.lines().next().unwrap_or_default();
+        let mut parts = first.split(' ');
+        let method = parts.next().unwrap_or_default().to_string();
+        let target = parts.next().unwrap_or_default().to_string();
+        assert!(
+            !method.is_empty() && target.starts_with('/'),
+            "the recorder read no request line (got {first:?}) — a measurement of nothing would \
+             make every comparison below vacuous"
+        );
+        (method, target)
+    }
+}
+
+/// The SHAPE the client sent at: the recorded target with its query string dropped and the
+/// sentinel id replaced by `{}`, so it can be compared with a declared path template.
+fn sent_shape(target: &str) -> String {
+    let path = target.split('?').next().unwrap_or(target);
+    path.replace(bdp_gate::PATH_WITNESS_ID, "{}")
+}
+
+/// Compare what the client SENT against what the catalog DECLARES, in both directions: a recorded
+/// request at a path or method the catalog does not declare for that operation, and an operation
+/// the catalog declares that the client never requested at all.
+///
+/// Takes the recordings as a PARAMETER so the mutant arms below can drive the real comparison with
+/// a de-fenced recording and with one removed. A comparison whose input cannot be varied can only
+/// be observed passing.
+fn client_path_divergences(recorded: &[(&str, String, String)]) -> Vec<String> {
+    let mut out = Vec::new();
+    for (op, method, target) in recorded {
+        let shape = sent_shape(target);
+        let Some(d) = bdp_gate::declared_route(op) else {
+            out.push(format!(
+                "the client requests `{op}` at `{method} {shape}`, but the catalog declares `{op}` \
+                 at no path at all"
+            ));
+            continue;
+        };
+        if &d.method != method || d.shape() != shape {
+            out.push(format!(
+                "the typed client requests `{op}` at `{method} {shape}`, but the catalog declares \
+                 it at `{} {}`",
+                d.method, d.path
+            ));
+        }
+    }
+    for d in bdp_gate::declared_routes() {
+        if !recorded.iter().any(|(op, _, _)| *op == d.op) {
+            out.push(format!(
+                "the catalog declares `{}` at `{} {}` and no recording of the typed client covers \
+                 it — the path this operation is sent at is UNMEASURED, not clean",
+                d.op, d.method, d.path
+            ));
+        }
+    }
+    out
+}
+
+/// DIRECTION ONE for the typed client: every operation the catalog declares is REQUESTED by
+/// `RemoteScope` at the declared (method, path).
+#[test]
+fn the_typed_client_requests_every_operation_at_its_declared_path() {
+    on_a_big_stack(|| block_on(the_typed_client_requests_every_operation_at_its_declared_path_inner()));
+}
+
+async fn the_typed_client_requests_every_operation_at_its_declared_path_inner() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind loopback");
+    let addr = listener.local_addr().expect("local addr").to_string();
+    let rec = PathRecorder { listener };
+
+    // NO DISCOVERY ROUND-TRIP and NO CAPABILITIES: `with_capabilities` is the embedding
+    // constructor, and the client's own tests pin that an empty capability set still ATTEMPTS the
+    // request (`a_carryable_request_is_attempted_rather_than_refused`). So every method below
+    // reaches the transport, which is where its path becomes observable.
+    let r = RemoteScope::with_capabilities(
+        &addr,
+        ScopeCapabilities {
+            storage_classes: Vec::new(),
+            revision_model: RevisionModel::Versioned,
+            id_model: IdModel::Permanent,
+        },
+        Vec::new(),
+    )
+    .expect("the recorder's address parses");
+
+    let id = Id(bdp_gate::PATH_WITNESS_ID.into());
+    let rid = ResourceId::head(Scope::This, id.clone());
+    let events = vec![PushEvent { ordinal: None, body: RawJson(Bytes::from_static(br#"{"n":1}"#)) }];
+    // A WHOLE export stream: the client refuses an unterminated one before sending, which would
+    // record no path for `import` at all.
+    let stream = vec![
+        ExportRecord::Begin(bdp_primitives::ExportBegin { cursor: Cursor(Bytes::from_static(b"c")) }),
+        ExportRecord::End(bdp_primitives::ExportEnd { count: 0 }),
+    ];
+
+    // One method, one recorded request, in the same `join!` — the client blocks on the response, so
+    // the recorder has to be polled alongside it rather than after it.
+    let mut recorded: Vec<(&str, String, String)> = Vec::new();
+    macro_rules! drive {
+        ($op:literal, $call:expr) => {{
+            let (_answer, (method, target)) = tokio::join!($call, rec.take());
+            recorded.push(($op, method, target));
+        }};
+    }
+
+    drive!("get", r.get(&rid, None));
+    drive!("create", r.create(None, note_body("witness")));
+    drive!("put", r.put(rid.clone(), note_body("witness"), Guards::default()));
+    drive!("patch", r.patch(rid.clone(), json_patch(r#"[{"op":"replace","path":"/body/text","value":"v"}]"#), None));
+    drive!("delete", r.delete(rid.clone(), None, false, false));
+    let no_filter = ListFilter(vec![]);
+    drive!("list", r.list(&no_filter, &[], Page::default()));
+    drive!("export", r.export(&no_filter, None, false, Page::default()));
+    drive!("import", r.import(&stream, ImportStrategy::SetCurrent));
+    drive!("pull", r.pull(&rid, Page::default(), None, None));
+    drive!("push", r.push(&rid, &events));
+    drive!("revisions", r.revisions(&rid, None, Page::default()));
+    drive!("call", r.call(&rid, Request(RawJson(Bytes::from_static(b"{}"))), CallMode::Sync));
+    drive!("cancel", r.cancel(rid.clone()));
+
+    // NOT VACUOUS: a recording per declared operation, each with a real request line. If the drive
+    // list fell behind the catalog, `client_path_divergences` reports the missing operation as
+    // UNMEASURED rather than clean — asserted here too, so the population is pinned at the site
+    // that builds it.
+    assert_eq!(
+        recorded.len(),
+        bdp_gate::declared_routes().len(),
+        "{} operation(s) driven against {} declared route(s) — an operation this test never sends \
+         is one whose client path is not checked at all",
+        recorded.len(),
+        bdp_gate::declared_routes().len()
+    );
+
+    let diverged = client_path_divergences(&recorded);
+    assert!(
+        diverged.is_empty(),
+        "{} typed-client request path(s) are not what the catalog declares:\n  {}\n\nThe cases in \
+         this file mostly drive `RemoteScope`, so they inherit these templates: a divergence here \
+         is every typed case driving a URL the spec does not declare.",
+        diverged.len(),
+        diverged.join("\n  ")
+    );
+
+    // AND THE COMPARISON MUST RED ON THE DEFECT CLASS. Both arms drive the real comparison: a
+    // client that de-fenced a path (the plausible wrong way — the pre-#634 `pull` spelling), and a
+    // client that stopped sending an operation at all.
+    let de_fenced: Vec<(&str, String, String)> = recorded
+        .iter()
+        .map(|(op, m, t)| {
+            if *op == "pull" {
+                ("pull", m.clone(), format!("/{}", bdp_gate::PATH_WITNESS_ID))
+            } else {
+                (*op, m.clone(), t.clone())
+            }
+        })
+        .collect();
+    let reds = client_path_divergences(&de_fenced);
+    assert!(
+        reds.iter().any(|d| d.contains("`pull`") && d.contains("/-/pull")),
+        "a client sending `pull` at the bare resource path must red, naming pull and the declared \
+         path; got {reds:?}"
+    );
+
+    let dropped: Vec<(&str, String, String)> =
+        recorded.iter().filter(|(op, _, _)| *op != "push").cloned().collect();
+    assert!(
+        client_path_divergences(&dropped)
+            .iter()
+            .any(|d| d.contains("`push`") && d.contains("UNMEASURED")),
+        "an operation no recording covers must be reported unmeasured, never passed over in silence"
+    );
 }
