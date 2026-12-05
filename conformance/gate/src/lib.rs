@@ -522,10 +522,19 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#430 item 11",
     },
+    // #452 LANDED (the retired-target arm). The spec reworded this line in lockstep (#645) and the
+    // subject now rejects a non-tombstone record whose target id is RETIRED as a per-record
+    // `Conflicted`, never a request-level `410` (#646). KEPT Waived, NOT flipped to Behavioural:
+    // the line is FIVE clauses and the #452 case reaches ~one-and-a-half (the retired-target arm of
+    // "cannot apply -> Conflicted", and "the load continues"). acceptedThrough-is-last-PROCESSED,
+    // Conflicted-counts-so-resume-SKIPS, dropped-and-resumed convergence, tombstone-is-APPLIED-by-
+    // minting, and apply-failure for causes OTHER than a retired target are all unexercised. A
+    // whole-line Behavioural would be the half-true registration this ledger exists to stop (cf. the
+    // no-change note above, and item 14's sibling partial below). The residual stays #430 item 12.
     Registration {
         text: "`acceptedThrough` is the last PROCESSED record — applied OR rejected — NOT the last success. A `Conflicted` record counts toward `acceptedThrough`, so resume SKIPS it and never re-offers it; a dropped-and-resumed import converges to the same per-record fates as one uninterrupted call. A record the scope cannot apply is rejected PER-RECORD as `Conflicted` (`reason` naming the cause), never a request-level fault — INCLUDING a non-tombstone record whose target id is RETIRED in the scope (the unpinned write a bare `put` would alone fault `410`): under `import` it is one `Conflicted` result and the load continues. A TOMBSTONE record is the distinct case — it is APPLIED by minting the tombstone (below). So `import`'s only request-level fault stays `400` — a malformed stream or a static-bound breach, not a per-record apply failure.",
         disposition: Disposition::Waived,
-        evidence: "gastownhall/bdp#430 item 12; gastownhall/bdp#452 (retired-target record is Conflicted, not a request-level 410)",
+        evidence: "PARTIAL, kept Waived. gastownhall/bdp#430 item 12 for the whole line. gastownhall/bdp#452 ruled the retired-target arm -- a non-tombstone record onto a RETIRED id is one `Conflicted` result, never a request-level `410` -- and that arm is now behaviourally exercised by import_retired_target_is_per_record_conflicted (id_model=Permanent only; it retires an id, confirms it reads back Erased, imports a live record onto it, and asserts a client 200 not a 410, a `conflicted` result whose `reason` names the erased target, the load CONTINUED past the conflict (an `accepted` arm plus the live record reads back), and tallies.conflicts records the id). NOT flipped to Behavioural because the line is five clauses and the case reaches ~one-and-a-half: acceptedThrough-is-last-PROCESSED, a Conflicted record COUNTS toward acceptedThrough so resume SKIPS it, a dropped-and-resumed import CONVERGES to the same per-record fates, a TOMBSTONE record is APPLIED by minting, and apply-failure for causes OTHER than a retired target are all unexercised. A whole-line Behavioural is the half-true registration this ledger exists to stop; the residual stays #430 item 12",
     },
     Registration {
         text: "TWO idempotencies ride import and MUST NOT be conflated. Resume-idempotency is protocol-level: a re-offered ordinal ≤ `acceptedThrough` is a no-op, independent of content. Content `dedup` ([[core.lumen#ImportStrategy]]) is a merge strategy: a record whose resource is already present is skipped. Both surface as `Deduped`, but the first is keyed on the stream ordinal and the second on resource presence — they coincide only by accident.",
@@ -540,9 +549,13 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     // partial is what sent me looking, and `after` turned out to be dropped at FOUR layers of this
     // binding (the store ignored it, the server never parsed it, the client never sent it, and
     // there was no envelope to return the position), each failure looking like a correct first
-    // page. `format` is still NOT COVERED AT ALL
-    // — read nowhere in this binding, and riding as a HEADER on all four reads, which is why it was
-    // easy to miss while every other control sits on the request line.
+    // page. `format`'s REFUSAL side is now covered — a snapshot read (list/revisions) refuses a
+    // non-`page` transport (`jsonl`, `sse`) with `400`, by `the_format_header_refusals`. What is
+    // still uncovered is the POSITIVE honor of `format`: a LIVE source ENCODING in the selected
+    // transport (pull with `format=sse`). Refusal is not honor — that clause rides as a HEADER on
+    // the reads, which is why it was easy to miss while every other control sits on the request
+    // line, and it is tracked at #647 (the #451 refuse-vs-encode split; the refusal question #643 is
+    // closed). The honor-side of one of three clauses is still open, so Waived stands.
     //
     // `Waived` is the least wrong of three bad fits, not a verdict. `Behavioural` would claim a case
     // exercises it, true of one clause in three; `SurfaceBearing` would claim tier-1 rows ground it,
@@ -551,7 +564,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     Registration {
         text: "A service offering a read MUST HONOR the floor controls it accepts — not merely declare them: `after` (resume from the cursor), `limit` (window the result), and `format` (encode in the selected transport) — and MUST fault `400` on a malformed value. Silently ignoring a resume cursor or a transport selector — returning the whole set from the start, or the default encoding, as if the param were absent — is NON-CONFORMANT (the silent-failure class, like a dropped `where`). A declared floor param is a promise to act on it.",
         disposition: Disposition::Waived,
-        evidence: "PARTIAL, and tracked in two places: gastownhall/bdp#430 item 14 for the obligation, gastownhall/bdp#451 for the `format` encoding question that blocks the rest. TWO of three clauses are now covered -- the malformed-value clause by an_invalid_limit_is_an_invalid_parameter_400 (grounding op/list/fault/400 and op/revisions/fault/400), and MUST-HONOR-after/limit by every_read_returns_a_page_and_a_walk_terminates, which walks list to exhaustion and asserts the pages reconstruct the set exactly. `format` remains uncovered: list and revisions refuse `jsonl` 501 because the spec does not frame a `Page` as newline-delimited records (#451, Lydia has it as RC3 item 1)",
+        evidence: "PARTIAL, kept Waived. gastownhall/bdp#430 item 14 for the obligation. The malformed-value clause is covered by an_invalid_limit_is_an_invalid_parameter_400 (grounding op/list/fault/400 and op/revisions/fault/400); MUST-HONOR-after/limit by every_read_returns_a_page_and_a_walk_terminates, which walks list to exhaustion and asserts the pages reconstruct the set exactly; and the REFUSAL side of `format` -- a snapshot read (list/revisions) refusing a non-`page` transport (`jsonl`, `sse`) with `400` -- by the_format_header_refusals. What remains is the POSITIVE honor of `format`: a LIVE source actually ENCODING in the selected transport (pull with `format=sse`). Refusal is not honor, so that clause is still unexercised -- tracked gastownhall/bdp#647 (the #451 refuse-vs-encode split; the refusal question #643 is closed, this is its residual). Kept Waived because honoring the selected transport is the clause's core and only its refusal complement is proven",
     },
         // A DISTINCT trigger from item 9's missing terminator, and deliberately NOT SurfaceBearing
         // on `op/import/fault/400`: one truncation case citing that row would discharge this
