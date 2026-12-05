@@ -130,3 +130,47 @@ against `core/core.lumen`:
 ## Related
 - Methodology mirrors `docs/plans/conformance/conformance-build-plan.md` (staged milestones with
   real entrance/exit, doc-canonical through ratification, then shredded to a linked issue graph).
+
+## Appendix — Open wire↔CLI issues (cli1 discrepancy list)
+
+Produced by the coverage gate (`scripts/check-cli-coverage.py`) reading the core wire surface
+from `specs/generated/openapi/core.openapi.json` against the ledger `specs/src/cli-coverage.json`.
+As of this PR: **13 core ops, 51 request fields — 29 spelled, 22 OPEN.** The gate is green (every
+field has a disposition) but prints the 22 open gaps on every run, so none evaporates. The 22
+group into the decisions below; each needs a Donna ruling (or a "defer to 0.2.4 / #<issue>")
+before cli1 exits. **Grind these down here, then the open set goes to zero and each resolved row
+becomes either a CLI spelling in `bdp-cli.md` + a `spelled` ledger entry, or a reasoned `omit`.**
+
+| # | gap (op.field) | the question | leaning |
+|---|---|---|---|
+| **O1** | `get.revision` | read-at-revision spelling: `--revision <token>` flag on a clean positional id, **or** `[id]@token` bracket sugar? (`@` collides with `@` inside an id.) | `--revision` flag — unambiguous, no id-parsing. (`donnabox/bdp-rs#18`) |
+| **O2** | `put/patch/delete.precondition` (×3) | the `precondition` query param on every write — what does it select, and how does the CLI spell it? Confirm its semantics against `core.lumen` first; it may be the knob behind `--if-revision` rather than a separate flag. | confirm it's not already covered by `--if-revision`; if distinct, one `--precondition <mode>` flag. |
+| **O3** | `put.If-None-Match` | create-if-absent on a **generic** `put` has no flag; only `alias create` (§8) uses `If-None-Match: *` implicitly. Add `--if-absent` to `put`, or keep it alias-only? | add `--if-absent` to `put` for symmetry with `--if-revision`. |
+| **O4** | `list.where`, `export.where` (×2) | the `where` filter predicate (core `ConditionKind`, 8 predicates) has **no** CLI spelling at all. This is the biggest core gap — read/export filtering is unusable from the CLI today. Needs a filter-expression surface. | design a `--where <expr>` micro-syntax over the 8 predicates (its own short section). |
+| **O5** | `list.sort` | **spec contradiction.** `specs/generated/openapi/core.openapi.json` emits a `sort` query param on `/-/list`, but §Open of `bdp-cli.md` asserts *"`ListCaps.sort` has no carrier on the wire… not a CLI gap."* One of them is wrong. | reconcile `gastownhall/bdp#498`: either the OpenAPI over-emits `sort` (generator bug) or sort **does** have a carrier and the §Open note + "no `--sort`" stance are stale. **Lydia owns the wire** — route the finding to her. |
+| **O6** | `delete.cascade`, `delete.dryRun` (×2) | delete cascade + dry-run are unspelled in core (only v0-parity prose in Appendix A). Cascade is tied to the held referential-integrity wire change. | gate on `gastownhall/bdp#515` (cascade\|dangle); once it lands, `--cascade`/`--dry-run` follow. |
+| **O7** | `create.Idempotency-Key` | the client mints an `Idempotency-Key` for **every** create unconditionally; no flag supplies or suppresses it (CLI-10). Should it be gated on Write's `idempotency` capability + a `--idempotency-key`/`--no-idempotency` flag? | gate on capability; add `--idempotency-key <k>`; stop minting unconditionally. (closes CLI-10) |
+| **O8** | `import.{importId,fromOrdinal,dedup,allowStale,dryRun,idRoot}` + `import.<body>` (×7) | the entire `import` option surface is unspelled, and there's no documented way to supply the JSONL body. `export` is spelled but `import` is a stub. | spec an `import` flag block mirroring the query params + stdin/`--file` (O9). |
+| **O9** | `push.<body>`, `import.<body>` (×2) | `push` and `import` both take a JSONL body on the wire, but the CLI has **no input mechanism** — stdin/`--file` is listed "deferred" in §Open, which means these two commands cannot actually send anything today. | promote stdin/`--file` from "deferred" to cli1 — it's not optional for push/import to function. |
+| **O10** | `pull.after`, `pull.from` (×2) | the changefeed resume cursor (`after`) and start point (`from`) are unspelled on `pull`; only `--cursor` (for lists) and `--limit` are. | reuse `--cursor` for `after`; add `--from <token>` for the changefeed start. |
+
+**Cross-cutting observations for the review**
+
+- **The gate is only as complete as the generated OpenAPI.** It reads the wire from
+  `core.openapi.json`; a field the generator drops is a field the gate cannot see. O5 is the first
+  evidence the generated surface and the prose have drifted — worth a spot-check that the OpenAPI
+  emits every `core.lumen` request field (a separate, deeper check than this coverage gate).
+- **`<body>` is treated as one field per op in core** (constructed by §6 typed commands). Exploding
+  the body into per-rep-property coverage is the typed/pack surface — **cli3**, not cli1.
+
+**Reference sweep (cli0→cli1) — what moved and what was deliberately left.** Swept the safe
+plain-file links from the old `docs/cli-design/bdp-cli.md` path to `specs/src/bdp-cli.md`:
+`apps/README.md`, `docs/spec-review/README.md`, `docs/test-cli-correspondence.md`. **Left
+untouched on purpose:** `docs/history/**` (frozen snapshots), `docs/design/bdp-v0.1-*` (v0.1
+historical), the content-hash-pinned rows in `docs/spec-review/transfer-review.md`, and the
+commit-pinned blob URL in `experimental/packs.md` — all correctly reference the old location *as
+of a pinned commit*. **`docs/spec-review/cli-mismatches.md` is held for the co-edit**: its links
+carry section anchors (`#bd-call`, `#bd-delete`, `#mutation-delivery`, `#short-type-names`,
+`#bd-connect`) that the cli0 rewrite restructured into `§N` headers, so a blind path swap would
+leave dead anchors — and its Open rows (CLI-09/10/13/14/17) are the same gaps O1–O10 close, so it
+should be reconciled against the ledger, not merely repointed. Confirm this active/historical split.

@@ -1,7 +1,7 @@
 # CLI flag correspondence
 
 `node --test scripts/cli-spec-correspondence.node-test.mjs` checks the authored
-[CLI command tables](cli-design/bdp-cli.md) against the actual canonical parser
+[CLI command tables](../specs/src/bdp-cli.md) against the actual canonical parser
 registration. Required CI runs this check in the specification job, including
 editorial changes. It needs the pinned Node 24 toolchain and installed workspace
 dependencies; it does not need a build, store, service or credentials.
