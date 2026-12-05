@@ -10,7 +10,7 @@ assembled from main commit `692d801231c78e12b456d8c5213bdf137a6b534d`.
 3. [Types](../history/profiles/types/types.md)
 4. [Events](../history/profiles/events/events.md)
 5. [Transfer — proposed](../history/profiles/transfer/transfer.md)
-6. [CLI](../cli-design/bdp-cli.md)
+6. [CLI](../../specs/src/bdp-cli.md)
 
 Each rule belongs directly in its canonical document. Core owns Resources,
 References, discovery, authorization, reads and HTTP; Write owns mutations and

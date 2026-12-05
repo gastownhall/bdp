@@ -1,0 +1,278 @@
+{
+  "$comment": "Coverage ledger for the wire\u2194CLI conformance gate (scripts/check-cli-coverage.py). Keyed by (op, field). The wire side is read from specs/generated/openapi/core.openapi.json; this file gives every wire request field a disposition: spelled (CLI has it \u2014 `via`), omit (deliberately not surfaced \u2014 `reason`), or open (a real gap awaiting a ruling \u2014 `reason`, ideally `ref`). Core only; packs are cli3. Driving the open set to zero is the cli1 exit criterion.",
+  "scope": "core",
+  "operations": {
+    "get": {
+      "route": "GET /{id}",
+      "fields": {
+        "revision": {
+          "disp": "open",
+          "reason": "read-at-revision spelling unsettled: `--revision <token>` flag vs `[id]@token` bracket sugar (the `@` delimiter collides with `@` inside an id)",
+          "ref": "cli1 / donnabox/bdp-rs#18"
+        },
+        "include": {
+          "disp": "spelled",
+          "via": "--include"
+        },
+        "omit": {
+          "disp": "spelled",
+          "via": "--omit"
+        },
+        "expand": {
+          "disp": "spelled",
+          "via": "--expand"
+        },
+        "select": {
+          "disp": "spelled",
+          "via": "--select"
+        }
+      }
+    },
+    "put": {
+      "route": "PUT /{id}",
+      "fields": {
+        "If-Match": {
+          "disp": "spelled",
+          "via": "--if-revision"
+        },
+        "If-None-Match": {
+          "disp": "open",
+          "reason": "no CLI flag for the create-if-absent guard (If-None-Match) on a generic `put`; only `alias create` uses it implicitly (\u00a78)"
+        },
+        "precondition": {
+          "disp": "open",
+          "reason": "the `precondition` query param (put/patch/delete) has no CLI spelling; semantics to confirm against core.lumen"
+        },
+        "<body>": {
+          "disp": "spelled",
+          "via": "\u00a76 typed commands (`--set-property`/`--properties`/\u2026); whole-rep via a `get`\u2192`put` round-trip"
+        }
+      }
+    },
+    "patch": {
+      "route": "PATCH /{id}",
+      "fields": {
+        "If-Match": {
+          "disp": "spelled",
+          "via": "--if-revision"
+        },
+        "precondition": {
+          "disp": "open",
+          "reason": "the `precondition` query param (put/patch/delete) has no CLI spelling; semantics to confirm against core.lumen"
+        },
+        "<body>": {
+          "disp": "spelled",
+          "via": "\u00a76 write modifiers (`--set-property`/`--patch-properties`/\u2026) lowering to root-addressed JSON-Patch"
+        }
+      }
+    },
+    "delete": {
+      "route": "DELETE /{id}",
+      "fields": {
+        "If-Match": {
+          "disp": "spelled",
+          "via": "--if-revision"
+        },
+        "precondition": {
+          "disp": "open",
+          "reason": "the `precondition` query param (put/patch/delete) has no CLI spelling; semantics to confirm against core.lumen"
+        },
+        "cascade": {
+          "disp": "open",
+          "reason": "delete cascade is unspelled in the core CLI; delete referential-integrity (cascade|dangle) is a held wire change",
+          "ref": "gastownhall/bdp#515"
+        },
+        "dryRun": {
+          "disp": "open",
+          "reason": "delete `--dry-run` is unspelled in the core CLI (appears only as v0 parity prose in Appendix A)"
+        }
+      }
+    },
+    "pull": {
+      "route": "GET /{channel}",
+      "fields": {
+        "after": {
+          "disp": "open",
+          "reason": "changefeed resume cursor (`after`) is unspelled on `pull`"
+        },
+        "from": {
+          "disp": "open",
+          "reason": "changefeed start point (`from`) is unspelled on `pull`"
+        },
+        "limit": {
+          "disp": "spelled",
+          "via": "--limit"
+        },
+        "format": {
+          "disp": "spelled",
+          "via": "--output-mode"
+        }
+      }
+    },
+    "push": {
+      "route": "POST /{channel}",
+      "fields": {
+        "<body>": {
+          "disp": "open",
+          "reason": "push payload (JSONL) input mechanism is unspelled; stdin/`--file` input is deferred (\u00a7Open)"
+        }
+      }
+    },
+    "call": {
+      "route": "POST /{opPath}/-/call",
+      "fields": {
+        "mode": {
+          "disp": "spelled",
+          "via": "--mode"
+        },
+        "<body>": {
+          "disp": "spelled",
+          "via": "\u00a76 `Request` construction; `--principal` supplies the caller principals"
+        }
+      }
+    },
+    "cancel": {
+      "route": "POST /{asyncResultId}/-/cancel",
+      "fields": {}
+    },
+    "create": {
+      "route": "POST /-/create",
+      "fields": {
+        "Idempotency-Key": {
+          "disp": "open",
+          "reason": "Idempotency-Key is minted unconditionally by the client; no flag supplies or suppresses it",
+          "ref": "CLI-10"
+        },
+        "<body>": {
+          "disp": "spelled",
+          "via": "\u00a76 typed commands"
+        }
+      }
+    },
+    "list": {
+      "route": "GET /-/list",
+      "fields": {
+        "where": {
+          "disp": "open",
+          "reason": "list filter (`where`) has no CLI flag; the filter-predicate spelling is unspecified"
+        },
+        "include": {
+          "disp": "spelled",
+          "via": "--include"
+        },
+        "omit": {
+          "disp": "spelled",
+          "via": "--omit"
+        },
+        "expand": {
+          "disp": "spelled",
+          "via": "--expand"
+        },
+        "select": {
+          "disp": "spelled",
+          "via": "--select"
+        },
+        "sort": {
+          "disp": "open",
+          "reason": "`sort` is present in the generated core OpenAPI for `list`, contradicting \u00a7Open's claim that sort has no wire carrier: either a `--sort` flag is needed or the OpenAPI over-emits",
+          "ref": "gastownhall/bdp#498"
+        },
+        "after": {
+          "disp": "spelled",
+          "via": "--cursor"
+        },
+        "limit": {
+          "disp": "spelled",
+          "via": "--limit"
+        },
+        "format": {
+          "disp": "spelled",
+          "via": "--output-mode"
+        }
+      }
+    },
+    "revisions": {
+      "route": "GET /{id}/-/revisions",
+      "fields": {
+        "select": {
+          "disp": "spelled",
+          "via": "--select"
+        },
+        "after": {
+          "disp": "spelled",
+          "via": "--cursor"
+        },
+        "limit": {
+          "disp": "spelled",
+          "via": "--limit"
+        },
+        "format": {
+          "disp": "spelled",
+          "via": "--output-mode"
+        }
+      }
+    },
+    "export": {
+      "route": "GET /-/export",
+      "fields": {
+        "where": {
+          "disp": "open",
+          "reason": "export filter (`where`) is unspelled (shared gap with `list`)"
+        },
+        "select": {
+          "disp": "spelled",
+          "via": "--select"
+        },
+        "revisions": {
+          "disp": "open",
+          "reason": "export `revisions` (include history in the snapshot) is unspelled"
+        },
+        "after": {
+          "disp": "spelled",
+          "via": "--cursor"
+        },
+        "limit": {
+          "disp": "spelled",
+          "via": "--limit"
+        },
+        "format": {
+          "disp": "spelled",
+          "via": "--output-mode"
+        }
+      }
+    },
+    "import": {
+      "route": "POST /-/import",
+      "fields": {
+        "importId": {
+          "disp": "open",
+          "reason": "import option is unspelled in the core CLI (the import flag cluster: importId/fromOrdinal/dedup/allowStale/dryRun/idRoot)"
+        },
+        "fromOrdinal": {
+          "disp": "open",
+          "reason": "import option is unspelled in the core CLI (the import flag cluster: importId/fromOrdinal/dedup/allowStale/dryRun/idRoot)"
+        },
+        "dedup": {
+          "disp": "open",
+          "reason": "import option is unspelled in the core CLI (the import flag cluster: importId/fromOrdinal/dedup/allowStale/dryRun/idRoot)"
+        },
+        "allowStale": {
+          "disp": "open",
+          "reason": "import option is unspelled in the core CLI (the import flag cluster: importId/fromOrdinal/dedup/allowStale/dryRun/idRoot)"
+        },
+        "dryRun": {
+          "disp": "open",
+          "reason": "import option is unspelled in the core CLI (the import flag cluster: importId/fromOrdinal/dedup/allowStale/dryRun/idRoot)"
+        },
+        "idRoot": {
+          "disp": "open",
+          "reason": "import option is unspelled in the core CLI (the import flag cluster: importId/fromOrdinal/dedup/allowStale/dryRun/idRoot)"
+        },
+        "<body>": {
+          "disp": "open",
+          "reason": "import payload (JSONL) input mechanism is unspelled; stdin/`--file` input is deferred (\u00a7Open)"
+        }
+      }
+    }
+  }
+}
