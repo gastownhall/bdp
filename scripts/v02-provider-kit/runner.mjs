@@ -65,6 +65,11 @@ const ifOffered = (condition, reason) => {
   if (!condition) throw new NotApplicable(reason);
 };
 const cond = (condition) => ({ kind: "cond", condition });
+// The changefeed is the channel at /sys/changes (core.lumen L1337-1339). Its events are pulled at
+// the action fence, GET /{channel}/-/pull, and a bare GET /{channel} is a `get` of the channel's
+// own resource (L717); `push` rides POST /{channel}/-/push (L733).
+const CHANNEL = "sys/changes",
+  PULL = `${CHANNEL}/-/pull`;
 export async function runV02Provider(target, options = {}) {
   const report = {
     kit: "bdp-v0.2-read-only",
@@ -98,18 +103,8 @@ export async function runV02Provider(target, options = {}) {
     if (scope === "uri") return ref.id;
     return new URL(ref.id.split("/").map(encodeURIComponent).join("/"), scope).href;
   };
-  const pointUrl = (r) => {
-    const url = new URL(urlOf(r.id));
-    if (r.type.split("/").at(-1) === "channel") {
-      if (r.id.rev !== undefined) url.searchParams.set("revision", r.id.rev);
-      else if (caps.core.get.selector) url.searchParams.set("select", "{}");
-      else
-        throw new NotRun(
-          "Get/Pull share a channel URL; no defined disambiguating parameter is available",
-        );
-    }
-    return url.href;
-  };
+  // A channel is read like any other resource: the fence keeps its events off the bare path (L717).
+  const pointUrl = (r) => urlOf(r.id);
   const decoded = (r, expected = 200) => {
     requireThat(r.status === expected, "Unexpected HTTP status");
     requireThat(
@@ -721,7 +716,21 @@ export async function runV02Provider(target, options = {}) {
       ifOffered(caps.core.pull, "Pull is not offered");
       if (caps.core.pull.filter || caps.core.pull.selector)
         throw new NotRun("Filtered/projected event streams need additional qualification cases");
-      const r = decoded(await request("sys/changes"));
+      // A bare GET of the changefeed is a `get` of its channel resource (L717), a source whose
+      // `pullSchema` is the ChangeEvent (L586-601, L1337-1339), never a page of its events.
+      const channel = decoded(await request(CHANNEL));
+      resource(channel, { revisionModel: caps.scope.revisionModel });
+      requireThat(
+        channel.id.id === CHANNEL && !Object.hasOwn(channel, "items"),
+        "A bare GET of the changefeed must return its channel resource, not its events",
+      );
+      requireThat(
+        channel.type.split("/").at(-1) === "channel",
+        "The changefeed resource must be a channel",
+      );
+      descriptor(channel);
+      requireThat(channel.body.direction === "source", "The changefeed must be a source channel");
+      const r = decoded(await request(PULL));
       page(r);
       r.items.forEach((e) => {
         changeEvent(e, caps.scope.revisionModel);
@@ -732,7 +741,7 @@ export async function runV02Provider(target, options = {}) {
         if (!p.cursor || cursors.has(p.cursor))
           throw new Violation("Changefeed continuation made no progress");
         cursors.add(p.cursor);
-        p = decoded(await request(`sys/changes?after=${encodeURIComponent(p.cursor)}`));
+        p = decoded(await request(`${PULL}?after=${encodeURIComponent(p.cursor)}`));
         page(p);
         p.items.forEach((e) => {
           changeEvent(e, caps.scope.revisionModel);
@@ -743,11 +752,11 @@ export async function runV02Provider(target, options = {}) {
         "At-head changefeed must supply a cursor for future resumption",
       );
       initialFeed = p.cursor;
-      const again = decoded(await request(`sys/changes?after=${encodeURIComponent(initialFeed)}`));
+      const again = decoded(await request(`${PULL}?after=${encodeURIComponent(initialFeed)}`));
       page(again);
       if (caps.core.pull.jsonl) {
         const stream = await request(
-          `sys/changes?format=jsonl&after=${encodeURIComponent(initialFeed)}`,
+          `${PULL}?format=jsonl&after=${encodeURIComponent(initialFeed)}`,
           { headers: { Accept: "application/jsonl" } },
         );
         requireThat(
@@ -766,7 +775,7 @@ export async function runV02Provider(target, options = {}) {
       }
 
       if (!caps.core.pull.sse)
-        await fault("sys/changes?format=sse", [400, 406, 422], "capability-not-supported");
+        await fault(`${PULL}?format=sse`, [400, 406, 422], "capability-not-supported");
     },
     "core.live": async () => {
       ifOffered(caps.core.pull?.sse || options.requiredSse, "SSE not offered");
@@ -774,10 +783,10 @@ export async function runV02Provider(target, options = {}) {
       const cursor = requiredValue(initialFeed, "feed cursor");
       for (const init of [
         {
-          path: `sys/changes?format=sse&after=${encodeURIComponent(cursor)}`,
+          path: `${PULL}?format=sse&after=${encodeURIComponent(cursor)}`,
           headers: { Accept: "text/event-stream" },
         },
-        { path: "sys/changes", headers: { Accept: "text/event-stream", "Last-Event-ID": cursor } },
+        { path: PULL, headers: { Accept: "text/event-stream", "Last-Event-ID": cursor } },
       ]) {
         const r = await request(init.path, { headers: init.headers, observeForMs: 300 });
         requireThat(
@@ -801,7 +810,7 @@ export async function runV02Provider(target, options = {}) {
           }
         }
       }
-      await fault("sys/changes?format=sse&after=invalid-cursor", [400, 410, 422], undefined, {
+      await fault(`${PULL}?format=sse&after=invalid-cursor`, [400, 410, 422], undefined, {
         headers: { Accept: "text/event-stream" },
       });
     },
@@ -844,7 +853,7 @@ export async function runV02Provider(target, options = {}) {
         );
       }
       if (caps.core.pull) {
-        const p = decoded(await request(`sys/changes?after=${encodeURIComponent(begin.cursor)}`));
+        const p = decoded(await request(`${PULL}?after=${encodeURIComponent(begin.cursor)}`));
         page(p);
       }
       if (caps.core.export.revisions) {
@@ -885,7 +894,7 @@ export async function runV02Provider(target, options = {}) {
       requiredValue(initialFeed, "feed");
       const events = await collect(
         (after) =>
-          request(`sys/changes?after=${encodeURIComponent(after ?? initialFeed)}`).then(decoded),
+          request(`${PULL}?after=${encodeURIComponent(after ?? initialFeed)}`).then(decoded),
         { check: (e) => changeEvent(e, caps.scope.revisionModel) },
       );
       requireThat(
@@ -905,6 +914,23 @@ export async function runV02Provider(target, options = {}) {
       const targetId = `provider-kit-refusal-${randomUUID()}`;
       for (const method of ["PUT", "PATCH", "DELETE", "POST"])
         await fault(targetId, [405, 422], "capability-not-supported", { method, body: {} });
+      // The changefeed is a source (L1337-1339), so a push at its fence (L733) faults 405
+      // `channel-not-pushable` (L729, L2180), or `capability-not-supported` where push itself is
+      // not offered (L2181-2182).
+      if (caps.core.pull) {
+        const p = await fault(`${CHANNEL}/-/push`, [405], undefined, {
+          method: "POST",
+          body: "{}\n",
+          headers: { "Content-Type": "application/jsonl" },
+        });
+        requireThat(
+          (caps.core.push
+            ? ["channel-not-pushable"]
+            : ["channel-not-pushable", "capability-not-supported"]
+          ).includes(p.code),
+          "A push to the changefeed must be refused channel-not-pushable",
+        );
+      }
       if (!caps.core.revisions)
         await fault("sys/capabilities/-/revisions", [405, 422], "capability-not-supported");
     },
