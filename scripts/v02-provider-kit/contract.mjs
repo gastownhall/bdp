@@ -152,7 +152,7 @@ export function capabilities(value) {
       ["sse", "jsonl", "filter", "selector"],
       ["sse", "jsonl", "filter", "selector"],
     ],
-    export: [["revisions"], ["revisions"]],
+    export: [["revisions", "selector"], ["revisions"]],
     revisions: [[], []],
     create: [
       ["serverAllocatesId", "clientProposedId"],

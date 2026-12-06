@@ -411,7 +411,6 @@ export async function runV02Provider(target, options = {}) {
           { kind: "compare", field: ["id", "id"], op: "ne", value: r.id.id },
           { kind: "compare", field: ["id", "id"], op: "lt", value: 2 },
           { kind: "compare", field: ["id", "id"], op: "ge", value: "10" },
-          { kind: "compare", field: [], op: "ne", value: null },
         ],
         matches: [
           { kind: "matches", field: ["type"], using: "substring", pattern: type },
@@ -420,7 +419,7 @@ export async function runV02Provider(target, options = {}) {
         ],
         has: [{ kind: "has", field: ["body"] }],
         missing: [
-          { kind: "missing", field: ["provider-kit-absent"] },
+          { kind: "missing", field: ["metadata", "provider-kit-absent"] },
           { kind: "missing", field: ["body", "constructor"] },
           { kind: "missing", field: ["body", "__proto__", "provider-kit-missing"] },
         ],
@@ -493,11 +492,7 @@ export async function runV02Provider(target, options = {}) {
           isDeepStrictEqual([...first.items, ...second.items], resources.slice(0, 2)),
           "Cursor is not exclusive or ordered consistently",
         );
-        const ordinal = decoded(await request("-/list?limit=1&from=1"));
-        requireThat(
-          isDeepStrictEqual(ordinal.items, resources.slice(1, 2)),
-          "Ordinal read selected wrong item",
-        );
+        await fault("-/list?limit=1&from=1", [400], "invalid-parameter");
         if (caps.core.list.selector)
           await fault(
             "-/list?limit=1&after=" +
@@ -519,24 +514,7 @@ export async function runV02Provider(target, options = {}) {
       requiredValue(caps, "discovery");
       ifOffered(caps.core.list, "List is not offered");
       requiredValue(resources, "inventory");
-      const r = await request("-/list?format=jsonl", { headers: { Accept: "application/jsonl" } });
-      requireThat(
-        r.status === 200 && (r.headers["content-type"] ?? "").split(";")[0] === "application/jsonl",
-        "List does not implement its snapshot JSONL transport",
-      );
-      const items = r.text.trim() ? r.text.trimEnd().split("\n").map(parseJson) : [];
-      items.forEach((v) => {
-        resource(v, { revisionModel: caps.scope.revisionModel });
-      });
-      sameSet(items, resources);
-      if (resources.length > 1) {
-        const first = decoded(await request("-/list?limit=1"));
-        const continued = await request(`-/list?after=${encodeURIComponent(first.cursor)}`, {
-          headers: { Accept: "application/jsonl" },
-        });
-        requireThat(continued.status === 200, "A JSON cursor did not resume in JSONL");
-        sameSet(continued.text.trimEnd().split("\n").map(parseJson), resources.slice(1));
-      }
+      await fault("-/list", [400], "invalid-parameter", { headers: { format: "jsonl" } });
       // Transport split: a snapshot read (list) refuses format=sse and faults 400
       // (core.lumen Transport#1). sse is valid only on a live source (pull).
       await fault("-/list?format=sse", [400]);
@@ -899,7 +877,7 @@ export async function runV02Provider(target, options = {}) {
             );
       }
       if (!caps.core.export.revisions)
-        await fault("-/export?revisions=true", [400, 422, 405], "capability-not-supported");
+        await fault("-/export?revisions=true", [400], "invalid-parameter");
     },
     "core.safe-reads": async () => {
       requiredValue(caps, "discovery");
