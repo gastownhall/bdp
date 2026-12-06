@@ -120,19 +120,24 @@ impl<S: BdpScope> Server<S> {
         // source `create` uses for an absolute `Location`. Absent a base, the relations are
         // omitted, and `base` is then also omitted rather than guessed.
         //
-        // `serviceDesc` is NOT advertised. It names `/bdp/openapi`, and this subject routes no
-        // such path, so advertising it would send a client that follows `service-desc` to a
-        // request this server refuses. Omitting it is the honest and conformant answer:
-        // `serviceDesc` is an OPTIONAL member of core.lumen#ServiceLinks, and that type is
-        // explicit that a relation's absence means the service does not offer it. The OpenAPI
-        // document is no part of the mandatory floor either — that floor is `get`, the `GET /`
-        // ServiceDescriptor and a readable `/sys/capabilities` (core.lumen#ServiceDescriptor).
+        // ONLY `serviceMeta` is advertised, because `/sys/capabilities` is the only one of these
+        // paths this subject actually routes. `serviceDesc` (`/bdp/openapi`) and `changes`
+        // (`/sys/changes`) are both omitted: neither has a match arm, so both fall through to
+        // `Route::Unroutable` and are answered `400 bad-request` — advertising either would send
+        // a client that follows the relation to a request this server refuses, and would blame
+        // that client for a defect of ours.
+        //
+        // Omitting them is the honest and the conformant answer. Both are OPTIONAL members of
+        // core.lumen#ServiceLinks, and that type is explicit that a relation's absence means the
+        // service does not offer it. Neither path is part of the mandatory floor either — that
+        // floor is `get`, the `GET /` ServiceDescriptor and a readable `/sys/capabilities`
+        // (core.lumen#ServiceDescriptor), which is exactly what remains advertised here.
         let links = match &self.public_base {
             Some(b) => crate::wire::WireServiceLinks {
                 service_desc: None,
                 service_meta: Some(format!("{b}/sys/capabilities")),
                 service_doc: None,
-                changes: Some(format!("{b}/sys/changes")),
+                changes: None,
             },
             None => crate::wire::WireServiceLinks::default(),
         };
