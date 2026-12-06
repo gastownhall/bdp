@@ -2370,7 +2370,19 @@ mod tests {
         // driving the fenced paths. The two new obligations surface as named REGISTRATION-backlog
         // items here; their disposition (Behavioural-vs-Waived) is separate triage, deliberately
         // NOT ruled unmeasured in this land (the half-true-Behavioural trap, cf. the import line).
-        const OBLIGATIONS: usize = 108;
+        //
+        // 108 -> 116: BDP Reflection V1 (gastownhall/bdp#653) adds EIGHT `/// normative:` lines to
+        // core.lumen and rewrites TWO in place (the BeadSchema wire-form line, now naming
+        // `Record { properties }` and `Ref { to? }`; the intrinsic-operation addressing line).
+        // The eight: fixed core type paths; the closed BeadSchema union with its one opaque
+        // `JsonSchema` escape; PackageMember is abstract (the member-type axis);
+        // `packageAuthority` + `memberName` are identity; one name namespace per authority;
+        // `refines` may cross authorities; a relationship type is a refinement; relationship
+        // lineage roots at core `rel`. No core operation is added
+        // (`reflect` is a stdlib pack member), so the denominator is unchanged at 13 ops + 36
+        // faults. As with #634/#637, the new obligations surface as named REGISTRATION-backlog
+        // items; their Behavioural-vs-Waived disposition is separate triage, not ruled here.
+        const OBLIGATIONS: usize = 116;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
