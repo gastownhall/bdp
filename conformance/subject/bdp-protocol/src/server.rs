@@ -117,15 +117,27 @@ impl<S: BdpScope> Server<S> {
     /// mandatory floor.
     fn do_service_descriptor(&self) -> HttpResponse {
         // The link set is absolute per the spec, built from the scope's public base — the same
-        // source `create` uses for an absolute `Location`. Absent a base, the relations are omitted
-        // (a client may hardcode the fixed well-known paths `GET /`, `/sys/capabilities`,
-        // `/bdp/openapi` regardless); `base` is then also omitted rather than guessed.
+        // source `create` uses for an absolute `Location`. Absent a base, the relations are
+        // omitted, and `base` is then also omitted rather than guessed.
+        //
+        // ONLY `serviceMeta` is advertised, because `/sys/capabilities` is the only one of these
+        // paths this subject actually routes. `serviceDesc` (`/bdp/openapi`) and `changes`
+        // (`/sys/changes`) are both omitted: neither has a match arm, so both fall through to
+        // `Route::Unroutable` and are answered `400 bad-request` — advertising either would send
+        // a client that follows the relation to a request this server refuses, and would blame
+        // that client for a defect of ours.
+        //
+        // Omitting them is the honest and the conformant answer. Both are OPTIONAL members of
+        // core.lumen#ServiceLinks, and that type is explicit that a relation's absence means the
+        // service does not offer it. Neither path is part of the mandatory floor either — that
+        // floor is `get`, the `GET /` ServiceDescriptor and a readable `/sys/capabilities`
+        // (core.lumen#ServiceDescriptor), which is exactly what remains advertised here.
         let links = match &self.public_base {
             Some(b) => crate::wire::WireServiceLinks {
-                service_desc: Some(format!("{b}/bdp/openapi")),
+                service_desc: None,
                 service_meta: Some(format!("{b}/sys/capabilities")),
                 service_doc: None,
-                changes: Some(format!("{b}/sys/changes")),
+                changes: None,
             },
             None => crate::wire::WireServiceLinks::default(),
         };
