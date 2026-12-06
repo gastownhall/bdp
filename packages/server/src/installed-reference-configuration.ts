@@ -96,10 +96,14 @@ export function captureInstalledReferenceConfiguration(input: unknown) {
   const scope = parseCanonicalScope(string(fields.scope));
   const listener = administrativeData(fields.listener, ["host", "port"]);
   const host = string(listener.host, 128);
+  // Port 0 asks the operating system to choose the port when the listener binds,
+  // the same admission the Transactional installed configuration already fixes.
+  // A caller that must know the port reads it back from the started runtime;
+  // choosing one before the bind leaves it unheld and takeable in between.
   if (
     !["127.0.0.1", "::1"].includes(host) ||
     !Number.isSafeInteger(listener.port) ||
-    (listener.port as number) < 1 ||
+    (listener.port as number) < 0 ||
     (listener.port as number) > 65535
   )
     throw new TypeError("explicit loopback listener required");
