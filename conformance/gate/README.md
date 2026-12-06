@@ -14,6 +14,17 @@ It does two things:
   wire surface and the uncovered rows surface here.
 - **Obligations (tier 2).** A ledger that tracks every normative obligation's registration and
   coverage.
+- **Request paths.** It cross-checks the (method, path) at which the spec *declares* each operation
+  against the path the subject *serves* it at and the path the typed client *sends* it to — in both
+  directions, so a declared path that nothing answers and an operation answered at a path the spec
+  does not declare are both red. Before #637 the gate read the operations under each path and
+  discarded the path itself, so a subject/spec route divergence stayed green: the cases hardcode
+  URLs that match the subject's own routing, and both halves are authored here, so they corroborate
+  *each other* rather than the spec. This cross-check is **one-sided** — subject against the
+  generated catalog. It cannot check the generated paths against `core.lumen`, because the
+  `/// openapi =` annotations carry a `pathItem` *category*, never a literal path; a wrong path that
+  the generator and the subject both implement is still invisible, and closing that needs a spec
+  pass (#637).
 
 **Running it.** Today the suite starts its own reference endpoint and drives the cases against it
 over loopback HTTP:
@@ -29,7 +40,9 @@ gate checks. (Aiming the cases at an *external* BDP endpoint is not yet wired �
 Every count the run prints is derived at run time from the live spec — this README pins none, and
 `git rev-parse HEAD` is the only coordinate a figure needs. When you read the output, quote the
 **per-row delta**, never a whole-file digest or a hardcoded count: the gate reads only the spec's
-`paths`, so a `paths` change is the signal and everything else is noise.
+`paths`, so a `paths` change is the signal and everything else is noise. All of `paths`, mind — the
+path keys as well as the operations under them, since #637. A moved path literal does not move the
+denominator, but it does move the gate.
 
 ## Files in this directory
 

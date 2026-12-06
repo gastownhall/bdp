@@ -46,7 +46,7 @@ re-derive the current figures rather than trusting this date. Everything lives u
 Written for a spec author who needs to know **what the gate will reject**, so they learn it before CI
 rather than after.
 
-## 1. Only a `problem = [...]` edit moves the denominator
+## 1. Only a `problem = [...]` edit moves the denominator — but a PATH literal now moves the gate
 
 `denominator()` parses `specs/generated/openapi/core.openapi.json` into
 `SurfaceId::Op(op)` and `SurfaceId::Fault(op, status)` — **50 rows** (13 ops + 37 faults).
@@ -56,6 +56,28 @@ rather than after.
 
 So declaring params, or adding a D.8 status row, cannot move the denominator. Only editing a
 `problem = [...]` array can. Touching one requires coordinating the re-pin.
+
+**The denominator is no longer the only thing the gate reads out of `paths` (#637).** This section
+used to end there, and a spec author could read it as *paths cannot affect the gate*. That was true
+and it was the gap: `denominator()` walked `paths.values()`, discarding the path KEY, so the
+catalog's own statement of *where* an operation lives never reached an assertion. A path literal
+could move while the subject served the old route and the gate stayed green — the `pull` fence
+(#634) is the measured instance, and it surfaced only because an obligation *count* moved.
+
+The path keys are now cross-checked against the subject, in both directions: every declared
+(method, path) must be the one the subject's router serves that operation at and the one the typed
+client sends it to, and no operation may be answered at a path the catalog does not declare for it.
+So moving a path literal **does not move the denominator** — the row set is unchanged — but it
+**does turn the gate red** until the subject moves with it. Treat a path edit like a `problem = [...]`
+edit: it needs the subject's route and the client's template in the same change. The failure names
+the operation, both paths and which half disagreed.
+
+What this still does **not** check: the generated paths against `core.lumen` itself. The
+`/// openapi =` annotations carry `pathItem`, a *category* (`resource`, `channel`, `scope`), never a
+literal path, and the literals live only in the generator script — so a path that the generator and
+the subject both get wrong agrees with itself and stays green. Closing that is a spec pass promoting
+path literals into the annotations, tracked on #637; until then the cross-check is one-sided and
+says so.
 
 **A worked instance.** Ruling D (#437) was the first live case: it edited seven `problem = [...]`
 arrays to undeclare the `413`/`414` rows and the denominator moved, while the D.8 prose reframe in the
