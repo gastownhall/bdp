@@ -1,13 +1,24 @@
-# Authentication and authorization
+---
+type: nonnormative/design-note
+status: draft
+---
+
+# Design Note: BDP Authentication and authorization
+
+The BDP spec is effectively silent on authentication, and uneven on authorization: it pins
+down exactly what a caller must see when a resource is hidden from them, and says almost
+nothing else. BDP has no business specifying authn/authz protocols or mechanisms, but we do
+need to ensure it is possible to have an interoperable ecosystem built on common
+authentication techniques.
+
+This document is based on a scrub of Core at `eb47128b`, the tip of `main`. For every
+passage cited here that tree is identical to `bdp-core-0.2.3-rc3.1`: the two differ in
+`unpinned`, the `pull`/`push` action fence, `patch`, `import` and two appendix tables, none
+of which this document relies on. So the findings hold at the tag and at the tip alike.
 
 ## Status of this document
 
-This is **guidance**, not a new source of obligations. `specs/src/core/core.lumen` is the
-authoritative Core specification, and nothing here changes it. This file lives under
-`docs/` deliberately: `specs/` is fenced to what BDP *is*, and nothing outside it is
-normative.
-
-Read every requirement in this file by its label:
+The document itself is non-normative. Its findings fall into three categories:
 
 - **In force** — a rule that already binds, with the place it comes from. Either Core says
   it, or an RFC that the HTTP binding sits on says it. These are restatements, and if one
@@ -29,7 +40,7 @@ document is about that gap and nothing wider.
 
 This is the part Core specifies well, and it is the part with security consequences.
 
-**In force** ([core.lumen `get`](../specs/generated/core.md#get), and store guarantee 13): a resource outside the caller's
+**In force** ([core.lumen `get`](../../specs/generated/core.md#get), and store guarantee 13): a resource outside the caller's
 authorization view is reported *exactly* as a missing one, by every operation that resolves
 an existing resource — `get`, `list`, `revisions`, `pull`, `patch`, `delete`. Identical
 status, on every operation and every stream. A service never reveals that a hidden resource
@@ -44,7 +55,7 @@ indistinguishable to the caller on purpose.
 
 ### 1.2 Identity and provenance
 
-**In force** ([core.lumen `CallerPrincipal`](../specs/generated/core.md#callerprincipal), [core.lumen `CallerProvenance`](../specs/generated/core.md#callerprovenance)): a caller may
+**In force** ([core.lumen `CallerPrincipal`](../../specs/generated/core.md#callerprincipal), [core.lumen `CallerProvenance`](../../specs/generated/core.md#callerprovenance)): a caller may
 attest who took part in a change, and the service records it. What the caller may *not* do
 is assert how that identity was established. `basis` and the channel-authenticated
 `authority` are service-assigned and absent from the caller's input shape; sending one is
@@ -62,7 +73,7 @@ Core carry this, and both are worth keeping in mind when designing an authorizat
 
 ### 1.3 The codes and statuses that exist
 
-**In force** ([core.lumen `ProblemCode`](../specs/generated/core.md#problemcode), Appendix D.8): `unauthenticated` and `forbidden`
+**In force** ([core.lumen `ProblemCode`](../../specs/generated/core.md#problemcode), Appendix D.8): `unauthenticated` and `forbidden`
 are both in Core's closed set of problem codes, each with a stable problem-type URI. Their
 statuses are `401` and `403`.
 
@@ -140,7 +151,7 @@ where it is not an answer to the person asking.
 
 ### 2.4 Divide `403` from "missing" on visibility
 
-**In force** ([core.lumen `get`](../specs/generated/core.md#get)): the authorization view already decides this. A target
+**In force** ([core.lumen `get`](../../specs/generated/core.md#get)): the authorization view already decides this. A target
 outside the caller's view is reported as a missing one.
 
 **Proposed:** say so where `403` is defined, because today the two rules sit in different
