@@ -537,23 +537,26 @@ type ParameterDeclaration = {
 }
 
 ## BeadSchema
-/// description: A type written down as a value — the ref-preserving type representation. (A `schema` has no identity, so a type-as-value is a `schema`.)
-/// normative: A `BeadSchema` value serializes as the discriminated union declared below (`Scalar { of }`, `Record { fields }`, `JsonSchema { text }`, …) — that is its wire form, and a descriptor producer and consumer exchange THAT shape. Separately, an external tooling step PROJECTS a `BeadSchema` to a JSON Schema document (and an OpenAPI contract) for external consumers; it is that projection — not the `BeadSchema` value itself — that is byte-identical to the pre-BeadSchema JSON Schema, so the v0.2.0 freeze is NOT reopened. Only genuinely open data uses `{ ...: any }`; a written-down type uses this.
-// TYPES-PASS: the whole of BeadSchema is the deferred type-value reconciliation.
-//   - `TypeRef { to: ... }` is the global authority/type pair ([[core.lumen#TypeRef]]); `Kind` is gone.
-//   - renamed BeadValueSchema → BeadSchema. Still open: do we need the `Nominal`
-//     arm? · `Opaque` → `JsonSchema { text }`?
-//     directly? · is `LocalName` needed, and if so why isn't it the type of a DU tag?
+/// description: A type written down as a value — the structural, ref-preserving type representation. (A `schema` has no identity, so a type-as-value is a `schema`.)
+/// normative: A `BeadSchema` value serializes as the discriminated union declared below (`Scalar { of }`, `Record { properties }`, `Ref { to? }`, `JsonSchema { text }`, …) — that is its wire form, and a descriptor producer and consumer exchange THAT shape. Separately, an external tooling step PROJECTS a `BeadSchema` to a JSON Schema document (and an OpenAPI contract) for external consumers; it is that projection — not the `BeadSchema` value itself — that is byte-identical to the pre-BeadSchema JSON Schema, so the v0.2.0 freeze is NOT reopened. The projection is DETERMINISTIC — the constraint facets below are exactly the JSON Schema validation keywords. Only genuinely open data uses `{ ...: any }`; a written-down type uses this.
+/// normative: The union is CLOSED and fully structural but for the one advertised `JsonSchema` escape. An implementation that does not support a given `JsonSchema { text }` treats it as OPAQUE PASS-THROUGH: it carries the body unchanged on read/write, performs NO structural validation or projection of it, MUST NOT claim it validated, and never rejects the resource for it; support is capability-advertised. There is NO nominal-type-as-value arm: a schema value is either a STRUCTURE (the structural arms) or a resource REFERENCE (`Ref`). Nominal refinement of a bead type lives on the bead (`BeadType.refines`), not here.
+// REFLECTION-INCREMENT (Rachel, 2026-12-05; docs/design/reflection-beadtype.md §1): dropped `Nominal`
+// and the type-as-value arm (was `TypeRef { to }`; no nominal DATA types to name — `Url`/`DateTime`
+// are `Scalar { format }`); added `Ref { to? }` (`ref<T>`, the previously unspellable arm); renamed
+// `Record.fields` → `properties` (+ `access?`); added fixed constraint facets to `Scalar`/`Array`.
 type BeadSchema =
-    Scalar  { of: "string" | "number" | "bool" | "bytes" }
+    Scalar  { of: "string" | "number" | "bool" | "bytes",
+              constraints?: { min?: number, max?: number,
+                              minLength?: integer, maxLength?: integer,
+                              pattern?: string, format?: string } }
   | Literal { value: any }
-  | Nominal { name: string, base: BeadSchema, refinement?: { ...: any } }
-  | Record  { fields: [ { name: string, type: BeadSchema, required: bool } ], open: bool }
+  | Record  { properties: [ { name: string, type: BeadSchema, required: bool,
+                              access?: "computed" | "readonly" } ], open: bool }
   | DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
   | Union   { options: [ BeadSchema ] }
-  | Array   { element: BeadSchema }
+  | Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer } }
   | Set     { element: BeadSchema, on?: [ LocalName ] }
-  | TypeRef { to: TypeRef }                                  // TYPES-PASS: was `to: Kind`
+  | Ref     { to?: TypeRef }                                  // ref<T>; `to` omitted ⇒ ref<any>
   | JsonSchema { text: string }
 
 ## LocalName
