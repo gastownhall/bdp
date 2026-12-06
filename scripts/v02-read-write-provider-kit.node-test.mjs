@@ -1,0 +1,155 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { parseV02Arguments, runReadWrite } from "./v02-provider-kit.mjs";
+import { obligationIds, obligations } from "./v02-provider-kit/read-write/runner.mjs";
+import { serveReadWriteFixture } from "./test-support/v02-read-write-provider.mjs";
+
+// The read/write profile against a minimal in-memory scope written from core.lumen, and against
+// deliberately broken variants of it. The conformant scope must pass every obligation; each broken
+// variant must fail the obligation that names its defect, and no other.
+
+const run = async (variant, options = {}) =>
+  runReadWrite(await serveReadWriteFixture(variant), { maxPages: 1000, ...options });
+const notPassing = (report) =>
+  report.obligations
+    .filter((o) => o.state !== "pass")
+    .map((o) => `${o.id}: ${o.state}: ${o.reason}`);
+
+test("the conformant scope passes every obligation", async () => {
+  const report = await run();
+  assert.deepEqual(notPassing(report), []);
+  assert.deepEqual(
+    report.obligations.map((o) => o.id),
+    obligationIds,
+  );
+  assert.equal(report.state, "pass");
+  assert.equal(report.exitCode, 0);
+  assert.equal(report.claimEligible, true);
+  assert.equal(report.lifecycle.cleanup, "pass");
+});
+
+// Rev is opaque and per resource (core.lumen L115-119): two resources may share a token.
+test("a scope whose revisions are numbered per resource passes every obligation", async () => {
+  assert.deepEqual(notPassing(await run("perResourceRevs")), []);
+});
+
+// Every obligation cites the core.lumen text it checks, by line; a cited line that no longer
+// exists or is blank means the spec moved under the profile.
+test("every obligation cites existing core.lumen lines", () => {
+  const lines = readFileSync(
+    fileURLToPath(new URL("../specs/src/core/core.lumen", import.meta.url)),
+    "utf8",
+  ).split("\n");
+  for (const o of obligations) {
+    assert.ok(o.cites.length > 0, `${o.id} cites nothing`);
+    for (const cite of o.cites) {
+      assert.match(cite, /^core\.lumen /, `${o.id}: ${cite}`);
+      const ranges = [...cite.matchAll(/L(\d+)(?:-(\d+))?/g)];
+      assert.ok(ranges.length > 0, `${o.id}: ${cite} names no line`);
+      for (const [, from, to = from] of ranges) {
+        assert.ok(Number(from) <= Number(to) && Number(to) <= lines.length, `${o.id}: ${cite}`);
+        const text = lines
+          .slice(Number(from) - 1, Number(to))
+          .join("")
+          .trim();
+        assert.ok(text.length > 0, `${o.id}: ${cite} is blank`);
+      }
+    }
+  }
+});
+
+const broken = [
+  ["closedRevisionsCaps", "core.discovery.versioned"],
+  ["missing412", "core.guard.if-match"],
+  ["raceTwoWinners", "core.concurrency"],
+  ["patchMergeFallback", "core.patch.media-type"],
+  ["reuseTombstone", "core.delete.permanent"],
+  ["feedNoChangeEvent", "core.feed.every-write"],
+  ["pinnedReturnsCurrent", "core.versions.pinned"],
+  ["acceptPartialImport", "core.import.round-trip"],
+  ["camelConditions", "core.discovery"],
+  ["projectionDropsIdentity", "core.projection"],
+  ["callerProvenanceOpen", "core.call.provenance"],
+  ["bareChannelPull", "core.feed.channel"],
+  ["jsonlIgnored", "core.feed.jsonl"],
+  ["sseNotLive", "core.feed.sse"],
+  ["sseIgnoresLastEventId", "core.feed.sse"],
+  ["listJsonl", "core.list.page-only"],
+  ["patchLiteralPaths", "core.patch.read-only"],
+  ["importRetiredFault", "core.import.retired-target"],
+  ["oneShotPartial", "core.import.one-shot-window"],
+  ["absentGuard404", "core.put.guard-absent"],
+  ["redeleteGuardRefused", "core.delete.guarded-idempotent"],
+  ["aliasChains", "core.alias.single-hop"],
+  ["latin1Cursors", "core.cursor.any-id"],
+  ["transactionOnNoChange", "core.reply.transaction"],
+  ["claimTxnSplit", "core.transaction.shared"],
+  ["eventNoCause", "core.cause"],
+  ["revisionsLimitIgnored", "core.versions.window"],
+  ["createdAtMoves", "core.put.created-at"],
+  ["putCreates201", "core.put.create"],
+];
+
+for (const [variant, id] of broken)
+  test(`the ${variant} variant fails ${id} and no other obligation`, async () => {
+    const report = await run(variant);
+    const row = report.obligations.find((o) => o.id === id);
+    assert.ok(row, `no obligation ${id}`);
+    assert.equal(row.state, "fail", `${id} was ${row.state}: ${row.reason}`);
+    assert.deepEqual(
+      report.obligations.filter((o) => o.state === "fail").map((o) => o.id),
+      [id],
+    );
+    assert.equal(report.state, "fail");
+    assert.equal(report.exitCode, 1);
+    assert.equal(report.claimEligible, false);
+  });
+
+test("a focused run cannot qualify", async () => {
+  const report = await run(undefined, { only: ["core.put.replace"] });
+  assert.equal(report.obligations.find((o) => o.id === "core.put.replace").state, "pass");
+  assert.equal(report.claimEligible, false);
+  assert.equal(report.state, "incomplete");
+  assert.equal(report.exitCode, 2);
+});
+
+test("the read-write profile needs --allow-writes and takes none of the read-only flags", () => {
+  const scope = ["--spec", "v0.2", "--profile", "read-write", "--scope", "http://127.0.0.1:1/"];
+  assert.equal(parseV02Arguments(scope), null);
+  assert.ok(parseV02Arguments([...scope, "--allow-writes"]));
+  assert.equal(parseV02Arguments([...scope, "--allow-writes", "--allow-refusal-probes"]), null);
+  assert.equal(parseV02Arguments([...scope, "--allow-writes", "--max-bytes", "10"]), null);
+  const readOnly = ["--spec", "v0.2", "--profile", "read-only", "--scope", "http://127.0.0.1:1/"];
+  assert.equal(parseV02Arguments([...readOnly, "--allow-writes"]), null);
+  assert.equal(parseV02Arguments([...readOnly, "--subject", "subject.json"]), null);
+});
+
+test("the CLI takes the token from the environment and keeps it out of its output", async () => {
+  const fixture = await serveReadWriteFixture();
+  const token = fixture.authorization.replace(/^Bearer /, "");
+  try {
+    const cli = fileURLToPath(new URL("./current-provider-kit.mjs", import.meta.url));
+    const result = await new Promise((resolve) =>
+      execFile(
+        process.execPath,
+        [
+          cli,
+          ...["--spec", "v0.2", "--profile", "read-write", "--scope", fixture.scope],
+          ...["--allow-writes", "--token-env", "READ_WRITE_KIT_TOKEN"],
+        ],
+        { env: { ...process.env, READ_WRITE_KIT_TOKEN: token }, maxBuffer: 64 * 1024 * 1024 },
+        (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }),
+      ),
+    );
+    assert.equal(result.code, 0, result.stdout.slice(-2000));
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.kit, "bdp-v0.2-read-write");
+    assert.equal(report.state, "pass");
+    assert.ok(!result.stdout.includes(token) && !result.stderr.includes(token));
+  } finally {
+    await fixture.cleanup();
+  }
+});

@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import { runV02Provider } from "./v02-provider-kit/runner.mjs";
-export { runV02Provider };
+import { runReadWrite } from "./v02-provider-kit/read-write/runner.mjs";
+export { runV02Provider, runReadWrite };
 export const usage =
-  "Usage: current-provider-kit.mjs --spec v0.2 --profile read-only --scope SCOPE_URL [--token-env NAME] [--allow-refusal-probes] [--timeout-ms N] [--max-bytes N] [--max-pages N]\n";
+  "Usage: current-provider-kit.mjs --spec v0.2 --profile read-only --scope SCOPE_URL [--token-env NAME] [--allow-refusal-probes] [--timeout-ms N] [--max-bytes N] [--max-pages N]\n" +
+  "       current-provider-kit.mjs --spec v0.2 --profile read-write --scope SCOPE_URL --allow-writes [--token-env NAME] [--subject FILE] [--timeout-ms N] [--max-pages N]\n";
 export function parseV02Arguments(argv, env = {}) {
   const args = {},
     seen = new Set();
@@ -16,6 +19,10 @@ export function parseV02Arguments(argv, env = {}) {
       args.allowRefusalProbes = true;
       continue;
     }
+    if (flag === "--allow-writes") {
+      args.allowWrites = true;
+      continue;
+    }
     if (
       ![
         "--spec",
@@ -23,6 +30,7 @@ export function parseV02Arguments(argv, env = {}) {
         "--scope",
         "--provider",
         "--token-env",
+        "--subject",
         "--timeout-ms",
         "--max-bytes",
         "--max-pages",
@@ -40,11 +48,19 @@ export function parseV02Arguments(argv, env = {}) {
   }
   if (
     args.spec !== "v0.2" ||
-    args.profile !== "read-only" ||
+    !["read-only", "read-write"].includes(args.profile) ||
     (!args.scope && !args.provider) ||
     (args.scope && args.provider)
   )
     return null;
+  // The read/write profile writes to the scope it checks: it runs only when that is acknowledged,
+  // and the read-only profile takes none of its flags.
+  if (
+    args.profile === "read-write" &&
+    (!args.allowWrites || args.allowRefusalProbes || args.maxBytes !== undefined)
+  )
+    return null;
+  if (args.profile === "read-only" && (args.allowWrites || args.subject)) return null;
   if (args.provider && !path.isAbsolute(args.provider)) return null;
   if (args.scope) {
     try {
@@ -92,6 +108,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
       )
         throw Error();
     } else target = { scope: args.scope, authorization: args.authorization };
+    if (args.subject) args.subject = JSON.parse(readFileSync(args.subject, "utf8"));
     if (
       !parseV02Arguments(["--spec", "v0.2", "--profile", "read-only", "--scope", target.scope]) ||
       (target.authorization !== undefined && typeof target.authorization !== "string") ||
@@ -99,7 +116,8 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
       (target.cleanup !== undefined && typeof target.cleanup !== "function")
     )
       throw Error();
-    const report = await runV02Provider(target, {
+    const run = args.profile === "read-write" ? runReadWrite : runV02Provider;
+    const report = await run(target, {
       ...args,
       progress: (event) => process.stderr.write(`${JSON.stringify({ progress: event })}\n`),
     });
@@ -111,8 +129,8 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     } catch {}
     process.stdout.write(
       `${JSON.stringify({
-        kit: "bdp-v0.2-read-only",
-        profile: "read-only",
+        kit: `bdp-v0.2-${args.profile}`,
+        profile: args.profile,
         state: "harness-error",
         qualificationComplete: false,
         claimEligible: false,
