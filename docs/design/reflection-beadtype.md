@@ -403,7 +403,12 @@ Hybrid: an operation's **hierarchical name is the default command tree**, overri
 1. **Field naming** — landed as a single **`memberName: TypeRef`** on the base (Rachel 2026-12-05,
    reversing Donna's earlier two-field `packageAuthority`+`memberName` per Lydia's steer + core:570-571;
    see §0). Core e32e29bf. **Open for Donna:** OK with the reversal? **Open for Lydia:** confirm the
-   pair against the current envelope + :568.
+   pair against the current envelope + :568. **Naming (Lydia ruling 2026-12-05):** KEEP it typed as
+   `TypeRef` this increment — do NOT coin a `MemberRef` alias (two identically-shaped `(authority,path)`
+   refs under different names is drift). The honest long-term name for a ref that now addresses ops +
+   channels too is member-centric with the type case as its specialization, but that is a **fleet-wide
+   rename** (envelope, isType, everywhere TypeRef lives) — a **tracked 0.3.0+ naming pass**, NOT this
+   increment. Lock the field name with Donna's reversal ruling (don't rename twice).
 2. **The old type-as-value arm is DROPPED** (Donna 2026-12-05; Lydia steer-2 verified 2026-12-05) —
    every use re-expresses as `Ref{to}` / a `BeadType` reference / `Scalar{format}` (`Url`/`DateTime`),
    and reflect returns `[PackageMember]` beads, never inline type descriptors — so no use was orphaned.
