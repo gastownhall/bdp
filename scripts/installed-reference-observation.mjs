@@ -3,16 +3,18 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { createServer, createConnection } from "node:net";
+import { createConnection } from "node:net";
 import { request } from "node:http";
-import { once } from "node:events";
 import path from "node:path";
-export async function availablePort() {
-  const server = createServer();
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const port = server.address().port;
-  await new Promise((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
+/** The port a started listener actually took, read from its bound address.
+ * Asking the operating system for a free port and releasing it before the
+ * listener binds leaves the port held by nobody in between: anything else on
+ * the machine can take it, and the bind then fails EADDRINUSE for a reason no
+ * caller can see. Configure port 0 and read the bound port back from here. */
+export function observedPort(listenUrl) {
+  const port = Number(new URL(listenUrl).port);
+  if (!Number.isSafeInteger(port) || port < 1 || port > 65535)
+    throw new TypeError("observed listener port required");
   return port;
 }
 export async function launchInstalledReference(entry, configuration) {
@@ -97,6 +99,11 @@ export async function launchInstalledReference(entry, configuration) {
     assert.match(ready.authenticationIdentity, /^[a-f0-9]{64}$/);
     assert.equal(ready.profile, "read-update");
     assert.equal(ready.history, false);
+    assert.match(ready.listenUrl, /^http:\/\/(127\.0\.0\.1|\[::1\]):[0-9]{1,5}\/$/);
+    // Publish the port the child bound so the caller can dial it. Nothing held
+    // that port before this bind, so nothing could have taken it beforehand.
+    assert.ok(configuration?.listener !== undefined, "configuration listener required");
+    configuration.listener.port = observedPort(ready.listenUrl);
     return {
       child,
       ready,
@@ -187,11 +194,9 @@ export function requestInstalled(config, token, target, method = "GET", value, k
 }
 export async function observeInstalledReference(entry, directory) {
   const token = randomBytes(32).toString("base64url");
-  const config = referenceConfiguration(
-    path.join(directory, "store"),
-    await availablePort(),
-    token,
-  );
+  // 0: the operating system binds the port when the child listens, and reports
+  // it back. The launcher writes it into this configuration.
+  const config = referenceConfiguration(path.join(directory, "store"), 0, token);
   let server = await launchInstalledReference(entry, config);
   const first = server.ready;
   const wire = (url, ...args) => requestInstalled(config, token, url, ...args);
@@ -412,7 +417,7 @@ export async function observeInstalledReference(entry, directory) {
     assert.deepEqual(await server.close(), { code: 0, signal: null });
     assert.deepEqual(server.output(), { stdout: "", stderr: "" });
     config.create = false;
-    config.listener.port = await availablePort();
+    config.listener.port = 0;
     server = await launchInstalledReference(entry, config);
     assert.equal(server.ready.configurationIdentity, first.configurationIdentity);
     assert.equal(server.ready.payloadIdentity, first.payloadIdentity);
@@ -421,7 +426,7 @@ export async function observeInstalledReference(entry, directory) {
     // Parent disappearance closes the owner and listener, allowing a real reopen.
     server.child.disconnect();
     assert.deepEqual(await server.wait(), { code: 0, signal: null });
-    config.listener.port = await availablePort();
+    config.listener.port = 0;
     server = await launchInstalledReference(entry, config);
     assert.deepEqual((await wire(a.id)).value, changed.value.resource);
     return {

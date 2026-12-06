@@ -35,7 +35,6 @@ type Launched = { child: ChildProcess; ready: Record<string, unknown>; close(): 
 const helpers = (await import(
   new URL("../../../scripts/installed-reference-observation.mjs", import.meta.url).href
 )) as {
-  availablePort(): Promise<number>;
   referenceConfiguration(directory: string, port: number, token: string): Configuration;
   launchInstalledReference(entry: string, configuration: Configuration): Promise<Launched>;
 };
@@ -398,7 +397,7 @@ it("preserves one guarded winner and both retained dispositions across overlappi
       execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8", timeout: 5000 })
         .length !== 0;
     directory = mkdtempSync(path.join(tmpdir(), "bdp-ru-guarded-overlap-"));
-    configuration = helpers.referenceConfiguration(directory, await helpers.availablePort(), token);
+    configuration = helpers.referenceConfiguration(directory, 0, token);
     controller.signal.throwIfAborted();
     try {
       launched = await helpers.launchInstalledReference(entry, configuration);

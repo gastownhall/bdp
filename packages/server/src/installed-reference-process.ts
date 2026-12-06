@@ -49,6 +49,9 @@ async function main() {
       send({
         event: "qualification.ready",
         scope: runtime.scope,
+        // The bound loopback address. The parent cannot know it in advance when
+        // the configured port is 0, and must not pick one before this bind.
+        listenUrl: runtime.listenUrl,
         claimEligible: false,
         configurationIdentity: runtime.configurationIdentity,
         artifactIdentity: runtime.artifactIdentity,

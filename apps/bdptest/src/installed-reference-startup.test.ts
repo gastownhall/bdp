@@ -59,7 +59,7 @@ vi.mock("../../../packages/server/dist/development-authority.js", async (importO
 const helper = (await import(
   new URL("../../../scripts/installed-reference-observation.mjs", import.meta.url).href
 )) as {
-  availablePort(): Promise<number>;
+  observedPort(listenUrl: string): number;
   referenceConfiguration(
     directory: string,
     port: number,
@@ -100,7 +100,7 @@ it.each([false, true])(
   async (fail) => {
     const dir = mkdtempSync(path.join(tmpdir(), "bdp-startup-gate-"));
     const token = "startup_operator_01234567890123456789";
-    const config = helper.referenceConfiguration(dir, await helper.availablePort(), token);
+    const config = helper.referenceConfiguration(dir, 0, token);
     config.credentials.push({ token: "startup_bob_01234567890123456789012345", principal: "bob" });
     config.policies.bob = { create: true, write: true, hidden: [], readOnly: [] };
     let entered!: () => void, release!: () => void;
@@ -110,6 +110,16 @@ it.each([false, true])(
     gate.enabled = true;
     gate.fail = fail;
     let server: Awaited<ReturnType<typeof factory.startInstalledReferenceCandidate>> | undefined;
+    // A gated startup is dialled before it resolves, so the port is read from
+    // the listener the candidate actually bound. Picking one beforehand leaves
+    // it held by nobody until that bind, free for anything else to take.
+    let listener: Server | undefined;
+    const listen = Server.prototype.listen as (this: Server, ...args: unknown[]) => Server;
+    const observe = vi.spyOn(Server.prototype, "listen");
+    observe.mockImplementationOnce(function (this: Server, ...args: unknown[]) {
+      listener ??= this;
+      return listen.apply(this, args);
+    } as typeof Server.prototype.listen);
     const startup = factory.startInstalledReferenceCandidate(config);
     const settled = startup.then(
       (s) => ({ server: s }),
@@ -117,6 +127,10 @@ it.each([false, true])(
     );
     try {
       await entry;
+      observe.mockRestore();
+      const bound = listener?.address();
+      if (!bound || typeof bound === "string") throw Error("candidate listener address missing");
+      config.listener.port = bound.port;
       expect((await helper.requestInstalled(config, token, config.scope)).status).toBe(503);
       const bead = { id: "beads/early", type: `${config.scope}types/task` };
       expect(
@@ -136,7 +150,10 @@ it.each([false, true])(
       gate.enabled = false;
       if (fail) {
         expect(result).toHaveProperty("error.message", "later principal startup refused");
+        // The refused startup closed its listener; draw this one at its own bind.
+        config.listener.port = 0;
         server = await factory.startInstalledReferenceCandidate({ ...config, create: false });
+        config.listener.port = helper.observedPort(server.listenUrl);
       } else {
         if (!("server" in result)) throw result.error;
         server = result.server;
@@ -218,7 +235,7 @@ it("binds every fixed owner-bound group into configuration identity without enab
 it("checks the actual owner before serving a static directory or hosted schema", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "bdp-owner-gate-"));
   const token = "owner_gate_01234567890123456789012345";
-  const input = helper.referenceConfiguration(dir, await helper.availablePort(), token);
+  const input = helper.referenceConfiguration(dir, 0, token);
   const schema = `${input.scope}schemas/local`;
   const type = `${input.scope}types/local`;
   const config = {
@@ -240,6 +257,7 @@ it("checks the actual owner before serving a static directory or hosted schema",
     },
   };
   const server = await factory.startInstalledReferenceCandidate(config);
+  input.listener.port = helper.observedPort(server.listenUrl);
   try {
     for (const url of [`${input.scope}operations/`, schema])
       expect((await helper.requestInstalled(config, token, url)).status).toBe(200);
@@ -264,7 +282,7 @@ it("checks the actual owner before serving a static directory or hosted schema",
 it("retries failed listener cleanup without repeating successful owner cleanup", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "bdp-close-retry-"));
   const token = "close_retry_01234567890123456789012345";
-  const config = helper.referenceConfiguration(dir, await helper.availablePort(), token);
+  const config = helper.referenceConfiguration(dir, 0, token);
   const server = await factory.startInstalledReferenceCandidate(config);
   gate.closeCalls = 0;
   const cleanup = new Error("listener did not close on first attempt");
@@ -283,7 +301,7 @@ it("retries failed listener cleanup without repeating successful owner cleanup",
     const reopened = await factory.startInstalledReferenceCandidate({
       ...config,
       create: false,
-      listener: { ...config.listener, port: await helper.availablePort() },
+      listener: { ...config.listener, port: 0 },
     });
     try {
       await server.close();
@@ -304,7 +322,7 @@ it("retries failed listener cleanup without repeating successful owner cleanup",
 it("does not erase a terminal owner cleanup failure or invoke owner close again on retry", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "bdp-owner-close-failure-"));
   const token = "close_failure_01234567890123456789012345";
-  const config = helper.referenceConfiguration(dir, await helper.availablePort(), token);
+  const config = helper.referenceConfiguration(dir, 0, token);
   const server = await factory.startInstalledReferenceCandidate(config);
   const failure = new Error("owner terminal cleanup failure");
   gate.closeCalls = 0;

@@ -27,13 +27,12 @@ const entry =
 const helpers = (await import(
   new URL("../../../scripts/installed-reference-observation.mjs", import.meta.url).href
 )) as {
-  availablePort(): Promise<number>;
   referenceConfiguration(
     directory: string,
     port: number,
     token: string,
     scope: string,
-  ): Record<string, unknown>;
+  ): Record<string, unknown> & { listener: { host: string; port: number } };
   launchInstalledReference(entry: string, config: unknown): Promise<{ close(): Promise<unknown> }>;
 };
 const configModule = (await import(
@@ -74,8 +73,12 @@ it.each(cases)(
           : "read.resource.default-bounded";
     const suffix =
       collection === "resource" ? "read-a" : collection === "types" ? "types/" : "bdp/beads";
-    const port = await helpers.availablePort();
     const dir = mkdtempSync(path.join(tmpdir(), "bdp-read-oracle-"));
+    // Port 0: the child binds a port the operating system chooses at that bind
+    // and the launcher writes it back here. Everything upstream of the child
+    // reads it from this configuration, after the launch.
+    const installed = helpers.referenceConfiguration(dir, 0, token, scope);
+    const config = withSchemaCohort(installed, configModule.referenceTypeArtifacts(scope));
     let child: Awaited<ReturnType<typeof helpers.launchInstalledReference>> | undefined;
     let target: ReturnType<typeof createRawHttpScenarioTarget> | undefined;
     let changed = 0;
@@ -86,7 +89,7 @@ it.each(cases)(
       const upstream = httpRequest(
         {
           host: "127.0.0.1",
-          port,
+          port: installed.listener.port,
           path: request.url,
           method: request.method,
           headers: request.headers,
@@ -147,10 +150,6 @@ it.each(cases)(
       request.pipe(upstream);
     });
     try {
-      const config = withSchemaCohort(
-        helpers.referenceConfiguration(dir, port, token, scope),
-        configModule.referenceTypeArtifacts(scope),
-      );
       child = await helpers.launchInstalledReference(entry, config);
       proxy.listen(0, "127.0.0.1");
       await once(proxy, "listening");
@@ -181,7 +180,7 @@ it.each(cases)(
           bundle.fixture,
           scope,
           createRawHttpExchangeExecutor(
-            { transport: "plain", host: "127.0.0.1", port },
+            { transport: "plain", host: "127.0.0.1", port: installed.listener.port },
             { exactMode },
           ),
           AbortSignal.timeout(10000),
