@@ -405,24 +405,30 @@ on what it lands:
 - **#609 — relationship types in `BeadType` (was a real GAP).** As first landed, `BeadType` could not
   describe a relationship type (`type X is <modifiers> rel<F, T>`) — only `refines` + `bodySchema`, no
   endpoints, no RI/graph modifiers — so `bd reflect` / `bd type show` on a `Dependency`/`Blocks` edge was
-  incomplete. Added an optional **`relationship: RelationshipFacet`** on `BeadType`: `source`/`target`
-  endpoint TypeRefs + `referentialIntegrity` (`cascade`/`dangle`) + `unique`/`acyclic`/`symmetric`/
-  `reflexive`. A type IS a relationship type iff core `rel` is in its `supertypes`; the facet, present
-  wherever a level declares or narrows rel structure, carries it (inherited down `refines` like any
-  attribute). Refinement stays SINGLE — the `is Parent, acyclic rel<…>` comma form is one nominal parent
-  + a facet restipulation, not multiple inheritance (confirmed: Lumen and BDP both single-refinement).
+  incomplete. **Modeled (Donna ruling, 2026-12-05) as a REFINEMENT, not a side-facet:**
+  `type RelationshipType is BeadType { source?/target?: TypeRef, referentialIntegrity?: "cascade"|"dangle",
+  unique?/acyclic?/symmetric?/reflexive?: bool }`. The first cut added a `relationship?: RelationshipFacet`
+  field on `BeadType`; Donna: *"RelationshipType seems sooooo much more correct. We aren't using basic
+  features of our type system to model our type system? Very suspect."* — so relationship-ness is a
+  `BeadType` refinement, carried by `is`, like everything else ("use the type system to model the type
+  system"). A type's DESCRIPTOR is a `RelationshipType` (rather than a plain `BeadType`) exactly when its
+  lineage roots at core `rel`; the RelationshipType fields are inherited/narrowed down `refines` like any
+  refined attribute. Refinement stays SINGLE — the `is Parent, acyclic rel<…>` comma form is one nominal
+  parent + a relationship-structure restipulation (on the `RelationshipType` descriptor), not multiple
+  inheritance (confirmed: Lumen and BDP both single-refinement). New core type path reserved (#608):
+  `beadtype/relationship-type`.
   *Verified against `issue.lumen` (2026-12-05):* `rel` is the ROOT nominal base of the whole tree
   (`abstract type Dependency is unique rel<Issue, resource>` :262), never a second parent — every
   comma-form (`Blocks`/`ConditionalBlocks`/`ParentChild`) sits on a nominal parent that already carries
   `rel` via `Dependency`, so each is a restipulation (narrow endpoints + add `acyclic`); the pack itself
-  says so (:283-286, 299). Facet dimensions map 1:1: `referentialIntegrity: cascade` set at
+  says so (:283-286, 299). Field dimensions map 1:1: `referentialIntegrity: cascade` set at
   `ReadyAffecting` and inherited down (:290-291); `unique` at `Dependency`, inherited+preserved;
   `acyclic` as a LEAF-only restipulation (sits on neither `ReadyAffecting` nor `HardBlocking`, :283).
-  **One inherited open dependency:** the facet's `source`/`target`-narrows-down-`refines` rides
+  **One inherited open dependency:** the `source`/`target`-narrows-down-`refines` rule rides
   `issue.lumen`'s own flagged question — "whether a refinement may narrow a parent rel's endpoints is a
-  Lumen-scrub question" (:292, where `ReadyAffecting` narrows `resource`→`Issue`). The facet mirrors the
-  pack's INTENT and adds no new risk, but if the Lumen scrub rules endpoint-narrowing illegal, both
-  `issue.lumen` and the facet's `source`/`target` semantics change together.
+  Lumen-scrub question" (:292, where `ReadyAffecting` narrows `resource`→`Issue`). RelationshipType mirrors
+  the pack's INTENT and adds no new risk, but if the Lumen scrub rules endpoint-narrowing illegal, both
+  `issue.lumen` and the RelationshipType `source`/`target` semantics change together.
 - **#608 (+ #600 tail) — fixed core type paths stated & reserved.** Stated the LITERAL core type paths
   (`rel`/`beadtype`/`operation`/`channel`/`alias`/`capabilities`/`content`; `Bead`/`PackageMember` are
   abstract, no path) and RESERVED the `(core-authority, type)` identities — a client create/put that
