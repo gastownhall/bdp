@@ -86,8 +86,8 @@ Donna/Lydia:** confirm `extern.cli.*` as the label and the sequencing. (See refl
   `Nominal{name,base,refinement?}`, `Record{fields,…}` (field name `fields`, no `access`),
   `Scalar{of}` / `Array{element}` (no constraint facets), and the type-as-value arm is `TypeRef{to}`.
   The in-source TODO (544) literally asks "do we need the `Nominal` arm?" — we answer it. **Edit (core,
-  Lydia's lane):** drop `Nominal`; rename `TypeRef` arm → **`Type{to}`** (OPEN — lean drop, see
-  reflection-beadtype §1 / Still-open #2); **add `Ref{to?}`** (`ref<T>`; `to` omitted ⇒ `ref<any>`);
+  Lydia's lane):** drop `Nominal`; **drop** the type-as-value arm (`TypeRef`/`Type`) — no nominal data
+  types to name (`Url`/`DateTime` are `Scalar{format}`); **add `Ref{to?}`** (`ref<T>`; `to` omitted ⇒ `ref<any>`);
   `Record.fields` → **`properties`** + `required` + `access?`; add the fixed constraint facets to
   `Scalar` / `Array`; keep `JsonSchema{text}` as the opaque-passthrough escape.
 
@@ -118,14 +118,14 @@ Donna/Lydia:** confirm `extern.cli.*` as the label and the sequencing. (See refl
 3. `typeof` / `istype` parked as **0.2.4** reflect verbs (not authored now).
 
 ### C. `specs/src/core/core.lumen` — **Lydia's single-writer lane; I DRAFT, route, coordinate**
-1. **BeadSchema surgery** (D5): drop `Nominal`; `TypeRef` arm → `Type{to}` (OPEN — lean drop); add
-   `Ref{to?}` (`to` omitted ⇒ `ref<any>`); `Record.fields`→`properties`+`required`+`access?`;
+1. **BeadSchema surgery** (D5): drop `Nominal`; **drop** the type-as-value arm (no nominal data types);
+   add `Ref{to?}` (`to` omitted ⇒ `ref<any>`); `Record.fields`→`properties`+`required`+`access?`;
    `Scalar`/`Array` constraint facets; keep `JsonSchema{text}` + its opaque-passthrough rule.
 2. **`PackageMember` base** (`is Bead`, abstract, sealed; `{packageAuthority?, memberName}`);
    **re-parent** `Operation` (790) and `Channel` (590) `is Bead` → `is PackageMember`; **drop
    `Operation.implementation`** (speculative carrier; re-addable non-breaking later); add **`BeadType`
    in core** as `is PackageMember` (TypeDef's successor) with `refines?: ref<BeadType>`, `abstract?`,
-   `bodySchema`, `ancestors: [TypeRef] /*computed — supertypes*/`.
+   `bodySchema`, `supertypes: [TypeRef] /*computed*/`.
 3. **is-a / resolve-from-type** (reflection-beadtype.md §3): resources carry only their leaf `type`;
    the is-a closure lives type-side (ancestors + a service-maintained descendant index); no denormalized
    ancestor array on resources. `isType` (1308) resolves the descendant set then `type IN set`.

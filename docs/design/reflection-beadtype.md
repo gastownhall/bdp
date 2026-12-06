@@ -6,8 +6,9 @@ Rachel, 2026-12-05. Grounded in `bdp/specs/src/core/core.lumen @ eb47128b`, the 
 record and the proposal to Lydia for the core-wire pieces.
 
 **v5 folds in Donna's review pass (2026-12-05):** drop `Operation.implementation`;
-`packageAuthority`/`memberName` base fields; `ancestors` = transitive supertypes; `Ref.to` optional
-(`ref<any>`); the `Type` arm flagged open (lean-drop); and the sealing / `DU.tag` / constraint answers.
+`packageAuthority`/`memberName` base fields; rename `ancestors` → **`supertypes`**; **drop the `Type`
+BeadSchema arm** (`Url`/`DateTime` are `Scalar{format}`, not nominal types to name); `Ref.to` optional
+(`ref<any>`); sealing by-construction (not a language feature); and the `DU.tag` / constraint answers.
 
 **What v4 settled over v3:**
 - **`Definition` base → `PackageMember`** (Chris/Donna) — a member *of a Package*; the name answers
@@ -75,7 +76,7 @@ type PackageMember is Bead {
 
 type BeadType  is PackageMember { refines?: ref<BeadType>, abstract?: bool,
                                   bodySchema: BeadSchema,
-                                  ancestors: [TypeRef] /* computed: transitive supertypes (the refines chain to root) — §3 */ }
+                                  supertypes: [TypeRef] /* computed: the refines chain to root — §3 */ }
 type Operation is PackageMember { signature: Signature,
                                   pure?: bool, safe?: bool, idempotent?: bool, atomic?: bool }
 type Channel   is PackageMember { pushSchema?: BeadSchema, pullSchema?: BeadSchema,
@@ -88,21 +89,28 @@ type Channel   is PackageMember { pushSchema?: BeadSchema, pullSchema?: BeadSche
   envelope and a `TypeRef` carry to name a *type*. For a `BeadType`, `memberName` = the `type` a
   `TypeRef` cites and `packageAuthority` = its `authority`. (Final core-field consistency is Lydia's
   call in the core edit — Still-open #1.)
-- **`ancestors` = transitive *supertypes*** (not subtypes), computed — the `refines` chain up to root.
-  It is **`[TypeRef]`, not `[ref<BeadType>]`**, because a supertype can live in another Package:
-  `TypeRef` is the portable global identity that still names it when its authority isn't loaded, whereas
-  `ref<BeadType>` is a store-local pointer that breaks at the authority boundary. (The is-a machinery
-  is §3.)
+- **`supertypes`** (renamed from `ancestors`, Donna) — the transitive supertype chain, computed, the
+  `refines` chain up to root (not subtypes). **We do bind the package graph:** the authored edge
+  `refines` is a `ref<BeadType>` (an in-store, RI-bearing pointer), and the service resolves it to walk
+  the graph and compute the closure — that resolution *is* the is-a query (§3). The *materialized*
+  `supertypes` field is **`[TypeRef]`, not `[ref<BeadType>]`** for two reasons about the shipped
+  artifact, not the live query: (1) **portability** — a `BeadType` travels with its Package into other
+  scopes, where a store-local `ref<BeadType>` id is meaningless but a `TypeRef` global identity still
+  names the supertype; (2) **no cross-package RI** — a supertype in an optionally-loaded foreign
+  Package must not impose referential-integrity/cascade on this store, and a `TypeRef` is a citation,
+  not an RI edge. (Donna, "just asking": yes, to *run* the query we resolve-and-bind; `[TypeRef]` only
+  governs what we freeze *onto* the portable bead. Confirm in the core edit.)
 - **Dropped `Operation.implementation` (Donna 2026-12-05):** the old `implementation?: any` carrier
   (core's "mounted AST; present ⇒ stored, absent ⇒ intrinsic native") is **removed** as a speculative
   carrier — operations are intrinsic/native for now; a stored-body carrier can be re-added
   non-breaking later. (Core change; see cli-scrub §4C.)
-- **Sealed to the three** — BDP has exactly three definitional kinds; a closed axis, not an extension
-  point. **Enforcement (Donna's Q):** core is the sole author of `PackageMember` and its three
-  refinements, so nothing outside can add a fourth (refining a core-sealed base is closed to core); a
-  `sealed` marker makes it explicit where the language spells it, else it holds by construction. We
-  care only for the **exhaustive-match guarantee** — `reflect` returns `[PackageMember]` and consumers
-  match exactly three — which is cheap.
+- **Sealed to the three** — BDP has exactly three definitional kinds; a closed axis. **Enforcement
+  (Donna 2026-12-05):** by **construction**, not a language feature — core is the sole author of
+  `PackageMember` and its three refinements, so nothing outside adds a fourth. We do **not** add a
+  `sealed` language mechanism now: few queries are polymorphic over `PackageMember` (Donna), so the
+  exhaustive-match guarantee isn't worth a feature. The base still earns its keep via
+  `ref<PackageMember>` + the all-members handle; revisit a real seal only if polymorphic-over-member
+  queries proliferate.
 - **Why a base, not a union:** `ref<PackageMember>` / `set<ref<PackageMember>>` only typecheck if
   `PackageMember` is a **nominal bead type** — a `ref` targets a nominal type (so the is-a closure
   applies), not a bare structural union. And the base factors the shared identity instead of repeating
@@ -124,20 +132,19 @@ type Channel   is PackageMember { pushSchema?: BeadSchema, pullSchema?: BeadSche
 The AST route is right; raw JSON Schema is never an input a *base* implementation must parse. Changes
 from the live arm (core.lumen:547), all ruled:
 
-- **DROP `Nominal`.** A type-as-value is either a **name** (`Type`) or a **structure** (the structural
-  arms) — no third thing; its open `refinement?` bag was a non-starter. (Closes the in-source open
-  question at core.lumen:544.)
-- **ADD `Ref { to?: TypeRef }` — a resource reference (`ref<T>`)**, and **RENAME the type-as-value arm
-  `TypeRef` → `Type { to: TypeRef }`.** The old `TypeRef` arm collided with its own payload, and there
-  was **no way to spell `ref<T>` at all** — the gap behind Donna's "TypeRef smell". The two are
-  genuinely distinct: **`Type`** says the value *is* a value of the named nominal type; **`Ref`** says
-  the value *points to* a resource of that type. Naming (Donna's Q): kept **`Ref`** (not `ResourceRef`
-  — that collides with core's `Authority = ResourceRef`; and `Ref` matches `ref<T>`). **`to` is
-  optional** — omitted ⇒ `ref<any>`, an untyped reference.
-- **`Type` arm — OPEN, lean DROP (Still-open #2, Donna's Q).** The only nominal types are *bead*
-  types, and beads are *referenced* (`Ref`), not embedded by value — so a "value IS a nominal-typed
-  value, by name" arm may have no real use that `Ref` + the inline structural arms don't already cover.
-  Lean drop; confirm in the Lydia/Donna core pass.
+- **DROP `Nominal`.** Its open `refinement?` bag was a non-starter; a schema value is either a
+  **structure** (the structural arms) or a **reference** (`Ref`) — no third thing. (Closes the
+  in-source open question at core.lumen:544.)
+- **ADD `Ref { to?: TypeRef }` — a resource reference (`ref<T>`)** — the spelling that was missing
+  entirely (the gap behind Donna's "TypeRef smell"). Naming (Donna's Q): kept **`Ref`** (not
+  `ResourceRef` — that collides with core's `Authority = ResourceRef`; and `Ref` matches `ref<T>`).
+  **`to` is optional** — omitted ⇒ `ref<any>`, an untyped reference.
+- **DROP the old type-as-value arm (`TypeRef`/`Type`) entirely (Donna 2026-12-05).** It would only
+  *name a nominal type*, but BDP has no nominal **data** types to name — the things you'd reach for
+  (`Url`, `DateTime`) are `Scalar { of: "string", constraints: { format: "uri" | "date-time" } }`,
+  structural, not nominal; and nominal **bead** types are *referenced* (`Ref`), not embedded by value.
+  So nothing uses it. (If we ever coin nominal data types — named scalar refinements — the arm returns
+  with that feature.)
 - **KEEP `JsonSchema { text }` as an advertised escape** — do NOT disallow advanced
   unconstrained-JSON-Schema uses; just don't require every implementation to support them.
   **Can't-process rule (Donna):** support is an advertised capability; an implementation that does not
@@ -171,7 +178,6 @@ union BeadSchema =
   | Union   { options: [ BeadSchema ] }
   | Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer } }
   | Set     { element: BeadSchema, on?: [ LocalName ] }
-  | Type    { to: TypeRef }        // names a nominal type — OPEN, lean DROP (Still-open #2)
   | Ref     { to?: TypeRef }       // ref<T>; `to` omitted ⇒ ref<any> (untyped reference)
   | JsonSchema { text: string }    // advertised escape; opaque-passthrough if unsupported
 ```
@@ -190,8 +196,8 @@ registry types are never refined and never refine.
 - `refines?: ref<BeadType>` — absent ⇒ a root. Soundness is the §2.1 inheritance rules unchanged:
   additive properties, narrowing-only override (never widen/drop), same-named child property must
   narrow — so `ref<Issue>` may hold a `Task`. Effective body = flatten(`refines` chain, base→leaf) ⊕ own.
-- The value AST (`BeadSchema`) only ever **names** a parent (`Type`) or carries **own** structure;
-  nominal refinement lives on the bead, not inside `BeadSchema` (the other reason `Nominal` is gone).
+- Nominal refinement lives on the **bead** (`refines: ref<BeadType>`), never inside `BeadSchema` —
+  which now carries only **structure** (no type-as-value arm; the other reason `Nominal` is gone).
 
 ---
 
@@ -202,16 +208,16 @@ Edge-spelling and is-a speed stay orthogonal — take the graph-native edge AND 
 
 - **Authoritative edge:** `refines: ref<BeadType>` (§2) — the graph-native edge.
 - **Type-side closure (computed, cached):** the service walks `refines` once at type-definition write
-  time and maintains, per type, its **ancestor chain** (`ancestors: [TypeRef]`, the supertypes up to
-  root) and its **descendant set** (every type that refines it, directly or transitively). Population
-  is keyed on #types (dozens), immutable under a pinned authority, cacheable.
+  time and maintains, per type, its **supertype chain** (`supertypes: [TypeRef]`, up to root) and its
+  **descendant set** (every type that refines it, directly or transitively). Population is keyed on
+  #types (dozens), immutable under a pinned authority, cacheable.
 - **Resources carry only their leaf `type`** — one `TypeRef` identity, nothing denormalized. `type`
   stays pure identity.
 - **is-a filtering** ("all resources that are-a `Issue`"): expand `Issue` → its descendant set
   `{Issue, Task, Bug, …}` (type-side, tiny, cached) → `WHERE resource.type IN (that set)` — a B-tree
   `IN` over a small set, the same index kept for exact-type queries. Reads stay fast; no second
   denormalized index to maintain.
-- **Point is-a** ("is R a `Issue`?", with `R.type = X`): `Issue ∈ ancestors(X)` — a lookup on the type.
+- **Point is-a** ("is R a `Issue`?", with `R.type = X`): `Issue ∈ supertypes(X)` — a lookup on the type.
 - **Why this over denormalize-onto-resource:**
   - **Re-parent is cheap.** Changing a type's `refines` recomputes the type-side closure (O(#types))
     and touches **no resources**. Denormalizing would rewrite every affected resource (O(#resources)).
@@ -261,9 +267,9 @@ locally mounted tree, with a few exact-match escapes:
   kebab-case for the wire, the id, and the CLI (`BeadType` → `bead-type`). The fold happens at
   lowering, once.
 - **Flag parsing is type-driven.** A command's flags are parsed off each parameter's `BeadSchema` arm:
-  a `Ref{to}` / `Type{to}` parameter takes the `--type` grammar above; a `Scalar{of:"bool"}` is a
-  switch; and so on. `ref<T>` and these type-naming rules are baked in deep because they are
-  foundational, not per-command bespoke.
+  a `Ref{to}` parameter takes the `--type` grammar above; a `Scalar{of:"bool"}` is a switch; and so on.
+  `ref<T>` and these type-naming rules are baked in deep because they are foundational, not per-command
+  bespoke.
 
 ---
 
@@ -372,9 +378,9 @@ Hybrid: an operation's **hierarchical name is the default command tree**, overri
 1. **Field naming** — resolved to **`packageAuthority`** / **`memberName`** on the base (Donna
    2026-12-05). Confirm core-field consistency with the envelope / `TypeRef` `authority`/`type` pair in
    the core edit (Lydia).
-2. **The `Type` BeadSchema arm — keep or drop?** The only nominal types are bead types, which aren't
-   embedded by value, so `Ref` (pointer) + the inline structural arms may cover every case. Lean
-   **drop**; confirm in the Lydia/Donna core pass.
+2. **The old type-as-value arm is DROPPED** (Donna 2026-12-05) — no nominal data types to name
+   (`Url`/`DateTime` are `Scalar{format}`); it returns only if we later add named scalar-refinement
+   types.
 3. **`JsonSchema{text}` can't-process semantics** — the opaque-passthrough rule (§1), into spec prose
    + an advertised capability flag.
 4. **Conformance author** — unassigned (Donna's call; not blocking authoring).
