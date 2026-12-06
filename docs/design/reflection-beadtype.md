@@ -5,9 +5,9 @@ Rachel, 2026-12-05. Grounded in `bdp/specs/src/core/core.lumen @ eb47128b`, the 
 **Converged with Donna 2026-12-05** across the reflection design dialogue — this is the design of
 record and the proposal to Lydia for the core-wire pieces.
 
-**v5 folds in Donna's review pass (2026-12-05):** drop `Operation.implementation`; a single
-`memberName: TypeRef` base field (reversing the earlier `packageAuthority`+`memberName` two-field
-base — see §0); rename `ancestors` → **`supertypes`**; **drop the `Type`
+**v5 folds in Donna's review pass (2026-12-05):** drop `Operation.implementation`; two distinguished
+base fields **`packageAuthority` + `memberName`** — the member's IDENTITY, not a `TypeRef` reference
+(Donna ruling — see §0); rename `ancestors` → **`supertypes`**; **drop the `Type`
 BeadSchema arm** (`Url`/`DateTime` are `Scalar{format}`, not nominal types to name); `Ref.to` optional
 (`ref<any>`); sealing by-construction (not a language feature); and the `DU.tag` / constraint answers.
 Core landed e32e29bf; see §0 for the cross-package / `supertypes` answer.
@@ -72,9 +72,9 @@ Core landed e32e29bf; see §0 for the cross-package / `supertypes` answer.
 
 ```
 type PackageMember is Bead {
-  memberName: TypeRef             // the member's OWN portable identity {authority?, type}: authority = the member's
-}                                 //   authoritative body (a URL); type = its hierarchical name. For a BeadType this
-                                  //   IS the pair a `ref<T>`/TypeRef cites. abstract + sealed — always one of the three below.
+  packageAuthority?: Authority    // the member's identity-authority — a URL; absent ⇒ relative/in-document
+  memberName:        PathString   // the member's own hierarchical name — its IDENTITY, not a reference
+}                                 // abstract + sealed — always one of the three below
 
 type BeadType  is PackageMember { refines?: ref<BeadType>, abstract?: bool,
                                   bodySchema: BeadSchema,
@@ -86,19 +86,18 @@ type Channel   is PackageMember { pushSchema?: BeadSchema, pullSchema?: BeadSche
                                   cardinality: "single"|"broadcast" }
 ```
 
-- **Field name — ONE bundled `memberName: TypeRef` (Rachel 2026-12-05, reversing the earlier
-  `packageAuthority` + `memberName` two-field base; Lydia steer + core grounding).** Donna's
-  2026-12-05 call was two loose base fields `packageAuthority: Authority` + `memberName: PathString`.
-  Lydia's review steer: a second authority-flavored field reads as a second *kind* of authority and
-  bites portability/discovery (the #596 "authority present ⇒ portable" fight). Checked against
-  core.lumen:570-571 — the envelope's `(authority, type)` and a `TypeRef`'s `(authority, type)` are
-  **the same pair, one authority concept** ("a resource's own type is this same pair unbundled into
-  its authority+type envelope fields"). A member's authority **is** the `TypeRef` authority — not a
-  second kind — so `packageAuthority` folds into `memberName.authority`, and the base carries one
-  field, `memberName: TypeRef`. It stays DISTINCT in **role** from the bead's ENVELOPE `(authority,
-  type)`: the envelope classifies the bead (`"beadtype"`/`"operation"`/`"channel"`), `memberName`
-  names the member it *defines* — one concept, two roles, stated normatively in core. (Landed core
-  e32e29bf; Lydia to confirm against the current envelope + :568.)
+- **Field names — two distinguished fields `packageAuthority` + `memberName` (Donna 2026-12-05,
+  RULING — overriding the single-`TypeRef` reversal).** These are the member's own **IDENTITY** — WHO
+  this member is — **not a reference to a type**. A `TypeRef` that *cites* this member carries the same
+  `(authority, type)` values, but a TypeRef is a **reference** (a citation) while these are **identity**;
+  that is exactly why they get distinguished names rather than being bundled as a TypeRef — so the two
+  roles never collapse (identity is what the member IS; a TypeRef is a pointer to it). `packageAuthority`
+  (the member's authoritative body — a URL) is likewise a different **subject** from the bead's
+  ENVELOPE `authority` (which classifies the bead as a `"beadtype"`/`"operation"`/`"channel"`) — the
+  one authority *concept* borne by two subjects, not two *kinds* of authority (addresses Lydia's #596
+  worry: distinguished naming marks it, it does not hide it). This also moots the MemberRef question
+  and the member-centric TypeRef-rename open: TypeRef stays a type-only **reference**, member identity
+  is its own fields. (Landed core — this turn; Lydia to confirm against the envelope + :568.)
 - **`supertypes`** (renamed from `ancestors`, Donna) — the transitive supertype chain, computed, the
   `refines` chain up to root (not subtypes). **We do bind the package graph:** the authored edge
   `refines` is a `ref<BeadType>` (an in-store, RI-bearing pointer), and the service resolves it to walk
@@ -141,8 +140,8 @@ type Channel   is PackageMember { pushSchema?: BeadSchema, pullSchema?: BeadSche
   applies), not a bare structural union. And the base factors the shared identity instead of repeating
   it per kind.
 - **The payoff (Donna's clincher):** "all members of a Package" is one filter — `isType PackageMember`
-  + `memberName.authority == X` — **binding-independent and version-robust** (it catches every binding
-  of X). This is why `memberName` sits on the base: every member self-describes.
+  + `packageAuthority == X` — **binding-independent and version-robust** (it catches every binding
+  of X). This is why `packageAuthority`/`memberName` sit on the base: every member self-describes.
 - **Refinement stays type-only.** `PackageMember` does NOT make ops/channels refinable: `refines` is
   `ref<BeadType>`, bead types only; ops/channels never refine. The base is identity + the all-members
   handle, nothing more.
@@ -307,7 +306,7 @@ locally mounted tree, with a few exact-match escapes:
 
 - **`<binding>`** is the throwaway local alias for a **Package** (an authority at a version).
   Immaterial, rebindable.
-- **`<name…>`** is the member's **hierarchical name** (its `memberName.type`) — variable-depth path
+- **`<name…>`** is the member's **hierarchical name** (its `memberName`) — variable-depth path
   segments, not a separate "module" layer; the hierarchy is just the name. The member type is a
   **facet** (which refinement of `PackageMember`), not a path segment — one namespace per binding, a
   name resolves to one member.
@@ -348,7 +347,7 @@ reflect(authority?: Authority, memberType?: "type" | "operation" | "channel")   
   (`bd reflect types …`) are reserved as sugar over `--member-type`.
 - The `PackageMember` base is what lets this be **one op** with a `[PackageMember]` return (sealed ⇒
   exhaustively matchable), not three ops + a client-side merge.
-- `--authority` filters on the member's own `memberName.authority` (§0) — binding-independent. Accepts
+- `--authority` filters on the member's own `packageAuthority` (§0) — binding-independent. Accepts
   the authority URL; a binding name is a cheap client-side resolve.
 - Pure/safe, rides `call` — **no new wire protocol** (the wire bill is the `PackageMember`/re-parent in
   core, not the op).
@@ -364,10 +363,10 @@ Hybrid: an operation's **hierarchical name is the default command tree**, overri
   segment → the verb. An operation named `x/foo` in a Package bound as `quux` projects to `bd quux x
   foo` — **binding-rooted** (the binding name first, the name's segments next). A top-level `bar` →
   `bd quux bar`.
-- **Name vs id (Donna's Q):** the projection keys off the **`memberName`** (the member's own identity,
-  a TypeRef), not the mutable bead id. By default the id's terminal segments *are* the member's name
-  segments (`memberName.type`: `/sys/packages/<binding>/<name…>`), so they're identical; they diverge
-  only under a rebind/remap, and keying off `memberName` keeps the CLI surface stable across a rebind.
+- **Name vs id (Donna's Q):** the projection keys off the **`memberName`** (the member's own identity),
+  not the mutable bead id. By default the id's terminal segments *are* the `memberName` segments
+  (`/sys/packages/<binding>/<name…>`), so they're identical; they diverge only under a rebind/remap,
+  and keying off `memberName` keeps the CLI surface stable across a rebind.
 - **`extern.cli.*` overrides** the default per op or per name-group (rename, re-group, hide, promote).
 - **Segregation is the default, not forced.** Each Package gets its own binding-rooted subtree by
   default, so two authorities don't silently collide. But Packages **can** merge under one node via
@@ -400,15 +399,14 @@ Hybrid: an operation's **hierarchical name is the default command tree**, overri
 
 ## Still open (small)
 
-1. **Field naming** — landed as a single **`memberName: TypeRef`** on the base (Rachel 2026-12-05,
-   reversing Donna's earlier two-field `packageAuthority`+`memberName` per Lydia's steer + core:570-571;
-   see §0). Core e32e29bf. **Open for Donna:** OK with the reversal? **Open for Lydia:** confirm the
-   pair against the current envelope + :568. **Naming (Lydia ruling 2026-12-05):** KEEP it typed as
-   `TypeRef` this increment — do NOT coin a `MemberRef` alias (two identically-shaped `(authority,path)`
-   refs under different names is drift). The honest long-term name for a ref that now addresses ops +
-   channels too is member-centric with the type case as its specialization, but that is a **fleet-wide
-   rename** (envelope, isType, everywhere TypeRef lives) — a **tracked 0.3.0+ naming pass**, NOT this
-   increment. Lock the field name with Donna's reversal ruling (don't rename twice).
+1. **Field naming — SETTLED (Donna ruling 2026-12-05).** Two distinguished base fields
+   **`packageAuthority: Authority` + `memberName: PathString`** — the member's IDENTITY, NOT a `TypeRef`
+   reference. Donna: "They are not a reference to a type. They are the IDENTITY OF THIS MEMBER — that's
+   why I gave them distinguished names." (This overrode the single-`memberName: TypeRef` reversal; the
+   TypeRef carries the same values when it *cites* the member, but reference ≠ identity.) Consequently
+   the `MemberRef` question and the member-centric TypeRef-rename open are MOOT — TypeRef stays a
+   type-only reference. Core relanded this turn. **Still open for Lydia:** confirm the envelope-vs-
+   identity `authority` subjects don't confuse against :568 (distinguished naming is the mitigation).
 2. **The old type-as-value arm is DROPPED** (Donna 2026-12-05; Lydia steer-2 verified 2026-12-05) —
    every use re-expresses as `Ref{to}` / a `BeadType` reference / `Scalar{format}` (`Url`/`DateTime`),
    and reflect returns `[PackageMember]` beads, never inline type descriptors — so no use was orphaned.
