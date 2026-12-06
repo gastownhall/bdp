@@ -117,12 +117,19 @@ impl<S: BdpScope> Server<S> {
     /// mandatory floor.
     fn do_service_descriptor(&self) -> HttpResponse {
         // The link set is absolute per the spec, built from the scope's public base — the same
-        // source `create` uses for an absolute `Location`. Absent a base, the relations are omitted
-        // (a client may hardcode the fixed well-known paths `GET /`, `/sys/capabilities`,
-        // `/bdp/openapi` regardless); `base` is then also omitted rather than guessed.
+        // source `create` uses for an absolute `Location`. Absent a base, the relations are
+        // omitted, and `base` is then also omitted rather than guessed.
+        //
+        // `serviceDesc` is NOT advertised. It names `/bdp/openapi`, and this subject routes no
+        // such path, so advertising it would send a client that follows `service-desc` to a
+        // request this server refuses. Omitting it is the honest and conformant answer:
+        // `serviceDesc` is an OPTIONAL member of core.lumen#ServiceLinks, and that type is
+        // explicit that a relation's absence means the service does not offer it. The OpenAPI
+        // document is no part of the mandatory floor either — that floor is `get`, the `GET /`
+        // ServiceDescriptor and a readable `/sys/capabilities` (core.lumen#ServiceDescriptor).
         let links = match &self.public_base {
             Some(b) => crate::wire::WireServiceLinks {
-                service_desc: Some(format!("{b}/bdp/openapi")),
+                service_desc: None,
                 service_meta: Some(format!("{b}/sys/capabilities")),
                 service_doc: None,
                 changes: Some(format!("{b}/sys/changes")),
