@@ -411,6 +411,18 @@ on what it lands:
   wherever a level declares or narrows rel structure, carries it (inherited down `refines` like any
   attribute). Refinement stays SINGLE — the `is Parent, acyclic rel<…>` comma form is one nominal parent
   + a facet restipulation, not multiple inheritance (confirmed: Lumen and BDP both single-refinement).
+  *Verified against `issue.lumen` (2026-12-05):* `rel` is the ROOT nominal base of the whole tree
+  (`abstract type Dependency is unique rel<Issue, resource>` :262), never a second parent — every
+  comma-form (`Blocks`/`ConditionalBlocks`/`ParentChild`) sits on a nominal parent that already carries
+  `rel` via `Dependency`, so each is a restipulation (narrow endpoints + add `acyclic`); the pack itself
+  says so (:283-286, 299). Facet dimensions map 1:1: `referentialIntegrity: cascade` set at
+  `ReadyAffecting` and inherited down (:290-291); `unique` at `Dependency`, inherited+preserved;
+  `acyclic` as a LEAF-only restipulation (sits on neither `ReadyAffecting` nor `HardBlocking`, :283).
+  **One inherited open dependency:** the facet's `source`/`target`-narrows-down-`refines` rides
+  `issue.lumen`'s own flagged question — "whether a refinement may narrow a parent rel's endpoints is a
+  Lumen-scrub question" (:292, where `ReadyAffecting` narrows `resource`→`Issue`). The facet mirrors the
+  pack's INTENT and adds no new risk, but if the Lumen scrub rules endpoint-narrowing illegal, both
+  `issue.lumen` and the facet's `source`/`target` semantics change together.
 - **#608 (+ #600 tail) — fixed core type paths stated & reserved.** Stated the LITERAL core type paths
   (`rel`/`beadtype`/`operation`/`channel`/`alias`/`capabilities`/`content`; `Bead`/`PackageMember` are
   abstract, no path) and RESERVED the `(core-authority, type)` identities — a client create/put that
