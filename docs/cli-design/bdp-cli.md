@@ -190,7 +190,7 @@ below is always client-side. Server-side honoring is the tracked follow-up.
    only under `--include`/`--expand`.
 
 > **Shaping rule 2 is blocked on discovery, not merely unimplemented.** It is specified to work
-> "via each property's `computed` marker in discovery", and no scope yet serves the `BeadType`
+> "via each property's `computed` marker in discovery", and no scope yet serves the `TypeDef`
 > resources those markers live on (§7 `type list`). Hiding empty collections and false flags BY
 > PATTERN is the blanket guess this rule explicitly forbids, and it would silently hide an
 > authored `false`. So the reference client implements rules 1 and 5's projection and leaves this
@@ -249,41 +249,28 @@ issue.lumen ↔ `bd` flag diff to align the hints; tracked for the review.)
 **`create`.** Each body property is a flag whose long name is the property's own name, which a
 `cli.flag` hint may override (presentational only — e.g. `estimatedMinutes` renders `--estimate`;
 the property is NOT renamed); a short alias is added where `cli.alias` gives one, and positionals
-where `cli.positional` is set. `--type <type>` picks the concrete type (resolved by the **Type-name
-grammar** below); `--metadata <json>` sets the open metadata record. The
+where `cli.positional` is set. `--type <type>` picks the concrete type (resolved by last segment —
+see **Type-name resolution** below); `--metadata <json>` sets the open metadata record. The
 concrete type is required — there is no pack-shipped default (a scope `defaultType` or
 `$BDP_DEFAULT_TYPE` may supply one; a pack MUST NOT).
 
-**`--authority` — the member's authoritative body, as a bare URL.** `--authority <url>`, NOT a wire
-object. Core models a member's authority as an `Authority` (a URL — the authoritative body that
-defines the type; core.lumen:292, :572), so the CLI carries that URL directly: every ref here is
-bare (`--type issue/task`, a bare `<ref>` positional), and a lone JSON-object flag is both
-inconsistent and shell-quoting-prone. A value that looks like JSON is REFUSED rather than coerced —
-guessing what a leading `{` means would be guessing the namespace a reader resolves the type
-against, which must never be silent. `authority` is a writable `WriteBody` member and round-trips
-`create` → read-back (Lydia, 2026-12-01); it is a separate axis from the type path, so `kind == type`
-stands.
+**`--authority` — the package namespace, as a bare ref.** `--authority pkg/issue`, NOT the wire
+object. The wire member is a `PackageRef` (`{id, scope?, rev?}`), and mirroring that on a command
+line is the API layer's job, not the CLI's: every other ref here is bare (`--type issue/task`, a
+bare `<ref>` positional), and a lone JSON-object flag is both inconsistent and shell-quoting-prone.
+A value that looks like JSON is REFUSED rather than coerced — guessing what a leading `{` means
+would be guessing the namespace a reader resolves the type against, which must never be silent.
+`authority` is a writable `WriteBody` member and round-trips `create` → read-back (Lydia, 2026-12-01);
+it is a separate axis from the type path, so `kind == type` stands.
 
-> **The retired `PackageRef`.** §6 previously spelled `--authority` as a bare `PackageRef`
-> (`{id, scope?, rev?}`). `PackageRef` (and `PackageDef`) are **retired** — the Package bead is
-> deferred to 0.2.4, and the authority URL (with its optional `rev` pin riding the URL) does its job,
-> so there is no `PackageRef` to mirror. `--authority <url> --type <name>` together form a literal
-> `TypeRef` `{authority, type}`, bypassing suffix resolution (see Type-name grammar below).
+> **Known limit, recorded rather than discovered twice.** A bare ref cannot express an authority in
+> a non-default scope or at a pinned revision, both of which `PackageRef` admits. Bare id is the
+> right default; a `scope/id` or pinned spelling extends it later without reopening the choice.
 
-**Type-name grammar (normative).** `--type` and every type-name argument resolve by these branches,
-first match wins:
-1. **`://` present** → a plain URL: an absolute `authority`+`type`, matched verbatim (no suffix search).
-2. **`content/…` prefix** → an IANA media type (the reserved `content` binding), exact-match.
-3. **leading `/`** → an absolute BeadID (a `/sys/packages/…` member address), resolved as-is.
-4. **otherwise** → a **shortest-unique suffix** over known type paths: the CLI matches the trailing
-   `/`-segments and resolves the unambiguous shortest match. An **ambiguous** suffix (two installed
-   types share it) is **refused** — the error lists the candidates and the user re-runs with a
-   longer, qualified path.
-
-`--authority <url> --type <name>` together are a **literal `TypeRef`** (`{authority, type}`) that
-BYPASSES suffix resolution — the explicit authority pins the namespace. A **PascalCase** type name is
-lowered to kebab at the boundary (`IssueTask` → `issue-task`). Flag parsing is **type-driven**: a
-parameter whose BeadSchema arm is a `Ref` takes this same grammar for its value. There is **no
+**Type-name resolution (normative).** `--type` and every type-name argument accept a **leaf
+(last-segment) name**: the CLI matches the final `/`-segment of each known type's path. An
+unambiguous match resolves; an **ambiguous** leaf (two installed types share it) is **refused** —
+the error lists the candidates and the user re-runs with a longer, qualified path. There is **no
 `--kind` flag and no `kind` argument** for top-level constructs; the subtype selector is `--type`
 only.
 
@@ -349,32 +336,22 @@ take `source`/`target` and a `Dependency`'s JSON carries `body.source`/`body.tar
   already serving it rep-wrapped. `bdp scope` renders the `body` for a human, which is a
   presentation choice and not a second wire shape. (Was `scope-inspect`.)
 
-`reflect`, `type`, and `pack` are **NOT new primitives** — `reflect` is the stdlib `reflect` op
-([stdlib.lumen#reflect], which rides `call`), and `type` / `pack` are **convenience wrappers** over
-it and the generic `show` / `list`. Each renders HUMAN output; `--output-mode json` returns the
-plain underlying rep.
+`type` and `pack` are **NOT new primitives** — they are **convenience wrappers around the
+generic `show` / `list`**, targeting the scope's `TypeDef` / `PackageDef` resources. Each
+accepts domain-specific flags and renders HUMAN output tailored to the domain; `--output-mode
+json` always returns the plain underlying rep.
 
-- `bdp reflect [--member-type type|operation|channel] [--authority <url>]` — enumerate the scope's
-  **PackageMembers** (its reflected type / operation / channel declarations), over the stdlib
-  `reflect` op. `--member-type` is the refinement filter (absent ⇒ all three); `--authority` filters
-  on the member's own authoritative body (binding-independent). **`--member-type` is NOT a `--kind`
-  resurrection** — `--kind` is banned for construct selection (§6); `--member-type` is the orthogonal
-  reflect *facet* filter (which refinement of `PackageMember`), a different axis.
-- `bdp type list` / `bdp type show <type>` — sugar over `bd reflect --member-type type` (a `list` /
-  `show` of the scope's **`BeadType`** resources — `TypeDef`'s successor). `type list` **MUST surface
-  the full type graph** — the issue subtypes AND the `rel<>` dependency hierarchy (Dependency →
-  ReadyAffecting → HardBlocking → Blocks/…); a `type list` that omits the dependency types is a lie.
-  `type show` renders one `BeadType`: its `bodySchema` properties, `refines`, `abstract`,
-  `supertypes`, edges. `<type>` resolves by the Type-name grammar (§6); an ambiguous suffix is
-  refused with the candidate list.
-- `bdp pack list` / `bdp pack show <pack>` — a thin listing over the **binding nodes**
-  (`/sys/packages/<binding>` = authority + version), NOT a `PackageDef` (retired with `PackageRef` —
-  the Package bead is deferred to 0.2.4). Until the Package bead lands, `pack` groups a binding's
-  members by their shared `--authority`; a full `PackageDef`-backed `pack` is advertised when the
-  Package bead is offered.
-- `bdp pack install <ref>` / `uninstall <pack>` — **deferred** (the real mutating lifecycle —
-  install / `dependsOn` / `lock` — lands with the 0.2.4 Package bead; advertised when offered,
-  stubbed for now).
+- `bdp type list` — `list` over the `TypeDef` resources. **MUST surface the full type graph** —
+  the issue subtypes AND the `rel<>` dependency hierarchy (Dependency → ReadyAffecting →
+  HardBlocking → Blocks/…). A `type list` that omits the dependency types is a lie; discovery
+  must emit them.
+- `bdp type show <type>` — `show` of one `TypeDef`: properties, `extends`, `abstract`, edges.
+  `<type>` resolves by last segment (§6 Type-name resolution); an ambiguous leaf is refused with
+  the candidate list.
+- `bdp pack list` — `list` over the `PackageDef` resources (name, version, mount).
+- `bdp pack show <pack>` — `show` of one `PackageDef`: its types + operations.
+- `bdp pack install <ref>` / `uninstall <pack>` — **deferred** (a real mutating lifecycle
+  capability, not a `show`/`list` wrapper; advertised when offered, stubbed for now).
 
 ## 8. Aliases — `alias`
 
@@ -491,7 +468,7 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 - `rel<F, T>` endpoints: **`source`/`target`** (resolved — bd's dep output is
   `issue_id`/`depends_on_id`, and `from`/`to` is inverse-oriented).
 - The alias registry mechanism (how names bind/resolve) — confirm in the addressing design.
-- §5 shaping rule 2 (computed-field hiding) — blocked until a scope serves `BeadType`s with
+- §5 shaping rule 2 (computed-field hiding) — blocked until a scope serves `TypeDef`s with
   `computed` markers; see the note in §5.
 - `ListCaps.sort` has **no carrier on the wire**, so there is no `--sort` flag to add and none is
   missing. The field is in `ListCaps`' required set and documented "Whether server-side sort is
@@ -873,7 +850,7 @@ error-model note; #528 stages the issue.lumen half pending it).
 
 **B-105 — `cli.summary` / text-mode column hints not yet carried.** _Axis γ. Severity: cosmetic.
 Disposition: fix-in-cli (later pass)._ §5.1's `text` table columns and §5 shaping-rule-2
-(computed-field hiding) both wait on discovery serving `BeadType`s with `computed` / `cli.summary`
+(computed-field hiding) both wait on discovery serving `TypeDef`s with `computed` / `cli.summary`
 markers (§5 sidebar). No new divergence — logged so the trifecta list is complete.
 
 ### B.4 Wire-change candidates — 0.2.3-vs-0.2.4 triage

@@ -143,3 +143,65 @@ Donna/Lydia:** confirm `extern.cli.*` as the label and the sequencing. (See refl
 - **Field naming** resolved to `packageAuthority`/`memberName`; confirm consistency with the
   envelope / `TypeRef` `authority`/`type` (Lydia, in the core edit).
 - Core-wire increment **version label** + sequencing with the `extern.*` rename.
+
+---
+
+## 6. The authored reflect CLI surface (moved here from bdp-cli.md §6/§7)
+
+Lifted so the reflect/type CLI design is reviewable as **design content** — Donna's substance-review
+surface AND the rework input for #642 — while `bdp-cli.md` itself is kept OUT of #653 (restored to
+main; the CLI rewrite lands on Shelly's #642). This is the substance I authored, not the routing.
+
+**One shift since the first draft (Donna, 2026-12-05):** relationship types are now
+`RelationshipType is BeadType` (a refinement), NOT a `relationship?: RelationshipFacet` side-facet —
+"use the type system to model the type system." Consequence for the CLI: `type show` on a
+relationship type renders a `RelationshipType` (a BeadType whose `source`/`target`/graph/RI fields
+are inherited or narrowed down `refines`), and the reflect member-type filter treats it as an
+ordinary `is-a` refinement under the `type` branch.
+
+### 6.1  `--authority` — the member's authoritative body, as a bare URL
+`--authority <url>`, never a wire object. Core models a member's authority as an `Authority` (a URL —
+the authoritative body that defines the type; core.lumen §Authority, §TypeRef), so the CLI carries the
+URL directly: every ref is bare (`--type issue/task`), and a value that looks like JSON is REFUSED
+rather than coerced (guessing a leading `{` would silently guess the namespace the type resolves
+against). `PackageRef` / `PackageDef` are RETIRED — the Package bead is deferred to 0.2.4, and the
+authority URL (with an optional `rev` pin riding it) does their job. `--authority <url> --type <name>`
+together are a literal `TypeRef` `{authority, type}` that bypasses suffix resolution — the explicit
+authority pins the namespace.
+
+### 6.2  Type-name grammar (normative)
+`--type` and every type-name argument resolve by these branches, first match wins:
+1. **`://` present** → a plain URL: an absolute `authority`+`type`, matched verbatim (no suffix search).
+2. **`content/…` prefix** → an IANA media type (the reserved `content` binding), exact-match.
+3. **leading `/`** → an absolute BeadID (a `/sys/packages/…` member address), resolved as-is.
+4. **otherwise** → a **shortest-unique suffix** over known type paths; an ambiguous suffix is REFUSED
+   with the candidate list (re-run with a longer, qualified path).
+
+A **PascalCase** name is lowered to kebab at the boundary (`IssueTask` → `issue-task`). Flag parsing is
+**type-driven**: a parameter whose BeadSchema arm is a `Ref` takes this same grammar for its value.
+There is **no `--kind` flag** for top-level constructs — the subtype selector is `--type` only.
+
+### 6.3  Introspection — `reflect`, `type`, `pack`
+`reflect` / `type` / `pack` are NOT new primitives: `reflect` is the stdlib `reflect` op (rides
+`call`), and `type` / `pack` are convenience wrappers over it + generic `show` / `list`. Each renders
+human output; `--output-mode json` returns the plain rep.
+- **`bdp reflect [--member-type type|operation|channel] [--authority <url>]`** — enumerate the scope's
+  PackageMembers (its reflected type / operation / channel declarations). `--member-type` is the
+  refinement filter (absent ⇒ all three); `--authority` filters on the member's own authoritative body.
+  `--member-type` is NOT a `--kind` resurrection — it is the orthogonal reflect *facet* filter (which
+  refinement of PackageMember), a different axis from construct selection.
+- **`bdp type list` / `bdp type show <type>`** — sugar over `bd reflect --member-type type` (a list /
+  show of the scope's `BeadType` resources — `TypeDef`'s successor). `type list` MUST surface the full
+  type graph — the issue subtypes AND the `rel<>` dependency hierarchy (Dependency → ReadyAffecting →
+  HardBlocking → Blocks/…); a `type list` that omits the dependency types is a lie. `type show` renders
+  one `BeadType`: its `bodySchema` properties, `refines`, `abstract`, `supertypes`, edges — and, for a
+  relationship type (a `RelationshipType`), its `source` / `target` / graph / RI.
+- **`bdp pack list` / `bdp pack show <pack>`** — a thin listing over the binding nodes
+  (`/sys/packages/<binding>` = authority + version), NOT a `PackageDef` (retired with `PackageRef`).
+  Until the Package bead lands, `pack` groups a binding's members by their shared `--authority`.
+- **`bdp pack install` / `uninstall`** — deferred to the 0.2.4 Package bead.
+
+### 6.4  Relationship field names
+`rel<F, T>` is `{ source, target }` (core.lumen) — edge ops take `source` / `target`, and a
+`Dependency`'s JSON carries `body.source` / `body.target` (not `from` / `to`; that was the legacy link
+CLI).
