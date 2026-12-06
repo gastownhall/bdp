@@ -19,6 +19,7 @@ import { writeObligations } from "./writes.mjs";
 import { historyObligations } from "./history.mjs";
 import { feedObligations } from "./feed.mjs";
 import { commitObligations } from "./commit.mjs";
+import { revisionObligations } from "./revs.mjs";
 
 const D = ["core.discovery"];
 
@@ -64,6 +65,8 @@ export const coreObligations = [
         200,
         "GET /sys/capabilities",
       );
+      // Read before the revision model is known. The revision a versioned scope owes it is
+      // core.rev.every-resource's to check, so that defect fails that obligation alone.
       resource(rep, { what: "/sys/capabilities", versioned: false });
       const caps = rep.body;
       closedRecord(caps, ["core", "scope"], ["core", "scope"], "Capabilities");
@@ -418,4 +421,5 @@ export const coreObligations = [
   ...historyObligations,
   ...feedObligations,
   ...commitObligations,
+  ...revisionObligations,
 ];

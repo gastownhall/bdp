@@ -34,6 +34,9 @@
 //   revisionsLimitIgnored  ignores limit on revisions
 //   createdAtMoves       stamps each revision with its own time as createdAt
 //   putCreates201        answers a creating put 201
+//   capabilitiesUnpinned serves /sys/capabilities with no id.rev, as an intrinsic resource
+//   listedUnpinned       lists resources with no id.rev when the list is the whole scope
+//   pinnedChannelRefused refuses ?revision= on the channel's descriptor 400, as an unknown parameter
 // and one conformant variation:
 //   perResourceRevs      numbers each resource's revisions 1, 2, 3 (Rev is opaque and per resource)
 //
@@ -727,6 +730,7 @@ export async function startReference({ variant } = {}) {
     const items = currentAll()
       .filter((rep) => f.every((c) => matches(c, rep)))
       .map((rep) => project(rep, sel));
+    if (v("listedUnpinned") && where === null) for (const item of items) delete item.id.rev;
     return { status: 200, body: windowed(items, url, "l") };
   };
   // The channel's descriptor (rep<Channel>): a source of ChangeEvents, every one resumable.
@@ -1020,18 +1024,32 @@ export async function startReference({ variant } = {}) {
         },
       };
     }
-    if (path === "sys/capabilities" && m === "GET")
+    // The capabilities and the channel are intrinsic, and each has one revision (core.lumen L217,
+    // L373-375): pinned at it, a get is the same representation; at any other, missing.
+    const pinnedAt = (rev) => {
+      const at = url.searchParams.get("revision");
+      if (at !== null && at !== rev) fail(404, "resource-not-found", "No such revision");
+    };
+    if (path === "sys/capabilities" && m === "GET") {
+      const unpinned = v("capabilitiesUnpinned");
+      pinnedAt(unpinned ? undefined : "caps-1");
       return {
         status: 200,
         body: {
-          id: { id: "sys/capabilities" },
+          id: { id: "sys/capabilities", ...(unpinned ? {} : { rev: "caps-1" }) },
           type: "capabilities",
           body: capabilities(),
           storageClass: "intrinsic",
         },
       };
-    if (path === "sys/changes" && m === "GET")
-      return v("bareChannelPull") ? pull(req, url, p) : { status: 200, body: channel() };
+    }
+    if (path === "sys/changes" && m === "GET") {
+      if (v("bareChannelPull")) return pull(req, url, p);
+      if (v("pinnedChannelRefused") && url.searchParams.has("revision"))
+        fail(400, "invalid-parameter", "Unknown parameter revision");
+      pinnedAt(channel().id.rev);
+      return { status: 200, body: channel() };
+    }
     const id = decode(path);
     if (m === "GET") return get(req, url, p, id);
     const target = id.startsWith("sys/aliases/") ? id : (aliasTarget(id) ?? id);

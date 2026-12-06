@@ -25,7 +25,7 @@ stale citations.
 
 ## What it checks
 
-55 obligations, each `pass`, `fail`, `not-applicable` (an optional capability the scope does
+57 obligations, each `pass`, `fail`, `not-applicable` (an optional capability the scope does
 not advertise), `not-run` (a prerequisite did not pass) or `harness-error`. The verdict is the
 read-only profile's (`scripts/v02-provider-kit/specification.mjs`), over exactly these rows.
 
@@ -42,6 +42,11 @@ read-only profile's (`scripts/v02-provider-kit/specification.mjs`), over exactly
 - **Versions and deletion:** a new revision for every change and none for a no-change write,
   the revisions list (page only, its `limit` honored, chained by `previousRevision`), pinned
   reads including the tombstone, tombstones that are never reused, `dryRun` and `cascade`.
+- **A revision on every resource:** on a versioned scope every resource carries `id.rev`, not
+  only those the profile writes: each one `list` gives, `/sys/capabilities`, the channel at
+  `/sys/changes` and a point read of each type listed, whatever its `StorageClass`; and a get
+  pinned at each one's current revision resolves to it, while a revision it never had is missing
+  (404 or 410). The read-only profile holds inventoried resources to the same.
 - **The changefeed:** a channel read at `/sys/changes/-/pull`, with its descriptor at the bare
   path and `push` refused; one event per committed write; `after`, `from` and `limit`; JSONL
   and live SSE where `PullCaps` offers them, with `Last-Event-ID` resuming as `after`; every
@@ -94,7 +99,7 @@ model the tombstones stay: that is the model, not residue.
 
 `scripts/test-support/v02-read-write-provider.mjs` is a small in-memory scope written from
 `core.lumen`. It is a checker fixture, not a reference implementation. The conformant scope
-passes all 55 obligations, as does a variation whose revisions are numbered per resource (a
-`Rev` is opaque and per resource). Each of 29 broken variants switches on one defect, and the
+passes all 57 obligations, as does a variation whose revisions are numbered per resource (a
+`Rev` is opaque and per resource). Each of 32 broken variants switches on one defect, and the
 test holds that it fails exactly the obligation that names the defect and no other, so a
 control cannot pass because some other obligation happened to fail.

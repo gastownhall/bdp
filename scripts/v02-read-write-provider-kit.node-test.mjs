@@ -91,6 +91,11 @@ const broken = [
   ["revisionsLimitIgnored", "core.versions.window"],
   ["createdAtMoves", "core.put.created-at"],
   ["putCreates201", "core.put.create"],
+  // Every resource of a versioned scope has a revision, not only those written, and a get pinned
+  // at it resolves (core.lumen L217, L373-375, L1717).
+  ["capabilitiesUnpinned", "core.rev.every-resource"],
+  ["listedUnpinned", "core.rev.every-resource"],
+  ["pinnedChannelRefused", "core.rev.pinned-get"],
 ];
 
 for (const [variant, id] of broken)
