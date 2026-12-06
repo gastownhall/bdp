@@ -373,6 +373,8 @@ The reference and/or identifier of the authoritative body that defines and speci
 
 > **Normative.** `authority` MAY be caller-supplied (accepted as given); when absent on a write it is server-resolved from `type` — an installed default authority (the standard types) is consulted before a registry like IANA, and a `type` that resolves to neither is ad-hoc (authority absent / duck-typed). A service SHOULD cache the well-known media types so content resolution need not reach IANA.
 
+> **Normative.** FIXED CORE TYPE PATHS — reserved and STATED, not merely derivable. The core authority defines these bead types at these LITERAL type paths (each the single-`is` chain under the core authority; `is Bead` / `is PackageMember` contribute NO path segment, so no `core/` prefix — the authority is the `authority` field, never a path segment): `rel`, `beadtype`, `beadtype/relationship-type` (the concrete [RelationshipType](#RelationshipType) refinement), `operation`, `channel`, `alias`, `capabilities`, `content`. (`Bead` and `PackageMember` are abstract roots with NO type — they never name a resource.) The system-resource INSTANCES are `Intrinsic` ([StorageClass](#StorageClass)) and service-managed: `/sys/capabilities` (type `capabilities`), the changefeed at `/sys/changes` (type `channel`), and each `sys/aliases/{name}` (type `alias`). These `(core-authority, type)` identities are RESERVED: a client `create` / `put` that would mint a resource whose resolved `(authority, type)` equals a reserved core system type is refused `invalid-parameter` (400), so an `isType` over a core system type ([listCondition](#listCondition)) never mixes in client data. A client's OWN same-named type under its OWN authority is a DISTINCT TypeRef and is allowed — the reservation is on the core authority's paths, which is why the literal path alone (no authority) was ambiguous (`capabilities` vs `core/capabilities`): the `core/` form is wrong, the authority carries that role.
+
 ```lumen
 type Authority = ResourceRef
 ```
@@ -725,36 +727,35 @@ type ParameterDeclaration = {
 
 ### `BeadSchema`
 
-A type written down as a value — the ref-preserving type representation. (A `schema` has no identity, so a type-as-value is a `schema`.)
+A type written down as a value — the structural, ref-preserving type representation. (A `schema` has no identity, so a type-as-value is a `schema`.)
 
-> **Normative.** A `BeadSchema` value serializes as the discriminated union declared below (`Scalar { of }`, `Record { fields }`, `JsonSchema { text }`, …) — that is its wire form, and a descriptor producer and consumer exchange THAT shape. Separately, an external tooling step PROJECTS a `BeadSchema` to a JSON Schema document (and an OpenAPI contract) for external consumers; it is that projection — not the `BeadSchema` value itself — that is byte-identical to the pre-BeadSchema JSON Schema, so the v0.2.0 freeze is NOT reopened. Only genuinely open data uses `{ ...: any }`; a written-down type uses this.
+> **Normative.** A `BeadSchema` value serializes as the discriminated union declared below (`Scalar { of }`, `Record { properties }`, `Ref { to? }`, `JsonSchema { text }`, …) — that is its wire form, and a descriptor producer and consumer exchange THAT shape. Separately, an external tooling step PROJECTS a `BeadSchema` to a JSON Schema document (and an OpenAPI contract) for external consumers; it is that projection — not the `BeadSchema` value itself — that is byte-identical to the pre-BeadSchema JSON Schema, so the v0.2.0 freeze is NOT reopened. The projection is DETERMINISTIC — the constraint facets below are exactly the JSON Schema validation keywords. Only genuinely open data uses `{ ...: any }`; a written-down type uses this.
+
+> **Normative.** The union is CLOSED and fully structural but for the one advertised `JsonSchema` escape. An implementation that does not support a given `JsonSchema { text }` treats it as OPAQUE PASS-THROUGH: it carries the body unchanged on read/write, performs NO structural validation or projection of it, MUST NOT claim it validated, and never rejects the resource for it; support is capability-advertised. There is NO nominal-type-as-value arm: a schema value is either a STRUCTURE (the structural arms) or a resource REFERENCE (`Ref`). Nominal refinement of a bead type lives on the bead (`BeadType.refines`), not here.
 
 ```lumen
 type BeadSchema =
-    Scalar  { of: "string" | "number" | "bool" | "bytes" }
+    Scalar  { of: "string" | "number" | "bool" | "bytes",
+              constraints?: { min?: number, max?: number,
+                              minLength?: integer, maxLength?: integer,
+                              pattern?: string, format?: string } }
   | Literal { value: any }
-  | Nominal { name: string, base: BeadSchema, refinement?: { ...: any } }
-  | Record  { fields: [ { name: string, type: BeadSchema, required: bool } ], open: bool }
+  | Record  { properties: [ { name: string, type: BeadSchema, required: bool,
+                              access?: "computed" | "readonly" } ], open: bool }
   | DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
   | Union   { options: [ BeadSchema ] }
-  | Array   { element: BeadSchema }
+  | Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer } }
   | Set     { element: BeadSchema, on?: [ LocalName ] }
-  | TypeRef { to: TypeRef }
+  | Ref     { to?: TypeRef }
   | JsonSchema { text: string }
 ```
 
-| Alternative | Description |
-|---|---|
-| `Scalar { of: "string" \| "number" \| "bool" \| "bytes" }` |  |
-| `Literal { value: any }` |  |
-| `Nominal { name: string, base: BeadSchema, refinement?: { ...: any } }` |  |
-| `Record { fields: [ { name: string, type: BeadSchema, required: bool } ], open: bool }` |  |
-| `DU { arms: [ { tag: string, payload?: BeadSchema } ] }` |  |
-| `Union { options: [ BeadSchema ] }` |  |
-| `Array { element: BeadSchema }` |  |
-| `Set { element: BeadSchema, on?: [ LocalName ] }` |  |
-| `TypeRef { to: TypeRef }` | The immutable, portable, globally-unique identifier for a nominal type — the same two fields the envelope uses to name a resource's own type (`authority` + `type`), bundled into one value so a type-as-value ([BeadSchema](#BeadSchema)) can name a nominal type. |
-| `JsonSchema { text: string }` |  |
+| Member | Type | Description |
+|---|---|---|
+| `constraints?` | `{ min?: number, max?: number` |  |
+| `minLength?` | `integer, maxLength?: integer` |  |
+| `pattern?` | `string, format?: string } }` |  |
+| `access?` | `"computed" \| "readonly" } ], open: bool }` |  |
 
 <a id="LocalName"></a>
 
@@ -788,6 +789,89 @@ type TypeRef = {
 | `authority?` | `Authority` | The authoritative body that defines the type; absent ⇒ relative to the current document. |
 | `type` | `PathString` | The type path within `authority`'s namespace (the single-`is` chain). |
 
+## Packages — a package's three member kinds, and their shared identity base
+
+A PACKAGE is a unit of extension: a named body of declarations layered on the Core primitives under one authority. A package consists of exactly three kinds of MEMBER — the bead TYPES it defines ([BeadType](#BeadType)), the OPERATIONS it offers ([Operation](#Operation)), and the event CHANNELS it publishes ([Channel](#Channel)). Core defines the SHAPE of each member here; a package specification supplies the contents. All three are declaration beads — read, listed and reflected with the ordinary primitives (the stdlib `reflect` op rides `call`) — so they share one identity base, [PackageMember](#PackageMember).
+
+<a id="PackageMember"></a>
+
+### `PackageMember`
+
+The abstract identity base shared by a package's three member kinds — a BeadType, an Operation, or a Channel. It carries the member's own portable identity and nothing else; every member is one of the three. A `list` over PackageMember with an `isType` filter is how `reflect` enumerates members by kind.
+
+> **Normative.** PackageMember is ABSTRACT. Its three refinements — [BeadType](#BeadType), [Operation](#Operation) and [Channel](#Channel) — are the MEMBER-TYPE axis (what `reflect`'s `--member-type` filter and an `isType` query key on); every member is one of the three, and types refine further BENEATH each (a relationship type, for one, is a [RelationshipType](#RelationshipType) `is BeadType`). Like [Bead](#Bead) it is a VACUOUS marker that contributes NO type-path segment: a type `is PackageMember` roots its own path exactly as `is Bead` does, so `BeadType` / `Operation` / `Channel` keep the bare type-paths `"beadtype"` / `"operation"` / `"channel"` (the base adds no `"package-member/"` prefix).
+
+> **Normative.** `packageAuthority` + `memberName` are the member's own IDENTITY — WHO this member is, not a reference TO a type. A [TypeRef](#TypeRef) that CITES this member carries the same values in its `(authority, type)`, but a TypeRef is a REFERENCE (a citation) while these are IDENTITY: the DISTINGUISHED names mark that difference so the two roles never collapse — identity is what the member IS, a TypeRef is a pointer to it. `packageAuthority` (the member's authoritative body — a URL; absent ⇒ relative / in-document) is likewise DISTINCT from the bead's ENVELOPE `authority`, which classifies the bead itself (type `"beadtype"` / `"operation"` / `"channel"` under the defining authority): the two are the one authority CONCEPT ([Authority](#Authority)) borne by two different SUBJECTS — the member vs. the bead's own classification — not two kinds of authority. A member's local BeadID is its ADDRESS (rebindable); this identity is PORTABLE, and cross-scope references name it, never the local id.
+
+> **Normative.** All three members share ONE name namespace per authoritative body — the member-type (BeadType / Operation / Channel) is a FACET, not a path segment — so `packageAuthority` + `memberName` identify ANY member uniformly: for a BeadType `memberName` is the type-path a `ref<T>` resolves through; for an Operation / Channel it is the op / channel path in the same namespace.
+
+```lumen
+type PackageMember is Bead {
+  packageAuthority?: Authority
+  memberName:        PathString
+}
+```
+
+| Member | Type | Description |
+|---|---|---|
+| `packageAuthority?` | `Authority` | The member's authoritative body — a URL; the member's identity-authority (NOT the bead's envelope authority). Absent ⇒ relative / in-document. |
+| `memberName` | `PathString` | The member's own hierarchical name within its authority — its IDENTITY, not a reference. For a BeadType this is the `type` a TypeRef cites. |
+
+<a id="BeadType"></a>
+
+### `BeadType`
+
+A type DEFINITION, reflected as a bead — a definition in the classical sense: the written-down structure of a type (`bodySchema`) together with its place in the refinement hierarchy (`refines` — the single parent type it specializes, from which `supertypes` is computed). Its resource is `rep<BeadType>`. A relationship type is defined by the [RelationshipType](#RelationshipType) refinement below, which adds the edge structure.
+
+> **Normative.** `refines` names the immediate parent type — a `ref<BeadType>` that MAY be cross-authority (its [TypeRef](#TypeRef) carries another package's `authority`); absent ⇒ a root type. `refines` is the BINDING edge: it is resolved when the type is DEFINED / installed (the ancestors' authorities MUST be reachable then) to compute `supertypes`. `supertypes` is the SERVICE-COMPUTED transitive `refines` chain to the root, each a frozen TypeRef — so an is-a membership query reads a resource's leaf `type` against a target's `supertypes` LOCALLY, never re-resolving cross-authority at query time. (What happens when an ancestor's authority is NOT reachable at definition — fail the install vs. record a partial chain — is dependency-resolution policy, deferred to the 0.2.4 Package bead; see package.lumen `dependsOn` / `lock`.) `bodySchema` is the type's structure as a [BeadSchema](#BeadSchema) value. Refinement is SINGLE: `refines` is one parent, never a list (a type's lineage is the single-`is` chain) — the comma form a relationship type uses on the Lumen surface (`type Blocks is HardBlocking, acyclic rel<Issue,Issue>`) is ONE nominal parent plus a relationship-structure RESTIPULATION (the modifiers carried on its [RelationshipType](#RelationshipType) descriptor), not two parents.
+
+> **Normative.** A relationship type is not a side-facet but a REFINEMENT — its descriptor is a [RelationshipType](#RelationshipType) (`is BeadType`), which a plain bead type is not. The service describes a type with a RelationshipType descriptor exactly when the type's lineage roots at core [rel](#rel) (`rel` is in its `supertypes`); an ordinary type gets a plain BeadType descriptor. The RelationshipType carries the endpoints + graph / referential-integrity modifiers; the edge's own body-fields stay in `bodySchema` (a Record), not a second edge-metadata bag.
+
+```lumen
+type BeadType is PackageMember {
+  refines?:    ref<BeadType>
+  abstract?:   bool
+  bodySchema:  BeadSchema
+  computed supertypes: [ TypeRef ]
+}
+```
+
+| Member | Type | Description |
+|---|---|---|
+| `refines?` | `ref<BeadType>` | The immediate parent in the refinement hierarchy (MAY be cross-authority); absent ⇒ a root type. The binding edge from which `supertypes` is computed. SINGLE — one parent, never a list. |
+| `abstract?` | `bool` | True for a type that cannot be instantiated directly (only refined). |
+| `bodySchema` | `BeadSchema` | The written-down structure of the type (for a relationship type, the edge body-fields; `source`/`target` are NOT body properties — see [RelationshipType](#RelationshipType)). |
+
+<a id="RelationshipType"></a>
+
+### `RelationshipType`
+
+A relationship-type DEFINITION — the [BeadType](#BeadType) refinement that describes a `type X is <modifiers> rel<F, T>`. It adds, to the BeadType it refines, the endpoint types and the graph / referential-integrity modifiers that core [rel](#rel) governs; `source`/`target` are the relationship's structural endpoints (NOT `bodySchema` properties). A type's descriptor is a RelationshipType — rather than a plain BeadType — exactly when its lineage roots at `rel`. Enables `bd reflect` / `bd type show` to describe a relationship type fully.
+
+> **Normative.** A relationship type's lineage roots at core `rel` (a canonical [TypeRef](#TypeRef), `type: "rel"`), so its descriptor is a `RelationshipType` (`is BeadType`); `refines` (inherited from BeadType) names the immediate relationship-type parent, or is absent at the root `rel` itself. Each relationship field restates to NARROW and is otherwise INHERITED down `refines` (e.g. a parent's `source: resource` narrowed to `source: Issue` in a child): `source`/`target` absent ⇒ inherited endpoints; `referentialIntegrity` absent ⇒ inherited, `dangle` at the root; a graph modifier absent ⇒ inherited / its default. The modifiers are exactly core `rel`'s: `unique` (natural-key `(type, source, target)`, deterministic id), `acyclic` (a DAG; implies irreflexive), `symmetric`, `reflexive`. The descriptor-is-RelationshipType ⟺ `rel`-in-`supertypes` correspondence is service-maintained.
+
+```lumen
+type RelationshipType is BeadType {
+  source?:               TypeRef
+  target?:               TypeRef
+  referentialIntegrity?: "cascade" | "dangle"
+  unique?:               bool
+  acyclic?:              bool
+  symmetric?:            bool
+  reflexive?:            bool
+}
+```
+
+| Member | Type | Description |
+|---|---|---|
+| `source?` | `TypeRef` | The source endpoint type F — the owning endpoint that asserts the relationship. Absent ⇒ inherited from the refined relationship type. |
+| `target?` | `TypeRef` | The target endpoint type T. Absent ⇒ inherited. |
+| `referentialIntegrity?` | `"cascade" \| "dangle"` | The declared referential-integrity disposition ([rel](#rel)); absent ⇒ inherited, `dangle` at the root. |
+| `unique?` | `bool` | `unique` — keyed by the natural key (concrete type, source, target); id derives deterministically. |
+| `acyclic?` | `bool` | `acyclic` — the relation is a DAG (implies irreflexive). |
+| `symmetric?` | `bool` | `symmetric` — the relation is symmetric. |
+| `reflexive?` | `bool` | `reflexive` — the relation is reflexive (default irreflexive). |
+
 ## 2.2  Channels & the streaming model — pull, push
 
 A channel carries a sequence of events; `pull` reads it and `push` writes it. A read of a sequence is one of two natures: a LIVE feed (`pull` a channel) is a `source<T>`; a FINITE cut (a scope listing, a resource's history, an export) is a `snapshot<T>`. BDP offers one streaming convention over both; the nature decides which transport forms are valid (see the streaming model below).
@@ -803,7 +887,7 @@ A channel-descriptor bead body — its two event schemas, direction, and deliver
 > **Normative.** A Channel bead's revision does NOT change when events arrive — the bead is not the stream. Appended events ride the channel's own stream, never the changefeed.
 
 ```lumen
-type Channel is Bead {
+type Channel is PackageMember {
   pushSchema?: BeadSchema
   pullSchema?: BeadSchema
   direction:   "source" | "sink" | "duplex"
@@ -1110,14 +1194,13 @@ An operation is a declared callable. `call` invokes it (sync or async); it is th
 
 ### `Operation`
 
-An operation-descriptor bead body — the call contract, the implementation, and the behavioural guarantees. Its resource is `rep<Operation>`.
+An operation-descriptor bead body — the call contract and the behavioural guarantees. Its resource is `rep<Operation>`.
 
 > **Normative.** The effect markers (`pure`/`safe`/`idempotent`/`atomic`) are three-valued — present = a known guarantee, absent = unknown. `pure` ⟹ `safe`; `pure:true` + `safe:false` is a rejectable contradiction. The Lumen surface callable keywords lower to these fields (`fn` ⇒ pure).
 
 ```lumen
-type Operation is Bead {
+type Operation is PackageMember {
   signature:       Signature
-  implementation?: any
   pure?:           bool
   safe?:           bool
   idempotent?:     bool
@@ -1128,7 +1211,6 @@ type Operation is Bead {
 | Member | Type | Description |
 |---|---|---|
 | `signature` | `Signature` | The call contract. |
-| `implementation?` | `any` | The mounted AST. Present ⇒ stored (ships in the extension) · absent ⇒ intrinsic (native). |
 | `pure?` | `bool` | Known to neither read nor write external state. |
 | `safe?` | `bool` | Known not to write (reads allowed); pure ⟹ safe. |
 | `idempotent?` | `bool` | Known to be idempotent. |
@@ -1381,7 +1463,7 @@ Invoke an Operation. Sync (default) returns the Outcome directly (200 / 201+Loca
 
 > **Normative.** Dispatch rule — `call` is a primitive and may fault with a `Problem` like any primitive. A PRE-dispatch failure (unresolvable `operation`, malformed `request`, unauthorized, idempotency-key mismatch) faults as a `Problem` with NO `Outcome`: the operation never ran and nothing is recorded. A POST-dispatch failure rides the `Outcome` (`Result.failure` → 409; `fault { problem }` → the Problem's status; `canceled`). So a bare `Problem` means the call could not run; a `Problem` inside `Outcome.fault` means the operation ran and faulted — the recorded `AsyncResult.reply` is the witness that it dispatched.
 
-> **Normative.** Addressing — an INTRINSIC operation (implementation absent, [Operation](#Operation)) is addressed by its well-known element path (e.g. `issue/claim`); `operation: ref<Operation>` resolves to that path, and the client does NOT materialize an Operation bead first. A stored operation (implementation present) is an ordinary resolvable bead.
+> **Normative.** Addressing — an INTRINSIC operation is addressed by its well-known element path (e.g. `issue/claim`); `operation: ref<Operation>` resolves to that path, and the client does NOT materialize an Operation bead first. A stored operation is an ordinary resolvable bead. (How a stored operation carries its mounted behaviour is deferred — the speculative `implementation` carrier was removed from [Operation](#Operation) this increment, re-addable non-breaking once the stored-operation story is specced.)
 
 ```lumen
 fn call(
@@ -1836,7 +1918,7 @@ type Filter = [ listCondition ]
 
 ### `listCondition`
 
-One flat field condition. `isType` matches against the resource's flat `type` PathString (the type path — there is no nested `type.id`): `prefix` ⊑ (the "is it an issue(-ish)?" test), `exact` =.
+One flat field condition. `isType` tests the resource's type — by refinement MEMBERSHIP (`is-a`) or `exact` equality — against a [TypeRef](#TypeRef) (the resource's own type is its flat root member `["type"]`, not a nested `type.id`); see the arm below.
 
 > **Normative.** Field paths are root-addressed `FieldPath` ARRAYS (`["body","status"]`, `["metadata","x"]`, `["type"]`) — the array disambiguates a key that itself contains a dot, and the first segment names a root member: one of the resource's CLOSED envelope fields ([rep](#rep) — `id`, `authority`, `type`, `body`, `metadata`, `provenance`, `createdAt`, `storageClass`, `retired`), consistent with root-addressed `patch`/`selector`. NOT a dotted string.
 
@@ -1855,7 +1937,7 @@ type listCondition = union {
   contains    { field: FieldPath, value: any }
   containsAny { field: FieldPath, values: [ any ] }
   excludes    { field: FieldPath, value: any }
-  isType      { type: RelativeId, match: "exact" | "prefix" = "prefix" }
+  isType      { type: TypeRef, match: "exact" | "is-a" = "is-a" }
 }
 ```
 
@@ -1868,7 +1950,7 @@ type listCondition = union {
 | `contains` | `{ field: FieldPath, value: any }` | A list field contains the value. |
 | `containsAny` | `{ field: FieldPath, values: [ any ] }` | A list field contains any of the values. |
 | `excludes` | `{ field: FieldPath, value: any }` | A list field does not contain the value. |
-| `isType` | `{ type: RelativeId, match: "exact" \| "prefix" = "prefix" }` | Match the type-path (`type.id`) by prefix (the "is it an issue?" test) or exact. |
+| `isType` | `{ type: TypeRef, match: "exact" \| "is-a" = "is-a" }` | Test a resource's type against `type` — by refinement MEMBERSHIP (the "is it an issue?" test: the resource's type IS-A `type`) or by exact equality. IS-A reads the resource type's frozen `supertypes` ([BeadType](#BeadType)) — `type ∈ supertypes ∪ { leaf type }` — NOT a type-path prefix scan, so it sees cross-authority refinement a path prefix cannot. `type` is a [TypeRef](#TypeRef) (authority optional; relative resolves in-scope). |
 
 <a id="FieldPath"></a>
 
@@ -1904,7 +1986,7 @@ type SortKey = {
 
 ### `RelativeId`
 
-A type-path as a local id segment, relative to the scope (the target for isType's prefix/exact match).
+A type-path as a local id segment, relative to the scope.
 
 ```lumen
 type RelativeId is string
