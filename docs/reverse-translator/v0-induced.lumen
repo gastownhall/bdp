@@ -1,0 +1,1551 @@
+// Induced by scripts/openapi-to-lumen.py — a FLAT canonical Lumen
+// NORMAL FORM of an OpenAPI document. NOT a reconstruction of any
+// hand-authored source: refinement chains, rel<F,T>, is-hierarchies
+// and the package model are not OpenAPI-observable (see design note).
+// Source title: bd serve HTTP API
+// Version: 0.1.0
+
+// ===========================================================================
+// Types (components.schemas)
+// ===========================================================================
+
+/// description: One comment to append. The issue is named by the path, so it is not a member here: a body carrying it too would give one request two spellings of one anchor and a question about what to do when they disagree.
+type AddCommentRequest {
+  author: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  text: string
+}
+
+type AddDependenciesRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  edges: [ DependencyEdge ]
+}
+
+type AddDependenciesResponse {
+  added: [ DependencyEdge ]
+}
+
+type AdvanceMoleculeRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  auto_claim?: bool = false
+}
+
+type AdvanceMoleculeResponse {
+  claimed: bool,
+  closed_step: Issue,
+  complete: bool,
+  molecule_id?: string,
+  next_step?: Issue
+}
+
+/// description: One anchor's edge cardinality, or the report that it is not there.
+type AnchorEdgeCount {
+  count: integer { format: "int64" },
+  id: string,
+  missing: bool
+}
+
+type ApplyBatchRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  force_id_prefix?: bool = false,
+  items: [ ApplyItem ],
+  provenance?: string { maxLength: 255 },
+  skip_per_edge_cycle_check?: bool = false
+}
+
+type ApplyBatchResponse {
+  items: [ ApplyItemResult ],
+  keys: {  }
+}
+
+/// description: Closes one existing issue, under `POST /v0/beads/issues/{id}:close`'s rules including first-close-wins.
+type ApplyCloseItem {
+  expected_version?: string,
+  force?: bool = false,
+  reason?: string { maxLength: 255 },
+  session?: string { maxLength: 255 },
+  target: Ref
+}
+
+/// description: Creates one issue and optionally NAMES it, so later items can reach the row without knowing an id the request has not minted yet. It publishes the whole create vocabulary rather than `POST /v0/beads/issues:batchCreate`'s narrow one, and the additions are the point: `status`, `sender`, `metadata`, `ephemeral` and `no_history` are the members whose absence there makes that operation unusable for a caller composing a real plan. THE EDGES ARE NOT HERE. An issue's dependencies and its parent are `dep_add` ITEMS, so the order of every edge in the request is total and there is exactly one spelling for an edge. An item carrying comments or dependencies on the issue is a `400`. `metadata` is the issue's own metadata document and must be a JSON OBJECT where it is present at all. It is stored as sent; the resolved ids `metadata_refs` splices are written over its top-level keys after every id in the request exists.
+type ApplyCreateItem {
+  acceptance_criteria?: string,
+  assignee?: string { maxLength: 255 },
+  await_id?: string { maxLength: 255 },
+  await_type?: string { maxLength: 32 },
+  defer_until?: string { format: "date-time" },
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool = false,
+  estimated_minutes?: integer,
+  external_ref?: string { maxLength: 255 },
+  id?: string { maxLength: 255, minLength: 1 },
+  issue_type?: string { maxLength: 255 },
+  key?: string { maxLength: 255, minLength: 1 },
+  labels?: [ string { maxLength: 255 } ],
+  metadata?: MetadataValue,
+  metadata_refs?: {  },
+  no_history?: bool = false,
+  notes?: string,
+  owner?: string { maxLength: 255 },
+  priority?: integer { maximum: 4, minimum: 0 },
+  sender?: string { maxLength: 255 },
+  status?: string { maxLength: 255 },
+  timeout?: integer { format: "int64", minimum: 0 },
+  title: string { maxLength: 255, minLength: 1 },
+  waiters?: [ string ]
+}
+
+/// description: Asserts ONE dependency edge, under `POST /v0/beads/dependencies:add`'s rules. An edge from a row to itself is a `400`. A TARGET NEED NOT BE A ROW THIS DATABASE HOLDS: an `external:` reference and an id belonging to another repository are legitimate targets, so only an absence this database can SEE is refused. A SOURCE has no such latitude — an edge follows its source, so a source this database holds no row for has no plane to land in. `metadata` is the edge's type-specific JSON blob, and an OBJECT where it is present at all. Most edge types carry none. A WAITS-FOR EDGE IS NORMALIZED RATHER THAN STORED AS ASKED. An absent, empty or `{}` `metadata` on a `waits-for` edge is STORED as `{"gate":"all-children"}`, because a stored waits-for row must be self-describing: readers predating the gate's introduction do not default a missing one, so an empty gate is a row those readers get wrong. A metadata that names a gate keeps it, along with the spawner and also-blocks members a caller may carry, and a gate that is neither `all-children` nor `any-children` is a `400`. Nothing else about that member is interpreted. THERE IS NO TYPED `waits_for` MEMBER, and that is the shape rather than an omission: every measured caller already carries the gate as metadata, a typed spelling lowers to these same bytes, and the blob carries members a two-field typed member could not express. One spelling, and it is this one. `has_spawner` and `thread_id` require `issues.batchApply.depAddLineage`: a client naming either on a server that has not advertised the token refuses locally before the dial rather than sending bytes an older server would answer with its own `400` for an unknown member.
+type ApplyDepAddItem {
+  has_spawner?: bool,
+  metadata?: MetadataValue,
+  source: Ref,
+  target: Ref,
+  thread_id?: string { maxLength: 255, minLength: 1 },
+  type: string { maxLength: 255, minLength: 1 }
+}
+
+/// description: One item of a plan: a `kind` naming what it does, plus exactly one payload member matching it. IT IS A TAGGED SINGLE-SHAPE OBJECT rather than a polymorphic one, and the spelling is deliberate. This document uses no `oneOf`, `anyOf` or `allOf` anywhere: a component carrying a composition keyword alongside the `x-go-type` pins the response schemas depend on silently loses the pin, and the generated result is a second wire struct that drifts from the canonical one. So the union is carried as four OPTIONAL members with a required tag rather than as a schema alternation. WHAT A CLIENT MUST DO, since no validator can enforce it from this schema alone: send `kind`, send the ONE member `kind` names, and send no other. An item carrying no payload does nothing; an item carrying a payload its `kind` does not name has two halves that disagree; an item carrying two payloads cannot say which it meant. All three are a `400` and nothing in the request is written. A generated client's type will make all four members constructible at once — that is the cost of the spelling, and checking it is the client's. READING one is the same rule from the other side: dispatch on `kind` and read only that member. The other three are absent.
+type ApplyItem {
+  close?: ApplyCloseItem,
+  create?: ApplyCreateItem,
+  dep_add?: ApplyDepAddItem,
+  kind: string {  },
+  update?: ApplyUpdateItem
+}
+
+/// description: What ONE item did, at the index the item occupied. IT IS LEAN, AND CARRIES NO ISSUE. Every other write on this surface answers with the stored row; this one answers with ids and a revision, and a client that wants the rows reads them back. A hundred hydrated issues with their labels and edges is a response an order of magnitude larger than the request that produced it, and no client needs all of them: the ids are what a plan's next step is composed from. The library contract behind this operation DOES carry a post-item snapshot, because its completion hooks hand a script the row it is being told about — and hooks never fire on this surface at all, which is exactly why the snapshot stops here.
+type ApplyItemResult {
+  changed: bool,
+  depends_on_id?: string,
+  issue_id: string,
+  kind: string {  },
+  revision: string
+}
+
+/// description: An ordered label edit: `replace` first, then `add`, then `remove`, so REMOVAL WINS when the same label appears in more than one member. It is the full patch rather than `IssuePatchBody.labels`' complete replacement because a plan edits a set it did not compose: replacing would mean reading the labels back first, and the read this operation exists to avoid is exactly that one. Repetition is free in both directions — a label named twice in one member is applied once, and removing a label the issue does not carry is a no-op. An EMPTY-STRING entry is dropped rather than refused: a label row holding "" renders as nothing and matches nothing, so refusing the whole request for one stray entry would fail an otherwise-good edit.
+type ApplyLabelPatch {
+  add?: [ string { maxLength: 255 } ],
+  remove?: [ string { maxLength: 255 } ],
+  replace?: [ string { maxLength: 255 } ]
+}
+
+/// description: A metadata edit. `replace` is mutually exclusive with the other three; without it the edits apply as `merge`, then `set` in key order, then `unset`, so UNSETTING A KEY WINS over setting or merging it. Sending `replace` beside any of the others is a `400`. `replace` replaces the whole document. Present holding `null`, `{}` or an empty value CLEARS metadata — and clearing STORES THE EMPTY JSON DOCUMENT rather than SQL null, so "created with no metadata" and "given metadata and then cleared" are the same stored value; a reader must treat absent, empty and `{}` as one value on the way out. `merge` must be a nonempty JSON OBJECT and is merged into the current document.
+type ApplyMetadataPatch {
+  merge?: MetadataValue,
+  replace?: MetadataValue,
+  set?: {  },
+  unset?: [ string { maxLength: 255 } ]
+}
+
+/// description: The fields an `update` item writes. Every member is optional and PRESENCE is the signal: a member present is written, a member absent is untouched. An empty object is a `400` — a write that writes nothing is a client bug. It mirrors `IssuePatchBody` member for member and diverges in exactly two places now that `PATCH /v0/beads/issues/{id}` publishes `status`, `assignee` and the same `metadata` algebra. `owner` is published here and not there, which is an accident of order rather than a decision: nothing has asked for it on the single patch. `labels` is a full patch rather than a complete replacement, and that one is a real difference: a plan has to be able to REMOVE one label without knowing the rest of the set, because it edits a set it did not compose. A caller patching one row it just read already knows the set. `parent_id` is deliberately absent, and its absence is this operation's one-edge-one-spelling rule: a parent is a `dep_add` item of type `parent-child`, so the order of every edge in the request stays total. The single patch has no ordering to express and publishes it directly. `persistence` is absent here — moving a row between planes mid-plan is a different act from writing its fields, and nothing has asked for it here. The single patch publishes it (`IssuePatchBody.persistence`, behind `issues.update.persistence`), where the move is the patch's last step.
+type ApplyPatchBody {
+  acceptance_criteria?: string,
+  append_notes?: string,
+  assignee?: string { maxLength: 255 },
+  await_id?: string { maxLength: 255 },
+  defer_until?: string { format: "date-time", nullable: true },
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time", nullable: true },
+  estimated_minutes?: integer { nullable: true },
+  external_ref?: string { maxLength: 255, nullable: true },
+  issue_type?: string { maxLength: 255 },
+  labels?: ApplyLabelPatch,
+  metadata?: ApplyMetadataPatch,
+  notes?: string,
+  owner?: string { maxLength: 255 },
+  priority?: integer { maximum: 4, minimum: 0 },
+  status?: string { maxLength: 255 },
+  title?: string { maxLength: 255, minLength: 1 },
+  waiters?: [ string ]
+}
+
+/// description: Patches one existing issue, under `PATCH /v0/beads/issues/{id}`'s rules. The two carry the same preconditions and the same force flags; what is this operation's alone is that its guards evaluate AS-MODIFIED — against the row as earlier items of this same request have already changed it — and that a miss takes the whole plan down rather than one write.
+type ApplyUpdateItem {
+  expected_assignee?: string { maxLength: 255 },
+  expected_status?: string { maxLength: 255 },
+  expected_version?: string,
+  force_assignee_transfer?: bool = false,
+  force_close_policy?: bool = false,
+  force_notes_overwrite?: bool = false,
+  patch: ApplyPatchBody,
+  target: Ref
+}
+
+type BatchCloseItem {
+  id: string { maxLength: 255, minLength: 1 },
+  reason?: string { maxLength: 255 }
+}
+
+type BatchCloseRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  auto_close_molecule?: bool = false,
+  force?: bool = false,
+  items: [ BatchCloseItem ],
+  session?: string { maxLength: 255 }
+}
+
+type BatchCloseResponse {
+  outcomes: [ CloseOutcome ]
+}
+
+type BatchCreateDependency {
+  target_id: string { maxLength: 255, minLength: 1 },
+  type: string { maxLength: 255, minLength: 1 }
+}
+
+type BatchCreateItem {
+  acceptance_criteria?: string,
+  assignee?: string { maxLength: 255 },
+  dependencies?: [ BatchCreateDependency ],
+  description?: string,
+  design?: string,
+  issue_type?: string,
+  labels?: [ string { maxLength: 255 } ],
+  priority?: integer { maximum: 4, minimum: 0 },
+  title: string { maxLength: 255, minLength: 1 }
+}
+
+type BatchCreateRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  items: [ BatchCreateItem ]
+}
+
+type BatchCreateResponse {
+  items: [ Issue ]
+}
+
+/// description: One resolved entry of `BatchGetIssuesResult.issues`: an `Issue` plus its current `revision`. Property semantics other than `revision` are documented on `Issue`; the spec repeats the list rather than composing it (see the note at the top of this document).
+/// jsonschema = { x-go-type = "types.BatchGetIssue" }
+type BatchGetIssue {
+  acceptance_criteria?: string,
+  actor?: string,
+  arrival_seq?: integer { format: "int64" },
+  assignee?: string,
+  await_id?: string,
+  await_type?: string,
+  bonded_from?: [ BondRef ],
+  close_reason?: string,
+  closed_at?: string { format: "date-time" },
+  closed_by_session?: string,
+  comments?: [ Comment ],
+  compacted_at?: string { format: "date-time" },
+  compacted_at_commit?: string,
+  compaction_level?: integer,
+  created_at: string { format: "date-time" },
+  created_by?: string,
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ Dependency ],
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool,
+  estimated_minutes?: integer,
+  event_kind?: string,
+  external_ref?: string,
+  heartbeat_at?: string { format: "date-time" },
+  id: string,
+  is_blocked?: bool,
+  is_template?: bool,
+  issue_type?: string,
+  labels?: [ string ],
+  lease_expires_at?: string { format: "date-time" },
+  lease_granted_node?: string,
+  metadata?: { ...: any },
+  mol_type?: string,
+  no_history?: bool,
+  notes?: string,
+  original_size?: integer,
+  owner?: string,
+  payload?: string,
+  pinned?: bool,
+  priority: integer,
+  revision: string,
+  sender?: string,
+  source_formula?: string,
+  source_location?: string,
+  source_system?: string,
+  spec_id?: string,
+  started_at?: string { format: "date-time" },
+  status?: string,
+  storage_class?: string,
+  target?: string,
+  timeout?: integer { format: "int64" },
+  title: string,
+  updated_at: string { format: "date-time" },
+  waiters?: [ string ],
+  wisp_type?: string,
+  work_type?: string
+}
+
+/// description: Which issues to read, in one snapshot. There is no predicate here — the caller already knows the ids — which is `DeleteIssuesRequest`'s own reason for carrying none. `additionalProperties: false`, so an unknown member is a `400` naming the member.
+type BatchGetIssuesRequest {
+  ids: [ string ]
+}
+
+/// description: The issues that resolved, hydrated, plus the ids that did not — both read from the SAME snapshot. Never a `404`: an id naming no stored row is reported in `missing`, not refused, the same set-read answer `DependencyEdges` and `EdgeCounts` give.
+type BatchGetIssuesResult {
+  issues: [ BatchGetIssue ],
+  missing: [ string ]
+}
+
+/// description: An `Issue` plus the blockers bd names for it. This is the element type of `/v0/beads/blocked`, matching what `bd blocked --json` emits. Property semantics are documented on `Issue`.
+/// jsonschema = { x-go-type = "types.BlockedIssue" }
+type BlockedIssue {
+  acceptance_criteria?: string,
+  actor?: string,
+  arrival_seq?: integer { format: "int64" },
+  assignee?: string,
+  await_id?: string,
+  await_type?: string,
+  blocked_by: [ string ],
+  blocked_by_count: integer,
+  bonded_from?: [ BondRef ],
+  close_reason?: string,
+  closed_at?: string { format: "date-time" },
+  closed_by_session?: string,
+  comments?: [ Comment ],
+  compacted_at?: string { format: "date-time" },
+  compacted_at_commit?: string,
+  compaction_level?: integer,
+  created_at: string { format: "date-time" },
+  created_by?: string,
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ Dependency ],
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool,
+  estimated_minutes?: integer,
+  event_kind?: string,
+  external_ref?: string,
+  heartbeat_at?: string { format: "date-time" },
+  id: string,
+  is_blocked?: bool,
+  is_template?: bool,
+  issue_type?: string,
+  labels?: [ string ],
+  lease_expires_at?: string { format: "date-time" },
+  lease_granted_node?: string,
+  metadata?: { ...: any },
+  mol_type?: string,
+  no_history?: bool,
+  notes?: string,
+  original_size?: integer,
+  owner?: string,
+  payload?: string,
+  pinned?: bool,
+  priority: integer,
+  sender?: string,
+  source_formula?: string,
+  source_location?: string,
+  source_system?: string,
+  spec_id?: string,
+  started_at?: string { format: "date-time" },
+  status?: string,
+  storage_class?: string,
+  target?: string,
+  timeout?: integer { format: "int64" },
+  title: string,
+  updated_at: string { format: "date-time" },
+  waiters?: [ string ],
+  wisp_type?: string,
+  work_type?: string
+}
+
+type BlockedPage {
+  has_more: bool,
+  items: [ BlockedIssue ]
+}
+
+/// description: One live blocker named by a blocked-issue refusal.
+type Blocker {
+  id: string,
+  kind: string,
+  type?: string
+}
+
+/// description: The blocking decoration of the named issues. It is NOT a page: this operation has no limit and no cursor, because the number of issues asked about is what bounds it.
+type BlockingAnnotations {
+  items: [ IssueBlocking ]
+}
+
+/// description: A constituent of a compound molecule.
+/// jsonschema = { x-go-type = "types.BondRef" }
+type BondRef {
+  bond_point?: string,
+  bond_type: string,
+  source_id: string
+}
+
+type ClaimNextRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" }
+}
+
+/// description: The outcome of one atomic take of ready work. `claimed` IS ABSENT WHEN NOTHING WAS ELIGIBLE, and its absence is the whole signal — there is no boolean beside it, because a second member carrying the same fact is a second member that can disagree with the first. A polling client branches on presence. IT IS ALSO THE ONLY MEMBER, deliberately. A count of what was scanned, or how many rows a racing agent had already taken, would describe a moment inside a transaction that has committed and is not a fact about the claim. The row is `IssueWithCounts` — the element type `GET /v0/beads/ready` returns and `bd ready --json` emits — hydrated INSIDE the transaction that committed the claim, so its counts describe the state the claim produced rather than a later one. It is not an `Issue` because the listing this replaces answers with counts, and a client swapping the composed pair for this operation should not lose a field doing it.
+type ClaimNextResponse {
+  claimed?: IssueWithCounts
+}
+
+type ClaimRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" }
+}
+
+type ClaimResponse {
+  already_claimed: bool,
+  issue: Issue
+}
+
+type CloseIssueRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  auto_close_molecule?: bool = false,
+  expected_version?: string,
+  force?: bool = false,
+  reason?: string { maxLength: 255 },
+  session?: string { maxLength: 255 }
+}
+
+type CloseIssueResponse {
+  already_closed: bool,
+  auto_closed_molecule?: Issue,
+  issue: Issue,
+  molecule_auto_close_refusal?: string,
+  open_children: integer,
+  revision: string
+}
+
+/// description: What happened to ONE requested item. `code` IS THE DISCRIMINATOR. Present means the item REFUSED and nothing was written for it; absent means it succeeded, and `issue`, `already_closed` and `open_children` are all present. A client branches on `code` first and reads nothing else until it has.
+type CloseOutcome {
+  already_closed?: bool,
+  assignee?: string,
+  auto_closed_molecule?: Issue,
+  blockers?: [ Blocker ],
+  code?: string,
+  detail?: string,
+  issue?: Issue,
+  issue_id: string,
+  molecule_auto_close_refusal?: string,
+  open_children?: integer
+}
+
+/// jsonschema = { x-go-type = "types.Comment" }
+type Comment {
+  author: string,
+  created_at: string { format: "date-time" },
+  id: string,
+  issue_id: string,
+  text: string
+}
+
+type CompareAndSetMetadataRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  expected?: MetadataValue,
+  key: string { maxLength: 255, minLength: 1 },
+  value?: MetadataValue
+}
+
+type CompareAndSetMetadataResponse {
+  current?: MetadataValue,
+  swapped: bool
+}
+
+/// description: The server's identity handshake. Every member is a deliberate, permanent choice; the field set is an allowlist frozen by a test that checks it against BOTH this document and the generated Go struct, so a field cannot arrive here as a side effect of the server's configuration growing one. In particular the workspace's sync remote is EXCLUDED, in this and every future version, because remote URLs routinely embed credentials — as are the database bind host/port (advertising them invites clients to bypass this API and dial the database directly) and the loopback/non-loopback bind mode. TWO MEMBERS ARE OPTIONAL, and they are the only two that describe the SERVER's filesystem rather than the workspace's logical identity: `beads_dir` and `repo_root`. A client must be able to read them as absent. Everything a remote caller identifies a workspace by is elsewhere and stays required — `project_id`, `database`, `backend`, `dolt_mode` — and an absolute host path is not something a remote caller can act on in any case: it cannot open it. `bd serve` publishes both, so a client reading a `bd serve` today sees no change; what the relaxation buys is that a deployment which does not want to disclose its filesystem layout can withhold them and still serve a body that conforms to this document.
+type ContextResponse {
+  api_version: string,
+  backend: string,
+  bd_version: string,
+  beads_dir?: string,
+  capabilities: [ string ],
+  database: string,
+  dolt_mode: string,
+  min_client_wire_revision: integer,
+  project_id: string,
+  repo_root?: string,
+  schema_version: integer,
+  wire_revision: integer
+}
+
+/// description: One edge created with the issue. It carries `reverse` where `BatchCreateDependency` does not, because that operation's items have no id a target could point back at and this one's issue does.
+type CreateIssueDependency {
+  metadata?: MetadataValue,
+  reverse?: bool = false,
+  target_id: string { maxLength: 255, minLength: 1 },
+  type: string { maxLength: 255, minLength: 1 }
+}
+
+/// description: One issue, its parent, its explicit edges and its waits-for gate, created as one act. It is FLAT rather than nesting the issue's fields under an `issue` member, unlike `UpdateIssueRequest`'s `patch`: a patch has to distinguish a member that is absent from one set to its zero value, and a create has no such distinction to make — an absent member is the workspace default, which is the same answer a nested object would have given. The issue members mirror `ApplyCreateItem` exactly, minus that schema's two plan-only members (`key` and `metadata_refs`, which name items of a request this operation has only one of). What this adds is the edge vocabulary that operation moves into `dep_add` items: `parent_id`, `inherit_labels_from_parent`, `dependencies` and `waits_for`.
+type CreateIssueRequest {
+  acceptance_criteria?: string,
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  assignee?: string { maxLength: 255 },
+  await_id?: string { maxLength: 255 },
+  await_type?: string { maxLength: 32 },
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ CreateIssueDependency ],
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool = false,
+  estimated_minutes?: integer,
+  external_ref?: string { maxLength: 255 },
+  force_id_prefix?: bool = false,
+  id?: string { maxLength: 255, minLength: 1 },
+  inherit_labels_from_parent?: bool = false,
+  issue_type?: string { maxLength: 255 },
+  labels?: [ string { maxLength: 255 } ],
+  metadata?: MetadataValue,
+  no_history?: bool = false,
+  notes?: string,
+  owner?: string { maxLength: 255 },
+  parent_id?: string { maxLength: 255 },
+  priority?: integer { maximum: 4, minimum: 0 },
+  sender?: string { maxLength: 255 },
+  status?: string { maxLength: 255 },
+  timeout?: integer { format: "int64", minimum: 0 },
+  title: string { maxLength: 255, minLength: 1 },
+  waiters?: [ string ],
+  waits_for?: CreateIssueWaitsFor
+}
+
+/// description: A typed `waits-for` edge from the new issue to a spawner whose children gate it. It records a readiness primitive; it does not define scheduling or execution policy. IT IS A TYPED MEMBER HERE AND A METADATA BLOB ON `POST /v0/beads/issues:batchApply`, and the difference follows the ROLE rather than taste: `CreateRequest.WaitsFor` is a typed field that gets the gate defaulted and the "must not duplicate an explicit edge" check, while that operation's `dep_add` item is one generic edge with no typed field to reach. One spelling per operation, and each is its role's.
+type CreateIssueWaitsFor {
+  gate?: string { maxLength: 255 },
+  spawner_id: string { maxLength: 255, minLength: 1 }
+}
+
+/// description: One circular blocking dependency: its members in EDGE ORDER, so `members[i]` blocks on `members[i+1]` and the last member blocks on the first. The closing edge is implied and is not repeated as a final member. The rotation is canonical — the lowest id comes first — which is what makes two snapshots of an unchanged workspace comparable.
+/// jsonschema = { x-go-type = "issueops.Cycle" }
+type Cycle {
+  members: [ CycleMember ],
+  partial: bool
+}
+
+/// description: One node on a dependency cycle. `id` is always present, and its presence is what proves the node is on the cycle. `issue` is the row behind it, and is ABSENT — never null — when this workspace holds no record for that id: a target in another repository's namespace, an `external:` reference, or a row whose edges outlived it. That absence means the node cannot be DESCRIBED here, never that it is not really on the cycle. `issue` is spelled as a bare `$ref` with no sibling keywords, following the codegen note at the top of this document.
+/// jsonschema = { x-go-type = "issueops.CycleMember" }
+type CycleMember {
+  id: string,
+  issue?: Issue
+}
+
+type CyclesPage {
+  has_more: bool,
+  items: [ Cycle ]
+}
+
+/// description: Which beads to erase, and what to do about the beads that point at them. There is no predicate here — no status, no cutoff, no glob — and that absence is the reason this operation needs no require-a-filter gate: a caller cannot spell "everything" without typing every id. `additionalProperties: false`, so an unknown member is a `400` naming the member. On this operation a silently ignored member is the difference between orphaning a dependent and deleting it.
+type DeleteIssuesRequest {
+  actor?: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  cascade?: bool = false,
+  dry_run?: bool = false,
+  expected_version?: string,
+  force?: bool = false,
+  ids: [ string ]
+}
+
+/// description: What one delete did. Every number describes the SAME snapshot, because the guard, the deletion and the reference rewrite ran in one transaction. It is NOT `x-go-type`-pinned, for the reason `SweepResult` is not: there is no canonical Go struct whose JSON encoding is this contract. `bd delete --json` publishes these numbers under its own per-shape keys (`deleted_count`, `dependencies_removed`, and a scalar `deleted` on the single-id form), which are a stdout presentation rather than a wire type, so pinning would weld this body to one of them.
+type DeleteIssuesResult {
+  deleted: integer,
+  deleted_ids?: [ string ],
+  dependencies: integer,
+  dry_run: bool,
+  events: integer,
+  labels: integer,
+  orphaned?: [ string ],
+  references_updated: integer
+}
+
+/// description: A dependency edge between two issues.
+/// jsonschema = { x-go-type = "types.Dependency" }
+type Dependency {
+  created_at: string { format: "date-time" },
+  created_by?: string,
+  depends_on_id: string,
+  id?: string,
+  issue_id: string,
+  metadata?: string,
+  thread_id?: string,
+  type: string
+}
+
+/// description: One directed edge, as a REQUEST names it. It is not `Dependency`, which is the stored row `GET /v0/beads/dependencies` returns and carries the columns storage assigned; this is the three members a caller supplies.
+type DependencyEdge {
+  depends_on_id: string { maxLength: 255, minLength: 1 },
+  issue_id: string { maxLength: 255, minLength: 1 },
+  type: string { maxLength: 255, minLength: 1 }
+}
+
+/// description: The stored edges of the named issues, plus the ids that named nothing. It is NOT a page: this operation has no limit and no cursor, because the number of issues asked about is what bounds it.
+type DependencyEdges {
+  items: [ Dependency ],
+  missing: [ string ]
+}
+
+type DependencyTreePage {
+  has_more: bool,
+  items: [ TreeNode ]
+}
+
+/// description: Each anchor's edge cardinality — the body of `GET /v0/beads/dependencies:count`. It is NOT a page and carries no total: the answer is per anchor, and a sum across anchors would double-count every edge whose two ends were both named. It is NOT `x-go-type`-pinned, for `IssueCount`'s reason: there is no canonical Go struct whose JSON encoding is this contract. The role answers with `issueops.EdgeCountResult`, whose members carry no JSON tags at all because nothing marshals it.
+type EdgeCounts {
+  anchors: [ AnchorEdgeCount ]
+}
+
+/// description: One record of the durable events journal: a single committed issue mutation, as a replaying consumer receives it. THIS IS THE CLI'S RECORD. It is pinned to the same Go struct `bd events tail` and `bd events export` marshal one per line, so the JSONL a consumer reads from stdout and the elements of an `EventsPage.records` array are the same bytes for the same row. A committed golden fixture pins that encoding field by field. `issue` is the full issue state AFTER the mutation and is ALWAYS PRESENT, carrying the literal `null` on a delete — where there is no surviving row to describe. That is the one place this document's general "treat null as absent" rule does not apply to a member's meaning: a consumer must be able to tell a delete from a payload the server failed to record, so the member is emitted rather than omitted. `dep` and `comment` are the opposite: they are ABSENT on the ops that have no such half, because their absence says the op has none, not that one was empty.
+/// jsonschema = { x-go-type = "eventsjournal.Record" }
+type EventRecord {
+  actor?: string,
+  comment?: {  },
+  dep?: {  },
+  issue: {  },
+  issue_id: string,
+  op: string,
+  seq: integer { format: "int64" },
+  ts: string
+}
+
+/// description: One page of the journal plus the position of its end. THERE IS NO `has_more`, and that is deliberate rather than an omission. Every other page on this surface reports truncation with a boolean because its ordering is a query's; here the answer is a number the client already needs for its next request. Compare the last record's `seq` with `head`: equal means caught up, lower means keep reading. A full page proves nothing either way, and a `has_more` computed from the limit would be a second, weaker way to ask the same question.
+type EventsPage {
+  head: integer { format: "int64" },
+  records: [ EventRecord ]
+}
+
+type Health {
+  status: "ok"
+}
+
+type HeartbeatIssueRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" }
+}
+
+type HeartbeatIssueResponse {
+  heartbeat_at: string { format: "date-time" },
+  holder: string,
+  id: string,
+  lease_expires_at: string { format: "date-time" },
+  rearmed: bool
+}
+
+/// description: One interchange record: `types.Issue` exactly as `bd export` writes it. Every property of `Issue` is repeated here with the same semantics (see `Issue`; the list is not composed with `allOf` — see the codegen trap at the top of this file), and the two schemas are pinned to the same Go struct, so the bijection test holds both to it. `id` is not marked required by the schema, because the struct is shared with the read side, but this operation refuses a row without one, and one with leading or trailing whitespace. `title` is required and must not be blank. Absent members take the defaults `bd import` gives them: `status` is `open` and `issue_type` is `task`, while an absent `priority` is 0 (P0) exactly as it is there, so a converter that knows no priority should send one. Read-side projections a row may carry (`is_blocked`) are accepted and ignored by storage. A row's `dependencies` are edges FROM that row, as `bd export` writes them: an entry's `issue_id` is absent or equal to the row's `id`.
+/// jsonschema = { x-go-type = "types.Issue" }
+type ImportIssue {
+  acceptance_criteria?: string,
+  actor?: string,
+  arrival_seq?: integer { format: "int64" },
+  assignee?: string,
+  await_id?: string,
+  await_type?: string,
+  bonded_from?: [ BondRef ],
+  close_reason?: string,
+  closed_at?: string { format: "date-time" },
+  closed_by_session?: string,
+  comments?: [ Comment ],
+  compacted_at?: string { format: "date-time" },
+  compacted_at_commit?: string,
+  compaction_level?: integer,
+  created_at?: string { format: "date-time" },
+  created_by?: string,
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ Dependency ],
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool,
+  estimated_minutes?: integer,
+  event_kind?: string,
+  external_ref?: string,
+  heartbeat_at?: string { format: "date-time" },
+  id?: string,
+  is_blocked?: bool,
+  is_template?: bool,
+  issue_type?: string,
+  labels?: [ string ],
+  lease_expires_at?: string { format: "date-time" },
+  lease_granted_node?: string,
+  metadata?: { ...: any },
+  mol_type?: string,
+  no_history?: bool,
+  notes?: string,
+  original_size?: integer,
+  owner?: string,
+  payload?: string,
+  pinned?: bool,
+  priority?: integer,
+  sender?: string,
+  source_formula?: string,
+  source_location?: string,
+  source_system?: string,
+  spec_id?: string,
+  started_at?: string { format: "date-time" },
+  status?: string,
+  storage_class?: string,
+  target?: string,
+  timeout?: integer { format: "int64" },
+  title: string,
+  updated_at?: string { format: "date-time" },
+  waiters?: [ string ],
+  wisp_type?: string,
+  work_type?: string
+}
+
+type ImportIssuesRequest {
+  actor: string { maxLength: 256 },
+  allow_stale?: bool = false,
+  conflict_skip?: bool = false,
+  dry_run?: bool = false,
+  issues: [ ImportRow ],
+  source?: string { maxLength: 255 }
+}
+
+type ImportIssuesResponse {
+  applied: integer,
+  dry_run: bool,
+  ids: [ string ],
+  retired_ids?: [ string ],
+  skipped_dependencies: [ ImportSkippedDependency ],
+  stale_rejected_ids: [ string ]
+}
+
+type ImportRow {
+  issue: ImportIssue,
+  wisp_plane?: bool
+}
+
+type ImportSkippedDependency {
+  depends_on_id: string,
+  issue_id: string,
+  reason: string
+}
+
+/// description: A tracked work item. Property semantics documented here apply to every schema that repeats them below.
+/// jsonschema = { x-go-type = "types.Issue" }
+type Issue {
+  acceptance_criteria?: string,
+  actor?: string,
+  arrival_seq?: integer { format: "int64" },
+  assignee?: string,
+  await_id?: string,
+  await_type?: string,
+  bonded_from?: [ BondRef ],
+  close_reason?: string,
+  closed_at?: string { format: "date-time" },
+  closed_by_session?: string,
+  comments?: [ Comment ],
+  compacted_at?: string { format: "date-time" },
+  compacted_at_commit?: string,
+  compaction_level?: integer,
+  created_at: string { format: "date-time" },
+  created_by?: string,
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ Dependency ],
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool,
+  estimated_minutes?: integer,
+  event_kind?: string,
+  external_ref?: string,
+  heartbeat_at?: string { format: "date-time" },
+  id: string,
+  is_blocked?: bool,
+  is_template?: bool,
+  issue_type?: string,
+  labels?: [ string ],
+  lease_expires_at?: string { format: "date-time" },
+  lease_granted_node?: string,
+  metadata?: { ...: any },
+  mol_type?: string,
+  no_history?: bool,
+  notes?: string,
+  original_size?: integer,
+  owner?: string,
+  payload?: string,
+  pinned?: bool,
+  priority: integer,
+  sender?: string,
+  source_formula?: string,
+  source_location?: string,
+  source_system?: string,
+  spec_id?: string,
+  started_at?: string { format: "date-time" },
+  status?: string,
+  storage_class?: string,
+  target?: string,
+  timeout?: integer { format: "int64" },
+  title: string,
+  updated_at: string { format: "date-time" },
+  waiters?: [ string ],
+  wisp_type?: string,
+  work_type?: string
+}
+
+/// description: One issue's derived blocking decoration. `blocked_by` and `blocks` are ASCENDING BY ID with repeats collapsed, and both are always present — an empty array, never null and never absent, so a client reads "nothing blocks this" from the answer rather than from a missing key. `parent` is absent when the issue has none and when the parent it has is closed.
+/// jsonschema = { x-go-type = "issueops.IssueBlocking" }
+type IssueBlocking {
+  blocked_by: [ string ],
+  blocks: [ string ],
+  id: string,
+  is_blocked?: bool,
+  parent?: string
+}
+
+/// description: The size of a matching set, and its buckets when `group_by` asked for them. It carries no items and no cursor: this is a number about a set, and the operations that return rows are `GET /v0/beads/issues` and `GET /v0/beads/issues:query`. ONE SCHEMA FOR BOTH SHAPES, because the grouped answer is the scalar answer plus one member rather than a different answer. See the operation's own description for why that is one operation and not two. It is NOT `x-go-type`-pinned, for `ReadyCount`'s reason: there is no canonical Go struct whose JSON encoding is this contract.
+type IssueCount {
+  groups?: {  },
+  total: integer { format: "int64" }
+}
+
+/// description: An `Issue` with its labels, dependency edges and cardinalities — the body of `GET /v0/beads/issues/{id}`. `dependencies` and `dependents` carry FULL issue objects plus the edge type, not bare edges. Property semantics are documented on `Issue`.
+/// jsonschema = { x-go-type = "types.IssueDetails" }
+type IssueDetails {
+  acceptance_criteria?: string,
+  actor?: string,
+  arrival_seq?: integer { format: "int64" },
+  assignee?: string,
+  await_id?: string,
+  await_type?: string,
+  bonded_from?: [ BondRef ],
+  close_reason?: string,
+  closed_at?: string { format: "date-time" },
+  closed_by_session?: string,
+  comment_count?: integer { format: "int64" },
+  comments?: [ Comment ],
+  comments_omitted?: bool,
+  compacted_at?: string { format: "date-time" },
+  compacted_at_commit?: string,
+  compaction_level?: integer,
+  created_at: string { format: "date-time" },
+  created_by?: string,
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ IssueWithDependencyMetadata ],
+  dependency_count?: integer { format: "int64" },
+  dependent_count?: integer { format: "int64" },
+  dependents?: [ IssueWithDependencyMetadata ],
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool,
+  epic_closeable?: bool,
+  epic_closed_children?: integer,
+  epic_total_children?: integer,
+  estimated_minutes?: integer,
+  event_kind?: string,
+  external_ref?: string,
+  gated_by?: [ { id?: string, reason?: string, type?: string } ],
+  heartbeat_at?: string { format: "date-time" },
+  id: string,
+  is_blocked?: bool,
+  is_template?: bool,
+  issue_type?: string,
+  labels?: [ string ],
+  lease_expires_at?: string { format: "date-time" },
+  lease_granted_node?: string,
+  metadata?: { ...: any },
+  mol_type?: string,
+  no_history?: bool,
+  notes?: string,
+  original_size?: integer,
+  owner?: string,
+  parent?: string,
+  payload?: string,
+  pinned?: bool,
+  priority: integer,
+  revision: string,
+  sender?: string,
+  source_formula?: string,
+  source_location?: string,
+  source_system?: string,
+  spec_id?: string,
+  started_at?: string { format: "date-time" },
+  status?: string,
+  storage_class?: string,
+  target?: string,
+  timeout?: integer { format: "int64" },
+  title: string,
+  unresolvable_dependencies?: integer { format: "int64" },
+  unresolvable_dependents?: integer { format: "int64" },
+  updated_at: string { format: "date-time" },
+  waiters?: [ string ],
+  wisp_type?: string,
+  work_type?: string
+}
+
+/// description: The fields to write. Every member is optional and PRESENCE is the signal: a member present is written, a member absent is untouched. An empty object is a `400` — a write that writes nothing is a client bug — except on `updateIssue` beside `claim: true`, where the claim is the write. This is a deliberate SUBSET of the fields an issue carries; the members it does not spell are future surface rather than oversights, and `updateIssue`'s own description says which and why. It now agrees with `ApplyPatchBody` on every member it publishes, and the two differ only in the SHAPE of two of them: `labels` is complete replacement here and an ordered add/remove/replace patch there, because that operation edits a set it did not compose. Everything else — down to the `metadata` algebra and the four nullable members — is one definition, so a caller cannot get a different answer for the same edit depending on which operation it sent.
+type IssuePatchBody {
+  acceptance_criteria?: string,
+  add_labels?: [ string { maxLength: 255 } ],
+  append_notes?: string,
+  assignee?: string { maxLength: 255 },
+  await_id?: string { maxLength: 255 },
+  defer_until?: string { format: "date-time", nullable: true },
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time", nullable: true },
+  estimated_minutes?: integer { nullable: true },
+  external_ref?: string { maxLength: 255, nullable: true },
+  issue_type?: string { maxLength: 255 },
+  labels?: [ string { maxLength: 255 } ],
+  metadata?: ApplyMetadataPatch,
+  notes?: string,
+  parent_id?: string { maxLength: 255 },
+  persistence?: string { maxLength: 255 },
+  priority?: integer { maximum: 4, minimum: 0 },
+  remove_labels?: [ string { maxLength: 255 } ],
+  status?: string { maxLength: 255 },
+  title?: string { maxLength: 255, minLength: 1 },
+  waiters?: [ string ]
+}
+
+/// description: An `Issue` plus relationship cardinalities. This is the element type of both `/v0/beads/ready` and `/v0/beads/issues`, matching what `bd ready --json` and `bd list --json` emit. Property semantics are documented on `Issue`.
+/// jsonschema = { x-go-type = "types.IssueWithCounts" }
+type IssueWithCounts {
+  acceptance_criteria?: string,
+  actor?: string,
+  arrival_seq?: integer { format: "int64" },
+  assignee?: string,
+  await_id?: string,
+  await_type?: string,
+  bonded_from?: [ BondRef ],
+  close_reason?: string,
+  closed_at?: string { format: "date-time" },
+  closed_by_session?: string,
+  comment_count: integer,
+  comments?: [ Comment ],
+  comments_omitted?: bool,
+  compacted_at?: string { format: "date-time" },
+  compacted_at_commit?: string,
+  compaction_level?: integer,
+  created_at: string { format: "date-time" },
+  created_by?: string,
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ Dependency ],
+  dependency_count: integer,
+  dependent_count: integer,
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool,
+  estimated_minutes?: integer,
+  event_kind?: string,
+  external_ref?: string,
+  heartbeat_at?: string { format: "date-time" },
+  id: string,
+  is_blocked?: bool,
+  is_template?: bool,
+  issue_type?: string,
+  labels?: [ string ],
+  lease_expires_at?: string { format: "date-time" },
+  lease_granted_node?: string,
+  metadata?: { ...: any },
+  mol_type?: string,
+  no_history?: bool,
+  notes?: string,
+  original_size?: integer,
+  owner?: string,
+  parent?: string,
+  payload?: string,
+  pinned?: bool,
+  priority: integer,
+  sender?: string,
+  source_formula?: string,
+  source_location?: string,
+  source_system?: string,
+  spec_id?: string,
+  started_at?: string { format: "date-time" },
+  status?: string,
+  storage_class?: string,
+  target?: string,
+  timeout?: integer { format: "int64" },
+  title: string,
+  updated_at: string { format: "date-time" },
+  waiters?: [ string ],
+  wisp_type?: string,
+  work_type?: string
+}
+
+/// description: A full issue plus the type of the dependency edge that led to it. Property semantics are documented on `Issue`.
+/// jsonschema = { x-go-type = "types.IssueWithDependencyMetadata" }
+type IssueWithDependencyMetadata {
+  acceptance_criteria?: string,
+  actor?: string,
+  arrival_seq?: integer { format: "int64" },
+  assignee?: string,
+  await_id?: string,
+  await_type?: string,
+  bonded_from?: [ BondRef ],
+  close_reason?: string,
+  closed_at?: string { format: "date-time" },
+  closed_by_session?: string,
+  comments?: [ Comment ],
+  compacted_at?: string { format: "date-time" },
+  compacted_at_commit?: string,
+  compaction_level?: integer,
+  created_at: string { format: "date-time" },
+  created_by?: string,
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ Dependency ],
+  dependency_type: string,
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool,
+  estimated_minutes?: integer,
+  event_kind?: string,
+  external_ref?: string,
+  heartbeat_at?: string { format: "date-time" },
+  id: string,
+  is_blocked?: bool,
+  is_template?: bool,
+  issue_type?: string,
+  labels?: [ string ],
+  lease_expires_at?: string { format: "date-time" },
+  lease_granted_node?: string,
+  metadata?: { ...: any },
+  mol_type?: string,
+  no_history?: bool,
+  notes?: string,
+  original_size?: integer,
+  owner?: string,
+  payload?: string,
+  pinned?: bool,
+  priority: integer,
+  sender?: string,
+  source_formula?: string,
+  source_location?: string,
+  source_system?: string,
+  spec_id?: string,
+  started_at?: string { format: "date-time" },
+  status?: string,
+  storage_class?: string,
+  target?: string,
+  timeout?: integer { format: "int64" },
+  title: string,
+  updated_at: string { format: "date-time" },
+  waiters?: [ string ],
+  wisp_type?: string,
+  work_type?: string
+}
+
+type IssuesPage {
+  has_more: bool,
+  items: [ IssueWithCounts ],
+  next_cursor?: string
+}
+
+type MemoriesPage {
+  has_more: bool,
+  items: [ Memory ],
+  next_cursor?: string
+}
+
+/// description: One entry of the workspace's persistent memory plane. NOT `x-go-type`-PINNED, for the reason `Setting` is not: the CLI marshals an ad-hoc map per verb, so there is no canonical Go struct whose JSON encoding is this contract, and minting one to pin to would mean changing what `bd recall --json` prints in order to satisfy a rule about not changing it. IT HAS NO `redacted` MEMBER, and that is the deliberate difference from `Setting`. Redaction there is a decision about the KEY NAME, which works because settings keys are configured names; memory keys are derived from the content, so the same rule would withhold a memory about credentials and serve one containing a credential under an innocuous slug. A configured bearer would not close that either — it admits a client to the whole surface rather than to particular keys — so this schema states the exposure rather than implying a protection it does not have.
+type Memory {
+  key: string,
+  value: string
+}
+
+/// description: One metadata value: ANY JSON value — string, number, boolean, null, array or object — because typed values enter through the explicit JSON metadata path and persist in older rows. It is not a string, and a client must not decode it as one. Where a member of this type is OMITTED, the key is absent; where it is present holding `null`, the key exists and holds null. Those are different states and this surface reports both.
+/// jsonschema = { nullable = true, x-go-type = "json.RawMessage", x-go-type-skip-optional-pointer = true }
+type MetadataValue = any
+
+/// description: RFC 9457 problem detail. This is the only error shape on this surface. The core declares `type`; this server never emits it, so `about:blank` is implied throughout.
+type Problem {
+  actual_assignee?: string,
+  actual_status?: string,
+  actual_version?: string,
+  assignee?: string,
+  bd_version?: string,
+  blocker_id?: string,
+  blocker_is_ancestor?: bool,
+  blockers?: [ Blocker ],
+  closed_at?: string { format: "date-time" },
+  code: string,
+  declared_later?: bool,
+  detail?: string,
+  existing_type?: string,
+  expected_assignee?: string,
+  expected_status?: string,
+  expected_version?: string,
+  floor?: integer { format: "int64" },
+  head?: integer { format: "int64" },
+  issue_id?: string,
+  issue_status?: string,
+  item_index?: integer,
+  item_issue_id?: string,
+  item_key?: string,
+  item_kind?: string,
+  min_wire_revision?: integer,
+  open_children?: integer,
+  param?: string,
+  reason?: string,
+  request_id: string,
+  requested_type?: string,
+  server_project_id?: string,
+  since?: integer { format: "int64" },
+  status: integer,
+  title: string,
+  type?: string { format: "uri" },
+  wire_revision?: integer
+}
+
+/// description: A page of query results. It is `ReadyPage`'s shape rather than `IssuesPage`'s, and the missing member is the point: a page of this operation carries no `next_cursor`, because a cursor is a keyset position in a database order and a predicate query's matching set is assembled outside the database.
+type QueryPage {
+  has_more: bool,
+  items: [ IssueWithCounts ]
+}
+
+/// description: The size of a ready set. It carries no items, no `has_more` and no cursor: this is a number about a set, and the operation that returns rows is `GET /v0/beads/ready`. It is NOT `x-go-type`-pinned, unlike the seven schemas above, and that is a decision rather than an omission: those seven are pinned because a canonical Go struct's JSON encoding IS the contract and a second wire struct would let the CLI's `--json` drift from these bodies. There is no canonical struct here — the CLI publishes this number inside its own stdout envelope's `pagination` member, which is not a wire type — so pinning would weld this body to a CLI presentation type instead of preventing a drift.
+type ReadyCount {
+  total: integer { format: "int64" }
+}
+
+type ReadyPage {
+  has_more: bool,
+  items: [ IssueWithCounts ]
+}
+
+/// description: One sweep of stale leases. Every member but `actor` is optional, and every scope member NARROWS the sweep; see the operation. `additionalProperties: false`, so an unknown member is a `400` naming the member — a narrowing term this server silently ignored would widen what is reverted.
+type ReclaimIssuesRequest {
+  actor: string,
+  any_replica?: bool,
+  assignees?: [ string ],
+  exclude_labels?: [ string ],
+  ids?: [ string ],
+  labels?: [ string ],
+  labels_any?: [ string ],
+  older_than_seconds?: number { format: "double", minimum: 0 }
+}
+
+/// description: Every row the sweep reverted, in the order the sweep found them.
+type ReclaimIssuesResult {
+  reclaimed: [ ReclaimedLease ]
+}
+
+/// description: One row a lease sweep reverted.
+/// jsonschema = { x-go-type = "types.ReclaimedLease" }
+type ReclaimedLease {
+  id: string,
+  previous_owner: string,
+  revision: string
+}
+
+/// description: Names ONE issue, either by an id that already exists or by the `key` a create item earlier in the same request gave itself. EXACTLY ONE OF THE TWO IS SET, and both cases the schema cannot express are a `400`: both members set is a caller that cannot say which it meant, and neither set is a reference to nothing. (Spelling that as a schema alternation would need `oneOf`, which this document does not use — see `ApplyItem`.) A KEY REACHES BACKWARD ONLY where the ref ADDRESSES a row — an `update.target`, a `close.target`, either endpoint of a `dep_add`. The one exception is `create.metadata_refs`, whose values may reach forward or name their own item's key; the operation's description says why.
+type Ref {
+  id?: string { maxLength: 255, minLength: 1 },
+  key?: string { maxLength: 255, minLength: 1 }
+}
+
+/// description: One issue's neighbors — the body of `GET /v0/beads/issues/{id}/related`. It is NOT a page: this operation has no limit and no cursor, and it names ONE anchor, so there is nothing for a `has_more` to be about. There is no `missing` beside `items`, unlike `DependencyEdges`. That member exists because a batch cannot report an absent anchor any other way without discarding the anchors it did find; here the single absent anchor is a 404. It is NOT `x-go-type`-pinned, for `EdgeCounts`' reason: there is no canonical Go struct whose JSON encoding is this envelope. The role answers with a bare slice of `issueops.RelatedIssue`, and THAT element is pinned — see `IssueWithDependencyMetadata`.
+type RelatedIssues {
+  items: [ IssueWithDependencyMetadata ]
+}
+
+type ReleaseIssueRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  expected_assignee?: string,
+  force?: bool = false
+}
+
+type ReleaseIssueResponse {
+  changed: bool,
+  issue: Issue,
+  revision: string
+}
+
+/// description: What to remember, and optionally under what key.
+type RememberRequest {
+  content: string,
+  key?: string
+}
+
+/// description: One stored memory, plus whether storing it overwrote a previous value. It is `Memory`'s shape with `replaced` added rather than a composition of it, because this document repeats property lists instead of using `allOf` (see the note at the top of the file).
+type RememberedMemory {
+  key: string,
+  replaced: bool,
+  value: string
+}
+
+type RemoveDependencyRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  depends_on_id: string { maxLength: 255, minLength: 1 },
+  issue_id: string { maxLength: 255, minLength: 1 }
+}
+
+type RemoveDependencyResponse {
+  removed: bool
+}
+
+/// description: The outcome of removing one setting. IT CARRIES THE KEY AND NOTHING ELSE, and the absence is the contract rather than an unfinished shape. There is no `removed` flag because the storage seam discards the affected-row count on every implementation, so the member would be a value one of them had to invent — and no `value`, because reporting what was there would publish, on the one operation that withholds nothing, exactly the credential `GET /v0/beads/config/{key}` redacts.
+type RemovedSetting {
+  key: string
+}
+
+type ReopenIssueRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  expected_version?: string,
+  reason?: string { maxLength: 255 }
+}
+
+type ReopenIssueResponse {
+  already_open: bool,
+  issue: Issue,
+  revision: string
+}
+
+/// description: What to store under the key the path names. The key is not a member here: it has one spelling, and a body carrying it too would give one request two anchors and a question about what to do when they disagree. THERE IS NO `actor`, unlike every issue mutation on this surface, and no guard member either. This plane records no history entry to attribute a write on and holds no row version to compare, so both would be members with nothing behind them.
+type SetSettingRequest {
+  value: string
+}
+
+/// description: One entry of the workspace's stored settings plane. THIS SCHEMA IS DELIBERATELY NOT `x-go-type`-PINNED, and it is one of the two ROW schemas on this surface that is not — `Memory` is the other. (Envelopes and page wrappers are unpinned as a class, for a different reason: they are new wire surface with no prior implementation. `TestWireTagBijection`'s `pinnedSchemas` is the authority on what is pinned.) The fourteen pinned schemas above are pinned because a canonical Go struct already IS the contract — `types.Issue`'s JSON encoding is what `bd show --json` emits. A setting has no such struct: the CLI marshals an ad-hoc `map[string]string` per verb, so there is nothing to pin TO, and minting a type to pin to would mean changing what `bd config get --json` prints in order to satisfy a rule about not changing it. The two surfaces are still one shape where they overlap — `key` and `value` are spelled as the CLI spells them — and they diverge in exactly one deliberate place, `redacted`, which exists because a bearer on this surface is optional, shared and surface-wide — it cannot decide that one caller may read a credential and another may not — while the CLI requires access to the database anyway.
+type Setting {
+  key: string,
+  redacted: bool,
+  value?: string
+}
+
+type SettingsPage {
+  has_more: bool,
+  items: [ Setting ],
+  next_cursor?: string
+}
+
+/// description: Workspace summary counts. Two of them are DEPENDENCY-AWARE and two are structurally always zero; both facts are stated on the properties themselves, because every number here is the same JSON type and nothing else on the wire distinguishes them. This is the struct `bd status --json` marshals under `summary`, pinned so the two surfaces are one compatibility domain.
+/// jsonschema = { x-go-type = "types.Statistics" }
+type Statistics {
+  average_lead_time_hours: number,
+  blocked_issues: integer { nullable: true },
+  closed_issues: integer,
+  deferred_issues: integer,
+  epics_eligible_for_closure: integer,
+  gate_issues?: integer,
+  in_progress_issues: integer,
+  open_issues: integer,
+  pinned_issues: integer,
+  ready_issues: integer { nullable: true },
+  template_issues?: integer,
+  total_issues: integer
+}
+
+/// description: The same envelope `bd status --json` prints, minus one member: the CLI also carries `recent_activity`, which every shipped code path leaves absent, so it is not published here.
+type StatsResponse {
+  blocked_count_skipped: bool,
+  summary: Statistics
+}
+
+/// description: Which closed beads to clear. The predicate is FIXED at "closed beads of one tier" and the two narrowing members only narrow it: there is no status, no assignee, no label and no free-text query here, because every one of those would be another way to spell a destructive selection that a caller could get subtly wrong. `additionalProperties: false`, so an unknown member is a `400` naming the member — the same posture the query-parameter rule takes, and for the same reason: on this operation a silently ignored narrowing term widens what is erased.
+type SweepRequest {
+  actor?: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  closed_before?: string { format: "date-time" },
+  dry_run?: bool = false,
+  limit?: integer { format: "int64" },
+  pattern?: string,
+  protect_live_dependents?: bool = false,
+  protect_referenced?: bool = true,
+  retain_ids?: bool = false,
+  tier: string {  }
+}
+
+/// description: What one sweep did. Every number describes the SAME snapshot, because the selection and the deletion ran in one transaction. It is NOT `x-go-type`-pinned, for the reason `ReadyCount` is not: there is no canonical Go struct whose JSON encoding is this contract. The CLI publishes these numbers under its own per-command keys (`purged_count`, `pruned_count`), which are a stdout presentation rather than a wire type, so pinning would weld this body to one of them.
+type SweepResult {
+  dependencies: integer,
+  dry_run: bool,
+  events: integer,
+  labels: integer,
+  referenced_ids?: [ string ],
+  remaining?: integer { format: "int64" },
+  retain_ids?: bool,
+  skipped: SweepSkips,
+  swept: integer
+}
+
+/// description: The candidates a sweep declined to delete, bucketed by WHY. They are separate counters rather than one number because they mean different things: `pinned`, `referenced`, `live_dependent` and `retention_required` are PROTECTIONS, and the other four are the sweep declining to trust its own input.
+type SweepSkips {
+  closed_at_or_after_cutoff: integer,
+  live_dependent?: integer,
+  not_closed: integer,
+  pinned: integer,
+  referenced: integer,
+  retention_required?: integer,
+  unknown_closed_at: integer,
+  unreadable: integer
+}
+
+/// description: One node of a walked dependency tree: a full issue plus where the walk reached it. Property semantics for the issue members are documented on `Issue`. The tree is FLAT. A node's place in it is read from `depth` and `parent_id`, not from nesting, and a subtree is contiguous in `items`.
+/// jsonschema = { x-go-type = "types.TreeNode" }
+type TreeNode {
+  acceptance_criteria?: string,
+  actor?: string,
+  arrival_seq?: integer { format: "int64" },
+  assignee?: string,
+  await_id?: string,
+  await_type?: string,
+  bonded_from?: [ BondRef ],
+  close_reason?: string,
+  closed_at?: string { format: "date-time" },
+  closed_by_session?: string,
+  comments?: [ Comment ],
+  compacted_at?: string { format: "date-time" },
+  compacted_at_commit?: string,
+  compaction_level?: integer,
+  created_at: string { format: "date-time" },
+  created_by?: string,
+  deduped?: bool,
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ Dependency ],
+  depth: integer,
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  edge_from_parent?: string,
+  ephemeral?: bool,
+  estimated_minutes?: integer,
+  event_kind?: string,
+  external_ref?: string,
+  heartbeat_at?: string { format: "date-time" },
+  id: string,
+  is_blocked?: bool,
+  is_template?: bool,
+  issue_type?: string,
+  labels?: [ string ],
+  lease_expires_at?: string { format: "date-time" },
+  lease_granted_node?: string,
+  metadata?: { ...: any },
+  mol_type?: string,
+  no_history?: bool,
+  notes?: string,
+  original_size?: integer,
+  owner?: string,
+  parent_id: string,
+  payload?: string,
+  pinned?: bool,
+  priority: integer,
+  sender?: string,
+  source_formula?: string,
+  source_location?: string,
+  source_system?: string,
+  spec_id?: string,
+  started_at?: string { format: "date-time" },
+  status?: string,
+  storage_class?: string,
+  target?: string,
+  timeout?: integer { format: "int64" },
+  title: string,
+  truncated: bool,
+  updated_at: string { format: "date-time" },
+  waiters?: [ string ],
+  wisp_type?: string,
+  work_type?: string
+}
+
+type UpdateIssueRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  allow_template?: bool = false,
+  claim?: bool = false,
+  expected_assignee?: string { maxLength: 255 },
+  expected_status?: string { maxLength: 255 },
+  expected_version?: string,
+  force_assignee_transfer?: bool = false,
+  force_close_policy?: bool = false,
+  force_notes_overwrite?: bool = false,
+  patch: IssuePatchBody
+}
+
+type UpdateIssueResponse {
+  changed: bool,
+  issue: Issue,
+  revision: string
+}
+
+// ===========================================================================
+// Operations (paths)
+// ===========================================================================
+
+## health
+/// description: Process liveness
+/// openapi = { operationId = "health", method = "GET", responses = [{ status = 200, schema = "Health", description = "The process is running." }] }
+
+## listBlockedIssues
+/// description: List blocked issues
+/// openapi = { operationId = "listBlockedIssues", method = "GET", params = { parent = { in = "query", name = "parent", schema = "string", required = false }, label = { in = "query", name = "label", required = false }, label_any = { in = "query", name = "label_any", required = false }, exclude_label = { in = "query", name = "exclude_label", required = false } }, responses = [{ status = 200, schema = "BlockedPage", description = "The blocked issues, in the listing's order." }, { status = 400 }, { status = 401 }, { status = 500 }, { status = 503 }] }
+
+## listSettings
+/// description: List the workspace's stored settings
+/// openapi = { operationId = "listSettings", method = "GET", responses = [{ status = 200, schema = "SettingsPage", description = "The stored settings." }, { status = 401 }, { status = 500 }, { status = 503 }] }
+
+## getSetting
+/// description: Get one stored setting
+/// openapi = { operationId = "getSetting", method = "GET", params = { p = { in = "query", name = "", required = false } }, responses = [{ status = 200, schema = "Setting", description = "The setting." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## setSetting
+/// description: Store one setting
+/// openapi = { operationId = "setSetting", method = "PUT", params = { p = { in = "query", name = "", required = false } }, request = { contentType = "application/json", schema = "SetSettingRequest" }, responses = [{ status = 200, schema = "Setting", description = "The setting as it now stands, projected exactly as the `GET` beside it projects it — including the redaction, which is decided on the KEY and never on the caller." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## unsetSetting
+/// description: Remove one stored setting
+/// openapi = { operationId = "unsetSetting", method = "DELETE", params = { p = { in = "query", name = "", required = false } }, responses = [{ status = 200, schema = "RemovedSetting", description = "The key holds nothing now. Whether it held anything before is not reported — see the description." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## getContext
+/// description: Workspace and API identity
+/// openapi = { operationId = "getContext", method = "GET", responses = [{ status = 200, schema = "ContextResponse", description = "Workspace and API identity." }, { status = 401 }, { status = 500 }] }
+
+## listDependencies
+/// description: List the stored dependency edges of several issues
+/// openapi = { operationId = "listDependencies", method = "GET", params = { issue_id = { in = "query", name = "issue_id", required = true }, type = { in = "query", name = "type", required = false } }, responses = [{ status = 200, schema = "DependencyEdges", description = "The stored edges of the named issues." }, { status = 400 }, { status = 401 }, { status = 500 }, { status = 503 }] }
+
+## listBlockingAnnotations
+/// description: Read the blocking decoration of several issues
+/// openapi = { operationId = "listBlockingAnnotations", method = "GET", params = { issue_id = { in = "query", name = "issue_id", required = true }, is_blocked = { in = "query", name = "is_blocked", required = false } }, responses = [{ status = 200, schema = "BlockingAnnotations", description = "The blocking decoration of the named issues." }, { status = 400 }, { status = 401 }, { status = 500 }, { status = 503 }] }
+
+## listDependencyCycles
+/// description: List dependency cycles
+/// openapi = { operationId = "listDependencyCycles", method = "GET", responses = [{ status = 200, schema = "CyclesPage", description = "Every dependency cycle, canonically ordered." }, { status = 401 }, { status = 500 }, { status = 503 }] }
+
+## getDependencyTree
+/// description: Walk the dependency tree of one issue
+/// openapi = { operationId = "getDependencyTree", method = "GET", params = { root_id = { in = "query", name = "root_id", schema = "string", required = true }, direction = { in = "query", name = "direction", required = false }, max_depth = { in = "query", name = "max_depth", required = false }, status = { in = "query", name = "status", schema = "string", required = false } }, responses = [{ status = 200, schema = "DependencyTreePage", description = "The walked tree, flat, in depth-first pre-order." }, { status = 400 }, { status = 401 }, { status = 404 }, { status = 500 }, { status = 503 }] }
+
+## addDependencies
+/// description: Assert dependency edges as one act
+/// openapi = { operationId = "addDependencies", method = "POST", request = { contentType = "application/json", schema = "AddDependenciesRequest" }, responses = [{ status = 200, schema = "AddDependenciesResponse", description = "Every edge landed. `added` echoes the request's edges in request order." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400, 409] } }
+
+## countDependencyEdges
+/// description: Count the dependency edges around several issues
+/// openapi = { operationId = "countDependencyEdges", method = "GET", params = { issue_id = { in = "query", name = "issue_id", required = true }, direction = { in = "query", name = "direction", required = true }, type = { in = "query", name = "type", required = false }, status = { in = "query", name = "status", schema = "string", required = false } }, responses = [{ status = 200, schema = "EdgeCounts", description = "One entry per distinct anchor, in the order first named." }, { status = 400 }, { status = 401 }, { status = 500 }, { status = 503 }] }
+
+## removeDependency
+/// description: Remove one dependency edge
+/// openapi = { operationId = "removeDependency", method = "POST", request = { contentType = "application/json", schema = "RemoveDependencyRequest" }, responses = [{ status = 200, schema = "RemoveDependencyResponse", description = "The removal ran. `removed` says whether an edge was there to remove." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## listEvents
+/// description: Read the durable events journal
+/// openapi = { operationId = "listEvents", method = "GET", params = { since = { in = "query", name = "since", required = true }, limit = { in = "query", name = "limit", required = false } }, responses = [{ status = 200, schema = "EventsPage", description = "A page of journal records in ascending `seq` order, with the journal head." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400, 409, 410] } }
+
+## watchEvents
+/// description: Stream the durable events journal
+/// openapi = { operationId = "watchEvents", method = "GET", params = { since = { in = "query", name = "since", required = true }, LastEventID = { in = "header", name = "Last-Event-ID", required = false } }, responses = [{ status = 200, description = "An open event stream. It ends when the client disconnects, when the server shuts down, or with the `truncated` event below; there is no end-of-stream marker otherwise, and a client is expected to reconnect. FRAMES, in the order a client meets them: `retry: 3000` — the reconnection delay, stated once at the top so it does not depend on the client's default. `id: <seq>` + `data: <EventRecord>` — one record, as an UNNAMED (default `message`) event, so a bare `onmessage` receives it. The `data` payload is exactly one line: a single JSON object identical to an element of `listEvents`'s `records` array (`#/components/schemas/EventRecord`). `: heartbeat` — a comment line every ~20 seconds of silence. It carries no information and exists to keep idle connections alive through intermediaries; clients ignore comments by construction. `event: truncated` + `data: <Problem>` — the ONE in-band failure, emitted when a prune removes the records this stream was about to send. Its data is a `#/components/schemas/Problem` object with code `events_journal_truncated`, carrying the same `since` / `floor` / `head` window and the same `detail` a 410 for that condition carries. It is the 410's body in the same encoding, on one line (an SSE `data:` field cannot contain the newline an HTTP body ends with); `request_id` is this STREAM's id, not a reconnect's, since no second request has happened. Whatever parses the 410 parses this unchanged. The stream closes immediately after it, behind a raised `retry`. TREAT `truncated` AS STOP-AND-RE-BASELINE. The recovery is the 410's: resume from `floor - 1` and accept a known gap, or rebuild from a full export. It is deliberately a NAMED event, so a client that registered only `onmessage` never mistakes it for a record — but such a client will simply reconnect and then meet a connect-time 410 on every attempt, which is why the delay is raised to a minute first. A consumer that ignores this event does not lose records silently; it stalls loudly." }, { status = 401 }, { status = 500 }], problem = { status = [400, 409, 410, 503] } }
+
+## listIssues
+/// description: List issues
+/// openapi = { operationId = "listIssues", method = "GET", params = { status = { in = "query", name = "status", required = false }, type = { in = "query", name = "type", schema = "string", required = false }, assignee = { in = "query", name = "assignee", schema = "string", required = false }, label = { in = "query", name = "label", required = false }, label_any = { in = "query", name = "label_any", required = false }, exclude_label = { in = "query", name = "exclude_label", required = false }, parent = { in = "query", name = "parent", schema = "string", required = false }, all = { in = "query", name = "all", required = false }, include_templates = { in = "query", name = "include_templates", required = false }, include_gates = { in = "query", name = "include_gates", required = false }, include_infra = { in = "query", name = "include_infra", required = false }, include_ephemeral = { in = "query", name = "include_ephemeral", required = false }, created_before = { in = "query", name = "created_before", required = false }, created_after = { in = "query", name = "created_after", required = false }, metadata_field = { in = "query", name = "metadata_field", required = false }, has_metadata_key = { in = "query", name = "has_metadata_key", schema = "string", required = false }, q = { in = "query", name = "q", schema = "string", required = false }, no_assignee = { in = "query", name = "no_assignee", required = false }, title = { in = "query", name = "title", schema = "string", required = false }, id = { in = "query", name = "id", required = false }, title_contains = { in = "query", name = "title_contains", schema = "string", required = false }, desc_contains = { in = "query", name = "desc_contains", schema = "string", required = false }, notes_contains = { in = "query", name = "notes_contains", schema = "string", required = false }, external_contains = { in = "query", name = "external_contains", schema = "string", required = false }, external_ref = { in = "query", name = "external_ref", schema = "string", required = false }, spec = { in = "query", name = "spec", schema = "string", required = false }, label_pattern = { in = "query", name = "label_pattern", schema = "string", required = false }, label_regex = { in = "query", name = "label_regex", schema = "string", required = false }, updated_after = { in = "query", name = "updated_after", required = false }, updated_before = { in = "query", name = "updated_before", required = false }, closed_after = { in = "query", name = "closed_after", required = false }, closed_before = { in = "query", name = "closed_before", required = false }, defer_after = { in = "query", name = "defer_after", required = false }, defer_before = { in = "query", name = "defer_before", required = false }, due_after = { in = "query", name = "due_after", required = false }, due_before = { in = "query", name = "due_before", required = false }, priority = { in = "query", name = "priority", schema = "integer", required = false }, priority_min = { in = "query", name = "priority_min", schema = "integer", required = false }, priority_max = { in = "query", name = "priority_max", schema = "integer", required = false }, empty_description = { in = "query", name = "empty_description", required = false }, no_labels = { in = "query", name = "no_labels", required = false }, no_parent = { in = "query", name = "no_parent", required = false }, exclude_type = { in = "query", name = "exclude_type", required = false }, exclude_status = { in = "query", name = "exclude_status", required = false }, pinned = { in = "query", name = "pinned", required = false }, no_pinned = { in = "query", name = "no_pinned", required = false }, deferred = { in = "query", name = "deferred", required = false }, overdue = { in = "query", name = "overdue", required = false }, mol_type = { in = "query", name = "mol_type", required = false }, wisp_type = { in = "query", name = "wisp_type", required = false }, sort = { in = "query", name = "sort", required = false }, cursor = { in = "query", name = "cursor", schema = "string", required = false }, limit = { in = "query", name = "limit", required = false }, brief = { in = "query", name = "brief", required = false } }, responses = [{ status = 200, schema = "IssuesPage", description = "A page of issues in `(created_at DESC, id ASC)` order." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## createIssue
+/// description: Create one issue
+/// openapi = { operationId = "createIssue", method = "POST", request = { contentType = "application/json", schema = "CreateIssueRequest" }, responses = [{ status = 200, schema = "Issue", description = "The created issue, hydrated with its labels and the edges this request wrote. It is the row as STORED — the minted id, the defaulted status and the persisted timestamps — never the request reflected back." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400, 409, 410] } }
+
+## getIssue
+/// description: Get one issue with its labels, dependencies and counts
+/// openapi = { operationId = "getIssue", method = "GET", params = { p = { in = "query", name = "", required = false }, include_comments = { in = "query", name = "include_comments", required = false }, include_dependents = { in = "query", name = "include_dependents", required = false }, brief_deps = { in = "query", name = "brief_deps", required = false } }, responses = [{ status = 200, schema = "IssueDetails", description = "The issue." }, { status = 400 }, { status = 401 }, { status = 404 }, { status = 500 }, { status = 503 }] }
+
+## updateIssue
+/// description: Edit the fields of one issue
+/// openapi = { operationId = "updateIssue", method = "PATCH", params = { p = { in = "query", name = "", required = false } }, request = { contentType = "application/json", schema = "UpdateIssueRequest" }, responses = [{ status = 200, schema = "UpdateIssueResponse", description = "The update was applied. A same-value patch is a 200 with `changed: false`, not an error." }, { status = 401 }, { status = 404 }, { status = 500 }, { status = 503 }], problem = { status = [400, 409] } }
+
+## addComment
+/// description: Append one comment to an issue's thread
+/// openapi = { operationId = "addComment", method = "POST", params = { p = { in = "query", name = "", required = false } }, request = { contentType = "application/json", schema = "AddCommentRequest" }, responses = [{ status = 200, schema = "Comment", description = "The stored comment, with the id and `created_at` the row actually got — the stored value at the column's precision, not the wall clock the call happened at, so it is safe to use directly as a comment-page cursor when one exists. It is the row as STORED, never the request reflected back." }, { status = 401 }, { status = 404 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## listRelatedIssues
+/// description: List one issue's neighbors in a named direction
+/// openapi = { operationId = "listRelatedIssues", method = "GET", params = { p = { in = "query", name = "", required = false }, direction = { in = "query", name = "direction", required = true }, type = { in = "query", name = "type", required = false } }, responses = [{ status = 200, schema = "RelatedIssues", description = "This issue's neighbors, in ascending neighbor id." }, { status = 400 }, { status = 401 }, { status = 404 }, { status = 500 }, { status = 503 }] }
+
+## advanceMolecule
+/// description: Advance a molecule to its next ready step
+/// openapi = { operationId = "advanceMolecule", method = "POST", params = { p = { in = "query", name = "", required = false } }, request = { contentType = "application/json", schema = "AdvanceMoleculeRequest" }, responses = [{ status = 200, schema = "AdvanceMoleculeResponse", description = "Where the molecule stands, and what was claimed." }, { status = 401 }, { status = 404 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## compareAndSetMetadata
+/// description: Conditionally set one metadata key on an issue
+/// openapi = { operationId = "compareAndSetMetadata", method = "POST", params = { p = { in = "query", name = "", required = false } }, request = { contentType = "application/json", schema = "CompareAndSetMetadataRequest" }, responses = [{ status = 200, schema = "CompareAndSetMetadataResponse", description = "The comparison ran. `swapped` says whether the transition applied." }, { status = 401 }, { status = 404 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## claimIssue
+/// description: Claim an issue for an actor
+/// openapi = { operationId = "claimIssue", method = "POST", params = { p = { in = "query", name = "", required = false } }, request = { contentType = "application/json", schema = "ClaimRequest" }, responses = [{ status = 200, schema = "ClaimResponse", description = "The issue is now held by `actor`." }, { status = 401 }, { status = 404 }, { status = 500 }, { status = 503 }], problem = { status = [400, 409] } }
+
+## closeIssue
+/// description: Close one issue
+/// openapi = { operationId = "closeIssue", method = "POST", params = { p = { in = "query", name = "", required = false } }, request = { contentType = "application/json", schema = "CloseIssueRequest" }, responses = [{ status = 200, schema = "CloseIssueResponse", description = "The issue is closed." }, { status = 401 }, { status = 404 }, { status = 500 }, { status = 503 }], problem = { status = [400, 409] } }
+
+## heartbeatIssue
+/// description: Refresh the claim lease on an issue the actor holds
+/// openapi = { operationId = "heartbeatIssue", method = "POST", params = { p = { in = "query", name = "", required = false } }, request = { contentType = "application/json", schema = "HeartbeatIssueRequest" }, responses = [{ status = 200, schema = "HeartbeatIssueResponse", description = "The lease is refreshed. The body reports the lease, not the issue, so there is no row and no `revision` in it. A refresh wrote nothing to the issue row; after `rearmed: true` the issue's `revision` was reminted, so re-read the issue before a guarded write." }, { status = 401 }, { status = 404 }, { status = 500 }, { status = 503 }], problem = { status = [400, 409] } }
+
+## releaseIssue
+/// description: Give back the claim on an issue
+/// openapi = { operationId = "releaseIssue", method = "POST", params = { p = { in = "query", name = "", required = false } }, request = { contentType = "application/json", schema = "ReleaseIssueRequest" }, responses = [{ status = 200, schema = "ReleaseIssueResponse", description = "The claim is released. The issue is open and unassigned, and the body carries the row the release produced. THE SET THIS SUCCEEDS OVER IS WIDER THAN `in_progress`, and a client porting a guard needs to know it before it ports one. The transition is defined over `open` AND `in_progress` alike, so a row already in `open` that STILL HOLDS AN ASSIGNEE — the state a partial write or an out-of-band status edit leaves behind — is released here. A caller whose own release-if-current guarded on `in_progress` did nothing for that row and reported no error; this operation writes it. That is a genuine widening rather than a restatement, and a client mapping 'no error' to 'I released it' will now be right about rows it was previously never right about — which is the point, and which is also why the mapping below is written in terms of the CODES rather than in terms of success. THE CODE-TO-OUTCOME MAPPING a release-if-current client wants, stated here so it is written against a documented fact rather than against a reading of the refusals. Four answers mean 'no release happened, and that is not an error': `not_releasable`, `precondition_failed`, `already_claimed`, and `404`. A client spelling that as a `(released, err)` pair returns `(false, nil)` for all four. `(false, nil)` MEANS 'NO RELEASE HAPPENED'. It does not mean the claim is gone, and nothing here licenses that reading — see the `not_releasable` paragraph in the operation description, which is the one place the two readings come apart and the place a reaper gets it wrong. A client that needs 'is this row still held' asks a READER; this operation answers whether IT released anything." }, { status = 401 }, { status = 404 }, { status = 500 }, { status = 503 }], problem = { status = [400, 409] } }
+
+## reopenIssue
+/// description: Reopen one issue
+/// openapi = { operationId = "reopenIssue", method = "POST", params = { p = { in = "query", name = "", required = false } }, request = { contentType = "application/json", schema = "ReopenIssueRequest" }, responses = [{ status = 200, schema = "ReopenIssueResponse", description = "The issue is open." }, { status = 401 }, { status = 404 }, { status = 500 }, { status = 503 }], problem = { status = [400, 409] } }
+
+## applyBatch
+/// description: Apply an ordered, heterogeneous plan as one act
+/// openapi = { operationId = "applyBatch", method = "POST", request = { contentType = "application/json", schema = "ApplyBatchRequest" }, responses = [{ status = 200, schema = "ApplyBatchResponse", description = "Every item applied and the transaction committed. `items` carries one entry per requested item in request order, and `keys` maps every key a create item named to the id it was bound to." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400, 404, 409, 410] } }
+
+## batchCloseIssues
+/// description: Close many issues as one act
+/// openapi = { operationId = "batchCloseIssues", method = "POST", request = { contentType = "application/json", schema = "BatchCloseRequest" }, responses = [{ status = 200, schema = "BatchCloseResponse", description = "The batch ran. Every requested item has an outcome, including the ones that refused." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## batchCreateIssues
+/// description: Create many issues as one act
+/// openapi = { operationId = "batchCreateIssues", method = "POST", request = { contentType = "application/json", schema = "BatchCreateRequest" }, responses = [{ status = 200, schema = "BatchCreateResponse", description = "Every item was created. `items` carries the stored issues in request order." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## batchGetIssues
+/// description: Read many issues by id in one snapshot
+/// openapi = { operationId = "batchGetIssues", method = "POST", request = { contentType = "application/json", schema = "BatchGetIssuesRequest" }, responses = [{ status = 200, schema = "BatchGetIssuesResult", description = "The ids that resolved, hydrated, plus the ids that did not." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## claimNextIssue
+/// description: Claim the next ready issue
+/// openapi = { operationId = "claimNextIssue", method = "POST", params = { assignee = { in = "query", name = "assignee", schema = "string", required = false }, unassigned = { in = "query", name = "unassigned", schema = "boolean", required = false }, type = { in = "query", name = "type", schema = "string", required = false }, exclude_type = { in = "query", name = "exclude_type", required = false }, label = { in = "query", name = "label", required = false }, label_any = { in = "query", name = "label_any", required = false }, exclude_label = { in = "query", name = "exclude_label", required = false }, label_pattern = { in = "query", name = "label_pattern", schema = "string", required = false }, label_regex = { in = "query", name = "label_regex", schema = "string", required = false }, priority = { in = "query", name = "priority", schema = "integer", required = false }, parent = { in = "query", name = "parent", schema = "string", required = false }, metadata_field = { in = "query", name = "metadata_field", required = false }, has_metadata_key = { in = "query", name = "has_metadata_key", schema = "string", required = false }, include_ephemeral = { in = "query", name = "include_ephemeral", required = false }, include_deferred = { in = "query", name = "include_deferred", required = false }, sort = { in = "query", name = "sort", required = false } }, request = { contentType = "application/json", schema = "ClaimNextRequest" }, responses = [{ status = 200, schema = "ClaimNextResponse", description = "The claim ran. `claimed` carries the row it won, or is ABSENT because nothing was eligible." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## countIssues
+/// description: Count issues matching a predicate
+/// openapi = { operationId = "countIssues", method = "GET", params = { status = { in = "query", name = "status", schema = "string", required = false }, type = { in = "query", name = "type", schema = "string", required = false }, assignee = { in = "query", name = "assignee", schema = "string", required = false }, priority = { in = "query", name = "priority", schema = "integer", required = false }, priority_min = { in = "query", name = "priority_min", schema = "integer", required = false }, priority_max = { in = "query", name = "priority_max", schema = "integer", required = false }, label = { in = "query", name = "label", required = false }, label_any = { in = "query", name = "label_any", required = false }, title = { in = "query", name = "title", schema = "string", required = false }, id = { in = "query", name = "id", schema = "string", required = false }, title_contains = { in = "query", name = "title_contains", schema = "string", required = false }, desc_contains = { in = "query", name = "desc_contains", schema = "string", required = false }, notes_contains = { in = "query", name = "notes_contains", schema = "string", required = false }, created_after = { in = "query", name = "created_after", required = false }, created_before = { in = "query", name = "created_before", required = false }, updated_after = { in = "query", name = "updated_after", required = false }, updated_before = { in = "query", name = "updated_before", required = false }, closed_after = { in = "query", name = "closed_after", required = false }, closed_before = { in = "query", name = "closed_before", required = false }, empty_description = { in = "query", name = "empty_description", required = false }, no_assignee = { in = "query", name = "no_assignee", required = false }, no_labels = { in = "query", name = "no_labels", required = false }, metadata_field = { in = "query", name = "metadata_field", required = false }, include_ephemeral = { in = "query", name = "include_ephemeral", required = false }, has_metadata_key = { in = "query", name = "has_metadata_key", schema = "string", required = false }, include_infra = { in = "query", name = "include_infra", required = false }, parent = { in = "query", name = "parent", schema = "string", required = false }, no_parent = { in = "query", name = "no_parent", required = false }, exclude_type = { in = "query", name = "exclude_type", required = false }, exclude_status = { in = "query", name = "exclude_status", required = false }, group_by = { in = "query", name = "group_by", required = false } }, responses = [{ status = 200, schema = "IssueCount", description = "The size of the matching set, and its buckets when asked for." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## deleteIssues
+/// description: Delete named beads
+/// openapi = { operationId = "deleteIssues", method = "POST", request = { contentType = "application/json", schema = "DeleteIssuesRequest" }, responses = [{ status = 200, schema = "DeleteIssuesResult", description = "The beads were deleted (or, under `dry_run`, costed)." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400, 404, 409] } }
+
+## importIssues
+/// description: Upsert interchange rows (the write half of `bd import`)
+/// openapi = { operationId = "importIssues", method = "POST", request = { contentType = "application/json", schema = "ImportIssuesRequest" }, responses = [{ status = 200, schema = "ImportIssuesResponse", description = "The rows were applied and committed — or, with `dry_run`, applied, validated and rolled back. `ids` carries every row's id in request order." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## queryIssues
+/// description: Query issues with a boolean expression
+/// openapi = { operationId = "queryIssues", method = "GET", params = { q = { in = "query", name = "q", schema = "string", required = true }, all = { in = "query", name = "all", required = false }, sort = { in = "query", name = "sort", required = false }, reverse = { in = "query", name = "reverse", required = false }, limit = { in = "query", name = "limit", required = false } }, responses = [{ status = 200, schema = "QueryPage", description = "A page of the issues the expression matched." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## reclaimIssues
+/// description: Revert stale leases back to ready
+/// openapi = { operationId = "reclaimIssues", method = "POST", request = { contentType = "application/json", schema = "ReclaimIssuesRequest" }, responses = [{ status = 200, schema = "ReclaimIssuesResult", description = "The rows the sweep reverted, each with its former holder and its new revision. An empty array (never null) when nothing was stale." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## sweepIssues
+/// description: Delete closed beads in bulk
+/// openapi = { operationId = "sweepIssues", method = "POST", request = { contentType = "application/json", schema = "SweepRequest" }, responses = [{ status = 200, schema = "SweepResult", description = "The sweep ran (or, under `dry_run`, was costed). A request that matched nothing is a 200 with `swept: 0`, not a 404 — an empty set of closed beads is the steady state of a swept workspace." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## listMemories
+/// description: List the workspace's stored memories
+/// openapi = { operationId = "listMemories", method = "GET", params = { search = { in = "query", name = "search", schema = "string", required = false } }, responses = [{ status = 200, schema = "MemoriesPage", description = "The stored memories, ordered by key." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## rememberMemory
+/// description: Store one memory
+/// openapi = { operationId = "rememberMemory", method = "POST", request = { contentType = "application/json", schema = "RememberRequest" }, responses = [{ status = 200, schema = "RememberedMemory", description = "The memory was stored. `key` is where it lives, derived or verbatim." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400] } }
+
+## getMemory
+/// description: Get one stored memory
+/// openapi = { operationId = "getMemory", method = "GET", params = { p = { in = "query", name = "", required = false } }, responses = [{ status = 200, schema = "Memory", description = "The stored memory." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400, 404] } }
+
+## forgetMemory
+/// description: Forget one stored memory
+/// openapi = { operationId = "forgetMemory", method = "DELETE", params = { p = { in = "query", name = "", required = false } }, responses = [{ status = 200, schema = "Memory", description = "The memory was removed. The body carries what it held, read in the same transaction as the deletion — so it is what was actually removed rather than what an earlier read happened to see." }, { status = 401 }, { status = 500 }, { status = 503 }], problem = { status = [400, 404] } }
+
+## listReadyWork
+/// description: List ready work
+/// openapi = { operationId = "listReadyWork", method = "GET", params = { assignee = { in = "query", name = "assignee", schema = "string", required = false }, unassigned = { in = "query", name = "unassigned", schema = "boolean", required = false }, type = { in = "query", name = "type", schema = "string", required = false }, exclude_type = { in = "query", name = "exclude_type", required = false }, label = { in = "query", name = "label", required = false }, label_any = { in = "query", name = "label_any", required = false }, exclude_label = { in = "query", name = "exclude_label", required = false }, label_pattern = { in = "query", name = "label_pattern", schema = "string", required = false }, label_regex = { in = "query", name = "label_regex", schema = "string", required = false }, priority = { in = "query", name = "priority", schema = "integer", required = false }, parent = { in = "query", name = "parent", schema = "string", required = false }, metadata_field = { in = "query", name = "metadata_field", required = false }, has_metadata_key = { in = "query", name = "has_metadata_key", schema = "string", required = false }, include_ephemeral = { in = "query", name = "include_ephemeral", required = false }, include_deferred = { in = "query", name = "include_deferred", required = false }, sort = { in = "query", name = "sort", required = false }, limit = { in = "query", name = "limit", required = false }, brief = { in = "query", name = "brief", required = false } }, responses = [{ status = 200, schema = "ReadyPage", description = "A page of ready work." }, { status = 400 }, { status = 401 }, { status = 500 }, { status = 503 }] }
+
+## countReadyWork
+/// description: Count ready work
+/// openapi = { operationId = "countReadyWork", method = "GET", params = { assignee = { in = "query", name = "assignee", schema = "string", required = false }, unassigned = { in = "query", name = "unassigned", schema = "boolean", required = false }, type = { in = "query", name = "type", schema = "string", required = false }, exclude_type = { in = "query", name = "exclude_type", required = false }, label = { in = "query", name = "label", required = false }, label_any = { in = "query", name = "label_any", required = false }, exclude_label = { in = "query", name = "exclude_label", required = false }, label_pattern = { in = "query", name = "label_pattern", schema = "string", required = false }, label_regex = { in = "query", name = "label_regex", schema = "string", required = false }, priority = { in = "query", name = "priority", schema = "integer", required = false }, parent = { in = "query", name = "parent", schema = "string", required = false }, metadata_field = { in = "query", name = "metadata_field", required = false }, has_metadata_key = { in = "query", name = "has_metadata_key", schema = "string", required = false }, include_ephemeral = { in = "query", name = "include_ephemeral", required = false }, include_deferred = { in = "query", name = "include_deferred", required = false } }, responses = [{ status = 200, schema = "ReadyCount", description = "The size of the ready set." }, { status = 400 }, { status = 401 }, { status = 500 }, { status = 503 }] }
+
+## getStats
+/// description: Workspace summary statistics
+/// openapi = { operationId = "getStats", method = "GET", params = { assignee = { in = "query", name = "assignee", schema = "string", required = false }, skip_blocked = { in = "query", name = "skip_blocked", required = false } }, responses = [{ status = 200, schema = "StatsResponse", description = "The workspace summary." }, { status = 400 }, { status = 401 }, { status = 500 }, { status = 503 }] }
