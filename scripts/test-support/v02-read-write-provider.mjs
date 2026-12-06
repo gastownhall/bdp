@@ -1,0 +1,1191 @@
+// A deliberately minimal, in-memory BDP Core 0.2.3 read/write scope, written from
+// specs/src/core/core.lumen to test the read/write provider kit (../v02-provider-kit/read-write)
+// itself. It is not a reference implementation and shares no code with one: versioned, permanent
+// ids, one type (`note`), anonymous reads and bearer-token writes.
+//
+// `variant` switches on one deliberate defect, so the kit can be shown to fail the right
+// obligation (see scripts/v02-read-write-provider-kit.node-test.mjs):
+//   closedRevisionsCaps  advertises `revisions: {}` (RevisionsCaps lacks `selector`)
+//   missing412           ignores a stale If-Match on delete
+//   raceTwoWinners       checks guards without serializing the commit
+//   reuseTombstone       lets create re-admit a retired id
+//   patchMergeFallback   applies a patch sent without Content-Type as merge
+//   feedNoChangeEvent    emits an event for a put that changes nothing
+//   pinnedReturnsCurrent ignores ?revision=, answering with the current revision
+//   acceptPartialImport  imports a stream marked partial
+//   camelConditions      advertises ListCaps.conditions camelCased (`isType`)
+//   projectionDropsIdentity  drops `id` and `type` when a selector omits them
+//   callerProvenanceOpen accepts a call's provenance carrying service-only fields and a principal's basis
+//   bareChannelPull      answers a bare GET of /sys/changes with the feed's events, not the channel (#649)
+//   jsonlIgnored         answers pull with format jsonl as a JSON page
+//   sseNotLive           answers pull with format sse as a JSON page
+//   sseIgnoresLastEventId  resumes a reconnect from the URL's after, not its Last-Event-ID
+//   listJsonl            answers list with format jsonl as JSON lines (#614)
+//   patchLiteralPaths    checks only the paths a patch names, not the representation it produces (#593)
+//   importRetiredFault   refuses a whole import 410 for one record onto a retired id (#452)
+//   oneShotPartial       advertises a window of 100, applies part of a one-shot import past it, then refuses it
+//   absentGuard404       answers a guarded put on an absent id 404, as if put were a patch
+//   redeleteGuardRefused refuses a re-delete guarded at the tombstone's revision 412
+//   aliasChains          binds an alias whose target is an alias
+//   latin1Cursors        makes a history cursor that cannot hold an id outside Latin-1 (500)
+//   transactionOnNoChange  says a transaction for a put that changes nothing
+//   claimTxnSplit        commits a claimed alias under a transaction of its own
+//   eventNoCause         puts events on the changefeed without the request's cause
+//   revisionsLimitIgnored  ignores limit on revisions
+//   createdAtMoves       stamps each revision with its own time as createdAt
+//   putCreates201        answers a creating put 201
+// and one conformant variation:
+//   perResourceRevs      numbers each resource's revisions 1, 2, 3 (Rev is opaque and per resource)
+//
+// Each request has a cause (its BDP-Cause, or one minted), stamped on every event it commits, and
+// says its transaction (BDP-Transaction) when it made exactly one commit. A put whose note body has
+// a `url` of "/<name>" claims sys/aliases/<name> in the same commit.
+import http from "node:http";
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+
+const WRITER = "writer-token";
+const READONLY_BODY = ["wordCount"];
+const COMPUTED_BODY = ["rendered"];
+const ENVELOPE = [
+  "id",
+  "authority",
+  "type",
+  "body",
+  "metadata",
+  "provenance",
+  "createdAt",
+  "storageClass",
+  "retired",
+];
+const SERVICE_SET = ["id", "provenance", "createdAt", "storageClass", "retired"];
+
+export async function startReference({ variant } = {}) {
+  const v = (name) => variant === name;
+  const writer = "mailto:writer@reference.test";
+  let base;
+  let revSeq = 0;
+  let commitSeq = 0;
+  const resources = new Map(); // id -> {revs: [{rep, seq}]}
+  const feed = [];
+  // Live readers waiting at the feed's edge; a commit wakes them.
+  const waiting = new Set();
+  const idem = new Map();
+  const locks = new Map();
+
+  const capabilities = () => ({
+    core: {
+      get: { selector: true },
+      // RC3.1 ConditionKind: the wire kind, kebab-cased.
+      list: {
+        conditions: [
+          "compare",
+          "matches",
+          "has",
+          "missing",
+          v("camelConditions") ? "isType" : "is-type",
+        ],
+        selector: true,
+        sort: false,
+        compactFilter: false,
+        maxLimit: 100,
+      },
+      pull: { sse: true, jsonl: true, filter: false, selector: false },
+      create: { serverAllocatesId: true, clientProposedId: true, idempotencyKey: true },
+      put: { ifRevision: true, ifAbsent: true, precondition: true },
+      patch: { ifRevision: true, precondition: true },
+      delete: { ifRevision: true, precondition: true, dryRun: true },
+      revisions: v("closedRevisionsCaps") ? {} : { selector: true },
+      export: { revisions: true, selector: false },
+      import: v("oneShotPartial")
+        ? { historyRestore: true, window: 100 }
+        : { historyRestore: true },
+      call: { async: false },
+    },
+    scope: {
+      storageClasses: ["durable"],
+      revisionModel: "versioned",
+      idModel: "permanent",
+      aliases: {},
+    },
+  });
+
+  // --- helpers -------------------------------------------------------------
+  const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
+  const problem = (status, code, detail) => ({ status, code, detail });
+  class Fault extends Error {
+    constructor(status, code, detail) {
+      super(detail);
+      this.p = problem(status, code, detail);
+    }
+  }
+  const fail = (status, code, detail) => {
+    throw new Fault(status, code, detail);
+  };
+  const who = (req) => {
+    const h = req.headers.authorization;
+    if (!h) return { kind: "anonymous" };
+    if (h === `Bearer ${WRITER}`) return { kind: "writer", id: writer };
+    return { kind: "invalid" };
+  };
+  const requireWriter = (p) => {
+    if (p.kind !== "writer") fail(401, "unauthenticated", "Writes need credentials");
+  };
+  const withLock = async (id, fn) => {
+    if (v("raceTwoWinners")) return fn();
+    const prior = locks.get(id) ?? Promise.resolve();
+    let release;
+    const mine = new Promise((r) => (release = r));
+    locks.set(
+      id,
+      prior.then(() => mine),
+    );
+    await prior;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  };
+  const tick = () => new Promise((r) => setImmediate(r));
+  const gap = () => new Promise((r) => setTimeout(r, 25));
+  // A representation as it reads: the stored revision with its computed `rendered` member.
+  const view = (revRecord) => {
+    const rep = structuredClone(revRecord.rep);
+    if (rep.body && typeof rep.body === "object" && !rep.retired)
+      rep.body.rendered = `<p>${rep.body.title ?? ""}</p>`;
+    return rep;
+  };
+  const aliasTarget = (id) => {
+    if (id.startsWith("sys/")) return undefined;
+    const a = resources.get(`sys/aliases/${id}`);
+    const cur = a?.revs.at(-1)?.rep;
+    return cur && !cur.retired ? cur.body.target.id : undefined;
+  };
+  const validId = (id) =>
+    typeof id === "string" &&
+    id.length > 0 &&
+    !id.split("/").includes("-") &&
+    !id.startsWith("bdp/") &&
+    !id.startsWith("/");
+  const strip = (body) => {
+    if (!body || typeof body !== "object" || Array.isArray(body)) return body;
+    const b = structuredClone(body);
+    for (const k of [...READONLY_BODY, ...COMPUTED_BODY]) delete b[k];
+    return b;
+  };
+  const withReadonly = (body) =>
+    body && typeof body === "object" && !Array.isArray(body) && typeof body.note === "string"
+      ? { ...body, wordCount: body.note.split(/\s+/).filter(Boolean).length }
+      : body;
+  const stateOf = (rep) => ({
+    type: rep.type,
+    authority: rep.authority,
+    body: rep.body,
+    metadata: rep.metadata,
+    retired: rep.retired === true,
+  });
+  const callerProvenance = (req) => {
+    const raw = req.headers["bdp-provenance"];
+    if (!raw) return {};
+    let given;
+    try {
+      given = JSON.parse(raw);
+    } catch {
+      fail(400, "malformed-request", "BDP-Provenance is not JSON");
+    }
+    return typeof given.message === "string" ? { message: given.message } : {};
+  };
+  const commit = (id, rep, kind, req, p, inception = "create", txn = randomUUID()) => {
+    let entry = resources.get(id);
+    if (!entry) {
+      entry = { revs: [] };
+      resources.set(id, entry);
+    }
+    const prev = entry.revs.at(-1)?.rep;
+    // perResourceRevs: Rev is an opaque per-resource token (core.lumen L115-119), so two resources may share one.
+    const rev = v("perResourceRevs") ? String(entry.revs.length + 1) : `r${++revSeq}`;
+    const at = now();
+    const author = p.id;
+    rep.id = { id, rev };
+    rep.provenance = {
+      principals: author ? [{ id: author, basis: "channel-authenticated", authority: base }] : [],
+      inception: kind === "created" ? inception : (prev?.provenance.inception ?? inception),
+      committedAt: at,
+      ...(prev ? { previousRevision: prev.id.rev } : {}),
+      ...callerProvenance(req),
+    };
+    rep.createdAt = kind === "created" || v("createdAtMoves") ? at : prev.createdAt;
+    rep.storageClass = "durable";
+    const record = { rep, seq: ++commitSeq };
+    entry.revs.push(record);
+    const event = {
+      kind,
+      ordinal: feed.length + 1,
+      at,
+      transaction: txn,
+      ...(v("eventNoCause") ? {} : { cause: req.cause }),
+      subject: { id, rev },
+      subjectType: rep.type,
+    };
+    req.txns?.add(txn);
+    if (kind === "created") event.representation = rep;
+    if (kind === "updated") event.content = { kind: "full", representation: rep };
+    if (kind === "deleted") event.provenance = rep.provenance;
+    feed.push({ event, id, record });
+    for (const wake of waiting) wake();
+    waiting.clear();
+    return rep;
+  };
+  const current = (id) => resources.get(id)?.revs.at(-1)?.rep;
+
+  // --- filters (core.lumen listCondition L1286-1309) -------------------------
+  const field = (rep, path) => {
+    let at = rep;
+    for (const k of path) {
+      if (at === null || typeof at !== "object" || !Object.hasOwn(at, k)) return { present: false };
+      at = at[k];
+    }
+    return { present: true, value: at };
+  };
+  const parseFilter = (raw) => {
+    let f;
+    try {
+      f = JSON.parse(raw);
+    } catch {
+      fail(400, "invalid-parameter", "Filter is not JSON");
+    }
+    if (!Array.isArray(f)) fail(400, "invalid-parameter", "Filter must be an array");
+    for (const c of f) {
+      if (c?.kind !== "is-type" && (!Array.isArray(c?.field) || !ENVELOPE.includes(c.field[0])))
+        fail(400, "invalid-parameter", "Filter field root is not an envelope member");
+    }
+    return f;
+  };
+  const matches = (c, rep) => {
+    if (c.kind === "is-type")
+      return rep.type === c.type || (c.match !== "exact" && rep.type.startsWith(`${c.type}/`));
+    const f = field(rep, c.field);
+    if (c.kind === "has") return f.present;
+    if (c.kind === "missing") return !f.present;
+    if (!f.present) return false;
+    if (c.kind === "compare" && c.op === "eq") return isDeepStrictEqual(f.value, c.value);
+    if (c.kind === "compare" && c.op === "ne") return !isDeepStrictEqual(f.value, c.value);
+    if (c.kind === "matches" && c.using === "substring")
+      return typeof f.value === "string" && f.value.includes(c.pattern);
+    fail(400, "invalid-parameter", `Unsupported condition ${c.kind}/${c.op ?? c.using}`);
+  };
+  const queryExpr = (e, rep) => {
+    if (e.kind === "all") return e.of.every((x) => queryExpr(x, rep));
+    if (e.kind === "any") return e.of.some((x) => queryExpr(x, rep));
+    if (e.kind === "not") return !queryExpr(e.expr, rep);
+    if (e.kind === "cond") return matches(e.condition, rep);
+    fail(400, "malformed-query", "Unknown QueryExpr");
+  };
+
+  // Current representations, in id order.
+  const currentAll = () =>
+    [...resources].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, entry]) => view(entry.revs.at(-1)));
+  const windowed = (items, url, prefix) => {
+    const after = url.searchParams.get("after");
+    let start = 0;
+    if (after !== null) {
+      if (!after.startsWith(prefix) || !/^\d+$/.test(after.slice(prefix.length)))
+        fail(400, "invalid-parameter", "Unknown cursor");
+      start = Number(after.slice(prefix.length));
+    }
+    const limit = Math.min(Number(url.searchParams.get("limit") ?? 100), 100);
+    const slice = items.slice(start, start + limit);
+    const end = start + slice.length;
+    return end < items.length ? { items: slice, cursor: `${prefix}${end}` } : { items: slice };
+  };
+  const snapshotGuards = (req, url) => {
+    if (url.searchParams.has("from"))
+      fail(400, "invalid-parameter", "`from` applies only to a changefeed");
+    const format = req.headers.format;
+    if (format !== undefined && format !== "page")
+      fail(400, "invalid-parameter", "This read is page-only");
+  };
+
+  // --- write primitives ------------------------------------------------------
+  const readJson = (raw) => {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      fail(400, "malformed-request", "The body is not JSON");
+    }
+  };
+  const checkGuards = (req, url, cur) => {
+    const ifMatch = req.headers["if-match"];
+    if (ifMatch !== undefined && !(v("missing412") && req.method === "DELETE")) {
+      if (!cur || ifMatch !== `"${cur.id.rev}"`)
+        fail(412, "revision-mismatch", "The revision is stale");
+    }
+    const pre = url.searchParams.get("precondition");
+    if (pre !== null) {
+      const f = parseFilter(pre);
+      if (!cur || cur.retired || !f.every((c) => matches(c, cur)))
+        fail(412, "precondition-failed", "The precondition does not hold");
+    }
+  };
+  const create = async (req, _url, p, raw) => {
+    requireWriter(p);
+    const key = req.headers["idempotency-key"];
+    if (key !== undefined && idem.has(key)) {
+      const prior = idem.get(key);
+      if (prior.raw !== raw)
+        fail(400, "invalid-parameter", "Idempotency-Key reused with a different request");
+      return prior.response;
+    }
+    const w = readJson(raw);
+    if (!w || typeof w !== "object" || Array.isArray(w))
+      fail(400, "malformed-request", "The body is not a WriteBody");
+    for (const k of Object.keys(w)) {
+      if (SERVICE_SET.includes(k))
+        fail(400, "invalid-parameter", `\`${k}\` is service-set and refused on create`);
+      if (!["type", "authority", "body", "metadata", "requestedId"].includes(k))
+        fail(400, "invalid-parameter", `Undeclared member \`${k}\``);
+    }
+    if (typeof w.type !== "string" || !Object.hasOwn(w, "body") || w.body === null)
+      fail(400, "invalid-parameter", "type and body are required");
+    if (w.body && typeof w.body === "object") {
+      for (const k of [...READONLY_BODY, ...COMPUTED_BODY])
+        if (Object.hasOwn(w.body, k)) fail(400, "invalid-parameter", `\`${k}\` is not writable`);
+    }
+    let id;
+    if (w.requestedId !== undefined) {
+      const { kind, value } = w.requestedId ?? {};
+      if (kind === "exact") id = value;
+      else if (kind === "prefix")
+        id = `${String(value).replace(/\/$/, "")}/${randomUUID().slice(0, 8)}`;
+      else fail(400, "invalid-parameter", "Unknown requestedId arm");
+      if (!validId(id)) fail(400, "invalid-parameter", "Invalid id");
+    } else id = `n/${randomUUID().slice(0, 12)}`;
+    const response = await withLock(id, async () => {
+      const cur = current(id);
+      if (!v("raceTwoWinners")) await tick();
+      if ((cur && !(v("reuseTombstone") && cur.retired)) || aliasTarget(id) !== undefined)
+        fail(409, "identity-taken", "The id is taken");
+      if (v("raceTwoWinners")) await gap();
+      const rep = commit(
+        id,
+        {
+          type: w.type,
+          ...(w.authority ? { authority: w.authority } : {}),
+          body: withReadonly(w.body),
+          ...(w.metadata ? { metadata: w.metadata } : {}),
+        },
+        "created",
+        req,
+        p,
+      );
+      return {
+        status: 201,
+        body: rep.id,
+        headers: { Location: new URL(encodeId(id), base).href, ETag: `"${rep.id.rev}"` },
+      };
+    });
+    if (key !== undefined) idem.set(key, { raw, response });
+    return response;
+  };
+  const put = async (req, url, p, id, raw) => {
+    requireWriter(p);
+    const w = readJson(raw);
+    if (!w || typeof w !== "object" || Array.isArray(w))
+      fail(400, "malformed-request", "The body is not a WriteBody");
+    for (const k of Object.keys(w)) {
+      if (k === "requestedId") fail(400, "invalid-parameter", "`requestedId` is create-only");
+      if (!ENVELOPE.includes(k)) fail(400, "invalid-parameter", `Undeclared member \`${k}\``);
+    }
+    if (typeof w.type !== "string" || !Object.hasOwn(w, "body") || w.body === null)
+      fail(400, "invalid-parameter", "type and body are required");
+    const isAlias = id.startsWith("sys/aliases/");
+    if (isAlias) {
+      const name = id.slice("sys/aliases/".length);
+      const target = w.body?.target?.id;
+      if (w.type !== "alias" || typeof target !== "string")
+        fail(400, "validation-failed", "An alias body is { target }");
+      if (
+        !v("aliasChains") &&
+        target.startsWith("sys/aliases/") &&
+        current(target) &&
+        !current(target).retired
+      )
+        fail(400, "invalid-target", "An alias may not name an alias");
+      const occupant = current(name);
+      if (occupant && !occupant.retired)
+        fail(409, "identity-taken", "The name is a live resource id");
+    }
+    return withLock(id, async () => {
+      const cur = current(id);
+      if (!v("raceTwoWinners")) await tick();
+      if (req.headers["if-none-match"] !== undefined) {
+        if (req.headers["if-none-match"] !== "*")
+          fail(400, "malformed-request", "Only If-None-Match: * is defined");
+        if (cur || (!isAlias && aliasTarget(id) !== undefined))
+          fail(409, "identity-taken", "The id is taken");
+      }
+      if (cur?.retired && req.headers["if-none-match"] === undefined)
+        fail(410, "resource-erased", "The resource is retired");
+      if (
+        !cur &&
+        v("absentGuard404") &&
+        (req.headers["if-match"] !== undefined || url.searchParams.has("precondition"))
+      )
+        fail(404, "resource-not-found", "No such resource");
+      checkGuards(req, url, cur);
+      if (v("raceTwoWinners")) await gap();
+      const next = {
+        type: w.type,
+        ...(w.authority ? { authority: w.authority } : {}),
+        body: withReadonly(strip(w.body)),
+        ...(w.metadata ? { metadata: w.metadata } : {}),
+      };
+      if (cur && isDeepStrictEqual(stateOf(next), stateOf(cur))) {
+        if (v("feedNoChangeEvent")) {
+          const record = resources.get(id).revs.at(-1);
+          feed.push({
+            event: {
+              kind: "updated",
+              ordinal: feed.length + 1,
+              at: now(),
+              transaction: randomUUID(),
+              subject: cur.id,
+              content: { kind: "full", representation: cur },
+            },
+            id,
+            record,
+          });
+        }
+        if (v("transactionOnNoChange")) req.txns.add(randomUUID());
+        return { status: 200, body: cur.id, headers: { ETag: `"${cur.id.rev}"` } };
+      }
+      // The name its body claims, bound in the same commit: refused when another holds it.
+      const name =
+        !isAlias && typeof next.body?.url === "string" && next.body.url.startsWith("/")
+          ? next.body.url.slice(1)
+          : null;
+      const bound = name && current(`sys/aliases/${name}`);
+      if (bound && (bound.retired || bound.body.target.id !== id))
+        fail(409, "identity-taken", `The name ${name} is taken`);
+      if (name && current(name) && name !== id)
+        fail(409, "identity-taken", `The name ${name} is a resource's id`);
+      const txn = randomUUID();
+      const rep = commit(id, next, cur ? "updated" : "created", req, p, "create", txn);
+      if (name && !bound)
+        commit(
+          `sys/aliases/${name}`,
+          { type: "alias", body: { target: { id } } },
+          "created",
+          req,
+          p,
+          "create",
+          v("claimTxnSplit") ? randomUUID() : txn,
+        );
+      return {
+        status: !cur && v("putCreates201") ? 201 : 200,
+        body: rep.id,
+        headers: { ETag: `"${rep.id.rev}"` },
+      };
+    });
+  };
+  const patch = async (req, url, p, id, raw) => {
+    requireWriter(p);
+    const type = (req.headers["content-type"] ?? "").split(";")[0].trim();
+    if (type !== "application/json-patch+json" && !(v("patchMergeFallback") && type === ""))
+      fail(415, "malformed-request", "patch takes application/json-patch+json");
+    if (req.headers["if-none-match"] !== undefined)
+      fail(400, "malformed-request", "patch has no If-None-Match guard");
+    const ops = readJson(raw);
+    const merge = v("patchMergeFallback") && type === "";
+    if (!merge && !Array.isArray(ops)) fail(400, "malformed-request", "A JSON Patch is an array");
+    const locked = (ptr) =>
+      typeof ptr === "string" &&
+      (ptr === "" ||
+        ["id", "provenance", "createdAt", "storageClass", "retired"].includes(ptr.split("/")[1]) ||
+        [...READONLY_BODY, ...COMPUTED_BODY].some(
+          (k) => ptr === `/body/${k}` || ptr.startsWith(`/body/${k}/`),
+        ));
+    if (!merge)
+      for (const op of ops)
+        if (locked(op.path) || locked(op.from))
+          fail(400, "validation-failed", `\`${op.path}\` is read-only`);
+    return withLock(id, async () => {
+      const cur = current(id);
+      if (!v("raceTwoWinners")) await tick();
+      if (!cur) fail(404, "resource-not-found", "No such resource");
+      if (cur.retired) fail(410, "resource-erased", "The resource is retired");
+      checkGuards(req, url, cur);
+      if (v("raceTwoWinners")) await gap();
+      if (merge || v("patchLiteralPaths")) {
+        const doc = {
+          type: cur.type,
+          ...(cur.authority ? { authority: cur.authority } : {}),
+          body: strip(cur.body),
+          ...(cur.metadata ? { metadata: cur.metadata } : {}),
+        };
+        const patched = merge
+          ? { ...doc, body: { ...doc.body, ...ops.body } }
+          : applyPatch(doc, ops, fail);
+        const next = { ...patched, body: withReadonly(patched.body) };
+        if (isDeepStrictEqual(stateOf(next), stateOf(cur)))
+          return { status: 200, body: cur.id, headers: { ETag: `"${cur.id.rev}"` } };
+        const rep = commit(id, next, "updated", req, p);
+        return { status: 200, body: rep.id, headers: { ETag: `"${rep.id.rev}"` } };
+      }
+      // #593: the patch applies to the representation as it reads (its readonly and computed members included), and the
+      // result is checked: a patch that would add, change or remove a non-settable member faults, whatever it names.
+      const shown = view(resources.get(id).revs.at(-1));
+      const doc = {
+        type: cur.type,
+        ...(cur.authority ? { authority: cur.authority } : {}),
+        body: shown.body,
+        ...(cur.metadata ? { metadata: cur.metadata } : {}),
+      };
+      const patched = applyPatch(doc, ops, fail);
+      if (!patched.body || typeof patched.body !== "object" || Array.isArray(patched.body))
+        fail(400, "invalid-parameter", "The patched representation has no body");
+      for (const k of [...READONLY_BODY, ...COMPUTED_BODY]) {
+        if (
+          Object.hasOwn(patched.body, k) !== Object.hasOwn(doc.body, k) ||
+          !isDeepStrictEqual(patched.body[k], doc.body[k])
+        )
+          fail(400, "invalid-parameter", `The patch would change \`${k}\`, which is not writable`);
+      }
+      const next = { ...patched, body: withReadonly(strip(patched.body)) };
+      if (isDeepStrictEqual(stateOf(next), stateOf(cur)))
+        return { status: 200, body: cur.id, headers: { ETag: `"${cur.id.rev}"` } };
+      const rep = commit(id, next, "updated", req, p);
+      return { status: 200, body: rep.id, headers: { ETag: `"${rep.id.rev}"` } };
+    });
+  };
+  const del = async (req, url, p, id) => {
+    requireWriter(p);
+    if (req.headers["if-none-match"] !== undefined)
+      fail(400, "malformed-request", "delete has no If-None-Match guard");
+    if (url.searchParams.get("cascade") === "true")
+      fail(400, "invalid-parameter", "cascade is not offered");
+    const dryRun = url.searchParams.get("dryRun") === "true";
+    return withLock(id, async () => {
+      const cur = current(id);
+      if (!v("raceTwoWinners")) await tick();
+      if (!cur) fail(404, "resource-not-found", "No such resource");
+      if (cur.retired) {
+        // The idempotent case: a guard at the tombstone revision holds; another is stale.
+        const ifMatch = req.headers["if-match"];
+        if (ifMatch !== undefined && (v("redeleteGuardRefused") || ifMatch !== `"${cur.id.rev}"`))
+          fail(412, "revision-mismatch", "The revision is stale");
+        return {
+          status: 200,
+          body: { rev: cur.id.rev, cascaded: [], dryRun },
+          headers: { ETag: `"${cur.id.rev}"` },
+        };
+      }
+      checkGuards(req, url, cur);
+      if (dryRun) return { status: 200, body: { cascaded: [], dryRun: true } };
+      if (v("raceTwoWinners")) await gap();
+      const rep = commit(
+        id,
+        {
+          type: cur.type,
+          ...(cur.authority ? { authority: cur.authority } : {}),
+          body: null,
+          retired: true,
+        },
+        "deleted",
+        req,
+        p,
+      );
+      return {
+        status: 200,
+        body: { rev: rep.id.rev, cascaded: [], dryRun: false },
+        headers: { ETag: `"${rep.id.rev}"` },
+      };
+    });
+  };
+
+  // --- projection (core.lumen selector L1222-1232; ProjectedResource L245-267) --------------------------
+  // The baseline ?include= / ?omit= (comma-separated JSON Pointers, the leading / optional) or ?select= JSON.
+  // `id` and `type` are never dropped.
+  const selectorOf = (url) => {
+    const pointers = (raw) =>
+      raw
+        .split(",")
+        .filter((x) => x !== "")
+        .map((x) => (x.startsWith("/") ? x : `/${x}`));
+    if (url.searchParams.has("select")) {
+      if (url.searchParams.has("include") || url.searchParams.has("omit"))
+        fail(400, "invalid-parameter", "select and the baseline selector are exclusive");
+      let sel;
+      try {
+        sel = JSON.parse(url.searchParams.get("select"));
+      } catch {
+        fail(400, "invalid-parameter", "select is not JSON");
+      }
+      return sel;
+    }
+    const sel = {};
+    if (url.searchParams.has("include")) sel.include = pointers(url.searchParams.get("include"));
+    if (url.searchParams.has("omit")) sel.omit = pointers(url.searchParams.get("omit"));
+    return Object.keys(sel).length ? sel : undefined;
+  };
+  const project = (rep, sel) => {
+    if (!sel) return rep;
+    const parts = (ptr) =>
+      ptr
+        .slice(1)
+        .split("/")
+        .map((k) => k.replaceAll("~1", "/").replaceAll("~0", "~"));
+    let out = structuredClone(rep);
+    if (sel.include) {
+      out = { id: rep.id, type: rep.type };
+      for (const ptr of sel.include) {
+        const ks = parts(ptr);
+        let from = rep;
+        let to = out;
+        for (const [i, k] of ks.entries()) {
+          if (from === null || typeof from !== "object" || !Object.hasOwn(from, k)) break;
+          if (i === ks.length - 1) to[k] = structuredClone(from[k]);
+          else to = to[k] ??= {};
+          from = from[k];
+        }
+      }
+    }
+    for (const ptr of sel.omit ?? []) {
+      const ks = parts(ptr);
+      if (!v("projectionDropsIdentity") && ks.length === 1 && ["id", "type"].includes(ks[0]))
+        continue;
+      let at = out;
+      for (const k of ks.slice(0, -1)) at = at?.[k];
+      if (at && typeof at === "object") delete at[ks.at(-1)];
+    }
+    return out;
+  };
+
+  // --- reads -----------------------------------------------------------------
+  const get = (_req, url, _p, rawId) => {
+    let id = rawId;
+    const headers = {};
+    const target = aliasTarget(id);
+    if (target !== undefined) {
+      id = target;
+      headers["Content-Location"] = `/${encodeId(target)}`;
+    }
+    const seen = resources.get(id)?.revs ?? [];
+    if (!seen.length) fail(404, "resource-not-found", "No such resource");
+    const revision = v("pinnedReturnsCurrent") ? null : url.searchParams.get("revision");
+    let record;
+    if (revision !== null) {
+      record = seen.find((r) => r.rep.id.rev === revision);
+      if (!record) fail(404, "resource-not-found", "No such revision");
+    } else {
+      record = seen.at(-1);
+      if (record.rep.retired && !(v("pinnedReturnsCurrent") && url.searchParams.has("revision")))
+        fail(410, "resource-erased", "The resource is retired");
+    }
+    const sel = selectorOf(url);
+    return {
+      status: 200,
+      body: project(view(record), sel),
+      headers: {
+        ...headers,
+        ETag: sel ? `W/"${record.rep.id.rev}.projected"` : `"${record.rep.id.rev}"`,
+      },
+    };
+  };
+  const revisions = (req, url, _p, id) => {
+    snapshotGuards(req, url);
+    const seen = resources.get(id)?.revs ?? [];
+    if (!seen.length) fail(404, "resource-not-found", "No such resource");
+    const sel = selectorOf(url);
+    if (v("latin1Cursors")) btoa(JSON.stringify({ r: id }));
+    const window = new URL(url);
+    if (v("revisionsLimitIgnored")) window.searchParams.delete("limit");
+    return {
+      status: 200,
+      body: windowed(
+        seen.map((r) => project(view(r), sel)),
+        window,
+        "v",
+      ),
+    };
+  };
+  const list = (req, url, _p) => {
+    if (v("listJsonl") && req.headers.format === "jsonl") {
+      return {
+        status: 200,
+        type: "application/jsonl",
+        text: `${currentAll()
+          .map((r) => JSON.stringify(r))
+          .join("\n")}\n`,
+      };
+    }
+    snapshotGuards(req, url);
+    const where = url.searchParams.get("where");
+    const f = where === null ? [] : parseFilter(where);
+    const sel = selectorOf(url);
+    const items = currentAll()
+      .filter((rep) => f.every((c) => matches(c, rep)))
+      .map((rep) => project(rep, sel));
+    return { status: 200, body: windowed(items, url, "l") };
+  };
+  // The channel's descriptor (rep<Channel>): a source of ChangeEvents, every one resumable.
+  const channel = () => ({
+    id: { id: "sys/changes", rev: "channel-1" },
+    type: "channel",
+    body: {
+      pushSchema: null,
+      pullSchema: { kind: "json-schema", text: '{"$ref":"#/components/schemas/ChangeEvent"}' },
+      direction: "source",
+      retention: { kind: "forever" },
+      cardinality: "broadcast",
+    },
+    storageClass: "intrinsic",
+  });
+  // The feed's event at index `i`, its representation as it reads.
+  const eventAt = (i) => {
+    const { event, record } = feed[i];
+    const e = structuredClone(event);
+    if (e.representation) e.representation = view(record);
+    if (e.content?.representation) e.content.representation = view(record);
+    return e;
+  };
+  const position = (cursor) => {
+    if (!/^c\d+$/.test(cursor) || Number(cursor.slice(1)) > feed.length)
+      fail(400, "invalid-parameter", "Unknown cursor");
+    return Number(cursor.slice(1));
+  };
+  // pull (core.lumen pull, at /sys/changes/-/pull): page, jsonl, or sse; one cursor (`c<events read>`) across the three.
+  const pull = (req, url, _p) => {
+    if (url.searchParams.has("after") && url.searchParams.has("from"))
+      fail(400, "malformed-request", "`after` and `from` are exclusive");
+    const format =
+      req.headers.format ?? (req.headers.accept === "text/event-stream" ? "sse" : "page");
+    if (!["page", "jsonl", "sse"].includes(format))
+      fail(400, "invalid-parameter", "Unknown transport");
+    let start = 0;
+    const after = url.searchParams.get("after");
+    if (after !== null) start = position(after);
+    const from = url.searchParams.get("from");
+    if (from !== null) {
+      if (!/^\d+$/.test(from)) fail(400, "invalid-parameter", "`from` is an ordinal");
+      start = Math.max(0, Number(from) - 1);
+    }
+    const lastEventId = req.headers["last-event-id"];
+    if (format === "sse" && lastEventId !== undefined && !v("sseIgnoresLastEventId"))
+      start = position(lastEventId);
+    if (format === "sse" && !v("sseNotLive")) {
+      return {
+        status: 200,
+        live: (res, closed) => {
+          let at = start;
+          const send = () => {
+            if (closed()) return;
+            while (at < feed.length) {
+              const e = eventAt(at++);
+              res.write(`id: c${at}\ndata: ${JSON.stringify(e)}\n\n`);
+            }
+            if (!closed()) waiting.add(send);
+          };
+          res.write("retry: 500\n\n");
+          send();
+        },
+      };
+    }
+    const limit =
+      format === "jsonl" && !v("jsonlIgnored")
+        ? Infinity
+        : Math.min(Number(url.searchParams.get("limit") ?? 100), 100);
+    const items = [];
+    let at = start;
+    while (at < feed.length && items.length < limit) {
+      items.push(eventAt(at++));
+    }
+    if (format === "jsonl" && !v("jsonlIgnored"))
+      return {
+        status: 200,
+        type: "application/jsonl",
+        text: items.map((e) => `${JSON.stringify(e)}\n`).join(""),
+      };
+    return {
+      status: 200,
+      body: { items, cursor: `c${at}`, ...(at >= feed.length ? { head: true } : {}) },
+    };
+  };
+  const exportScope = (req, url, _p) => {
+    const format = req.headers.format;
+    if (format !== undefined && format !== "jsonl")
+      fail(400, "invalid-parameter", "export is jsonl only");
+    if (url.searchParams.has("from"))
+      fail(400, "invalid-parameter", "`from` applies only to a changefeed");
+    if (url.searchParams.has("select"))
+      fail(400, "invalid-parameter", "export select is not offered");
+    const history = url.searchParams.get("revisions") === "true";
+    const where = url.searchParams.get("where");
+    if (history && where !== null)
+      fail(400, "invalid-parameter", "A revisions export is never filtered");
+    const f = where === null ? undefined : parseFilter(where);
+    let records;
+    if (history) {
+      records = [];
+      for (const [, entry] of resources)
+        for (const r of entry.revs) records.push({ seq: r.seq, rep: view(r) });
+      records = records.sort((a, b) => a.seq - b.seq).map((r) => r.rep);
+    } else {
+      records = currentAll();
+      if (f) records = records.filter((rep) => f.every((c) => matches(c, rep)));
+    }
+    const lines = [
+      {
+        kind: "export-begin",
+        scope: base,
+        cursor: `c${feed.length}`,
+        ...(f ? { partial: true } : {}),
+      },
+      ...records,
+      { kind: "export-end", count: records.length },
+    ];
+    return {
+      status: 200,
+      type: "application/jsonl",
+      text: `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`,
+    };
+  };
+  const importScope = async (req, _url, p, raw) => {
+    requireWriter(p);
+    const lines = raw.split("\n").filter((l) => l.trim());
+    const records = lines.map((l) => readJson(l));
+    if (records[0]?.kind !== "export-begin")
+      fail(400, "malformed-request", "An import starts with export-begin");
+    if (records[0].partial === true && !v("acceptPartialImport"))
+      fail(400, "invalid-parameter", "A partial export cannot seed a scope");
+    const end = records.at(-1);
+    if (end?.kind !== "export-end") fail(400, "malformed-request", "The stream is truncated");
+    const body = records.slice(1, -1);
+    if (end.count !== body.length) fail(400, "malformed-request", "export-end count disagrees");
+    const results = [{ kind: "accepted", ordinal: 1 }];
+    const conflicts = [];
+    let imported = 0;
+    const fresh = new Set();
+    if (v("oneShotPartial") && records.length > 100) {
+      for (const rec of body.slice(0, 98))
+        commit(
+          rec.id.id,
+          { type: rec.type, body: withReadonly(strip(rec.body)) },
+          "created",
+          req,
+          p,
+          "import",
+        );
+      fail(400, "limit-exceeded", "A one-shot import holds at most 100 records");
+    }
+    body.forEach((rec, i) => {
+      const ordinal = i + 2;
+      const id = rec?.id?.id;
+      if (typeof id !== "string" || (resources.has(id) && !fresh.has(id))) {
+        const retired = typeof id === "string" && current(id)?.retired === true && !rec.retired;
+        if (retired && v("importRetiredFault"))
+          fail(410, "resource-erased", "The import names a retired id");
+        const reason = retired
+          ? `The target ${id} is retired in this scope; a record cannot apply to a spent id`
+          : "The id is taken";
+        conflicts.push({ ordinal, ...(typeof id === "string" ? { id: { id } } : {}), reason });
+        results.push({
+          kind: "conflicted",
+          ordinal,
+          ...(typeof id === "string" ? { id: { id } } : {}),
+          reason,
+        });
+        return;
+      }
+      fresh.add(id);
+      const exists = resources.has(id);
+      const next = rec.retired
+        ? { type: rec.type, body: null, retired: true }
+        : {
+            type: rec.type,
+            ...(rec.authority ? { authority: rec.authority } : {}),
+            body: withReadonly(strip(rec.body)),
+            ...(rec.metadata ? { metadata: rec.metadata } : {}),
+          };
+      commit(id, next, rec.retired ? "deleted" : exists ? "updated" : "created", req, p, "import");
+      imported++;
+      results.push({ kind: "accepted", ordinal });
+    });
+    results.push({ kind: "accepted", ordinal: records.length });
+    return {
+      status: 200,
+      body: {
+        acceptedThrough: records.length,
+        credit: 1000,
+        results,
+        complete: true,
+        tallies: { imported, skipped: 0, conflicts },
+      },
+    };
+  };
+  // The caller's part of provenance (core.lumen CallerProvenance L349-359, CallerPrincipal L361-369): closed.
+  const checkCallerProvenance = (given) => {
+    const closed = (value, keys, what) => {
+      if (!value || typeof value !== "object" || Array.isArray(value))
+        fail(400, "invalid-parameter", `${what} must be an object`);
+      for (const k of Object.keys(value))
+        if (!keys.includes(k))
+          fail(400, "invalid-parameter", `${what} carries \`${k}\`, which a caller may not supply`);
+    };
+    closed(given, ["principals", "message", "metadata"], "provenance");
+    if (given.message !== undefined && typeof given.message !== "string")
+      fail(400, "invalid-parameter", "provenance.message must be a string");
+    if (given.principals !== undefined) {
+      if (!Array.isArray(given.principals))
+        fail(400, "invalid-parameter", "provenance.principals must be an array");
+      for (const principal of given.principals) {
+        closed(principal, ["id", "displayName", "roles"], "a principal");
+        if (typeof principal.id !== "string" || !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(principal.id))
+          fail(400, "invalid-parameter", "A principal id is an absolute URI");
+      }
+    }
+  };
+  const call = (_req, _url, _p, op, raw) => {
+    const r = readJson(raw);
+    if (
+      !r ||
+      typeof r !== "object" ||
+      !Array.isArray(r.arguments) ||
+      typeof r.idempotencyKey !== "string"
+    )
+      fail(400, "invalid-parameter", "A Request has arguments and an idempotencyKey");
+    if (!["query", "search"].includes(op)) fail(404, "resource-not-found", "No such operation");
+    if (r.provenance !== undefined && !v("callerProvenanceOpen"))
+      checkCallerProvenance(r.provenance);
+    const args = Object.fromEntries((r.arguments ?? []).map((a) => [a.name, a.value]));
+    let value;
+    if (op === "query") {
+      if (args.where === undefined) fail(400, "invalid-parameter", "query takes where");
+      const items = currentAll().filter((rep) => queryExpr(args.where, rep));
+      value = { items };
+    } else if (op === "search") {
+      if (typeof args.text !== "string") fail(400, "invalid-parameter", "search takes text");
+      const text = String(args.text ?? "");
+      value = currentAll()
+        .filter((rep) => !rep.retired && JSON.stringify(rep.body).includes(text))
+        .slice(0, args.limit ?? 20)
+        .map((rep) => ({ resource: rep.id, score: 1 }));
+    } else fail(404, "resource-not-found", "No such operation");
+    return {
+      status: 200,
+      body: {
+        outcome: { kind: "success", value },
+        cause: r.causedBy ?? randomUUID(),
+        callId: randomUUID(),
+      },
+    };
+  };
+
+  // --- routing ---------------------------------------------------------------
+  const route = async (req, url, raw) => {
+    const p = who(req);
+    if (p.kind === "invalid") fail(401, "unauthenticated", "Unknown credentials");
+    const path = url.pathname.slice(1);
+    const fence =
+      path.lastIndexOf("/-/") >= 0 ? path.lastIndexOf("/-/") : path.startsWith("-/") ? -1 : -2;
+    const left = fence >= 0 ? path.slice(0, fence) : "";
+    const action = fence === -2 ? undefined : fence === -1 ? path.slice(2) : path.slice(fence + 3);
+    const decode = (s) => s.split("/").map(decodeURIComponent).join("/");
+    const m = req.method;
+    if (action !== undefined) {
+      if (fence === -1 && action === "create" && m === "POST") return create(req, url, p, raw);
+      if (fence === -1 && action === "list" && m === "GET") return list(req, url, p);
+      if (fence === -1 && action === "export" && m === "GET") return exportScope(req, url, p);
+      if (fence === -1 && action === "import" && m === "POST") return importScope(req, url, p, raw);
+      if (fence >= 0 && action === "revisions" && m === "GET")
+        return revisions(req, url, p, decode(left));
+      if (fence >= 0 && left === "sys/changes" && action === "pull" && m === "GET")
+        return pull(req, url, p);
+      if (fence >= 0 && left === "sys/changes" && action === "push")
+        fail(405, "channel-not-pushable", "The changefeed is a source");
+      if (fence >= 0 && action === "call" && m === "POST" && left.startsWith("stdlib/"))
+        return call(req, url, p, left.slice(7), raw);
+      fail(404, "resource-not-found", "Unknown action");
+    }
+    if (path === "" && m === "GET") {
+      return {
+        status: 200,
+        body: {
+          version: "0.2.3",
+          revision: "aa9bf97819675653868ba40c2fbb0208e0fc7b9e",
+          scope: base,
+          base,
+          links: { serviceMeta: `${base}sys/capabilities`, changes: `${base}sys/changes` },
+        },
+      };
+    }
+    if (path === "sys/capabilities" && m === "GET")
+      return {
+        status: 200,
+        body: {
+          id: { id: "sys/capabilities" },
+          type: "capabilities",
+          body: capabilities(),
+          storageClass: "intrinsic",
+        },
+      };
+    if (path === "sys/changes" && m === "GET")
+      return v("bareChannelPull") ? pull(req, url, p) : { status: 200, body: channel() };
+    const id = decode(path);
+    if (m === "GET") return get(req, url, p, id);
+    const target = id.startsWith("sys/aliases/") ? id : (aliasTarget(id) ?? id);
+    if (!validId(target) || (target.startsWith("sys/") && !target.startsWith("sys/aliases/")))
+      fail(400, "invalid-parameter", "Invalid id");
+    if (m === "PUT") return put(req, url, p, target, raw);
+    if (m === "PATCH") return patch(req, url, p, target, raw);
+    if (m === "DELETE") return del(req, url, p, target);
+    fail(405, "capability-not-supported", "Method not offered");
+  };
+
+  const server = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const raw = Buffer.concat(chunks).toString("utf8");
+    const url = new URL(req.url, base);
+    req.cause = req.headers["bdp-cause"] ?? randomUUID();
+    req.txns = new Set();
+    let out;
+    try {
+      out = await route(req, url, raw);
+    } catch (error) {
+      if (!(error instanceof Fault)) {
+        out = {
+          status: 500,
+          body: { type: "about:blank", title: "Internal error", status: 500, detail: error.stack },
+        };
+        out.type = "application/problem+json";
+      } else {
+        const { status, code, detail } = error.p;
+        out = {
+          status,
+          type: "application/problem+json",
+          body: {
+            type: `tag:bdp.dev,2026:problem/${code}`,
+            title: code,
+            status,
+            code,
+            retry: status === 412 || status === 409 ? "after-state-change" : "never",
+            detail,
+          },
+        };
+        if (status === 401) out.headers = { "WWW-Authenticate": "Bearer" };
+      }
+    }
+    if (out.live) {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-store",
+        "BDP-Cause": req.cause,
+      });
+      let closed = false;
+      res.on("close", () => (closed = true));
+      out.live(res, () => closed);
+      return;
+    }
+    const text = out.text ?? JSON.stringify(out.body);
+    // The request's cause, always; its transaction where it made exactly one commit (core.lumen D.6).
+    const txn = req.txns.size === 1 ? { "BDP-Transaction": [...req.txns][0] } : {};
+    res.writeHead(out.status, {
+      "Content-Type": out.type ?? "application/json",
+      "BDP-Cause": req.cause,
+      ...txn,
+      ...(out.headers ?? {}),
+    });
+    res.end(text);
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${server.address().port}/`;
+  return {
+    url: base,
+    token: WRITER,
+    principal: writer,
+    close: () =>
+      new Promise((r) => {
+        server.closeAllConnections();
+        server.close(r);
+      }),
+  };
+}
+
+// The kit's adapter shape (scripts/v02-provider-kit.mjs --provider): {scope, authorization, cleanup}.
+export async function serveReadWriteFixture(variant) {
+  const server = await startReference({ variant });
+  return { scope: server.url, authorization: `Bearer ${server.token}`, cleanup: server.close };
+}
+
+// An adapter for the CLI's --provider flag.
+export const provision = () => serveReadWriteFixture();
+
+function encodeId(id) {
+  return id.split("/").map(encodeURIComponent).join("/");
+}
+
+// RFC 6902 over the root-addressed representation.
+function applyPatch(doc, ops, fail) {
+  const out = structuredClone(doc);
+  const parts = (ptr) =>
+    ptr === ""
+      ? []
+      : ptr
+          .slice(1)
+          .split("/")
+          .map((s) => s.replaceAll("~1", "/").replaceAll("~0", "~"));
+  const parentOf = (ptr) => {
+    const ks = parts(ptr);
+    let at = out;
+    for (const k of ks.slice(0, -1)) {
+      if (at === null || typeof at !== "object" || !Object.hasOwn(at, k))
+        fail(400, "validation-failed", `No path ${ptr}`);
+      at = at[k];
+    }
+    return [at, ks.at(-1)];
+  };
+  const read = (ptr) => {
+    let at = out;
+    for (const k of parts(ptr)) {
+      if (at === null || typeof at !== "object" || !Object.hasOwn(at, k))
+        fail(400, "validation-failed", `No path ${ptr}`);
+      at = at[k];
+    }
+    return at;
+  };
+  for (const op of ops) {
+    if (!op || typeof op.path !== "string")
+      fail(400, "malformed-request", "A patch op needs a path");
+    if (op.op === "add" || op.op === "replace") {
+      const [parent, key] = parentOf(op.path);
+      if (op.op === "replace" && !Object.hasOwn(parent, key))
+        fail(400, "validation-failed", `No path ${op.path}`);
+      if (Array.isArray(parent))
+        parent.splice(
+          key === "-" ? parent.length : Number(key),
+          op.op === "replace" ? 1 : 0,
+          op.value,
+        );
+      else parent[key] = op.value;
+    } else if (op.op === "remove") {
+      const [parent, key] = parentOf(op.path);
+      if (!Object.hasOwn(parent, key)) fail(400, "validation-failed", `No path ${op.path}`);
+      if (Array.isArray(parent)) parent.splice(Number(key), 1);
+      else delete parent[key];
+    } else if (op.op === "copy" || op.op === "move") {
+      const value = structuredClone(read(op.from));
+      if (op.op === "move") {
+        const [parent, key] = parentOf(op.from);
+        delete parent[key];
+      }
+      const [parent, key] = parentOf(op.path);
+      parent[key] = value;
+    } else if (op.op === "test") {
+      if (!isDeepStrictEqual(read(op.path), op.value))
+        fail(412, "precondition-failed", "test failed");
+    } else fail(400, "malformed-request", `Unknown op ${op.op}`);
+  }
+  return out;
+}

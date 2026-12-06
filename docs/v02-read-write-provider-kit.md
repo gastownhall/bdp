@@ -1,0 +1,100 @@
+# Core v0.2 read/write provider qualification
+
+The read/write profile checks a scope that takes writes: a versioned scope with permanent
+ids that offers `create`, `put`, `patch` and `delete`. It **writes to the scope it checks**,
+so point it only at a scope you own and are willing to have changed:
+
+```sh
+pnpm install --frozen-lockfile
+node scripts/current-provider-kit.mjs --spec v0.2 --profile read-write \
+  --scope https://provider.example/ --allow-writes [--token-env NAME] [--subject subject.json]
+node --test scripts/v02-read-write-provider-kit.node-test.mjs
+```
+
+Without `--allow-writes` the command is a usage error. The bearer credential, if writes need
+one, comes only from `--token-env NAME`, as in the [read-only profile](v02-read-only-provider-kit.md);
+navigation, receipts and redirects follow that profile's rules, and no reason in the report
+repeats a value the provider sent. `--provider /absolute/adapter.mjs` takes the read-only
+profile's adapter shape (`{scope, authorization?, cleanup?}`). `--timeout-ms` and `--max-pages`
+work as there; `--allow-refusal-probes` and `--max-bytes` belong to the read-only profile.
+
+Every obligation is written from `specs/src/core/core.lumen` and cites the lines it checks
+(`cites` in each report row). `scripts/v02-read-write-provider-kit.node-test.mjs` holds every
+cited line to existing text, so a spec edit that moves them fails the test rather than leaving
+stale citations.
+
+## What it checks
+
+55 obligations, each `pass`, `fail`, `not-applicable` (an optional capability the scope does
+not advertise), `not-run` (a prerequisite did not pass) or `harness-error`. The verdict is the
+read-only profile's (`scripts/v02-provider-kit/specification.mjs`), over exactly these rows.
+
+- **Discovery:** the ServiceDescriptor, `/sys/capabilities` as a representation, closed
+  capability records for the write primitives, `revisions`, `call` and `cancel`, ConditionKinds
+  in their wire spelling, `versioned` with `permanent`.
+- **Writes:** server-allocated and requested ids, closed `create` and `put` input,
+  `Idempotency-Key` replay, `put` as wholesale replace and as create (200, not 201), a get-to-put
+  round trip that changes nothing, JSON Patch with its media type and its read-only members
+  (checked on the representation the patch would produce), and `createdAt` as the birth.
+- **Guards and concurrency:** `If-Match`, `If-None-Match: *`, `?precondition=`, a guarded `put`
+  on an absent id, a re-delete guarded at the tombstone, and concurrent writes on one revision,
+  exactly one of which wins.
+- **Versions and deletion:** a new revision for every change and none for a no-change write,
+  the revisions list (page only, its `limit` honored, chained by `previousRevision`), pinned
+  reads including the tombstone, tombstones that are never reused, `dryRun` and `cascade`.
+- **The changefeed:** a channel read at `/sys/changes/-/pull`, with its descriptor at the bare
+  path and `push` refused; one event per committed write; `after`, `from` and `limit`; JSONL
+  and live SSE where `PullCaps` offers them, with `Last-Event-ID` resuming as `after`; every
+  reply's `BDP-Cause` and, where one commit was made, `BDP-Transaction`, and both echoed on the
+  write's events.
+- **Aliases** (where `ScopeCapabilities.aliases` is advertised): binding, resolution with
+  `Content-Location`, one claimant per name, single hop, and an alias bound by the same write as
+  its target sharing that write's transaction.
+- **Export and import:** a revisions export and a current-state export, an import that reads
+  back the same, refusal of partial, truncated and miscounted streams, a one-shot import that is
+  applied whole or refused whole, and a record onto a retired id as its own `Conflicted` result.
+- **Provenance and Problems:** server-set provenance a caller cannot forge, a closed
+  `CallerProvenance` on `call`, and an RFC 9457 Problem with its registered code for each refusal.
+
+## The subject
+
+The kit writes resources of one type the scope admits. Without `--subject` it writes a `note`
+with a `title` string, which is what the test scope admits. A scope whose types differ says
+what to write:
+
+```json
+{
+  "type": "note",
+  "idPrefix": "provider-kit/",
+  "body": { "title": "", "note": "Written by the read/write provider kit." },
+  "textField": "title",
+  "optionalField": "note",
+  "readonlyPointers": ["/body/wordCount"],
+  "computedPointers": ["/body/rendered"],
+  "call": { "operation": "stdlib/search", "arguments": [{ "name": "text", "value": "provider-kit" }] },
+  "claim": { "field": "url", "prefix": "/" }
+}
+```
+
+| Member | Meaning |
+| --- | --- |
+| `type`, `body` | The type written and a valid body for it (required) |
+| `authority` | The type's authority, where the scope needs one on writes |
+| `idPrefix` | Where requested ids go; each run adds its own run id beneath it |
+| `textField` | A string body field the kit owns: unique values go here (required) |
+| `optionalField` | A body field that may be omitted, to see that `put` replaces wholesale |
+| `readonlyPointers`, `computedPointers` | Members the type declares `readonly` or `computed` |
+| `call` | An operation the scope installs and arguments it accepts; absent, `core.call.provenance` is not applicable |
+| `claim` | A body field whose value `prefix` + name binds `sys/aliases/<name>` in the same write; absent, `core.transaction.shared` is not applicable |
+
+At the end of a run the kit deletes what it created and is still live. Under a permanent id
+model the tombstones stay: that is the model, not residue.
+
+## Negative controls
+
+`scripts/test-support/v02-read-write-provider.mjs` is a small in-memory scope written from
+`core.lumen`. It is a checker fixture, not a reference implementation. The conformant scope
+passes all 55 obligations, as does a variation whose revisions are numbered per resource (a
+`Rev` is opaque and per resource). Each of 29 broken variants switches on one defect, and the
+test holds that it fails exactly the obligation that names the defect and no other, so a
+control cannot pass because some other obligation happened to fail.

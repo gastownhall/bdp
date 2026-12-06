@@ -1,0 +1,421 @@
+// The Core 0.2.3 read/write profile. Every obligation cites the normative text it checks, as
+// `core.lumen L<line> <anchor>` in specs/src/core/core.lumen; a test holds each cited line to
+// existing text. Nothing here is read from any implementation.
+import { applicableIf, requireThat } from "./errors.mjs";
+import { randomUUID } from "node:crypto";
+import { idPath } from "./http.mjs";
+import {
+  closedRecord,
+  booleans,
+  isObject,
+  resource,
+  projectedResource,
+  absoluteHttpUrl,
+  conditionKinds,
+  serviceOnlyProvenance,
+  serviceOnlyPrincipal,
+} from "./contract.mjs";
+import { writeObligations } from "./writes.mjs";
+import { historyObligations } from "./history.mjs";
+import { feedObligations } from "./feed.mjs";
+import { commitObligations } from "./commit.mjs";
+
+const D = ["core.discovery"];
+
+export const coreObligations = [
+  {
+    id: "core.discovery",
+    title: "The signpost and /sys/capabilities describe a scope offering the read/write primitives",
+    cites: [
+      "core.lumen L1623-1637 ServiceDescriptor",
+      "core.lumen L1653-1661 Capabilities (a Bead: get /sys/capabilities is a rep)",
+      "core.lumen L1663-1693 CoreCapabilities",
+      "core.lumen L1695-1709 ScopeCapabilities",
+      "core.lumen L1727-1765 GetCaps, ListCaps, PullCaps",
+      "core.lumen L1820-1836 ExportCaps, ImportCaps",
+      "core.lumen L1748-1752 ConditionKind (RC3.1: the wire kind, kebab-cased)",
+      "core.lumen L1639-1651 ServiceLinks",
+      "core.lumen L400-403 AbsoluteHttpUrl (RC3.1)",
+    ],
+    run: async (ctx) => {
+      const signpost = ctx.json(await ctx.request("GET", ""), 200, "GET / (ServiceDescriptor)");
+      closedRecord(
+        signpost,
+        ["version", "revision", "scope", "base", "links"],
+        ["version", "links"],
+        "ServiceDescriptor",
+      );
+      requireThat(
+        /^0\.2\.3(?:[-+].*)?$/.test(signpost.version),
+        "ServiceDescriptor.version is not 0.2.3",
+      );
+      closedRecord(
+        signpost.links,
+        ["serviceDesc", "serviceMeta", "serviceDoc", "changes"],
+        [],
+        "ServiceDescriptor.links",
+      );
+      if (signpost.base !== undefined) absoluteHttpUrl(signpost.base, "ServiceDescriptor.base");
+      for (const [name, url] of Object.entries(signpost.links))
+        absoluteHttpUrl(url, `ServiceDescriptor.links.${name}`);
+
+      const rep = ctx.json(
+        await ctx.request("GET", "sys/capabilities"),
+        200,
+        "GET /sys/capabilities",
+      );
+      resource(rep, { what: "/sys/capabilities", versioned: false });
+      const caps = rep.body;
+      closedRecord(caps, ["core", "scope"], ["core", "scope"], "Capabilities");
+      const primitives = [
+        "get",
+        "list",
+        "pull",
+        "create",
+        "put",
+        "patch",
+        "delete",
+        "revisions",
+        "export",
+        "import",
+        "push",
+        "call",
+        "cancel",
+      ];
+      closedRecord(caps.core, primitives, ["get"], "CoreCapabilities");
+      closedRecord(caps.core.get, ["selector"], ["selector"], "GetCaps");
+      booleans(caps.core.get, ["selector"], "GetCaps");
+      closedRecord(
+        caps.scope,
+        ["storageClasses", "revisionModel", "idModel", "aliases", "bodyFormSpill"],
+        ["storageClasses", "revisionModel", "idModel"],
+        "ScopeCapabilities",
+      );
+      requireThat(
+        Array.isArray(caps.scope.storageClasses),
+        "ScopeCapabilities.storageClasses must be an array",
+      );
+      requireThat(
+        ["versioned", "unversioned"].includes(caps.scope.revisionModel),
+        "revisionModel is outside its enumeration",
+      );
+      requireThat(
+        ["permanent", "reusable"].includes(caps.scope.idModel),
+        "idModel is outside its enumeration",
+      );
+      if (caps.scope.aliases !== undefined)
+        requireThat(isObject(caps.scope.aliases), "AliasCaps must be an object");
+      // The read side this profile relies on.
+      for (const p of ["list", "pull", "export"])
+        requireThat(
+          caps.core[p] !== undefined,
+          `A read/write scope must advertise \`${p}\` for this profile`,
+        );
+      closedRecord(
+        caps.core.list,
+        ["conditions", "selector", "sort", "compactFilter", "maxLimit"],
+        ["conditions", "selector", "sort", "compactFilter"],
+        "ListCaps",
+      );
+      booleans(caps.core.list, ["selector", "sort", "compactFilter"], "ListCaps");
+      requireThat(Array.isArray(caps.core.list.conditions), "ListCaps.conditions must be an array");
+      for (const kind of caps.core.list.conditions) {
+        requireThat(
+          conditionKinds.includes(kind),
+          "ListCaps.conditions advertises a value that is not a ConditionKind: each is the wire `kind`, kebab-cased",
+        );
+      }
+      closedRecord(
+        caps.core.pull,
+        ["sse", "jsonl", "filter", "selector"],
+        ["sse", "jsonl", "filter", "selector"],
+        "PullCaps",
+      );
+      booleans(caps.core.pull, ["sse", "jsonl", "filter", "selector"], "PullCaps");
+      closedRecord(
+        caps.core.export,
+        ["revisions", "selector"],
+        ["revisions", "selector"],
+        "ExportCaps",
+      );
+      booleans(caps.core.export, ["revisions", "selector"], "ExportCaps");
+      if (caps.core.import !== undefined) {
+        closedRecord(
+          caps.core.import,
+          ["historyRestore", "window"],
+          ["historyRestore"],
+          "ImportCaps",
+        );
+        booleans(caps.core.import, ["historyRestore"], "ImportCaps");
+      }
+      ctx.caps = caps;
+    },
+  },
+  {
+    id: "core.discovery.versioned",
+    needs: D,
+    title: "The scope is versioned and advertises revisions with a closed RevisionsCaps",
+    cites: [
+      "core.lumen L1681-1682 CoreCapabilities.revisions (present iff versioned)",
+      "core.lumen L1715-1718 RevisionModel",
+      "core.lumen L1813-1818 RevisionsCaps { selector: bool }",
+      "core.lumen L1934-1935 Appendix C (a record lowers closed)",
+    ],
+    run: async ({ caps }) => {
+      requireThat(
+        caps.scope.revisionModel === "versioned",
+        "revisionModel is not `versioned`; this profile qualifies a versioned scope",
+      );
+      requireThat(
+        caps.core.revisions !== undefined,
+        "A versioned scope must advertise `revisions`",
+      );
+      closedRecord(caps.core.revisions, ["selector"], ["selector"], "RevisionsCaps");
+      booleans(caps.core.revisions, ["selector"], "RevisionsCaps");
+    },
+  },
+  {
+    id: "core.discovery.permanent",
+    needs: D,
+    title: "The scope declares permanent ids (versioned requires permanent)",
+    cites: [
+      "core.lumen L1697 ScopeCapabilities (versioned ⇒ permanent)",
+      "core.lumen L1720-1725 IdModel",
+    ],
+    run: async ({ caps }) => {
+      requireThat(
+        caps.scope.idModel === "permanent",
+        `idModel is \`${caps.scope.idModel}\`; a versioned scope must be permanent`,
+      );
+    },
+  },
+  {
+    id: "core.discovery.writes",
+    needs: D,
+    title: "create, put, patch and delete are advertised with their closed capability records",
+    cites: [
+      "core.lumen L1673-1680 CoreCapabilities (create/put/patch/delete)",
+      "core.lumen L1767-1776 CreateCaps",
+      "core.lumen L1778-1787 PutCaps",
+      "core.lumen L1789-1796 PatchCaps",
+      "core.lumen L1798-1811 DeleteCaps (cascade requires referentialIntegrity)",
+    ],
+    run: async ({ caps }) => {
+      for (const p of ["create", "put", "patch", "delete"])
+        requireThat(caps.core[p] !== undefined, `A read/write scope must advertise \`${p}\``);
+      const c = caps.core;
+      closedRecord(
+        c.create,
+        ["serverAllocatesId", "clientProposedId", "idempotencyKey"],
+        ["serverAllocatesId", "clientProposedId", "idempotencyKey"],
+        "CreateCaps",
+      );
+      booleans(c.create, ["serverAllocatesId", "clientProposedId", "idempotencyKey"], "CreateCaps");
+      requireThat(
+        c.create.serverAllocatesId || c.create.clientProposedId,
+        "CreateCaps offers no way to name a created resource",
+      );
+      closedRecord(
+        c.put,
+        ["ifRevision", "ifAbsent", "precondition"],
+        ["ifRevision", "ifAbsent", "precondition"],
+        "PutCaps",
+      );
+      booleans(c.put, ["ifRevision", "ifAbsent", "precondition"], "PutCaps");
+      closedRecord(
+        c.patch,
+        ["ifRevision", "precondition"],
+        ["ifRevision", "precondition"],
+        "PatchCaps",
+      );
+      booleans(c.patch, ["ifRevision", "precondition"], "PatchCaps");
+      closedRecord(
+        c.delete,
+        ["ifRevision", "precondition", "referentialIntegrity", "cascade", "dryRun"],
+        ["ifRevision", "precondition"],
+        "DeleteCaps",
+      );
+      booleans(
+        c.delete,
+        ["ifRevision", "precondition", "referentialIntegrity", "cascade", "dryRun"],
+        "DeleteCaps",
+      );
+      if (c.delete.cascade)
+        requireThat(
+          c.delete.referentialIntegrity === true,
+          "DeleteCaps.cascade requires referentialIntegrity",
+        );
+    },
+  },
+  {
+    id: "core.discovery.call",
+    needs: D,
+    title:
+      "call and cancel, where advertised, carry their closed records; cancel only with async call",
+    cites: [
+      "core.lumen L1689-1692 CoreCapabilities.call/cancel",
+      "core.lumen L1847-1852 CallCaps",
+      "core.lumen L1854-1856 CancelCaps (offered only where call advertises async)",
+    ],
+    run: async ({ caps }) => {
+      applicableIf(
+        caps.core.call !== undefined || caps.core.cancel !== undefined,
+        "Neither call nor cancel is advertised",
+      );
+      if (caps.core.call !== undefined) {
+        closedRecord(caps.core.call, ["async"], ["async"], "CallCaps");
+        booleans(caps.core.call, ["async"], "CallCaps");
+      }
+      if (caps.core.cancel !== undefined) {
+        closedRecord(caps.core.cancel, [], [], "CancelCaps");
+        requireThat(caps.core.call?.async === true, "cancel is advertised without an async call");
+      }
+    },
+  },
+  {
+    id: "core.projection",
+    needs: ["core.discovery", "core.discovery.writes", "core.discovery.versioned"],
+    title:
+      "A projected get, list item or revision is a ProjectedResource: the body omitted when asked, id and type never dropped",
+    cites: [
+      "core.lumen L245-267 ProjectedResource (RC3.1)",
+      "core.lumen L176 get (success: ProjectedResource)",
+      "core.lumen L701-710 ResourcePage (items: [ProjectedResource])",
+      "core.lumen L1222-1232 selector (baseline ?omit=; type/id are never dropped)",
+      "core.lumen L1727-1765 GetCaps.selector, ListCaps.selector",
+      "core.lumen L1813-1818 RevisionsCaps.selector",
+    ],
+    run: async (ctx) => {
+      const c = ctx.caps.core;
+      applicableIf(
+        c.get.selector || c.list?.selector || c.revisions?.selector,
+        "No read advertises a selector",
+      );
+      const text = ctx.text("projection");
+      const created = await ctx.create("projection", ctx.body(text));
+      const omitted = (item, what) => {
+        projectedResource(item, { what });
+        requireThat(item.body === undefined, `${what} carries the body it was asked to omit`);
+      };
+      if (c.get.selector) {
+        const p = ctx.json(
+          await ctx.request("GET", idPath(created.id), { query: { omit: "/body" } }),
+          200,
+          "get ?omit=/body",
+        );
+        omitted(p, "get ?omit=/body");
+        requireThat(p.id.id === created.id, "A projected get names another resource");
+        const kept = ctx.json(
+          await ctx.request("GET", idPath(created.id), { query: { omit: "/id,/type,/body" } }),
+          200,
+          "get ?omit=/id,/type,/body",
+        );
+        omitted(kept, "get ?omit=/id,/type,/body");
+        requireThat(kept.id.id === created.id, "A selector dropped the id");
+      }
+      if (c.list?.selector) {
+        const items = await ctx.list([ctx.eq(["body", ctx.subject.textField], text)], {
+          omit: "/body",
+        });
+        requireThat(
+          items.length === 1 && items[0].id?.id === created.id,
+          "A projected list did not find the one resource its where names",
+        );
+        omitted(items[0], "list ?omit=/body item");
+      }
+      if (c.revisions?.selector) {
+        const r = await ctx.request("GET", `${idPath(created.id)}/-/revisions`, {
+          query: { omit: "/body" },
+        });
+        const page = ctx.json(r, 200, "revisions ?omit=/body");
+        requireThat(
+          Array.isArray(page.items) && page.items.length === 1,
+          "A projected history did not carry the one revision",
+        );
+        omitted(page.items[0], "revisions ?omit=/body item");
+      }
+    },
+  },
+  {
+    id: "core.call.provenance",
+    needs: D,
+    title:
+      "call takes the caller's part of provenance as a closed CallerProvenance: service-only fields and a principal's basis are refused 400",
+    cites: [
+      "core.lumen L838-856 Request (provenance: CallerProvenance, RC3.1)",
+      "core.lumen L349-359 CallerProvenance (closed; service-only fields refused 400 invalid-parameter)",
+      "core.lumen L361-369 CallerPrincipal (no basis, no authority)",
+      "core.lumen L949-964 call",
+      "core.lumen L1689-1692 CoreCapabilities.call",
+    ],
+    run: async (ctx) => {
+      applicableIf(ctx.caps.core.call !== undefined, "`call` is not advertised");
+      // Core no longer discovers the installed operations (L1042-1045): the subject names one to call.
+      applicableIf(ctx.subject.call !== undefined, "The subject names no operation to call");
+      const { operation, arguments: args } = ctx.subject.call;
+      const send = (provenance) =>
+        ctx.request("POST", `${idPath(operation)}/-/call`, {
+          body: {
+            arguments: args,
+            idempotencyKey: `conf-${randomUUID()}`,
+            ...(provenance === undefined ? {} : { provenance }),
+          },
+        });
+      const attested = {
+        id: "urn:bdp-conformance:attested",
+        displayName: "bdp-conformance",
+        roles: ["observer"],
+      };
+      const reply = ctx.json(
+        await send({
+          principals: [attested],
+          message: "bdp-conformance call provenance",
+          metadata: { run: ctx.runId },
+        }),
+        200,
+        `call of ${operation} with a CallerProvenance`,
+      );
+      requireThat(
+        isObject(reply.outcome) && typeof reply.outcome.kind === "string",
+        "A call answers a Reply with an outcome",
+      );
+      const refused = [
+        ...serviceOnlyProvenance.map((field) => [
+          `provenance.${field}`,
+          {
+            message: "forged",
+            [field]:
+              field === "previousRevision"
+                ? "1"
+                : field === "inception"
+                  ? "import"
+                  : "2000-01-01T00:00:00Z",
+          },
+        ]),
+        ...serviceOnlyPrincipal.map((field) => [
+          `a principal's ${field}`,
+          {
+            principals: [
+              {
+                ...attested,
+                [field]: field === "basis" ? "channel-authenticated" : "https://elsewhere.test/",
+              },
+            ],
+          },
+        ]),
+        ["an undeclared member", { message: "forged", undeclared: true }],
+      ];
+      for (const [what, provenance] of refused)
+        ctx.fault(
+          await send(provenance),
+          400,
+          "invalid-parameter",
+          `a call whose provenance carries ${what}`,
+        );
+    },
+  },
+  ...writeObligations,
+  ...historyObligations,
+  ...feedObligations,
+  ...commitObligations,
+];
