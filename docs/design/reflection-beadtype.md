@@ -8,9 +8,10 @@ record and the proposal to Lydia for the core-wire pieces.
 **What v4 settles over v3:**
 - **`Definition` base → `PackageMember`** (Chris/Donna) — a member *of a Package*; the name answers
   "member of what".
-- **Vocabulary:** a **Package** (X) has a versioned global identity = its **authority** (a URL) and
-  contains **PackageMembers**, disambiguated by a **Module** (Y). The Package bead itself is **deferred
-  to 0.2.4** (non-breaking add); for now the authority URL + the binding node do its job.
+- **Vocabulary:** a **Package** has a versioned global identity = its **authority** (a URL) and
+  contains **PackageMembers** whose **names are hierarchical** (variable-depth paths — no separate
+  "module" concept, the hierarchy is just the name). The Package bead itself is **deferred to 0.2.4**
+  (non-breaking add); for now the authority URL + the binding node do its job.
 - **Id-space root `/sys/packages/…`** (was `/sys/reflection/…`). `packages` is the bead namespace
   where mounted members are parked; **`reflect`** is now *just* the CLI command tree.
 - **§3 flipped to resolve-from-type** (Donna) — the is-a closure lives on the **type**, not
@@ -47,13 +48,14 @@ record and the proposal to Lydia for the core-wire pieces.
   self-describes — resolvable/citeable anywhere, never assuming "this scope." A resource in the wild
   carries `type: { authority: <core.lumen URL>, name }` — it cites the very document that defines it
   ("the specification is the authority", literalized).
-- **Package (X) / Module (Y).** A **Package** is the versioned container identified by its authority;
-  a **Module** is the Package-internal namespace that disambiguates member names. The Package bead is
-  deferred (0.2.4); the authority URL is its identity today.
+- **Package.** A **Package** is the versioned container identified by its authority; its members'
+  **names are hierarchical** (variable-depth paths) — the hierarchy is just the name, not a separate
+  layer. The Package bead is deferred (0.2.4); the authority URL is its identity today.
 - **Local binding = a throwaway alias** the importer assigns to a Package (`import <URL> as issue`):
   compact, disambiguates duplicate names across Packages, and lets two versions of one Package bind to
   different names. **Immaterial and rebindable** (Donna).
-- **BeadID = a local address**, `/sys/packages/<binding>/<module…>/<name>`. Because the binding is
+- **BeadID = a local address**, `/sys/packages/<binding>/<name…>` (the member's hierarchical name
+  hangs off the binding). Because the binding is
   throwaway, **the id is an address, not identity** — so anything persistent/cross-scope (a stored
   `refines`, a resource's `type`, any wire `TypeRef`) carries the **global `{authority, name}`**, never
   the local id. Rebind = a local re-home the service re-resolves.
@@ -230,14 +232,14 @@ locally mounted tree, with a few exact-match escapes:
 ## §5 — identity, binding, and the id space
 
 ```
-/sys/packages/<binding>/<module…>/<name>   // a member's local BeadID — <module…> variable-depth (the Module, Y)
-/sys/packages/<binding>                      // the binding node — a bead carrying { authority: URL, version }
+/sys/packages/<binding>/<name…>   // a member's local BeadID — <name…> is the member's hierarchical name (variable-depth)
+/sys/packages/<binding>            // the binding node — a bead carrying { authority: URL, version }
 ```
 
 - **`<binding>`** is the throwaway local alias for a **Package** (an authority at a version).
   Immaterial, rebindable.
-- **`<module…>`** is the Package-internal namespace (**Module**, Y) — variable-depth, disambiguating
-  member names within one Package. The member type is a **facet** (which refinement of
+- **`<name…>`** is the member's **hierarchical name** — variable-depth path segments, not a separate
+  "module" layer; the hierarchy is just the name. The member type is a **facet** (which refinement of
   `PackageMember`), not a path segment — one namespace per binding, a name resolves to one member.
 - The binding node at `/sys/packages/<binding>` **is** the binding record (`{authority, version}`);
   members are its children. No separate bindings table. (The 0.2.4 `Package` bead, when it lands, slots
@@ -286,13 +288,13 @@ reflect(authority?: Authority, memberType?: "type" | "operation" | "channel")   
 
 ## §7 — operation → CLI command tree (projection)
 
-Hybrid: the **module namespace is the default command tree**, overridable by `extern.cli.*`.
+Hybrid: an operation's **hierarchical name is the default command tree**, overridable by `extern.cli.*`.
 
-- **Default:** a Package's modules → command groups, its operations → verbs. `operation foo()` in
-  module `x` of a Package bound as `quux` projects to `bd quux x foo` — **binding-rooted** (the binding
-  name is the first segment), module path next, op last. A bare `operation bar()` at Package root →
+- **Default:** the leading segments of an operation's hierarchical name → command groups, the final
+  segment → the verb. An operation named `x/foo` in a Package bound as `quux` projects to `bd quux x
+  foo` — **binding-rooted** (the binding name first, the name's segments next). A top-level `bar` →
   `bd quux bar`.
-- **`extern.cli.*` overrides** the default per op / per module (rename, re-group, hide, promote).
+- **`extern.cli.*` overrides** the default per op or per name-group (rename, re-group, hide, promote).
 - **Segregation is the default, not forced.** Each Package gets its own binding-rooted subtree by
   default, so two authorities don't silently collide. But Packages **can** merge under one node via
   explicit **`cli.mount`** — that is exactly what mounting at `/` means.
