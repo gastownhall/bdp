@@ -397,6 +397,29 @@ Hybrid: an operation's **hierarchical name is the default command tree**, overri
 
 ---
 
+## Folded in from reflection-PR triage (2026-12-05, Donna)
+
+Two issues from the `reflection`-labeled list were pulled into this increment because they bear directly
+on what it lands:
+
+- **#609 — relationship types in `BeadType` (was a real GAP).** As first landed, `BeadType` could not
+  describe a relationship type (`type X is <modifiers> rel<F, T>`) — only `refines` + `bodySchema`, no
+  endpoints, no RI/graph modifiers — so `bd reflect` / `bd type show` on a `Dependency`/`Blocks` edge was
+  incomplete. Added an optional **`relationship: RelationshipFacet`** on `BeadType`: `source`/`target`
+  endpoint TypeRefs + `referentialIntegrity` (`cascade`/`dangle`) + `unique`/`acyclic`/`symmetric`/
+  `reflexive`. A type IS a relationship type iff core `rel` is in its `supertypes`; the facet, present
+  wherever a level declares or narrows rel structure, carries it (inherited down `refines` like any
+  attribute). Refinement stays SINGLE — the `is Parent, acyclic rel<…>` comma form is one nominal parent
+  + a facet restipulation, not multiple inheritance (confirmed: Lumen and BDP both single-refinement).
+- **#608 (+ #600 tail) — fixed core type paths stated & reserved.** Stated the LITERAL core type paths
+  (`rel`/`beadtype`/`operation`/`channel`/`alias`/`capabilities`/`content`; `Bead`/`PackageMember` are
+  abstract, no path) and RESERVED the `(core-authority, type)` identities — a client create/put that
+  resolves to a reserved core system type is refused, so `isType` over a core system type never mixes in
+  client data; a client's same-named type under its OWN authority is a distinct TypeRef and allowed. This
+  resolves the `capabilities` vs `core/capabilities` disagreement (the `core/` form is wrong — the
+  authority carries that role, never a path segment), and pins Operation/Channel identity (#600's ask;
+  Alias/Capabilities get it here too).
+
 ## Still open (small)
 
 1. **Field naming — SETTLED (Donna ruling 2026-12-05).** Two distinguished base fields

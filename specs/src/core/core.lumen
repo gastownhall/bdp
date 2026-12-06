@@ -289,6 +289,7 @@ type PathString = string
 /// description: The reference and/or identifier of the authoritative body that defines and specifies this type (a bead's defining document, or a registry like IANA for content). A `ResourceRef`, silent as to whether it is a bdp reference or a plain URL; either serves.
 /// normative: The pair (authority, type) fully qualifies a type. `authority.rev` MAY pin the definition revision — present when the authority is revision-addressable (a versioned bdp resource, or a version-bearing URL), absent for a bare/unversioned URL. When a pin is present, the type a resource was born against is frozen at inception and replays identically against that revision; when it is absent, the authority names the type only at document level. The place to REQUIRE the pin is a later packaging/publishing specification, which gives authoritative bodies versioned addresses to pin to.
 /// normative: `authority` MAY be caller-supplied (accepted as given); when absent on a write it is server-resolved from `type` — an installed default authority (the standard types) is consulted before a registry like IANA, and a `type` that resolves to neither is ad-hoc (authority absent / duck-typed). A service SHOULD cache the well-known media types so content resolution need not reach IANA.
+/// normative: FIXED CORE TYPE PATHS — reserved and STATED, not merely derivable. The core authority defines these bead types at these LITERAL type paths (each the single-`is` chain under the core authority; `is Bead` / `is PackageMember` contribute NO path segment, so no `core/` prefix — the authority is the `authority` field, never a path segment): `rel`, `beadtype`, `operation`, `channel`, `alias`, `capabilities`, `content`. (`Bead` and `PackageMember` are abstract roots with NO type — they never name a resource.) The system-resource INSTANCES are `Intrinsic` ([[core.lumen#StorageClass]]) and service-managed: `/sys/capabilities` (type `capabilities`), the changefeed at `/sys/changes` (type `channel`), and each `sys/aliases/{name}` (type `alias`). These `(core-authority, type)` identities are RESERVED: a client `create` / `put` that would mint a resource whose resolved `(authority, type)` equals a reserved core system type is refused `invalid-parameter` (400), so an `isType` over a core system type ([[core.lumen#listCondition]]) never mixes in client data. A client's OWN same-named type under its OWN authority is a DISTINCT TypeRef and is allowed — the reservation is on the core authority's paths, which is why the literal path alone (no authority) was ambiguous (`capabilities` vs `core/capabilities`): the `core/` form is wrong, the authority carries that role.
 type Authority = ResourceRef
 
 // -----------------------------------------------------------------------------
@@ -592,16 +593,39 @@ type PackageMember is Bead {
 
 ## BeadType
 /// description: A type DECLARATION, reflected as a bead — the written-down structure of a type plus its place in the refinement hierarchy. Its resource is `rep<BeadType>`.
-/// normative: `refines` names the immediate parent type — a `ref<BeadType>` that MAY be cross-authority (its [[core.lumen#TypeRef]] carries another package's `authority`); absent ⇒ a root type. `refines` is the BINDING edge: it is resolved when the type is DEFINED / installed (the ancestors' authorities MUST be reachable then) to compute `supertypes`. `supertypes` is the SERVICE-COMPUTED transitive `refines` chain to the root, each a frozen TypeRef — so an is-a membership query reads a resource's leaf `type` against a target's `supertypes` LOCALLY, never re-resolving cross-authority at query time. (What happens when an ancestor's authority is NOT reachable at definition — fail the install vs. record a partial chain — is dependency-resolution policy, deferred to the 0.2.4 Package bead; see package.lumen `dependsOn` / `lock`.) `bodySchema` is the type's structure as a [[core.lumen#BeadSchema]] value.
+/// normative: `refines` names the immediate parent type — a `ref<BeadType>` that MAY be cross-authority (its [[core.lumen#TypeRef]] carries another package's `authority`); absent ⇒ a root type. `refines` is the BINDING edge: it is resolved when the type is DEFINED / installed (the ancestors' authorities MUST be reachable then) to compute `supertypes`. `supertypes` is the SERVICE-COMPUTED transitive `refines` chain to the root, each a frozen TypeRef — so an is-a membership query reads a resource's leaf `type` against a target's `supertypes` LOCALLY, never re-resolving cross-authority at query time. (What happens when an ancestor's authority is NOT reachable at definition — fail the install vs. record a partial chain — is dependency-resolution policy, deferred to the 0.2.4 Package bead; see package.lumen `dependsOn` / `lock`.) `bodySchema` is the type's structure as a [[core.lumen#BeadSchema]] value. Refinement is SINGLE: `refines` is one parent, never a list (a type's lineage is the single-`is` chain) — the comma form a relationship type uses on the Lumen surface (`type Blocks is HardBlocking, acyclic rel<Issue,Issue>`) is ONE nominal parent plus a `relationship`-facet RESTIPULATION, not two parents.
+/// normative: `relationship` is the RELATIONSHIP facet ([[core.lumen#RelationshipFacet]]): a type is a relationship type iff core [[core.lumen#rel]] is in its `supertypes` (its lineage roots at `rel`), and the facet — present wherever a level DECLARES or narrows rel structure — carries the endpoint types and the graph / referential-integrity modifiers of `type X is <modifiers> rel<F, T>`. Absent ⇒ an ordinary bead type. Its `source` / `target` endpoint types and its `referentialIntegrity` / graph modifiers obey the same inheritance as any refined attribute (restate to narrow; absent ⇒ inherit from the refined relationship type; `referentialIntegrity` defaults `dangle` at the root per [[core.lumen#rel]]). The edge-fields stay in `bodySchema` (a Record) — they are ordinary body properties, NOT a second edge-metadata bag.
 type BeadType is PackageMember {
-  /// description: The immediate parent in the refinement hierarchy (MAY be cross-authority); absent ⇒ a root type. The binding edge from which `supertypes` is computed.
+  /// description: The immediate parent in the refinement hierarchy (MAY be cross-authority); absent ⇒ a root type. The binding edge from which `supertypes` is computed. SINGLE — one parent, never a list.
   refines?:    ref<BeadType>
   /// description: True for a type that cannot be instantiated directly (only refined).
   abstract?:   bool
-  /// description: The written-down structure of the type.
+  /// description: The written-down structure of the type (for a relationship type, the edge-fields — `source`/`target` are NOT body properties, see `relationship`).
   bodySchema:  BeadSchema
+  /// description: Present ⇔ this type DECLARES or narrows relationship structure; the type IS a relationship type iff core `rel` is in `supertypes`. Carries endpoints + graph/RI modifiers. See [[core.lumen#RelationshipFacet]].
+  relationship?: RelationshipFacet
   /// description: SERVICE-COMPUTED — the transitive `refines` chain to the root (the type's ancestors), each a frozen TypeRef; the is-a membership test reads this. Caller-supplied value is refused.
   computed supertypes: [ TypeRef ]
+}
+
+## RelationshipFacet
+/// description: The relationship facet of a [[core.lumen#BeadType]] — the `TypeDef`-level form of `type X is <modifiers> rel<F, T>`. It states the endpoint types and the graph / referential-integrity modifiers that core [[core.lumen#rel]] governs; `source`/`target` are the relationship's structural endpoints (not `bodySchema` properties). Enables `bd reflect` / `bd type show` to describe a relationship type fully.
+/// normative: A relationship type's lineage roots at core `rel` (a canonical [[core.lumen#TypeRef]], `type: "rel"`); `refines` names the immediate relationship-type parent (or is absent at the root, where the facet's presence + endpoints declare the refinement of `rel`). Each field restates to NARROW and is otherwise INHERITED down `refines` (e.g. a parent's `source: resource` narrowed to `source: Issue` in a child): `source`/`target` absent ⇒ inherited endpoints; `referentialIntegrity` absent ⇒ inherited, defaulting `dangle` at the root; a graph modifier absent ⇒ inherited / its default. The modifiers are exactly core `rel`'s: `unique` (natural-key `(type, source, target)`, deterministic id), `acyclic` (a DAG; implies irreflexive), `symmetric`, `reflexive`.
+type RelationshipFacet = {
+  /// description: The source endpoint type F — the owning endpoint that asserts the relationship. Absent ⇒ inherited from the refined relationship type.
+  source?:               TypeRef
+  /// description: The target endpoint type T. Absent ⇒ inherited.
+  target?:               TypeRef
+  /// description: The declared referential-integrity disposition ([[core.lumen#rel]]); absent ⇒ inherited, `dangle` at the root.
+  referentialIntegrity?: "cascade" | "dangle"
+  /// description: `unique` — keyed by the natural key (concrete type, source, target); id derives deterministically.
+  unique?:               bool
+  /// description: `acyclic` — the relation is a DAG (implies irreflexive).
+  acyclic?:              bool
+  /// description: `symmetric` — the relation is symmetric.
+  symmetric?:            bool
+  /// description: `reflexive` — the relation is reflexive (default irreflexive).
+  reflexive?:            bool
 }
 
 // -----------------------------------------------------------------------------
