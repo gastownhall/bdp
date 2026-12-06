@@ -1,11 +1,15 @@
-# Reflection surface — the `PackageMember` base, `BeadSchema`, and the `bd reflect` surface (v4, converged)
+# Reflection surface — the `PackageMember` base, `BeadSchema`, and the `bd reflect` surface (v5, converged)
 
 Rachel, 2026-12-05. Grounded in `bdp/specs/src/core/core.lumen @ eb47128b`, the yanked `TypeBead`
 (`99d636fc`), and the superseded `experimental/package.lumen` (the prior Package/Definition design).
 **Converged with Donna 2026-12-05** across the reflection design dialogue — this is the design of
 record and the proposal to Lydia for the core-wire pieces.
 
-**What v4 settles over v3:**
+**v5 folds in Donna's review pass (2026-12-05):** drop `Operation.implementation`;
+`packageAuthority`/`memberName` base fields; `ancestors` = transitive supertypes; `Ref.to` optional
+(`ref<any>`); the `Type` arm flagged open (lean-drop); and the sealing / `DU.tag` / constraint answers.
+
+**What v4 settled over v3:**
 - **`Definition` base → `PackageMember`** (Chris/Donna) — a member *of a Package*; the name answers
   "member of what".
 - **Vocabulary:** a **Package** has a versioned global identity = its **authority** (a URL) and
@@ -16,7 +20,7 @@ record and the proposal to Lydia for the core-wire pieces.
   where mounted members are parked; **`reflect`** is now *just* the CLI command tree.
 - **§3 flipped to resolve-from-type** (Donna) — the is-a closure lives on the **type**, not
   denormalized onto resources. Cheap re-parent, honest under an unloaded authority, reads still fast.
-- **`BeadSchema`:** add a **`Ref { to }`** arm (`ref<T>`, the missing spelling) and rename the
+- **`BeadSchema`:** add a **`Ref { to? }`** arm (`ref<T>`, the missing spelling) and rename the
   type-as-value arm `TypeRef` → **`Type`** (the old name collided with its own payload).
 - **`content/`** reserved binding (IANA media types) for naming non-bead content types on the CLI.
 - New **§4** (the `--type` / `--authority` CLI grammar) and **§7** (operation → CLI projection).
@@ -42,11 +46,11 @@ record and the proposal to Lydia for the core-wire pieces.
 
 ## The model in one picture
 
-- **Global identity = `{ authority, name }`.** `authority` is a **URL** — the Package's versioned
-  global identity (for now, the defining spec document's own URL in the bdp repo; `Authority =
+- **Global identity = `{ authority, type }`** (a `TypeRef`). `authority` is a **URL** — the Package's
+  versioned global identity (for now, the defining spec document's own URL in the bdp repo; `Authority =
   ResourceRef`, core.lumen:289). It is what a `TypeRef` carries and what every `PackageMember`
   self-describes — resolvable/citeable anywhere, never assuming "this scope." A resource in the wild
-  carries `type: { authority: <core.lumen URL>, name }` — it cites the very document that defines it
+  carries `type: { authority: <core.lumen URL>, type }` — it cites the very document that defines it
   ("the specification is the authority", literalized).
 - **Package.** A **Package** is the versioned container identified by its authority; its members'
   **names are hierarchical** (variable-depth paths) — the hierarchy is just the name, not a separate
@@ -54,11 +58,10 @@ record and the proposal to Lydia for the core-wire pieces.
 - **Local binding = a throwaway alias** the importer assigns to a Package (`import <URL> as issue`):
   compact, disambiguates duplicate names across Packages, and lets two versions of one Package bind to
   different names. **Immaterial and rebindable** (Donna).
-- **BeadID = a local address**, `/sys/packages/<binding>/<name…>` (the member's hierarchical name
-  hangs off the binding). Because the binding is
-  throwaway, **the id is an address, not identity** — so anything persistent/cross-scope (a stored
-  `refines`, a resource's `type`, any wire `TypeRef`) carries the **global `{authority, name}`**, never
-  the local id. Rebind = a local re-home the service re-resolves.
+- **BeadID = a local address**, `/sys/packages/<binding>/<name…>` (the member's hierarchical name hangs
+  off the binding). Because the binding is throwaway, **the id is an address, not identity** — so
+  anything persistent/cross-scope (a stored `refines`, a resource's `type`, any wire `TypeRef`) carries
+  the **global `TypeRef`**, never the local id. Rebind = a local re-home the service re-resolves.
 
 ---
 
@@ -66,28 +69,47 @@ record and the proposal to Lydia for the core-wire pieces.
 
 ```
 type PackageMember is Bead {
-  authority?: Authority    // the Package's global identity — a URL (the spec doc, for now); omitted in-document
-  name:       PathString   // the member's global nominal name within `authority`; for a BeadType this is the `type` a TypeRef cites
-}                          // abstract — a concrete member is always one of the three below
+  packageAuthority?: Authority    // the Package's global identity — a URL (the spec doc, for now); omitted in-document
+  memberName:        PathString   // the member's own global name within the Package; for a BeadType this is the `type` a TypeRef cites
+}                                 // abstract + sealed — a concrete member is always one of the three below
 
 type BeadType  is PackageMember { refines?: ref<BeadType>, abstract?: bool,
-                                  bodySchema: BeadSchema, ancestors: [TypeRef] /* computed */ }
-type Operation is PackageMember { signature: Signature, implementation?: any,
+                                  bodySchema: BeadSchema,
+                                  ancestors: [TypeRef] /* computed: transitive supertypes (the refines chain to root) — §3 */ }
+type Operation is PackageMember { signature: Signature,
                                   pure?: bool, safe?: bool, idempotent?: bool, atomic?: bool }
 type Channel   is PackageMember { pushSchema?: BeadSchema, pullSchema?: BeadSchema,
                                   direction: "source"|"sink"|"duplex", retention: Retention,
                                   cardinality: "single"|"broadcast" }
 ```
 
+- **Field names (Donna 2026-12-05):** the base fields are **`packageAuthority`** + **`memberName`** —
+  the member's *own* identity, deliberately distinct from the `authority`/`type` pair a resource
+  envelope and a `TypeRef` carry to name a *type*. For a `BeadType`, `memberName` = the `type` a
+  `TypeRef` cites and `packageAuthority` = its `authority`. (Final core-field consistency is Lydia's
+  call in the core edit — Still-open #1.)
+- **`ancestors` = transitive *supertypes*** (not subtypes), computed — the `refines` chain up to root.
+  It is **`[TypeRef]`, not `[ref<BeadType>]`**, because a supertype can live in another Package:
+  `TypeRef` is the portable global identity that still names it when its authority isn't loaded, whereas
+  `ref<BeadType>` is a store-local pointer that breaks at the authority boundary. (The is-a machinery
+  is §3.)
+- **Dropped `Operation.implementation` (Donna 2026-12-05):** the old `implementation?: any` carrier
+  (core's "mounted AST; present ⇒ stored, absent ⇒ intrinsic native") is **removed** as a speculative
+  carrier — operations are intrinsic/native for now; a stored-body carrier can be re-added
+  non-breaking later. (Core change; see cli-scrub §4C.)
 - **Sealed to the three** — BDP has exactly three definitional kinds; a closed axis, not an extension
-  point.
+  point. **Enforcement (Donna's Q):** core is the sole author of `PackageMember` and its three
+  refinements, so nothing outside can add a fourth (refining a core-sealed base is closed to core); a
+  `sealed` marker makes it explicit where the language spells it, else it holds by construction. We
+  care only for the **exhaustive-match guarantee** — `reflect` returns `[PackageMember]` and consumers
+  match exactly three — which is cheap.
 - **Why a base, not a union:** `ref<PackageMember>` / `set<ref<PackageMember>>` only typecheck if
   `PackageMember` is a **nominal bead type** — a `ref` targets a nominal type (so the is-a closure
-  applies), not a bare structural union. And the base factors the shared `{authority, name}` instead
-  of repeating it per kind.
+  applies), not a bare structural union. And the base factors the shared identity instead of repeating
+  it per kind.
 - **The payoff (Donna's clincher):** "all members of a Package" is one filter — `isType PackageMember`
-  + `authority == X` — **binding-independent and version-robust** (it catches every binding of X).
-  This is why `authority`/`name` sit on the base: every member self-describes.
+  + `packageAuthority == X` — **binding-independent and version-robust** (it catches every binding of
+  X). This is why `packageAuthority`/`memberName` sit on the base: every member self-describes.
 - **Refinement stays type-only.** `PackageMember` does NOT make ops/channels refinable: `refines` is
   `ref<BeadType>`, bead types only; ops/channels never refine. The base is identity + the all-members
   handle, nothing more.
@@ -105,11 +127,17 @@ from the live arm (core.lumen:547), all ruled:
 - **DROP `Nominal`.** A type-as-value is either a **name** (`Type`) or a **structure** (the structural
   arms) — no third thing; its open `refinement?` bag was a non-starter. (Closes the in-source open
   question at core.lumen:544.)
-- **ADD `Ref { to: TypeRef }` — a resource reference (`ref<T>`)**, and **RENAME the type-as-value arm
+- **ADD `Ref { to?: TypeRef }` — a resource reference (`ref<T>`)**, and **RENAME the type-as-value arm
   `TypeRef` → `Type { to: TypeRef }`.** The old `TypeRef` arm collided with its own payload, and there
   was **no way to spell `ref<T>` at all** — the gap behind Donna's "TypeRef smell". The two are
   genuinely distinct: **`Type`** says the value *is* a value of the named nominal type; **`Ref`** says
-  the value *points to* a resource of that type. `ref<T>` is foundational, so it is a first-class arm.
+  the value *points to* a resource of that type. Naming (Donna's Q): kept **`Ref`** (not `ResourceRef`
+  — that collides with core's `Authority = ResourceRef`; and `Ref` matches `ref<T>`). **`to` is
+  optional** — omitted ⇒ `ref<any>`, an untyped reference.
+- **`Type` arm — OPEN, lean DROP (Still-open #2, Donna's Q).** The only nominal types are *bead*
+  types, and beads are *referenced* (`Ref`), not embedded by value — so a "value IS a nominal-typed
+  value, by name" arm may have no real use that `Ref` + the inline structural arms don't already cover.
+  Lean drop; confirm in the Lydia/Donna core pass.
 - **KEEP `JsonSchema { text }` as an advertised escape** — do NOT disallow advanced
   unconstrained-JSON-Schema uses; just don't require every implementation to support them.
   **Can't-process rule (Donna):** support is an advertised capability; an implementation that does not
@@ -119,6 +147,14 @@ from the live arm (core.lumen:547), all ruled:
   advertisement.
 - **ADD a closed refinement facet** so "100% structural" holds without an open bag: `Scalar` and
   `Array` gain a **fixed** constraint record (below). Enums stay `Union { options: [Literal] }`.
+- **Constraints & deterministic lowering (Donna's Q): yes.** The constraint facets
+  (`min`/`max`/`minLength`/`maxLength`/`pattern`/`format`/`minItems`/`maxItems`) are exactly the JSON
+  Schema validation keywords; Lumen expresses all of them, and `BeadSchema` → JSON Schema is one of its
+  four **deterministic** projections — byte-identical to the frozen subset (the whole reason the AST is
+  closed + structural).
+- **`DU.tag` (Donna's Q):** the `tag` is the **variant discriminant** — a peer discriminator field on
+  the wire, the DU selector — exactly Lumen's DU-arm discriminant (what `kind` used to spell before the
+  keyword was killed; DU = union-of-variants, the tag is the discriminant).
 - **Fold `PropertyDeclaration` into the record arm**; in BDP-type space the members are
   **properties** (Donna's term), carrying `required` + the access mode.
 
@@ -131,13 +167,13 @@ union BeadSchema =
   | Literal { value: any }
   | Record  { properties: [ { name: string, type: BeadSchema, required: bool,
                               access?: "computed" | "readonly" } ], open: bool }
-  | DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
+  | DU      { arms: [ { tag: string, payload?: BeadSchema } ] }   // tag = the variant discriminant (peer discriminator field)
   | Union   { options: [ BeadSchema ] }
   | Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer } }
   | Set     { element: BeadSchema, on?: [ LocalName ] }
-  | Type    { to: TypeRef }              // value IS a value of the named nominal type (the old `TypeRef` arm)
-  | Ref     { to: TypeRef }              // value is ref<T> — a reference to a resource of the named type
-  | JsonSchema { text: string }          // advertised escape; opaque-passthrough if unsupported
+  | Type    { to: TypeRef }        // names a nominal type — OPEN, lean DROP (Still-open #2)
+  | Ref     { to?: TypeRef }       // ref<T>; `to` omitted ⇒ ref<any> (untyped reference)
+  | JsonSchema { text: string }    // advertised escape; opaque-passthrough if unsupported
 ```
 
 Closed and structural but for the one advertised escape → implementable floor, and it still projects
@@ -166,11 +202,11 @@ Edge-spelling and is-a speed stay orthogonal — take the graph-native edge AND 
 
 - **Authoritative edge:** `refines: ref<BeadType>` (§2) — the graph-native edge.
 - **Type-side closure (computed, cached):** the service walks `refines` once at type-definition write
-  time and maintains, per type, its **ancestor chain** (`ancestors: [TypeRef]`, up to root) and its
-  **descendant set** (every type that refines it, directly or transitively). Population is keyed on
-  #types (dozens), immutable under a pinned authority, cacheable.
-- **Resources carry only their leaf `type`** — one `{authority, name}` identity, nothing
-  denormalized. `type` stays pure identity.
+  time and maintains, per type, its **ancestor chain** (`ancestors: [TypeRef]`, the supertypes up to
+  root) and its **descendant set** (every type that refines it, directly or transitively). Population
+  is keyed on #types (dozens), immutable under a pinned authority, cacheable.
+- **Resources carry only their leaf `type`** — one `TypeRef` identity, nothing denormalized. `type`
+  stays pure identity.
 - **is-a filtering** ("all resources that are-a `Issue`"): expand `Issue` → its descendant set
   `{Issue, Task, Bug, …}` (type-side, tiny, cached) → `WHERE resource.type IN (that set)` — a B-tree
   `IN` over a small set, the same index kept for exact-type queries. Reads stay fast; no second
@@ -187,6 +223,8 @@ Edge-spelling and is-a speed stay orthogonal — take the graph-native edge AND 
 
 ### Resolution `TypeRef → BeadType` — a `get` through the binding (partial)
 
+(`BeadType` is the successor to v0.2.x's `TypeDef` — see cli-scrub D3.)
+
 1. **authority absent** (relative) → the current/default binding → `get /sys/packages/<default>/<name>`.
 2. **authority = a locally bound URL** → reverse-lookup the URL among the `/sys/packages/<binding>`
    nodes (each carries `{authority, version}`) → `<binding>` → `get /sys/packages/<binding>/<name>`.
@@ -198,8 +236,8 @@ Edge-spelling and is-a speed stay orthogonal — take the graph-native edge AND 
 So resolution is a pure lookup + `get` — no Package graph, no authority→Package table (the binding node
 **is** the table, until the 0.2.4 Package bead slots in non-breaking). It is a reflection-layer
 capability, not a core primitive. Ops/channels have no analogous externalized reference — they are
-reached by plain `ref<Operation>`/`ref<Channel>` (id), and self-describe `{authority, name}` via the
-base for authority-scoped enumeration.
+reached by plain `ref<Operation>`/`ref<Channel>` (id), and self-describe their identity via the base
+for authority-scoped enumeration.
 
 ---
 
@@ -217,7 +255,7 @@ locally mounted tree, with a few exact-match escapes:
   the **shortest unique** match wins; ambiguity is an error that lists the candidates.
 
 - **`--authority <url> --type <name>` bypasses** the suffix search and the binding: it constructs the
-  literal `TypeRef { authority: <url>, name: <name> }` directly. The escape hatch for "I know exactly
+  literal `TypeRef { authority: <url>, type: <name> }` directly. The escape hatch for "I know exactly
   which one."
 - **PascalCase source → kebab wire/CLI form.** Type names are PascalCase in Lumen source and lower to
   kebab-case for the wire, the id, and the CLI (`BeadType` → `bead-type`). The fold happens at
@@ -238,9 +276,10 @@ locally mounted tree, with a few exact-match escapes:
 
 - **`<binding>`** is the throwaway local alias for a **Package** (an authority at a version).
   Immaterial, rebindable.
-- **`<name…>`** is the member's **hierarchical name** — variable-depth path segments, not a separate
-  "module" layer; the hierarchy is just the name. The member type is a **facet** (which refinement of
-  `PackageMember`), not a path segment — one namespace per binding, a name resolves to one member.
+- **`<name…>`** is the member's **hierarchical name** (its `memberName`) — variable-depth path
+  segments, not a separate "module" layer; the hierarchy is just the name. The member type is a
+  **facet** (which refinement of `PackageMember`), not a path segment — one namespace per binding, a
+  name resolves to one member.
 - The binding node at `/sys/packages/<binding>` **is** the binding record (`{authority, version}`);
   members are its children. No separate bindings table. (The 0.2.4 `Package` bead, when it lands, slots
   in here non-breaking.)
@@ -258,7 +297,7 @@ locally mounted tree, with a few exact-match escapes:
 
 ## §6 — the `bd reflect` surface (stdlib)
 
-One pure stdlib operation, a `kind` filter, a concrete `[PackageMember]` return:
+One pure stdlib operation, a `memberType` filter, a concrete `[PackageMember]` return:
 
 ```
 reflect(authority?: Authority, memberType?: "type" | "operation" | "channel")   // pure, safe
@@ -278,7 +317,7 @@ reflect(authority?: Authority, memberType?: "type" | "operation" | "channel")   
   (`bd reflect types …`) are reserved as sugar over `--member-type`.
 - The `PackageMember` base is what lets this be **one op** with a `[PackageMember]` return (sealed ⇒
   exhaustively matchable), not three ops + a client-side merge.
-- `--authority` filters on the member's own `authority` (§0) — binding-independent. Accepts the
+- `--authority` filters on the member's own `packageAuthority` (§0) — binding-independent. Accepts the
   authority URL; a binding name is a cheap client-side resolve.
 - Pure/safe, rides `call` — **no new wire protocol** (the wire bill is the `PackageMember`/re-parent in
   core, not the op).
@@ -294,6 +333,10 @@ Hybrid: an operation's **hierarchical name is the default command tree**, overri
   segment → the verb. An operation named `x/foo` in a Package bound as `quux` projects to `bd quux x
   foo` — **binding-rooted** (the binding name first, the name's segments next). A top-level `bar` →
   `bd quux bar`.
+- **Name vs id (Donna's Q):** the projection keys off the **`memberName`** (the member's own identity),
+  not the mutable bead id. By default the id's terminal segments *are* the `memberName` segments
+  (`/sys/packages/<binding>/<memberName…>`), so they're identical; they diverge only under a
+  rebind/remap, and keying off `memberName` keeps the CLI surface stable across a rebind.
 - **`extern.cli.*` overrides** the default per op or per name-group (rename, re-group, hide, promote).
 - **Segregation is the default, not forced.** Each Package gets its own binding-rooted subtree by
   default, so two authorities don't silently collide. But Packages **can** merge under one node via
@@ -313,6 +356,8 @@ Hybrid: an operation's **hierarchical name is the default command tree**, overri
     bead later is additive.
   - **`typeof` / `istype` as reflect verbs** — `bd reflect typeof <id>` → `ref<BeadType> | null`;
     `bd reflect istype <subject> <type>` → bool.
+  - an **`Operation` stored-body carrier** (the dropped `implementation?`), if a stored/mounted-AST
+    operation turns out to be needed.
 - **Retired:** `package.lumen`'s install-graph — `dependsOn` / semver resolution and the
   `packInstall|packUninstall|packList|packShow|packLock` pack-management surface. (A future Package
   bead need not carry the dependency machinery.)
@@ -324,10 +369,14 @@ Hybrid: an operation's **hierarchical name is the default command tree**, overri
 
 ## Still open (small)
 
-1. **Field naming** — `PackageMember.name` (general) vs v2's `BeadType.type`. I propose `name` on the
-   base; for a BeadType it is exactly the `type` a `TypeRef` cites. Lydia's call within the core edit.
-2. **`JsonSchema{text}` can't-process semantics** — the opaque-passthrough rule (§1), into spec prose
+1. **Field naming** — resolved to **`packageAuthority`** / **`memberName`** on the base (Donna
+   2026-12-05). Confirm core-field consistency with the envelope / `TypeRef` `authority`/`type` pair in
+   the core edit (Lydia).
+2. **The `Type` BeadSchema arm — keep or drop?** The only nominal types are bead types, which aren't
+   embedded by value, so `Ref` (pointer) + the inline structural arms may cover every case. Lean
+   **drop**; confirm in the Lydia/Donna core pass.
+3. **`JsonSchema{text}` can't-process semantics** — the opaque-passthrough rule (§1), into spec prose
    + an advertised capability flag.
-3. **Conformance author** — unassigned (Donna's call; not blocking authoring).
-4. **The core-wire increment's version label + sequencing with the `extern.*` rename** — both ride the
+4. **Conformance author** — unassigned (Donna's call; not blocking authoring).
+5. **The core-wire increment's version label + sequencing with the `extern.*` rename** — both ride the
    interface pass; Lydia/Donna sequence.
