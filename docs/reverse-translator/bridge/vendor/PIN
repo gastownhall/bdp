@@ -1,0 +1,17 @@
+# Vendored input for the OpenAPI -> Lumen (v0 bridge) translator.
+# Canonical source of truth, pinned. See docs/bridge/06-openapi-to-lumen-brief.md
+# in donnabox/bdp-rs (branch bridge/integration).
+source_repo   = github.com/gastownhall/beads
+source_ref    = main
+source_commit = c9d5848a9
+source_path   = internal/httpapi/spec/openapi.v0.yaml
+sha256        = f0619771a3157cccf9fd032f58bff5b594f7428535ae4763b47eaf2878e445b2
+sha256_short  = f0619771
+fetched       = 2026-12-06
+openapi       = 3.0.3
+operations    = 46
+schemas       = 101
+paths         = 40
+# openapi.v0.json is derived from openapi.v0.yaml via gopkg.in/yaml.v3 (object keys
+# alphabetized by the Go json encoder); the YAML is authoritative. The stdlib-only
+# Python tooling reads the JSON.
