@@ -2413,7 +2413,21 @@ mod tests {
         // subjects return a single-chunk export, so no case drives the multi-chunk frame placement
         // yet. No denominator row moves — the chunk framing adds no op and no fault (its refusals
         // are the existing #ExportEnd `400`s), and the reply header is appendix prose.
-        const OBLIGATIONS: usize = 111;
+        //
+        // 111 -> 119: BDP Reflection V1 (gastownhall/bdp#653) adds EIGHT `/// normative:` lines to
+        // core.lumen and rewrites TWO in place (the BeadSchema wire-form line, now naming
+        // `Record { properties }` and `Ref { to? }`; the intrinsic-operation addressing line).
+        // The eight: fixed core type paths; the closed BeadSchema union with its one opaque
+        // `JsonSchema` escape; PackageMember is abstract (the member-type axis);
+        // `packageAuthority` + `memberName` are identity; one name namespace per authority;
+        // `refines` may cross authorities; a relationship type is a refinement; relationship
+        // lineage roots at core `rel`. No core operation is added
+        // (`reflect` is a stdlib pack member), so the denominator is unchanged at 13 ops + 36
+        // faults. As with #634/#637, the new obligations surface as named REGISTRATION-backlog
+        // items; their Behavioural-vs-Waived disposition is separate triage, not ruled here.
+        // (The #653 count was computed against the pre-Vary/#630 base of 108; rebased onto main's
+        // 111, the same +8 reflection delta lands the parsed total at 119.)
+        const OBLIGATIONS: usize = 119;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
