@@ -76,6 +76,14 @@ reusable scope). A scope that advertises write primitives passes discovery and i
 then refused by `core.read-only`. The kit still reads the stdlib pack's
 advertisement from a `packs` member, which Core does not define.
 
+Export holds exactly the scope's Durable resources (`core.lumen` `StorageClass`): an
+Ephemeral or Intrinsic resource in either export fails `core.export`, and so does a
+Durable one the export leaves out. A resource that states no storage class counts
+as Durable. A `type-def` body is checked against Core 0.2.3-rc3's `TypeDef`, the
+last shape Core gave it before RC3.1 moved the type-definition bead to a later
+stdlib profile: the type's own `authority` and `name`, `refines` as a `TypeRef`
+(`authority`, `type`), and each property's `computed` or `readonly` access mode.
+
 Refusal probes use syntactically valid HTTP request targets. For example, history
 rejects conflicting `after` and `from` positions with a BDP Problem and cause
 header. A raw malformed percent escape can be rejected by an HTTP gateway before

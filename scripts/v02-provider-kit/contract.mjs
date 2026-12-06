@@ -307,25 +307,24 @@ export function descriptor(value) {
     }
   }
   if (kind === "type-def") {
-    record(body, ["refines", "abstract", "properties"], ["properties"]);
+    // Core 0.2.3-rc3's TypeDef, PropertyDeclaration and TypeRef (core.lumen L479-509 and L546-554
+    // at bdp-core-0.2.3-rc3). RC3.1 moved the type-definition bead out of Core to a later stdlib
+    // profile, so this is the last shape Core defined for it.
+    record(body, ["authority", "name", "refines", "abstract", "properties"], ["properties"]);
+    if (body.authority !== undefined) reference(body.authority);
+    if (body.name !== undefined) string(body.name);
     if (body.refines !== undefined) {
-      record(body.refines, ["authority", "path"], ["path"]);
-      string(body.refines.path);
+      record(body.refines, ["authority", "type"], ["type"]);
+      string(body.refines.type);
       if (body.refines.authority !== undefined) reference(body.refines.authority);
     }
     if (body.abstract !== undefined) boolean(body.abstract);
     requireThat(Array.isArray(body.properties), "Type properties must be declarations");
     for (const p of body.properties) {
-      record(
-        p,
-        ["name", "type", "computed", "initOnly", "serviceManaged", "readOnly"],
-        ["name", "type"],
-      );
+      record(p, ["name", "type", "computed", "readonly"], ["name", "type"]);
       string(p.name);
       beadSchema(p.type);
-      const modes = ["computed", "initOnly", "serviceManaged", "readOnly"].filter(
-        (k) => p[k] !== undefined,
-      );
+      const modes = ["computed", "readonly"].filter((k) => p[k] !== undefined);
       modes.forEach((k) => {
         boolean(p[k]);
       });

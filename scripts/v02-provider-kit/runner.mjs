@@ -832,12 +832,13 @@ export async function runV02Provider(target, options = {}) {
         "Export is truncated or count is wrong",
       );
       for (const r of lines) resource(r, { revisionModel: caps.scope.revisionModel });
-      requireThat(
-        lines.every((r) => r.storageClass?.kind !== "ephemeral"),
-        "Export leaked ephemeral resources",
-      );
+      // Export includes only Durable resources (core.lumen L374): never an Ephemeral one, and never
+      // an Intrinsic one, which is computed by the service and not stored. A resource that states
+      // no storage class is taken as Durable.
+      const durable = (r) => (r.storageClass?.kind ?? "durable") === "durable";
+      requireThat(lines.every(durable), "Export holds a resource that is not Durable");
       if (resources) {
-        const expected = resources.filter((r) => r.storageClass?.kind !== "ephemeral");
+        const expected = resources.filter(durable);
         sameSet(lines, expected);
         const byId = new Map(expected.map((r) => [key(r), canonical(r)]));
         requireThat(
@@ -864,6 +865,7 @@ export async function runV02Provider(target, options = {}) {
             end.count === records.length,
           "History export incomplete",
         );
+        requireThat(records.every(durable), "History export holds a resource that is not Durable");
         const keys = new Set();
         for (const r of records) {
           resource(r);
@@ -872,12 +874,11 @@ export async function runV02Provider(target, options = {}) {
           keys.add(k);
         }
         // Checked against the inventory when it completed, like the current-state export above.
-        for (const r of resources ?? [])
-          if (r.storageClass?.kind !== "ephemeral")
-            requireThat(
-              keys.has(canonical([key(r), r.id.rev])),
-              "History export omits a known revision",
-            );
+        for (const r of (resources ?? []).filter(durable))
+          requireThat(
+            keys.has(canonical([key(r), r.id.rev])),
+            "History export omits a known revision",
+          );
       }
       if (!caps.core.export.revisions)
         await fault("-/export?revisions=true", [400], "invalid-parameter");

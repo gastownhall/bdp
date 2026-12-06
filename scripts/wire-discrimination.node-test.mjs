@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runV02Provider } from "./v02-provider-kit.mjs";
 import { serveFixture } from "./test-support/v02-kit-provider.mjs";
-import { capabilities } from "./v02-provider-kit/contract.mjs";
+import { capabilities, descriptor } from "./v02-provider-kit/contract.mjs";
 
 // Preserved from scripts/v02-provider-kit.node-test.mjs when its clause-census was retired
 // (adbbdb20). These two checks are census-INDEPENDENT: each asserts the checker's own
@@ -230,6 +230,73 @@ test("rows that compare against the inventory wait for it when it fails", async 
     await f.cleanup();
   }
 });
+
+// Export includes only Durable resources (core.lumen L374). The fixture's data is Durable and its
+// capabilities and channel are Intrinsic, so core.export expects exactly the Durable ones, in the
+// current-state export and in the history export, and fails either export when it holds an
+// Intrinsic resource or omits a Durable one.
+for (const [mutation, expected] of [
+  ["extended", "pass"],
+  ["extended-export-intrinsic", "fail"],
+  ["extended-export-omits-durable", "fail"],
+  ["extended-history-export-intrinsic", "fail"],
+  ["extended-history-export-omits-durable", "fail"],
+])
+  test(`core.export expects exactly the Durable resources: ${mutation}`, async () => {
+    const f = await serveFixture(mutation);
+    try {
+      const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+      const row = r.obligations.find((x) => x.id === "core.export");
+      assert.equal(row?.state, expected, JSON.stringify(row));
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+// A type definition is checked against Core 0.2.3-rc3's TypeDef (its core.lumen L479-509 and
+// L546-554): the type's own `authority` and `name`, `refines` as a TypeRef `{ authority?, type }`,
+// and a property's access modes `computed` and `readonly`, at most one of them set.
+const typeDef = (body) => ({
+  id: { id: "types/note", rev: "1" },
+  type: "core/type-def",
+  body,
+});
+const rc3TypeDef = () => ({
+  authority: { scope: "https://example.test/", id: "types" },
+  name: "note/task",
+  refines: { authority: { id: "types" }, type: "note" },
+  abstract: false,
+  properties: [
+    { name: "title", type: { type: "string" } },
+    { name: "updated", type: { type: "string" }, readonly: true },
+    { name: "words", type: { type: "number" }, computed: true },
+  ],
+});
+test("descriptors admit Core 0.2.3-rc3's TypeDef", () => {
+  descriptor(typeDef(rc3TypeDef()));
+  descriptor(typeDef({ properties: [{ name: "title", type: { type: "string" } }] }));
+});
+for (const [name, mutate] of [
+  ["an unknown TypeDef member", (b) => (b.bodySchema = {})],
+  ["no properties", (b) => delete b.properties],
+  ["a non-string name", (b) => (b.name = 1)],
+  ["an authority that is not a reference", (b) => (b.authority = "types")],
+  ["refines by a pre-rc3 path", (b) => (b.refines = { path: "note" })],
+  ["refines without its type", (b) => delete b.refines.type],
+  [
+    "a pre-rc3 readOnly property",
+    (b) => (b.properties[1] = { ...b.properties[1], readOnly: true }),
+  ],
+  ["the dropped initOnly", (b) => (b.properties[0].initOnly = true)],
+  ["a non-boolean readonly", (b) => (b.properties[1].readonly = "yes")],
+  ["both computed and readonly", (b) => (b.properties[2].readonly = true)],
+])
+  test(`descriptors reject a TypeDef outside Core 0.2.3-rc3: ${name}`, () => {
+    const b = rc3TypeDef();
+    descriptor(typeDef(b));
+    mutate(b);
+    assert.throws(() => descriptor(typeDef(b)));
+  });
 
 // Leak guard (the census-independent third assertion of the retired mutant family): the
 // checker must not echo a server-supplied value into its report. The sentinel

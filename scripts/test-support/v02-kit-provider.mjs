@@ -27,7 +27,11 @@ export async function serveFixture(mutation = "none") {
       pull: { sse: false, jsonl: true, filter: false, selector: false },
       export: { revisions: false, selector: false },
     },
-    scope: { storageClasses: [], revisionModel: "versioned", idModel: "permanent" },
+    scope: {
+      storageClasses: [{ kind: "durable" }],
+      revisionModel: "versioned",
+      idModel: "permanent",
+    },
     packs: { stdlib: { query: { via: true }, count: {} } },
   };
   // A scope advertising the alias overlay: the kit must FLAG the unexercised read
@@ -52,11 +56,13 @@ export async function serveFixture(mutation = "none") {
       import: { historyRestore: false },
       call: { async: false },
     });
-  const wrap = (id, type, body) => ({
+  // The scope's data is Durable, as a store's authored resources are; its capabilities and
+  // changefeed channel are Intrinsic, computed by the service and not stored (core.lumen L373-374).
+  const wrap = (id, type, body, kind = "durable") => ({
     id: { id, rev: "1" },
     type,
     body,
-    storageClass: { kind: "intrinsic" },
+    storageClass: { kind },
   });
   const a = wrap("a", "note", { title: "Alpha", priority: 10, tags: ["red"] }),
     b = wrap("b", "note/task", { title: "Beta", priority: 2, tags: ["blue"] }),
@@ -66,14 +72,19 @@ export async function serveFixture(mutation = "none") {
     b,
     c,
     wrap("edge/ab", "edge", { source: { id: "a" }, target: { id: "b" } }),
-    wrap("sys/capabilities", "capabilities", caps),
-    wrap("sys/changes", "channel", {
-      direction: "source",
-      pushSchema: null,
-      pullSchema: { type: "object" },
-      retention: { kind: "forever" },
-      cardinality: "broadcast",
-    }),
+    wrap("sys/capabilities", "capabilities", caps, "intrinsic"),
+    wrap(
+      "sys/changes",
+      "channel",
+      {
+        direction: "source",
+        pushSchema: null,
+        pullSchema: { type: "object" },
+        retention: { kind: "forever" },
+        cardinality: "broadcast",
+      },
+      "intrinsic",
+    ),
   ];
   // Under `unversioned` a resource carries no `rev` (RevisionModel#1 / resource contract).
   if (mutation === "reusable") for (const r of data) delete r.id.rev;
@@ -441,14 +452,29 @@ export async function serveFixture(mutation = "none") {
         if (!extended && url.searchParams.get("revisions") === "true")
           fail(422, "capability-not-supported");
         contentType = "application/jsonl";
+        // Export includes only Durable resources (core.lumen L374). The mutations break that each
+        // way, an Intrinsic resource exported or a Durable one left out, in both exports or only in
+        // the history export.
+        const history = url.searchParams.get("revisions") === "true";
+        let exported = data.filter((r) => r.storageClass.kind === "durable");
+        if (
+          mutation === "extended-export-intrinsic" ||
+          (history && mutation === "extended-history-export-intrinsic")
+        )
+          exported = data;
+        if (
+          mutation === "extended-export-omits-durable" ||
+          (history && mutation === "extended-history-export-omits-durable")
+        )
+          exported = exported.slice(1);
         const records = [
           {
             kind: "export-begin",
             scope: `${origin}/`,
             cursor: mutation === "export-cut" ? "wrong-cut" : "cut",
           },
-          ...data,
-          { kind: "export-end", count: mutation === "export-count" ? 999 : data.length },
+          ...exported,
+          { kind: "export-end", count: mutation === "export-count" ? 999 : exported.length },
         ];
         if (mutation === "export-truncated") records.pop();
         if (mutation === "export-state") records[1] = { ...records[1], body: { title: "changed" } };
