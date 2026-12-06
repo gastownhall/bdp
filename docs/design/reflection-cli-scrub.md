@@ -54,28 +54,29 @@ Donna/Lydia:** confirm `extern.cli.*` as the label and the sequencing. (See refl
 
 ## 3. Divergences — current bdp-cli.md / core vs the locked model
 
-- **D1 — `--authority` meaning (soft; aligns).** bdp-cli.md §6 (257–268) spells `--authority` as a
-  **bare `PackageRef` (`{id, scope?, rev?}`)** — a ref to a Package resource. The locked model has
-  `--authority <url>` = the Package's **global identity (a URL)**, and `--authority <url> --type <name>`
-  = the literal `TypeRef{authority,name}`. **These reconcile:** core *already* models `authority` as a
-  URL/defining-body ref with optional `rev` (core.lumen:224, 290–291 — "authority MAY be
-  caller-supplied … else server-resolved from type; installed default → IANA → ad-hoc"). So
-  `--authority <url>` is the same axis, just the URL spelling the §6 "Known limit" note (266–268)
-  already anticipated. **Edit:** §6 `--authority` accepts the URL form (and the bare-ref remains sugar);
-  no core change to the `authority` axis itself.
+- **D1 — `--authority` is just an `Authority` URL; `PackageRef` is gone.** bdp-cli.md §6 (257–268)
+  spells `--authority` as a bare **`PackageRef` (`{id, scope?, rev?}`)**. **`PackageRef` (and
+  `PackageDef`) are retired** — the Package bead is deferred to 0.2.4, and the authority URL + binding
+  node do its job, so there is no `PackageRef` to carry. `--authority <url>` carries an **`Authority`
+  (a URL)** directly — exactly what core already models (core.lumen:224, 290–291 — authority
+  caller-supplied or server-resolved from type; default → IANA → ad-hoc; `authority.rev` pins).
+  **Edit:** strip the `PackageRef` framing from §6; `--authority <url>` = the Authority URL (the §6
+  "Known limit" note about scope/rev is subsumed — `rev` rides the URL). A JSON-object value stays
+  refused.
 - **D2 — `--kind` is already banned, which is why `--member-type` is right.** §6 (270–275): "There is
   **no `--kind` flag and no `kind` argument** … the subtype selector is `--type` only." That ban is
   about **create / concrete-type selection**. Our **`--member-type`** is a *different* axis — the
   `reflect` filter (type|operation|channel) — so there is no contradiction, and it correctly avoids the
   overloaded `kind`. **Edit:** a one-line note in §7 that `--member-type` is the reflect filter, not a
   `--kind` resurrection.
-- **D3 — §7 introspection is `type`/`pack` wrappers over `TypeDef`/`PackageDef`.** §7 (339–354) makes
-  `bd type` / `bd pack` convenience wrappers over `show`/`list` of `TypeDef` / `PackageDef` resources.
-  The locked model: members are `BeadType` / `Operation` / `Channel` (`PackageMember`), surfaced by
-  **`bd reflect`**. `TypeDef` → **`BeadType`** (its successor); `PackageDef` → the **deferred 0.2.4
-  Package bead** (for now the authority URL + binding node). **Edit:** restructure §7 around
-  `bd reflect` (reflection-beadtype.md §6/§7); keep `bd type` / `bd pack` as **sugar** over
-  `bd reflect` where they still read well; retire the `TypeDef`/`PackageDef` names.
+- **D3 — §7 introspection: `TypeDef` → `BeadType`, `PackageDef`/`PackageRef` gone.** §7 (339–354) makes
+  `bd type` / `bd pack` wrappers over `show`/`list` of `TypeDef` / `PackageDef`. **`TypeDef` is replaced
+  by the `BeadType` we just defined**; **`PackageDef` / `PackageRef` are gone** (the Package bead is
+  deferred to 0.2.4). Members surface via **`bd reflect`** over `BeadType` / `Operation` / `Channel`
+  (`PackageMember`). **Edit:** restructure §7 around `bd reflect` (reflection-beadtype.md §6/§7);
+  `bd type` stays as sugar over `bd reflect --member-type type`; `bd pack` becomes a thin listing over
+  the **binding nodes** (`/sys/packages/<binding>` = authority + version), or defers with the Package
+  bead; retire the `TypeDef` / `PackageDef` / `PackageRef` names.
 - **D4 — type-name resolution is narrower than §4.** §6 (270–275) resolves `--type` by **last segment
   only**, ambiguous → refused. Locked §4 generalizes: `://`→plain-URL exact · `content/…`→IANA exact ·
   leading `/`→absolute BeadID · else **shortest-unique suffix** (not strictly last-segment). **Edit:**
@@ -98,12 +99,13 @@ Donna/Lydia:** confirm `extern.cli.*` as the label and the sequencing. (See refl
    `--authority <url> --type <name>` literal-`TypeRef` bypass + PascalCase→kebab lowering + type-driven
    flag parsing keyed on the param's BeadSchema arm (`Ref`/`Type` take the grammar). Supersedes the
    last-segment-only rule (D4).
-2. **§6 `--authority`**: accept the URL form, bare-ref as sugar (D1); keep "JSON object is refused".
+2. **§6 `--authority`**: strip the retired `PackageRef` framing; `--authority <url>` carries the
+   `Authority` URL (D1); keep "a JSON object is refused".
 3. **§7 restructure around `bd reflect`** (D3): one `reflect` op; `bd reflect [--member-type
    type|operation|channel] [--authority <url>]`; `type`/`operation`/`channel` subtrees as sugar over
-   `--member-type`; `bd type`/`bd pack` kept as sugar; `TypeDef`→`BeadType`, `PackageDef`→deferred
-   Package; note `--member-type` ≠ `--kind` (D2). `scope`/`capabilities` unchanged
-   (`bd show sys/capabilities`).
+   `--member-type`; `bd type`/`bd pack` kept as sugar; `TypeDef`→`BeadType`; `PackageDef`/`PackageRef`
+   retired (`bd pack` → listing over binding nodes, or deferred); note `--member-type` ≠ `--kind` (D2).
+   `scope`/`capabilities` unchanged (`bd show sys/capabilities`).
 4. Note the projection vocabulary is `extern.cli.*` (canonical), migration deferred (§2).
 
 ### B. `specs/src/packs/stdlib/stdlib.lumen` — **mine** (next to the alias ops)
