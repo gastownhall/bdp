@@ -78,11 +78,36 @@ def _default_lit(v, where):
     gap(where, f'field default {v!r} not a scalar/list (dropped)')
     return 'null'
 
+_REFINED_PRIM = re.compile(r'^(string|integer|number|bool)\s*\{')
+
 def inv_type(s, where='type'):
+    # a Lumen type expression for a JSON Schema fragment. OpenAPI-3.0 `nullable:true`
+    # (A8) maps to a `| null` union arm; the rest is delegated. Nested calls route
+    # back through here, so nullability composes.
+    if isinstance(s, dict) and s.get('nullable') is True:
+        inner = inv_type({k: v for k, v in s.items() if k != 'nullable'}, where)
+        # The forward lowers `plain | null`, `[T] | null`, `[T]{bounds} | null` and
+        # `{..} | null`, but NOT a refined-PRIMITIVE arm (`string { facets } | null`
+        # mis-lowers). For that one shape keep the refinement (the matching bound)
+        # and record the dropped nullability as the A8 residual.
+        if _REFINED_PRIM.match(inner):
+            gap(where, f'nullable on a refined primitive ({inner!r}): kept the '
+                       f'refinement, dropped `| null` (forward cannot lower a refined '
+                       f'scalar union arm) — A8 residual on this field')
+            return inner
+        return inner + ' | null'
+    return _inv_type0(s, where)
+
+def _inv_type0(s, where='type'):
     # a Lumen type expression for a JSON Schema fragment (field type / array item
     # / union arm / top-level RHS). Returns a string.
     if s is None or s == {}:
         return 'any'
+    # `description` is never representable on a nested type/field and is always
+    # dropped (the caller logs the gap); strip it so it cannot defeat the enum/
+    # const guards below (which key off the exact remaining key set).
+    if isinstance(s, dict) and 'description' in s:
+        s = {k: v for k, v in s.items() if k != 'description'}
     keys = set(s.keys())
     # pure $ref
     if keys == {'$ref'}:
@@ -107,22 +132,28 @@ def inv_type(s, where='type'):
         return 'null'
     if t == 'string':
         extras = {k: v for k, v in s.items() if k not in ('type', 'description')}
-        if not extras:
-            return 'string'
-        return 'string { ' + _constraints_expr(extras) + ' }'
+        expr = _constraints_expr(extras) if extras else ''
+        return 'string { ' + expr + ' }' if expr else 'string'
     if t in ('number', 'integer', 'boolean'):
         base = _PRIM[t]
         extras = {k: v for k, v in s.items() if k not in ('type', 'description')}
-        if not extras:
-            return base
-        return base + ' { ' + _constraints_expr(extras) + ' }'
+        expr = _constraints_expr(extras) if extras else ''
+        return base + ' { ' + expr + ' }' if expr else base
     if t == 'array':
-        extra = {k for k in s if k not in ('type', 'items', 'description')}
-        if 'uniqueItems' in extra:
+        inner = '[ ' + inv_type(s.get('items', {}), where) + ' ]'
+        bounds = {k: s[k] for k in ('minItems', 'maxItems') if k in s}
+        other = {k for k in s if k not in
+                 ('type', 'items', 'description', 'minItems', 'maxItems')}
+        if 'uniqueItems' in other:
             gap(where, 'array uniqueItems (set<T>) not emitted as a generic')
-        if extra - {'uniqueItems'}:
-            gap(where, f'array extra keys {sorted(extra)}')
-        return '[ ' + inv_type(s.get('items', {}), where) + ' ]'
+        if other - {'uniqueItems'}:
+            gap(where, f'array extra keys {sorted(other)}')
+        # array count bounds lower through a trailing refinement block
+        # `[ T ] { minItems: N, maxItems: M }` (the forward reads the brace block;
+        # the spec's `#` count sugar is not what the forward consumes).
+        if bounds:
+            return inner + ' { ' + _constraints_expr(bounds) + ' }'
+        return inner
     if t == 'object':
         return '{ ' + inv_record_fields(s, where, inline=True) + ' }'
     # oneOf / allOf appearing inline (rare)
@@ -152,14 +183,29 @@ def inv_record_fields(s, where, inline):
         if default is not None:
             texpr += ' = ' + _default_lit(default, where + '.' + name)
         fields.append(f'{name}{opt}: {texpr}')
-    if s.get('additionalProperties') is True:
+    ap = s.get('additionalProperties')
+    if isinstance(ap, dict):
+        # A typed map `additionalProperties: <schema>` (A5). 0.2.3 has no `map<K,V>`
+        # surface and the forward has no typed-overflow or opaque-passthrough form,
+        # so emit the closest LOWERABLE shape — an OPEN record — which re-forwards
+        # to additionalProperties:true. The VALUE TYPE is lost (tracked: map<K,V> is
+        # a 0.2.4 Lumen addition); openness is preserved (better than a closed {}).
         fields.append('...: any')
-    elif s.get('additionalProperties') not in (False, None):
+        gap(where, f'typed map additionalProperties:<schema> -> open `...: any` '
+                   f'(value type {inv_type(ap, where)!r} lost; needs map<K,V>, 0.2.4)')
+    elif ap is True:
+        fields.append('...: any')
+    elif ap is None and s.get('type') == 'object':
+        # The spec OMITS additionalProperties. In JSON Schema an omitted
+        # additionalProperties means OPEN (equivalent to `true`), so emit an open
+        # record: it lowers to additionalProperties:true, which is semantically
+        # identical to the omission. Forward-PRODUCED docs always emit
+        # additionalProperties explicitly (true/false), so `ap is None` never
+        # holds on round-trip input — the core fixpoint is unaffected.
+        fields.append('...: any')
+    elif ap not in (False, None):
         gap(where, f'additionalProperties is a schema, not bool (not expressible)')
-    if s.get('additionalProperties') is None and s.get('type') == 'object':
-        # forward always emits additionalProperties:false; absence re-forwards to
-        # closed, so an OPEN-by-default foreign object silently closes.
-        gap(where, 'object omits additionalProperties (re-forwards as closed)')
+    # ap is False -> a closed record (no sentinel), matching the forward default.
     sep = ',\n  ' if not inline else ', '
     return sep.join(fields)
 

@@ -72,12 +72,16 @@ def extract_op(doc, path, method, op):
     params = []
     for p in op.get('parameters', []):
         p = resolve(doc, p)
+        sch = p.get('schema', {})
+        # a param's human doc may sit on the parameter or on its schema
+        pdesc = p.get('description') or (sch.get('description') if isinstance(sch, dict) else None)
         params.append({
             'name': p.get('name'),
             'loc': p.get('in'),
             'required': bool(p.get('required', False)),
-            'schema': p.get('schema', {}),
-            'type': schema_summary(p.get('schema', {})),
+            'schema': sch,
+            'type': schema_summary(sch),
+            'description': pdesc,
         })
     # request body -> flattened top-level members
     body_members = []
@@ -98,6 +102,7 @@ def extract_op(doc, path, method, op):
                     'required': pname in req,
                     'schema': psch,
                     'type': schema_summary(psch),
+                    'description': psch.get('description') if isinstance(psch, dict) else None,
                 })
     # responses
     responses = op.get('responses', {})
@@ -126,6 +131,8 @@ def extract_op(doc, path, method, op):
         'operationId': oid,
         'method': method.upper(),
         'path': path,
+        'summary': op.get('summary'),
+        'description': op.get('description'),
         'params': params,
         'bodyRef': body_ref,
         'bodyMembers': body_members,

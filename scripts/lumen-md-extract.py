@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+# lumen-md-extract — the cfront / C-preprocessor-style docblock extractor for the
+# primordial literate Lumen form. Pulls every ```lumen!``` fenced block from a
+# `.lumen.md` document, in document order, and concatenates them into a plain
+# `.lumen` file that the existing (non-literate) Lumen backend eats unchanged.
+#
+# This is deliberately a FRONT-END, not a grammar: the declaration language inside
+# the fences is ordinary current-syntax Lumen. Self-contained (stdlib only) so the
+# BDP backend can vendor it verbatim.
+#
+#   v0.lumen  ==  extract(v0.lumen.md)      # source of truth is the .md
+#
+# Usage:
+#   lumen-md-extract.py <in.lumen.md> [out.lumen]     # write (or stdout) the .lumen
+#   lumen-md-extract.py --check <in.lumen.md> <out.lumen>   # drift check (exit 1 on drift)
+import re, sys
+
+FENCE = 'lumen!'
+_FENCE_RE = re.compile(r'^```' + re.escape(FENCE) + r'[ \t]*\n(.*?)\n```[ \t]*$',
+                       re.MULTILINE | re.DOTALL)
+GENERATED_HEADER = (
+    '// GENERATED — do not edit. Derived from v0.lumen.md by\n'
+    '// scripts/lumen-md-extract.py (extract of the ```' + FENCE + '``` fences).\n')
+
+def extract(md_text):
+    blocks = [m.group(1).rstrip('\n') for m in _FENCE_RE.finditer(md_text)]
+    return GENERATED_HEADER + '\n' + '\n\n'.join(blocks).rstrip('\n') + '\n'
+
+def main():
+    args = sys.argv[1:]
+    if args and args[0] == '--check':
+        if len(args) != 3:
+            print('usage: lumen-md-extract.py --check <in.lumen.md> <out.lumen>', file=sys.stderr)
+            sys.exit(2)
+        md = open(args[1]).read()
+        want = open(args[2]).read()
+        got = extract(md)
+        if got != want:
+            print(f'DRIFT: extract({args[1]}) != {args[2]} — regenerate the .lumen', file=sys.stderr)
+            sys.exit(1)
+        print(f'ok: {args[2]} == extract({args[1]})')
+        return
+    if not args:
+        print('usage: lumen-md-extract.py <in.lumen.md> [out.lumen]', file=sys.stderr)
+        sys.exit(2)
+    md = open(args[0]).read()
+    out = extract(md)
+    if len(args) > 1:
+        open(args[1], 'w').write(out)
+    else:
+        sys.stdout.write(out)
+
+if __name__ == '__main__':
+    main()
