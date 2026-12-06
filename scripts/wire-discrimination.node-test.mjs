@@ -48,7 +48,7 @@ test("ListCaps requires a boolean compactFilter, rejecting both omission and a n
       get: { selector: true },
       list: { conditions: [], selector: true, sort: false, compactFilter: false },
     },
-    scope: { storageClasses: [], revisionModel: "versioned" },
+    scope: { storageClasses: [], revisionModel: "versioned", idModel: "permanent" },
   });
   // Present and boolean is accepted.
   capabilities(caps());
@@ -60,6 +60,175 @@ test("ListCaps requires a boolean compactFilter, rejecting both omission and a n
   const stringly = caps();
   stringly.core.list.compactFilter = "false";
   assert.throws(() => capabilities(stringly));
+});
+
+// Core 0.2.3's capability records, core.lumen L1653-1856. Every member of every record, each
+// optional one present, so the closed records are checked against the whole definition.
+const core023 = () => ({
+  core: {
+    get: { selector: true },
+    list: {
+      // L1752: the advertised spelling is the wire `kind`, kebab-case.
+      conditions: [
+        "compare",
+        "matches",
+        "has",
+        "missing",
+        "contains",
+        "contains-any",
+        "excludes",
+        "is-type",
+      ],
+      selector: true,
+      sort: true,
+      compactFilter: false,
+      maxLimit: 100,
+    },
+    pull: { sse: true, jsonl: true, filter: false, selector: false },
+    create: { serverAllocatesId: true, clientProposedId: true, idempotencyKey: true },
+    put: { ifRevision: true, ifAbsent: true, precondition: true },
+    patch: { ifRevision: true, precondition: true },
+    delete: {
+      ifRevision: true,
+      precondition: true,
+      referentialIntegrity: true,
+      cascade: true,
+      dryRun: true,
+    },
+    revisions: { selector: true },
+    export: { revisions: true, selector: true },
+    import: { historyRestore: true, window: 100 },
+    push: { maxBatch: 10, window: 100 },
+    call: { async: true },
+    cancel: {},
+  },
+  scope: {
+    storageClasses: [{ kind: "durable" }],
+    revisionModel: "versioned",
+    idModel: "permanent",
+    aliases: {},
+    bodyFormSpill: false,
+  },
+});
+
+test("capabilities accepts every record and member Core 0.2.3 defines", () => {
+  capabilities(core023());
+  // The members core.lumen marks optional (`?`) may be left out.
+  const minimal = core023();
+  for (const k of ["list", "pull", "create", "put", "patch", "delete", "revisions"])
+    delete minimal.core[k];
+  for (const k of ["export", "import", "push", "call", "cancel"]) delete minimal.core[k];
+  delete minimal.scope.aliases;
+  delete minimal.scope.bodyFormSpill;
+  capabilities(minimal);
+  const bare = core023();
+  delete bare.core.list.maxLimit;
+  for (const k of ["referentialIntegrity", "cascade", "dryRun"]) delete bare.core.delete[k];
+  delete bare.core.import.window;
+  bare.core.push = {};
+  capabilities(bare);
+});
+
+// Each mutation leaves the record outside Core 0.2.3 by exactly one member or rule. The
+// unmutated record is accepted first, so a rejection here is the mutation's and not the base's.
+for (const [name, mutate] of [
+  // L1752: the pre-#606 camelCase spellings are not ConditionKinds.
+  ["camelCase containsAny", (c) => (c.core.list.conditions[5] = "containsAny")],
+  ["camelCase isType", (c) => (c.core.list.conditions[7] = "isType")],
+  ["an undefined condition kind", (c) => c.core.list.conditions.push("near")],
+  ["a repeated condition kind", (c) => c.core.list.conditions.push("compare")],
+  // L1666-1693: the core record is closed.
+  ["an undefined core primitive", (c) => (c.core.apply = {})],
+  // L1771-1776: CreateCaps' three members are required.
+  ["create without idempotencyKey", (c) => delete c.core.create.idempotencyKey],
+  // L1782-1787: PutCaps' guards are required booleans.
+  ["put without ifAbsent", (c) => delete c.core.put.ifAbsent],
+  ["put without precondition", (c) => delete c.core.put.precondition],
+  ["a non-boolean put guard", (c) => (c.core.put.ifRevision = "true")],
+  // L1793-1796: the If-Match guard is `ifRevision`, not the pre-0.2.3 `ifMatch`.
+  ["patch with ifMatch", (c) => (c.core.patch.ifMatch = true)],
+  ["patch without ifRevision", (c) => delete c.core.patch.ifRevision],
+  ["delete without precondition", (c) => delete c.core.delete.precondition],
+  ["a non-boolean delete dryRun", (c) => (c.core.delete.dryRun = 1)],
+  // L1807: `cascade` requires `referentialIntegrity`.
+  ["delete cascade without referentialIntegrity", (c) => delete c.core.delete.referentialIntegrity],
+  // L1817: RevisionsCaps carries a required `selector`.
+  ["revisions without selector", (c) => (c.core.revisions = {})],
+  // L1681: `revisions` is offered only by a versioned scope.
+  ["revisions on an unversioned scope", (c) => (c.scope.revisionModel = "unversioned")],
+  // L1822-1827: ExportCaps' `selector` is required.
+  ["export without selector", (c) => delete c.core.export.selector],
+  // L1833-1836: ImportCaps' `window` is a bound.
+  ["a zero import window", (c) => (c.core.import.window = 0)],
+  // L1849-1852: CallCaps carries a required boolean `async`.
+  ["call without async", (c) => (c.core.call = {})],
+  ["a non-boolean call async", (c) => (c.core.call.async = "no")],
+  // L1855-1856: CancelCaps is empty, and is offered only where `call` advertises `async`.
+  ["cancel with a member", (c) => (c.core.cancel = { async: true })],
+  ["cancel without async call", (c) => (c.core.call.async = false)],
+  // L1698-1709: ScopeCapabilities states `idModel` outright, and `bodyFormSpill` is a boolean.
+  ["scope without idModel", (c) => delete c.scope.idModel],
+  ["a non-boolean bodyFormSpill", (c) => (c.scope.bodyFormSpill = "yes")],
+  // L1724: a reusable scope offering delete advertises `precondition` on delete.
+  [
+    "a reusable scope deleting without precondition",
+    (c) => {
+      c.scope.revisionModel = "unversioned";
+      c.scope.idModel = "reusable";
+      delete c.core.revisions;
+      c.core.delete.precondition = false;
+    },
+  ],
+])
+  test(`capabilities rejects a record outside Core 0.2.3: ${name}`, () => {
+    assert.doesNotThrow(() => capabilities(core023()));
+    const c = core023();
+    mutate(c);
+    assert.throws(() => capabilities(c));
+  });
+
+// The read-only profile against Core 0.2.3 scopes: it admits the kebab-case ConditionKinds at
+// discovery and sends each advertised one as its probe; a scope that takes writes is refused at
+// core.read-only, the row whose job that is, and not at core.discovery.
+test("the kit admits a Core 0.2.3 scope and probes each advertised condition kind", async () => {
+  const f = await serveFixture("extended");
+  try {
+    const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+    const state = (id) => r.obligations.find((x) => x.id === id)?.state;
+    for (const id of ["core.discovery", "core.read-only", "core.inventory", "core.list-filter"])
+      assert.equal(state(id), "pass", id);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("a Core 0.2.3 scope that takes writes passes discovery and fails read-only admission", async () => {
+  const f = await serveFixture("read-write");
+  try {
+    const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+    const row = (id) => r.obligations.find((x) => x.id === id);
+    assert.equal(row("core.discovery")?.state, "pass");
+    assert.equal(row("core.read-only")?.state, "fail");
+    assert.equal(row("core.unoffered")?.state, "not-run");
+  } finally {
+    await f.cleanup();
+  }
+});
+
+// When the inventory fails, the rows that compare against it wait for it instead of throwing
+// into a harness error; export still checks the export on its own.
+test("rows that compare against the inventory wait for it when it fails", async () => {
+  const f = await serveFixture("extended-no-inventory");
+  try {
+    const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+    const state = (id) => r.obligations.find((x) => x.id === id)?.state;
+    assert.equal(state("core.inventory"), "fail");
+    assert.equal(state("core.export"), "pass");
+    assert.equal(state("core.sorting"), "not-run");
+    assert.equal(state("core.history"), "not-run");
+  } finally {
+    await f.cleanup();
+  }
 });
 
 // Leak guard (the census-independent third assertion of the retired mutant family): the

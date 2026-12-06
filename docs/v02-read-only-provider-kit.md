@@ -66,6 +66,16 @@ metadata values remain opaque; data is learned over HTTP, not from a provider's
 private storage or expected-answer hook. No domain-specific type or known corpus
 answer is hardcoded.
 
+Discovery checks `/sys/capabilities` against Core 0.2.3's closed capability records
+(`core.lumen` `Capabilities` through `CancelCaps`): every primitive's record, the
+write primitives' guard members, `revisions.selector`, `call.async`, the kebab-case
+ConditionKinds and the stated `idModel`, plus the cross-record rules Core gives
+(`revisions` only on a versioned scope, `cancel` only with asynchronous `call`,
+`cascade` only with `referentialIntegrity`, and `precondition` on `delete` for a
+reusable scope). A scope that advertises write primitives passes discovery and is
+then refused by `core.read-only`. The kit still reads the stdlib pack's
+advertisement from a `packs` member, which Core does not define.
+
 Refusal probes use syntactically valid HTTP request targets. For example, history
 rejects conflicting `after` and `from` positions with a BDP Problem and cause
 header. A raw malformed percent escape can be rejected by an HTTP gateway before

@@ -15,9 +15,9 @@ export async function serveFixture(mutation = "none") {
           "has",
           "missing",
           "contains",
-          "containsAny",
+          "contains-any",
           "excludes",
-          "isType",
+          "is-type",
         ],
         selector: true,
         sort: false,
@@ -25,7 +25,7 @@ export async function serveFixture(mutation = "none") {
         maxLimit: 2,
       },
       pull: { sse: false, jsonl: true, filter: false, selector: false },
-      export: { revisions: false },
+      export: { revisions: false, selector: false },
     },
     scope: { storageClasses: [], revisionModel: "versioned", idModel: "permanent" },
     packs: { stdlib: { query: { via: true }, count: {} } },
@@ -40,6 +40,18 @@ export async function serveFixture(mutation = "none") {
     caps.scope.revisionModel = "unversioned";
     caps.scope.idModel = "reusable";
   }
+  // A Core 0.2.3 scope that takes writes, advertising each write primitive with its guard
+  // members (core.lumen L1769-1847) and `call` (L1849). The read-only profile must admit the
+  // record at discovery and then refuse the scope at core.read-only, not at discovery.
+  if (mutation === "read-write")
+    Object.assign(caps.core, {
+      create: { serverAllocatesId: true, clientProposedId: true, idempotencyKey: false },
+      put: { ifRevision: true, ifAbsent: true, precondition: false },
+      patch: { ifRevision: true, precondition: false },
+      delete: { ifRevision: true, precondition: false, dryRun: false },
+      import: { historyRestore: false },
+      call: { async: false },
+    });
   const wrap = (id, type, body) => ({
     id: { id, rev: "1" },
     type,
@@ -76,7 +88,7 @@ export async function serveFixture(mutation = "none") {
     caps.core.list.sort = true;
     caps.packs.stdlib.query.sortOrder = "scalar";
     caps.core.pull.sse = true;
-    caps.core.revisions = {};
+    caps.core.revisions = { selector: false };
     caps.core.export.revisions = true;
     Object.assign(caps.packs.stdlib, {
       search: { modes: ["lexical"] },
@@ -458,6 +470,7 @@ export async function serveFixture(mutation = "none") {
         );
       } else if (url.pathname === "/-/list") {
         // The scope collection moved off the bare root to the action fence (/-/list).
+        if (mutation === "extended-no-inventory") fail(503, "unavailable");
         if (format === "sse") fail(400, "invalid-parameter");
         const where = JSON.parse(url.searchParams.get("where") ?? "[]");
         if (where.some((c) => c.kind !== "is-type" && !Array.isArray(c.field))) fail();

@@ -430,13 +430,13 @@ export async function runV02Provider(target, options = {}) {
             value: { kind: "durable" },
           },
         ],
-        containsAny: [
+        "contains-any": [
           { kind: "contains-any", field: ["body", "scope", "storageClasses"], values: [] },
         ],
         excludes: [
           { kind: "excludes", field: ["body", "scope", "storageClasses"], value: "absent" },
         ],
-        isType: [
+        "is-type": [
           { kind: "is-type", type: type.split("/")[0] },
           { kind: "is-type", type: type.slice(0, -1), match: "prefix" },
           { kind: "is-type", type, match: "exact" },
@@ -695,7 +695,9 @@ export async function runV02Provider(target, options = {}) {
       await graphCase({ caps, resources, scope: target.scope, invoke, fault });
     },
     "core.sorting": async () => {
+      requiredValue(caps, "discovery");
       ifOffered(caps.core.list?.sort || options.requiredSort, "Server sorting not offered");
+      requiredValue(resources, "inventory");
       await sortingCase({
         caps,
         resources,
@@ -869,7 +871,8 @@ export async function runV02Provider(target, options = {}) {
           requireThat(!keys.has(k), "History export repeats a revision");
           keys.add(k);
         }
-        for (const r of resources)
+        // Checked against the inventory when it completed, like the current-state export above.
+        for (const r of resources ?? [])
           if (r.storageClass?.kind !== "ephemeral")
             requireThat(
               keys.has(canonical([key(r), r.id.rev])),
@@ -911,6 +914,7 @@ export async function runV02Provider(target, options = {}) {
     "core.history": async () => {
       requiredValue(caps, "discovery");
       ifOffered(caps.core.revisions || options.requiredHistory, "Prior history is not offered");
+      requiredValue(resources, "inventory");
       await historyCase({ caps, resources, scope: target.scope, request, decoded, fault });
     },
     "core.restart": async () => {
