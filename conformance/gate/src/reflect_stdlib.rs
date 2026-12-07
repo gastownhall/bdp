@@ -224,15 +224,17 @@ pub const REFLECT_OBLIGATIONS: &[Registration] = &[
 /// `ran_ok` — NOT the Rust test-fn names. This is a SHARED INTERFACE with the case author
 /// (BDP-RS): a byte-for-byte mismatch leaves the obligation silently un-discharged (fail-closed
 /// red), so these three strings are PINNED, not guessed independently on either side. CONFIRMED
-/// byte-exact with BDP-RS (2026-12-06): its `tests/gate.rs` harness records these labels verbatim
-/// (identical to its case fn names) into `ran_ok`. The live-run is the final by-construction proof
-/// of the match; the spelling itself is no longer open on either side.
+/// at source with BDP-RS (2026-12-07): the `tests/gate.rs` harness records these SPACE-FORM human
+/// strings verbatim into `ran_ok` — the gate's own label convention (all 36 existing `record(...)`
+/// labels are space-form, none snake_case), NOT the Rust fn names. The fn-name spelling was a
+/// draft-phase claim that never matched the wiring; it was pinned here briefly and corrected once
+/// the canary case surfaced the drift. The live-run is the final by-construction proof of the match.
 pub const REFLECT_CASE_BINDINGS: &[(&str, &[&str])] = &[(
     "Read-or-fault and PURE",
     &[
-        "reflect_declares_and_serves_its_members",
-        "reflect_round_trips_through_call",
-        "reflect_rejects_out_of_enum_member_type",
+        "reflect declares and serves its members",
+        "reflect round-trips through call",
+        "reflect rejects out-of-enum member type",
     ],
 )];
 
