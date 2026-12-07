@@ -65,6 +65,11 @@ pub mod subsumption;
 /// constructed from `BdpError` variants cannot reach.
 pub mod http_problem_codes;
 
+/// The stdlib `reflect` callables lane (RC4): a member-shape SURFACE denominator over
+/// `stdlib.callables.json` + a source-anchored obligation LEDGER over `stdlib.lumen`, separate
+/// from the core tier-1 lane. See the module docs for the deferrals and the binding model.
+pub mod reflect_stdlib;
+
 /// One row of the tier-1 coverage surface: either a primitive operation, or a declared fault
 /// (an HTTP `>=400` response) on that operation.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
