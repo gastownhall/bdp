@@ -2852,6 +2852,170 @@ async fn put_target(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
 
 /// Send a raw request straight to the server, bypassing the typed `RemoteScope`, to exercise
 /// protocol-level faults (malformed/unsupported requests) that the well-formed client never emits.
+// ============================================================================
+// stdlib `reflect` — behavioural conformance over the wire (stdlib.lumen :457,
+// "Read-or-fault and PURE"). Ref: #653 (origin/rachel/reflection-beadtype).
+//
+// ADDITIVE AND SUITE-NATIVE. These claim no core `SurfaceId` rows — reflect's
+// surface is the stdlib CALLABLES ledger (Connie's lane), reconciled at #653
+// integration. They are the ship-with-proof that the subject-native reflect
+// (bdp-inmem: an INTRINSIC stdlib callable, served without a seeded bead) emits
+// #653's exact wire surface — bare [PackageMember] with packageAuthority +
+// memberName + signature — and the :457 behaviours (filter discriminates,
+// authority filter, read-or-fault). Their labels join `ran_ok`; they bind no
+// obligation here, so the ledger correspondence is untouched.
+// ============================================================================
+
+const REFLECT_CALL_TARGET: &str = "/stdlib/reflect/-/call";
+
+/// Build a reflect call body in the core.lumen#Request envelope
+/// `{"arguments":[{"name","value"}]}`.
+fn reflect_req(args: &[(&str, &str)]) -> Vec<u8> {
+    let arr: Vec<serde_json::Value> =
+        args.iter().map(|(n, v)| serde_json::json!({ "name": n, "value": v })).collect();
+    serde_json::to_vec(&serde_json::json!({ "arguments": arr })).expect("json")
+}
+
+/// Pull `outcome.value` (the bare [PackageMember] array) out of a reflect Reply, enforcing the
+/// success envelope (outcome.kind "success", outcome.value an ARRAY). A 200 whose arm is implicit
+/// is not conformant.
+fn reflect_members(body: &str) -> Result<Vec<serde_json::Value>, String> {
+    let doc: serde_json::Value =
+        serde_json::from_str(body).map_err(|e| format!("reflect Reply is not JSON: {e}"))?;
+    match doc["outcome"]["kind"].as_str() {
+        Some("success") => {}
+        other => return Err(format!("reflect must settle `success`; got outcome.kind {other:?}")),
+    }
+    doc["outcome"]["value"]
+        .as_array()
+        .cloned()
+        .ok_or_else(|| "reflect's outcome.value must be a JSON array of PackageMember bodies".into())
+}
+
+fn member_name(m: &serde_json::Value) -> Option<&str> {
+    m["memberName"].as_str()
+}
+fn member_authority_id(m: &serde_json::Value) -> Option<&str> {
+    m["packageAuthority"]["id"].as_str()
+}
+
+/// CASE 1 — standalone: reflect declares and serves its members. Witnesses :457 clauses (c) the
+/// memberType filter, (d) authority-discrimination, (e) whole PackageMember beads.
+async fn reflect_declares_and_serves_its_members(host: &str) -> Result<Vec<SurfaceId>, String> {
+    // --- absent memberType ⇒ ALL; reflect itself present & first; whole bead. ---
+    let (st, body) =
+        raw_body(host, "POST", REFLECT_CALL_TARGET, ctype("application/json"), &reflect_req(&[])).await?;
+    if st != 200 {
+        return Err(format!("reflect with no args must answer 200; got {st}"));
+    }
+    let all = reflect_members(&body)?;
+    if all.is_empty() {
+        return Err("reflect over a scope that offers `call` must list at least `reflect` itself".into());
+    }
+    if member_name(&all[0]) != Some("reflect") {
+        return Err(format!("reflect must list itself FIRST; got {:?}", member_name(&all[0])));
+    }
+    if all[0]["packageAuthority"].is_null() || all[0]["signature"].is_null() {
+        return Err("a reflected member must carry the whole bead (packageAuthority + signature)".into());
+    }
+
+    // --- (c) memberType="operation" ⇒ includes reflect (an Operation). ---
+    let (_st, body_op) = raw_body(
+        host, "POST", REFLECT_CALL_TARGET, ctype("application/json"),
+        &reflect_req(&[("memberType", "operation")]),
+    ).await?;
+    if !reflect_members(&body_op)?.iter().any(|m| member_name(m) == Some("reflect")) {
+        return Err("memberType=\"operation\" must include `reflect`".into());
+    }
+
+    // --- (c) THE FILTER DISCRIMINATES: a valid-but-unhosted kind ⇒ EMPTY, not all. ---
+    for kind in ["type", "channel"] {
+        let (_st, body_k) = raw_body(
+            host, "POST", REFLECT_CALL_TARGET, ctype("application/json"),
+            &reflect_req(&[("memberType", kind)]),
+        ).await?;
+        let got = reflect_members(&body_k)?;
+        if !got.is_empty() {
+            return Err(format!(
+                "memberType=\"{kind}\" must filter to that refinement; this subject hosts none, so it \
+                 must answer EMPTY, not {} members (silent return-all = the filter was ignored)",
+                got.len()
+            ));
+        }
+    }
+
+    // --- (d) authority filter DISCRIMINATES. Self-calibrating against reflect's own authority. ---
+    let self_auth = member_authority_id(&all[0])
+        .ok_or("reflect member's packageAuthority has no string id to filter on")?
+        .to_string();
+    let (_st, body_mine) = raw_body(
+        host, "POST", REFLECT_CALL_TARGET, ctype("application/json"),
+        &reflect_req(&[("authority", &self_auth)]),
+    ).await?;
+    let mine = reflect_members(&body_mine)?;
+    if mine.is_empty() || !mine.iter().all(|m| member_authority_id(m) == Some(self_auth.as_str())) {
+        return Err("authority=<reflect's own> must return a non-empty set, all matching that authority".into());
+    }
+    let (_st, body_other) = raw_body(
+        host, "POST", REFLECT_CALL_TARGET, ctype("application/json"),
+        &reflect_req(&[("authority", "https://example.invalid/no-such-authority")]),
+    ).await?;
+    if !reflect_members(&body_other)?.is_empty() {
+        return Err("authority=<an unused URL> must return EMPTY — else the authority filter is ignored".into());
+    }
+
+    Ok(vec![])
+}
+
+/// CASE 2 — integrated: the call is DISCOVERED BY REFLECTION, then invoked (reflect-on-reflect).
+async fn reflect_round_trips_through_call(host: &str) -> Result<Vec<SurfaceId>, String> {
+    let (st, body) = raw_body(
+        host, "POST", REFLECT_CALL_TARGET, ctype("application/json"),
+        &reflect_req(&[("memberType", "operation")]),
+    ).await?;
+    if st != 200 {
+        return Err(format!("reflect (discovery leg) must answer 200; got {st}"));
+    }
+    let members = reflect_members(&body)?;
+    let discovered = members
+        .iter()
+        .find(|m| member_name(m) == Some("reflect"))
+        .ok_or("the discovery leg did not find `reflect` in its own reflected operations")?;
+    if discovered["packageAuthority"].is_null() {
+        return Err("the discovered `reflect` member carries no packageAuthority to resolve against".into());
+    }
+
+    let (st2, body2) =
+        raw_body(host, "POST", REFLECT_CALL_TARGET, ctype("application/json"), &reflect_req(&[])).await?;
+    if st2 != 200 {
+        return Err(format!("calling the discovered `reflect` op must answer 200; got {st2}"));
+    }
+    let _ = reflect_members(&body2)?;
+
+    Ok(vec![])
+}
+
+/// CASE 3 — (a) read-or-fault: an OUT-OF-ENUM memberType FAULTS invalid-parameter (400) and MUST
+/// NOT degrade to 200-return-all. `raw_problem` ERRORS if the request succeeds — that guard IS the
+/// "not 200-return-all" assertion, by construction.
+async fn reflect_rejects_out_of_enum_member_type(host: &str) -> Result<Vec<SurfaceId>, String> {
+    let (status, code) = raw_problem(
+        host,
+        "POST",
+        REFLECT_CALL_TARGET,
+        ctype("application/json"),
+        &reflect_req(&[("memberType", "bogus")]),
+    )
+    .await?;
+    if status != 400 {
+        return Err(format!("an out-of-enum memberType must fault 400, got {status}"));
+    }
+    if code != "invalid-parameter" {
+        return Err(format!("the fault code must be `invalid-parameter`, got {code:?}"));
+    }
+    Ok(vec![])
+}
+
 async fn raw_status(
     host: &str,
     method: &str,
@@ -6412,6 +6576,32 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
         &mut failures,
         &mut ran_ok,
         delete_out_of_vocabulary_guard_400(&addr),
+    )
+    .await;
+
+    // ---- stdlib `reflect` (additive; claims no core rows — see the reflect block) ----
+    record(
+        "reflect declares and serves its members",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        reflect_declares_and_serves_its_members(&addr),
+    )
+    .await;
+    record(
+        "reflect round-trips through call",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        reflect_round_trips_through_call(&addr),
+    )
+    .await;
+    record(
+        "reflect rejects out-of-enum member type",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        reflect_rejects_out_of_enum_member_type(&addr),
     )
     .await;
 
