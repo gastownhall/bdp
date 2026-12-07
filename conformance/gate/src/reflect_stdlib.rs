@@ -215,8 +215,10 @@ pub const REFLECT_OBLIGATIONS: &[Registration] = &[
 /// Each entry binds an obligation (by a stable, unambiguous SUBSTRING of its text, backtick-free)
 /// to the case LABELS that discharge it — core's `OBLIGATION_CASE_BINDINGS` shape. The stdlib_gate
 /// requires every label here to have RUN AND PASSED (be in `ran_ok`). The key
-/// "Read-or-fault and PURE" is UNIQUE to `:457`: the bare "Read-or-fault" stem collides across 7
-/// stdlib obligations (:204/222/258/299/313/374/457), but only `:457` carries "and PURE".
+/// "Read-or-fault and PURE" is UNIQUE to reflect's obligation: the bare "Read-or-fault" stem recurs
+/// across other stdlib obligations (they sit in the visible backlog), but only reflect's carries
+/// "and PURE", so the key cannot collide — `every_binding_key_is_unique` enforces that by
+/// construction over the parsed source, not by this prose.
 ///
 /// The VALUES are the exact `record(...)` LABEL strings the tier-2 reflect cases emit into
 /// `ran_ok` — NOT the Rust test-fn names. This is a SHARED INTERFACE with the case author
