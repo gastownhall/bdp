@@ -26,12 +26,23 @@
 //! named condition under which the deferral holds. NOTE the ledger-text verbatim read below is NOT
 //! that hazard: a `/// normative:` line-strip has no signature parse and no divergence surface.
 //!
-//! SCOPE (∈, not ==). [`obligations_are_anchored`] asserts only registered ⊆ parsed (every
-//! registered obligation is real), NOT parsed ⊆ registered. So the other stdlib callables'
-//! `/// normative:` lines (query/search/graph/… — the full 0.2.4 tier) are simply UNCLAIMED, not a
-//! backlog and not red. The trade: a FUTURE `reflect` normative line would be silently unclaimed;
-//! acceptable for RC4 (`reflect` is frozen at exactly two `/// normative:` lines, both registered
-//! below), closed by the 0.2.4 full-tier lane (parsed ⊆ registered over all stdlib).
+//! SCOPE (whole-file parse, counted backlog — Lydia's ruling 2026-12-06). [`stdlib_obligation_ledger`]
+//! parses the WHOLE `stdlib.lumen` (core's verbatim strip, zero new mechanism) and partitions every
+//! `/// normative:` line into REGISTERED — exactly `:457` Behavioural + `:458` Waived — and a visible
+//! counted BACKLOG (every other stdlib callable's obligations: query/search/…/deleteMany). The
+//! backlog is REPORTED, not RC4-blocking; only the two reflect registrations block RC4. Chosen over
+//! a reflect-scoped parse ON PURPOSE: a scoped parse would HIDE how much of stdlib is uncovered
+//! (filter-hides-the-evidence), where counting keeps it measured — and it is core-faithful (core
+//! counts its registration backlog and blocks only on dispositioned lines; the backlog flip is
+//! #545's analogue). SAFETY (load-bearing): register EXACTLY `:457`+`:458`; NEVER blanket-default an
+//! unmatched line to Waived — a future 3rd `reflect` `/// normative:` line falls to the VISIBLE
+//! BACKLOG (triaged, RED under the strict flip), never a silent auto-waive (a new MUST needs triage,
+//! not a default — vet-sweep discipline). The whole backlog + `:458` are a NAMED 0.2.4 full-tier
+//! tracking item (the honesty condition: uncovered stdlib is visible there too).
+//!
+//! Because the parse is whole-file, the parsed set holds ALL SEVEN "Read-or-fault" lines
+//! (`:204/222/258/299/313/374/457`), so the `:457` anchor MUST exact-match the FULL line — a bare
+//! "Read-or-fault" stem would match seven. Whole-file parse makes full-text keying load-bearing.
 //!
 //! DEFERRALS, each a NAMED waive with its own 0.2.4 tracking issue (filed at landing) so none is an
 //! invisible deferral: (1) the in-gate surface self-containment witness (above); (2) `:458` the
@@ -198,6 +209,34 @@ pub const REFLECT_CASE_BINDINGS: &[(&str, &[&str])] = &[(
         "reflect rejects out-of-enum member type",
     ],
 )];
+
+/// The stdlib obligation ledger over the WHOLE-file parse: the REGISTERED reflect obligations
+/// (dispositioned) and the visible counted BACKLOG — every other stdlib `/// normative:` line.
+/// Core-faithful (mirrors `obligation_ledger`): the backlog is counted and reported, NOT
+/// RC4-blocking; it reds only under the strict flip (0.2.4 full-tier).
+#[derive(Debug, Default)]
+pub struct StdlibLedger {
+    /// Present in `stdlib.lumen` AND registered here — reflect's two, each with its disposition.
+    pub registered: Vec<(String, Disposition)>,
+    /// Present in `stdlib.lumen`, NOT registered — the counted backlog (the non-reflect tier, and
+    /// any future un-triaged reflect line). Reported, not RC4-blocking.
+    pub backlog: Vec<String>,
+}
+
+/// Partition the whole-file normative parse into registered vs backlog. Registration is by EXACT
+/// full-text match against the two [`REFLECT_OBLIGATIONS`] — no stem match, NO blanket default: an
+/// unmatched line goes to the VISIBLE backlog, never to a silent Waive (the load-bearing safety
+/// rule — a new MUST needs triage, not a default).
+pub fn stdlib_obligation_ledger() -> StdlibLedger {
+    let mut l = StdlibLedger::default();
+    for text in stdlib_normative_surface() {
+        match REFLECT_OBLIGATIONS.iter().find(|r| r.text.trim() == text) {
+            Some(r) => l.registered.push((text, r.disposition)),
+            None => l.backlog.push(text),
+        }
+    }
+    l
+}
 
 // ---- consumer-side checks (pure: no subject needed) -------------------------------------------
 
@@ -375,5 +414,54 @@ mod tests {
             .map(|s| s.to_string())
             .collect();
         assert!(check_cases_ran(&all).is_ok());
+    }
+
+    /// Lydia's whole-file-parse ruling: the ledger registers EXACTLY the two reflect obligations
+    /// and leaves every other stdlib `/// normative:` line in a VISIBLE, non-empty counted backlog —
+    /// not scoped away (filter-hides-the-evidence), not silently waived. The backlog is the named
+    /// 0.2.4 full-tier tracking item; it is reported, not RC4-blocking.
+    #[test]
+    fn the_backlog_is_counted_and_visible() {
+        let l = stdlib_obligation_ledger();
+        assert_eq!(l.registered.len(), 2, "exactly :457 + :458 are registered");
+        assert!(
+            !l.backlog.is_empty(),
+            "the non-reflect stdlib obligations must remain a visible counted backlog, not hidden"
+        );
+        // The parse is whole-file: registered + backlog account for every parsed line, no silent drop.
+        assert_eq!(
+            l.registered.len() + l.backlog.len(),
+            stdlib_normative_surface().len(),
+            "whole-file parse: every normative line lands in registered OR backlog"
+        );
+        // No backlog entry is one of reflect's two (no double-count, no auto-disposition of them).
+        assert!(!l
+            .backlog
+            .iter()
+            .any(|t| t == REFLECT_457.trim() || t == REFLECT_458.trim()));
+    }
+
+    /// SAFETY (load-bearing): registration is EXACT full-text, never a stem match or blanket default.
+    /// The sibling "Read-or-fault" lines that share :457's stem are NOT registered — they fall to the
+    /// visible backlog, proving an un-triaged MUST is never silently waived.
+    #[test]
+    fn registration_is_exact_full_text_never_stem_or_default() {
+        let l = stdlib_obligation_ledger();
+        // Among the registered, the only "Read-or-fault" line is :457 itself (its full text), not the
+        // six stem-siblings — those are counted in the backlog.
+        let registered_rof = l
+            .registered
+            .iter()
+            .filter(|(t, _)| t.contains("Read-or-fault"))
+            .count();
+        assert_eq!(
+            registered_rof, 1,
+            "only :457's full text registers; the stem-siblings stay in the backlog, never auto-waived"
+        );
+        let backlog_rof = l.backlog.iter().filter(|t| t.contains("Read-or-fault")).count();
+        assert!(
+            backlog_rof >= 1,
+            "the sibling Read-or-fault obligations are visibly counted, not swallowed"
+        );
     }
 }
