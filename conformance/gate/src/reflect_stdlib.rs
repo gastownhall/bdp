@@ -181,10 +181,20 @@ pub const REFLECT_OBLIGATIONS: &[Registration] = &[
     Registration {
         text: REFLECT_457,
         disposition: Disposition::Behavioural,
-        evidence: "Witnessed by the stdlib_gate cases bound in REFLECT_CASE_BINDINGS \
-                   (standalone + round-trip + out-of-enum fault). Residuals (PURE-writes-nothing; \
-                   authority BINDING-INDEPENDENCE) are subject-limited and scoped to #700/#701 \
-                   (0.2.4). Text pins to the spec owner's final :457 wording at landing.",
+        evidence: "reflect :457 Read-or-fault / PURE / memberType-filter / whole-bead. CORE \
+                   witnessed by passing stdlib_gate cases (bound in REFLECT_CASE_BINDINGS): \
+                   memberType-filter discrimination (operation->nonempty, type/channel->empty, \
+                   absent->all) + authority discrimination (own-authority->nonempty, \
+                   unused->empty) + whole-PackageMember return [reflect_declares_and_serves_\
+                   its_members]; read-or-fault on an out-of-enum memberType -> 400 \
+                   invalid-parameter, NOT a return-all [reflect_rejects_out_of_enum_member_type]; \
+                   a reflect-discovered member then invoked round-trips through call \
+                   [reflect_round_trips_through_call]. RESIDUALS (RC4, named, NOT witnessed): \
+                   (b) PURE/writes-nothing -- structurally unobservable at this black-box gate; \
+                   (d) authority binding-INDEPENDENCE -- vacuous at a single binding. Both -> \
+                   0.2.4: #700 per-clause split + #701 Partial. Disposition precedent: list_sort \
+                   (lib.rs), not #430 item-14. Text pins to the spec owner's final :457 wording \
+                   at landing.",
     },
     Registration {
         text: REFLECT_458,
@@ -201,12 +211,18 @@ pub const REFLECT_OBLIGATIONS: &[Registration] = &[
 /// requires every label here to have RUN AND PASSED (be in `ran_ok`). The key
 /// "Read-or-fault and PURE" is UNIQUE to `:457`: the bare "Read-or-fault" stem collides across 7
 /// stdlib obligations (:204/222/258/299/313/374/457), but only `:457` carries "and PURE".
+///
+/// The VALUES are the exact `record(...)` LABEL strings the tier-2 reflect cases emit into
+/// `ran_ok` — NOT the Rust test-fn names. This is a SHARED INTERFACE with the case author
+/// (BDP-RS): a byte-for-byte mismatch leaves the obligation silently un-discharged (fail-closed
+/// red), so these three strings are PINNED, not guessed independently on either side. They are the
+/// three labels BDP-RS named in the ruled clause->case map; confirm byte-identical at the live-run.
 pub const REFLECT_CASE_BINDINGS: &[(&str, &[&str])] = &[(
     "Read-or-fault and PURE",
     &[
-        "reflect declares and serves its members",
-        "reflect round-trips through call",
-        "reflect rejects out-of-enum member type",
+        "reflect_declares_and_serves_its_members",
+        "reflect_round_trips_through_call",
+        "reflect_rejects_out_of_enum_member_type",
     ],
 )];
 
