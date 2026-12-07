@@ -215,8 +215,10 @@ pub const REFLECT_OBLIGATIONS: &[Registration] = &[
 /// The VALUES are the exact `record(...)` LABEL strings the tier-2 reflect cases emit into
 /// `ran_ok` — NOT the Rust test-fn names. This is a SHARED INTERFACE with the case author
 /// (BDP-RS): a byte-for-byte mismatch leaves the obligation silently un-discharged (fail-closed
-/// red), so these three strings are PINNED, not guessed independently on either side. They are the
-/// three labels BDP-RS named in the ruled clause->case map; confirm byte-identical at the live-run.
+/// red), so these three strings are PINNED, not guessed independently on either side. CONFIRMED
+/// byte-exact with BDP-RS (2026-12-06): its `tests/gate.rs` harness records these labels verbatim
+/// (identical to its case fn names) into `ran_ok`. The live-run is the final by-construction proof
+/// of the match; the spelling itself is no longer open on either side.
 pub const REFLECT_CASE_BINDINGS: &[(&str, &[&str])] = &[(
     "Read-or-fault and PURE",
     &[
