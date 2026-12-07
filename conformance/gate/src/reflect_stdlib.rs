@@ -51,13 +51,18 @@
 //! its PURE-writes-nothing and authority-BINDING-INDEPENDENCE residuals ride #700 (split) / #701
 //! (Partial). The full 73-row stdlib tier is 0.2.4.
 //!
-//! PROVISIONAL. `:457`'s registered text is pinned to the current source (frozen fixture) and
-//! re-pins BYTE-FOR-BYTE to Lydia's FINAL `:457` wording at landing (text IS the key). The three
-//! case LABELS are stable; their BODIES (the wire assertions against a running subject) live in
-//! `tests/gate.rs` and are authored by the reference-impl owner — see [`check_cases_ran`], the
-//! integration point. STRICT-vs-SOFT (an uncovered row hard-reds vs reports a backlog) mirrors the
-//! core gate's `BDP_GATE_STRICT` and is the one assertion the stdlib_gate test leaves pending the
-//! spec owner's "pass conformance" ruling.
+//! PROOF-STATE. `:457`'s registered text is FINAL: verified verbatim against `stdlib.lumen`
+//! line 457 — the unique "Read-or-fault and PURE" obligation — and signed off by the spec owner
+//! (2026-12-06, keeper review at source), who is NOT rewording it. [`obligations_are_anchored`]
+//! re-reds if the source ever moves (text IS the key), so no re-pin is pending — only that guard.
+//! This lane's own tests prove the CONSUMER-SIDE structural invariants (surface pin, source anchor,
+//! binding uniqueness, whole-file backlog, the no-auto-waive safety). They are NOT ship-with-proof
+//! complete: SHIP-WITH-PROOF closes only when the three bound cases have RUN AND PASSED against a
+//! reflect-implementing subject. Those case BODIES (the wire assertions) live in `tests/gate.rs`,
+//! authored by the reference-impl owner — see [`check_cases_ran`], the integration point — and wait
+//! on the subject re-vendor + live-run. STRICT-vs-SOFT (an uncovered row hard-reds vs reports a
+//! backlog) mirrors the core gate's `BDP_GATE_STRICT` and is the one assertion the stdlib_gate test
+//! leaves pending the spec owner's "pass conformance" ruling.
 
 use crate::{Disposition, Registration};
 use std::collections::BTreeSet;
@@ -193,8 +198,9 @@ pub const REFLECT_OBLIGATIONS: &[Registration] = &[
                    (b) PURE/writes-nothing -- structurally unobservable at this black-box gate; \
                    (d) authority binding-INDEPENDENCE -- vacuous at a single binding. Both -> \
                    0.2.4: #700 per-clause split + #701 Partial. Disposition precedent: list_sort \
-                   (lib.rs), not #430 item-14. Text pins to the spec owner's final :457 wording \
-                   at landing.",
+                   (lib.rs), not #430 item-14. Text is the spec owner's FINAL :457 wording, \
+                   verified verbatim at stdlib.lumen:457 (keeper sign-off 2026-12-06); the anchor \
+                   test re-reds if source ever moves.",
     },
     Registration {
         text: REFLECT_458,
