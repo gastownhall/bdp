@@ -875,7 +875,10 @@ not a Page. `cursor`
 resumes AFTER its last item (exclusive, opaque; ABSENT once `head`, never a `null` sentinel). With `limit`
 absent a read returns the whole current set in one Page, BOUNDED by the service's
 advertised `maxLimit` — a larger set returns `maxLimit` items + a resume `cursor`, never
-unbounded. One Cursor spans the page / jsonl / sse transports.
+unbounded. A `limit` ABOVE `maxLimit` CLAMPS the same way — `maxLimit` items + a cursor,
+NOT a fault: `maxLimit` is a page ceiling a read pages past. (Contrast `limit-exceeded`
+(`400`), reserved for a static bound a request CANNOT page past, e.g. `maxBatch` on a
+write.) One Cursor spans the page / jsonl / sse transports.
 ```
 
 <a id="Ordinal"></a>
@@ -909,6 +912,8 @@ The transport encoding a caller selects (the `--format` arm): `page` (windowed J
 > **Normative.** `list` and `revisions` are `page`-only — they refuse `format=jsonl` (and `sse`) and fault `400`; the windowed resource reads return a `Page` ([Page](#Page)), and `jsonl` serves the bulk reads (`export`, `pull`, stdlib `query`), not them.
 
 > **Normative.** A response whose representation depends on a request header MUST name that header in `Vary` — at least `format` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `format=jsonl` refusal). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.
+
+> **Normative.** `format` is carried as the request header `format`. A scope MAY ALSO honour it as a `?format=` query parameter; where it does, the header and the query form are ONE parameter — a request supplying both with CONFLICTING values is malformed and faults `400` (`invalid-parameter`). The header is the declared carrier; a client cannot assume the query form is accepted unless it is the one it sent.
 
 ```lumen
 type Transport = "page" | "jsonl" | "sse"
@@ -1842,7 +1847,7 @@ One flat field condition. `isType` matches against the resource's flat `type` Pa
 
 > **Normative.** Field paths are root-addressed `FieldPath` ARRAYS (`["body","status"]`, `["metadata","x"]`, `["type"]`) — the array disambiguates a key that itself contains a dot, and the first segment names a root member: one of the resource's CLOSED envelope fields ([rep](#rep) — `id`, `authority`, `type`, `body`, `metadata`, `provenance`, `createdAt`, `storageClass`, `retired`), consistent with root-addressed `patch`/`selector`. NOT a dotted string.
 
-> **Normative.** The filterable roots are EXACTLY that closed envelope. A first segment that is not one of those fields faults `400` (`invalid-parameter`) — a malformed filter, not an unsatisfied one — and a scope MUST NOT resolve it against the body (so a filter on `["id"]` names the resource's identity, never a body member called `id`). A first segment that IS an envelope field but whose named sub-member is absent on a given resource is a NO-MATCH for that resource, not a fault. The same grammar and roots govern `list`'s `where`, `export`'s `where`, and a write's `precondition`.
+> **Normative.** The filterable roots are EXACTLY that closed envelope. A first segment that is not one of those fields faults `400` (`invalid-parameter`) — a malformed filter, not an unsatisfied one; an EMPTY path (`[]`) names no root and is malformed the same way (`400` `invalid-parameter`) — and a scope MUST NOT resolve it against the body (so a filter on `["id"]` names the resource's identity, never a body member called `id`). A first segment that IS an envelope field but whose named sub-member is absent on a given resource is a NO-MATCH for that resource, not a fault. The same grammar and roots govern `list`'s `where`, `export`'s `where`, and a write's `precondition`.
 
 > **Normative.** Wire encoding — every protocol DU is INTERNALLY-TAGGED with a `kind` discriminator = the arm name in kebab-case (the convention of [Outcome](#Outcome), [ChangeEvent](#ChangeEvent)), NEVER externally-tagged (`{"compare":{…}}`). A condition is `{"kind":"compare","field":["body","status"],"op":"eq","value":…}`; a flat `Filter` is a JSON array of them. list and the stdlib `query` share this one encoding. On the query string the baseline floor every scope accepts is the URL-encoded JSON of this `Filter` array — for both `?where=` (list) and `?precondition=` (the write state guard). For `?where=` ONLY, a scope MAY ALSO advertise ([ListCaps](#ListCaps) `compactFilter`) a compact `field op value` dialect (comma-separated conditions, `/`-separated field paths) for the common `compare`/`has`/`missing` subset — a human-typable convenience, never required, with the gnarly arms (`matches`, `contains*`, array-valued `in`) staying JSON or going to the stdlib `query`. `?precondition=` is JSON-only — it is machine-generated, never the compact dialect.
 
@@ -2476,7 +2481,7 @@ type Capabilities is Bead {
 
 ### `CoreCapabilities`
 
-The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are not advertised here; discovering which operations a scope installs is a stdlib-profile concern.
+The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. (The read page ceiling `maxLimit` is the exception — an over-`maxLimit` `limit` CLAMPS to `maxLimit` items + a resume cursor rather than declining: a ceiling a read pages past, not a bound it faults on.) These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are not advertised here; discovering which operations a scope installs is a stdlib-profile concern.
 
 > **Normative.** An advertised capability value GOVERNS behaviour; it is not decorative. A scope MUST act on what it advertises — honour an option it advertises support for, and decline the request `400` when it advertises `false` — and MUST NOT silently ignore the parameter and return an unqualified success. A discovery flag a client cannot rely on to predict the outcome is a conformance defect, not a nicety.
 

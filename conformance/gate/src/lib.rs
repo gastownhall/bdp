@@ -2386,7 +2386,14 @@ mod tests {
         // WAIVED (gastownhall/bdp#709): the in-memory subject is loopback with no HTTP response
         // headers, so no behavioural case keys on it yet. No denominator row moves — `Vary` is a
         // response-header rule, not a new op or fault.
-        const OBLIGATIONS: usize = 109;
+        //
+        // 109 -> 110: #630 item 5 adds ONE `/// normative:` line to Transport — `format` MAY also
+        // be carried as `?format=`, header and query are one parameter, a CONFLICT faults 400.
+        // Left UNREGISTERED (joins the backlog, not strict-blocking): an optional query-form
+        // convenience the loopback subject does not exercise; named here so the +1 is not silent.
+        // (#630 items 1/2 reword existing `//`/normative lines — clamp-not-fault on an over-maxLimit
+        // read `limit`, and an empty FieldPath `[]` is malformed — moving no normative-line count.)
+        const OBLIGATIONS: usize = 110;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
