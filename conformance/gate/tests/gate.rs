@@ -6078,6 +6078,20 @@ async fn run_cases(addr: String, restricted_addr: String) {
         unbacked.join("\n  ")
     );
 
+    // REFLECT STDLIB EXECUTED-CASE BINDING — the same discipline for the stdlib `reflect` lane. The
+    // reflect lane keeps its own binding (`REFLECT_CASE_BINDINGS`) and ledger (`REFLECT_OBLIGATIONS`)
+    // because its surface is the member shape of one stdlib callable, not core's `Op | Fault`.
+    // `reflect_stdlib::check_cases_ran` asserts that every case bound to a `Behavioural` reflect
+    // obligation (`:457`'s three wire cases) ran AND passed this session — the binding/ledger
+    // correspondence itself is proven in the module's own lib tests. It was DEFINED as the integration
+    // point but never called from here, so `:457`'s Behavioural status rode on the module's synthetic
+    // unit tests, not this live gate: a deleted or non-reaching reflect case would not have reddened.
+    // Wire it in. It runs after the failures assert, like the core binding above, so an errored case
+    // is reported as the wire regression it is before its binding consequence is.
+    if let Err(e) = bdp_gate::reflect_stdlib::check_cases_ran(&ran_ok) {
+        panic!("reflect stdlib executed-case binding — {e}");
+    }
+
     // FAILING CASES ARE REPORTED BEFORE THE RESIDUAL IS CHECKED, and the order is load-bearing.
     // It used to be the other way round, and a probe of mine made `op/patch` uncovered: the gate
     // reported "1 uncovered row(s) have no recorded blocker" and NEVER PRINTED the case failure
