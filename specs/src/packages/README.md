@@ -48,15 +48,16 @@ round-trip-verified induction: `extract(asbuilt.lumen.md)` equals the committed
 
 ## Surfaced (not papered over)
 
-1. **The extract banner is the only diff, and it mis-attributes.** `lumen-md-extract.py`
-   unconditionally prepends `// GENERATED — do not edit. Derived from v0.lumen.md …`.
-   The hand-authored sources have no such banner (so a raw `diff` shows those 3 added
-   lines), and the literal `v0.lumen.md` is wrong for every non-v0 package. The content
-   is unaffected. **Recommended tiny follow-up (owner: Lumen tooling):** generalize the
-   header to name the source basename — this keeps `v0.lumen.md`'s derived output
-   byte-stable (its basename is `v0.lumen.md`) so the v0 bridge gate stays green, and
-   makes each package's derived banner read correctly. Not done here to keep this a
-   pure, minimal, additive landing.
+1. **The extract banner is the only diff.** `lumen-md-extract.py` prepends a
+   `// GENERATED — do not edit. Derived from <source>.lumen.md …` banner to every
+   extraction by design (the `.lumen` is a derived artifact), which the hand-authored
+   sources have no counterpart for — so a raw `diff` shows exactly those 3 added lines
+   while the declarations are byte-identical. **Fixed (landed):** the banner now names
+   the actual source basename it was extracted from (`issue.lumen.md`, `memory.lumen.md`,
+   `stdlib.lumen.md`, `ops.lumen.md`; `asbuilt.lumen.md`; `v0.lumen.md` for the v0
+   induction), so the provenance line is true per package. `v0.lumen`'s derived output
+   is unchanged byte-for-byte (its basename is already `v0.lumen.md`), so the v0 bridge
+   gate stays green.
 2. **`stdlib` has a sibling `CHANGELOG.md`** in `specs/src/packs/stdlib/`. It is not a
    `.lumen` and is outside this format landing; left in place.
 3. **Literate richness is deliberately minimal.** Each converted `.lumen.md` wraps its
