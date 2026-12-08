@@ -11,6 +11,20 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Discovered type references normalise to absolute authority — `TypeRef` at the
+  discovery boundary (#596).** The old text equated authority-present with absolute
+  form, but an `authority` whose scope is a bare, receiving-scope-relative id (e.g.
+  `{ authority: { id: "definitions" }, type: "issue" }`) is still relative: moving a
+  discovered definition between scopes could change its nominal identity or resolve its
+  property types against the wrong document. Now: a `TypeRef` is absolute only when its
+  `authority` names its scope absolutely (an absolute BDP scope URL, or `scope: "uri"` +
+  an absolute URI); a scope MUST normalise every TypeRef it DISCOVERS or SERVES to that
+  absolute form at the discovery boundary; and a nested relative TypeRef inside a served
+  descriptor (a `refines` chain, a property's `Ref { to }`) inherits the enclosing
+  descriptor's absolute authority as its resolution context. Framed as "discovered refs
+  normalise," not the full identity model. No wire change — existing fields suffice;
+  tightens a normative obligation on what a scope serves.
+
 - **Reflection V1 — the type-system surface a client reads back: `JsonType` /
   `JsonSchemaSource`, JSON-Schema-exact constraint facets, `isType`, and
   cross-authority `TypeRef` (#653).** Core gains the shapes that let a client

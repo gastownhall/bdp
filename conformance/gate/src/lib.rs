@@ -2444,7 +2444,13 @@ mod tests {
         // (The #653 count was computed against the pre-Vary/#630 base of 108; rebased onto main's
         // 111 the +8 reflection delta lands at 119, and the fold's +2 lands the parsed total
         // at 121.)
-        const OBLIGATIONS: usize = 121;
+        //
+        // 121 -> 122: #596 — discovered/served TypeRefs normalise to absolute authority at the
+        // discovery boundary, and nested relative TypeRefs inherit the enclosing descriptor's
+        // authority context. One new `/// normative:` line on TypeRef (the adjacent line is
+        // reworded, not added, so it does not move the count). Left UNREGISTERED (backlog); the
+        // conformance lane dispositions.
+        const OBLIGATIONS: usize = 122;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
