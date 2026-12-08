@@ -177,6 +177,13 @@ status, one Problem code, one challenge, for every reason the credential was una
 (absent, malformed, unknown, expired, revoked). Distinguishing those to the caller tells an
 unauthenticated party which of its guesses was closer.
 
+**A cross-origin browser client cannot read that challenge by default.** `WWW-Authenticate` is
+not CORS-safelisted, so a scope that expects clients to learn the scheme from the challenge
+rather than advertising it must list `WWW-Authenticate` in `Access-Control-Expose-Headers`, or a
+browser client learns only that it was refused. The Problem body carries the `code` but never the
+scheme, so the body is not a substitute here. For such a scope the exposure is not an
+optimisation — it is the only path by which the scheme is discoverable at all.
+
 **Two carriers, and the preflight is NOT behind the gate.** "Before dispatch" means before BDP
 routing, not before everything the scope answers. A CORS preflight is not a BDP operation, carries
 no credentials by construction, and must be answered ahead of the authentication gate — a scope
@@ -251,7 +258,12 @@ approval.
 1. Have somewhere to put a credential before you need one. A client with no credential slot
    cannot talk to an authenticating service at all, however well that service behaves.
 2. Read the challenge on a `401` and report the scheme it names. "Authentication required"
-   is a far worse message than "this service wants a scheme I cannot present."
+   is a far worse message than "this service wants a scheme I cannot present." But if you are a
+   browser client on another origin, expect not to see that challenge: `WWW-Authenticate` is not
+   a CORS-safelisted response header, so unless the service lists it in
+   `Access-Control-Expose-Headers` your script sees a bare `401` with no scheme. The Problem body
+   still carries `code: unauthenticated`, so classify from the body and treat the scheme as
+   unavailable rather than absent.
 3. Do not infer anything from `404` about whether a resource exists. Under Core's
    authorization view, "absent" and "hidden from you" are the same answer by design.
 4. Do not treat provenance as proof of identity. A `writer-supplied` basis means the service
