@@ -2531,10 +2531,13 @@ The bounded discovery signpost returned by `GET /` (a scope's base URL) — a TH
 
 > **Normative.** `GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope list moved to `/-/list`. The fixed well-known paths ARE the floor and ARE load-bearing: a client MAY hardcode `GET /`, `GET /sys/capabilities` and `GET /bdp/openapi`. The `links` (and their `Link`-header mirror, RFC 8288) are an OPTIONAL relation-following convenience over those paths — the body is authoritative; the `Link` header is a hint and MAY relocate the `base`.
 
+> **Normative.** `version` is the SINGLE protocol version this response speaks; negotiation reads its `major.minor.patch` only, so a pre-release / build suffix is diagnostic and never shifts compatibility. `supportedVersions`, when present, ADVERTISES the full set the endpoint can serve and is a superset that includes `version`; version SELECTION is by negotiation, never by reading this list — the list is discovery, not a switch. `supportedVersions` is OPTIONAL in the type from day one, so a scope lighting up multi-version negotiation later is NOT a wire change, and a single-version scope omits it and speaks `version`. `revision` is diagnostic provenance only — never a negotiation or selection input.
+
 ```lumen
 type ServiceDescriptor = {
   version:   SemVer,
   revision?: Rev,
+  supportedVersions?: [ SemVer ],
   scope?: BdpScope,
   base?:  AbsoluteHttpUrl,
   links:  ServiceLinks
@@ -2543,8 +2546,9 @@ type ServiceDescriptor = {
 
 | Member | Type | Description |
 |---|---|---|
-| `version` | `SemVer` | The BDP protocol version this scope speaks — a full SemVer (e.g. `"0.2.3"`); negotiation reads `major.minor.patch`. |
-| `revision?` | `Rev` | The exact spec commit/tag this scope was built against — finer-grained provenance, diagnostic only, never used for compatibility. |
+| `version` | `SemVer` | The BDP protocol version THIS response speaks — a full SemVer; negotiation reads `major.minor.patch` ONLY, so a pre-release / build suffix (e.g. `"0.2.3-rc5+9c3311b3"`) is legal and distinguishes in-development builds without touching negotiation. |
+| `revision?` | `Rev` | The exact spec commit/tag this scope was built against — finer-grained provenance, diagnostic only, never used for compatibility. SHOULD be present on a pre-release / in-development build, where `version`'s `major.minor.patch` alone does not distinguish iterations. |
+| `supportedVersions?` | `[ SemVer ]` | The full set of protocol versions this endpoint can serve, present only when it serves more than one — an ADVERTISEMENT, not a switch. `version` stays the single version THIS response speaks; absent ⇒ the endpoint speaks exactly `version`. |
 | `scope?` | `BdpScope` | The scope's identity, echoed for confirmation. Absent on a base URL that fronts no single scope. |
 | `base?` | `AbsoluteHttpUrl` | The scope's base URL, echoed so a client can confirm the origin it reached. |
 | `links` | `ServiceLinks` | Typed links to the rest of the service. See [ServiceLinks](#ServiceLinks). |

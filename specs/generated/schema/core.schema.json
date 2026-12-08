@@ -2249,6 +2249,12 @@
         "revision": {
           "$ref": "#/$defs/Rev"
         },
+        "supportedVersions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SemVer"
+          }
+        },
         "scope": {
           "$ref": "#/$defs/BdpScope"
         },

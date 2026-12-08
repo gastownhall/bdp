@@ -11,6 +11,19 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Discovery document gains a development-precise version and a multi-version
+  escape hatch — `ServiceDescriptor.supportedVersions` (#720).** `version` is
+  unchanged as the single protocol version a response speaks, and negotiation still
+  reads `major.minor.patch` only — but a pre-release / build suffix (e.g.
+  `"0.2.3-rc5+9c3311b3"`) is now explicitly legal, so an in-development build is
+  distinguishable without touching negotiation, and `revision?` SHOULD be present on
+  such a build. New optional `supportedVersions?: [ SemVer ]` ADVERTISES the full set
+  an endpoint can serve (a superset that includes `version`); version SELECTION remains
+  by negotiation, never by reading this list. The field is OPTIONAL from day one, so a
+  scope lighting up multi-version negotiation later is NOT a wire change and a
+  single-version scope omits it — the escape hatch costs nothing now. No wire change
+  (additive optional field; a single-version scope is byte-identical to today).
+
 - **`bdp.md` §2 bead definition reframed to the canonical Resource/Bead contrast
   (editorial; follows #525).** Narrative-only; no wire change, and no §2 claim
   changed. §2 now leads with the model's own framing — a resource body is

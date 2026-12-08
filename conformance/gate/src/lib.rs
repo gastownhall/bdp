@@ -2444,7 +2444,14 @@ mod tests {
         // (The #653 count was computed against the pre-Vary/#630 base of 108; rebased onto main's
         // 111 the +8 reflection delta lands at 119, and the fold's +2 lands the parsed total
         // at 121.)
-        const OBLIGATIONS: usize = 121;
+        //
+        // 121 -> 122: the discovery version escape hatch (RC5) adds ONE `/// normative:` line to
+        // ServiceDescriptor — `version` is the single spoken version, `supportedVersions` ADVERTISES
+        // the multi-version set (selection is by negotiation, not by reading it), `supportedVersions`
+        // is optional-from-day-one so enabling negotiation later is NOT a wire change, and `revision`
+        // is diagnostic only. No denominator row moves (no op, no fault). Left UNREGISTERED (joins the
+        // backlog); its disposition is the conformance lane's, not ruled here.
+        const OBLIGATIONS: usize = 122;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

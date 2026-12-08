@@ -3327,6 +3327,12 @@
           "revision": {
             "$ref": "#/components/schemas/Rev"
           },
+          "supportedVersions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SemVer"
+            }
+          },
           "scope": {
             "$ref": "#/components/schemas/BdpScope"
           },
