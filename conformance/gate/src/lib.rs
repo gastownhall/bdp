@@ -771,6 +771,17 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#709 — the in-memory subject is a loopback with no HTTP response headers, so there is no behavioural case; discharging needs the bdp-protocol server to emit `Vary` on a negotiated read plus a shared-cache witness (a plain GET warms the page, then the same URL with `format: jsonl` must be refused, confirming `Vary: format`)",
     },
+    // #630 item 4 — how an export CUT ACROSS REQUESTS frames its chunks: begin-on-first,
+    // `BDP-Cursor` carrying the resume point on every non-final chunk, end-on-last with the whole
+    // export's count. WAIVED: the loopback / read-only subjects return a single-chunk export, so
+    // nothing drives the multi-chunk frame placement or the `BDP-Cursor` carrier yet. Flips to
+    // Behavioural on a case that forces >=2 chunks (small `limit`) and asserts the frame placement
+    // and that resuming by each chunk's `BDP-Cursor` reconstructs the whole export — #713.
+    Registration {
+        text: "An export CUT ACROSS REQUESTS by `limit`/`after` (resumed by cut `Cursor` — NOT a windowed `Page`, since `export` is jsonl and never paged) frames its chunks as a resumable `import` reassembles them ([[core.lumen#ExportEnd]]): `ExportBegin` opens the FIRST chunk only; a non-final chunk hands its resume point to the next in the `BDP-Cursor` response header (Appendix D.6) — the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7), since a jsonl stream has no envelope to hold it — and omits `ExportEnd`; the FINAL chunk carries `ExportEnd` and no `BDP-Cursor`, its `count` the WHOLE export (every Resource line across all chunks), which is the figure a reassembling reader validates `count` against. An intermediate chunk is a PREFIX: no `ExportBegin`, no `ExportEnd`, re-offered from by `after`.",
+        disposition: Disposition::Waived,
+        evidence: "gastownhall/bdp#713 — the loopback / read-only subjects return a single-chunk export (ExportBegin, resource lines, ExportEnd in one response), so no case drives the first-chunk / intermediate-prefix / last-chunk frame placement or the `BDP-Cursor` carrier; discharging needs a case that forces >=2 chunks via a small `limit` and asserts begin-on-first-only, `BDP-Cursor`-on-every-non-final, end-on-last-only with the whole-export `count`, and that resuming each chunk by the prior `BDP-Cursor` reconstructs the export exactly",
+    },
 ];
 
 /// EXECUTED-CASE BINDING — which tier-2 case actually discharges each discharged obligation.
@@ -2393,7 +2404,16 @@ mod tests {
         // convenience the loopback subject does not exercise; named here so the +1 is not silent.
         // (#630 items 1/2 reword existing `//`/normative lines — clamp-not-fault on an over-maxLimit
         // read `limit`, and an empty FieldPath `[]` is malformed — moving no normative-line count.)
-        const OBLIGATIONS: usize = 110;
+        //
+        // 110 -> 111: #630 item 4 adds ONE `/// normative:` line to `export` — how an export CUT
+        // ACROSS REQUESTS by `limit`/`after` frames its chunks: `ExportBegin` on the first chunk
+        // only, `BDP-Cursor` (a new D.6 `//` reply-header entry, not an obligation) carrying the
+        // resume point on every non-final chunk, `ExportEnd` on the last chunk only with the WHOLE
+        // export's `count`. Registered WAIVED (gastownhall/bdp#713): the loopback / read-only
+        // subjects return a single-chunk export, so no case drives the multi-chunk frame placement
+        // yet. No denominator row moves — the chunk framing adds no op and no fault (its refusals
+        // are the existing #ExportEnd `400`s), and the reply header is appendix prose.
+        const OBLIGATIONS: usize = 111;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
