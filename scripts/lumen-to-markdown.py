@@ -6,7 +6,7 @@
 #   /// bdp|openapi|jsonschema -> omitted
 #   record / union / op members -> a standardized | Member | Type | Description | table
 #   declared union of named arms -> arm descriptions looked up from each arm's own decl
-#   one-line sum alias (A | B | C) -> an | Alternative | Description | table
+#   sum alias (A | B | C), arms one-line or multi-line -> an | Alternative | table
 #   one-line string union ("a" | "b") -> an inline "One of `a`, `b`." line
 #   scalar / single alias -> a compact inline `type X is Y` line
 #   op Returns -> the return type's own one-line description, looked up
@@ -164,15 +164,12 @@ def emit_members(decl):
                     for tg, p, d in rows]
             res += ['']
         return res
-    # records ------------------------------------------------------------------
-    if '{' in joined and re.search(r'^\s*[A-Za-z_]\w*\??:\s*\S', joined, re.M):
-        rows = parse_record(decl)
-        if rows:
-            res += ['| Member | Type | Description |', '|---|---|---|']
-            res += [f'| `{nm}` | `{cell(t)}` | {cell(d)} |' for nm, t, d in rows]
-            res += ['']
-        return res
-    # sum-of-types alias (e.g. ExportRecord) also gets an Alternative table -----
+    # sum of named arms / sum-of-types alias (`A | B | C`) -> an Alternative table.
+    # MUST precede the record branch: an arm payload record that spans lines (e.g.
+    # BeadSchema's `Scalar { ... constraints?: { ... } }`) exposes continuation lines
+    # that start `field?:`, which the record probe below would otherwise read as
+    # top-level members, shattering the whole arm list into garbage rows. Detect the
+    # sum on the JOINED declaration so a multi-line arm list is still one `A | B | C`.
     oneline = ' '.join(x.strip() for x in frag)
     am = re.match(r'^type\s+(\w+(?:<[^>]*>)?)\s*(is|=)\s*(.+)$', oneline)
     if am:
@@ -182,6 +179,15 @@ def emit_members(decl):
             for a in alts:
                 res += [f'| `{cell(a)}` | {cell(DESC.get(inner_type(a), ""))} |']
             res += ['']
+            return res
+    # records ------------------------------------------------------------------
+    if '{' in joined and re.search(r'^\s*[A-Za-z_]\w*\??:\s*\S', joined, re.M):
+        rows = parse_record(decl)
+        if rows:
+            res += ['| Member | Type | Description |', '|---|---|---|']
+            res += [f'| `{nm}` | `{cell(t)}` | {cell(d)} |' for nm, t, d in rows]
+            res += ['']
+        return res
     return res
 
 def render_list(sub, ordered):
