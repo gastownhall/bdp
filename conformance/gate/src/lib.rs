@@ -2423,16 +2423,28 @@ mod tests {
         // core.lumen and rewrites TWO in place (the BeadSchema wire-form line, now naming
         // `Record { properties }` and `Ref { to? }`; the intrinsic-operation addressing line).
         // The eight: fixed core type paths; the closed BeadSchema union with its one opaque
-        // `JsonSchema` escape; PackageMember is abstract (the member-type axis);
+        // `JsonType` escape; PackageMember is abstract (the member-type axis);
         // `packageAuthority` + `memberName` are identity; one name namespace per authority;
         // `refines` may cross authorities; a relationship type is a refinement; relationship
         // lineage roots at core `rel`. No core operation is added
         // (`reflect` is a stdlib pack member), so the denominator is unchanged at 13 ops + 36
         // faults. As with #634/#637, the new obligations surface as named REGISTRATION-backlog
         // items; their Behavioural-vs-Waived disposition is separate triage, not ruled here.
+        //
+        // 119 -> 121: the reflection FOLD (gastownhall/bdp#707/#587/#708) respelled the BeadSchema
+        // constraint facets to JSON-Schema-exact keywords (`minimum`/`maximum`,
+        // `exclusiveMinimum`/`exclusiveMaximum`/`multipleOf`, `uniqueItems` — structural type
+        // edits, NO new obligation) and turned the one opaque escape into
+        // `JsonType { jsonSchema: JsonSchemaSource, id? }`, adding TWO `/// normative:` lines: the
+        // `JsonSchemaSource` source-of-truth (Inline/Url, Url pinned-and-trusted never a blind
+        // fetch, opaque pass-through fallback) and the `Record.required`-is-presence /
+        // `JsonType.id`-is-a-JSON-Pointer clarification. Like the eight above, these surface as
+        // named REGISTRATION-backlog items; their disposition is the reflection increment's
+        // separate triage, not ruled here.
         // (The #653 count was computed against the pre-Vary/#630 base of 108; rebased onto main's
-        // 111, the same +8 reflection delta lands the parsed total at 119.)
-        const OBLIGATIONS: usize = 119;
+        // 111 the +8 reflection delta lands at 119, and the fold's +2 lands the parsed total
+        // at 121.)
+        const OBLIGATIONS: usize = 121;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

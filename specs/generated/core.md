@@ -729,14 +729,18 @@ type ParameterDeclaration = {
 
 A type written down as a value — the structural, ref-preserving type representation. (A `schema` has no identity, so a type-as-value is a `schema`.)
 
-> **Normative.** A `BeadSchema` value serializes as the discriminated union declared below (`Scalar { of }`, `Record { properties }`, `Ref { to? }`, `JsonSchema { text }`, …) — that is its wire form, and a descriptor producer and consumer exchange THAT shape. Separately, an external tooling step PROJECTS a `BeadSchema` to a JSON Schema document (and an OpenAPI contract) for external consumers; it is that projection — not the `BeadSchema` value itself — that is byte-identical to the pre-BeadSchema JSON Schema, so the v0.2.0 freeze is NOT reopened. The projection is DETERMINISTIC — the constraint facets below are exactly the JSON Schema validation keywords. Only genuinely open data uses `{ ...: any }`; a written-down type uses this.
+> **Normative.** A `BeadSchema` value serializes as the discriminated union declared below (`Scalar { of }`, `Record { properties }`, `Ref { to? }`, `JsonType { jsonSchema }`, …) — that is its wire form, and a descriptor producer and consumer exchange THAT shape. Separately, an external tooling step PROJECTS a `BeadSchema` to a JSON Schema document (and an OpenAPI contract) for external consumers; it is that projection — not the `BeadSchema` value itself — that is byte-identical to the pre-BeadSchema JSON Schema, so the v0.2.0 freeze is NOT reopened. The projection is DETERMINISTIC — the constraint facets below are exactly the JSON Schema validation keywords. Only genuinely open data uses `{ ...: any }`; a written-down type uses this.
 
-> **Normative.** The union is CLOSED and fully structural but for the one advertised `JsonSchema` escape. An implementation that does not support a given `JsonSchema { text }` treats it as OPAQUE PASS-THROUGH: it carries the body unchanged on read/write, performs NO structural validation or projection of it, MUST NOT claim it validated, and never rejects the resource for it; support is capability-advertised. There is NO nominal-type-as-value arm: a schema value is either a STRUCTURE (the structural arms) or a resource REFERENCE (`Ref`). Nominal refinement of a bead type lives on the bead (`BeadType.refines`), not here.
+> **Normative.** The union is CLOSED and fully structural but for the one advertised `JsonType` escape — a JSON Schema document carried by value or URL ([JsonSchemaSource](#JsonSchemaSource)), the OPAQUE PASS-THROUGH an implementation falls back to when it cannot project the schema. There is NO nominal-type-as-value arm: a schema value is either a STRUCTURE (the structural arms) or a resource REFERENCE (`Ref`). Nominal refinement of a bead type lives on the bead (`BeadType.refines`), not here.
+
+> **Normative.** A `Record` property's `required: false` means the property MAY BE ABSENT — optionality (presence) — DISTINCT from a nullable type, which admits `null` while the property is PRESENT; absence and null are not the same, so a discovered definition distinguishes `title` (required) from `title?` (optional) by this flag. A `JsonType`'s `id` is a JSON Pointer naming the referent definition inside the RESOLVED document (e.g. `#/$defs/ChangeEvent`); omitted ⇒ the whole document.
 
 ```lumen
 type BeadSchema =
     Scalar  { of: "string" | "number" | "bool" | "bytes",
-              constraints?: { min?: number, max?: number,
+              constraints?: { minimum?: number, maximum?: number,
+                              exclusiveMinimum?: number, exclusiveMaximum?: number,
+                              multipleOf?: number,
                               minLength?: integer, maxLength?: integer,
                               pattern?: string, format?: string } }
   | Literal { value: any }
@@ -744,18 +748,39 @@ type BeadSchema =
                               access?: "computed" | "readonly" } ], open: bool }
   | DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
   | Union   { options: [ BeadSchema ] }
-  | Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer } }
+  | Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
   | Set     { element: BeadSchema, on?: [ LocalName ] }
   | Ref     { to?: TypeRef }
-  | JsonSchema { text: string }
+  | JsonType { jsonSchema: JsonSchemaSource, id?: string }
 ```
 
 | Member | Type | Description |
 |---|---|---|
-| `constraints?` | `{ min?: number, max?: number` |  |
+| `constraints?` | `{ minimum?: number, maximum?: number` |  |
+| `exclusiveMinimum?` | `number, exclusiveMaximum?: number` |  |
+| `multipleOf?` | `number` |  |
 | `minLength?` | `integer, maxLength?: integer` |  |
 | `pattern?` | `string, format?: string } }` |  |
 | `access?` | `"computed" \| "readonly" } ], open: bool }` |  |
+
+<a id="JsonSchemaSource"></a>
+
+### `JsonSchemaSource`
+
+Where a `JsonType`'s JSON Schema document comes from — carried by value or by URL. A DU so the two are mutually exclusive (illegal states unrepresentable), internally-tagged `kind` like every protocol DU.
+
+> **Normative.** Exactly one source, by construction. `Inline` carries the JSON Schema document verbatim and self-contained. `Url` NAMES a document to resolve: resolution MUST be pinned and trusted (a known, vetted document), NEVER a blind fetch of a URL that arrived on the wire. A scope that does not resolve a given `Url` (or does not support a given `Inline`) treats the carrying `JsonType` as OPAQUE PASS-THROUGH — it carries the body unchanged on read/write, performs NO structural validation or projection, MUST NOT claim it validated, and never rejects the resource for it; support is capability-advertised. The `Url` arm is in the type from day one, so lighting up URL resolution later is NOT a wire change.
+
+```lumen
+type JsonSchemaSource =
+    Inline { text: string }
+  | Url    { url: string }
+```
+
+| Alternative | Description |
+|---|---|
+| `Inline { text: string }` |  |
+| `Url { url: string }` |  |
 
 <a id="LocalName"></a>
 
@@ -773,7 +798,7 @@ type LocalName is string
 
 ### `TypeRef`
 
-The immutable, portable, globally-unique identifier for a nominal type — the same two fields the envelope uses to name a resource's own type (`authority` + `type`), bundled into one value so a type-as-value ([BeadSchema](#BeadSchema)) can name a nominal type.
+The immutable, portable, globally-unique identifier for a type — the same two fields the envelope uses to name a resource's own type (`authority` + `type`), bundled into one value. A `Ref { to }` ([BeadSchema](#BeadSchema)) and a `BeadType.refines` edge carry a `TypeRef`; a resource's own type is this same pair unbundled into its envelope fields.
 
 > **Normative.** `authority` is OPTIONAL — a relative (same-document) reference omits it, as `refines` does within one document. The ABSOLUTE form (authority present) is what makes the pair globally unique and portable. A resource's own type is this same pair unbundled into its `authority` + `type` envelope fields.
 

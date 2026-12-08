@@ -465,10 +465,19 @@
             "constraints": {
               "type": "object",
               "properties": {
-                "min": {
+                "minimum": {
                   "type": "number"
                 },
-                "max": {
+                "maximum": {
+                  "type": "number"
+                },
+                "exclusiveMinimum": {
+                  "type": "number"
+                },
+                "exclusiveMaximum": {
+                  "type": "number"
+                },
+                "multipleOf": {
                   "type": "number"
                 },
                 "minLength": {
@@ -620,6 +629,9 @@
                 },
                 "maxItems": {
                   "type": "integer"
+                },
+                "uniqueItems": {
+                  "type": "boolean"
                 }
               },
               "additionalProperties": false
@@ -674,16 +686,59 @@
         {
           "type": "object",
           "properties": {
+            "jsonSchema": {
+              "$ref": "#/$defs/JsonSchemaSource"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "json-type"
+            }
+          },
+          "required": [
+            "kind",
+            "jsonSchema"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "discriminator": {
+        "propertyName": "kind"
+      }
+    },
+    "JsonSchemaSource": {
+      "description": "Where a `JsonType`'s JSON Schema document comes from — carried by value or by URL. A DU so the two are mutually exclusive (illegal states unrepresentable), internally-tagged `kind` like every protocol DU.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
             "text": {
               "type": "string"
             },
             "kind": {
-              "const": "json-schema"
+              "const": "inline"
             }
           },
           "required": [
             "kind",
             "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "url"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
           ],
           "additionalProperties": false
         }
@@ -698,7 +753,7 @@
       "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
     },
     "TypeRef": {
-      "description": "The immutable, portable, globally-unique identifier for a nominal type — the same two fields the envelope uses to name a resource's own type (`authority` + `type`), bundled into one value so a type-as-value ([[core.lumen#BeadSchema]]) can name a nominal type.",
+      "description": "The immutable, portable, globally-unique identifier for a type — the same two fields the envelope uses to name a resource's own type (`authority` + `type`), bundled into one value. A `Ref { to }` ([[core.lumen#BeadSchema]]) and a `BeadType.refines` edge carry a `TypeRef`; a resource's own type is this same pair unbundled into its envelope fields.",
       "type": "object",
       "properties": {
         "authority": {
