@@ -1681,9 +1681,10 @@ pub fn codes_named_by_a_fault_verb() -> Vec<String> {
 /// were written at the point of use and never carried back to the registry. A peer found
 /// `channel-not-pullable` by reading one normative line; measuring the whole file found its mirror
 /// and a third on an unrelated primitive.
-pub const CODES_USED_BUT_UNREGISTERED: &[(&str, &str)] = &[
-    ("invalid-target", "core.lumen alias binding: an alias whose target is a live alias is refused it; absent from D.9"),
-];
+// Empty: #590/#694 repointed the alias binding's live-alias refusal from the unregistered
+// `invalid-target` to the registered `invalid-parameter` (400), closing the last gap. A code a
+// fault verb names but D.9 does not register belongs here, with its reason, until D.9 grows a home.
+pub const CODES_USED_BUT_UNREGISTERED: &[(&str, &str)] = &[];
 
 /// The subject's server source, for the SECOND problem producer.
 pub const SERVER_RS: &str = include_str!("../../subject/bdp-protocol/src/server.rs");
@@ -3001,7 +3002,7 @@ mod tests {
         // The six it missed all named REGISTERED codes, so the used-but-unregistered result was
         // right while the method was incomplete — a number correct for a reason that would not have
         // held if any of those six had been unregistered.
-        const VERB_SITES: usize = 13;
+        const VERB_SITES: usize = 12;
         assert!(
             found.len() == VERB_SITES,
             "{} codes named by a fault verb, expected {VERB_SITES}. {} Either way the two registry \
