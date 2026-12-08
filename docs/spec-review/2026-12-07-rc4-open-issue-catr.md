@@ -271,7 +271,10 @@ Bridge-owner lane.
 
 - the **CONFLICTING rebase** (Rachel owns `rachel/reflection-beadtype`);
 - the **fold** we planned — #587 / #707 / #708 + the :542/:571 false-text fixes
-  (descriptor-surface; I apply to core.lumen on Rachel's clean base, hold stamp);
+  (descriptor-surface; I apply to core.lumen on Rachel's clean base, hold stamp).
+  The fold commit carries `Closes #600 #608 #609` (Donna confirmed 12-07: close
+  when #653 lands — all three covered by #653's type-path pinning / `RelationshipType`).
+  #595 is already CLOSED (covered by the landed #714).
 - **`listCondition.isType`** (shape `RelativeId`→`TypeRef`, `prefix`→`is-a`) —
   the one data-plane item; **Donna is discussing this directly with Rachel**
   (type-system expert); disposition **parked** pending that;
