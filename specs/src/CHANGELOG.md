@@ -11,6 +11,22 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Changefeed floor conditioned on `pull`, and Appendix E's observability
+  reclassified (#618, #583).** Appendix E stated the `/sys/changes` changefeed as an
+  unconditional floor guarantee while `pull` is optional, so a `get`-only scope could
+  not satisfy it. Now: recording each commit durably stays a FLOOR obligation (read back
+  through the resource's own provenance and through `export` where offered), but the
+  **changefeed stream** that carries those events is offered only with `pull` — where
+  `pull` is offered every commit (replicated included) MUST appear on the feed; where it
+  is not, there is no changefeed to stream from (`ChangeEvent` normative; Appendix E
+  guarantee 11, now one of six conditional). Appendix E also gains a **black-box
+  observability** axis distinct from conditionality — structural / wire-behavioral /
+  capability-gated / crash-test — documenting which assertions a portable suite can
+  establish from the offered wire surface and which (e.g. `Rev` "never inspected",
+  "provenance never invented") it records as coverage limits rather than counting a
+  citation as a test. Relaxation only (conditions an obligation); no wire change. The
+  per-clause splitting of compound normatives stays tracked in #700.
+
 - **Discovered type references normalise to absolute authority — `TypeRef` at the
   discovery boundary (#596).** The old text equated authority-present with absolute
   form, but an `authority` whose scope is a bare, receiving-scope-relative id (e.g.
