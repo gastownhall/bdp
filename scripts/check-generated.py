@@ -16,6 +16,8 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+from pack_sources import pack_sources
 
 
 def run(cmd):
@@ -33,9 +35,10 @@ def regenerate():
     run(["python3", "scripts/lumen-to-openapi.py",
          "specs/src/core/core.lumen", "specs/generated/openapi/core.openapi.json"])
     os.makedirs(os.path.join(ROOT, "specs/generated/callables"), exist_ok=True)
-    for f in sorted(glob.glob(os.path.join(ROOT, "specs/src/packs/*/*.lumen"))):
-        pack = os.path.splitext(os.path.basename(f))[0]
-        run(["python3", "scripts/lumen-to-callables.py", f,
+    # Packages are sourced from specs/src/packages/*/*.lumen.md (extracted to .lumen by
+    # pack_sources); the old specs/src/packs/ tree is retained but no longer generated from.
+    for pack, src in pack_sources():
+        run(["python3", "scripts/lumen-to-callables.py", src,
              f"specs/generated/callables/{pack}.callables.json"])
     # The `/// referential-integrity:` disposition does not lower to JSON Schema (rel
     # types emit UNLOWERED), so it gets its own flat kind-path -> disposition index that

@@ -53,10 +53,14 @@ def parse_sources(root: str) -> dict:
     `/// referential-integrity:` value declared directly on the type, else `None`.
     """
     decls: dict = {}
-    files = sorted(
-        glob.glob(os.path.join(root, "specs/src/core/*.lumen"))
-        + glob.glob(os.path.join(root, "specs/src/packs/*/*.lumen"))
-    )
+    # Packages are sourced from specs/src/packages/*/*.lumen.md (extracted to .lumen by
+    # pack_sources); the generated-provenance banner is a `//` comment the scan ignores,
+    # so the disposition index is byte-identical across the cutover. The old
+    # specs/src/packs/ tree is retained but no longer a generation source.
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
+    from pack_sources import pack_sources
+    files = sorted(glob.glob(os.path.join(root, "specs/src/core/*.lumen"))) \
+        + [src for _name, src in pack_sources()]
     for path in files:
         pending_disp = None
         with open(path) as fh:

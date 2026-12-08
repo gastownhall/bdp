@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Resolve the package source `.lumen` the generators consume.
+
+The `.lumen.md` cutover: a package's authoring source is now the literate
+`specs/src/packages/<name>/<name>.lumen.md`. Each is extracted to a plain `.lumen`
+(via `lumen-md-extract.py`, the cfront front-end) that the existing single-file
+generators eat unchanged. Because the `.lumen.md` content is faithful, the extracted
+`.lumen` is byte-identical to the old `specs/src/packs/<name>/<name>.lumen` modulo the
+generated-provenance banner (a `//` comment the generators ignore), so the generated
+artifacts are byte-identical across the switch.
+
+The old `specs/src/packs/` tree is retained pending a removal decision; it is no longer
+a generation source.
+
+`asbuilt` is intentionally EXCLUDED: it is the READONLY v0-induction package, verified
+by its own bridge harnesses (`scripts/asbuilt-roundtrip.py`, `scripts/v0-bridge-check.py`),
+and folding it into the core `specs/generated/` pipeline is net-new AND collides with 6
+existing def names (BondRef, Comment, Dependency, Issue, Memory, Problem owned by
+core/issue/memory) — under the first-declarer-wins bundle merge, asbuilt's own internal
+`$ref`s to those types would mis-resolve into the other bundles. That is a separate
+decision (and would need a namespacing mechanism), not part of this format cutover.
+"""
+import glob
+import importlib.util
+import os
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+EXCLUDE = {"asbuilt"}
+
+
+def _extract():
+    spec = importlib.util.spec_from_file_location(
+        "lumen_md_extract", os.path.join(HERE, "lumen-md-extract.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.extract
+
+
+def pack_sources():
+    """Return [(pack_name, extracted_lumen_path), …] for the cutover packages, sorted.
+
+    The extracted `.lumen` files are written to a fresh temp dir that outlives this call
+    (for the life of the process), so the paths stay readable by subprocess generators.
+    """
+    extract = _extract()
+    tmpdir = tempfile.mkdtemp(prefix="bdp-pack-src-")
+    out = []
+    for md in sorted(glob.glob(os.path.join(ROOT, "specs/src/packages/*/*.lumen.md"))):
+        name = os.path.basename(md)[:-len(".lumen.md")]
+        if name in EXCLUDE:
+            continue
+        dst = os.path.join(tmpdir, f"{name}.lumen")
+        with open(dst, "w") as fh:
+            fh.write(extract(open(md).read(), os.path.basename(md)))
+        out.append((name, dst))
+    return out
