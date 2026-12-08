@@ -11,6 +11,50 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Reflection V1 — the type-system surface a client reads back: `JsonType` /
+  `JsonSchemaSource`, JSON-Schema-exact constraint facets, `isType`, and
+  cross-authority `TypeRef` (#653).** Core gains the shapes that let a client
+  discover and reason about a scope's types; the `reflect` surface itself rides
+  the ordinary primitives (a `list` over `PackageMember` filtered by `isType`,
+  plus typed discovery), so no new primitive is added. The core-visible changes:
+  - **`BeadSchema`'s opaque arm is now `JsonType { jsonSchema: JsonSchemaSource,
+    id? }`** (was `JsonSchema { text }`). The new `JsonSchemaSource = Inline { text }
+    | Url { url }` carries a JSON Schema document either by value or by a named URL.
+    `id` is a JSON Pointer in URI-fragment form (RFC 6901 §6, e.g. `#/$defs/ChangeEvent`)
+    naming a node in the resolved document; `#`/omitted ⇒ the whole document, and an
+    `id` that does not resolve leaves the `JsonType` an opaque pass-through rather than
+    a rejection. The union stays CLOSED and internally-tagged; `JsonType` is its one
+    advertised escape.
+  - **Constraint facets respelled to the JSON Schema validation keywords** — `min`/`max`
+    → `minimum`/`maximum`, adding `exclusiveMinimum`/`exclusiveMaximum`/`multipleOf` on
+    `Scalar` and `uniqueItems` on `Array`; `Scalar.of` gains `integer`. This makes the
+    structural subset project to JSON Schema 1:1. The projection claim is scoped
+    accordingly: the external BeadSchema→JSON-Schema projection is DETERMINISTIC over
+    that defined structural subset only — a schema with features outside it (a
+    `description`, `Set.on`) rides the `JsonType` escape verbatim and lossless, and NO
+    byte-identity is claimed beyond the subset. The v0.2.0 freeze is not reopened.
+  - **Security: schema-reference resolution is pinned-and-trusted, never a blind
+    fetch.** A `$ref` / `$dynamicRef` / `$schema` (or a redirect) met while processing
+    an `Inline` body OR a resolved `Url` document is followed ONLY to known, vetted,
+    already-local documents; a reference to an unapproved target is not fetched, and no
+    value that arrived on the wire steers an outbound network read. A scope that cannot
+    (or will not) resolve a source treats the carrying `JsonType` as opaque pass-through:
+    it validates nothing, must not claim it validated, and never rejects the resource for
+    it. Support is capability-advertised; the `Url` arm is in the type from day one, so
+    lighting up URL resolution later is not a wire change.
+  - **`isType { type: TypeRef, match: "exact" | "is-a" = "is-a" }`** — a `list` filter
+    condition (wire `kind` `is-type`) testing a resource's type by exact equality or by
+    refinement membership. `is-a` reads the resource type's own frozen `supertypes`
+    locally — `is-a T` ⇔ `T ∈ (supertypes ∪ { leaf type })`, reflexive — never
+    re-resolving cross-authority at query time. `TypeRef` is a type reference that MAY be
+    cross-authority (carrying another package's `authority`).
+  - **`BeadType.refines: TypeRef`; `supertypes` is a non-settable computed member** — a
+    caller-supplied value is refused on `create` (`400`) and ignored on `put`, present on
+    read. `rel` is reflexive (`rel ∈ supertypes ∪ { self }`).
+  - **Reserved core system-type identities** — only the core authority's own
+    `(authority, type)` identities (and their `/sys/` instances) are reserved; a client
+    defining its own types/operations/channels under its own authority is unaffected.
+
 - **`bdp.md` §2 bead definition reframed to the canonical Resource/Bead contrast
   (editorial; follows #525).** Narrative-only; no wire change, and no §2 claim
   changed. §2 now leads with the model's own framing — a resource body is
