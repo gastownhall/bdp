@@ -458,6 +458,7 @@
               "enum": [
                 "string",
                 "number",
+                "integer",
                 "bool",
                 "bytes"
               ]
@@ -801,7 +802,7 @@
           "type": "object",
           "properties": {
             "refines": {
-              "$ref": "#/$defs/ResourceRef"
+              "$ref": "#/$defs/TypeRef"
             },
             "abstract": {
               "type": "boolean"
