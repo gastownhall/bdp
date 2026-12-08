@@ -200,13 +200,83 @@ Confirm no new status before treating as non-wire. Census +1–2. Owner ruling.
 
 ---
 
-## C. Tranche 2 — to CATR next (idle)
+## C. Tranche 2 — the reflection / type-system surface (reconciled with Rachel's sweep, 2026-12-07)
 
-#595 (export windowing — **overlaps #630 item 4**, do together), #603 (CORS),
-#609 (relationship TypeDef), #620 (pack advertisement validation), #566 (`call`
-§925 faults — do with #638), #665 (ServiceDescriptor floor). Then the sort
-cluster (#613/#610/#611) if sort is wanted settled for RC4, and the 0.2.4 core
-backlog.
+Rachel swept the ~20 open `reflection`-labelled issues (the surface beyond the
+three we handled). Her grounded cut is folded in below so nothing drops, cross-
+referenced against what's already **ruled**, **covered by a landed/landing PR**,
+or **deferred**. The organising question is Rachel's: for each, *must-land-with-
+#653* or *defer*.
+
+**Key reconciliation (verified against #653's diff, my lane):** #653 does MORE
+than the reflection types — it also adds the `FIXED CORE TYPE PATHS — reserved
+and STATED` normative line on `Authority` (names + reserves `rel`, `beadtype`,
+`beadtype/relationship-type`, `operation`, `channel`, `alias`, `capabilities`,
+`content`; a client mint onto a reserved `(core-authority, type)` faults `400`)
+and re-bases Operation/Channel onto `PackageMember` with explicit identity. So:
+
+- **The #600/#608 "type-path seam" Rachel flagged DISSOLVES.** It reads as a
+  seam only because #600/#608 are tagged `0.2.4`; but **#653 pins those paths in
+  0.2.3**. #600 (pin core bead-type identities) and #608 (state + reserve the
+  system-resource paths — Paul Dlug's `capabilities` vs `core/capabilities`
+  finding) are **covered by #653** → retag `covered-by-#653` / RC4, close when
+  it lands. *Needs your conscious confirm (it's a scope move out of 0.2.4).*
+- **#609** (no TypeDef form for a relationship type — Paul Dlug) is the exact
+  shape of #653's `RelationshipType is BeadType` → **covered by #653**, close
+  when it lands.
+- **#595** (export windowing continuation/resume) is **covered by #714** (the
+  #630-4 chunk-framing + `BDP-Cursor`) → close as landed.
+
+### A. Gate the 0.2.3 type-model before the stamp (Rachel's Group A)
+
+| # | State |
+|---|---|
+| 596 | **RULED A** (Donna 12-07) — discovered refs normalise; RC4. |
+| 609 | **Covered by #653** (`RelationshipType is BeadType`) — confirm-close. |
+| 618 | **RULED A** (Donna 12-07) — changefeed optional; RC4; pair #583. |
+| 638 | **RULED 0.2.4** (Donna 12-07) — outcome taxonomy; retagged. |
+
+### B. Type-path pinning — the seam, resolved (Rachel's Group B)
+
+| # | State |
+|---|---|
+| 600 | **Covered by #653** (FIXED CORE TYPE PATHS + PackageMember identity) — seam dissolved; confirm retag 0.2.4→RC4-covered. |
+| 608 | **Covered by #653** (literal paths stated + reserved) — same; confirm. |
+
+### C. Still need a ruling now — to CATR next (Rachel's Group C + original tranche 2)
+
+#603 (CORS for cross-origin thin clients), #620 (pack advertisements can't be
+validated from Core), #566 (`call` §925 unauthorized + idempotency faults — do
+with #638, so likely 0.2.4), #665 (ServiceDescriptor floor vs optional split),
+#454 (`rep<T>` closed-envelope subject), #455 (Problem-code status homes), #664
+/ #669 (conformance/subject, trail the spec). These are the actual decide-now
+queue — CATR with a blast-radius timing lean, each recorded on its issue.
+
+### D. Legitimately 0.2.4 — held (Rachel's Group D + the doc's 0.2.4 list)
+
+#639, #619, #549, #582, #607, #612, #615, #616, #617, #655, #690, and the sort
+cluster #613 / #610 / #611 (pair with the live sort wire work). #600/#608 LEAVE
+this bucket per the reconciliation above.
+
+### E. Post-stamp conformance follow-ups (Rachel's Group E)
+
+#704, #703, #700, #709, #713 (the chunked-export case from #630-4). Connie lane.
+
+### F. Separate BDPBridge project — not core #653 (Rachel's Group F)
+
+#687, #699, #697, #690, and the broader #671–#689 / #697–#699 / #705 cluster.
+Bridge-owner lane.
+
+### #653's own loose ends (track to "land-ready")
+
+- the **CONFLICTING rebase** (Rachel owns `rachel/reflection-beadtype`);
+- the **fold** we planned — #587 / #707 / #708 + the :542/:571 false-text fixes
+  (descriptor-surface; I apply to core.lumen on Rachel's clean base, hold stamp);
+- **`listCondition.isType`** (shape `RelativeId`→`TypeRef`, `prefix`→`is-a`) —
+  the one data-plane item; **Donna is discussing this directly with Rachel**
+  (type-system expert); disposition **parked** pending that;
+- a stale draft checklist (`BeadType` bead in `stdlib.lumen`, the `extern.cli`
+  reflection command-tree) — commit history suggests done; reconcile, don't rebuild.
 
 ---
 
