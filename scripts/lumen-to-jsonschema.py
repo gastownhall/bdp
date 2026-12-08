@@ -416,7 +416,7 @@ def open_union(name, schema, defs):
 
 # --- pass 2: classify + lower each declaration ----------------------------------
 defs = {}
-skipped_ops, lowered = [], []
+skipped_ops, lowered, projected_types = [], [], []
 for d in decls:
     body = [b for b in d['body'] if b.strip()]
     if not body:
@@ -455,9 +455,10 @@ for d in decls:
             schema = lower_du(um.group(1))
         else:
             schema = lower_type(rhs)
-    # `open` is a projection DIRECTIVE — pop it before the js merge so it never leaks as
-    # a schema keyword, and apply it after desc/js so the open form keeps them.
+    # `open` / `projected` are projection DIRECTIVES — pop them before the js merge so they
+    # never leak as schema keywords, and apply after desc/js so the projected form keeps them.
     is_open = bool(d['js'].pop('open', False)) if d['js'] else False
+    is_projected = bool(d['js'].pop('projected', False)) if d['js'] else False
     if d['desc']:
         schema = {"description": d['desc'], **schema}
     if d['js']:
@@ -465,7 +466,112 @@ for d in decls:
     if is_open:
         schema = open_union(d['name'], schema, defs)
     defs[d['name']] = schema
+    if is_projected:
+        projected_types.append(d['name'])
     lowered.append(d['name'])
+
+# --- deep-partial projection (`/// jsonschema = { projected = true }`) ------------
+# A projected type's OPTIONAL structured members are deep-partial under a selector: a
+# nested selector (e.g. include=/provenance/committedAt) returns the member PRESENT but
+# PARTIAL, so the schema must not assert its full required-set. For each such member we
+# emit a required-stripped `<T>__projected` $def over the transitive closure (recursing
+# through nested records and arrays of records) and point the member at it. The type's
+# OWN required members (id, type on ProjectedResource) are UNCONDITIONAL — never dropped,
+# never partial — so they keep their full defs; scalars, enums, `any` and open records
+# are not record-projectable and are left unchanged, so `projected` is a no-op on them.
+# `projected` is a generator DIRECTIVE (popped above), never an emitted schema key.
+PROJ_SUFFIX = "__projected"
+PROJ_MEMO = {}            # def name -> name to reference (itself when nothing is stripped)
+PROJ_INPROGRESS = set()   # cycle guard
+
+def _is_pure_ref(s):
+    return isinstance(s, dict) and "$ref" in s and set(s) <= {"$ref", "description", "default"}
+
+def _strip_inline(s):
+    # required-strip + recurse an inline object subschema (a narrowing inside an allOf)
+    if isinstance(s, dict) and s.get("type") == "object" and "properties" in s:
+        out = {k: v for k, v in s.items() if k != "required"}
+        out["properties"] = {k: project_schema(v) for k, v in s["properties"].items()}
+        return out
+    return s
+
+def project_schema(v):
+    # redirect a MEMBER schema's structured parts to their projected variants: a $ref to a
+    # record -> the record's `__projected` variant; an array-of-records -> items projected;
+    # an inline record -> required-stripped + recursed. Non-records are returned unchanged.
+    if not isinstance(v, dict):
+        return v
+    if _is_pure_ref(v):
+        tgt = v["$ref"].rsplit("/", 1)[-1]
+        ptgt = project_def(tgt)
+        if ptgt == tgt:
+            return v
+        out = dict(v); out["$ref"] = f"#/$defs/{ptgt}"; return out
+    if v.get("type") == "array" and "items" in v:
+        pit = project_schema(v["items"])
+        if pit == v["items"]:
+            return v
+        out = dict(v); out["items"] = pit; return out
+    if v.get("type") == "object" and "properties" in v:
+        return _strip_inline(v)
+    return v
+
+def project_def(name):
+    # Return the def name to reference for a deep-partial variant of $defs[name]: a new
+    # `<name>__projected` (memoized, added to `defs`) when stripping changes anything, else
+    # `name` unchanged. A record strips ALL its required and recurses every member; a pure
+    # alias projects its target; anything else (enum / oneOf / scalar / open record) is left
+    # as-is, so a ref to it is unchanged and no empty variant is emitted.
+    if name in PROJ_MEMO:
+        return PROJ_MEMO[name]
+    if name in PROJ_INPROGRESS:         # cyclic ref — do not project through the cycle
+        WARN.append(f"[projected] cycle at {name}")
+        return name
+    PROJ_INPROGRESS.add(name)
+    d = defs.get(name)
+    body = None
+    if isinstance(d, dict):
+        if _is_pure_ref(d):
+            tgt = d["$ref"].rsplit("/", 1)[-1]
+            ptgt = project_def(tgt)
+            if ptgt != tgt:
+                body = dict(d); body["$ref"] = f"#/$defs/{ptgt}"
+        elif d.get("type") == "object" and "properties" in d:
+            newprops, changed = {}, "required" in d
+            for k, pv in d["properties"].items():
+                npv = project_schema(pv)
+                newprops[k] = npv
+                if npv != pv:
+                    changed = True
+            if changed:
+                body = {k: v for k, v in d.items() if k != "required"}
+                body["properties"] = newprops
+        elif "allOf" in d:
+            new_all, changed = [], False
+            for sub in d["allOf"]:
+                psub = project_schema(sub) if _is_pure_ref(sub) else _strip_inline(sub)
+                new_all.append(psub)
+                if psub != sub:
+                    changed = True
+            if changed:
+                body = dict(d); body["allOf"] = new_all
+    PROJ_INPROGRESS.discard(name)
+    if body is None:
+        PROJ_MEMO[name] = name
+        return name
+    pname = name + PROJ_SUFFIX
+    defs[pname] = body
+    PROJ_MEMO[name] = pname
+    return pname
+
+for _tname in projected_types:
+    _t = defs.get(_tname, {})
+    _req = set(_t.get("required", []))
+    _props = _t.get("properties", {})
+    for _k in list(_props):
+        if _k in _req:                  # unconditional members (id, type) keep their full def
+            continue
+        _props[_k] = project_schema(_props[_k])
 
 bundle = {
     "$schema": SCHEMA_URI,

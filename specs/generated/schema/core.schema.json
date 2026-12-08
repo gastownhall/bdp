@@ -164,7 +164,7 @@
           "$ref": "#/$defs/ResourceId"
         },
         "authority": {
-          "$ref": "#/$defs/Authority"
+          "$ref": "#/$defs/Authority__projected"
         },
         "type": {
           "$ref": "#/$defs/PathString"
@@ -174,7 +174,7 @@
           "$ref": "#/$defs/Metadata"
         },
         "provenance": {
-          "$ref": "#/$defs/Provenance"
+          "$ref": "#/$defs/Provenance__projected"
         },
         "createdAt": {
           "$ref": "#/$defs/Timestamp"
@@ -2650,6 +2650,87 @@
       "description": "Limits advertised for `cancel` — settle a running async result as `canceled`. Presence advertises that `cancel` is offered; it carries no further limits, so the record is empty. Offered only where `call` advertises `async`.",
       "type": "object",
       "properties": {},
+      "additionalProperties": false
+    },
+    "ResourceId__projected": {
+      "description": "The identity of a resource — a scope, an id within it, and an optional revision. The wire URL is the projection (scope URL ⊕ id).",
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "id": {
+          "type": "string"
+        },
+        "rev": {
+          "$ref": "#/$defs/Rev"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ResourceRef__projected": {
+      "description": "A reference to a resource is just its id.",
+      "$ref": "#/$defs/ResourceId__projected"
+    },
+    "Authority__projected": {
+      "description": "The reference and/or identifier of the authoritative body that defines and specifies this type (a bead's defining document, or a registry like IANA for content). A `ResourceRef`, silent as to whether it is a bdp reference or a plain URL; either serves.",
+      "$ref": "#/$defs/ResourceRef__projected"
+    },
+    "Principal__projected": {
+      "description": "An identity that took part in a change — a person, agent or service account. A role grants no permission; authorization is a separate decision.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/AbsoluteUri"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "basis": {
+          "$ref": "#/$defs/IdentityBasis"
+        },
+        "authority": {
+          "$ref": "#/$defs/AbsoluteUri"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Provenance__projected": {
+      "description": "Who took part in the change that made a revision, how the Resource's present period began, and when. `previousRevision` is the before-image pointer — the basis for compensation — and rides in the post-image, so a ChangeEvent carries it for free.",
+      "type": "object",
+      "properties": {
+        "principals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Principal__projected"
+          }
+        },
+        "inception": {
+          "enum": [
+            "create",
+            "import",
+            "unknown"
+          ]
+        },
+        "committedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "previousRevision": {
+          "$ref": "#/$defs/Rev"
+        },
+        "message": {
+          "type": "string"
+        },
+        "metadata": {
+          "$ref": "#/$defs/Metadata"
+        }
+      },
       "additionalProperties": false
     }
   }

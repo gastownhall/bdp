@@ -1242,7 +1242,7 @@
             "$ref": "#/components/schemas/ResourceId"
           },
           "authority": {
-            "$ref": "#/components/schemas/Authority"
+            "$ref": "#/components/schemas/Authority__projected"
           },
           "type": {
             "$ref": "#/components/schemas/PathString"
@@ -1252,7 +1252,7 @@
             "$ref": "#/components/schemas/Metadata"
           },
           "provenance": {
-            "$ref": "#/components/schemas/Provenance"
+            "$ref": "#/components/schemas/Provenance__projected"
           },
           "createdAt": {
             "$ref": "#/components/schemas/Timestamp"
@@ -3728,6 +3728,87 @@
         "description": "Limits advertised for `cancel` — settle a running async result as `canceled`. Presence advertises that `cancel` is offered; it carries no further limits, so the record is empty. Offered only where `call` advertises `async`.",
         "type": "object",
         "properties": {},
+        "additionalProperties": false
+      },
+      "ResourceId__projected": {
+        "description": "The identity of a resource — a scope, an id within it, and an optional revision. The wire URL is the projection (scope URL ⊕ id).",
+        "type": "object",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "id": {
+            "type": "string"
+          },
+          "rev": {
+            "$ref": "#/components/schemas/Rev"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ResourceRef__projected": {
+        "description": "A reference to a resource is just its id.",
+        "$ref": "#/components/schemas/ResourceId__projected"
+      },
+      "Authority__projected": {
+        "description": "The reference and/or identifier of the authoritative body that defines and specifies this type (a bead's defining document, or a registry like IANA for content). A `ResourceRef`, silent as to whether it is a bdp reference or a plain URL; either serves.",
+        "$ref": "#/components/schemas/ResourceRef__projected"
+      },
+      "Principal__projected": {
+        "description": "An identity that took part in a change — a person, agent or service account. A role grants no permission; authorization is a separate decision.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AbsoluteUri"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "basis": {
+            "$ref": "#/components/schemas/IdentityBasis"
+          },
+          "authority": {
+            "$ref": "#/components/schemas/AbsoluteUri"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Provenance__projected": {
+        "description": "Who took part in the change that made a revision, how the Resource's present period began, and when. `previousRevision` is the before-image pointer — the basis for compensation — and rides in the post-image, so a ChangeEvent carries it for free.",
+        "type": "object",
+        "properties": {
+          "principals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Principal__projected"
+            }
+          },
+          "inception": {
+            "enum": [
+              "create",
+              "import",
+              "unknown"
+            ]
+          },
+          "committedAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "previousRevision": {
+            "$ref": "#/components/schemas/Rev"
+          },
+          "message": {
+            "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/Metadata"
+          }
+        },
         "additionalProperties": false
       }
     }
