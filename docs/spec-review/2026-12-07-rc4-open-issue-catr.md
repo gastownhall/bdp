@@ -24,10 +24,10 @@ lane: conformance=Connie, stdlib=Shelly, call/bridge=v0-bridge sessions).
 
 | # | Target | Title (short) | Status | Tranche |
 |---|---|---|---|---|
-| 594 | rc4-dev1 p2 | absent-sub-member no-match defeats `missing` | RULE-NOW | 1 (below) |
-| 596 | rc4-dev1 p1 | present authority ≠ portable identity | RULE-NOW | 1 (below) |
-| 618 | rc4-dev1 p1 | changefeed floor vs optional `pull` | RULE-NOW | 1 (below) |
-| 638 | rc4-dev1 (wire) | outcome taxonomy: Problem-vs-Reply + pack ops | RULE-NOW | 1 (below) |
+| 594 | rc4-dev1 p2 | absent-sub-member no-match defeats `missing` | **RULED→RC5** (Donna 12-07) | 1 (below) |
+| 596 | rc4-dev1 p1 | present authority ≠ portable identity | **RULED A** (Donna 12-07) | 1 (below) |
+| 618 | rc4-dev1 p1 | changefeed floor vs optional `pull` | **RULED A** (Donna 12-07) | 1 (below) |
+| 638 | rc4-dev1 (wire) | outcome taxonomy: Problem-vs-Reply + pack ops | **RULED 0.2.4** (Donna 12-07) | 1 (below) |
 | 595 | rc4-dev2 p2 | export windowing continuation/resume | RULE-NOW | 2 (overlaps #630-4) |
 | 603 | rc4-dev2 p1 | CORS for cross-origin thin clients | RULE-NOW | 2 |
 | 609 | rc4-dev2 p1 | TypeDef form for a relationship type | RULE-NOW | 2 |
@@ -100,6 +100,9 @@ filter case exercises absence, else Waived). No wire change (no schema/code
 change). Likely Lydia-can-rule (mechanical bug-fix) — flagged for owner only
 because it touches filter semantics.
 
+> **Donna ruled — 2026-12-07:** "TAKE FOR RC5 (RC5 is the name for post-RC4 but pre 0.2.3 final)." Defers the `missing`/no-match reconciliation to the new **RC5** milestone (after the RC4 stamp, still inside 0.2.3) — not my fix-now-as-a-bug lean, and not materialized in RC4.
+
+
 ### #596 — a present `authority` does not establish portable identity
 
 **Context.** TypeDef §482, TypeRef §546–553, Scope §106–109. The text equates
@@ -130,6 +133,9 @@ narrow rule doesn't pre-empt the 0.2.4 identity pass — frame it as "discovered
 refs normalise", not "identity is defined". Likely owner ruling (identity
 semantics).
 
+> **Donna ruled — 2026-12-07:** Alternative **A** — "A for sure. Always expected this." Discovered authority refs MUST be absolute, narrowed to the discovery boundary; framed as "discovered refs normalise", not the full 0.2.4 identity model.
+
+
 ### #618 — read-only changefeed floor vs optional `pull`
 
 **Context.** Appendix E (§2314–2334) treats commit records + a `/sys/changes`
@@ -157,6 +163,9 @@ Pairs with #583 (do them together — same Appendix-E sweep).
 **Downstream.** `core.lumen` Appendix E prose (+ cross-check D.2). Mostly prose
 (no schema/code) → likely no wire change; may reword obligations (census). Do
 with #583. Owner ruling (floor-vs-optional is a conformance-contract call).
+
+> **Donna ruled — 2026-12-07:** Alternative **A** — "A for sure." Changefeed is optional; Appendix E floor language conditioned on what the scope offers (provenance records stay floor, the changefeed stream follows `pull`). Pair with #583, same Appendix-E sweep.
+
 
 ### #638 — outcome taxonomy: Problem-vs-Reply + whether pack ops declare own status
 
@@ -187,6 +196,8 @@ classification + prose, it's freeze-safe. Owner ruling (wire-labelled).
 **Downstream.** `core.lumen` outcome/Problem prose; feeds #566 (`call` faults).
 Confirm no new status before treating as non-wire. Census +1–2. Owner ruling.
 
+> **Donna ruled — 2026-12-07 (explicit):** **0.2.4** — "0.2.4 ruled. Please record that I explicitly ruled. Oh, and when we do it, I sense we'll want success codes too." Deferred to 0.2.4. **Recorded design steer:** Donna anticipates wanting pack / non-primitive **success** codes too — i.e. she leans toward relaxing lean-A's "packs may extend problem-codes but NOT the success-status set." So the 0.2.4 pass should design the success-status extension point, not only the problem-code vocabulary. (This is a signal, not yet a ruling on the A/B partition.)
+
 ---
 
 ## C. Tranche 2 — to CATR next (idle)
@@ -199,4 +210,78 @@ backlog.
 
 ---
 
-*Author: Lydia (core spec owner). Grounded against `main` @438e9c8f.*
+## D. External-reporter issues — unruled (opened NOT by the fleet)
+
+Of 101 open issues, 95 are `donnabox` (the fleet). The **6 opened by others**
+are the field-signal set. Four are already dispositioned; two are genuinely
+unruled and CATR'd below.
+
+| # | Author | Disposition |
+|---|---|---|
+| 630 | csells | **RULED 2026-12-07** (Donna, in chat) — items 1/2/5 merged (#712), item 4 up (#714), item 3 → #653/0.2.4 wave, items 6/7 stdlib. |
+| 641 | csells | **RULED 2026-12-05** — deep-partial `ProjectedResource` + BDP-Provenance write-header shape; needs materialization only (section A). |
+| 62 | briancripe | **Deferred** — scope relocation / canonical identity → the alias + canonical-identity deep session (#635 cluster), not ruled piecemeal. |
+| 652 | csells | **ROUTE (conformance / provider-kit).** The spec is correct — #649 fenced the feed at `/sys/changes/-/pull`; the kit + its test-support still read bare `/sys/changes`, so kit and spec disagree. A kit-maintenance bug (`scripts/v02-provider-kit/*`, `test-support/v02-kit-provider.mjs`), not a core ruling. Fix the kit to read the fenced path and to assert bare `GET /sys/changes` returns the `core/channel` resource + `push` refusal. Connie / reflection lane. |
+| 695 | csells | **UNRULED — CATR below.** |
+| 464 | kyoto-bonsai | **UNRULED (multi-point review) — mapping below.** |
+
+### #695 — must a versioned scope keep the history of *intrinsic* (computed) resources?
+
+**Context.** `Intrinsic` is "computed by the service, not stored" (L374), yet
+`revisions` is present iff prior revisions are addressable (L1681), a pinned
+`get` resolves under `versioned` (L1717), and Appendix E §6 makes prior
+revisions addressable "where offered." Nothing exempts intrinsic resources, and
+nothing requires a service to keep states it never stored — a direct
+contradiction an external read-only provider (chris-bot, ~tens of thousands of
+computed resources) hit. Its `rev` is a hash of current state; a pinned `get` at
+any non-current rev is `404`; `revisions` lists only the current. This is the
+**history half** of the broader intrinsic-resource question (#617).
+
+| Alternative | Reward | Risk |
+|---|---|---|
+| **A. Intrinsic history is NOT required** — a versioned scope MAY answer only an intrinsic resource's current revision; a pinned `get` at any other rev faults absent (`404`/`410`), and `revisions` lists only the current. L1681 / §6 "prior revisions" scope to **stored** resources | Matches `Intrinsic`'s defined nature (not stored, L374); no impossible storage burden (Chris: ~1 MB/state for one list); matches the field provider; pure prose, existing fields | Must sweep L1681 / §6 / L1717 to scope "prior revisions" to stored, and state a client cannot assume intrinsic history — a small precision edit, done right or a new gap opens |
+| B. History kept for EVERY resource | Uniform "every rev addressable" rule | Contradicts L374 (intrinsic = not stored); forces a service to materialize history it may not be able to reconstruct; breaks the read-only projection; heavy |
+| C. Defer the whole intrinsic-rev question to #617 / 0.2.4 | No freeze work | Leaves a live ambiguity an external implementer already hit; the history half is answerable now without the broader #617 redesign |
+
+**Lean: A, scoped to the history half.** Say intrinsic history is not required:
+`revisions` of an intrinsic resource lists only the current revision, a pinned
+`get` elsewhere faults absent, and L1681 / §6 "prior revisions" read as *stored*
+resources. Leave the broader `rev` / `list` / change-event question to #617.
+**Rationale:** a found ambiguity whose honest resolution respects `Intrinsic`'s
+own definition; B contradicts L374 and is impossible for a computed corpus; the
+history half stands alone from #617. **Timing: RC5** (the bug-fix-clarification
+bucket Donna coined on #594) — a prose reconciliation, not stamp-blocking, and
+it wants a careful §6 sweep + an eye on #617. Pull into RC4 only if Donna wants
+the external finding closed in the stamp.
+
+**Downstream.** `core.lumen` L374 / L1681 / L1717 + Appendix E §6 prose; likely
+one reworded `/// normative:` (census). No wire change (no schema/code). Confirm
+against #617 and #617's eventual rev-model so this narrow rule doesn't pre-empt
+it. Owner ruling (storage-contract semantics).
+
+### #464 — outside review (Gas City / `bd` 1.4.0-rc.4), grounded at an OLD `main` (`3cc6f4eb`, rc2+RC3)
+
+Four points + "also seen." Mostly cross-lane / already-tracked; one genuine
+core inconsistency. Re-verify each against current `main` before acting (the
+review predates several RC3/RC4 merges).
+
+| Point | Substance | Home / disposition |
+|---|---|---|
+| 1. `versioned` + `reusable` + id-reuse | `bd` keeps revisions AND reuses ids — the pair ScopeCapabilities forbids. Asks for **provider guidance** for a revisions-but-id-reuse store | Alias + canonical-identity / id-model cluster (#635 / #62). Provider-guidance prose → RC5 / 0.2.4 with that session. |
+| **2. delete of a relationship endpoint** | §1.7 "cascade or restrict an endpoint's retirement" vs §3.1 "delete touches exactly one resource"; and `DeleteCaps` advertises **neither** cascade nor restrict | **CORE inconsistency — real.** Folds into the **delete-RI** ruling (held PR **#515**, cascade\|dangle). The "advertise cascade/restrict in `DeleteCaps`" ask is a possible new wire member → 0.2.4 if a field is added. Lydia + owner, via #515. |
+| 3. relationship key (pair,type) + edge identity | Issue pack allows one Dependency per (pair, **type**); `bd` keys by the pair alone and gives edges no id | Pack lane (Shelly, Issue pack) + a beads-side change. Not core. |
+| 4. `title` has no `maxLength` in the Issue pack | Pack declares only `minLength:1`; `bd` has storage/CLI bounds a generated client can't see | Pack lane (Shelly) — declare `maxLength` or advertise the bound. `bd serve` gap = beads bug (filed separately). |
+| Also seen: `bd history` per-commit | Lists commits, not per-id changes | Beads bug, not spec. No action. |
+
+**Disposition.** #464 needs **no new standalone core ruling**: point 2 is the
+one core item and already has a home (#515 delete-RI); points 1/3/4 are the
+identity cluster, Shelly's pack lane, and beads bugs. Suggest closing #464 with
+a comment that routes each point to its home once #515 and the pack items are
+settled — unless Donna wants point 2's `DeleteCaps` advertisement raised to its
+own 0.2.4 issue.
+
+---
+
+*Author: Lydia (core spec owner). Grounded against `main` @438e9c8f (sections A–C);
+section D authors against `main` @ccbf2636 after the #712 / #714 wave. Donna's
+inline rulings on #594/#596/#618/#638 recorded verbatim and attributed, 2026-12-07.*
