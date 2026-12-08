@@ -665,6 +665,7 @@ type Cursor is string
 /// description: The transport encoding a caller selects (the `--format` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. `page` is the windowed encoding; `jsonl` is the bulk encoding, offered by the bulk reads (`export`, `pull`, stdlib `query`) but NOT the windowed resource reads `list`/`revisions` (which are `page`-only); `sse` is valid only on a `source` (a live feed, `pull`), and a `snapshot` (list/query/revisions/export) does not carry it in its support set.
 /// normative: `sse` transport is valid ONLY on a live source (pull); a snapshot read (list/query/revisions/export) refuses `format=sse` and faults `400`.
 /// normative: `list` and `revisions` are `page`-only — they refuse `format=jsonl` (and `sse`) and fault `400`; the windowed resource reads return a `Page` ([[core.lumen#Page]]), and `jsonl` serves the bulk reads (`export`, `pull`, stdlib `query`), not them.
+/// normative: A response whose representation depends on a request header MUST name that header in `Vary` — at least `format` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `format=jsonl` refusal). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.
 type Transport = "page" | "jsonl" | "sse"
 
 ## ReadRequest
@@ -2100,6 +2101,10 @@ type CancelCaps = { }
 //                    A cache keys on the REQUEST target URI, not on this header; an unsafe
 //                    request invalidates the named URI per RFC 9111 §4.4
 //   Location         the new URL on `create` / a creating `call` / an async accept
+//   Vary             the request headers the representation depends on — at least `format`
+//                    and `Accept` on a content-negotiated read — so a shared cache keyed on
+//                    the request URI never serves one request's representation to another
+//                    (RFC 9110 §12.5.5)
 //   The body is the value alone; the context rides in the headers.
 //
 // --- D.7 content types ------------------------------------------------------

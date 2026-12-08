@@ -908,6 +908,8 @@ The transport encoding a caller selects (the `--format` arm): `page` (windowed J
 
 > **Normative.** `list` and `revisions` are `page`-only — they refuse `format=jsonl` (and `sse`) and fault `400`; the windowed resource reads return a `Page` ([Page](#Page)), and `jsonl` serves the bulk reads (`export`, `pull`, stdlib `query`), not them.
 
+> **Normative.** A response whose representation depends on a request header MUST name that header in `Vary` — at least `format` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `format=jsonl` refusal). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.
+
 ```lumen
 type Transport = "page" | "jsonl" | "sse"
 ```
@@ -3085,6 +3087,10 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
                    A cache keys on the REQUEST target URI, not on this header; an unsafe
                    request invalidates the named URI per RFC 9111 §4.4
   Location         the new URL on `create` / a creating `call` / an async accept
+  Vary             the request headers the representation depends on — at least `format`
+                   and `Accept` on a content-negotiated read — so a shared cache keyed on
+                   the request URI never serves one request's representation to another
+                   (RFC 9110 §12.5.5)
   The body is the value alone; the context rides in the headers.
 ```
 
