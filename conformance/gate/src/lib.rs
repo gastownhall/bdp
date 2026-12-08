@@ -2170,7 +2170,7 @@ mod tests {
         (8, "A cause minted once per incoming request, stamped on every effect it sets off."),
         (9, "A durable change record per resource per commit — none for a failed or no-change request."),
         (10, "Provenance saved with the change, immutable, never invented."),
-        (11, "A changefeed at /sys/changes carrying every commit (replication included)."),
+        (11, "Where `pull` is offered, a changefeed at /sys/changes carrying every commit (replication included); where `pull` is not offered there is no changefeed, though the commit record (9) and its provenance (10) are still kept."),
         (12, "Where `export` is offered, an export consistent with itself, with the cursor that matches it."),
         (13, "An authorization view — a hidden resource reads exactly as a missing one."),
         (14, "Where `delete` is offered, deletion that does not erase — under `permanent` the id stays accounted for, and where the scope is also `versioned` the tombstone revision is kept. A `reusable` scope retains neither record ([[core.lumen#delete]]); that is the declared model, not a breach of this guarantee."),

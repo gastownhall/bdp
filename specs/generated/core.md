@@ -2045,7 +2045,7 @@ The live and bulk faces of the same thing: the changefeed streams every commit a
 
 Core's report of one committed change to one Resource — Created / Updated / Deleted — or an operation-frame boundary (CallEnter / CallLeave) for an unsafe call. A top-level DU on lifecycle (a relationship change is an Updated to the relationship resource). `subject.rev` is the new (or tombstone) revision. Provenance rides in the post-image where there is one and is explicit where there is not.
 
-> **Normative.** One commit produces exactly one event per resource changed, however many times the request touched it; a failed request and a no-change request produce no resource event. An event is durable with its change — never committed without its event, never published for a change that did not commit. A change that arrives by replication MUST still appear on the changefeed. The full (post-image) encoding is required of every service; the patch encoding is optional (a reader that meets a patch it cannot apply re-reads the resource).
+> **Normative.** One commit produces exactly one event per resource changed, however many times the request touched it; a failed request and a no-change request produce no resource event. An event is durable with its change — never committed without its event, never published for a change that did not commit — and recording the commit is a FLOOR obligation, read back through the resource's own provenance and through `export` where offered. The CHANGEFEED STREAM at `/sys/changes` that carries these events, by contrast, is offered only with `pull` ([CoreCapabilities](#CoreCapabilities)): WHERE `pull` is offered, every commit — replicated changes included — MUST appear on the feed, with the full (post-image) encoding required there and the patch encoding optional (a reader that meets a patch it cannot apply re-reads the resource). A scope that does not offer `pull` still records each commit durably but exposes no changefeed to stream it from.
 
 > **Normative.** CallEnter / CallLeave bound an operation's frame on the feed — the open carries the operation, the close its outcome. They are emitted for an UNSAFE or unspecified operation only (the `safe` marker on [Operation](#Operation) is the gate); a safe operation makes no change and leaves no frame — its boundaries are read from the Request/Reply pair, which already carries the same callId / cause / transaction and the outcome. So an unsafe operation that changes nothing is still visible — its enter and leave bracket no resource events — while a read leaves the feed untouched.
 
@@ -3347,9 +3347,29 @@ A conformance suite is built from this spec, not from any implementation. Each `
 
 These guarantees are NOT unconditional, and reading them as such is a known trap: a guarantee naming a primitive binds a store only where that primitive is offered, and one naming a revision or a retired id is conditioned by the scope's declared models ([ScopeCapabilities](#ScopeCapabilities)). The conditions are written into the entries below that carry them. A suite that derives an unconditional obligation from this list will fail a conformant store on a guarantee its declared models never promised.
 
-So the count of this list is not its shape. Fourteen entries, and FIVE of them are conditional: 1, 5 and 14 bind only under a model the scope declares, while 6, 12 and 14 bind only where the primitive is offered (14 carries both gates). The remaining nine bind every store. Do not partition this list as "eleven unconditional and three gated" — that count is only reachable by reading "unconditional" as "not model-conditioned", which silently drops the offering gate on 6 and 12.
+So the count of this list is not its shape. Fourteen entries, and SIX of them are conditional: 1, 5 and 14 bind only under a model the scope declares, while 6, 11, 12 and 14 bind only where the primitive is offered (14 carries both gates; 11 binds only where `pull` offers a changefeed). The remaining eight bind every store. Do not partition this list as "eleven unconditional and three gated" — that count is only reachable by reading "unconditional" as "not model-conditioned", which silently drops the offering gate on 6, 11 and 12.
 
-A suite CITING any of the five is not thereby testing it — the citation must carry the GATE the entry names, or the case asserts against scopes the guarantee was never addressed to. A case whose precondition is that one of these guarantees is false is testing the relaxation, which is sound, and is not evidence about the guarantee.
+A suite CITING any of the six is not thereby testing it — the citation must carry the GATE the entry names, or the case asserts against scopes the guarantee was never addressed to. A case whose precondition is that one of these guarantees is false is testing the relaxation, which is sound, and is not evidence about the guarantee.
+
+```
+A second axis, distinct from conditionality, is BLACK-BOX OBSERVABILITY: whether a portable
+suite probing only the offered HTTP surface can establish an assertion AT ALL. Along it the
+`/// normative:` points and the guarantees here fall into four classes —
+  • STRUCTURAL — establishable from the shape of a single response, wherever the producing op
+    is offered;
+  • WIRE-BEHAVIORAL — establishable across a sequence of offered calls;
+  • CAPABILITY-GATED — observable only where the gating primitive/model is offered (e.g. the
+    changefeed guarantee 11 only under `pull`), unobservable rather than false otherwise;
+  • CRASH-TEST / UNOBSERVABLE-BY-CONSTRUCTION — not establishable from the offered wire surface
+    at all: `Rev` "never parsed or inspected" (internal opacity), "provenance is never invented"
+    (a negative no probe can close), and a durable change record kept by a scope that offers no
+    changefeed or `export` to read it back.
+The last class names real provider obligations a portable suite cannot witness; the suite
+DOCUMENTS these as coverage limits. A conformance claim records, per cited assertion, the class
+under which it was established — a citation carrying no establishing observation is a coverage
+gap, not a pass. (Splitting a compound `/// normative:` into its per-clause testable assertions
+is tracked separately, #700.)
+```
 
 1. A stable identity per resource — never changed, and under `permanent` ([IdModel](#IdModel)) never reused; opaque local part. Under `reusable` a retired id MAY be minted again, which is what that model declares.
 2. A type per resource — the (authority, type) pair, frozen at inception when the authority is pinned.
@@ -3361,7 +3381,7 @@ A suite CITING any of the five is not thereby testing it — the citation must c
 8. A cause minted once per incoming request, stamped on every effect it sets off.
 9. A durable change record per resource per commit — none for a failed or no-change request.
 10. Provenance saved with the change, immutable, never invented.
-11. A changefeed at /sys/changes carrying every commit (replication included).
+11. Where `pull` is offered, a changefeed at /sys/changes carrying every commit (replication included); where `pull` is not offered there is no changefeed, though the commit record (9) and its provenance (10) are still kept.
 12. Where `export` is offered, an export consistent with itself, with the cursor that matches it.
 13. An authorization view — a hidden resource reads exactly as a missing one.
 14. Where `delete` is offered, deletion that does not erase — under `permanent` the id stays accounted for, and where the scope is also `versioned` the tombstone revision is kept. A `reusable` scope retains neither record ([delete](#delete)); that is the declared model, not a breach of this guarantee.
