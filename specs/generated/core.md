@@ -2179,6 +2179,8 @@ Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource li
 
 > **Normative.** `select` is honored iff the scope advertises it ([ExportCaps](#ExportCaps) `selector`), exactly as `get`/`list`/`pull` advertise their own selector per-op — selector support MAY differ across reads. A scope advertising `selector: false` faults a `select` request `400` (`invalid-parameter`): the capability is advertised, so a client reads it and omits `select` rather than being refused.
 
+> **Normative.** An export CUT ACROSS REQUESTS by `limit`/`after` (resumed by cut `Cursor` — NOT a windowed `Page`, since `export` is jsonl and never paged) frames its chunks as a resumable `import` reassembles them ([ExportEnd](#ExportEnd)): `ExportBegin` opens the FIRST chunk only; a non-final chunk hands its resume point to the next in the `BDP-Cursor` response header (Appendix D.6) — the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7), since a jsonl stream has no envelope to hold it — and omits `ExportEnd`; the FINAL chunk carries `ExportEnd` and no `BDP-Cursor`, its `count` the WHOLE export (every Resource line across all chunks), which is the figure a reassembling reader validates `count` against. An intermediate chunk is a PREFIX: no `ExportBegin`, no `ExportEnd`, re-offered from by `after`.
+
 ```lumen
 fn export(
     scope:      Scope,
@@ -3083,6 +3085,10 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
   BDP-Cause        always present
   BDP-Transaction  present only where the request made exactly one commit
   BDP-Metadata     per-reply metadata
+  BDP-Cursor       the resume cursor of a jsonl `export` cut across requests ([[core.lumen#export]]):
+                   the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7) —
+                   present on a chunk that is NOT the last (resume the next by `after`), ABSENT on
+                   the final chunk, which carries `ExportEnd` instead ([[core.lumen#Cursor]])
   Link             discovery relations (RFC 8288), mirroring `links` — on `GET /` and,
                    for `service-desc`, advertisable on any response
   ETag             the resource's `Rev` as a STRONG entity-tag, double-quoted
