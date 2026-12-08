@@ -758,14 +758,17 @@ type BeadSchema =
   | JsonType { jsonSchema: JsonSchemaSource, id?: string }
 ```
 
-| Member | Type | Description |
-|---|---|---|
-| `constraints?` | `{ minimum?: number, maximum?: number` |  |
-| `exclusiveMinimum?` | `number, exclusiveMaximum?: number` |  |
-| `multipleOf?` | `number` |  |
-| `minLength?` | `integer, maxLength?: integer` |  |
-| `pattern?` | `string, format?: string } }` |  |
-| `access?` | `"computed" \| "readonly" } ], open: bool }` |  |
+| Alternative | Description |
+|---|---|
+| `Scalar { of: "string" \| "number" \| "integer" \| "bool" \| "bytes", constraints?: { minimum?: number, maximum?: number, exclusiveMinimum?: number, exclusiveMaximum?: number, multipleOf?: number, minLength?: integer, maxLength?: integer, pattern?: string, format?: string } }` |  |
+| `Literal { value: any }` |  |
+| `Record { properties: [ { name: string, type: BeadSchema, required: bool, access?: "computed" \| "readonly" } ], open: bool }` |  |
+| `DU { arms: [ { tag: string, payload?: BeadSchema } ] }` |  |
+| `Union { options: [ BeadSchema ] }` |  |
+| `Array { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }` |  |
+| `Set { element: BeadSchema, on?: [ LocalName ] }` |  |
+| `Ref { to?: TypeRef }` |  |
+| `JsonType { jsonSchema: JsonSchemaSource, id?: string }` |  |
 
 <a id="JsonSchemaSource"></a>
 
