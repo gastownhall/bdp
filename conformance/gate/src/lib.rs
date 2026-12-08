@@ -762,6 +762,15 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         disposition: Disposition::Behavioural,
         evidence: "list_sort_is_honored_and_a_bad_field_is_refused — seeds three notes in non-sorted id order, lists by [\"id\"] asc then desc, and requires `desc` to REVERSE `asc`: a subject advertising `sort: true` but silently ignoring it returns its default (id-ascending) order both times, so the reversal fails (the advertise-but-ignore path this line forbids). The malformed-field trigger is asserted directly — a sort whose first segment is not an envelope root faults 400 `invalid-parameter` (list's existing row, no new surface). NOT asserted here: the LEXICAL-vs-typed distinction (v0 string order is not contrasted with a typed order — a named follow-up), and a field-ABSENT resource for the missing-field-consistent clause (that negative is held by bdp-inmem's own ordered-consistent tests, an argument from the subject rather than a measurement at this gate)",
     },
+    // #631/#602 — content negotiation on a request header MUST be declared in `Vary`, or a
+    // shared cache keyed on the URI serves one request's representation to another. WAIVED:
+    // the in-memory subject is a loopback with no HTTP response headers, so there is no case
+    // to key on today; the server-emits-`Vary` work and its shared-cache witness are #709.
+    Registration {
+        text: "A response whose representation depends on a request header MUST name that header in `Vary` — at least `format` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `format=jsonl` refusal). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.",
+        disposition: Disposition::Waived,
+        evidence: "gastownhall/bdp#709 — the in-memory subject is a loopback with no HTTP response headers, so there is no behavioural case; discharging needs the bdp-protocol server to emit `Vary` on a negotiated read plus a shared-cache witness (a plain GET warms the page, then the same URL with `format: jsonl` must be refused, confirming `Vary: format`)",
+    },
 ];
 
 /// EXECUTED-CASE BINDING — which tier-2 case actually discharges each discharged obligation.
@@ -2371,7 +2380,13 @@ mod tests {
         // driving the fenced paths. The two new obligations surface as named REGISTRATION-backlog
         // items here; their disposition (Behavioural-vs-Waived) is separate triage, deliberately
         // NOT ruled unmeasured in this land (the half-true-Behavioural trap, cf. the import line).
-        const OBLIGATIONS: usize = 108;
+        // 108 -> 109: #631/#602 add ONE `/// normative:` line to Transport — a response MUST name
+        // in `Vary` the request headers its representation depends on (`format`/`Accept`), or a
+        // shared cache keyed on the URI serves one request's representation to another. Registered
+        // WAIVED (gastownhall/bdp#709): the in-memory subject is loopback with no HTTP response
+        // headers, so no behavioural case keys on it yet. No denominator row moves — `Vary` is a
+        // response-header rule, not a new op or fault.
+        const OBLIGATIONS: usize = 109;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
