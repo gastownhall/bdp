@@ -100,7 +100,33 @@ def lower_doc_comments(text, where='source'):
             continue
         out.append(line)
         i += 1
-    return '\n'.join(out)
+    return '\n'.join(_rejoin_unprojected(out, where))
+
+
+# The generators have no slot yet for a description on a RETURN CLAUSE (`-> T` on its own
+# line) or on an option of a LITERAL UNION written one option per line. Lowering lifts those
+# doc comments out and rejoins the lines into the one-line shape the generators parse
+# (`) -> T`, `type E = "a" | "b"`). Keyed metadata there is an error, never dropped.
+_OPT_RE = re.compile(r'^\s*(\|\s*)?"[^"]*"\s*$')
+
+
+def _rejoin_unprojected(out, where):
+    res = []
+    for line in out:
+        s = line.strip()
+        if s.startswith('->') or (_OPT_RE.match(line) and res and
+                                 (res[-1].rstrip().endswith('=') or _OPT_RE.match(res[-1].split('=')[-1] or '')
+                                  or res[-1].lstrip().startswith('type ') or res[-1].lstrip().startswith('///'))):
+            while res and res[-1].lstrip().startswith('///'):
+                if not res[-1].lstrip().startswith('/// description:'):
+                    raise LoweringError(f'{where}: metadata on a return clause or union option is not '
+                                        f'projected yet: {res[-1].strip()!r}')
+                res.pop()
+            if res and (s.startswith('->') or res[-1].lstrip().startswith('type ')):
+                res[-1] = res[-1].rstrip() + ' ' + s
+                continue
+        res.append(line)
+    return res
 
 
 def extract(md_text, source_name=None, lower=False):
