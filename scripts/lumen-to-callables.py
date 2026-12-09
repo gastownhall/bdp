@@ -14,7 +14,7 @@ import re, sys, json, os
 src_path = sys.argv[1]
 out_path = sys.argv[2] if len(sys.argv) > 2 else None
 pack = os.path.splitext(os.path.basename(src_path))[0]
-src = open(src_path).read().split('\n')
+src = open(src_path, encoding='utf-8').read().split('\n')
 
 def split_top(s, sep=','):
     parts, buf, depth, q = [], '', 0, None
@@ -139,5 +139,5 @@ for op in ops:
 
 text = json.dumps(catalog, indent=2, ensure_ascii=False) + '\n'
 if out_path:
-    open(out_path, 'w').write(text)
+    open(out_path, 'w', encoding='utf-8').write(text)
 print(f"{pack}: {len(catalog['callables'])} callables")

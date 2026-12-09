@@ -12,7 +12,7 @@
 # into the hints is a later spec pass).
 import re, sys, json
 
-src = open(sys.argv[1]).read().split('\n')
+src = open(sys.argv[1], encoding='utf-8').read().split('\n')
 out_path = sys.argv[2] if len(sys.argv) > 2 else None
 
 # route table (Appendix D §13.1): operationId -> literal path template
@@ -182,7 +182,7 @@ for l in src[:40]:
 # embed the generated schema bundle under components/schemas (refs rewritten from
 # #/$defs/ to #/components/schemas/) so the OpenAPI document is self-contained
 try:
-    _b = json.load(open("specs/generated/schema/core.schema.json"))
+    _b = json.load(open("specs/generated/schema/core.schema.json", encoding="utf-8"))
     _defs = json.dumps(_b.get("$defs", {})).replace("#/$defs/", "#/components/schemas/")
     components_schemas = json.loads(_defs)
 except Exception:
@@ -198,5 +198,5 @@ doc = {
 }
 text = json.dumps(doc, indent=2, ensure_ascii=False) + '\n'
 if out_path:
-    open(out_path, 'w').write(text)
+    open(out_path, 'w', encoding='utf-8').write(text)
 print(f"emitted {count} operations across {len(paths)} paths; openapi {doc['openapi']} v{ver}")

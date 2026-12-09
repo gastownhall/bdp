@@ -13,7 +13,7 @@
 #   // comment prose -> paragraphs; "- "/"N." -> md lists; | pipe tables | -> md tables
 import re, sys
 
-src = open(sys.argv[1]).read().split('\n')
+src = open(sys.argv[1], encoding='utf-8').read().split('\n')
 
 # --- pre-pass: every `## Name` -> its first `/// description:` line -------------
 # Lets named union arms and operation Returns show the referenced type's meaning
@@ -321,5 +321,5 @@ for l in out:
         l = linkify(l)
     if l == '' and res and res[-1] == '': continue
     res.append(l)
-open(sys.argv[2], 'w').write('\n'.join(res).strip() + '\n')
+open(sys.argv[2], 'w', encoding='utf-8').write('\n'.join(res).strip() + '\n')
 print(f'wrote {sys.argv[2]}: {len(res)} lines')
