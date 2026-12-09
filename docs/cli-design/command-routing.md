@@ -619,17 +619,28 @@ cannot by itself (section 6); it can once the type projects its edges. *Alternat
 "natively" means and covers every type; it is a Core wire addition, Lydia's to judge, and fits
 with the expandable-name set Core already defers to 0.2.4. (c) needs no Core change and makes a
 bare `show` a `call`; it has three gaps (#770) and no service offers it.
-*Recommendation:* (a) now, for issues. For every other type, (c) with its gaps closed.
+*Recommendation:* open again; see the note below. (a) is unaffected either way.
 
-*Lydia's read, 2026-12-09 (she owns `core.lumen`; a lean, not a ruling):* not (b). An inbound
-lookup is a query over other resources, which needs an index by target on every store, in
-Core's floor read. It would be the first selector clause valid on only one of the three reads
-that share the selector. And Core itself would be returning content the resource's revision
-cannot validate. If it went into Core anyway: 0.2.4 at the earliest, and as new clauses, not
-reserved `expand` names. I first leaned to (b) for the generic case and now agree with her:
-(c) keeps the cap, the count and the visibility rule in one operation's contract. Donna asked
-whether this is "just a matter of adding a couple of clauses to the selector"; the sketch and
-what it would take are on #770.
+*State on 2026-12-09, nothing ruled.* I asked Lydia, who owns `core.lumen`, about (b). She
+first leaned against it, and I recorded that here and agreed. She has since withdrawn that
+lean, after Donna narrowed the ask in Lydia's session. As relayed to me by Lydia, the ask is:
+per edge, only the relationship's type, its id and a ref to the opposite end. No shaped
+resource at the far end. On that scope:
+
+- The validator objection falls. `expand` already returns content the resource's revision
+  cannot validate, and Core says nothing about it. That gap exists today.
+- The "new index" objection is thin. `delete`'s cascade-or-restrict rule already makes a store
+  that tracks edges find the ones that target a resource.
+- Lydia now reads it as a small, capability-gated Core addition. Still to settle, each a
+  sentence: where the list sits (an optional member on `ProjectedResource`), a cap with the
+  true total, which reads take it, hidden far ends, clause or reserved `expand` name, and the
+  release.
+
+What the narrow form means for `bd show`: each edge prints as its type, its direction and the
+id at the other end. It does not print the far end's title or status, which native text does.
+An issue can still get that richer line from route (a), where the package's own members carry
+it. So the two routes are not rivals: (b) is the floor for every type, and (a) is what a
+package adds on top. `graph` (c) stays what it is for, traversal.
 
 **D10. What the default does where the service can carry neither.**
 *Context:* true of all four services today. D5 says a command with no single carrier is
