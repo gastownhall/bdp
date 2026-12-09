@@ -60,7 +60,7 @@ test("every obligation cites a Core anchor that exists", () => {
     [/^## (\d+)\. /, (x) => `§${x}`],
     [/^### (§\d+)\./, (x) => x],
     [/^## (Appendix [A-Z])\./, (x) => x],
-    [/^--- ([A-E]\.\d+) /, (x) => x],
+    [/^### ([A-E]\.\d+) /, (x) => x],
   ];
   const names = new Set();
   for (const l of md) {

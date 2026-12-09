@@ -277,7 +277,9 @@ def render_table(sub):
     for l in sub:
         s = l.strip()
         if not s.startswith('|'): continue
-        rows.append([c.strip() for c in s.strip('|').split('|')])
+        if re.match(r'^\|[\s:|-]+\|$', s): continue       # a Markdown separator row: re-emitted below
+        # split on unescaped pipes only; an escaped `\|` stays in its cell
+        rows.append([c.strip() for c in re.split(r'(?<!\\)\|', s[1:-1] if s.endswith('|') else s[1:])])
     if len(rows) < 2: return None
     w = max(len(r) for r in rows)
     rows = [r + [''] * (w - len(r)) for r in rows]
@@ -303,8 +305,18 @@ def render_sub(sub):
     return [text]
 
 def render_comment(buf):
-    res, sub = [], []
+    res, sub, fence = [], [], False
     for b in buf + ['']:
+        # a fenced code block in the prose (```lumen, ```jsonc, …) passes through verbatim
+        if b.lstrip().startswith('```'):
+            if not fence and sub:
+                res += render_sub(sub) + ['']; sub = []
+            fence = not fence; sub.append(b)
+            if not fence:
+                res += sub + ['']; sub = []
+            continue
+        if fence:
+            sub.append(b); continue
         if b.strip() == '':
             if sub:
                 if not any(re.search(r'>DB\?|>L\b|>>>|TYPES-PASS:', x) for x in sub):
