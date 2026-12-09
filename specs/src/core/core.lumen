@@ -1722,7 +1722,7 @@ command import(
 
 ## ServiceDescriptor
 /// description: The bounded discovery signpost returned by `GET /` (a scope's base URL) — a THIN envelope that names the protocol and LINKS to the rest, never embedding it. With `get` and `/sys/capabilities`, it is the mandatory floor.
-/// normative: `GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope list moved to `/-/list`. The fixed well-known paths ARE the floor and ARE load-bearing: a client MAY hardcode `GET /`, `GET /sys/capabilities` and `GET /bdp/openapi`. The `links` (and their `Link`-header mirror, RFC 8288) are an OPTIONAL relation-following convenience over those paths — the body is authoritative; the `Link` header is a hint and MAY relocate the `base`.
+/// normative: `GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope list moved to `/-/list`. The MANDATORY floor is two ALWAYS-SERVED routes — `GET /` (this descriptor) and `GET /sys/capabilities`; every scope answers both. `GET /bdp/openapi` is an OPTIONAL route (advertised by `serviceDesc?`; absent ⇒ not offered), NOT part of the mandatory floor. All three are nonetheless FIXED well-known PATHS a client MAY hardcode as stable addresses: path STABILITY (these addresses are never discovered) is distinct from route EXISTENCE (only the two floor routes are guaranteed to answer; `/bdp/openapi` answers only where offered). The `links` (and their `Link`-header mirror, RFC 8288) are an OPTIONAL relation-following convenience over those paths — the body is authoritative; the `Link` header is a hint and MAY relocate the `base`.
 type ServiceDescriptor = {
   /// description: The BDP protocol version this scope speaks — a full SemVer (e.g. `"0.2.3"`); negotiation reads `major.minor.patch`.
   version:   SemVer,
@@ -2183,7 +2183,7 @@ type CancelCaps = { }
 //   Idempotency-Key  opaque client replay key for `create` (iff `CreateCaps.idempotencyKey`)
 //   Rules: one header per member; each appears at most once; header names use
 //   hyphens, never underscores. The three together have a floor of 4096 bytes a
-//   Scope MUST accept (its max is advertised); oversize ⇒ `request-too-large`,
+//   Scope MUST accept; oversize ⇒ `request-too-large`,
 //   never truncated. A browser EventStream reader sends no request context —
 //   allowed, since every member is optional.
 //
@@ -2271,8 +2271,8 @@ type CancelCaps = { }
 //   413  CLIENT-REACTIVE, never origin-declared (`request-too-large`): a request refused as too
 //        large. NO operation declares it — ruling D undeclared it from `put`/`patch`/`delete` —
 //        because the threshold it would fire at is advertised nowhere. The URL-guard budget is
-//        undeclared, and the request-context max promised in D.5 has no capability field to carry
-//        it, while D.5's 4096-byte floor is a size a Scope MUST ACCEPT. A client handles this
+//        undeclared, and D.5 declares no advertised request-context max — only a 4096-byte floor
+//        a Scope MUST ACCEPT. A client handles this
 //        reactively; no portable conformance case can construct the boundary.
 //   414  CLIENT-REACTIVE, never origin-declared: the read's query string exceeds the URL budget —
 //        retry as a body-form POST. NO operation declares it — ruling D undeclared it from
