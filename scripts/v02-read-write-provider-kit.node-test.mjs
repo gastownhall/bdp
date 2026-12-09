@@ -31,41 +31,55 @@ test("the conformant scope passes every obligation", async () => {
   assert.equal(report.lifecycle.cleanup, "pass");
 });
 
-// Rev is opaque and per resource (core.lumen L115-119): two resources may share a token.
+// Rev is opaque and per resource (core.lumen.md#Rev): two resources may share a token.
 test("a scope whose revisions are numbered per resource passes every obligation", async () => {
   assert.deepEqual(notPassing(await run("perResourceRevs")), []);
 });
 
 // An Intrinsic resource's rev is a validator, not a revision: it is "not pinnable through a pinned
-// read" (core.lumen L380), so a scope that refuses one is conformant.
+// read" (core.lumen.md#StorageClass), so a scope that refuses one is conformant.
 test("a scope that refuses a pinned get of an intrinsic resource passes every obligation", async () => {
   assert.deepEqual(notPassing(await run("pinnedChannelRefused")), []);
 });
 
-// Every obligation cites the core.lumen text it checks, by line; a cited line that no longer
-// exists or is blank means the spec moved under the profile. Lines count in the Core
-// extract (specs/generated/core.lumen) after its generated header, i.e. in the declarations
-// as extracted from core.lumen.md. STOPGAP: line cites are replaced by stable anchors (#746).
-test("every obligation cites existing core.lumen lines", () => {
-  const extract = readFileSync(
-    fileURLToPath(new URL("../specs/generated/core.lumen", import.meta.url)),
+// Every obligation cites the Core text it checks BY NAME, never by line: a line cite breaks the
+// moment text moves, and before this change 157 of 209 named cites had already drifted to the
+// wrong declaration. An anchor is `core.lumen.md#<X>`, where X is a declaration (its `## X` line
+// inside a lumen! block), a section or part (`§3.1`, `§3`, `§0`), an Appendix D item (`D.6`), or an
+// appendix (`Appendix D`). An anchor that resolves to nothing means the spec moved under the
+// profile. Obligation-level precision comes with the stable obligation ids (#756).
+test("every obligation cites a Core anchor that exists", () => {
+  const md = readFileSync(
+    fileURLToPath(new URL("../specs/src/core/core.lumen.md", import.meta.url)),
     "utf8",
-  );
-  const lines = extract.slice(extract.indexOf("\n\n") + 2).split("\n");
+  ).split("\n");
+  // Each anchor form: the line shape that declares it, and the name a cite uses for it.
+  const anchorForms = [
+    [/^## (\w+)$/, (x) => x],
+    [/^### (\d+\.\d+) /, (x) => `§${x}`],
+    [/^## (\d+)\. /, (x) => `§${x}`],
+    [/^### (§\d+)\./, (x) => x],
+    [/^## (Appendix [A-Z])\./, (x) => x],
+    [/^--- ([A-E]\.\d+) /, (x) => x],
+  ];
+  const names = new Set();
+  for (const l of md) {
+    for (const [form, name] of anchorForms) {
+      const m = form.exec(l);
+      if (m) {
+        names.add(name(m[1]));
+        break;
+      }
+    }
+  }
   for (const o of obligations) {
     assert.ok(o.cites.length > 0, `${o.id} cites nothing`);
     for (const cite of o.cites) {
-      assert.match(cite, /^core\.lumen /, `${o.id}: ${cite}`);
-      const ranges = [...cite.matchAll(/L(\d+)(?:-(\d+))?/g)];
-      assert.ok(ranges.length > 0, `${o.id}: ${cite} names no line`);
-      for (const [, from, to = from] of ranges) {
-        assert.ok(Number(from) <= Number(to) && Number(to) <= lines.length, `${o.id}: ${cite}`);
-        const text = lines
-          .slice(Number(from) - 1, Number(to))
-          .join("")
-          .trim();
-        assert.ok(text.length > 0, `${o.id}: ${cite} is blank`);
-      }
+      assert.match(cite, /^core\.lumen\.md#/, `${o.id}: ${cite}`);
+      const anchors = [...cite.matchAll(/core\.lumen\.md#((?:Appendix [A-Z])|[^\s,;:)]+)/g)].map(
+        (m) => m[1],
+      );
+      for (const a of anchors) assert.ok(names.has(a), `${o.id}: ${cite} — no anchor ${a}`);
     }
   }
 });
@@ -100,8 +114,8 @@ const broken = [
   ["revisionsLimitIgnored", "core.versions.window"],
   ["createdAtMoves", "core.put.created-at"],
   ["putCreates201", "core.put.create"],
-  // Every resource of a versioned scope carries a rev, not only those written (core.lumen L218,
-  // L380-381, L1817), and a pinned get never answers another state under it.
+  // Every resource of a versioned scope carries a rev, not only those written (core.lumen.md#rep,
+  // core.lumen.md#StorageClass, core.lumen.md#RevisionModel), and a pinned get never answers another state under it.
   ["capabilitiesUnpinned", "core.rev.every-resource"],
   ["listedUnpinned", "core.rev.every-resource"],
   ["pinnedChannelStale", "core.rev.pinned-get"],

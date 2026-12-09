@@ -5,7 +5,7 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 import { resource, page, changeEvent } from "./contract.mjs";
 import { transport, parseJson } from "./transport.mjs";
-// The changefeed's events are pulled at the action fence (core.lumen L813); a bare GET of
+// The changefeed's events are pulled at the action fence (core.lumen.md#pull); a bare GET of
 // /sys/changes is the channel's own resource.
 const PULL = "sys/changes/-/pull";
 const [scope, file] = process.argv.slice(2);

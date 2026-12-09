@@ -30,8 +30,8 @@ export const defaultSubject = {
   computedPointers: ["/body/rendered"],
   // An operation the scope installs, and arguments it accepts, for the call obligations: Core no
   // longer discovers operations (core.lumen:1131-1134).
-  // `operation` is its path from the root, with no short form (core.lumen L1048): an installed
-  // member is at sys/packages/<binding>/<memberName> (L287), the binding the scope's own. The
+  // `operation` is its path from the root, with no short form (core.lumen.md#call): an installed
+  // member is at sys/packages/<binding>/<memberName> (core.lumen.md#PathString), the binding the scope's own. The
   // default is the standard library's search under its default binding, where the read-only
   // profile and the test scope have it; `stdlib/search` is not an address (gastownhall/bdp#727).
   call: {
@@ -207,7 +207,7 @@ export function createContext({ http, subject, concurrency, maxPages }) {
         headers,
       );
       if (r.status === 400 && caps.serverAllocatesId && ctx.exactIds === undefined) {
-        // An advertising scope MAY decline the `exact` arm (L1165).
+        // An advertising scope MAY decline the `exact` arm (core.lumen.md#create).
         ctx.exactIds = false;
       } else {
         const created = ctx.json(r, 201, `create of ${id}`);
@@ -275,7 +275,7 @@ export function createContext({ http, subject, concurrency, maxPages }) {
   };
 
   // Walk a feed from `after` (or the start) to its head. A live source always
-  // carries a cursor, at head too (Page L791).
+  // carries a cursor, at head too (Page core.lumen.md#Page).
   ctx.pullToHead = async (after, query = {}) => {
     const events = [];
     let cursor = after;

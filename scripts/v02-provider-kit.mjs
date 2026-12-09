@@ -62,7 +62,7 @@ export function parseV02Arguments(argv, env = {}) {
   )
     return null;
   if (args.profile === "read-only" && (args.allowWrites || args.subject)) return null;
-  // The binding the scope installs the standard library under (core.lumen L287): one path
+  // The binding the scope installs the standard library under (core.lumen.md#PathString): one path
   // segment, read by the read-only profile alone. The read/write profile's subject names its
   // operation by its whole path.
   if (args["stdlib-binding"] !== undefined) {

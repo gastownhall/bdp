@@ -39,7 +39,7 @@
 //   pinnedChannelStale   answers a get of the channel's descriptor pinned at its rev with another state
 // and two conformant variations:
 //   pinnedChannelRefused refuses ?revision= on the channel's descriptor 400: an Intrinsic resource is
-//                        not pinnable (core.lumen L380)
+//                        not pinnable (core.lumen.md#StorageClass)
 //   perResourceRevs      numbers each resource's revisions 1, 2, 3 (Rev is opaque and per resource)
 //
 // Each request has a cause (its BDP-Cause, or one minted), stamped on every event it commits, and
@@ -208,7 +208,7 @@ export async function startReference({ variant } = {}) {
       resources.set(id, entry);
     }
     const prev = entry.revs.at(-1)?.rep;
-    // perResourceRevs: Rev is an opaque per-resource token (core.lumen L115-119), so two resources may share one.
+    // perResourceRevs: Rev is an opaque per-resource token (core.lumen.md#Rev), so two resources may share one.
     const rev = v("perResourceRevs") ? String(entry.revs.length + 1) : `r${++revSeq}`;
     const at = now();
     const author = p.id;
@@ -244,7 +244,7 @@ export async function startReference({ variant } = {}) {
   };
   const current = (id) => resources.get(id)?.revs.at(-1)?.rep;
 
-  // --- filters (core.lumen listCondition L1385-1408) -------------------------
+  // --- filters (core.lumen.md#listCondition) -------------------------
   const field = (rep, path) => {
     let at = rep;
     for (const k of path) {
@@ -268,7 +268,7 @@ export async function startReference({ variant } = {}) {
     return f;
   };
   const matches = (c, rep) => {
-    // isType names a TypeRef and matches `exact` or `is-a` (core.lumen L1407). `is-a` reads the
+    // isType names a TypeRef and matches `exact` or `is-a` (core.lumen.md#listCondition). `is-a` reads the
     // type's declared supertypes, and this scope declares no BeadType, so a type is-a only itself.
     if (c.kind === "is-type") {
       if (typeof c.type?.type !== "string" || !["exact", "is-a", undefined].includes(c.match))
@@ -614,7 +614,7 @@ export async function startReference({ variant } = {}) {
     });
   };
 
-  // --- projection (core.lumen selector L1320-1331; ProjectedResource L247-270) --------------------------
+  // --- projection (core.lumen.md#selector, core.lumen.md#ProjectedResource) --------------------------
   // The baseline ?include= / ?omit= (comma-separated JSON Pointers, the leading / optional) or ?select= JSON.
   // `id` and `type` are never dropped.
   const selectorOf = (url) => {
@@ -939,7 +939,7 @@ export async function startReference({ variant } = {}) {
       },
     };
   };
-  // The caller's part of provenance (core.lumen CallerProvenance L354-364, CallerPrincipal L366-374): closed.
+  // The caller's part of provenance (core.lumen.md#CallerProvenance, core.lumen.md#CallerPrincipal): closed.
   const checkCallerProvenance = (given) => {
     const closed = (value, keys, what) => {
       if (!value || typeof value !== "object" || Array.isArray(value))
@@ -1019,7 +1019,7 @@ export async function startReference({ variant } = {}) {
         return pull(req, url, p);
       if (fence >= 0 && left === "sys/changes" && action === "push")
         fail(405, "channel-not-pushable", "The changefeed is a source");
-      // An installed member is called at its own address (core.lumen L287, L1048).
+      // An installed member is called at its own address (core.lumen.md#PathString, core.lumen.md#call).
       if (
         fence >= 0 &&
         action === "call" &&
@@ -1041,8 +1041,8 @@ export async function startReference({ variant } = {}) {
         },
       };
     }
-    // The capabilities and the channel are intrinsic, and each carries a rev (core.lumen L218,
-    // L380-381). Core does not require a pinned get of one to resolve; this provider answers one
+    // The capabilities and the channel are intrinsic, and each carries a rev (core.lumen.md#rep,
+    // core.lumen.md#StorageClass). Core does not require a pinned get of one to resolve; this provider answers one
     // at that rev with the same representation, and at any other as missing.
     const pinnedAt = (rev) => {
       const at = url.searchParams.get("revision");

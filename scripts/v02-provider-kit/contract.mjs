@@ -41,16 +41,16 @@ const timestamp = (value) => {
     "Expected an RFC3339 timestamp",
   );
 };
-// TypeRef (core.lumen L597-606): `{ authority?, type }`, the pair that names a type.
+// TypeRef (core.lumen.md#TypeRef): `{ authority?, type }`, the pair that names a type.
 export function typeRef(value) {
   record(value, ["authority", "type"], ["type"]);
   string(value.type);
   if (value.authority !== undefined) reference(value.authority);
 }
-// BeadSchema (core.lumen L550-581): a type written down as a value. Its wire form is the closed,
-// internally tagged union declared there (L552), each arm's `kind` the arm name in kebab-case; a
+// BeadSchema (core.lumen.md#§2.1, core.lumen.md#BeadSchema): a type written down as a value. Its wire form is the closed,
+// internally tagged union declared there (core.lumen.md#BeadSchema), each arm's `kind` the arm name in kebab-case; a
 // JSON Schema document rides only in the `json-type` arm, by value or by URL (JsonSchemaSource,
-// L583-588), and is not opened here.
+// core.lumen.md#JsonSchemaSource), and is not opened here.
 export function beadSchema(value) {
   requireThat(
     object(value) && typeof value.kind === "string",
@@ -92,7 +92,7 @@ export function beadSchema(value) {
         string(p.name);
         beadSchema(p.type);
         boolean(p.required);
-        // L219: at most one access mode applies, so it is one member and not two flags.
+        // core.lumen.md#rep: at most one access mode applies, so it is one member and not two flags.
         if (p.access !== undefined)
           requireThat(["computed", "readonly"].includes(p.access), "Invalid property access mode");
       }
@@ -187,9 +187,9 @@ function provenance(value) {
     requireThat(object(value.metadata), "Metadata must remain an opaque record");
 }
 export function resource(value, { partial = false, revisionModel } = {}) {
-  // rep (core.lumen L216-241): the closed envelope, `retired` its last member. A tombstone carries
+  // rep (core.lumen.md#rep): the closed envelope, `retired` its last member. A tombstone carries
   // `retired: true` and a null body; a live revision has `retired` absent or false and a body that
-  // is not null (L221).
+  // is not null (core.lumen.md#rep).
   record(
     value,
     [
@@ -232,7 +232,7 @@ export function resource(value, { partial = false, revisionModel } = {}) {
     );
   }
 }
-// core.lumen L1852: each ConditionKind is the wire `kind` discriminator, the kebab-cased arm name.
+// core.lumen.md#ConditionKind: each ConditionKind is the wire `kind` discriminator, the kebab-cased arm name.
 export const conditionKinds = [
   "compare",
   "matches",
@@ -244,40 +244,40 @@ export const conditionKinds = [
   "is-type",
 ];
 export const writeCapabilities = ["create", "put", "patch", "delete", "import", "push"];
-// Core 0.2.3's closed capability records (core.lumen L1753-1956): for each primitive, its members
+// Core 0.2.3's closed capability records (core.lumen.md#§3.3): for each primitive, its members
 // and their kinds. A member ending in `?` is optional; every other member is required.
 const capabilityRecords = {
-  get: { selector: "bool" }, // L1829
+  get: { selector: "bool" }, // core.lumen.md#GetCaps
   list: {
     conditions: "conditions",
     selector: "bool",
     sort: "bool",
     compactFilter: "bool",
     "maxLimit?": "bound",
-  }, // L1836
-  pull: { sse: "bool", jsonl: "bool", filter: "bool", selector: "bool" }, // L1856
-  create: { serverAllocatesId: "bool", clientProposedId: "bool", idempotencyKey: "bool" }, // L1869
-  put: { ifRevision: "bool", ifAbsent: "bool", precondition: "bool" }, // L1880
-  patch: { ifRevision: "bool", precondition: "bool" }, // L1891
+  }, // core.lumen.md#ListCaps
+  pull: { sse: "bool", jsonl: "bool", filter: "bool", selector: "bool" }, // core.lumen.md#PullCaps
+  create: { serverAllocatesId: "bool", clientProposedId: "bool", idempotencyKey: "bool" }, // core.lumen.md#CreateCaps
+  put: { ifRevision: "bool", ifAbsent: "bool", precondition: "bool" }, // core.lumen.md#PutCaps
+  patch: { ifRevision: "bool", precondition: "bool" }, // core.lumen.md#PatchCaps
   delete: {
     ifRevision: "bool",
     precondition: "bool",
     "referentialIntegrity?": "bool",
     "cascade?": "bool",
     "dryRun?": "bool",
-  }, // L1900
-  revisions: { selector: "bool" }, // L1915
-  export: { revisions: "bool", selector: "bool" }, // L1922
-  import: { historyRestore: "bool", "window?": "bound" }, // L1931
-  push: { "maxBatch?": "bound", "window?": "bound" }, // L1940
-  call: { async: "bool" }, // L1949
-  cancel: {}, // L1956
+  }, // core.lumen.md#DeleteCaps
+  revisions: { selector: "bool" }, // core.lumen.md#RevisionsCaps
+  export: { revisions: "bool", selector: "bool" }, // core.lumen.md#ExportCaps
+  import: { historyRestore: "bool", "window?": "bound" }, // core.lumen.md#ImportCaps
+  push: { "maxBatch?": "bound", "window?": "bound" }, // core.lumen.md#PushCaps
+  call: { async: "bool" }, // core.lumen.md#CallCaps
+  cancel: {}, // core.lumen.md#CancelCaps
 };
 export function capabilities(value) {
-  // L1756: Capabilities is `{ core, scope }`. `packs` is not Core's: it is where the kit reads the
+  // core.lumen.md#Capabilities: Capabilities is `{ core, scope }`. `packs` is not Core's: it is where the kit reads the
   // stdlib pack's advertisement, which stdlib.lumen places "in discovery" without a Core member.
   record(value, ["core", "scope", "packs"], ["core", "scope"]);
-  record(value.core, Object.keys(capabilityRecords), ["get"]); // L1766-1793
+  record(value.core, Object.keys(capabilityRecords), ["get"]); // core.lumen.md#CoreCapabilities
   for (const [name, members] of Object.entries(capabilityRecords)) {
     const c = value.core[name];
     if (c === undefined) continue;
@@ -304,16 +304,16 @@ export function capabilities(value) {
         );
     }
   }
-  // L1907: `cascade` requires `referentialIntegrity`.
+  // core.lumen.md#DeleteCaps: `cascade` requires `referentialIntegrity`.
   if (value.core.delete?.cascade === true)
     requireThat(
       value.core.delete.referentialIntegrity === true,
       "Delete cascade requires referentialIntegrity",
     );
-  // L1955: `cancel` is offered only where `call` advertises `async`.
+  // core.lumen.md#CancelCaps: `cancel` is offered only where `call` advertises `async`.
   if (value.core.cancel !== undefined)
     requireThat(value.core.call?.async === true, "Cancel requires asynchronous call");
-  // L1798-1809: `idModel` is stated outright; `aliases` and `bodyFormSpill` are optional.
+  // core.lumen.md#ScopeCapabilities: `idModel` is stated outright; `aliases` and `bodyFormSpill` are optional.
   record(
     value.scope,
     ["storageClasses", "revisionModel", "idModel", "aliases", "bodyFormSpill"],
@@ -333,13 +333,13 @@ export function capabilities(value) {
     !(value.scope.revisionModel === "versioned" && value.scope.idModel === "reusable"),
     "versioned+reusable is a forbidden scope-trait combination",
   );
-  // L1781: `revisions` is offered only by a versioned scope.
+  // core.lumen.md#CoreCapabilities: `revisions` is offered only by a versioned scope.
   if (value.core.revisions !== undefined)
     requireThat(
       value.scope.revisionModel === "versioned",
       "Revisions are offered only by a versioned scope",
     );
-  // L1824: a reusable scope offering `delete` advertises `precondition` on delete.
+  // core.lumen.md#IdModel: a reusable scope offering `delete` advertises `precondition` on delete.
   if (value.scope.idModel === "reusable" && value.core.delete !== undefined)
     requireThat(
       value.core.delete.precondition === true,
@@ -414,7 +414,7 @@ export function reply(value, status = 200) {
   if (value.metadata !== undefined)
     requireThat(object(value.metadata), "Reply metadata must be a record");
 }
-// The fixed type paths the core authority gives a package's member kinds (core.lumen L296): no
+// The fixed type paths the core authority gives a package's member kinds (core.lumen.md#Authority): no
 // `core/` prefix, and a relationship type beneath `beadtype`.
 export const memberTypes = ["beadtype", "beadtype/relationship-type", "operation", "channel"];
 const memberIdentity = ["packageAuthority", "memberName"];
@@ -436,7 +436,7 @@ export function descriptor(value) {
     }
   }
   if (memberTypes.includes(kind)) {
-    // PackageMember (core.lumen L620-630), the identity a BeadType, an Operation and a Channel
+    // PackageMember (core.lumen.md#PackageMember), the identity a BeadType, an Operation and a Channel
     // share: `memberName`, and `packageAuthority` where the member's authority is not the
     // document's own.
     requireThat(object(body), "A package member's body must be a record");
@@ -445,9 +445,9 @@ export function descriptor(value) {
     if (body.packageAuthority !== undefined) reference(body.packageAuthority);
   }
   if (kind === "beadtype" || kind === "beadtype/relationship-type") {
-    // BeadType (core.lumen L632-645): the type's structure as a BeadSchema, its single parent as a
+    // BeadType (core.lumen.md#BeadType): the type's structure as a BeadSchema, its single parent as a
     // TypeRef, and the service-computed chain of its ancestors, present on read. A relationship
-    // type's descriptor is the RelationshipType refinement (L647-665), which adds the endpoints and
+    // type's descriptor is the RelationshipType refinement (core.lumen.md#RelationshipType), which adds the endpoints and
     // the graph and referential-integrity modifiers.
     const relationship = [
       "source",
@@ -475,7 +475,7 @@ export function descriptor(value) {
     beadSchema(body.bodySchema);
     requireThat(Array.isArray(body.supertypes), "A type's supertypes must be an array");
     body.supertypes.forEach(typeRef);
-    // L634: `supertypes` is the transitive `refines` chain, so a root type has none and a refining
+    // core.lumen.md#BeadType: `supertypes` is the transitive `refines` chain, so a root type has none and a refining
     // type's chain holds its parent.
     requireThat(
       body.refines === undefined
@@ -495,7 +495,7 @@ export function descriptor(value) {
     }
   }
   if (kind === "operation") {
-    // Operation (core.lumen L883-898). Main dropped its `implementation` carrier (L1048).
+    // Operation (core.lumen.md#Operation). Main dropped its `implementation` carrier (core.lumen.md#call).
     record(
       body,
       [...memberIdentity, "signature", "pure", "safe", "idempotent", "atomic"],
@@ -529,7 +529,7 @@ export function descriptor(value) {
     }
   }
   if (kind === "channel") {
-    // Channel (core.lumen L677-692).
+    // Channel (core.lumen.md#Channel).
     record(
       body,
       [...memberIdentity, "pushSchema", "pullSchema", "direction", "retention", "cardinality"],
