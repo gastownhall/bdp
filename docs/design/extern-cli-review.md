@@ -231,10 +231,10 @@ Each step is its own PR, in order:
 ## Rulings needed
 
 - **R1 — RULED (Donna, 2026-12-10): `extern.cli.*`** (not `extern.bdp.cli.*`).
-- **R2:** values are bare tokens, and the renderer adds the dashes.
-- **R3:** split `alias` into `short` (a member) and `aliases` (an operation).
-- **R4:** the edge entry shape `{flag, op, self, other, args?, value?, summary?}` on the type, with `issue.lumen`'s direction.
-- **R5:** package metadata rides module attach, and dual placement uses an absolute path in `aliases`.
-- **R6:** edge entries generalize to annotation sugar via `on` and `effect`.
+- **R2 — RULED (Donna, 2026-12-10): bare tokens.** The key decides the dash: `short` → `-t`, `flag` → `--type`. No single-dash long flags.
+- **R3 — RULED (Donna, 2026-12-10): split** into `short` (a member) and `aliases` (an operation).
+- **R4 — WITHDRAWN (Donna, 2026-12-10).** Edge flags aren't CLI metadata. `--blocks X` describes the data model (a `Blocks` relationship with Issue endpoints, created alongside the issue), so a client derives the flags from the model. There's no `extern.cli.edge`. The only fact the model may lack is a relationship type's reverse name (`blocked-by`), and that's ordinary metadata on the type, not `extern.cli` (open).
+- **R5 — REVISED (Donna, 2026-12-10): file front matter.** A package's metadata (`extern.cli.mount`) is the `.lumen.md` file's leading `---` front matter (Lumen `metadata.md`: front matter carries the file's metadata). The extractor must carry it through to the generators. A verb's second home stays an absolute path in its `aliases`.
+- **R6 — WITHDRAWN (Donna, 2026-12-10)** with R4. Label flags follow from the model the same way: a `Label` is an annotation targeting the issue.
 
 The rest (F4, F7, F9, F10) are proposals with a recommendation. They need a nod, not a design discussion.
