@@ -242,7 +242,7 @@ export async function startReference({ variant } = {}) {
   };
   const current = (id) => resources.get(id)?.revs.at(-1)?.rep;
 
-  // --- filters (core.lumen listCondition L1286-1309) -------------------------
+  // --- filters (core.lumen listCondition L1385-1408) -------------------------
   const field = (rep, path) => {
     let at = rep;
     for (const k of path) {
@@ -266,8 +266,13 @@ export async function startReference({ variant } = {}) {
     return f;
   };
   const matches = (c, rep) => {
-    if (c.kind === "is-type")
-      return rep.type === c.type || (c.match !== "exact" && rep.type.startsWith(`${c.type}/`));
+    // isType names a TypeRef and matches `exact` or `is-a` (core.lumen L1407). `is-a` reads the
+    // type's declared supertypes, and this scope declares no BeadType, so a type is-a only itself.
+    if (c.kind === "is-type") {
+      if (typeof c.type?.type !== "string" || !["exact", "is-a", undefined].includes(c.match))
+        fail(400, "invalid-parameter", "isType takes a TypeRef and matches exact or is-a");
+      return rep.type === c.type.type;
+    }
     const f = field(rep, c.field);
     if (c.kind === "has") return f.present;
     if (c.kind === "missing") return !f.present;
@@ -414,7 +419,7 @@ export async function startReference({ variant } = {}) {
         current(target) &&
         !current(target).retired
       )
-        fail(400, "invalid-target", "An alias may not name an alias");
+        fail(400, "invalid-parameter", "An alias may not name an alias");
       const occupant = current(name);
       if (occupant && !occupant.retired)
         fail(409, "identity-taken", "The name is a live resource id");
@@ -607,7 +612,7 @@ export async function startReference({ variant } = {}) {
     });
   };
 
-  // --- projection (core.lumen selector L1222-1232; ProjectedResource L245-267) --------------------------
+  // --- projection (core.lumen selector L1320-1331; ProjectedResource L247-270) --------------------------
   // The baseline ?include= / ?omit= (comma-separated JSON Pointers, the leading / optional) or ?select= JSON.
   // `id` and `type` are never dropped.
   const selectorOf = (url) => {
@@ -738,8 +743,12 @@ export async function startReference({ variant } = {}) {
     id: { id: "sys/changes", rev: "channel-1" },
     type: "channel",
     body: {
+      memberName: "sys/changes",
       pushSchema: null,
-      pullSchema: { kind: "json-schema", text: '{"$ref":"#/components/schemas/ChangeEvent"}' },
+      pullSchema: {
+        kind: "json-type",
+        jsonSchema: { kind: "inline", text: '{"$ref":"#/components/schemas/ChangeEvent"}' },
+      },
       direction: "source",
       retention: { kind: "forever" },
       cardinality: "broadcast",
@@ -928,7 +937,7 @@ export async function startReference({ variant } = {}) {
       },
     };
   };
-  // The caller's part of provenance (core.lumen CallerProvenance L349-359, CallerPrincipal L361-369): closed.
+  // The caller's part of provenance (core.lumen CallerProvenance L354-364, CallerPrincipal L366-374): closed.
   const checkCallerProvenance = (given) => {
     const closed = (value, keys, what) => {
       if (!value || typeof value !== "object" || Array.isArray(value))
@@ -1024,8 +1033,8 @@ export async function startReference({ variant } = {}) {
         },
       };
     }
-    // The capabilities and the channel are intrinsic, and each has one revision (core.lumen L217,
-    // L373-375): pinned at it, a get is the same representation; at any other, missing.
+    // The capabilities and the channel are intrinsic, and each has one revision (core.lumen L218,
+    // L378-381): pinned at it, a get is the same representation; at any other, missing.
     const pinnedAt = (rev) => {
       const at = url.searchParams.get("revision");
       if (at !== null && at !== rev) fail(404, "resource-not-found", "No such revision");

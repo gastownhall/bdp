@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runV02Provider } from "./v02-provider-kit.mjs";
 import { serveFixture } from "./test-support/v02-kit-provider.mjs";
-import { capabilities, descriptor } from "./v02-provider-kit/contract.mjs";
+import { capabilities, descriptor, resource } from "./v02-provider-kit/contract.mjs";
+import { condition, validateCondition } from "./v02-provider-kit/evaluate.mjs";
 
 // Preserved from scripts/v02-provider-kit.node-test.mjs when its clause-census was retired
 // (adbbdb20). These two checks are census-INDEPENDENT: each asserts the checker's own
@@ -62,7 +63,7 @@ test("ListCaps requires a boolean compactFilter, rejecting both omission and a n
   assert.throws(() => capabilities(stringly));
 });
 
-// Core 0.2.3's capability records, core.lumen L1653-1856. Every member of every record, each
+// Core 0.2.3's capability records, core.lumen L1753-1956. Every member of every record, each
 // optional one present, so the closed records are checked against the whole definition.
 const core023 = () => ({
   core: {
@@ -137,39 +138,39 @@ for (const [name, mutate] of [
   ["camelCase isType", (c) => (c.core.list.conditions[7] = "isType")],
   ["an undefined condition kind", (c) => c.core.list.conditions.push("near")],
   ["a repeated condition kind", (c) => c.core.list.conditions.push("compare")],
-  // L1666-1693: the core record is closed.
+  // L1766-1793: the core record is closed.
   ["an undefined core primitive", (c) => (c.core.apply = {})],
-  // L1771-1776: CreateCaps' three members are required.
+  // L1871-1876: CreateCaps' three members are required.
   ["create without idempotencyKey", (c) => delete c.core.create.idempotencyKey],
-  // L1782-1787: PutCaps' guards are required booleans.
+  // L1882-1887: PutCaps' guards are required booleans.
   ["put without ifAbsent", (c) => delete c.core.put.ifAbsent],
   ["put without precondition", (c) => delete c.core.put.precondition],
   ["a non-boolean put guard", (c) => (c.core.put.ifRevision = "true")],
-  // L1793-1796: the If-Match guard is `ifRevision`, not the pre-0.2.3 `ifMatch`.
+  // L1893-1896: the If-Match guard is `ifRevision`, not the pre-0.2.3 `ifMatch`.
   ["patch with ifMatch", (c) => (c.core.patch.ifMatch = true)],
   ["patch without ifRevision", (c) => delete c.core.patch.ifRevision],
   ["delete without precondition", (c) => delete c.core.delete.precondition],
   ["a non-boolean delete dryRun", (c) => (c.core.delete.dryRun = 1)],
-  // L1807: `cascade` requires `referentialIntegrity`.
+  // L1907: `cascade` requires `referentialIntegrity`.
   ["delete cascade without referentialIntegrity", (c) => delete c.core.delete.referentialIntegrity],
-  // L1817: RevisionsCaps carries a required `selector`.
+  // L1917: RevisionsCaps carries a required `selector`.
   ["revisions without selector", (c) => (c.core.revisions = {})],
-  // L1681: `revisions` is offered only by a versioned scope.
+  // L1781: `revisions` is offered only by a versioned scope.
   ["revisions on an unversioned scope", (c) => (c.scope.revisionModel = "unversioned")],
-  // L1822-1827: ExportCaps' `selector` is required.
+  // L1922-1927: ExportCaps' `selector` is required.
   ["export without selector", (c) => delete c.core.export.selector],
-  // L1833-1836: ImportCaps' `window` is a bound.
+  // L1933-1936: ImportCaps' `window` is a bound.
   ["a zero import window", (c) => (c.core.import.window = 0)],
-  // L1849-1852: CallCaps carries a required boolean `async`.
+  // L1949-1952: CallCaps carries a required boolean `async`.
   ["call without async", (c) => (c.core.call = {})],
   ["a non-boolean call async", (c) => (c.core.call.async = "no")],
-  // L1855-1856: CancelCaps is empty, and is offered only where `call` advertises `async`.
+  // L1955-1956: CancelCaps is empty, and is offered only where `call` advertises `async`.
   ["cancel with a member", (c) => (c.core.cancel = { async: true })],
   ["cancel without async call", (c) => (c.core.call.async = false)],
-  // L1698-1709: ScopeCapabilities states `idModel` outright, and `bodyFormSpill` is a boolean.
+  // L1798-1809: ScopeCapabilities states `idModel` outright, and `bodyFormSpill` is a boolean.
   ["scope without idModel", (c) => delete c.scope.idModel],
   ["a non-boolean bodyFormSpill", (c) => (c.scope.bodyFormSpill = "yes")],
-  // L1724: a reusable scope offering delete advertises `precondition` on delete.
+  // L1824: a reusable scope offering delete advertises `precondition` on delete.
   [
     "a reusable scope deleting without precondition",
     (c) => {
@@ -231,7 +232,7 @@ test("rows that compare against the inventory wait for it when it fails", async 
   }
 });
 
-// Export includes only Durable resources (core.lumen L374). The fixture's data is Durable and its
+// Export includes only Durable resources (core.lumen L379). The fixture's data is Durable and its
 // capabilities and channel are Intrinsic, so core.export expects exactly the Durable ones, in the
 // current-state export and in the history export, and fails either export when it holds an
 // Intrinsic resource or omits a Durable one.
@@ -241,6 +242,10 @@ for (const [mutation, expected] of [
   ["extended-export-omits-durable", "fail"],
   ["extended-history-export-intrinsic", "fail"],
   ["extended-history-export-omits-durable", "fail"],
+  // A retired resource's tombstone is a Resource (core.lumen L221) a current-state export may
+  // carry (L1672); the list does not hold it. One for a resource the list holds is a contradiction.
+  ["extended-export-tombstone", "pass"],
+  ["extended-export-retires-listed", "fail"],
 ])
   test(`core.export expects exactly the Durable resources: ${mutation}`, async () => {
     const f = await serveFixture(mutation);
@@ -253,50 +258,256 @@ for (const [mutation, expected] of [
     }
   });
 
-// A type definition is checked against Core 0.2.3-rc3's TypeDef (its core.lumen L479-509 and
-// L546-554): the type's own `authority` and `name`, `refines` as a TypeRef `{ authority?, type }`,
-// and a property's access modes `computed` and `readonly`, at most one of them set.
-const typeDef = (body) => ({
-  id: { id: "types/note", rev: "1" },
-  type: "core/type-def",
-  body,
-});
-const rc3TypeDef = () => ({
-  authority: { scope: "https://example.test/", id: "types" },
-  name: "note/task",
-  refines: { authority: { id: "types" }, type: "note" },
+// A type is declared by a BeadType (core.lumen L632-645), a PackageMember (L620-630) under the
+// fixed type path `beadtype` (L296): its `memberName`, its structure as a BeadSchema value (the
+// closed union of L550-581, not a JSON Schema document), the single parent it `refines` as a
+// TypeRef (L597-606) and the computed `supertypes`. A relationship type's is the RelationshipType
+// refinement (L647-665) at `beadtype/relationship-type`.
+const member = (type, body) => ({ id: { id: "sys/packages/kit/note/task", rev: "1" }, type, body });
+const beadType = () => ({
+  packageAuthority: { scope: "https://example.test/", id: "sys/packages/kit" },
+  memberName: "note/task",
+  refines: { authority: { scope: "https://example.test/", id: "sys/packages/kit" }, type: "note" },
   abstract: false,
-  properties: [
-    { name: "title", type: { type: "string" } },
-    { name: "updated", type: { type: "string" }, readonly: true },
-    { name: "words", type: { type: "number" }, computed: true },
+  bodySchema: {
+    kind: "record",
+    properties: [
+      { name: "title", type: { kind: "scalar", of: "string" }, required: true },
+      {
+        name: "updated",
+        type: { kind: "scalar", of: "string", constraints: { format: "date-time" } },
+        required: false,
+        access: "readonly",
+      },
+      {
+        name: "words",
+        type: { kind: "scalar", of: "integer" },
+        required: false,
+        access: "computed",
+      },
+      {
+        name: "tags",
+        type: { kind: "array", element: { kind: "scalar", of: "string" } },
+        required: false,
+      },
+      { name: "parent", type: { kind: "ref", to: { type: "note" } }, required: false },
+      {
+        name: "extra",
+        type: { kind: "json-type", jsonSchema: { kind: "inline", text: '{"type":"object"}' } },
+        required: false,
+      },
+    ],
+    open: false,
+  },
+  supertypes: [
+    { authority: { scope: "https://example.test/", id: "sys/packages/kit" }, type: "note" },
   ],
 });
-test("descriptors admit Core 0.2.3-rc3's TypeDef", () => {
-  descriptor(typeDef(rc3TypeDef()));
-  descriptor(typeDef({ properties: [{ name: "title", type: { type: "string" } }] }));
+test("descriptors admit main's BeadType and RelationshipType", () => {
+  descriptor(member("beadtype", beadType()));
+  descriptor(
+    member("beadtype", {
+      memberName: "note",
+      bodySchema: { kind: "record", properties: [], open: true },
+      supertypes: [],
+    }),
+  );
+  descriptor(
+    member("beadtype/relationship-type", {
+      ...beadType(),
+      source: { type: "note" },
+      target: { type: "note" },
+      referentialIntegrity: "dangle",
+      acyclic: true,
+    }),
+  );
 });
 for (const [name, mutate] of [
-  ["an unknown TypeDef member", (b) => (b.bodySchema = {})],
-  ["no properties", (b) => delete b.properties],
-  ["a non-string name", (b) => (b.name = 1)],
-  ["an authority that is not a reference", (b) => (b.authority = "types")],
-  ["refines by a pre-rc3 path", (b) => (b.refines = { path: "note" })],
-  ["refines without its type", (b) => delete b.refines.type],
+  ["no memberName", (b) => delete b.memberName],
+  ["a non-string memberName", (b) => (b.memberName = 1)],
+  ["a packageAuthority that is not a reference", (b) => (b.packageAuthority = "kit")],
+  ["an undeclared member", (b) => (b.extra = true)],
+  ["RC3's properties in place of bodySchema", (b) => (b.properties = [])],
+  ["no bodySchema", (b) => delete b.bodySchema],
+  ["a JSON Schema document as bodySchema", (b) => (b.bodySchema = { type: "object" })],
   [
-    "a pre-rc3 readOnly property",
-    (b) => (b.properties[1] = { ...b.properties[1], readOnly: true }),
+    "a pre-#653 Record of fields",
+    (b) => (b.bodySchema = { kind: "record", fields: [], open: true }),
   ],
-  ["the dropped initOnly", (b) => (b.properties[0].initOnly = true)],
-  ["a non-boolean readonly", (b) => (b.properties[1].readonly = "yes")],
-  ["both computed and readonly", (b) => (b.properties[2].readonly = true)],
+  ["a property that omits required", (b) => delete b.bodySchema.properties[0].required],
+  ["RC3's readonly flag on a property", (b) => (b.bodySchema.properties[1].readonly = true)],
+  [
+    "an access mode outside computed and readonly",
+    (b) => (b.bodySchema.properties[1].access = "initOnly"),
+  ],
+  ["a pre-#707 facet", (b) => (b.bodySchema.properties[2].type.constraints = { min: 0 })],
+  ["a JsonType with no source", (b) => delete b.bodySchema.properties[5].type.jsonSchema],
+  ["refines by a bare path", (b) => (b.refines = "note")],
+  ["refines without its type", (b) => delete b.refines.type],
+  ["no supertypes", (b) => delete b.supertypes],
+  ["supertypes that omit the parent", (b) => (b.supertypes = [])],
+  ["supertypes as bare paths", (b) => (b.supertypes = ["note"])],
+  ["a relationship member on a plain BeadType", (b) => (b.acyclic = true)],
 ])
-  test(`descriptors reject a TypeDef outside Core 0.2.3-rc3: ${name}`, () => {
-    const b = rc3TypeDef();
-    descriptor(typeDef(b));
+  test(`descriptors reject a BeadType outside main's: ${name}`, () => {
+    const b = beadType();
+    descriptor(member("beadtype", b));
     mutate(b);
-    assert.throws(() => descriptor(typeDef(b)));
+    assert.throws(() => descriptor(member("beadtype", b)));
   });
+
+// Operation and Channel are PackageMembers too (L681, L887): each states its `memberName`, and an
+// Operation no longer carries `implementation` (L1048).
+test("descriptors hold an Operation and a Channel to the PackageMember identity", () => {
+  const operation = () => ({ memberName: "query", signature: {}, pure: true, safe: true });
+  const channel = () => ({
+    memberName: "sys/changes",
+    direction: "source",
+    pullSchema: { kind: "json-type", jsonSchema: { kind: "url", url: "https://example.test/s" } },
+    retention: { kind: "forever" },
+    cardinality: "broadcast",
+  });
+  descriptor(member("operation", operation()));
+  descriptor(member("channel", channel()));
+  for (const [type, body, mutate] of [
+    ["operation", operation(), (b) => delete b.memberName],
+    ["operation", operation(), (b) => (b.implementation = {})],
+    ["channel", channel(), (b) => delete b.memberName],
+    ["channel", channel(), (b) => (b.pullSchema = { type: "object" })],
+  ]) {
+    mutate(body);
+    assert.throws(() => descriptor(member(type, body)), type);
+  }
+  // The core authority's member types have no `core/` prefix (L296): another type whose path
+  // happens to end the same way is not a member and its body is its own.
+  descriptor(member("core/type-def", { properties: [] }));
+  descriptor(member("acme/channel", { anything: true }));
+});
+
+// isType names a TypeRef and matches `exact` or `is-a` (core.lumen L1406-1407). `is-a` is
+// membership in the type's own declared `supertypes` or the type itself, never a scan of the type
+// path: `notebook` refines `note` and is-a `note`, and `note/task`, which nothing declares, is not.
+test("the reference evaluator reads isType as a TypeRef with exact and is-a", () => {
+  const r = (id, type, authority) => ({
+    id: { id },
+    type,
+    body: {},
+    ...(authority ? { authority } : {}),
+  });
+  const kit = { id: "sys/packages/kit" };
+  const resources = [
+    r("a", "note"),
+    r("b", "note/task"),
+    r("c", "notebook", kit),
+    {
+      id: { id: "sys/packages/kit/notebook" },
+      type: "beadtype",
+      body: {
+        packageAuthority: kit,
+        memberName: "notebook",
+        refines: { type: "note" },
+        bodySchema: { kind: "record", properties: [], open: true },
+        supertypes: [{ authority: kit, type: "note" }],
+      },
+    },
+  ];
+  const ids = (c) => resources.filter((x) => condition(c, x, resources)).map((x) => x.id.id);
+  assert.deepEqual(ids({ kind: "is-type", type: { type: "note" } }), ["a", "c"]);
+  assert.deepEqual(ids({ kind: "is-type", type: { type: "note" }, match: "is-a" }), ["a", "c"]);
+  assert.deepEqual(ids({ kind: "is-type", type: { type: "note" }, match: "exact" }), ["a"]);
+  assert.deepEqual(ids({ kind: "is-type", type: { type: "notebook" }, match: "exact" }), ["c"]);
+  // A TypeRef that names an authority needs it: `a` states none, and `c`'s ancestor carries it.
+  assert.deepEqual(ids({ kind: "is-type", type: { authority: kit, type: "note" } }), ["c"]);
+  assert.deepEqual(ids({ kind: "is-type", type: { authority: kit, type: "notebook" } }), ["c"]);
+  validateCondition({ kind: "is-type", type: { type: "note" } });
+  validateCondition({ kind: "is-type", type: { authority: kit, type: "note" }, match: "is-a" });
+  assert.throws(() => validateCondition({ kind: "is-type", type: "note" }));
+  assert.throws(() =>
+    validateCondition({ kind: "is-type", type: { type: "note" }, match: "prefix" }),
+  );
+});
+
+// The fixture is held to those lines first: it refuses a bare type path and `prefix`, and gives
+// `notebook` as a `note`. Then the kit's list-filter probes pass against it, and fail against a
+// provider that scans the type path, which misses `notebook`.
+test("core.list-filter probes isType with TypeRefs, and by supertypes", async () => {
+  const f = await serveFixture("extended");
+  try {
+    const where = (c) => `${f.scope}-/list?where=${encodeURIComponent(JSON.stringify([c]))}`;
+    const listed = async (c) => {
+      const ids = [];
+      for (let after; ; ) {
+        const p = await fetch(where(c) + (after ? `&after=${after}` : "")).then((x) => x.json());
+        ids.push(...p.items.map((x) => x.id.id));
+        if (p.head) return ids;
+        after = p.cursor;
+      }
+    };
+    assert.deepEqual(await listed({ kind: "is-type", type: { type: "note" } }), ["a", "b", "c"]);
+    assert.deepEqual(await listed({ kind: "is-type", type: { type: "note" }, match: "exact" }), [
+      "a",
+      "b",
+    ]);
+    for (const c of [
+      { kind: "is-type", type: "note" },
+      { kind: "is-type", type: { type: "note" }, match: "prefix" },
+    ])
+      assert.equal((await fetch(where(c))).status, 400);
+    const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+    const state = (id) => r.obligations.find((x) => x.id === id)?.state;
+    for (const id of ["core.list-filter", "core.descriptors", "stdlib.count", "stdlib.lint"])
+      assert.equal(state(id), "pass", id);
+  } finally {
+    await f.cleanup();
+  }
+});
+// A `limit` above `maxLimit` clamps to `maxLimit` items and a cursor: `maxLimit` is a ceiling a
+// read pages past, not a bound it faults on (core.lumen L745-748, L1764). The fixture's ceiling is
+// 2; a provider that refuses the request, as one might before #630 settled it, fails core.list-cursors.
+test("core.list-cursors expects a limit above maxLimit to clamp", async () => {
+  const f = await serveFixture("none");
+  try {
+    const over = await fetch(`${f.scope}-/list?limit=3`);
+    assert.equal(over.status, 200);
+    const p = await over.json();
+    assert.equal(p.items.length, 2);
+    assert.equal(typeof p.cursor, "string");
+    const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+    assert.equal(r.obligations.find((x) => x.id === "core.list-cursors")?.state, "pass");
+  } finally {
+    await f.cleanup();
+  }
+  const refusing = await serveFixture("overlimit-refused");
+  try {
+    assert.equal((await fetch(`${refusing.scope}-/list?limit=3`)).status, 400);
+    const r = await runV02Provider(refusing, { allowRefusalProbes: true, maxPages: 100 });
+    assert.equal(r.obligations.find((x) => x.id === "core.list-cursors")?.state, "fail");
+  } finally {
+    await refusing.cleanup();
+  }
+});
+test("checker catches isType answered by a type-path prefix scan", async () => {
+  const f = await serveFixture("extended-istype-prefix");
+  try {
+    const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+    assert.equal(r.obligations.find((x) => x.id === "core.list-filter")?.state, "fail");
+  } finally {
+    await f.cleanup();
+  }
+});
+
+// The envelope's last member is `retired` (core.lumen L216-241): true on a tombstone, whose body
+// is null, and absent or false on a live revision, whose body is not (L221).
+test("a resource may be a tombstone, and only a tombstone has a null body", () => {
+  const rep = (more) => ({ id: { id: "a", rev: "2" }, type: "note", ...more });
+  resource(rep({ body: null, retired: true }));
+  resource(rep({ body: { title: "Alpha" }, retired: false }));
+  resource(rep({ body: { title: "Alpha" } }));
+  resource(rep({ retired: true }), { partial: true });
+  assert.throws(() => resource(rep({ body: { title: "Alpha" }, retired: true })));
+  assert.throws(() => resource(rep({ body: null })));
+  assert.throws(() => resource(rep({ body: null, retired: "true" })));
+});
 
 // Leak guard (the census-independent third assertion of the retired mutant family): the
 // checker must not echo a server-supplied value into its report. The sentinel
@@ -319,16 +530,20 @@ test("checker does not echo a server-supplied value into its report", async () =
 });
 
 // #652: since #649 a channel's events are pulled at the action fence, GET /{channel}/-/pull
-// (core.lumen L717), and a bare GET /{channel} is a `get` of the channel's own resource. `push`
-// rides POST /{channel}/-/push (L733), and the changefeed, a source (L1337-1339), refuses it 405
-// `channel-not-pushable` (L729, L2180). The fixture is checked against those lines first, so the
+// (core.lumen L813), and a bare GET /{channel} is a `get` of the channel's own resource. `push`
+// rides POST /{channel}/-/push (L829), and the changefeed, a source (L1436-1438), refuses it 405
+// `channel-not-pushable` (L825, L2288). The fixture is checked against those lines first, so the
 // kit's passes below are passes against the spec and not against the kit's own reading of it.
 test("the kit reads the changefeed at the action fence and the bare path as the channel", async () => {
   const f = await serveFixture("extended");
   try {
     const bare = await fetch(`${f.scope}sys/changes`).then((r) => r.json());
     assert.equal(bare.id.id, "sys/changes");
-    assert.equal(bare.type.split("/").at(-1), "channel");
+    // The changefeed's type is the fixed path `channel` (L296), and a Channel is a PackageMember
+    // (L681) whose pullSchema is a BeadSchema value (L552).
+    assert.equal(bare.type, "channel");
+    assert.equal(typeof bare.body.memberName, "string");
+    assert.equal(bare.body.pullSchema.kind, "json-type");
     assert.equal(bare.body.direction, "source");
     assert.equal(Object.hasOwn(bare, "items"), false);
     const pulled = await fetch(`${f.scope}sys/changes/-/pull`).then((r) => r.json());

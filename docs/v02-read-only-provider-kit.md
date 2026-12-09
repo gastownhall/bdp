@@ -76,15 +76,32 @@ ConditionKinds and the stated `idModel`, plus the cross-record rules Core gives
 `cascade` only with `referentialIntegrity`, and `precondition` on `delete` for a
 reusable scope). A scope that advertises write primitives passes discovery and is
 then refused by `core.read-only`. The kit still reads the stdlib pack's
-advertisement from a `packs` member, which Core does not define.
+advertisement from a `packs` member, which Core does not define, and still calls a
+stdlib operation at `stdlib/<name>/-/call`; Core addresses an installed member at
+`/sys/packages/<binding>/<memberName>` and gives `call` no short form, but leaves
+how a binding is found to a later package specification. A `limit` above the
+advertised `maxLimit` must clamp to `maxLimit` items and a cursor, not fault.
 
 Export holds exactly the scope's Durable resources (`core.lumen` `StorageClass`): an
 Ephemeral or Intrinsic resource in either export fails `core.export`, and so does a
 Durable one the export leaves out. A resource that states no storage class counts
-as Durable. A `type-def` body is checked against Core 0.2.3-rc3's `TypeDef`, the
-last shape Core gave it before RC3.1 moved the type-definition bead to a later
-stdlib profile: the type's own `authority` and `name`, `refines` as a `TypeRef`
-(`authority`, `type`), and each property's `computed` or `readonly` access mode.
+as Durable. A retired resource's tombstone (`retired: true`, a null body) is a
+resource the current-state export may carry and `list` does not, so the inventory
+is compared with the export's live records; a tombstone for a resource the
+inventory holds fails.
+
+A package's members are checked as Core declares them since reflection (#653), at
+the core authority's fixed type paths: `beadtype`, `beadtype/relationship-type`,
+`operation` and `channel`, with no `core/` prefix. Each is a `PackageMember` and
+states its `memberName`. A `BeadType` carries its `bodySchema`, the parent it
+`refines` as a `TypeRef` (`authority`, `type`) and its computed `supertypes`; a
+`RelationshipType` adds the endpoints and modifiers. A `BeadSchema` is checked as
+its wire union (`scalar`, `record` with `properties`, `ref`, `json-type` and the
+rest), not as a JSON Schema document. An `is-type` condition is sent with a
+`TypeRef` and `match` `exact` or `is-a`; `is-a` is expected to follow the declared
+`supertypes` of the resource's type, never its path prefix, so a type no listed
+`BeadType` declares is-a only itself. The lint case reads its rules from a
+`BeadType`'s metadata, by `memberName`.
 
 Refusal probes use syntactically valid HTTP request targets. For example, history
 rejects conflicting `after` and `from` positions with a BDP Problem and cause
@@ -101,7 +118,9 @@ JSON cursors. The callable Query checks use the JSON Reply containing a Page.
 
 The changefeed's events are pulled at the action fence, `GET /sys/changes/-/pull`,
 with `after`, `format` and `Last-Event-ID` there. A bare `GET /sys/changes` must
-return the changefeed's own channel resource, a `source`, and not its events.
+return the changefeed's own channel resource, a `source`, and not its events: a
+resource of type `channel` whose body is Core's `Channel`, a `PackageMember` with
+its `memberName` and a `BeadSchema` for what `pull` delivers.
 An empty changefeed is valid. The checker does not require fabricated events,
 principals, writes or deletion history from a frozen read-only provider. It checks
 that observed safe call IDs acquire no unsafe call frames. General write/crash

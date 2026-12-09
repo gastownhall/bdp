@@ -13,7 +13,7 @@ import {
   Violation,
   writeCapabilities,
 } from "./contract.mjs";
-import { canonical, filter, identity, projected, query } from "./evaluate.mjs";
+import { canonical, filter, identity, projected, query, supertypesOf } from "./evaluate.mjs";
 import {
   duplicatesCase,
   graphCase,
@@ -65,9 +65,9 @@ const ifOffered = (condition, reason) => {
   if (!condition) throw new NotApplicable(reason);
 };
 const cond = (condition) => ({ kind: "cond", condition });
-// The changefeed is the channel at /sys/changes (core.lumen L1337-1339). Its events are pulled at
+// The changefeed is the channel at /sys/changes (core.lumen L1436-1438). Its events are pulled at
 // the action fence, GET /{channel}/-/pull, and a bare GET /{channel} is a `get` of the channel's
-// own resource (L717); `push` rides POST /{channel}/-/push (L733).
+// own resource (L813); `push` rides POST /{channel}/-/push (L829).
 const CHANNEL = "sys/changes",
   PULL = `${CHANNEL}/-/pull`;
 export async function runV02Provider(target, options = {}) {
@@ -103,7 +103,7 @@ export async function runV02Provider(target, options = {}) {
     if (scope === "uri") return ref.id;
     return new URL(ref.id.split("/").map(encodeURIComponent).join("/"), scope).href;
   };
-  // A channel is read like any other resource: the fence keeps its events off the bare path (L717).
+  // A channel is read like any other resource: the fence keeps its events off the bare path (L813).
   const pointUrl = (r) => urlOf(r.id);
   const decoded = (r, expected = 200) => {
     requireThat(r.status === expected, "Unexpected HTTP status");
@@ -431,10 +431,28 @@ export async function runV02Provider(target, options = {}) {
         excludes: [
           { kind: "excludes", field: ["body", "scope", "storageClasses"], value: "absent" },
         ],
+        // isType names a TypeRef and matches by `exact` equality or, by default, `is-a`: membership
+        // in the type's declared `supertypes` or the type itself, never a path prefix (core.lumen
+        // L1406-1407). The probes ask for the sample's own type each way, for the path one
+        // character short of it, which is another type or none, and for every ancestor the sample
+        // types declare.
         "is-type": [
-          { kind: "is-type", type: type.split("/")[0] },
-          { kind: "is-type", type: type.slice(0, -1), match: "prefix" },
-          { kind: "is-type", type, match: "exact" },
+          { kind: "is-type", type: { type } },
+          { kind: "is-type", type: { type }, match: "is-a" },
+          { kind: "is-type", type: { type }, match: "exact" },
+          { kind: "is-type", type: { type: type.slice(0, -1) }, match: "is-a" },
+          ...[
+            ...new Set(
+              restricted()
+                .flatMap((v) => supertypesOf(v, resources))
+                .map((t) => t.type),
+            ),
+          ]
+            .slice(0, 3)
+            .flatMap((ancestor) => [
+              { kind: "is-type", type: { type: ancestor }, match: "is-a" },
+              { kind: "is-type", type: { type: ancestor }, match: "exact" },
+            ]),
         ],
       };
       for (const kind of caps.core.list.conditions) {
@@ -442,7 +460,7 @@ export async function runV02Provider(target, options = {}) {
           const where = caps.core.list.conditions.includes("compare") ? [guard(), c] : [c];
           sameSet(
             await list(where),
-            resources.filter((r) => filter(where, r)),
+            resources.filter((r) => filter(where, r, resources)),
           );
         }
       }
@@ -465,7 +483,7 @@ export async function runV02Provider(target, options = {}) {
           ];
           sameSet(
             await list(where),
-            resources.filter((r) => filter(where, r)),
+            resources.filter((r) => filter(where, r, resources)),
           );
         }
       }
@@ -504,6 +522,17 @@ export async function runV02Provider(target, options = {}) {
         normal.items.length === Math.min(resources.length, bound ?? resources.length),
         "Default Page did not return the set up to its advertised maxLimit",
       );
+      // `maxLimit` is a ceiling a read pages past: a `limit` above it clamps to `maxLimit` items
+      // and a resume cursor, and is not a fault (core.lumen L745-748, L1764).
+      if (bound !== undefined) {
+        const over = decoded(await request(`-/list?limit=${bound + 1}`));
+        page(over);
+        requireThat(
+          over.items.length === Math.min(resources.length, bound) &&
+            (resources.length <= bound || (typeof over.cursor === "string" && !over.head)),
+          "A limit above maxLimit must clamp to maxLimit items and a cursor",
+        );
+      }
     },
     "core.list-formats": async () => {
       requiredValue(caps, "discovery");
@@ -652,7 +681,7 @@ export async function runV02Provider(target, options = {}) {
       );
       const where = {
         kind: "not",
-        expr: cond({ kind: "is-type", type: resources[0].type, match: "exact" }),
+        expr: cond({ kind: "is-type", type: { type: resources[0].type }, match: "exact" }),
       };
       requireThat(
         (await invoke("count", { where })) ===
@@ -718,18 +747,16 @@ export async function runV02Provider(target, options = {}) {
       ifOffered(caps.core.pull, "Pull is not offered");
       if (caps.core.pull.filter || caps.core.pull.selector)
         throw new NotRun("Filtered/projected event streams need additional qualification cases");
-      // A bare GET of the changefeed is a `get` of its channel resource (L717), a source whose
-      // `pullSchema` is the ChangeEvent (L586-601, L1337-1339), never a page of its events.
+      // A bare GET of the changefeed is a `get` of its channel resource (L813), a source whose
+      // `pullSchema` is the ChangeEvent (L677-692, L1436-1438), never a page of its events.
       const channel = decoded(await request(CHANNEL));
       resource(channel, { revisionModel: caps.scope.revisionModel });
       requireThat(
         channel.id.id === CHANNEL && !Object.hasOwn(channel, "items"),
         "A bare GET of the changefeed must return its channel resource, not its events",
       );
-      requireThat(
-        channel.type.split("/").at(-1) === "channel",
-        "The changefeed resource must be a channel",
-      );
+      // The changefeed's type is the core authority's fixed path `channel` (core.lumen L296).
+      requireThat(channel.type === "channel", "The changefeed resource must be a channel");
       descriptor(channel);
       requireThat(channel.body.direction === "source", "The changefeed must be a source channel");
       const r = decoded(await request(PULL));
@@ -841,18 +868,28 @@ export async function runV02Provider(target, options = {}) {
         "Export is truncated or count is wrong",
       );
       for (const r of lines) resource(r, { revisionModel: caps.scope.revisionModel });
-      // Export includes only Durable resources (core.lumen L374): never an Ephemeral one, and never
+      // Export includes only Durable resources (core.lumen L379): never an Ephemeral one, and never
       // an Intrinsic one, which is computed by the service and not stored. A resource that states
       // no storage class is taken as Durable.
       const durable = (r) => (r.storageClass?.kind ?? "durable") === "durable";
       requireThat(lines.every(durable), "Export holds a resource that is not Durable");
+      // A retired resource's current state is its tombstone, and a current-state export may carry
+      // it (L1672: "a current-state import of a tombstone leaves the id retired"). `list` gives
+      // the current resources, so the inventory is compared with the export's live records, and a
+      // tombstone must not be of a resource the inventory holds.
+      const live = lines.filter((r) => r.retired !== true);
       if (resources) {
         const expected = resources.filter(durable);
-        sameSet(lines, expected);
+        sameSet(live, expected);
         const byId = new Map(expected.map((r) => [key(r), canonical(r)]));
         requireThat(
-          lines.every((r) => canonical(r) === byId.get(key(r))),
+          live.every((r) => canonical(r) === byId.get(key(r))),
           "Export post-images differ from the same baseline inventory",
+        );
+        const listed = new Set(resources.map(key));
+        requireThat(
+          lines.every((r) => r.retired !== true || !listed.has(key(r))),
+          "Export retires a resource the inventory lists",
         );
       }
       if (caps.core.pull) {
@@ -918,9 +955,9 @@ export async function runV02Provider(target, options = {}) {
       const targetId = `provider-kit-refusal-${randomUUID()}`;
       for (const method of ["PUT", "PATCH", "DELETE", "POST"])
         await fault(targetId, [405, 422], "capability-not-supported", { method, body: {} });
-      // The changefeed is a source (L1337-1339), so a push at its fence (L733) faults 405
-      // `channel-not-pushable` (L729, L2180), or `capability-not-supported` where push itself is
-      // not offered (L2181-2182).
+      // The changefeed is a source (L1436-1438), so a push at its fence (L829) faults 405
+      // `channel-not-pushable` (L825, L2288), or `capability-not-supported` where push itself is
+      // not offered (L2289-2290).
       if (caps.core.pull) {
         const p = await fault(`${CHANNEL}/-/push`, [405], undefined, {
           method: "POST",

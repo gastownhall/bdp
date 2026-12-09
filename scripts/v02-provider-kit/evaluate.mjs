@@ -1,6 +1,6 @@
 // Independent reference semantics for the spec's Filter / QueryExpr wire AST.
 import { isDeepStrictEqual } from "node:util";
-import { requireThat, record, reference, string } from "./contract.mjs";
+import { requireThat, record, reference, string, typeRef } from "./contract.mjs";
 export const canonical = (value) =>
   Array.isArray(value)
     ? `[${value.map(canonical).join(",")}]`
@@ -36,9 +36,37 @@ function lexical(a, b) {
   }
   return 0;
 }
-export function condition(c, r) {
+// isType (core.lumen L1406-1407) tests a resource's type against a TypeRef: `exact` is equality,
+// and `is-a`, the default, is membership in the type's own `supertypes` or the type itself,
+// "NOT a type-path prefix scan". The chain is read from the BeadType that declares the resource's
+// type (L632-645), found among `resources` by its `memberName`; a type nothing declares has no
+// ancestors here, so only its own TypeRef is-a it. A TypeRef that names no authority is relative
+// (L599) and is compared by type path; one that names an authority also needs that authority.
+const sameAuthority = (wanted, actual) =>
+  wanted === undefined ||
+  (actual !== undefined &&
+    actual.id === wanted.id &&
+    (actual.scope ?? null) === (wanted.scope ?? null));
+const names = (ref, authority, type) =>
+  ref.type === type && sameAuthority(ref.authority, authority);
+export function supertypesOf(r, resources = []) {
+  const declared = resources.filter(
+    (d) =>
+      (d.type === "beadtype" || d.type.startsWith("beadtype/")) && d.body?.memberName === r.type,
+  );
+  const own = declared.filter(
+    (d) => r.authority !== undefined && sameAuthority(d.body.packageAuthority, r.authority),
+  );
+  const declaration = (own.length ? own : declared)[0];
+  return Array.isArray(declaration?.body.supertypes) ? declaration.body.supertypes : [];
+}
+export function condition(c, r, resources) {
   if (c.kind === "is-type")
-    return r.type === c.type || (c.match !== "exact" && r.type.startsWith(`${c.type}/`));
+    return (
+      names(c.type, r.authority, r.type) ||
+      (c.match !== "exact" &&
+        supertypesOf(r, resources).some((t) => names(c.type, t.authority, t.type)))
+    );
   const f = field(r, c.field);
   if (c.kind === "has") return f.present;
   if (c.kind === "missing") return !f.present;
@@ -86,7 +114,7 @@ export function condition(c, r) {
   }
   throw Error("Unknown reference condition");
 }
-export const filter = (where, r) => where.every((c) => condition(c, r));
+export const filter = (where, r, resources) => where.every((c) => condition(c, r, resources));
 export function query(expr, r, resources, scope) {
   switch (expr.kind) {
     case "all":
@@ -96,7 +124,7 @@ export function query(expr, r, resources, scope) {
     case "not":
       return !query(expr.expr, r, resources, scope);
     case "cond":
-      return condition(expr.condition, r);
+      return condition(expr.condition, r, resources);
     case "via":
       return resources.some((edge) => {
         if (edge.type !== expr.edge || !edge.body?.source || !edge.body?.target) return false;
@@ -186,9 +214,9 @@ export function validateCondition(value) {
   const keys = spec[value.kind];
   record(value, ["kind", ...keys], ["kind", ...keys.filter((k) => k !== "match")]);
   if (value.kind === "is-type") {
-    string(value.type);
+    typeRef(value.type);
     requireThat(
-      value.match === undefined || ["prefix", "exact"].includes(value.match),
+      value.match === undefined || ["exact", "is-a"].includes(value.match),
       "Invalid type match",
     );
     return;

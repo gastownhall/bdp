@@ -446,12 +446,12 @@ export async function similarCase({ caps, resources, scope, invoke, fault }) {
     });
 }
 export async function lintCase({ resources, scope, invoke }) {
+  // A type is declared by a BeadType (core.lumen L632-645), which names it in `memberName`.
   const declarations = resources.filter(
-    (r) => r.type === "core/type-def" && Array.isArray(r.metadata?.lint),
+    (r) =>
+      (r.type === "beadtype" || r.type.startsWith("beadtype/")) && Array.isArray(r.metadata?.lint),
   );
-  const byType = new Map(
-    declarations.map((d) => [d.id.id.replace(/^types\//, ""), d.metadata.lint]),
-  );
+  const byType = new Map(declarations.map((d) => [d.body.memberName, d.metadata.lint]));
   const selected = declarations.length
       ? [...byType.keys()].flatMap((type) => resources.filter((r) => r.type === type).slice(0, 4))
       : resources.slice(0, 16),
