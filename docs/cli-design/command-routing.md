@@ -411,18 +411,21 @@ package may add its own extension member, and may say it in `detail`.
 **(a) has a price, and it changes my recommendation for 0.2.3.** `import` is `put`/`create`,
 and both ignore `readonly` members. So with the bundle `readonly`, a current-state import of a
 closed issue drops `closedAt`, breaks invariant (b), and is rejected for that record
-(`Conflicted`). Lydia reads history-restore as the faithful path for closed issues. The text
-says a history file is replayed in commit order; it does not say read-only members are
-restored, so I would not rely on that until a sentence says so. Moving closed issues between
-services is something the bridge must do.
+(`Conflicted`). History-restore does not help as written: it is `put`/`create` too, and the
+only privileged apply the text states is for tombstones. Lydia confirmed this and filed it as
+a Core gap, #744. Moving closed issues between services is something the bridge must do.
 
 | | A status-only patch to a done status | A patch that writes status and the bundle together | Importing a closed issue |
 |---|---|---|---|
 | (b) alone | rejected | accepted: a coherent closed issue, but `closeIssue`'s own checks (open children) did not run | works |
 | (a) + (b) | rejected | rejected | does not work by current-state import |
 
-I recommend **(b) alone for 0.2.3**. It stops the damage that actually happens, the incoherent
-issue, and keeps import working. Add (a) once `import` has an answer for `readonly` members.
+I recommend **(b) alone for 0.2.3**, and Lydia agrees. It stops the damage that actually
+happens, the incoherent issue, and keeps import working. (a) waits on #744.
+
+To be plain about what that leaves open: with (b) alone, a patch that writes `status` and
+`closedAt` together still closes an issue without `closeIssue`. That is accepted for 0.2.3.
+Closing that door is (a), and (a) is blocked on #744.
 
 **What B does not cover.** A service that does not host the issue package cannot know the rule,
 so there a raw `patch` is blind whatever we rule. That is why bd itself never sends a managed
@@ -612,6 +615,7 @@ donnabox/beads `6f73bb989`, without `--help` and without bd's global flags.
 - #735: the scope command tree is specified three ways.
 - #738, #739, #740: three stdlib gaps found while writing this.
 - #741, #742, #743: what the one-round-trip rule changes, and two Core read questions.
+- #744: `import` drops `readonly` members; blocks making the close bundle `readonly`.
 - `docs/cli-design/bdp-cli.md` §6: typed commands and how the write modifiers lower to `patch`.
 - `specs/src/packs/stdlib/stdlib.lumen`: `getMany`, `deleteMany`, `batch`, `query`.
 - `specs/src/packs/issue/issue.lumen`: the lifecycle note, and the create flows it designates.
