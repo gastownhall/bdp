@@ -4,7 +4,11 @@ The `ops` package is the operational surface over a scope. It covers health, sco
 
 It is deliberately narrow. Reading and writing resource data belongs to core and `stdlib`. Domain behaviour belongs to `issue`. `ops` is an operator's surface, not an authoring one.
 
-This file is the source of truth. The generators read the declarations in the ` ```lumen! ` fences below, extracted in document order by `scripts/lumen-md-extract.py`. The prose around them explains the design and is not extracted. The older `specs/src/packs/ops/ops.lumen` is kept until a removal decision but is no longer a generation source.
+## How to read this file
+
+This file is the source of truth. The generators read the declarations in the ` ```lumen! ` fences below, extracted in document order by `scripts/lumen-md-extract.py`. Everything outside those fences is prose and is not extracted. The older `specs/src/packs/ops/ops.lumen` is kept until a removal decision but is no longer a generation source.
+
+Each declaration has a heading, an informative description, and its fence. What a conforming service must do is stated separately, in the **requirements** under each declaration. A requirement is a prose section introduced by a ` ```yaml ` block carrying its `id`, `type: requirement`, and `applies-to` (the declaration it governs). Each one names a single testable constraint.
 
 ## Status: specified, not built
 
@@ -44,19 +48,36 @@ One probe that answers the operator's first question: is the scope there, and ho
 
 Resolves the scope, opens the store, runs a trivial read, and reports the outcome with per-stage timings. The CLI name is `health`, with `ping` as an alias for the native command it replaces.
 
-The probe is read-only, side-effect-free and cheap. It reports a failure rather than faulting: even when a critical stage fails, the call still returns a report, with `status` set to `down`. Timings are in milliseconds.
-
 ```lumen!
 /// description: A liveness + latency probe — resolve the scope, open the store, run a trivial read, and report status with per-stage timings. The operational "are you there, and how fast?" (`ops/health`; `cli.name: "health"`, alias `ping`.)
-/// normative: Read-only, side-effect-free, and cheap. `status` is `ok` when every stage succeeds, `degraded` when it answers but a stage is slow or a non-critical subsystem is down, `down` when a critical stage fails (the call still returns a report, it does not fault). Timings are milliseconds.
 fn health() -> HealthReport
 ```
+
+```yaml
+id: req.health-read-only
+type: requirement
+applies-to: ["#health"]
+```
+
+#### Health is read-only and cheap
+
+`health` is read-only, side-effect-free, and cheap.
+
+```yaml
+id: req.health-status
+type: requirement
+applies-to: ["#health", "#HealthReport"]
+```
+
+#### Health reports failure instead of faulting
+
+`status` is `ok` when every stage succeeds, `degraded` when the scope answers but a stage is slow or a non-critical subsystem is down, and `down` when a critical stage fails. When a critical stage fails, the call still returns a report; it does not fault. Timings are in milliseconds.
 
 ### `HealthReport`
 
 What `health` returns.
 
-- `status` — `ok` when every stage succeeds. `degraded` when the scope answers but a stage is slow or a non-critical subsystem is down. `down` when a critical stage fails.
+- `status` — `ok`, `degraded` or `down` (see [[#req.health-status]]).
 - `timings` — Optional milliseconds per stage, keyed by stage name (resolve, open, query). The stage names are open, so a service can report its own stages.
 - `detail` — Optional human-readable explanation, typically of why the status is not `ok`.
 
@@ -78,7 +99,17 @@ Configuration is distinct from two things it could be confused with:
 - the package **catalog** (type and op definitions), which discovery serves; and
 - resource **data** (beads).
 
-Natively, `config` and `kv` are two slices of one key/value table. BDP splits them. Arbitrary user data (`kv`) is a `stdlib` data capability. Operational settings (`config`) are this surface. The two **must not** share keys, which is why `ConfigKey` refuses the reserved namespaces.
+Natively, `config` and `kv` are two slices of one key/value table. BDP splits them. Arbitrary user data (`kv`) is a `stdlib` data capability. Operational settings (`config`) are this surface.
+
+```yaml
+id: req.config-kv-disjoint
+type: requirement
+applies-to: ["#ConfigKey"]
+```
+
+#### Configuration and `kv` never share keys
+
+The `config` and `kv` surfaces MUST NOT overlap keys.
 
 ### `ConfigKey`
 
@@ -96,7 +127,7 @@ type ConfigKey is string
 One configuration entry.
 
 - `key` — The entry's `ConfigKey`.
-- `value` — The value. Configuration values are always strings; a consumer parses its own settings.
+- `value` — The value, always a string.
 - `source` — Where the effective value comes from: the scope itself (the default), or a client-side override.
 
 ```lumen!
@@ -110,15 +141,32 @@ type ConfigEntry = {
 
 ### `getConfig`
 
-Reads one configuration value. A missing key returns nothing rather than faulting, so "not set" is an ordinary answer.
-
-Some keys hold secrets, such as credentials and tokens. Their values **must** be redacted in any unauthenticated read and must never be logged.
+Reads one configuration value.
 
 ```lumen!
 /// description: Read one configuration value. (`ops/config/get`; `cli.name: "config get"`.)
-/// normative: Read-or-fault; a missing key returns absent (not a fault). A SECRET-bearing key (credentials, tokens) MUST be redacted in any non-authenticated read and never logged.
 fn getConfig(key: ConfigKey) -> ConfigEntry?
 ```
+
+```yaml
+id: req.config-get-missing
+type: requirement
+applies-to: ["#getConfig"]
+```
+
+#### A missing key is an answer, not a fault
+
+`getConfig` is read-or-fault, and a missing key returns absent rather than faulting.
+
+```yaml
+id: req.config-secret-redaction
+type: requirement
+applies-to: ["#getConfig", "#listConfig"]
+```
+
+#### Secrets are redacted and never logged
+
+A secret-bearing key (credentials, tokens) MUST be redacted in any non-authenticated read, and its value is never logged.
 
 ### `listConfig`
 
@@ -133,13 +181,30 @@ fn listConfig(prefix?: string) -> [ ConfigEntry ]
 
 Sets a configuration value and returns the resulting entry.
 
-Two safety rules apply. Writing to a reserved or protected namespace faults `config-key-protected`. Writing something that looks like a live secret into a git-tracked scope **should** warn rather than silently persist it, because it would be committed where others can read it.
-
 ```lumen!
 /// description: Set a configuration value. (`ops/config/set`; `cli.name: "config set"`.)
-/// normative: Mutating. A write to a reserved/protected namespace faults `config-key-protected`. A value that looks like a live secret written into a git-tracked scope SHOULD warn (a safety check), not silently persist.
 command setConfig(key: ConfigKey, value: string) -> ConfigEntry
 ```
+
+```yaml
+id: req.config-protected-namespace
+type: requirement
+applies-to: ["#setConfig"]
+```
+
+#### Protected namespaces refuse writes
+
+A write to a reserved or protected namespace faults `config-key-protected`.
+
+```yaml
+id: req.config-secret-warning
+type: requirement
+applies-to: ["#setConfig"]
+```
+
+#### A secret written to a git-tracked scope warns
+
+A value that looks like a live secret, written into a git-tracked scope, SHOULD warn (a safety check) rather than silently persist. Persisting it would commit the secret where others can read it.
 
 ### `unsetConfig`
 
@@ -160,25 +225,50 @@ The outcome is specified; the mechanism is the service's own. It might be Dolt G
 
 Runs the maintenance sweep and reports what moved. The CLI name is `maintain`, with `gc` as an alias. The sweep is idempotent and safe to schedule.
 
-The key guarantee is what it **never** touches. Maintenance may rewrite internal history, but it never changes resource content, revisions or identities.
-
 - `dryRun` — Preview the sweep without changing anything.
 - `olderThan` — Limit the sweep to state older than this duration.
 
-The call is refused on a read-only scope (`read-only`). A service that does not offer it faults `capability-not-supported`.
-
 ```lumen!
 /// description: Reclaim storage and compact internal history/state — the generic maintenance sweep. The service does its engine-specific work behind it (GC, log compaction, vacuum) and reports what moved. Idempotent; safe to schedule. (`ops/maintain`; `cli.name: "maintain"`, alias `gc`.)
-/// normative: Mutating (reclaims space; MAY rewrite internal history but NEVER changes resource content, revisions, or identities). `dryRun` previews without touching anything. Refused on a read-only scope (`read-only`). Not offered ⇒ `capability-not-supported`.
 command maintain(dryRun?: bool = false, olderThan?: Duration) -> MaintenanceReport
 ```
+
+```yaml
+id: req.maintain-preserves-resources
+type: requirement
+applies-to: ["#maintain"]
+```
+
+#### Maintenance never changes resources
+
+`maintain` is mutating: it reclaims space, and it MAY rewrite internal history. It NEVER changes resource content, revisions, or identities.
+
+```yaml
+id: req.maintain-dry-run
+type: requirement
+applies-to: ["#maintain"]
+```
+
+#### A dry run touches nothing
+
+With `dryRun`, `maintain` previews the sweep without touching anything.
+
+```yaml
+id: req.maintain-refusals
+type: requirement
+applies-to: ["#maintain"]
+```
+
+#### When maintenance is refused
+
+`maintain` is refused on a read-only scope (`read-only`). A service that does not offer it faults `capability-not-supported`.
 
 ### `MaintenanceReport`
 
 What `maintain` reports.
 
 - `reclaimedBytes` — Bytes reclaimed, when the engine can measure it.
-- `phases` — One entry per phase of the sweep, in order. A phase the engine has no work for is reported as skipped rather than left out, so the report shows the whole sweep.
+- `phases` — One entry per phase of the sweep. Each phase names what it did and whether it was skipped.
 
 ```lumen!
 /// description: What `maintain` reports — bytes reclaimed (when known), and a per-phase breakdown (each phase names what it did and whether it was skipped).
@@ -193,7 +283,7 @@ type MaintenanceReport = {
 One phase's outcome.
 
 - `name` — The phase, in the engine's own terms (for example a GC pass or a log compaction).
-- `skipped` — True when the phase had nothing to do or did not apply.
+- `skipped` — True when the phase was skipped.
 - `detail` — Optional human-readable account of what the phase did.
 
 ```lumen!
@@ -213,22 +303,57 @@ Core `delete` **tombstones** a resource. Its id stays retired, and a later read 
 
 ### `purge`
 
-Hard-deletes terminal and ephemeral resources (closed, or in the ephemeral storage class), together with their dependent edges, annotations and events.
-
-Purge is irreversible, and that is visible on the wire. A purged id leaves no tombstone, so a later read is `404` (not found) rather than the `410` a tombstone answers. Purge refuses any resource that is not terminal, such as one that is open or durably live. Pinned resources are skipped and counted.
+Hard-deletes terminal and ephemeral resources (closed, or in the ephemeral storage class), together with their dependent edges, annotations and events. Pinned resources are skipped and counted.
 
 - `dryRun` — Report the counts without deleting anything.
 - `olderThan` — Only purge resources older than this duration.
 - `storageClass` — Only purge resources in this storage class.
 - `pattern` — Only purge resources whose id matches this pattern.
 
-The CLI asks for confirmation before it runs. The call is refused on a read-only scope.
-
 ```lumen!
 /// description: HARD-delete terminal/ephemeral resources (closed + ephemeral storage-class) and their dependent edges/annotations/events, reclaiming space. The irreversible counterpart to `delete`'s tombstone. Scoped by age, storage-class, and id pattern; pinned resources are skipped. (`ops/purge`; `cli.name: "purge"`.)
-/// normative: Mutating and TERMINAL — a purged id leaves no tombstone (a later read is `404`, not `410`). `dryRun` previews the counts without deleting. Refuses to purge a non-terminal (open / live-durable) resource. Confirm-gated at the CLI; refused on a read-only scope.
 command purge(dryRun?: bool = false, olderThan?: Duration, storageClass?: StorageClass, pattern?: string) -> PurgeReport
 ```
+
+```yaml
+id: req.purge-no-tombstone
+type: requirement
+applies-to: ["#purge"]
+```
+
+#### A purged id leaves no tombstone
+
+`purge` is mutating and terminal. A purged id leaves no tombstone, so a later read is `404`, not the `410` a tombstone answers.
+
+```yaml
+id: req.purge-dry-run
+type: requirement
+applies-to: ["#purge", "#PurgeReport"]
+```
+
+#### A dry run only counts
+
+With `dryRun`, `purge` previews the counts without deleting.
+
+```yaml
+id: req.purge-terminal-only
+type: requirement
+applies-to: ["#purge"]
+```
+
+#### Only terminal resources can be purged
+
+`purge` refuses to purge a non-terminal resource (open, or live and durable).
+
+```yaml
+id: req.purge-gates
+type: requirement
+applies-to: ["#purge"]
+```
+
+#### Purge is confirm-gated and refused when read-only
+
+`purge` is confirm-gated at the CLI, and it is refused on a read-only scope.
 
 ### `PurgeReport`
 
@@ -255,20 +380,45 @@ type PurgeReport = {
 
 ### `recompute`
 
-Rebuilds a scope's denormalized and `computed` projections from their sources. Use it to repair a stale blocked flag or child count after an out-of-band change or a failed merge. It replaces the native `recompute_blocked`. It is idempotent integrity repair.
-
-It writes only where it **corrects** a divergence. A `computed` property does not take part in a resource's revision, so a correction mints no new revision and emits no change event. It only realigns the stored value with what its derivation says it should be.
+Rebuilds a scope's denormalized and `computed` projections from their sources. Use it to repair a stale blocked flag or child count after an out-of-band change or a failed merge. It replaces the native `recompute_blocked`, and it is idempotent integrity repair.
 
 - `projection` — The one projection to rebuild. Omit it to rebuild all of them.
 - `dryRun` — Report how many rows *would* be corrected, without changing them.
 
-The call is refused on a read-only scope.
-
 ```lumen!
 /// description: Recompute a scope's denormalized / `computed` projections from their source — e.g. repair a stale blocked-flag or child-count after an out-of-band change or a failed merge. Idempotent integrity repair. (`ops/recompute`; `cli.name: "recompute"`.)
-/// normative: Mutating only where it CORRECTS a divergence (a `computed` property is revision-transparent, so a correction mints no resource revision and emits no change event — it only realigns the stored projection with its derivation). `projection` absent ⇒ recompute all. `dryRun` reports the count that WOULD be corrected. Refused on a read-only scope.
 command recompute(projection?: string, dryRun?: bool = false) -> RecomputeReport
 ```
+
+```yaml
+id: req.recompute-corrects-only
+type: requirement
+applies-to: ["#recompute"]
+```
+
+#### Recompute writes only to correct a divergence
+
+`recompute` is mutating only where it corrects a divergence. A `computed` property is revision-transparent, so a correction mints no resource revision and emits no change event; it only realigns the stored projection with its derivation.
+
+```yaml
+id: req.recompute-scope
+type: requirement
+applies-to: ["#recompute", "#RecomputeReport"]
+```
+
+#### What recompute covers, and its dry run
+
+With `projection` absent, `recompute` recomputes all projections. With `dryRun`, it reports the count that would be corrected.
+
+```yaml
+id: req.recompute-read-only
+type: requirement
+applies-to: ["#recompute"]
+```
+
+#### Recompute is refused when read-only
+
+`recompute` is refused on a read-only scope.
 
 ### `RecomputeReport`
 
