@@ -63,13 +63,13 @@ test("ListCaps requires a boolean compactFilter, rejecting both omission and a n
   assert.throws(() => capabilities(stringly));
 });
 
-// Core 0.2.3's capability records, core.lumen L1753-1956. Every member of every record, each
+// Core 0.2.3's capability records, core.lumen.md#§3.3. Every member of every record, each
 // optional one present, so the closed records are checked against the whole definition.
 const core023 = () => ({
   core: {
     get: { selector: true },
     list: {
-      // L1852: the advertised spelling is the wire `kind`, kebab-case.
+      // core.lumen.md#ConditionKind: the advertised spelling is the wire `kind`, kebab-case.
       conditions: [
         "compare",
         "matches",
@@ -133,44 +133,44 @@ test("capabilities accepts every record and member Core 0.2.3 defines", () => {
 // Each mutation leaves the record outside Core 0.2.3 by exactly one member or rule. The
 // unmutated record is accepted first, so a rejection here is the mutation's and not the base's.
 for (const [name, mutate] of [
-  // L1852: the pre-#606 camelCase spellings are not ConditionKinds.
+  // core.lumen.md#ConditionKind: the pre-#606 camelCase spellings are not ConditionKinds.
   ["camelCase containsAny", (c) => (c.core.list.conditions[5] = "containsAny")],
   ["camelCase isType", (c) => (c.core.list.conditions[7] = "isType")],
   ["an undefined condition kind", (c) => c.core.list.conditions.push("near")],
   ["a repeated condition kind", (c) => c.core.list.conditions.push("compare")],
-  // L1766-1793: the core record is closed.
+  // core.lumen.md#CoreCapabilities: the core record is closed.
   ["an undefined core primitive", (c) => (c.core.apply = {})],
-  // L1871-1876: CreateCaps' three members are required.
+  // core.lumen.md#CreateCaps: CreateCaps' three members are required.
   ["create without idempotencyKey", (c) => delete c.core.create.idempotencyKey],
-  // L1882-1887: PutCaps' guards are required booleans.
+  // core.lumen.md#PutCaps: PutCaps' guards are required booleans.
   ["put without ifAbsent", (c) => delete c.core.put.ifAbsent],
   ["put without precondition", (c) => delete c.core.put.precondition],
   ["a non-boolean put guard", (c) => (c.core.put.ifRevision = "true")],
-  // L1893-1896: the If-Match guard is `ifRevision`, not the pre-0.2.3 `ifMatch`.
+  // core.lumen.md#PatchCaps: the If-Match guard is `ifRevision`, not the pre-0.2.3 `ifMatch`.
   ["patch with ifMatch", (c) => (c.core.patch.ifMatch = true)],
   ["patch without ifRevision", (c) => delete c.core.patch.ifRevision],
   ["delete without precondition", (c) => delete c.core.delete.precondition],
   ["a non-boolean delete dryRun", (c) => (c.core.delete.dryRun = 1)],
-  // L1907: `cascade` requires `referentialIntegrity`.
+  // core.lumen.md#DeleteCaps: `cascade` requires `referentialIntegrity`.
   ["delete cascade without referentialIntegrity", (c) => delete c.core.delete.referentialIntegrity],
-  // L1917: RevisionsCaps carries a required `selector`.
+  // core.lumen.md#RevisionsCaps: RevisionsCaps carries a required `selector`.
   ["revisions without selector", (c) => (c.core.revisions = {})],
-  // L1781: `revisions` is offered only by a versioned scope.
+  // core.lumen.md#CoreCapabilities: `revisions` is offered only by a versioned scope.
   ["revisions on an unversioned scope", (c) => (c.scope.revisionModel = "unversioned")],
-  // L1922-1927: ExportCaps' `selector` is required.
+  // core.lumen.md#ExportCaps: ExportCaps' `selector` is required.
   ["export without selector", (c) => delete c.core.export.selector],
-  // L1933-1936: ImportCaps' `window` is a bound.
+  // core.lumen.md#ImportCaps: ImportCaps' `window` is a bound.
   ["a zero import window", (c) => (c.core.import.window = 0)],
-  // L1949-1952: CallCaps carries a required boolean `async`.
+  // core.lumen.md#CallCaps: CallCaps carries a required boolean `async`.
   ["call without async", (c) => (c.core.call = {})],
   ["a non-boolean call async", (c) => (c.core.call.async = "no")],
-  // L1955-1956: CancelCaps is empty, and is offered only where `call` advertises `async`.
+  // core.lumen.md#CancelCaps: CancelCaps is empty, and is offered only where `call` advertises `async`.
   ["cancel with a member", (c) => (c.core.cancel = { async: true })],
   ["cancel without async call", (c) => (c.core.call.async = false)],
-  // L1798-1809: ScopeCapabilities states `idModel` outright, and `bodyFormSpill` is a boolean.
+  // core.lumen.md#ScopeCapabilities: ScopeCapabilities states `idModel` outright, and `bodyFormSpill` is a boolean.
   ["scope without idModel", (c) => delete c.scope.idModel],
   ["a non-boolean bodyFormSpill", (c) => (c.scope.bodyFormSpill = "yes")],
-  // L1824: a reusable scope offering delete advertises `precondition` on delete.
+  // core.lumen.md#IdModel: a reusable scope offering delete advertises `precondition` on delete.
   [
     "a reusable scope deleting without precondition",
     (c) => {
@@ -203,7 +203,7 @@ test("the kit admits a Core 0.2.3 scope and probes each advertised condition kin
   }
 });
 
-// The standard library is found where it is installed, and called there (core.lumen L287, L1048;
+// The standard library is found where it is installed, and called there (core.lumen.md#PathString, core.lumen.md#call;
 // gastownhall/bdp#727 dropped the short `stdlib/<op>` form). Its bounds are read from a `packs`
 // member or from each Operation's metadata: Core's Capabilities names no package.
 test("the kit finds the stdlib by its installed operations, with or without a packs member", async () => {
@@ -261,7 +261,7 @@ test("rows that compare against the inventory wait for it when it fails", async 
   }
 });
 
-// Export includes only Durable resources (core.lumen L379). The fixture's data is Durable and its
+// Export includes only Durable resources (core.lumen.md#StorageClass). The fixture's data is Durable and its
 // capabilities and channel are Intrinsic, so core.export expects exactly the Durable ones, in the
 // current-state export and in the history export, and fails either export when it holds an
 // Intrinsic resource or omits a Durable one.
@@ -271,8 +271,8 @@ for (const [mutation, expected] of [
   ["extended-export-omits-durable", "fail"],
   ["extended-history-export-intrinsic", "fail"],
   ["extended-history-export-omits-durable", "fail"],
-  // A retired resource's tombstone is a Resource (core.lumen L221) a current-state export may
-  // carry (L1672); the list does not hold it. One for a resource the list holds is a contradiction.
+  // A retired resource's tombstone is a Resource (core.lumen.md#rep) a current-state export may
+  // carry (core.lumen.md#import); the list does not hold it. One for a resource the list holds is a contradiction.
   ["extended-export-tombstone", "pass"],
   ["extended-export-retires-listed", "fail"],
 ])
@@ -287,11 +287,11 @@ for (const [mutation, expected] of [
     }
   });
 
-// A type is declared by a BeadType (core.lumen L632-645), a PackageMember (L620-630) under the
-// fixed type path `beadtype` (L296): its `memberName`, its structure as a BeadSchema value (the
-// closed union of L550-581, not a JSON Schema document), the single parent it `refines` as a
-// TypeRef (L597-606) and the computed `supertypes`. A relationship type's is the RelationshipType
-// refinement (L647-665) at `beadtype/relationship-type`.
+// A type is declared by a BeadType (core.lumen.md#BeadType), a PackageMember (core.lumen.md#PackageMember) under the
+// fixed type path `beadtype` (core.lumen.md#Authority): its `memberName`, its structure as a BeadSchema value (the
+// closed union of core.lumen.md#§2.1, core.lumen.md#BeadSchema, not a JSON Schema document), the single parent it `refines` as a
+// TypeRef (core.lumen.md#TypeRef) and the computed `supertypes`. A relationship type's is the RelationshipType
+// refinement (core.lumen.md#RelationshipType) at `beadtype/relationship-type`.
 const member = (type, body) => ({ id: { id: "sys/packages/kit/note/task", rev: "1" }, type, body });
 const beadType = () => ({
   packageAuthority: { scope: "https://example.test/", id: "sys/packages/kit" },
@@ -385,8 +385,8 @@ for (const [name, mutate] of [
     assert.throws(() => descriptor(member("beadtype", b)));
   });
 
-// Operation and Channel are PackageMembers too (L681, L887): each states its `memberName`, and an
-// Operation no longer carries `implementation` (L1048).
+// Operation and Channel are PackageMembers too (core.lumen.md#Channel, core.lumen.md#Operation): each states its `memberName`, and an
+// Operation no longer carries `implementation` (core.lumen.md#call).
 test("descriptors hold an Operation and a Channel to the PackageMember identity", () => {
   const operation = () => ({ memberName: "query", signature: {}, pure: true, safe: true });
   const channel = () => ({
@@ -407,13 +407,13 @@ test("descriptors hold an Operation and a Channel to the PackageMember identity"
     mutate(body);
     assert.throws(() => descriptor(member(type, body)), type);
   }
-  // The core authority's member types have no `core/` prefix (L296): another type whose path
+  // The core authority's member types have no `core/` prefix (core.lumen.md#Authority): another type whose path
   // happens to end the same way is not a member and its body is its own.
   descriptor(member("core/type-def", { properties: [] }));
   descriptor(member("acme/channel", { anything: true }));
 });
 
-// isType names a TypeRef and matches `exact` or `is-a` (core.lumen L1406-1407). `is-a` is
+// isType names a TypeRef and matches `exact` or `is-a` (core.lumen.md#listCondition). `is-a` is
 // membership in the type's own declared `supertypes` or the type itself, never a scan of the type
 // path: `notebook` refines `note` and is-a `note`, and `note/task`, which nothing declares, is not.
 test("the reference evaluator reads isType as a TypeRef with exact and is-a", () => {
@@ -491,7 +491,7 @@ test("core.list-filter probes isType with TypeRefs, and by supertypes", async ()
   }
 });
 // A `limit` above `maxLimit` clamps to `maxLimit` items and a cursor: `maxLimit` is a ceiling a
-// read pages past, not a bound it faults on (core.lumen L745-748, L1764). The fixture's ceiling is
+// read pages past, not a bound it faults on (core.lumen.md#§2.2, core.lumen.md#CoreCapabilities). The fixture's ceiling is
 // 2; a provider that refuses the request, as one might before #630 settled it, fails core.list-cursors.
 test("core.list-cursors expects a limit above maxLimit to clamp", async () => {
   const f = await serveFixture("none");
@@ -516,7 +516,7 @@ test("core.list-cursors expects a limit above maxLimit to clamp", async () => {
   }
 });
 // An ordering comparison is by the value's JSON type, in one total order: null < false < true <
-// number (numerically) < string (by code point) (core.lumen L1390, the ruling on #610). A provider
+// number (numerically) < string (by code point) (core.lumen.md#listCondition, the ruling on #610). A provider
 // that compares the values as text answers other resources, and the checker's own reference must
 // not: it compared as text, and so failed every provider that follows the rule.
 test("an ordering comparison is by JSON type, and the checker catches one made as text", async () => {
@@ -567,8 +567,8 @@ test("checker catches isType answered by a type-path prefix scan", async () => {
   }
 });
 
-// The envelope's last member is `retired` (core.lumen L216-241): true on a tombstone, whose body
-// is null, and absent or false on a live revision, whose body is not (L221).
+// The envelope's last member is `retired` (core.lumen.md#rep): true on a tombstone, whose body
+// is null, and absent or false on a live revision, whose body is not (core.lumen.md#rep).
 test("a resource may be a tombstone, and only a tombstone has a null body", () => {
   const rep = (more) => ({ id: { id: "a", rev: "2" }, type: "note", ...more });
   resource(rep({ body: null, retired: true }));
@@ -601,17 +601,17 @@ test("checker does not echo a server-supplied value into its report", async () =
 });
 
 // #652: since #649 a channel's events are pulled at the action fence, GET /{channel}/-/pull
-// (core.lumen L813), and a bare GET /{channel} is a `get` of the channel's own resource. `push`
-// rides POST /{channel}/-/push (L829), and the changefeed, a source (L1436-1438), refuses it 405
-// `channel-not-pushable` (L825, L2288). The fixture is checked against those lines first, so the
+// (core.lumen.md#pull), and a bare GET /{channel} is a `get` of the channel's own resource. `push`
+// rides POST /{channel}/-/push (core.lumen.md#push), and the changefeed, a source (core.lumen.md#§3.2), refuses it 405
+// `channel-not-pushable` (core.lumen.md#push, core.lumen.md#D.8). The fixture is checked against those lines first, so the
 // kit's passes below are passes against the spec and not against the kit's own reading of it.
 test("the kit reads the changefeed at the action fence and the bare path as the channel", async () => {
   const f = await serveFixture("extended");
   try {
     const bare = await fetch(`${f.scope}sys/changes`).then((r) => r.json());
     assert.equal(bare.id.id, "sys/changes");
-    // The changefeed's type is the fixed path `channel` (L296), and a Channel is a PackageMember
-    // (L681) whose pullSchema is a BeadSchema value (L552).
+    // The changefeed's type is the fixed path `channel` (core.lumen.md#Authority), and a Channel is a PackageMember
+    // (core.lumen.md#Channel) whose pullSchema is a BeadSchema value (core.lumen.md#BeadSchema).
     assert.equal(bare.type, "channel");
     assert.equal(typeof bare.body.memberName, "string");
     assert.equal(bare.body.pullSchema.kind, "json-type");

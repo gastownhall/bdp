@@ -36,7 +36,7 @@ function lexical(a, b) {
   }
   return 0;
 }
-// An ordering comparison is by the value's own JSON type, in one total order (core.lumen L1390, the
+// An ordering comparison is by the value's own JSON type, in one total order (core.lumen.md#listCondition, the
 // ruling on #610): null < false < true < number < string, numbers numerically and strings by code
 // point. A structured value has no place in it and no-matches. Returns undefined for one.
 const rank = (v) =>
@@ -59,12 +59,12 @@ export function scalarOrder(a, b) {
   if (left === 3) return a < b ? -1 : a > b ? 1 : 0;
   return left === 4 ? lexical(a, b) : 0;
 }
-// isType (core.lumen L1406-1407) tests a resource's type against a TypeRef: `exact` is equality,
+// isType (core.lumen.md#listCondition) tests a resource's type against a TypeRef: `exact` is equality,
 // and `is-a`, the default, is membership in the type's own `supertypes` or the type itself,
 // "NOT a type-path prefix scan". The chain is read from the BeadType that declares the resource's
-// type (L632-645), found among `resources` by its `memberName`; a type nothing declares has no
+// type (core.lumen.md#BeadType), found among `resources` by its `memberName`; a type nothing declares has no
 // ancestors here, so only its own TypeRef is-a it. A TypeRef that names no authority is relative
-// (L599) and is compared by type path; one that names an authority also needs that authority.
+// (core.lumen.md#TypeRef) and is compared by type path; one that names an authority also needs that authority.
 const sameAuthority = (wanted, actual) =>
   wanted === undefined ||
   (actual !== undefined &&

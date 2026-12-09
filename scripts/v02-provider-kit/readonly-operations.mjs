@@ -148,7 +148,7 @@ export async function sortingCase({
 }) {
   requireThat(caps.core.list?.sort === true, "Required server sorting capability is missing");
   // Numbers order numerically, for `list` and the stdlib `query` alike: the JSON-scalar total
-  // order is Core's own (core.lumen L1390, L1416), not an option a scope advertises.
+  // order is Core's own (core.lumen.md#listCondition, core.lumen.md#SortKey), not an option a scope advertises.
   const chosen = resources.filter((r) => typeof r.body?.ordinal === "number").slice(0, 12);
   const sortOrdinal = chosen.length > 2;
   const set = chosen.length > 2 ? chosen : resources.slice(0, 12);
@@ -446,7 +446,7 @@ export async function similarCase({ stdlib, stdlibRoot, resources, scope, invoke
     });
 }
 export async function lintCase({ resources, scope, invoke }) {
-  // A type is declared by a BeadType (core.lumen L632-645), which names it in `memberName`.
+  // A type is declared by a BeadType (core.lumen.md#BeadType), which names it in `memberName`.
   const declarations = resources.filter(
     (r) =>
       (r.type === "beadtype" || r.type.startsWith("beadtype/")) && Array.isArray(r.metadata?.lint),

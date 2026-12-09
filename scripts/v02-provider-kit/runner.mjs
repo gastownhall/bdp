@@ -65,14 +65,14 @@ const ifOffered = (condition, reason) => {
   if (!condition) throw new NotApplicable(reason);
 };
 const cond = (condition) => ({ kind: "cond", condition });
-// The changefeed is the channel at /sys/changes (core.lumen L1436-1438). Its events are pulled at
+// The changefeed is the channel at /sys/changes (core.lumen.md#§3.2). Its events are pulled at
 // the action fence, GET /{channel}/-/pull, and a bare GET /{channel} is a `get` of the channel's
-// own resource (L813); `push` rides POST /{channel}/-/push (L829).
+// own resource (core.lumen.md#pull); `push` rides POST /{channel}/-/push (core.lumen.md#push).
 const CHANNEL = "sys/changes",
   PULL = `${CHANNEL}/-/pull`;
 // The standard library is an installed package. Each operation it offers is an Operation resource
-// at /sys/packages/<binding>/<memberName> (core.lumen L287) and is called at that path, its path
-// from the root: Core gives `call` no short form (L1048), and `stdlib/<op>` is not an address
+// at /sys/packages/<binding>/<memberName> (core.lumen.md#PathString) and is called at that path, its path
+// from the root: Core gives `call` no short form (core.lumen.md#call), and `stdlib/<op>` is not an address
 // (gastownhall/bdp#727). `stdlib` is the package's default binding; a service may bind another.
 const STDLIB_OPERATIONS = ["query", "count", "search", "graph", "duplicates", "similar", "lint"];
 export async function runV02Provider(target, options = {}) {
@@ -110,7 +110,7 @@ export async function runV02Provider(target, options = {}) {
     if (scope === "uri") return ref.id;
     return new URL(ref.id.split("/").map(encodeURIComponent).join("/"), scope).href;
   };
-  // A channel is read like any other resource: the fence keeps its events off the bare path (L813).
+  // A channel is read like any other resource: the fence keeps its events off the bare path (core.lumen.md#pull).
   const pointUrl = (r) => urlOf(r.id);
   const decoded = (r, expected = 200) => {
     requireThat(r.status === expected, "Unexpected HTTP status");
@@ -270,7 +270,7 @@ export async function runV02Provider(target, options = {}) {
       };
       resource(discovery, { revisionModel: caps.scope.revisionModel });
       // What the standard library offers is what is installed: an operation is offered where its
-      // Operation resource is. Core's Capabilities is `{ core, scope }` (L1756) and names no
+      // Operation resource is. Core's Capabilities is `{ core, scope }` (core.lumen.md#Capabilities) and names no
       // package, so an operation's bounds (search's modes, graph's depth, query's `via`) are read
       // where the scope states them: a `packs.stdlib` member where it serves one, else the
       // Operation's own `metadata.capabilities`. A scope that states none is held to the floor.
@@ -437,7 +437,7 @@ export async function runV02Provider(target, options = {}) {
           { kind: "compare", field: ["id", "id"], op: "eq", value: r.id.id },
           { kind: "compare", field: ["id", "id"], op: "ne", value: r.id.id },
           // An ordering operator compares by JSON type, in one order: null < false < true < number
-          // < string (core.lumen L1390). An id is a string, so it is above every number, both
+          // < string (core.lumen.md#listCondition). An id is a string, so it is above every number, both
           // booleans and null, whatever its text.
           { kind: "compare", field: ["id", "id"], op: "lt", value: 2 },
           { kind: "compare", field: ["id", "id"], op: "ge", value: "10" },
@@ -470,7 +470,7 @@ export async function runV02Provider(target, options = {}) {
         ],
         // isType names a TypeRef and matches by `exact` equality or, by default, `is-a`: membership
         // in the type's declared `supertypes` or the type itself, never a path prefix (core.lumen
-        // L1406-1407). The probes ask for the sample's own type each way, for the path one
+        // core.lumen.md#listCondition). The probes ask for the sample's own type each way, for the path one
         // character short of it, which is another type or none, and for every ancestor the sample
         // types declare.
         "is-type": [
@@ -560,7 +560,7 @@ export async function runV02Provider(target, options = {}) {
         "Default Page did not return the set up to its advertised maxLimit",
       );
       // `maxLimit` is a ceiling a read pages past: a `limit` above it clamps to `maxLimit` items
-      // and a resume cursor, and is not a fault (core.lumen L745-748, L1764).
+      // and a resume cursor, and is not a fault (core.lumen.md#§2.2, core.lumen.md#CoreCapabilities).
       if (bound !== undefined) {
         const over = decoded(await request(`-/list?limit=${bound + 1}`));
         page(over);
@@ -826,15 +826,15 @@ export async function runV02Provider(target, options = {}) {
       ifOffered(caps.core.pull, "Pull is not offered");
       if (caps.core.pull.filter || caps.core.pull.selector)
         throw new NotRun("Filtered/projected event streams need additional qualification cases");
-      // A bare GET of the changefeed is a `get` of its channel resource (L813), a source whose
-      // `pullSchema` is the ChangeEvent (L677-692, L1436-1438), never a page of its events.
+      // A bare GET of the changefeed is a `get` of its channel resource (core.lumen.md#pull), a source whose
+      // `pullSchema` is the ChangeEvent (core.lumen.md#Channel, core.lumen.md#§3.2), never a page of its events.
       const channel = decoded(await request(CHANNEL));
       resource(channel, { revisionModel: caps.scope.revisionModel });
       requireThat(
         channel.id.id === CHANNEL && !Object.hasOwn(channel, "items"),
         "A bare GET of the changefeed must return its channel resource, not its events",
       );
-      // The changefeed's type is the core authority's fixed path `channel` (core.lumen L296).
+      // The changefeed's type is the core authority's fixed path `channel` (core.lumen.md#Authority).
       requireThat(channel.type === "channel", "The changefeed resource must be a channel");
       descriptor(channel);
       requireThat(channel.body.direction === "source", "The changefeed must be a source channel");
@@ -947,13 +947,13 @@ export async function runV02Provider(target, options = {}) {
         "Export is truncated or count is wrong",
       );
       for (const r of lines) resource(r, { revisionModel: caps.scope.revisionModel });
-      // Export includes only Durable resources (core.lumen L379): never an Ephemeral one, and never
+      // Export includes only Durable resources (core.lumen.md#StorageClass): never an Ephemeral one, and never
       // an Intrinsic one, which is computed by the service and not stored. A resource that states
       // no storage class is taken as Durable.
       const durable = (r) => (r.storageClass?.kind ?? "durable") === "durable";
       requireThat(lines.every(durable), "Export holds a resource that is not Durable");
       // A retired resource's current state is its tombstone, and a current-state export may carry
-      // it (L1672: "a current-state import of a tombstone leaves the id retired"). `list` gives
+      // it (core.lumen.md#import: "a current-state import of a tombstone leaves the id retired"). `list` gives
       // the current resources, so the inventory is compared with the export's live records, and a
       // tombstone must not be of a resource the inventory holds.
       const live = lines.filter((r) => r.retired !== true);
@@ -1034,9 +1034,9 @@ export async function runV02Provider(target, options = {}) {
       const targetId = `provider-kit-refusal-${randomUUID()}`;
       for (const method of ["PUT", "PATCH", "DELETE", "POST"])
         await fault(targetId, [405, 422], "capability-not-supported", { method, body: {} });
-      // The changefeed is a source (L1436-1438), so a push at its fence (L829) faults 405
-      // `channel-not-pushable` (L825, L2288), or `capability-not-supported` where push itself is
-      // not offered (L2289-2290).
+      // The changefeed is a source (core.lumen.md#§3.2), so a push at its fence (core.lumen.md#push) faults 405
+      // `channel-not-pushable` (core.lumen.md#push, core.lumen.md#D.8), or `capability-not-supported` where push itself is
+      // not offered (core.lumen.md#D.8).
       if (caps.core.pull) {
         const p = await fault(`${CHANNEL}/-/push`, [405], undefined, {
           method: "POST",

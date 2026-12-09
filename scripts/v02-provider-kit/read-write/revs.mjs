@@ -15,7 +15,7 @@ import * as shape from "./contract.mjs";
 
 // The channel is read as a resource here, so its descriptor must be served (core.feed.channel).
 const D = ["core.discovery", "core.discovery.versioned", "core.feed.channel"];
-// A revision no resource is at: Rev is opaque (core.lumen L115-118), so this only has to be one
+// A revision no resource is at: Rev is opaque (core.lumen.md#Rev), so this only has to be one
 // the scope never minted.
 const NEVER = "bdp-conformance-no-such-revision";
 // Resources a scope need not list but every versioned scope serves.
@@ -47,10 +47,10 @@ export const revisionObligations = [
     title:
       "Every resource of a versioned scope carries id.rev: each one listed, the capabilities, the channel, and a point read of each type",
     cites: [
-      "core.lumen L218 rep (on a representation id.rev is the resolved revision)",
-      "core.lumen L380-381 StorageClass (an Intrinsic resource carries a `rev` too, a content-derived validator; revisions are scope-wide)",
-      "core.lumen L1817 RevisionModel (versioned: the scope mints revisions)",
-      "core.lumen L2386-2388 Appendix E 5 (under versioned, a revision per resource)",
+      "core.lumen.md#rep rep (on a representation id.rev is the resolved revision)",
+      "core.lumen.md#StorageClass StorageClass (an Intrinsic resource carries a `rev` too, a content-derived validator; revisions are scope-wide)",
+      "core.lumen.md#RevisionModel RevisionModel (versioned: the scope mints revisions)",
+      "core.lumen.md#Appendix E Appendix E 5 (under versioned, a revision per resource)",
     ],
     run: async (ctx) => {
       const { listed, reads } = await inventory(ctx);
@@ -75,11 +75,11 @@ export const revisionObligations = [
     title:
       "A get pinned (?revision=) at a stored resource's current revision resolves to it, whatever its type; one of a type it does not write is missing at a revision it never had. An Intrinsic resource need not be pinnable, and serves nothing else under its current rev",
     cites: [
-      "core.lumen L380 StorageClass (an Intrinsic's rev is not a revision: not pinnable through a pinned read)",
-      "core.lumen L1817 RevisionModel (versioned: pinned-revision get resolves)",
-      "core.lumen L171-181 get (a pinned revision when ?revision= is set; 404/410 when absent)",
-      "core.lumen L191-193 pinned (a reference pinned to one exact revision)",
-      "core.lumen L115-118 Rev (opaque, compared for equality)",
+      "core.lumen.md#StorageClass StorageClass (an Intrinsic's rev is not a revision: not pinnable through a pinned read)",
+      "core.lumen.md#RevisionModel RevisionModel (versioned: pinned-revision get resolves)",
+      "core.lumen.md#get get (a pinned revision when ?revision= is set; 404/410 when absent)",
+      "core.lumen.md#pinned pinned (a reference pinned to one exact revision)",
+      "core.lumen.md#Rev Rev (opaque, compared for equality)",
     ],
     run: async (ctx) => {
       const { reads } = await inventory(ctx);

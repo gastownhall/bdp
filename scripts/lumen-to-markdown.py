@@ -13,7 +13,50 @@
 #   // comment prose -> paragraphs; "- "/"N." -> md lists; | pipe tables | -> md tables
 import re, sys
 
-src = open(sys.argv[1], encoding='utf-8').read().split('\n')
+def from_literate(md):
+    """A literate `.lumen.md` -> the commented `.lumen` form this renderer reads. Its prose is the
+    former `//` commentary: `##`/`###` headings become part/section banners, prose lines become `//`
+    lines, a `#### Name` declaration heading is dropped (the fence's own `## Name` line renders
+    it), and the file's preface (before the first section heading or block) is the literate file's
+    own front matter, not rendered."""
+    out, prose, fence, started, in_fence, glued = [], [], [], False, False, False
+    def flush():
+        nonlocal glued
+        while prose and prose[0] == '': prose.pop(0)
+        while prose and prose[-1] == '': prose.pop()
+        out.extend('//' if x == '' else '// ' + x for x in prose); prose.clear()
+        if out and out[-1] != '' and not glued: out.append('')
+        glued = False
+    for l in md.split('\n'):
+        if in_fence:
+            if l != '```': fence.append(l); continue
+            in_fence = False
+            # a block of only `/// id:` anchors sits inside the commentary it anchors: glue it in
+            if fence and all(x.startswith('/// id:') for x in fence):
+                while out and out[-1] == '': out.pop()
+                out.extend(fence); glued = True
+            else:
+                out.extend(fence + [''])
+            fence.clear(); continue
+        if l.startswith('```lumen!'):
+            started = True; flush(); in_fence = True; continue
+        if l in ('```text', '```'):
+            continue                      # a preformatted prose block: its lines are prose lines
+        h = re.match(r'^(#{2,4}) (.*)$', l)
+        if h: started = True
+        if not started: continue
+        if h:
+            flush()
+            if len(h.group(1)) < 4:
+                bar = '// ' + ('=' if len(h.group(1)) == 2 else '-') * 77
+                out.extend([bar, '// ' + h.group(2), bar, ''])
+            continue
+        prose.append(l)
+    flush()
+    return out
+
+src = open(sys.argv[1], encoding='utf-8').read()
+src = from_literate(src) if sys.argv[1].endswith('.lumen.md') else src.split('\n')
 # A literate extract (lumen-md-extract.py) opens with a `// GENERATED — do not edit` header
 # and a blank line; that is build provenance, not spec content, so it is not rendered.
 if src and src[0].startswith('// GENERATED — do not edit.'):
@@ -301,7 +344,7 @@ while i < n:
         continue
     i += 1
 
-SRC_STEM = sys.argv[1].split('/')[-1].split('.')[0]   # e.g. "core" for core.lumen
+SRC_STEM = sys.argv[1].split('/')[-1].split('.')[0]   # e.g. "core" for core.lumen / core.lumen.md
 def linkify(s):
     # [[Form]] / [[<thisdoc>.lumen#Form]] -> [Form](#Form) (a same-doc anchor).
     # A cross-doc ref ([[other.lumen#Form]]) renders as plain `Form`: the target's

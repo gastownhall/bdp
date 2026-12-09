@@ -1,4 +1,4 @@
-# core.lumen — the Beads Protocol (BDP) Core, authored as Lumen
+# Overview
 
 This single Lumen source is the Core spec. The toolchain projects it deterministically to the JSON Schema bundle and the OpenAPI catalog (both shipped as part of this specification), plus the generated Markdown reference, Go interfaces, and the canonical CLI. The Markdown under specs/generated/ is generated from this file, never hand-written.
 
@@ -34,7 +34,7 @@ open / parked (not in this file): the scheduler (deadline, timeout, graceful can
 
 A BDP store holds versioned resources. A resource has an identity, a type, and a body; you name one with `ref<T>` and fetch it as a `T`. This section builds that vocabulary bottom-up: the id decoder ring (scope) and version tokens, identity, the reference/representation pair (and `get`), revision pinning, the universal Resource shape, the authority/type pair, then metadata and provenance.
 
-## 1.1  Identity — the id decoder ring (scope), revision tokens, ResourceId
+## 1.1 Identity — the id decoder ring (scope), revision tokens, ResourceId
 
 Read this first. Every resource is named by an id, and `scope` is the decoder ring that says how to read that id. The revision tokens and the assembled ResourceId follow from it.
 
@@ -151,7 +151,7 @@ type ResourceId {
 | `id` | `string` | The id, relative to `scope` (or the absolute URI when `scope` is `"uri"`). |
 | `rev?` | `Rev` | The specific revision; absent ⇒ the current one. |
 
-## 1.2  References & representations — ref<T>, rep<T>, and `get`
+## 1.2 References & representations — ref<T>, rep<T>, and `get`
 
 You name a resource with a `ref<T>` and read it into a `rep<T>` — the representation (the envelope around a `body: T`, §1.4). `get` turns the first into the second. `T` is the resource's BODY type: `ref<Issue>` references the resource whose body is `Issue`.
 
@@ -201,7 +201,7 @@ fn get<T>(
 
 **Returns** `rep<T>`
 
-## 1.3  Revision pinning — pinned<T> / unpinned<T>
+## 1.3 Revision pinning — pinned<T> / unpinned<T>
 
 Every resource is versioned; a reference either pins one exact revision or floats to the current one.
 
@@ -229,7 +229,7 @@ An unpinned reference (`rev` absent) — floats to the current revision.
 type unpinned<T> is ref<T>
 ```
 
-## 1.4  The representation — rep<T> — and the type markers
+## 1.4 The representation — rep<T> — and the type markers
 
 ```
 A resource splits cleanly in two: a uniform protocol ENVELOPE and a typed BODY.
@@ -349,7 +349,7 @@ A vacuous type marker — a body type tagged `is Content` is a registry-named (m
 type Content {}
 ```
 
-## 1.5  Types on a resource — the (authority, type) pair
+## 1.5 Types on a resource — the (authority, type) pair
 
 A resource's type is a path, fully qualified by the authority that names it.
 
@@ -385,7 +385,7 @@ The reference and/or identifier of the authoritative body that defines and speci
 type Authority = ResourceRef
 ```
 
-## 1.6  Metadata & provenance
+## 1.6 Metadata & provenance
 
 <a id="Metadata"></a>
 
@@ -603,7 +603,7 @@ A whole number — JSON `number` restricted to an integer value. Distinct from `
 type integer is number
 ```
 
-## 1.7  Relationships — a relationship is a resource
+## 1.7 Relationships — a relationship is a resource
 
 ```
 A relationship between two resources is not a construct of its own: it is a
@@ -631,7 +631,7 @@ The relationship construct and its declaration form. `rel<F, T>` is a `Bead` bod
 type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
 ```
 
-## 1.8  Computed properties — derived, and revision-transparent
+## 1.8 Computed properties — derived, and revision-transparent
 
 `computed` is a body-property modifier, NOT a type — it sits with the access-mode family, whose one other member is `readonly`. A field marked `computed` is DERIVED — a pure function of the store's authored state, not authored input — and carries one rule: a derived value leaves no trace in the revision stream. It never contributes to the revision (a change in a computed value alone mints no new Rev and emits no ChangeEvent — the state-unchanged rule already excludes it), it is excluded from any content hash, and it surfaces read-only (a write that sets it is ignored, never authored). Its storage is unspecified — recompute on read, or cache — provided the authoritative value stays the function of authored state and the cache never appears in the revision stream. Core declares only the category and this contract; the derivation itself is supplied by an extension, never by Core.
 
@@ -657,7 +657,7 @@ bead moves to a stdlib profile in a later RC — it is not a Core concern.
 
 Content is a bare Resource — no narrowing: `type` is a media type named by a registry, `body` is raw bytes/text. (See the worked examples at the end.)
 
-## 1.9  Aliases — a second name that overlays the scope root
+## 1.9 Aliases — a second name that overlays the scope root
 
 An alias is a second name for a resource. It is itself a resource — an `Alias` bead parked in the reserved `sys/aliases/` namespace — so it is bound, read, repointed and removed with the ordinary primitives, and keeps its own history. No alias-specific PRIMITIVE exists; the alias verbs are a stdlib facade over these primitives (a callable facade is not itself a primitive). Aliases are present only when the scope advertises the `aliases` capability ([AliasCaps](#AliasCaps)).
 
@@ -685,7 +685,7 @@ type Alias is Bead {
 |---|---|---|
 | `target` | `ref<any>` | The resource this name stands for — a SOFT, SINGLE-HOP reference to a resource in the SAME scope; never another alias (no chains) and never a foreign scope. Tolerates a retired target (resolves to its tombstone). |
 
-## 2.1  Types — the type-path model & the value-schema
+## 2.1 Types — the type-path model & the value-schema
 
 ```
 path = chain. Bead subtypes use single inheritance; the `is` chain builds the
@@ -736,6 +736,20 @@ type ParameterDeclaration = {
 | `name` | `string` |  |
 | `type` | `BeadSchema` |  |
 | `required?` | `bool` |  |
+
+```
+REFLECTION-INCREMENT (docs/design/reflection-beadtype.md §1): dropped `Nominal`
+and the type-as-value arm (was `TypeRef { to }`; no nominal DATA types to name — `Url`/`DateTime`
+are `Scalar { format }`); added `Ref { to? }` (`ref<T>`, the previously unspellable arm); renamed
+`Record.fields` → `properties` (+ `access?`); added fixed constraint facets to `Scalar`/`Array`.
+FOLD (#707/#587/#708): facet spellings → JSON-Schema-exact keywords (`minimum`/`maximum`,
+`exclusiveMinimum`/`exclusiveMaximum`/`multipleOf`, `uniqueItems`) so the structural projection
+is deterministic over its defined subset (schemas beyond it ride the `JsonType` escape verbatim);
+`JsonSchema { text }` → `JsonType { jsonSchema: JsonSchemaSource, id? }` (a JSON Schema doc by
+value or URL); `required: false` stated as optionality (presence), not nullability; added
+`integer` to `Scalar.of` (a JSON Schema scalar kind) so reflection preserves it, not flattened
+to `number`.
+```
 
 <a id="BeadSchema"></a>
 
@@ -916,7 +930,7 @@ type RelationshipType is BeadType {
 | `symmetric?` | `bool` | `symmetric` — the relation is symmetric. |
 | `reflexive?` | `bool` | `reflexive` — the relation is reflexive (default irreflexive). |
 
-## 2.2  Channels & the streaming model — pull, push
+## 2.2 Channels & the streaming model — pull, push
 
 A channel carries a sequence of events; `pull` reads it and `push` writes it. A read of a sequence is one of two natures: a LIVE feed (`pull` a channel) is a `source<T>`; a FINITE cut (a scope listing, a resource's history, an export) is a `snapshot<T>`. BDP offers one streaming convention over both; the nature decides which transport forms are valid (see the streaming model below).
 
@@ -1237,7 +1251,7 @@ type PushResult = union {
 | `Deduped` | `{ ordinal: Ordinal }` | Already present at this ordinal (idempotent re-push) — a benign no-op. |
 | `Deferred` | — | Not accepted on this call (backpressure); re-offer after `retryAfter`. |
 
-## 2.3  Operations — call, cancel
+## 2.3 Operations — call, cancel
 
 An operation is a declared callable. `call` invokes it (sync or async); it is the only primitive with the rich Outcome (a user Operation has a declared success/failure in its signature; the data primitives do not).
 
@@ -1631,7 +1645,7 @@ type / operation / channel surface is a stdlib-profile concern (above), not Core
 
 Error model: a data primitive returns its success value and faults with a Problem. Writes return a pinned ref; reads a rep; `delete` a tombstone Rev. (Ruling §0.8.)
 
-## 3.1  Write & read the resource store — create, put, patch, delete, list, revisions
+## 3.1 Write & read the resource store — create, put, patch, delete, list, revisions
 
 <a id="RequestedId"></a>
 
@@ -2053,7 +2067,7 @@ A type-path as a local id segment, relative to the scope.
 type RelativeId is string
 ```
 
-## 3.2  Export & change notification — the changefeed, then export/import
+## 3.2 Export & change notification — the changefeed, then export/import
 
 The live and bulk faces of the same thing: the changefeed streams every commit as a ChangeEvent; export serializes the same representations as a backup. Both carry a cut Cursor so a consumer resumes the feed from where a backup ends.
 
@@ -2503,7 +2517,7 @@ command import(
 
 **Returns** `ImportAck` — What [import](#import) returns — the push-style acknowledgement for a resumable, backpressured bulk load, mirroring [PushAck](#PushAck). `acceptedThrough` is the high-water record ordinal PROCESSED by this call; the importer re-offers the deferred tail from `acceptedThrough + 1`. The call that consumes `ExportEnd` sets `complete: true` and carries the final `tallies`; a one-shot (non-resumable) import returns a single ack already `complete`.
 
-## 3.3  Discovery & capabilities — the primitive set, advertised à la carte
+## 3.3 Discovery & capabilities — the primitive set, advertised à la carte
 
 ```
   Each primitive is defined once, at its anchor; this is the index, plus the

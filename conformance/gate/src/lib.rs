@@ -317,6 +317,12 @@ pub const CORE_PRIMITIVES: [&str; 13] = [
 /// [`source_surface`].
 pub const CORE_LUMEN: &str = include_str!("../../../specs/generated/core.lumen");
 
+/// The literate source itself, prose and blocks together. The extract above carries only the
+/// `lumen!` blocks; the checks that read the spec's PROSE (the D.9 code catalogue, the codes the
+/// spec names anywhere, the self-documentation fragments) read this instead, because since the
+/// stage-2 cutover that prose is Markdown outside the blocks, not `//` comments inside them.
+pub const CORE_DOC: &str = include_str!("../../../specs/src/core/core.lumen.md");
+
 /// The generated JSON Schema bundle -- the PRIMARY lowering, and now the source of the problem-code
 /// register (`$defs/ProblemCode`, landed by #479).
 ///
@@ -1434,15 +1440,15 @@ pub fn problem_codes() -> Vec<String> {
 ///
 /// The split is the whole method: a code MENTIONED ONLY IN ITS OWN CATALOGUE is bound to nothing.
 fn d9_catalogue() -> (String, String) {
-    let start = CORE_LUMEN
+    let start = CORE_DOC
         .find("D.9 Problem codes")
         .expect("core.lumen has a D.9 Problem codes appendix");
-    let end = CORE_LUMEN[start..]
+    let end = CORE_DOC[start..]
         .find("Appendix E")
         .map(|i| start + i)
         .expect("D.9 is followed by Appendix E");
-    let block = CORE_LUMEN[start..end].to_string();
-    let rest = format!("{}{}", &CORE_LUMEN[..start], &CORE_LUMEN[end..]);
+    let block = CORE_DOC[start..end].to_string();
+    let rest = format!("{}{}", &CORE_DOC[..start], &CORE_DOC[end..]);
     (block, rest)
 }
 
@@ -2524,8 +2530,8 @@ mod tests {
         // forever while guarding nothing.
         for frag in SELF_DOCUMENTATION_FRAGMENTS {
             assert!(
-                CORE_LUMEN.contains(frag),
-                "SELF_DOCUMENTATION_FRAGMENTS is stale: {frag:?} is no longer in core.lumen, so \
+                CORE_DOC.contains(frag),
+                "SELF_DOCUMENTATION_FRAGMENTS is stale: {frag:?} is no longer in core.lumen.md, so \
                  this test now guards nothing. Re-derive it from the file."
             );
         }
