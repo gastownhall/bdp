@@ -28,7 +28,7 @@ def regenerate():
     # Core is authored as literate specs/src/core/core.lumen.md; its lumen! fences are
     # extracted to the committed specs/generated/core.lumen, which every core consumer
     # (generators, conformance gate, provider kit, specRevision) reads. Drift-checked below.
-    run(["python3", "scripts/lumen-md-extract.py",
+    run(["python3", "scripts/lumen-md-extract.py", "--markers",
          "specs/src/core/core.lumen.md", "specs/generated/core.lumen"])
     # core.md renders from the literate source: its prose is the commentary the extract no longer carries.
     run(["python3", "scripts/lumen-to-markdown.py",
