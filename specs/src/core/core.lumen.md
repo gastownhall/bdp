@@ -1568,7 +1568,6 @@ type selector {
 #### `RelationshipDirection`
 
 ```lumen!
-## RelationshipDirection
 /// description: Which end of a relationship a resource sits at. `outbound` — the resource is the relationship's `source`; `inbound` — it is the relationship's `target`.
 type RelationshipDirection = "outbound" | "inbound"
 ```
@@ -1576,7 +1575,6 @@ type RelationshipDirection = "outbound" | "inbound"
 #### `RelationshipEntry`
 
 ```lumen!
-## RelationshipEntry
 /// description: One relationship, seen from one of its two endpoints — the relationship's own identity and type, which end the read resource sits at, and a reference to the resource at the opposite end. It is a pointer, not a representation: the relationship itself (its properties, revision and provenance) is read with `get` on `id`.
 /// normative: `id`, `authority` and `type` are the RELATIONSHIP's own — a relationship is a resource ([[core.lumen#rel]]) — never those of the resource at the opposite end. `opposite` is the relationship's `target` when `direction` is `outbound`, and its `source` when `direction` is `inbound`.
 type RelationshipEntry = {
@@ -1596,7 +1594,6 @@ type RelationshipEntry = {
 #### `RelationshipList`
 
 ```lumen!
-## RelationshipList
 /// description: The relationships a resource is an endpoint of, as enumerated by a `get` whose `selector` carried `relationships`. A list of pointers with the true count beside it; it is derived by the read, never stored with the resource.
 /// normative: WHAT IS ENUMERATED. Every CURRENT (not retired) relationship of a declared relationship type ([[core.lumen#rel]]) whose `source` (for `outbound`) or `target` (for `inbound`) is the read resource — and nothing else: a bare `ref<T>` in a body is data, not a relationship, and is never listed. A relationship whose `source` and `target` are BOTH the read resource is listed once per requested direction. A relationship whose opposite end is retired is still listed.
 /// normative: VISIBILITY. A relationship outside the caller's authorization view, or whose opposite end is outside it, is omitted and is NOT counted in `total` — the list never reveals that a hidden resource exists ([[core.lumen#get]]).
