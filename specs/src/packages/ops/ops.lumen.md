@@ -65,7 +65,7 @@ type: requirement
 applies-to: ["#health"]
 ```
 
-#### Health is read-only and cheap
+### Health is read-only and cheap
 
 `health` is read-only, side-effect-free, and cheap.
 
@@ -75,7 +75,7 @@ type: requirement
 applies-to: ["#health", "#HealthReport"]
 ```
 
-#### Health reports failure instead of faulting
+### Health reports failure instead of faulting
 
 `status` is `ok` when every stage succeeds, `degraded` when the scope answers but a stage is slow or a non-critical subsystem is down, and `down` when a critical stage fails. When a critical stage fails, the call still returns a report; it does not fault. Timings are in milliseconds.
 
@@ -115,7 +115,7 @@ type: requirement
 applies-to: ["#ConfigKey"]
 ```
 
-#### Configuration and `kv` never share keys
+### Configuration and `kv` never share keys
 
 The `config` and `kv` surfaces MUST NOT overlap keys.
 
@@ -172,7 +172,7 @@ type: requirement
 applies-to: ["#getConfig"]
 ```
 
-#### A missing key is an answer, not a fault
+### A missing key is an answer, not a fault
 
 `getConfig` is read-or-fault, and a missing key returns absent rather than faulting.
 
@@ -182,7 +182,7 @@ type: requirement
 applies-to: ["#getConfig", "#listConfig"]
 ```
 
-#### Secrets are redacted and never logged
+### Secrets are redacted and never logged
 
 A secret-bearing key (credentials, tokens) MUST be redacted in any non-authenticated read, and its value is never logged.
 
@@ -227,7 +227,7 @@ type: requirement
 applies-to: ["#setConfig"]
 ```
 
-#### Protected namespaces refuse writes
+### Protected namespaces refuse writes
 
 A write to a reserved or protected namespace faults `config-key-protected`.
 
@@ -237,7 +237,7 @@ type: requirement
 applies-to: ["#setConfig"]
 ```
 
-#### A secret written to a git-tracked scope warns
+### A secret written to a git-tracked scope warns
 
 A value that looks like a live secret, written into a git-tracked scope, SHOULD warn (a safety check) rather than silently persist. Persisting it would commit the secret where others can read it.
 
@@ -290,7 +290,7 @@ type: requirement
 applies-to: ["#maintain"]
 ```
 
-#### Maintenance never changes resources
+### Maintenance never changes resources
 
 `maintain` is mutating: it reclaims space, and it MAY rewrite internal history. It NEVER changes resource content, revisions, or identities.
 
@@ -300,7 +300,7 @@ type: requirement
 applies-to: ["#maintain"]
 ```
 
-#### A dry run touches nothing
+### A dry run touches nothing
 
 With `dryRun`, `maintain` previews the sweep without touching anything.
 
@@ -310,7 +310,7 @@ type: requirement
 applies-to: ["#maintain"]
 ```
 
-#### When maintenance is refused
+### When maintenance is refused
 
 `maintain` is refused on a read-only scope (`read-only`). A service that does not offer it faults `capability-not-supported`.
 
@@ -382,7 +382,7 @@ type: requirement
 applies-to: ["#purge"]
 ```
 
-#### A purged id leaves no tombstone
+### A purged id leaves no tombstone
 
 `purge` is mutating and terminal. A purged id leaves no tombstone, so a later read is `404`, not the `410` a tombstone answers.
 
@@ -392,7 +392,7 @@ type: requirement
 applies-to: ["#purge", "#PurgeReport"]
 ```
 
-#### A dry run only counts
+### A dry run only counts
 
 With `dryRun`, `purge` previews the counts without deleting.
 
@@ -402,7 +402,7 @@ type: requirement
 applies-to: ["#purge"]
 ```
 
-#### Only terminal resources can be purged
+### Only terminal resources can be purged
 
 `purge` refuses to purge a non-terminal resource (open, or live and durable).
 
@@ -412,7 +412,7 @@ type: requirement
 applies-to: ["#purge"]
 ```
 
-#### Purge is confirm-gated and refused when read-only
+### Purge is confirm-gated and refused when read-only
 
 `purge` is confirm-gated at the CLI, and it is refused on a read-only scope.
 
@@ -467,7 +467,7 @@ type: requirement
 applies-to: ["#recompute"]
 ```
 
-#### Recompute writes only to correct a divergence
+### Recompute writes only to correct a divergence
 
 `recompute` is mutating only where it corrects a divergence. A `computed` property is revision-transparent, so a correction mints no resource revision and emits no change event; it only realigns the stored projection with its derivation.
 
@@ -477,7 +477,7 @@ type: requirement
 applies-to: ["#recompute", "#RecomputeReport"]
 ```
 
-#### What recompute covers, and its dry run
+### What recompute covers, and its dry run
 
 With `projection` absent, `recompute` recomputes all projections. With `dryRun`, it reports the count that would be corrected.
 
@@ -487,7 +487,7 @@ type: requirement
 applies-to: ["#recompute"]
 ```
 
-#### Recompute is refused when read-only
+### Recompute is refused when read-only
 
 `recompute` is refused on a read-only scope.
 

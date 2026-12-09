@@ -181,7 +181,7 @@ type: requirement
 applies-to: ["#Issue", "#Dependency"]
 ```
 
-##### An issue holds no dependency edges as fields
+#### An issue holds no dependency edges as fields
 
 An Issue holds NO dependency edges as fields. A dependency is a `Dependency` relationship resource (§1.2).
 
@@ -191,7 +191,7 @@ type: requirement
 applies-to: ["#Issue"]
 ```
 
-##### The blocked facts are computed and revision-transparent
+#### The blocked facts are computed and revision-transparent
 
 The blocked facts (`isBlocked`, `blockedByCount`) are COMPUTED from the Dependency graph and are revision-transparent: reading or recomputing one never advances the Issue's revision, emits no change event, and never enters its content hash.
 
@@ -201,7 +201,7 @@ type: requirement
 applies-to: ["#Issue"]
 ```
 
-##### Labels and comments are annotations, not fields
+#### Labels and comments are annotations, not fields
 
 Labels and comments are rev-neutral annotation resources ([[stdlib.lumen#Annotation]]) that point AT an Issue; they are not fields of it. `labels` surfaces `stdlib` `Label` and `comments` surfaces `stdlib` `Comment`, each a reverse lookup on `target = this issue`.
 
@@ -482,7 +482,7 @@ type: requirement
 applies-to: ["#Dependency"]
 ```
 
-##### An edge never touches its endpoints' revisions
+#### An edge never touches its endpoints' revisions
 
 Creating a Dependency, changing its type (remove + re-add) or deleting it does NOT touch its endpoints' revisions; the edge carries its own identity and history.
 
@@ -492,7 +492,7 @@ type: requirement
 applies-to: ["#Dependency"]
 ```
 
-##### Deleting an edge leaves a tombstone
+#### Deleting an edge leaves a tombstone
 
 Deleting a Dependency is a tombstone (a terminal revision), not an erasure.
 
@@ -502,7 +502,7 @@ type: requirement
 applies-to: ["#Dependency", "#ReadyAffecting"]
 ```
 
-##### A dependency may point at any resource
+#### A dependency may point at any resource
 
 The parent target is `resource`, not `Issue`. Most edges point at Issues, but the attribution edges point at a principal (`AuthoredBy`, `AssignedTo`, `ApprovedBy`, `DelegatedFrom`), `Attests` at a skill or claim, and `CausedBy` at the triggering event. Only the homogeneous Issue→Issue subset (`ReadyAffecting` and below) narrows the target, and only a homogeneous graph can be `acyclic`.
 
@@ -542,7 +542,7 @@ type: requirement
 applies-to: ["#ReadyAffecting"]
 ```
 
-##### The ready-affecting graph does not outlive its issues
+#### The ready-affecting graph does not outlive its issues
 
 The ready-affecting Issue→Issue dependency graph does not outlive its issues: deleting an endpoint reaps these edges (or, without `cascade`, restricts the delete with `referential-integrity`).
 
@@ -552,7 +552,7 @@ type: requirement
 applies-to: ["#Dependency"]
 ```
 
-##### Other edges survive a retired endpoint
+#### Other edges survive a retired endpoint
 
 Outside the `ReadyAffecting` subtree, a `Dependency` keeps the default `dangle`: an attribution or pointer edge (`AuthoredBy`, `CausedBy`, …) survives a retired endpoint and resolves to its tombstone.
 
@@ -562,7 +562,7 @@ type: requirement
 applies-to: ["#ReadyAffecting"]
 ```
 
-##### Ready-affecting edges are Issue→Issue
+#### Ready-affecting edges are Issue→Issue
 
 `ReadyAffecting` narrows the parent target from `resource` to `Issue`.
 
@@ -592,7 +592,7 @@ type: requirement
 applies-to: ["#Blocks"]
 ```
 
-##### `Blocks` is acyclic and stays unique
+#### `Blocks` is acyclic and stays unique
 
 `acyclic` restipulates `rel<Issue, Issue>`; `unique` is inherited and preserved.
 
@@ -629,7 +629,7 @@ type: requirement
 applies-to: ["#ParentChild"]
 ```
 
-##### `ParentChild` is acyclic
+#### `ParentChild` is acyclic
 
 `acyclic` restipulates `rel<Issue, Issue>`.
 

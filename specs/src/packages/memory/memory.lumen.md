@@ -83,7 +83,7 @@ type: requirement
 applies-to: ["#Memory"]
 ```
 
-##### A Memory holds no relationship fields
+#### A Memory holds no relationship fields
 
 A Memory holds no relationship fields. Its context pointers, its replacement and (for the Constraint subtypes) its obligations are `rel<F, T>` links (§1.3), not fields here. `createdAt`, `revision` and provenance live on the core envelope, not in the body.
 
@@ -93,7 +93,7 @@ type: requirement
 applies-to: ["#Memory", "#SupersededBy"]
 ```
 
-##### `supersededBy` is computed
+#### `supersededBy` is computed
 
 `supersededBy` is computed: it is the projection of this Memory's at most one outgoing `SupersededBy` link (§1.3.2). It is revision-transparent: reading it never advances the Memory's revision, emits no event, and never enters its content hash. It is absent when the Memory has no successor.
 
@@ -123,7 +123,7 @@ type: requirement
 applies-to: ["#Constraint", "#Subrequirement"]
 ```
 
-##### `subrequirementOf` is computed
+#### `subrequirementOf` is computed
 
 `subrequirementOf` is computed: it is the at most one incoming `Subrequirement` link that nests this Constraint under a parent (§1.3.4). It is revision-transparent, and absent when the Constraint has no parent.
 
@@ -185,7 +185,7 @@ type: requirement
 applies-to: ["#References"]
 ```
 
-##### At least one end is a Memory
+#### At least one end is a Memory
 
 A reference is `rel<Memory, resource> | rel<resource, Memory>`: at least one endpoint is a Memory, and the other may be any resource, with the Memory on either side. The structural parent is the widest `rel<resource, resource>`. The writer enforces the one-end-a-Memory restriction, because the signature cannot narrow to it.
 
@@ -195,7 +195,7 @@ type: requirement
 applies-to: ["#References"]
 ```
 
-##### Parallel references and cycles are allowed
+#### Parallel references and cycles are allowed
 
 References is not `unique`. Parallel References over one pair coexist (separate calls do not deduplicate), and cycles are allowed.
 
@@ -205,7 +205,7 @@ type: requirement
 applies-to: ["#References"]
 ```
 
-##### No self-references
+#### No self-references
 
 A self-link (source and target the same identity) is refused.
 
@@ -215,7 +215,7 @@ type: requirement
 applies-to: ["#References"]
 ```
 
-##### No source-revision guard
+#### No source-revision guard
 
 References is unowned, so it takes no source-revision guard.
 
@@ -236,7 +236,7 @@ type: requirement
 applies-to: ["#SupersededBy", "#supersedeMemory"]
 ```
 
-##### A Memory has at most one successor
+#### A Memory has at most one successor
 
 A source has at most one outgoing SupersededBy link. An existing one refuses a second, even when the second names the same new Memory. This is a per-source cardinality of one, not per-pair uniqueness, which is why `Memory.supersededBy` (§1.1) projects it as a single ref.
 
@@ -246,7 +246,7 @@ type: requirement
 applies-to: ["#SupersededBy"]
 ```
 
-##### The replacement graph is acyclic
+#### The replacement graph is acyclic
 
 The replacement graph is acyclic.
 
@@ -256,7 +256,7 @@ type: requirement
 applies-to: ["#SupersededBy"]
 ```
 
-##### Superseding changes nothing else
+#### Superseding changes nothing else
 
 Recording succession does not approve the new Memory, change status, rewrite SubjectTo declarations, or erase history. The old Memory stays readable, and its References are unchanged.
 
@@ -277,7 +277,7 @@ type: requirement
 applies-to: ["#Requires", "#listRequirements"]
 ```
 
-##### Requires cycles are permitted
+#### Requires cycles are permitted
 
 A Requires cycle through distinct Constraints is permitted. A read must stop repeated expansion while keeping the edges it selected.
 
@@ -287,7 +287,7 @@ type: requirement
 applies-to: ["#Requires"]
 ```
 
-##### No self-requirement
+#### No self-requirement
 
 A same-identity self-link is refused.
 
@@ -297,7 +297,7 @@ type: requirement
 applies-to: ["#Requires"]
 ```
 
-##### Requires accepts a source-revision guard
+#### Requires accepts a source-revision guard
 
 Requires is owned, so a source-revision guard is accepted.
 
@@ -320,7 +320,7 @@ type: requirement
 applies-to: ["#Subrequirement", "#Requires"]
 ```
 
-##### A Subrequirement is a Requires
+#### A Subrequirement is a Requires
 
 A Subrequirement link is a Requires link for family reads (`is Requires`).
 
@@ -330,7 +330,7 @@ type: requirement
 applies-to: ["#Subrequirement", "#createSubrequirement"]
 ```
 
-##### A Constraint has at most one parent
+#### A Constraint has at most one parent
 
 A child has at most one live incoming Subrequirement link. A second is refused, even from the same parent. So `Constraint.subrequirementOf` (§1.2) projects it as a single ref, and subrequirements form a tree of any depth.
 
@@ -340,7 +340,7 @@ type: requirement
 applies-to: ["#Subrequirement"]
 ```
 
-##### The Subrequirement graph is acyclic
+#### The Subrequirement graph is acyclic
 
 The Subrequirement graph is acyclic.
 
@@ -350,7 +350,7 @@ type: requirement
 applies-to: ["#Subrequirement"]
 ```
 
-##### Children do not replace the parent
+#### Children do not replace the parent
 
 Nesting children does not claim they cover all of the parent's obligations. The parent's own body still applies.
 
@@ -369,7 +369,7 @@ type: requirement
 applies-to: ["#SubjectTo", "#createSubjectTo"]
 ```
 
-##### Who can be subject to a Constraint
+#### Who can be subject to a Constraint
 
 The source is a Bead that declares ownership support (for example, native Issue support in the Issue type and writer). The target is a Constraint or an admitted refinement.
 
@@ -379,7 +379,7 @@ type: requirement
 applies-to: ["#SubjectTo"]
 ```
 
-##### No self-subjection
+#### No self-subjection
 
 A same-identity self-link is refused.
 
@@ -389,7 +389,7 @@ type: requirement
 applies-to: ["#SubjectTo"]
 ```
 
-##### Declaring governance changes nothing else
+#### Declaring governance changes nothing else
 
 Recording a declaration neither executes the Constraint, establishes compliance, nor changes readiness.
 
@@ -399,7 +399,7 @@ type: requirement
 applies-to: ["#SubjectTo"]
 ```
 
-##### SubjectTo accepts a source-revision guard
+#### SubjectTo accepts a source-revision guard
 
 SubjectTo is owned, so a source-revision guard is accepted where ownership is installed.
 

@@ -77,7 +77,7 @@ type: requirement
 applies-to: ["#Annotation"]
 ```
 
-#### Annotations never touch their target's revision
+### Annotations never touch their target's revision
 
 Writing, editing or removing an Annotation NEVER advances its `target`'s revision, emits NO change event on the target, and NEVER enters the target's content hash. This holds because the write does not touch the target: the Annotation is a separate resource, and the target does not name it.
 
@@ -87,7 +87,7 @@ type: requirement
 applies-to: ["#Annotation"]
 ```
 
-#### An annotation has its own history
+### An annotation has its own history
 
 The Annotation has its own identity, revision history and provenance. Its own revision advances normally, and its own write does emit a change event on the Annotation.
 
@@ -97,7 +97,7 @@ type: requirement
 applies-to: ["#Annotation"]
 ```
 
-#### The target is a soft reference
+### The target is a soft reference
 
 `target` is a soft reference ([[core.lumen#rel]]): a plain `ref<resource>` body property, not the structural `source`/`target` of a `rel<>`. It tolerates a retired target and resolves to the target's tombstone. An Annotation never cascades or restricts its target's retirement.
 
@@ -107,7 +107,7 @@ type: requirement
 applies-to: ["#Annotation"]
 ```
 
-#### A target sees its annotations by reverse lookup
+### A target sees its annotations by reverse lookup
 
 An Annotation is not a field on its target. A target's view of its annotations is a computed projection (see `issue`'s `labels` and `comments`), computed by walking `target` in reverse.
 
@@ -138,7 +138,7 @@ type: requirement
 applies-to: ["#Comment"]
 ```
 
-#### The author comes from provenance
+### The author comes from provenance
 
 `author` is a computed projection of the creating actor, taken from the Comment's own provenance. It is server-attributed and read-only, and it is not a client write input: there is no `author` parameter on the create. The service records the authenticated actor and surfaces it here, mirroring `issue`'s computed `createdBy`.
 
@@ -148,7 +148,7 @@ type: requirement
 applies-to: ["#Comment"]
 ```
 
-#### Comments have no natural key
+### Comments have no natural key
 
 Two Comments on the same target are distinct resources, each with its own id and history.
 
@@ -158,7 +158,7 @@ type: requirement
 applies-to: ["#Comment"]
 ```
 
-#### An edit is a new revision of the Comment
+### An edit is a new revision of the Comment
 
 A Comment keeps its own revision stream, so an edit is observable as a new revision of the Comment (the "edited" affordance), while remaining rev-neutral to its target (principle 1).
 
@@ -168,7 +168,7 @@ type: requirement
 applies-to: ["#Comment"]
 ```
 
-#### A reply shares its parent's target
+### A reply shares its parent's target
 
 A reply keeps `target` pointing at the same target as its parent; a reply's parent MUST share that target. This MUST is a service-enforced input-defense invariant on the write path. Creating or annotating a `Comment` whose `inReplyTo` names a parent with a different `target` faults `invalid-parameter` (400). `addComment` exposes no `inReplyTo`, so it cannot violate this; the guard covers the generic create path.
 
@@ -178,7 +178,7 @@ type: requirement
 applies-to: ["#Comment"]
 ```
 
-#### A reply survives its parent
+### A reply survives its parent
 
 `inReplyTo` dangles like any soft ref: a reply survives its parent's retirement.
 
@@ -188,7 +188,7 @@ type: requirement
 applies-to: ["#Comment"]
 ```
 
-#### Comments order by birth time, then id
+### Comments order by birth time, then id
 
 Comments under one target order by the (`createdAt`, `id`) keyset. `createdAt` is birth time ([[core.lumen#rep]]), populated by the service, so it is always present and the keyset is total. It is fixed across edits, so editing a comment never reshuffles posting order; it is not the revision's commit time. `id` breaks ties between comments created at the same instant.
 
@@ -219,7 +219,7 @@ type: requirement
 applies-to: ["#Label"]
 ```
 
-#### Adding an existing label upserts
+### Adding an existing label upserts
 
 Core has no resource-level natural-key primitive (`unique` is defined for `rel<>` only, deriving the id from `source` and `target`). So for 0.2.3 the at-most-one-per-(`target`, `name`) rule is enforced at the package and operation layer, not by a core-derived id. Adding a label with an existing (`target`, `name`) UPSERTS onto the existing Label rather than minting a second, and a service MUST NOT surface two Labels with the same (`target`, `name`) on one target.
 
@@ -229,7 +229,7 @@ type: requirement
 applies-to: ["#Label"]
 ```
 
-#### No same-key replica guarantee in 0.2.3
+### No same-key replica guarantee in 0.2.3
 
 Because the id is not derived from the key, 0.2.3 does NOT get the guarantee that rel `unique` gives `Dependency`, that the same key always resolves to one id. Concurrent adds of the same key on separate replicas may briefly produce two ids, which a later reconcile collapses.
 
@@ -303,7 +303,7 @@ type: requirement
 applies-to: ["#QueryExpr"]
 ```
 
-##### How a `QueryExpr` is encoded
+#### How a `QueryExpr` is encoded
 
 A `QueryExpr` is internally tagged with a `kind` discriminator, the convention of [[core.lumen#Outcome]] and [[core.lumen#listCondition]]: `{"kind":"all","of":[…]}`, `{"kind":"any","of":[…]}`, `{"kind":"not","expr":…}`, `{"kind":"cond","condition":<listCondition>}`, `{"kind":"via","edge":…,"direction":"out"|"in","where"?:…}`. `cond.condition` carries a core `listCondition` verbatim, in the same kind-tagged, root-addressed `FieldPath` array encoding. So a flat `where: Filter` [c₁, c₂] is exactly `{"kind":"all","of":[{"kind":"cond","condition":c₁},{"kind":"cond","condition":c₂}]}`.
 
@@ -350,7 +350,7 @@ type: requirement
 applies-to: ["#query"]
 ```
 
-##### A malformed predicate faults
+#### A malformed predicate faults
 
 `query` reads or faults: a malformed predicate faults `malformed-query`. There is no domain error.
 
@@ -360,7 +360,7 @@ type: requirement
 applies-to: ["#query", "#QueryExpr"]
 ```
 
-##### Every combinator is accepted; `via` may be gated
+#### Every combinator is accepted; `via` may be gated
 
 A service advertising `query` MUST accept every boolean combinator (`all`, `any`, `not`, `cond`). `via` traversal MAY be separately capability-gated, and faults `query-capability-unsupported` when the service does not offer it.
 
@@ -442,7 +442,7 @@ type: requirement
 applies-to: ["#search", "#SearchMode"]
 ```
 
-##### Lexical is the floor
+#### Lexical is the floor
 
 `search` reads or faults, with no domain error. `lexical` is the floor every `search` service offers. Requesting a `mode` the service does not advertise faults `search-mode-unsupported`.
 
@@ -452,7 +452,7 @@ type: requirement
 applies-to: ["#search", "#SearchHit"]
 ```
 
-##### Scores rank one response only
+#### Scores rank one response only
 
 Scores order one response. They are not comparable across calls or services.
 
@@ -462,7 +462,7 @@ type: requirement
 applies-to: ["#search"]
 ```
 
-##### Search is bounded, not paged
+#### Search is bounded, not paged
 
 `search` returns a ranked `[SearchHit]` bounded by `limit`. It is NOT a `source<Resource>` sequence and does NOT use the `Page` cursor envelope, because a caller wants the top matches, not a resumable full stream. `graph`'s `Subgraph` is likewise a bounded structure, not a `Page`. The unified `Page` read envelope ([[core.lumen#Page]]) covers only the ordered, resumable reads (`list`, `query`, `pull`, `revisions`, `export`). Cursoring `search` is a possible future extension, not v0.
 
@@ -558,7 +558,7 @@ type: requirement
 applies-to: ["#graph", "#Subgraph"]
 ```
 
-##### Traversal terminates on cycles
+#### Traversal terminates on cycles
 
 `graph` reads or faults, with no domain error. Traversal is breadth-first and visits each node once, so a cyclic graph terminates, and a cycle-closing edge is still emitted.
 
@@ -568,7 +568,7 @@ type: requirement
 applies-to: ["#graph"]
 ```
 
-##### Too deep faults rather than truncating
+#### Too deep faults rather than truncating
 
 `depth` is bounded by the advertised `maxGraphDepth`. A request above it faults `graph-depth-exceeded` rather than silently truncating.
 
@@ -601,7 +601,7 @@ type: requirement
 applies-to: ["#BatchItem"]
 ```
 
-##### The target is an ordinary argument
+#### The target is an ordinary argument
 
 There is NO separate `target` field. A resource-targeted op names its subject as an ordinary argument (`{"name":"issue","value":{"id":"a"}}`), exactly as `call`'s `Request.arguments` does, so the generic router needs no per-op knowledge of which argument is the target. The CLI MAY map a positional target onto the right named argument using the op's `cli` hints.
 
@@ -643,7 +643,7 @@ type: requirement
 applies-to: ["#batch", "#BatchResult"]
 ```
 
-##### The HTTP status describes the transport
+#### The HTTP status describes the transport
 
 The call returns `200` with one `BatchResult` per item, keyed by `id`. The HTTP status reports the batch transport, never an item's fate; read each item's `outcome`.
 
@@ -653,7 +653,7 @@ type: requirement
 applies-to: ["#batch"]
 ```
 
-##### An atomic batch commits all or nothing
+#### An atomic batch commits all or nothing
 
 In an atomic batch, if any item settles as other than `success`, NOTHING commits. Every result reports either the triggering `failure` or `fault`, or, for the siblings rolled back, `canceled { reason: "rolled-back" }`. So "did the batch commit?" is exactly "is every outcome a success?".
 
@@ -663,7 +663,7 @@ type: requirement
 applies-to: ["#batch"]
 ```
 
-##### Whole-request faults are bare Problems
+#### Whole-request faults are bare Problems
 
 A whole-request fault (malformed, or past `maxBatch`) faults with a bare `Problem` and returns no results: past `maxBatch` is `limit-exceeded`, a nested `stdlib/batch` item is `nested-batch-unsupported`, and `atomic: true` before the atomic lowering lands is `atomic-unsupported`.
 
@@ -673,7 +673,7 @@ type: requirement
 applies-to: ["#batch", "#BatchResult"]
 ```
 
-##### Item faults are wrapped in an Outcome
+#### Item faults are wrapped in an Outcome
 
 A failing item's `outcome` is the `fault`, `failure` or `canceled` arm (`{"kind":"fault","problem":…}`), because `batch`, like `call`, reports each result as an `Outcome`. This differs from a direct `fn` or primitive call, which faults out-of-band as a bare `Problem` with no `Outcome` envelope.
 
@@ -683,7 +683,7 @@ type: requirement
 applies-to: ["#batch"]
 ```
 
-##### One scope per batch
+#### One scope per batch
 
 In v0.2, items target one scope; cross-scope batching is out of scope.
 
@@ -720,7 +720,7 @@ type: requirement
 applies-to: ["#count"]
 ```
 
-##### What `count` accepts
+#### What `count` accepts
 
 `count` reads or faults, with no domain error. `where` is the full `QueryExpr`. A service offering only base `list` MAY accept a flat `Filter` (a degenerate `all` of `cond`s) and fault `query-capability-unsupported` on richer predicates.
 
@@ -760,7 +760,7 @@ type: requirement
 applies-to: ["#getMany", "#MissingRef"]
 ```
 
-##### How a ref is partitioned
+#### How a ref is partitioned
 
 A ref is partitioned by how it resolves, as [[core.lumen#get]] resolves it:
 
@@ -776,7 +776,7 @@ type: requirement
 applies-to: ["#getMany"]
 ```
 
-##### Only whole-request errors fault
+#### Only whole-request errors fault
 
 `getMany` raises a `Problem` only for a whole-request error: malformed input, past `maxBatch` (`limit-exceeded`), or a ref naming a scope other than the call's (`getMany` is single-scope). An absent or retired ref is NEVER a whole-request fault.
 
@@ -786,7 +786,7 @@ type: requirement
 applies-to: ["#getMany", "#GetManyResult"]
 ```
 
-##### Order, duplicates and one snapshot
+#### Order, duplicates and one snapshot
 
 `found` and `missing` preserve request order, and a duplicate ref resolves once and appears once. Every hit is read against one consistent snapshot. The read is not resumable, and it is bounded by `maxBatch`.
 
@@ -868,7 +868,7 @@ type: requirement
 applies-to: ["#KvEntry"]
 ```
 
-#### `kv` and configuration never share keys
+### `kv` and configuration never share keys
 
 `kv` and `ops` configuration MUST NOT share keys.
 
@@ -878,7 +878,7 @@ type: requirement
 applies-to: ["#KvEntry"]
 ```
 
-#### Reserved namespaces are refused
+### Reserved namespaces are refused
 
 The `id` is the key, and `value` is opaque text. Reserved key namespaces (`memory.*`, `sync.*`, `config.*` and others) are refused.
 
@@ -888,7 +888,7 @@ type: requirement
 applies-to: ["#KvEntry"]
 ```
 
-#### A kv entry is an ordinary resource
+### A kv entry is an ordinary resource
 
 A `KvEntry` is an ordinary resource, with its own revision and provenance. It is not ephemeral unless stored that way.
 
@@ -921,7 +921,7 @@ type: requirement
 applies-to: ["#stale"]
 ```
 
-##### Only the age predicate lives here
+#### Only the age predicate lives here
 
 `stale` reads or faults. The generic predicate is `updatedAt` age only. A package MAY refine it in its own `stale`-flavoured op; `issue`, for example, also excludes actively leased or claimed work and filters by status. Those refinements do not live here.
 
@@ -954,7 +954,7 @@ type: requirement
 applies-to: ["#duplicates", "#DuplicateGroup"]
 ```
 
-##### What makes a duplicate group
+#### What makes a duplicate group
 
 `duplicates` is read-only. It groups resources that share an identical tuple over `fields`, and a group has at least two members. `fields` is required unless the scoped type declares a content key.
 
@@ -964,7 +964,7 @@ type: requirement
 applies-to: ["#duplicates", "#similar"]
 ```
 
-##### Detection never merges
+#### Detection never merges
 
 `duplicates` does not merge; merging is a package op.
 
@@ -1010,7 +1010,7 @@ type: requirement
 applies-to: ["#similar"]
 ```
 
-##### Lexical is the floor; unoffered modes fault
+#### Lexical is the floor; unoffered modes fault
 
 `similar` is read-only. `mode` must be one of the service's advertised `similarityModes`: `lexical` is the floor, and `semantic` is available where offered. An unoffered mode faults `similarity-mode-unsupported`.
 
@@ -1020,7 +1020,7 @@ type: requirement
 applies-to: ["#similar", "#SimilarPair"]
 ```
 
-##### Scores rank one response only
+#### Scores rank one response only
 
 Scores order one response only.
 
@@ -1030,7 +1030,7 @@ type: requirement
 applies-to: ["#similar"]
 ```
 
-##### A semantic mode may call out
+#### A semantic mode may call out
 
 A `semantic` mode MAY call an external model. A service that will not do that simply omits the mode.
 
@@ -1078,7 +1078,7 @@ type: requirement
 applies-to: ["#lint"]
 ```
 
-##### Lint reports and never fixes
+#### Lint reports and never fixes
 
 `lint` is read-only: it reports and never mutates. A clean resource yields no findings.
 
@@ -1088,7 +1088,7 @@ type: requirement
 applies-to: ["#lint"]
 ```
 
-##### Rules come from the types
+#### Rules come from the types
 
 The rule source is type-declared metadata: a package ships its rules on its types. `stdlib` supplies the engine, not the rules.
 
@@ -1146,7 +1146,7 @@ type: requirement
 applies-to: ["#deleteMany"]
 ```
 
-##### Each target is retired as by `delete`
+#### Each target is retired as by `delete`
 
 Each target is retired as by [[core.lumen#delete]]: a tombstone revision (`retired: true`, `body: null`), idempotent, with the same `cascade` semantics applied per target ([[core.lumen#rel]], [[core.lumen#delete]]).
 
@@ -1156,7 +1156,7 @@ type: requirement
 applies-to: ["#deleteMany", "#DeleteOutcome"]
 ```
 
-##### Restrict by default; cascade reaps
+#### Restrict by default; cascade reaps
 
 With `cascade` false or absent, each target is RESTRICTED: a target with a `cascade`-typed structural dependent settles `blocked` (reason `referential-integrity`), and does NOT abort its siblings. `cascade: true` reaps those dependents transitively, listed per target in `retired`. A `dangle`-typed reference is unaffected. There is NO soft-reference disposition: a `ref<T>` body property always dangles in 0.2.3 ([[core.lumen#rel]]).
 
@@ -1166,7 +1166,7 @@ type: requirement
 applies-to: ["#deleteMany"]
 ```
 
-##### Guards apply to the requested refs only
+#### Guards apply to the requested refs only
 
 The guards match the `delete` primitive, and apply to the explicitly requested `refs`, not to cascaded dependents. `precondition` filters each target. `ifRevision` is single-ref only: supplied with `len(refs) ≠ 1`, it faults `400` (malformed). A target failing `precondition` or `ifRevision` settles `blocked`; that is not a whole-request fault.
 
@@ -1176,7 +1176,7 @@ type: requirement
 applies-to: ["#deleteMany", "#DeleteOutcome"]
 ```
 
-##### One outcome per target, best-effort
+#### One outcome per target, best-effort
 
 The call settles each ref as a `DeleteOutcome` (`200`, one per requested target, in request order). It is best-effort: a `blocked` or `not-found` target does not abort its siblings, so partial commit is normal; read each outcome's `status`. That is unlike its sibling [[#batch]], whose `atomic` form is all-or-nothing. `DeleteOutcome` is a deliberate per-ref lifecycle shape, not an `Outcome`.
 
@@ -1186,7 +1186,7 @@ type: requirement
 applies-to: ["#deleteMany", "#DeleteOutcome"]
 ```
 
-##### A dry run computes everything and commits nothing
+#### A dry run computes everything and commits nothing
 
 `dryRun: true` computes the full outcome WITHOUT committing. A target that would be retired reports `would-delete`, with the set it would reap in `retired`. Others report `blocked`, `skipped` or `not-found`.
 
@@ -1196,7 +1196,7 @@ type: requirement
 applies-to: ["#deleteMany", "#DeleteOutcome"]
 ```
 
-##### A never-existed target is `not-found`
+#### A never-existed target is `not-found`
 
 A target that never existed settles `not-found`. On a `reusable` or `unversioned` scope it is indistinguishable from `skipped`, just as core `delete`'s 404 is unreachable there.
 
@@ -1254,7 +1254,7 @@ type: requirement
 applies-to: ["#reflect"]
 ```
 
-##### Reflect only reads
+#### Reflect only reads
 
 `reflect` reads or faults, and is PURE: it reads member beads only, and writes nothing.
 
@@ -1264,7 +1264,7 @@ type: requirement
 applies-to: ["#reflect"]
 ```
 
-##### How the filters lower
+#### How the filters lower
 
 `memberType` selects the refinement: `"type"` is BeadType, `"operation"` is Operation, and `"channel"` is Channel. It lowers to a core `isType { type: <that refinement>, match: "is-a" }` condition ([[core.lumen#listCondition]]); absent returns all PackageMembers. `authority`, when given, is matched against each member's `packageAuthority` (an [[core.lumen#Authority]] URL); absent returns every authority in scope.
 
@@ -1274,7 +1274,7 @@ type: requirement
 applies-to: ["#reflect"]
 ```
 
-##### Results are whole member beads
+#### Results are whole member beads
 
 The result carries whole [[core.lumen#PackageMember]] beads. The caller reads `memberName` and, depending on the refinement, `bodySchema`, `signature` or the channel schemas. A `select?` projection rides the generic `list` path and is not re-declared here.
 
@@ -1284,7 +1284,7 @@ type: requirement
 applies-to: ["#reflect"]
 ```
 
-##### Where a member is addressed
+#### Where a member is addressed
 
 A reflected member is addressed at `/sys/packages/<binding>/<name…>`. `<binding>` is a local, rebindable alias for an authoritative body; it is NOT identity, since a member's identity is its `memberName`. `<name…>` is the hierarchical `memberName`. Two bindings are RESERVED: `-` (the local, ad-hoc authority, for unbound in-scope declarations) and `content` (IANA media types, exact match).
 
