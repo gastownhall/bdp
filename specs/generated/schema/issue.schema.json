@@ -8,395 +8,2016 @@
     },
     "Issue": {
       "description": "Issue — a unit of work.",
-      "allOf": [
-        {
-          "$ref": "core.schema.json#/$defs/Bead"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
         },
-        {
-          "type": "object",
-          "properties": {
-            "title": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 255
-            },
-            "status": {
-              "type": "string",
-              "minLength": 1
-            },
-            "priority": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 4
-            },
-            "description": {
-              "type": "string"
-            },
-            "acceptanceCriteria": {
-              "type": "string"
-            },
-            "design": {
-              "type": "string"
-            },
-            "notes": {
-              "type": "string"
-            },
-            "owner": {
-              "type": "string",
-              "maxLength": 255
-            },
-            "assignee": {
-              "type": "string",
-              "maxLength": 255
-            },
-            "estimatedMinutes": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "specId": {
-              "type": "string"
-            },
-            "externalRef": {
-              "type": "string"
-            },
-            "sourceSystem": {
-              "type": "string"
-            },
-            "startedAt": {
-              "$ref": "core.schema.json#/$defs/Timestamp"
-            },
-            "closedAt": {
-              "$ref": "core.schema.json#/$defs/Timestamp"
-            },
-            "closeReason": {
-              "type": "string"
-            },
-            "deferUntil": {
-              "$ref": "core.schema.json#/$defs/Timestamp"
-            },
-            "dueAt": {
-              "$ref": "core.schema.json#/$defs/Timestamp"
-            },
-            "pinned": {
-              "type": "boolean"
-            },
-            "isBlocked": {
-              "type": "boolean"
-            },
-            "blockedByCount": {
-              "type": "integer"
-            },
-            "labels": {
-              "type": "array",
-              "items": {
-                "$ref": "core.schema.json#/$defs/ResourceRef"
-              },
-              "uniqueItems": true
-            },
-            "comments": {
-              "type": "array",
-              "items": {
-                "$ref": "core.schema.json#/$defs/ResourceRef"
-              }
-            },
-            "dependencies": {
-              "type": "array",
-              "items": {
-                "$ref": "core.schema.json#/$defs/ResourceRef"
-              }
-            },
-            "createdBy": {
-              "type": "string"
-            },
-            "closedBySession": {
-              "type": "string"
-            },
-            "arrivalSeq": {
-              "type": "integer"
-            },
-            "leaseExpiresAt": {
-              "$ref": "core.schema.json#/$defs/Timestamp"
-            },
-            "heartbeatAt": {
-              "$ref": "core.schema.json#/$defs/Timestamp"
-            },
-            "leaseGrantedNode": {
-              "type": "string"
-            },
-            "compactionLevel": {
-              "type": "integer"
-            },
-            "compactedAt": {
-              "$ref": "core.schema.json#/$defs/Timestamp"
-            }
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "description": {
+          "type": "string"
+        },
+        "acceptanceCriteria": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "assignee": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "specId": {
+          "type": "string"
+        },
+        "externalRef": {
+          "type": "string"
+        },
+        "sourceSystem": {
+          "type": "string"
+        },
+        "startedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closeReason": {
+          "type": "string"
+        },
+        "deferUntil": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "dueAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "blockedByCount": {
+          "type": "integer"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
           },
-          "required": [
-            "title",
-            "status",
-            "priority",
-            "isBlocked",
-            "blockedByCount",
-            "labels",
-            "comments",
-            "dependencies",
-            "createdBy",
-            "closedBySession",
-            "arrivalSeq",
-            "leaseExpiresAt",
-            "heartbeatAt",
-            "leaseGrantedNode",
-            "compactionLevel",
-            "compactedAt"
-          ],
-          "additionalProperties": false
+          "uniqueItems": true
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "closedBySession": {
+          "type": "string"
+        },
+        "arrivalSeq": {
+          "type": "integer"
+        },
+        "leaseExpiresAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "heartbeatAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "leaseGrantedNode": {
+          "type": "string"
+        },
+        "compactionLevel": {
+          "type": "integer"
+        },
+        "compactedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
         }
-      ]
+      },
+      "required": [
+        "title",
+        "status",
+        "priority",
+        "isBlocked",
+        "blockedByCount",
+        "labels",
+        "comments",
+        "dependencies",
+        "createdBy",
+        "closedBySession",
+        "arrivalSeq",
+        "leaseExpiresAt",
+        "heartbeatAt",
+        "leaseGrantedNode",
+        "compactionLevel",
+        "compactedAt"
+      ],
+      "additionalProperties": false
     },
     "Bug": {
       "description": "Bug — a defect.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Issue"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
         },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "description": {
+          "type": "string"
+        },
+        "acceptanceCriteria": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "assignee": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "specId": {
+          "type": "string"
+        },
+        "externalRef": {
+          "type": "string"
+        },
+        "sourceSystem": {
+          "type": "string"
+        },
+        "startedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closeReason": {
+          "type": "string"
+        },
+        "deferUntil": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "dueAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "blockedByCount": {
+          "type": "integer"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          },
+          "uniqueItems": true
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "closedBySession": {
+          "type": "string"
+        },
+        "arrivalSeq": {
+          "type": "integer"
+        },
+        "leaseExpiresAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "heartbeatAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "leaseGrantedNode": {
+          "type": "string"
+        },
+        "compactionLevel": {
+          "type": "integer"
+        },
+        "compactedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
         }
-      ]
+      },
+      "required": [
+        "title",
+        "status",
+        "priority",
+        "isBlocked",
+        "blockedByCount",
+        "labels",
+        "comments",
+        "dependencies",
+        "createdBy",
+        "closedBySession",
+        "arrivalSeq",
+        "leaseExpiresAt",
+        "heartbeatAt",
+        "leaseGrantedNode",
+        "compactionLevel",
+        "compactedAt"
+      ],
+      "additionalProperties": false
     },
     "Feature": {
       "description": "Feature — a new capability.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Issue"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
         },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "description": {
+          "type": "string"
+        },
+        "acceptanceCriteria": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "assignee": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "specId": {
+          "type": "string"
+        },
+        "externalRef": {
+          "type": "string"
+        },
+        "sourceSystem": {
+          "type": "string"
+        },
+        "startedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closeReason": {
+          "type": "string"
+        },
+        "deferUntil": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "dueAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "blockedByCount": {
+          "type": "integer"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          },
+          "uniqueItems": true
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "closedBySession": {
+          "type": "string"
+        },
+        "arrivalSeq": {
+          "type": "integer"
+        },
+        "leaseExpiresAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "heartbeatAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "leaseGrantedNode": {
+          "type": "string"
+        },
+        "compactionLevel": {
+          "type": "integer"
+        },
+        "compactedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
         }
-      ]
+      },
+      "required": [
+        "title",
+        "status",
+        "priority",
+        "isBlocked",
+        "blockedByCount",
+        "labels",
+        "comments",
+        "dependencies",
+        "createdBy",
+        "closedBySession",
+        "arrivalSeq",
+        "leaseExpiresAt",
+        "heartbeatAt",
+        "leaseGrantedNode",
+        "compactionLevel",
+        "compactedAt"
+      ],
+      "additionalProperties": false
     },
     "Task": {
       "description": "Task — a unit of work with no finer classification.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Issue"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
         },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "description": {
+          "type": "string"
+        },
+        "acceptanceCriteria": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "assignee": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "specId": {
+          "type": "string"
+        },
+        "externalRef": {
+          "type": "string"
+        },
+        "sourceSystem": {
+          "type": "string"
+        },
+        "startedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closeReason": {
+          "type": "string"
+        },
+        "deferUntil": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "dueAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "blockedByCount": {
+          "type": "integer"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          },
+          "uniqueItems": true
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "closedBySession": {
+          "type": "string"
+        },
+        "arrivalSeq": {
+          "type": "integer"
+        },
+        "leaseExpiresAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "heartbeatAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "leaseGrantedNode": {
+          "type": "string"
+        },
+        "compactionLevel": {
+          "type": "integer"
+        },
+        "compactedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
         }
-      ]
+      },
+      "required": [
+        "title",
+        "status",
+        "priority",
+        "isBlocked",
+        "blockedByCount",
+        "labels",
+        "comments",
+        "dependencies",
+        "createdBy",
+        "closedBySession",
+        "arrivalSeq",
+        "leaseExpiresAt",
+        "heartbeatAt",
+        "leaseGrantedNode",
+        "compactionLevel",
+        "compactedAt"
+      ],
+      "additionalProperties": false
     },
     "Chore": {
       "description": "Chore — maintenance or housekeeping work.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Issue"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
         },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "description": {
+          "type": "string"
+        },
+        "acceptanceCriteria": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "assignee": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "specId": {
+          "type": "string"
+        },
+        "externalRef": {
+          "type": "string"
+        },
+        "sourceSystem": {
+          "type": "string"
+        },
+        "startedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closeReason": {
+          "type": "string"
+        },
+        "deferUntil": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "dueAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "blockedByCount": {
+          "type": "integer"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          },
+          "uniqueItems": true
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "closedBySession": {
+          "type": "string"
+        },
+        "arrivalSeq": {
+          "type": "integer"
+        },
+        "leaseExpiresAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "heartbeatAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "leaseGrantedNode": {
+          "type": "string"
+        },
+        "compactionLevel": {
+          "type": "integer"
+        },
+        "compactedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
         }
-      ]
+      },
+      "required": [
+        "title",
+        "status",
+        "priority",
+        "isBlocked",
+        "blockedByCount",
+        "labels",
+        "comments",
+        "dependencies",
+        "createdBy",
+        "closedBySession",
+        "arrivalSeq",
+        "leaseExpiresAt",
+        "heartbeatAt",
+        "leaseGrantedNode",
+        "compactionLevel",
+        "compactedAt"
+      ],
+      "additionalProperties": false
     },
     "Decision": {
       "description": "Decision — a decision record (often linked by `Supersedes` / `RelatesTo`).",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Issue"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
         },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "description": {
+          "type": "string"
+        },
+        "acceptanceCriteria": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "assignee": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "specId": {
+          "type": "string"
+        },
+        "externalRef": {
+          "type": "string"
+        },
+        "sourceSystem": {
+          "type": "string"
+        },
+        "startedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closeReason": {
+          "type": "string"
+        },
+        "deferUntil": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "dueAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "blockedByCount": {
+          "type": "integer"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          },
+          "uniqueItems": true
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "closedBySession": {
+          "type": "string"
+        },
+        "arrivalSeq": {
+          "type": "integer"
+        },
+        "leaseExpiresAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "heartbeatAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "leaseGrantedNode": {
+          "type": "string"
+        },
+        "compactionLevel": {
+          "type": "integer"
+        },
+        "compactedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
         }
-      ]
+      },
+      "required": [
+        "title",
+        "status",
+        "priority",
+        "isBlocked",
+        "blockedByCount",
+        "labels",
+        "comments",
+        "dependencies",
+        "createdBy",
+        "closedBySession",
+        "arrivalSeq",
+        "leaseExpiresAt",
+        "heartbeatAt",
+        "leaseGrantedNode",
+        "compactionLevel",
+        "compactedAt"
+      ],
+      "additionalProperties": false
     },
     "Spike": {
       "description": "Spike — a timeboxed investigation to reduce uncertainty.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Issue"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
         },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "description": {
+          "type": "string"
+        },
+        "acceptanceCriteria": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "assignee": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "specId": {
+          "type": "string"
+        },
+        "externalRef": {
+          "type": "string"
+        },
+        "sourceSystem": {
+          "type": "string"
+        },
+        "startedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closeReason": {
+          "type": "string"
+        },
+        "deferUntil": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "dueAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "blockedByCount": {
+          "type": "integer"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          },
+          "uniqueItems": true
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "closedBySession": {
+          "type": "string"
+        },
+        "arrivalSeq": {
+          "type": "integer"
+        },
+        "leaseExpiresAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "heartbeatAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "leaseGrantedNode": {
+          "type": "string"
+        },
+        "compactionLevel": {
+          "type": "integer"
+        },
+        "compactedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
         }
-      ]
+      },
+      "required": [
+        "title",
+        "status",
+        "priority",
+        "isBlocked",
+        "blockedByCount",
+        "labels",
+        "comments",
+        "dependencies",
+        "createdBy",
+        "closedBySession",
+        "arrivalSeq",
+        "leaseExpiresAt",
+        "heartbeatAt",
+        "leaseGrantedNode",
+        "compactionLevel",
+        "compactedAt"
+      ],
+      "additionalProperties": false
     },
     "Story": {
       "description": "Story — a user story: a feature from the user's perspective.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Issue"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
         },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "description": {
+          "type": "string"
+        },
+        "acceptanceCriteria": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "assignee": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "specId": {
+          "type": "string"
+        },
+        "externalRef": {
+          "type": "string"
+        },
+        "sourceSystem": {
+          "type": "string"
+        },
+        "startedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closeReason": {
+          "type": "string"
+        },
+        "deferUntil": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "dueAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "blockedByCount": {
+          "type": "integer"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          },
+          "uniqueItems": true
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "closedBySession": {
+          "type": "string"
+        },
+        "arrivalSeq": {
+          "type": "integer"
+        },
+        "leaseExpiresAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "heartbeatAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "leaseGrantedNode": {
+          "type": "string"
+        },
+        "compactionLevel": {
+          "type": "integer"
+        },
+        "compactedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
         }
-      ]
+      },
+      "required": [
+        "title",
+        "status",
+        "priority",
+        "isBlocked",
+        "blockedByCount",
+        "labels",
+        "comments",
+        "dependencies",
+        "createdBy",
+        "closedBySession",
+        "arrivalSeq",
+        "leaseExpiresAt",
+        "heartbeatAt",
+        "leaseGrantedNode",
+        "compactionLevel",
+        "compactedAt"
+      ],
+      "additionalProperties": false
     },
     "Epic": {
       "description": "Epic — a parent that aggregates child issues. Its rollups are COMPUTED over the `ParentChild` edges, not stored columns.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Issue"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
         },
-        {
-          "type": "object",
-          "properties": {
-            "totalChildren": {
-              "type": "integer"
-            },
-            "closedChildren": {
-              "type": "integer"
-            },
-            "closeable": {
-              "type": "boolean"
-            }
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "description": {
+          "type": "string"
+        },
+        "acceptanceCriteria": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "assignee": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "specId": {
+          "type": "string"
+        },
+        "externalRef": {
+          "type": "string"
+        },
+        "sourceSystem": {
+          "type": "string"
+        },
+        "startedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closeReason": {
+          "type": "string"
+        },
+        "deferUntil": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "dueAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "blockedByCount": {
+          "type": "integer"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
           },
-          "required": [
-            "totalChildren",
-            "closedChildren",
-            "closeable"
-          ],
-          "additionalProperties": false
+          "uniqueItems": true
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "closedBySession": {
+          "type": "string"
+        },
+        "arrivalSeq": {
+          "type": "integer"
+        },
+        "leaseExpiresAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "heartbeatAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "leaseGrantedNode": {
+          "type": "string"
+        },
+        "compactionLevel": {
+          "type": "integer"
+        },
+        "compactedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "totalChildren": {
+          "type": "integer"
+        },
+        "closedChildren": {
+          "type": "integer"
+        },
+        "closeable": {
+          "type": "boolean"
         }
-      ]
+      },
+      "required": [
+        "title",
+        "status",
+        "priority",
+        "isBlocked",
+        "blockedByCount",
+        "labels",
+        "comments",
+        "dependencies",
+        "createdBy",
+        "closedBySession",
+        "arrivalSeq",
+        "leaseExpiresAt",
+        "heartbeatAt",
+        "leaseGrantedNode",
+        "compactionLevel",
+        "compactedAt",
+        "totalChildren",
+        "closedChildren",
+        "closeable"
+      ],
+      "additionalProperties": false
     },
     "Milestone": {
       "description": "Milestone — marks completion of a set of related issues; holds no work of its own.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Issue"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
         },
-        {
-          "type": "object",
-          "properties": {
-            "closeable": {
-              "type": "boolean"
-            }
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "description": {
+          "type": "string"
+        },
+        "acceptanceCriteria": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "assignee": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "specId": {
+          "type": "string"
+        },
+        "externalRef": {
+          "type": "string"
+        },
+        "sourceSystem": {
+          "type": "string"
+        },
+        "startedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closeReason": {
+          "type": "string"
+        },
+        "deferUntil": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "dueAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "blockedByCount": {
+          "type": "integer"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
           },
-          "required": [
-            "closeable"
-          ],
-          "additionalProperties": false
+          "uniqueItems": true
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "closedBySession": {
+          "type": "string"
+        },
+        "arrivalSeq": {
+          "type": "integer"
+        },
+        "leaseExpiresAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "heartbeatAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "leaseGrantedNode": {
+          "type": "string"
+        },
+        "compactionLevel": {
+          "type": "integer"
+        },
+        "compactedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closeable": {
+          "type": "boolean"
         }
-      ]
+      },
+      "required": [
+        "title",
+        "status",
+        "priority",
+        "isBlocked",
+        "blockedByCount",
+        "labels",
+        "comments",
+        "dependencies",
+        "createdBy",
+        "closedBySession",
+        "arrivalSeq",
+        "leaseExpiresAt",
+        "heartbeatAt",
+        "leaseGrantedNode",
+        "compactionLevel",
+        "compactedAt",
+        "closeable"
+      ],
+      "additionalProperties": false
     },
     "Message": {
       "description": "Message — an inter-agent message. Carries a sender; lives on the ephemeral (wisp) plane (see §1.1.2).",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Issue"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
         },
-        {
-          "type": "object",
-          "properties": {
-            "sender": {
-              "type": "string"
-            }
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "description": {
+          "type": "string"
+        },
+        "acceptanceCriteria": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "assignee": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "specId": {
+          "type": "string"
+        },
+        "externalRef": {
+          "type": "string"
+        },
+        "sourceSystem": {
+          "type": "string"
+        },
+        "startedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closeReason": {
+          "type": "string"
+        },
+        "deferUntil": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "dueAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "blockedByCount": {
+          "type": "integer"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
           },
-          "additionalProperties": false
+          "uniqueItems": true
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "closedBySession": {
+          "type": "string"
+        },
+        "arrivalSeq": {
+          "type": "integer"
+        },
+        "leaseExpiresAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "heartbeatAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "leaseGrantedNode": {
+          "type": "string"
+        },
+        "compactionLevel": {
+          "type": "integer"
+        },
+        "compactedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "sender": {
+          "type": "string"
         }
-      ]
+      },
+      "required": [
+        "title",
+        "status",
+        "priority",
+        "isBlocked",
+        "blockedByCount",
+        "labels",
+        "comments",
+        "dependencies",
+        "createdBy",
+        "closedBySession",
+        "arrivalSeq",
+        "leaseExpiresAt",
+        "heartbeatAt",
+        "leaseGrantedNode",
+        "compactionLevel",
+        "compactedAt"
+      ],
+      "additionalProperties": false
     },
     "Molecule": {
       "description": "Molecule — a swarm/patrol/work coordination unit; `advanceMolecule` (§2.B) steps it.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Issue"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
         },
-        {
-          "type": "object",
-          "properties": {
-            "molType": {
-              "$ref": "#/$defs/MolType"
-            },
-            "workType": {
-              "$ref": "#/$defs/WorkType"
-            },
-            "isTemplate": {
-              "type": "boolean"
-            },
-            "bondedFrom": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/BondRef"
-              }
-            }
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "description": {
+          "type": "string"
+        },
+        "acceptanceCriteria": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "assignee": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "specId": {
+          "type": "string"
+        },
+        "externalRef": {
+          "type": "string"
+        },
+        "sourceSystem": {
+          "type": "string"
+        },
+        "startedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closeReason": {
+          "type": "string"
+        },
+        "deferUntil": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "dueAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "blockedByCount": {
+          "type": "integer"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
           },
-          "additionalProperties": false
+          "uniqueItems": true
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "closedBySession": {
+          "type": "string"
+        },
+        "arrivalSeq": {
+          "type": "integer"
+        },
+        "leaseExpiresAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "heartbeatAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "leaseGrantedNode": {
+          "type": "string"
+        },
+        "compactionLevel": {
+          "type": "integer"
+        },
+        "compactedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "molType": {
+          "$ref": "#/$defs/MolType"
+        },
+        "workType": {
+          "$ref": "#/$defs/WorkType"
+        },
+        "isTemplate": {
+          "type": "boolean"
+        },
+        "bondedFrom": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BondRef"
+          }
         }
-      ]
+      },
+      "required": [
+        "title",
+        "status",
+        "priority",
+        "isBlocked",
+        "blockedByCount",
+        "labels",
+        "comments",
+        "dependencies",
+        "createdBy",
+        "closedBySession",
+        "arrivalSeq",
+        "leaseExpiresAt",
+        "heartbeatAt",
+        "leaseGrantedNode",
+        "compactionLevel",
+        "compactedAt"
+      ],
+      "additionalProperties": false
     },
     "Gate": {
       "description": "Gate — an async coordination primitive: it waits on a condition and clears.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Issue"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
         },
-        {
-          "type": "object",
-          "properties": {
-            "awaitType": {
-              "type": "string"
-            },
-            "awaitId": {
-              "type": "string"
-            },
-            "timeout": {
-              "$ref": "core.schema.json#/$defs/Duration"
-            },
-            "waiters": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "sourceFormula": {
-              "type": "string"
-            },
-            "sourceLocation": {
-              "type": "string"
-            }
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "description": {
+          "type": "string"
+        },
+        "acceptanceCriteria": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "assignee": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "specId": {
+          "type": "string"
+        },
+        "externalRef": {
+          "type": "string"
+        },
+        "sourceSystem": {
+          "type": "string"
+        },
+        "startedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closeReason": {
+          "type": "string"
+        },
+        "deferUntil": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "dueAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "blockedByCount": {
+          "type": "integer"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
           },
-          "additionalProperties": false
+          "uniqueItems": true
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "closedBySession": {
+          "type": "string"
+        },
+        "arrivalSeq": {
+          "type": "integer"
+        },
+        "leaseExpiresAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "heartbeatAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "leaseGrantedNode": {
+          "type": "string"
+        },
+        "compactionLevel": {
+          "type": "integer"
+        },
+        "compactedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "awaitType": {
+          "type": "string"
+        },
+        "awaitId": {
+          "type": "string"
+        },
+        "timeout": {
+          "$ref": "core.schema.json#/$defs/Duration"
+        },
+        "waiters": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sourceFormula": {
+          "type": "string"
+        },
+        "sourceLocation": {
+          "type": "string"
         }
-      ]
+      },
+      "required": [
+        "title",
+        "status",
+        "priority",
+        "isBlocked",
+        "blockedByCount",
+        "labels",
+        "comments",
+        "dependencies",
+        "createdBy",
+        "closedBySession",
+        "arrivalSeq",
+        "leaseExpiresAt",
+        "heartbeatAt",
+        "leaseGrantedNode",
+        "compactionLevel",
+        "compactedAt"
+      ],
+      "additionalProperties": false
     },
     "Event": {
       "description": "Event — an operational state change (append-only); lives on the ephemeral (wisp) plane.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Issue"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
         },
-        {
-          "type": "object",
-          "properties": {
-            "eventKind": {
-              "type": "string"
-            },
-            "actor": {
-              "type": "string"
-            },
-            "target": {
-              "type": "string"
-            },
-            "payload": {
-              "type": "string"
-            }
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "description": {
+          "type": "string"
+        },
+        "acceptanceCriteria": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "assignee": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "specId": {
+          "type": "string"
+        },
+        "externalRef": {
+          "type": "string"
+        },
+        "sourceSystem": {
+          "type": "string"
+        },
+        "startedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "closeReason": {
+          "type": "string"
+        },
+        "deferUntil": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "dueAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "isBlocked": {
+          "type": "boolean"
+        },
+        "blockedByCount": {
+          "type": "integer"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
           },
-          "additionalProperties": false
+          "uniqueItems": true
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "closedBySession": {
+          "type": "string"
+        },
+        "arrivalSeq": {
+          "type": "integer"
+        },
+        "leaseExpiresAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "heartbeatAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "leaseGrantedNode": {
+          "type": "string"
+        },
+        "compactionLevel": {
+          "type": "integer"
+        },
+        "compactedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "eventKind": {
+          "type": "string"
+        },
+        "actor": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "payload": {
+          "type": "string"
         }
-      ]
+      },
+      "required": [
+        "title",
+        "status",
+        "priority",
+        "isBlocked",
+        "blockedByCount",
+        "labels",
+        "comments",
+        "dependencies",
+        "createdBy",
+        "closedBySession",
+        "arrivalSeq",
+        "leaseExpiresAt",
+        "heartbeatAt",
+        "leaseGrantedNode",
+        "compactionLevel",
+        "compactedAt"
+      ],
+      "additionalProperties": false
     },
     "MolType": {
       "description": "MolType — molecule coordination kind.",
@@ -427,16 +2048,7 @@
     },
     "HardBlocking": {
       "description": "HardBlocking — a hard dependency (⊂ ready-affecting).",
-      "allOf": [
-        {
-          "$ref": "#/$defs/ReadyAffecting"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/ReadyAffecting"
     },
     "Blocks": {
       "description": "Blocks — the default hard dependency: the SOURCE depends on the TARGET.",
@@ -448,16 +2060,7 @@
     },
     "WaitsFor": {
       "description": "WaitsFor — a fanout gate: wait for dynamically-discovered children.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/HardBlocking"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/HardBlocking"
     },
     "ParentChild": {
       "description": "ParentChild — hierarchy: `source` is the parent of `target`.",
@@ -465,198 +2068,63 @@
     },
     "Related": {
       "description": "Related — a generic relation between two issues.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Dependency"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/Dependency"
     },
     "DiscoveredFrom": {
       "description": "DiscoveredFrom — this issue was discovered while working the target.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Dependency"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/Dependency"
     },
     "RepliesTo": {
       "description": "RepliesTo — conversation threading: a reply to the target.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Dependency"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/Dependency"
     },
     "RelatesTo": {
       "description": "RelatesTo — a loose knowledge-graph edge.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Dependency"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/Dependency"
     },
     "Duplicates": {
       "description": "Duplicates — a deduplication link: this issue duplicates the target.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Dependency"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/Dependency"
     },
     "Supersedes": {
       "description": "Supersedes — a replacement link: the target is superseded by this issue. NOT a version relation.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Dependency"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/Dependency"
     },
     "AuthoredBy": {
       "description": "AuthoredBy — creator relationship; target is a principal, not an Issue.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Dependency"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/Dependency"
     },
     "AssignedTo": {
       "description": "AssignedTo — assignment relationship; target is a principal.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Dependency"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/Dependency"
     },
     "ApprovedBy": {
       "description": "ApprovedBy — approval relationship; target is a principal.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Dependency"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/Dependency"
     },
     "Attests": {
       "description": "Attests — skill attestation (\"source attests target has a skill\"); target is a skill/claim.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Dependency"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/Dependency"
     },
     "Tracks": {
       "description": "Tracks — a convoy→issue tracking edge; non-blocking.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Dependency"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/Dependency"
     },
     "Until": {
       "description": "Until — active until the target closes (e.g. muted until an issue resolves).",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Dependency"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/Dependency"
     },
     "CausedBy": {
       "description": "CausedBy — triggered by the target (audit trail); target is often an event.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Dependency"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/Dependency"
     },
     "Validates": {
       "description": "Validates — a validation relationship.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Dependency"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/Dependency"
     },
     "DelegatedFrom": {
       "description": "DelegatedFrom — work delegated from the target (a parent/principal); completion cascades up.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Dependency"
-        },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      ]
+      "$ref": "#/$defs/Dependency"
     },
     "ClaimError": {
       "description": "Domain refusals of `claimIssue`.",

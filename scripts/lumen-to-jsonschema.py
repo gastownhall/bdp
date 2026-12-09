@@ -440,6 +440,13 @@ def open_union(name, schema, defs):
 
 # --- pass 2: classify + lower each declaration ----------------------------------
 defs = {}
+REFINED = {}              # X -> Base, for `type X is Base { members }` (flattened below, #757)
+# `--base <bundle.json>` (repeatable): bundles generated earlier (core first), whose defs a
+# refinement here may build on — `type Issue is Bead { … }` in a package, `Bead` in core.
+BASE_DEFS = {}
+for _i, _a in enumerate(sys.argv):
+    if _a == '--base':
+        BASE_DEFS.update(json.load(open(sys.argv[_i + 1], encoding='utf-8')).get('$defs', {}))
 skipped_ops, lowered, projected_types = [], [], []
 for d in decls:
     body = [b for b in d['body'] if b.strip()]
@@ -468,6 +475,7 @@ for d in decls:
             base = {"$ref": f"#/$defs/{re.sub('<.*>', '', rm.group(1))}"}
             if rm.group(2):
                 schema = {"allOf": [base, lower_type('{' + rm.group(2)[1:-1] + '}')]}
+                REFINED[d['name']] = re.sub('<.*>', '', rm.group(1))
             else:
                 schema = base
         else:
@@ -506,6 +514,58 @@ for d in decls:
 # `projected` is a generator DIRECTIVE (popped above), never an emitted schema key.
 PROJ_SUFFIX = "__projected"
 PROJ_MEMO = {}            # def name -> name to reference (itself when nothing is stripped)
+# --- flatten `is` refinements (#757) ------------------------------------------------------
+# `type X is Base { members }` lowered to allOf[{$ref Base}, {members}], and each branch is a
+# CLOSED object (additionalProperties:false). Closedness does not compose under allOf: every branch
+# judges the whole instance, so the base rejects the members X adds and NO document validates.
+# So X is emitted as ONE closed object: the base chain's members, then X's own. A member both
+# declare (a narrowing) keeps both constraints, allOf[base's, X's], so X still only narrows; an
+# open base (additionalProperties not false) keeps X open. A base that is not a record cannot be
+# merged into: that def stays as it was and is reported.
+FLAT_MEMO = {}
+def flat_record(name, seen=()):
+    if name in FLAT_MEMO: return FLAT_MEMO[name]
+    d = defs.get(name) if name in defs else BASE_DEFS.get(name)   # a base may live in another bundle
+    if name in seen or not isinstance(d, dict): return None
+    if name in REFINED:
+        al = d.get("allOf", [])
+        base = flat_record(REFINED[name], seen + (name,))
+        own = al[1] if len(al) == 2 else None
+        if base is None and own == {"type": "object", "properties": {}, "additionalProperties": False}:
+            # `X is Base {}` over a base that is not a record (an unlowered form): X adds no
+            # members, so X is exactly Base — never Base AND a closed empty object.
+            FLAT_MEMO[name] = None
+            defs[name] = {k: v for k, v in d.items() if k != "allOf"} | {"$ref": al[0]["$ref"]}
+            return None
+        if base is None or not isinstance(own, dict) or own.get("type") != "object":
+            WARN.append(f"[is] {name}: base {REFINED[name]} is not a record; left as allOf")
+            FLAT_MEMO[name] = None; return None
+        props = dict(base.get("properties", {}))
+        for k, v in own.get("properties", {}).items():
+            props[k] = v if k not in props or props[k] == v else {"allOf": [props[k], v]}
+        req = list(base.get("required", [])) + [r for r in own.get("required", []) if r not in base.get("required", [])]
+        flat = {k: v for k, v in d.items() if k != "allOf"}
+        flat["type"] = "object"
+        flat["properties"] = props
+        if req: flat["required"] = req
+        for k, v in own.items():
+            if k not in ("type", "properties", "required", "additionalProperties"): flat.setdefault(k, v)
+        flat["additionalProperties"] = own.get("additionalProperties", False) if base.get("additionalProperties") is False else base.get("additionalProperties", True)
+        FLAT_MEMO[name] = flat; return flat
+    if _is_pure_ref_def(d):
+        r = flat_record(d["$ref"].rsplit("/", 1)[-1], seen + (name,))
+        FLAT_MEMO[name] = r; return r
+    r = d if d.get("type") == "object" else None
+    FLAT_MEMO[name] = r; return r
+
+def _is_pure_ref_def(s):
+    return isinstance(s, dict) and "$ref" in s and set(s) <= {"$ref", "description", "default"}
+
+for _n in list(REFINED):
+    _f = flat_record(_n)
+    if _f is not None:
+        defs[_n] = {k: _f[k] for k in (["description"] if "description" in _f else []) + [k for k in _f if k != "description"]}
+
 PROJ_INPROGRESS = set()   # cycle guard
 
 def _is_pure_ref(s):

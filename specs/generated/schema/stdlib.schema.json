@@ -8,70 +8,57 @@
     },
     "Annotation": {
       "description": "Annotation — a rev-neutral resource that points AT a target resource and carries its own payload.",
-      "allOf": [
-        {
-          "$ref": "core.schema.json#/$defs/Bead"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "target": {
-              "$ref": "core.schema.json#/$defs/ResourceRef"
-            }
-          },
-          "required": [
-            "target"
-          ],
-          "additionalProperties": false
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
         }
-      ]
+      },
+      "required": [
+        "target"
+      ],
+      "additionalProperties": false
     },
     "Comment": {
       "description": "Comment — free-text commentary on a target resource.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Annotation"
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
         },
-        {
-          "type": "object",
-          "properties": {
-            "body": {
-              "type": "string"
-            },
-            "author": {
-              "type": "string"
-            },
-            "inReplyTo": {
-              "$ref": "core.schema.json#/$defs/ResourceRef"
-            }
-          },
-          "required": [
-            "body",
-            "author"
-          ],
-          "additionalProperties": false
+        "body": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "inReplyTo": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
         }
-      ]
+      },
+      "required": [
+        "target",
+        "body",
+        "author"
+      ],
+      "additionalProperties": false
     },
     "Label": {
       "description": "Label — a named tag on a target resource.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Annotation"
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
         },
-        {
-          "type": "object",
-          "properties": {
-            "name": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "name"
-          ],
-          "additionalProperties": false
+        "name": {
+          "type": "string"
         }
-      ]
+      },
+      "required": [
+        "target",
+        "name"
+      ],
+      "additionalProperties": false
     },
     "QueryExpr": {
       "description": "The full query predicate — the rich form of list's flat [[core.lumen#Filter]].",
@@ -402,23 +389,16 @@
     },
     "KvEntry": {
       "description": "A general-purpose scoped key-value entry.",
-      "allOf": [
-        {
-          "$ref": "core.schema.json#/$defs/Bead"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "value": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "value"
-          ],
-          "additionalProperties": false
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string"
         }
-      ]
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false
     },
     "DuplicateGroup": {
       "description": "A set of resources sharing identical content.",

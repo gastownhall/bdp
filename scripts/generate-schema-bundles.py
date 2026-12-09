@@ -22,7 +22,9 @@ os.makedirs(OUT, exist_ok=True)
 bundles = {}
 for name, src in sources:
     tmp = os.path.join(tempfile.gettempdir(), f"bdp-bundle-{name}.json")
-    r = subprocess.run([sys.executable, GEN, src, tmp], capture_output=True, text=True)
+    # earlier bundles (core first) are the bases a refinement here may build on (#757)
+    bases = [x for n in bundles for x in ('--base', os.path.join(tempfile.gettempdir(), f"bdp-bundle-{n}.json"))]
+    r = subprocess.run([sys.executable, GEN, src, tmp] + bases, capture_output=True, text=True)
     first = (r.stdout.strip().splitlines() or [r.stderr.strip()])[0]
     print(f"{name:9} {first}")
     bundles[name] = json.load(open(tmp, encoding='utf-8'))
