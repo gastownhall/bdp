@@ -1,6 +1,7 @@
 # Core v0.2 read-only provider qualification
 
-Run the updated provider kit against an isolated, quiescent read-only scope:
+Run the updated provider kit against an isolated, quiescent read-only scope (a scope that
+takes writes has its own [read/write profile](v02-read-write-provider-kit.md)):
 
 ```sh
 pnpm install --frozen-lockfile
