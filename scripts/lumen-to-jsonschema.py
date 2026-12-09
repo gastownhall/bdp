@@ -440,7 +440,8 @@ def open_union(name, schema, defs):
 
 # --- pass 2: classify + lower each declaration ----------------------------------
 defs = {}
-REFINED = {}              # X -> Base, for `type X is Base { members }` (flattened below, #757)
+REFINED = {}              # X -> [Base, …], for `type X is Base { members }` (flattened below, #757)
+REL_MODIFIERS = {}        # X -> store-enforced relationship modifiers (`unique`, `acyclic`), #760
 # `--base <bundle.json>` (repeatable): bundles generated earlier (core first), whose defs a
 # refinement here may build on — `type Issue is Bead { … }` in a package, `Bead` in core.
 BASE_DEFS = {}
@@ -475,9 +476,21 @@ for d in decls:
             base = {"$ref": f"#/$defs/{re.sub('<.*>', '', rm.group(1))}"}
             if rm.group(2):
                 schema = {"allOf": [base, lower_type('{' + rm.group(2)[1:-1] + '}')]}
-                REFINED[d['name']] = re.sub('<.*>', '', rm.group(1))
+                REFINED[d['name']] = [re.sub('<.*>', '', rm.group(1))]
             else:
                 schema = base
+        elif (mm := re.match(r'^((?:(?:unique|acyclic)\s+|[A-Za-z_]\w*(?:<[^>]*>)?\s*,?\s*)+?)\s*(\{.*\})?\s*$', rhs, re.S)):
+            # a relationship type (#760): `is [Base,] <modifiers> rel<F, T> { members }`. Every
+            # base is a record to flatten; the modifiers are store-enforced (JSON Schema cannot
+            # say "unique per pair" or "acyclic") and ride along as a $comment.
+            head = re.sub(r'<[^>]*>', '', mm.group(1))
+            words = [w for w in re.split(r'[\s,]+', head) if w]
+            mods = [w for w in words if w in ('unique', 'acyclic')]
+            bases = [w for w in words if w not in ('unique', 'acyclic')]
+            own = lower_type('{' + (mm.group(2) or '{}')[1:-1] + '}')
+            schema = {"allOf": [{"$ref": f"#/$defs/{b}"} for b in bases] + [own]}
+            REFINED[d['name']] = bases
+            if mods: REL_MODIFIERS[d['name']] = mods
         else:
             schema = lower_type(rhs)
     else:  # `=`
@@ -529,9 +542,17 @@ def flat_record(name, seen=()):
     if name in seen or not isinstance(d, dict): return None
     if name in REFINED:
         al = d.get("allOf", [])
-        base = flat_record(REFINED[name], seen + (name,))
-        own = al[1] if len(al) == 2 else None
-        if base is None and own == {"type": "object", "properties": {}, "additionalProperties": False}:
+        own = al[-1] if len(al) == len(REFINED[name]) + 1 else None
+        parts = [flat_record(b, seen + (name,)) for b in REFINED[name]]
+        base = None
+        if parts and all(p is not None for p in parts):
+            base = {"properties": {}, "required": [], "additionalProperties": True}
+            for p in parts:                     # several bases: the union of their members
+                for k, v in p.get("properties", {}).items():
+                    base["properties"][k] = v if k not in base["properties"] or base["properties"][k] == v else {"allOf": [base["properties"][k], v]}
+                base["required"] += [r for r in p.get("required", []) if r not in base["required"]]
+                if p.get("additionalProperties") is False: base["additionalProperties"] = False
+        if len(REFINED[name]) == 1 and base is None and own == {"type": "object", "properties": {}, "additionalProperties": False}:
             # `X is Base {}` over a base that is not a record (an unlowered form): X adds no
             # members, so X is exactly Base — never Base AND a closed empty object.
             FLAT_MEMO[name] = None
@@ -551,6 +572,8 @@ def flat_record(name, seen=()):
         for k, v in own.items():
             if k not in ("type", "properties", "required", "additionalProperties"): flat.setdefault(k, v)
         flat["additionalProperties"] = own.get("additionalProperties", False) if base.get("additionalProperties") is False else base.get("additionalProperties", True)
+        if name in REL_MODIFIERS:
+            flat["$comment"] = "store-enforced, not expressible here: " + ", ".join(REL_MODIFIERS[name])
         FLAT_MEMO[name] = flat; return flat
     if _is_pure_ref_def(d):
         r = flat_record(d["$ref"].rsplit("/", 1)[-1], seen + (name,))
