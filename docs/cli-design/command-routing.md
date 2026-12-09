@@ -22,25 +22,27 @@ Donna, 2026-12-08:
 
 ## Short answer
 
-Yes to the three-step rule, and yes to deciding it dynamically. Five things make it work.
+Yes to the three-step rule, and yes to deciding it dynamically. Six things make it work.
 
-1. **Keep two decisions apart.** *Binding* is what a command looks like: its name, flags and
+1. **One command, one round trip.** (Donna, 2026-12-09.) bd sends exactly one request per
+   command line. Anything that would take two becomes a stdlib routine, so the service does the
+   composing. bd never fans a command out and never reads before it writes.
+2. **Keep two decisions apart.** *Binding* is what a command looks like: its name, flags and
    help. *Dispatch* is what bd sends. The earlier rulings (an operation's `cli.name` defines the
    verb; #579's `*Resource` family) settle binding. This question is dispatch. They do not
    conflict: bd binds to the operation and sends the smallest request that means the same.
-2. **Read a command line as a small plan, not as one call.** `bd update X -p 1 --add-label a
+3. **Read a command line as a small plan, not as one call.** `bd update X -p 1 --add-label a
    --status closed` is three steps: a field write, a label, and a close.
-3. **Send each plan in the lowest carrier that is exact and that the service offers.** The order
-   is: the primitive, then a generic stdlib operation, then an issue operation.
-4. **What makes a step more than a plain field write is declared by the type's package**, not
-   known privately by bd. Core already reflects which properties are `readonly` or `computed`.
-   One small declaration is missing: which writable properties are *managed* by an operation.
-5. **When no exact carrier is offered, bd refuses and names what is missing.** It never sends a
-   weaker request that looks like it worked.
+4. **Send each plan in the lowest single carrier that is exact and that the service offers.**
+   The order is: the primitive, then a generic stdlib operation, then an issue operation.
+5. **What makes a step more than a plain field write is declared by the type's package**, not
+   known privately by bd.
+6. **When no single exact carrier is offered, bd refuses and names what is missing.** It never
+   sends a weaker request that looks like it worked.
 
-What is dynamic is the choice of carrier, made per command line from the service's
-capabilities and its reflected operations. What is not dynamic is what a flag means. That is
-fixed before bd looks at the service.
+What is dynamic is the choice of carrier, made per command line from what bd learned when it
+connected. What is not dynamic is what a flag means. That is fixed before bd looks at the
+service.
 
 ## What I measured
 
@@ -66,8 +68,9 @@ Against `bd serve`, I ran each command with representative flags and read the re
 | `bd delete A B --force` | `getContext`, `getIssue` ×2, `deleteIssues` |
 
 Three things to notice. Every command goes through the as-built operations, whatever the flags.
-Every write already reads the issue first. And a two-id update is already two separate writes,
-not one atomic write.
+No command is one round trip: they take two to six. And a two-id update is two separate
+writes, not one atomic write. The as-built path inherits all of this from bd's v0 client; the
+design below does not (#742).
 
 ### So today the five commands reach one kind of service
 
@@ -86,47 +89,48 @@ so on a service that holds none (chris-bot holds articles) the correct answer is
 list. The services this reach matters for are the ones that hold issue-typed data without the
 as-built operations: a bdp-rs store, a BDP head over another tracker, and the Stage-2 target.
 
-### Most flags need nothing more than a primitive
+### Most flags need nothing more than one primitive request
 
-I classified every flag of the five commands by the least it needs from a service. The
-population is the 170 command-local flags in `--help` at `6f73bb989`. It leaves out `--help`
-and bd's global flags. The full table is in the appendix.
+I classified every flag of the five commands by the least it needs from a service, under the
+one-round-trip rule. The population is the 170 command-local flags in `--help` at `6f73bb989`.
+It leaves out `--help` and bd's global flags. The full table is in the appendix.
 
 | Needs | Meaning |
 |---|---|
 | R | Nothing from the service: display, where input text comes from, a confirmation gate. |
-| P | One request of the command's own primitive. |
-| C | Several primitive requests whose composition is exact (extra reads, or a read then a guarded write). |
-| A | Several primitive writes that native bd commits together. |
-| G | A generic stdlib operation (`query`, `graph`, an atomic `batch`). |
+| P | One request of the command's own primitive, as Core and the packages stand today. |
+| Q | One request of the primitive, once the issue package projects one more thing (see "show and list"). |
+| G | A generic stdlib routine. |
 | D | Issue behaviour: an issue operation, or a rule the issue package declares. |
 | X | Not portable over BDP as it stands. |
 
-| Command | Flags | P | C | A | G | D | R | X |
-|---|---|---|---|---|---|---|---|---|
-| `bd show` | 15 | 0 | 3 | 0 | 2 | 1 | 8 | 1 |
-| `bd list` | 66 | 45 | 8 | 0 | 4 | 1 | 7 | 1 |
-| `bd create` | 45 | 24 | 1 | 2 | 1 | 9 | 6 | 2 |
-| `bd update` | 39 | 19 | 1 | 4 | 0 | 11 | 4 | 0 |
-| `bd delete` | 5 | 3 | 0 | 0 | 0 | 1 | 1 | 0 |
-| all five | 170 | 91 | 13 | 6 | 7 | 23 | 26 | 4 |
+| Command | Flags | P | Q | G | D | R | X |
+|---|---|---|---|---|---|---|---|
+| `bd show` | 15 | 1 | 2 | 2 | 1 | 8 | 1 |
+| `bd list` | 66 | 48 | 6 | 3 | 1 | 7 | 1 |
+| `bd create` | 45 | 24 | 0 | 4 | 9 | 6 | 2 |
+| `bd update` | 39 | 19 | 0 | 5 | 11 | 4 | 0 |
+| `bd delete` | 5 | 3 | 0 | 0 | 1 | 1 | 0 |
+| all five | 170 | 95 | 8 | 14 | 23 | 26 | 4 |
 
 Read as reach, per kind of service:
 
 | Service kind | Flags that could work | Today |
 |---|---|---|
-| Read-only Core (`get`, `list`) | 71 of the 81 `show` and `list` flags | 0 |
-| Every primitive, no packages | 130 of 170 (R + P + C) | 0 |
-| Plus stdlib (`batch`, `query`, `graph`, the facades) | 143 of 170 | 0 |
-| Plus the issue package | 166 of 170 | n/a (no such service yet) |
+| Read-only Core (`get`, `list`) | 64 of the 81 `show` and `list` flags | 0 |
+| Every primitive, no packages | 121 of 170 (R + P) | 0 |
+| Plus the stdlib routines | 135 of 170 | 0 |
+| Plus the issue package (its projections and operations) | 166 of 170 | n/a (no such service yet) |
 
 Only 23 flags (14%) are issue behaviour. The three-step rule is right about where the weight
-is: most of what these commands do is primitive-shaped.
+is: most of what these commands do is one primitive request.
 
-Two caveats on the P count. Three `create` flags (`--skills`, `--context`, `--wisp-type`) have
-no declared property in `issue.lumen` today; #579's elision line decides them. And the label
-filters on `list` are counted C, not P, because `Issue.labels` projects references today. If it
-comes to project values (the open note at `issue.lumen:105`), they become P.
+The id count is not a flag, so it is not in the table. A command with several ids
+(`bd show A B`, `bd update A B`, `bd delete A B`) always needs a stdlib routine, because bd
+will not send one request per id.
+
+Three `create` flags counted P (`--skills`, `--context`, `--wisp-type`) have no declared
+property in `issue.lumen` today; #579's elision line decides them.
 
 ### Some behaviour is not in any flag
 
@@ -135,8 +139,8 @@ must match too.
 
 | Command | Native bd, no flags | The primitive |
 |---|---|---|
-| `show` | The issue, plus its labels, its edges in both directions, parent, children and comment count. | `get` answers the issue. Labels, comments and dependencies are computed references, so bd makes more reads. |
-| `list` | Lists issues only. Hides closed and pinned issues and several types and planes; applies a default limit; draws a parent-child tree. | `list` answers every resource. bd adds the type condition and the default conditions, and lists the edges. |
+| `show` | The issue, plus its labels, its edges in both directions, parent, children and comment count. | `get` answers the issue. `labels`, `comments` and `dependencies` are computed properties, so they are in the answer, as references. `expand` inlines them in the same request. Dependents, parent and children are not projected yet. |
+| `list` | Lists issues only. Hides closed and pinned issues and several types and planes; applies a default limit; draws a parent-child tree. | `list` answers every resource. bd adds the type condition and the default conditions in the same request. The tree needs each row's parent, which is not projected yet. |
 | `create` | Fills type, priority and status; mints an id under the workspace prefix. | `create` takes what it is given. bd fills the defaults and asks for a prefix id. |
 | `update` | One write to the issue. | `patch`. |
 | `delete` | Refuses while other issues depend on this one. `--force` removes those links, the labels and the events, and rewrites mentions of the id in other issues' text. | `delete` refuses (409) while a `cascade`-typed edge points at it. `cascade=true` reaps those edges. It touches no other resource. |
@@ -169,20 +173,19 @@ takes it, and the result is an incoherent issue.
 these five verbs the binding operations are stdlib's `getMany`, `deleteMany`, and #579's
 `createResource` and `updateResource`, plus `list` and `query` for `bd list`.
 
-**Dispatch** is new here. Having parsed the command line, bd sends the smallest request that
-means the same thing. stdlib already says this for two verbs:
+**Dispatch** is new here. Having parsed the command line, bd sends the smallest single request
+that means the same thing. stdlib already says this for two verbs:
 
 > `bd get` / `bd delete` route a SINGLE id to the core primitive … and MULTIPLE ids to these
-> stdlib ops … A client whose scope does not advertise stdlib fans the multi-id form out to N
-> core primitives and synthesizes the partition / outcome list itself.
+> stdlib ops …
 
-This proposal takes that sentence and makes it the general rule: it applies to flags as well as
-to the number of ids, and to all five verbs.
+This proposal makes that the general rule: it applies to flags as well as to the number of
+ids, and to all five verbs.
 
-For that to be sound, each facade needs one normative sentence: *its effect is the atomic
-composition of the steps its inputs name; with exactly one step, it is that step.* Then sending
-the primitive in place of the facade is correct by definition, and a conformance case can check
-it (call the facade, call the primitive, compare).
+For that to be sound, each stdlib routine needs one normative sentence: *its effect is the
+atomic composition of the steps its inputs name; with exactly one step, it is that step.* Then
+sending the primitive in place of the routine is correct by definition, and a conformance case
+can check it (call the routine, call the primitive, compare).
 
 ### 2. A command line is a plan of steps
 
@@ -213,34 +216,34 @@ This first step is a lookup, not trial and error. `bd serve` advertises `get`, b
 404 for an issue id by ruling, so "try the primitive and see" would report a live issue as
 missing.
 
-Then, for the plan:
+Then, for the plan, bd picks **one** carrier:
 
 1. **One step, one target, primitive-shaped:** send that primitive.
 2. **One step that is an operation:** `call` it.
-3. **Several steps:** send one request that commits them together. Use the verb's stdlib facade
-   when `reflect` shows it declares every input the plan needs. Otherwise use stdlib `batch`
-   with `atomic: true`.
-4. **Several steps that do not depend on each other** (the same write to N ids; N reads), when
-   rung 3 is not offered: send N requests and report one outcome per target. This is what native
-   bd does today for a two-id update.
-5. **Otherwise refuse.** Exit 3, `capability-not-supported`, naming the flag and the operation
+3. **Anything else** (several steps, or several targets): `call` the verb's stdlib routine, when
+   `reflect` shows it declares every input the plan needs. That is `getMany`, `deleteMany`,
+   `createResource` or `updateResource`; for conditions a flat filter cannot say, `query`.
+4. **Otherwise refuse.** Exit 3, `capability-not-supported`, naming the flag and the operation
    that would have carried it. For example: "`--status` on an issue needs `updateResource` or
    `closeIssue`; this service offers neither."
 
-Six rules keep the result right.
+There is no rung where bd composes requests itself. stdlib's own note says a client without
+stdlib "fans the multi-id form out to N core primitives"; under the one-round-trip rule that
+sentence goes (#741).
+
+Five rules keep the result right.
 
 - **The plan never depends on the carrier.** Only the envelope changes.
 - **A primitive carries only steps whose whole meaning is in the request:** plain fields,
   guards, conditions, one target.
-- **A managed property is never written by a bare `patch`** (next section).
-- **Steps that depend on each other travel in one atomic request, or not at all.** A new issue
-  plus its labels and edges is the standard case.
-- **Reads may always be composed.** Several reads are exact, only slower. That is why class C
-  counts as reachable everywhere.
-- **A capability detail can move a step.** `--sort` is a `list` parameter where the scope
-  advertises `ListCaps.sort` (chris-bot does). Where it does not (bdp-rs), bd walks every page
-  and sorts locally, or refuses past `--max-rows`. `--dry-run` on `delete` needs
-  `DeleteCaps.dryRun`. `--if-revision` needs the write's `ifRevision` cap.
+- **A managed property is never written by a bare `patch`** (see "What a raw patch should do").
+- **bd does not read before it writes.** A guard travels in the write (`test` steps,
+  `precondition`, `If-Match`). An edit that depends on the old value, such as appending to
+  notes, is a stdlib routine.
+- **A capability detail moves a step up, never sideways into the client.** `--sort` is a `list`
+  parameter where the scope advertises `ListCaps.sort` (chris-bot does). Where it does not
+  (bdp-rs), bd uses `query`, or refuses. The same goes for `expand` and `GetCaps.selector`,
+  `--dry-run` and `DeleteCaps.dryRun`, `--if-revision` and the write's `ifRevision` cap.
 
 ### 4. Where the knowledge comes from
 
@@ -282,67 +285,148 @@ the package source and checked against it by a test, so the two cannot drift.
 
 ### 5. What "dynamic" means in practice
 
-bd reads two things once per connection and caches them against the service's revision:
+bd learns two things **when it connects**, and stores them with the connection:
 `/sys/capabilities` (which primitives, with which limits) and `reflect` (which operations, with
-which parameters). Each command line is then routed with no extra round trip. Today every
-command but `show` already spends a `getContext` call, so this is not a new cost.
+which parameters). Each command line is then routed from that record and costs one request.
+bd refreshes the record when a response shows the service's revision has moved (#690).
 
 The check is per parameter, not per operation. If a service's `updateResource` is older and
-lacks a parameter the plan needs, bd moves to the next rung.
+lacks a parameter the plan needs, the command is refused, naming the parameter.
 
 Every command gets `--explain`: print the plan and the chosen carrier, send nothing. That is
 the debugging tool, and it is also the test surface: a table of (command line, service profile)
 to expected route, in the same style as bd's connect front-door matrix in donnabox/beads.
 
-### 6. Worked examples
+### 6. `show` and `list` are a `get` and a `list` with the right defaults
+
+Donna's points 2 and 3, checked against the source. `Issue` declares `labels`, `comments` and
+`dependencies` as `computed` properties (`issue.lumen:105-107`), so a plain `get` already
+returns them. Core's `selector` has `include`, `omit` and `expand`, on `get` and on `list`. So
+`bd show`'s expansion behaviour is a choice of selector, and its flags pick a different one:
+
+| `bd show` | Selector on the one `get` |
+|---|---|
+| default | `expand` the labels and dependencies; omit comment bodies |
+| `--include-comments` | add `expand=comments` |
+| `--brief-deps`, `--head` | `omit` the long text members |
+| `--children`, `--include-dependents` | `expand` the matching projection |
+
+Four things in the package stand between that table and one request. They are mine to design
+and Rachel's to land.
+
+- **`labels` projects references, not names** (the open note at `issue.lumen:105`). I recommend
+  it project the names. Then `show` needs no expansion for labels, and the four label filters on
+  `list` become flat conditions.
+- **There is no `dependents`, `parent` or `children` projection.** `dependencies` covers one
+  direction. Adding the other three as computed properties makes `--children`,
+  `--include-dependents`, `list --parent`, `list --no-parent` and the default tree one request.
+- **`expand` gives the edge, not the issue at its far end.** Native `show` prints each
+  dependency's title and status. Either `dependencies` projects a lean summary (the other open
+  note, at `issue.lumen:106`, asks the same for comments), or `expand` needs a second level.
+  I recommend the lean summary.
+- **Where the default selector is declared.** It is a CLI default for a type, so it belongs
+  with the type's CLI hints, not in bd.
+
+Two Core questions follow, both for Lydia (#743): whether `list` may filter and sort on a
+computed property, and whether `get` and `list` refuse a selector they do not advertise, as
+`export` does. bdp-rs advertises `selector: false` today.
+
+### 7. Worked examples
 
 Three service kinds. **Read-only** is Core `get` and `list` and nothing else (chris-bot).
 **Store** is every primitive and no packages (a bdp-rs store). **Stage 2** is the target:
-primitives, stdlib and the issue package.
+primitives, stdlib and the issue package. Every cell is one request.
 
 | Command line | Plan | Read-only | Store | Stage 2 |
 |---|---|---|---|---|
-| `bd show X` | read one, then reads of its labels and edges | `get` + `list` | same | same |
-| `bd show A B` | read one ×2 | `get` ×2 | `get` ×2 | `getMany` |
-| `bd list -s open -p 1 --sort priority` | read set | `list` with sort | `list`, sorted locally | `list` |
+| `bd show X` | read one | `get` with the default selector | same | same |
+| `bd show A B` | read one ×2 | refuse: needs `getMany` | refuse | `getMany` |
+| `bd list -s open -p 1 --sort priority` | read set | `list` with sort | refuse: no sort, no `query` | `list` |
+| `bd list --label a` | read set | `list`, once `labels` projects names | same | same |
 | `bd list --ready` | act | refuse | refuse | `call listReadyWork` |
 | `bd create "t" -p 1 -a me` | write fields | refuse | `create` | `create` |
-| `bd create "t" -l a,b --deps blocks:B` | write fields, annotate ×2, relate | refuse | refuse: no atomic carrier | `createResource` |
+| `bd create "t" -l a,b --deps blocks:B` | write fields, annotate ×2, relate | refuse | refuse | `createResource` |
 | `bd update X -p 0 --if-status open` | write fields under a guard | refuse | `patch` | `patch` |
-| `bd update A B -p 3` | write fields ×2, independent | refuse | `patch` ×2 | `patch` ×2 |
-| `bd update X --append-notes n` | read one, then a guarded write | refuse | `get`, then `patch` with a `test`; retry on a miss | same |
-| `bd update X --status closed` | managed write | refuse | refuse: needs the issue package | `updateResource`, which calls `closeIssue` |
+| `bd update A B -p 3` | write fields ×2 | refuse | refuse | `updateResource` |
+| `bd update X --append-notes n` | an edit that depends on the old value | refuse | refuse | `updateResource` |
+| `bd update X --status closed` | managed write | refuse | refuse | `updateResource`, which closes |
 | `bd update X -p 1 --add-label a --status closed` | write fields, annotate, managed write | refuse | refuse | `updateResource` |
 | `bd update X --claim` | act | refuse | refuse | `call claimIssue` |
-| `bd delete X --force` | retire, reaping edges | refuse | `delete`, with `cascade=true` where the scope advertises it | same |
-| `bd delete A B --force` | retire ×2, independent | refuse | `delete` ×2 | `deleteMany` |
+| `bd delete X --force` | retire, reaping edges | refuse | `delete`, with `cascade=true` where advertised | same |
+| `bd delete A B --force` | retire ×2 | refuse | refuse | `deleteMany` |
 | `bd delete X --cascade` | act (descendants) | refuse | refuse | an issue operation |
 
 On `bd serve` today every row goes through as-built, unchanged.
+
+## What a raw patch should do
+
+Donna's point 4. `bd update --status closed` is a trigger: it closes the issue. The ruling is
+that the generic `updateResource` bakes that in. The question is what happens when someone
+sends a plain `patch` that sets `status` to a done status.
+
+**Context.** `issue.lumen` says the real closed signal is `closedAt`, not `status`, and that
+readiness is computed from it. I ran the raw patch against a primitives-only store: it is
+accepted, and the issue then says `status: closed` with no `closedAt`.
+
+**Alternatives.**
+
+| | What `patch` does | Cost |
+|---|---|---|
+| A. Gains the logic | Closes the issue, as `updateResource` would. | A close has inputs a JSON Patch cannot carry (a reason, `--force`, the session) and a refusal it cannot return (`CloseError.notClosable`, open children). So it would be a second, weaker close. `patch` would also stop meaning the same thing on every service, and the trigger would live in two places that must never drift. |
+| B. Rejects | Faults, naming the operation to use. | The service must know the rule. A service that does not host the issue package cannot reject. |
+| C. Sets the field blindly | Writes `status` and nothing else. | Silent damage. The issue reads as closed and computes as open: it still blocks its dependents, and nothing later repairs it. This is the 12-03 "light" behaviour. |
+
+**Recommendation: B, reject.** A primitive should either do exactly what the request says or
+say no. A is a primitive doing more than it was asked. C is a primitive doing what it was asked
+and leaving a wrong issue behind.
+
+Core already has the shape for B. `patch` must "validate against the representation the patch
+would produce" and fault when that touches a member the caller may not set
+(`400 invalid-parameter`). The proposal is the same rule with one more declared case: a hosted
+type may declare a property *managed*, and a `patch` whose result changes a managed property
+faults the same way, with the owning operation named in the problem. `put` and `import` carry a
+whole representation for sync, so they are checked for a coherent result (done status if and
+only if `closedAt`) instead of being refused.
+
+**What B does not cover.** A service that does not host the issue package cannot know the rule,
+so there a raw `patch` is blind whatever we rule. That is why bd itself never sends a managed
+write as a bare `patch` (D3).
+
+**Timing.** #579 defers this to 0.2.4, pending Lydia's read on whether the declaration fits in
+the package or needs Core. I would ask her now. If it fits in the package, take it in 0.2.3.
+If not, 0.2.3 ships C on the service with bd refusing on the client, and B lands in 0.2.4.
 
 ## How this fits the earlier rulings
 
 - **12-03, "3A": a verb binds only through an operation's `cli.name`.** Kept. That is binding.
 - **12-03, #579: `bd create/update/delete` bind to the `*Resource` facades; light routing.**
   Kept. The facades are the binding and the rung-3 carrier. What is added: when the plan is one
-  plain step, bd may send the primitive the facade is defined over.
+  plain step, bd sends the primitive the facade is defined over. What is proposed to change:
+  a raw `patch` of a managed property is rejected, not blind (see "What a raw patch should do").
 - **12-05: the CLI surface is controllable only through declared operations.** Kept. Nothing
   here adds a flag or a verb that no operation declares.
 - **12-08: `bd serve` offers as-built and `reflect` only, no Core primitives.** Kept. The first
   step of the carrier choice sends `bd serve` down the as-built path.
+- **12-09: one command, one round trip.** Applied throughout. It removes every place the first
+  draft let bd compose requests.
 
 ## What has to exist
 
 | Where | What | Tracked |
 |---|---|---|
-| stdlib | `createResource` and `updateResource`, each with the "defined by its steps" sentence. Inputs from #579's class B that are generic: labels, edges at birth, append to a text field, dry run. | #579 |
-| stdlib | `batch` items cannot refer to an earlier item's result, so "create, then label the new id" needs a caller-proposed id. Decide whether that is enough. | #738 |
+| stdlib | `createResource` and `updateResource`, each with the "defined by its steps" sentence. Generic inputs from #579's class B: labels, edges at birth, dry run. | #579 |
+| stdlib | `updateResource` over several ids, and an append to a text property. Both exist only because bd may not make two requests. | #579, #741 |
+| stdlib | Strike the note that lets a client fan a multi-id command out to N primitives. | #741 |
 | stdlib | One family name. `stdlib.lumen` says `getMany` / `deleteMany`; `bdp-cli.md` and #579 say `deleteResource`. | #739 |
 | stdlib | A label operation, or labels only as inputs of the two facades. Today a label can be added only by a bare `create`, which skips the uniqueness guard. | #740 |
+| stdlib | `batch` items cannot refer to an earlier item's result. Less urgent now that the facades, not `batch`, carry multi-step commands. | #738 |
+| issue package | `labels` as names; computed `dependents`, `parent`, `children`; a lean summary for dependencies; the default selector for `show`. | this PR |
 | issue package | The managed-property declaration. Issue operations for the class-D create flows (`--parent`, `--waits-for`, `--validate`) and for deleting descendants. | #579, this PR |
-| Core | Nothing for 0.2.3. A distinct fault for a failed `test` step, so `--if-status` can keep its exit code. Strict enforcement of managed properties in 0.2.4. | #730 |
+| Core | A distinct fault for a failed `test` step, so `--if-status` can keep its exit code. | #730 |
+| Core | Whether `list` may filter and sort on computed properties; whether `get` and `list` refuse an unadvertised selector. | #743 |
+| Core | Rejecting a raw `patch` of a managed property: whether the declaration fits in the package or needs Core. | #579 |
 | reflect | Carry the CLI hints and the managed set, so a client need not be built against the package source. | #699 |
-| bd | The plan parser, the router, `--explain`, and the flag table with its drift test. | Stage 2 |
+| bd | The plan parser, the router, `--explain`, the flag table with its drift test, and learning capabilities and operations at `bd connect`. | Stage 2 |
 
 ## Decisions I need from Donna
 
@@ -357,25 +441,30 @@ labels. *Recommendation:* (a).
 *Context:* bdp-rs stores and chris-bot. *Alternatives:* (a) reads only; (b) reads, plus writes
 of plain fields, refusing anything managed or multi-step; (c) everything as raw primitives.
 *Trade-off:* (c) has the most reach and writes incoherent issues, as the hand-run showed. (a)
-is safest and gives up the 59 flags of the three write commands that mean the same thing
-everywhere. *Recommendation:*
-(b). A plain field is a plain field on any service.
+is safest and gives up the 57 flags of the three write commands that mean the same thing
+everywhere. *Recommendation:* (b). A plain field is a plain field on any service.
 
 **D3. bd treats `status` as managed as a whole, not only at the done boundary.**
-*Context:* only the service knows which statuses are "done". #579's light routing still
-happens only at the boundary; this is about which writes bd hands to the facade. *Alternatives:* (a) every `status`
-write needs a rule-running carrier; (b) bd learns the categories and sends a plain `patch` for
-the ordinary changes. *Trade-off:* (b) keeps `--status in_progress` working on a primitives-only
+*Context:* only the service knows which statuses are "done". The routing inside
+`updateResource` still happens only at the boundary; this is about which writes bd hands to
+it. *Alternatives:* (a) every `status` write goes to `updateResource`; (b) bd learns the
+categories and sends a plain `patch` for the ordinary changes. *Trade-off:* (b) keeps `--status in_progress` working on a primitives-only
 store, but it needs a new discovery surface and a second copy of the rule in the client.
 *Recommendation:* (a) now. Revisit if the categories get reflected.
 
-**D4. Dependent steps with no atomic carrier are refused.**
-*Context:* `bd create -l a --deps blocks:B` on a service with no `createResource` and no
-`batch`. *Alternatives:* (a) refuse; (b) send the steps in order and report each; (c) refuse
-unless the user passes an explicit opt-in. *Trade-off:* (b) can leave a half-made issue that
-native bd could never produce. *Recommendation:* (a), and add (c) only if playtests ask for it.
+**D4. A raw `patch` of a managed property is rejected.**
+Laid out in full under "What a raw patch should do". *Alternatives:* the patch gains the close
+logic; it is rejected; it sets the field blindly. *Recommendation:* rejected, with the owning
+operation named in the fault. Ask Lydia now whether that fits in the package for 0.2.3.
 
-**D5. Which of `delete`'s native side effects are part of "right".**
+**D5. A command with no single carrier is refused, with no opt-out.**
+*Context:* your one-round-trip rule, applied to a service that lacks the stdlib routine: for
+example `bd show A B` with no `getMany`, or `bd create -l a` with no `createResource`.
+*Alternatives:* (a) refuse, naming the routine; (b) refuse by default, with a flag that lets bd
+send several requests. *Trade-off:* (b) is convenient against thin services and is exactly the
+behaviour the rule forbids. *Recommendation:* (a).
+
+**D6. Which of `delete`'s native side effects are part of "right".**
 *Context:* native `delete --force` also removes labels and events and rewrites text mentions in
 other issues. *Alternatives:* (a) the generic route is Core's `delete` and nothing more; the
 extras belong to an issue operation, or are dropped; (b) every issue delete goes through an
@@ -384,7 +473,7 @@ service without the issue package. *Recommendation:* (a). Treat the text rewrite
 behaviour that BDP does not carry, and record it as a known difference. `--cascade`
 (descendants) is an issue operation either way.
 
-**D6. Where bd's flag table lives for Stage 2.**
+**D7. Where bd's flag table lives for Stage 2.**
 *Alternatives:* (a) a static table in bd, with a test that fails when it disagrees with the
 package source; (b) render the commands from `reflect` at run time, as `bdp` does.
 *Trade-off:* (b) is the end state but waits on #699 and on exact flag parity in the package.
@@ -395,15 +484,15 @@ package source; (b) render the commands from `reflect` at run time, as `bdp` doe
 Each move leaves as-built as the carrier wherever the ladder does not reach yet, so `bd serve`
 never regresses.
 
-1. **Reads.** The plan parser and router for `bd show` and `bd list`, with `--explain`. Reads
-   are exact by construction and need no package work. Both commands start working on any
-   service that offers `get` and `list`.
-2. **Plain writes.** `create`, `patch`, `delete` for class P, the guarded read-then-write, and
-   independent fan-out.
-3. **The stdlib facades** (#579), with the "defined by its steps" sentence and conformance
-   cases that compare facade and primitive.
-4. **The issue package:** the managed declaration and the class-D operations. Then retire
-   as-built for these five commands.
+1. **Reads.** The plan parser and router for `bd show` and `bd list`, with `--explain`, and the
+   connect-time record of capabilities and operations. One `get`, one `list`. Both commands
+   start working on any service that offers them.
+2. **Plain writes.** `create`, `patch` and `delete` for class P, with guards carried in the
+   write.
+3. **The stdlib routines** (#579), with the "defined by its steps" sentence and conformance
+   cases that compare routine and primitive.
+4. **The issue package:** the projections that make `show` and `list` one request, the managed
+   declaration, and the class-D operations. Then retire as-built for these five commands.
 
 ## Appendix: every flag
 
@@ -414,7 +503,8 @@ donnabox/beads `6f73bb989`, without `--help` and without bd's global flags.
 
 | needs | flags | why |
 |---|---|---|
-| C | `--children` `--include-comments` `--include-dependents` | one more list, of the edges or comments that point at the id |
+| P | `--include-comments` | `expand=comments` on the one `get` |
+| Q | `--children` `--include-dependents` | `expand` of a computed `children` / `dependents` projection, which `Issue` does not declare yet |
 | G | `--refs` `--thread` | reverse lookup / thread walk: graph or search |
 | D | `--current` | the actor's active issue: claim state plus local last-touched |
 | R | `--brief-deps` `--comments-tail` `--head` `--id` `--local-time` `--long` `--short` `--watch` | display or operand spelling |
@@ -428,13 +518,13 @@ donnabox/beads `6f73bb989`, without `--help` and without bd's global flags.
 | P | `--assignee` `--deferred` `--exclude-type` `--external-ref` `--id` `--mol-type` `--no-assignee` `--no-pinned` `--overdue` `--pinned` `--priority` `--priority-max` `--priority-min` `--spec` `--status` `--type` `--wisp-type` | compare / has / missing / isType conditions |
 | P | `--brief` `--skip-labels` | a selector omit |
 | P | `--closed-after` `--closed-before` `--created-after` `--created-before` `--defer-after` `--defer-before` `--due-after` `--due-before` `--updated-after` `--updated-before` | compare on a timestamp |
+| P | `--deps` `--format` `--include-comments` | `expand=dependencies` / `expand=comments` on the one `list` |
 | P | `--desc-contains` `--external-contains` `--notes-contains` `--title` `--title-contains` | matches substring (case rule unspecified) |
 | P | `--has-metadata-key` `--metadata-field` | has / compare on /metadata |
 | P | `--reverse` `--sort` | P where the scope advertises sort on list; else G (query) or a full walk |
-| C | `--deps` `--format` `--include-comments` | one more list, of the edges or comments among the rows |
-| C | `--exclude-label` `--label` `--label-any` `--no-labels` | list the Label annotations first, then the issues (one request if `labels` comes to project values) |
-| C | `--parent` | list the ParentChild edges of the parent, then the issues |
-| G | `--empty-description` `--label-pattern` `--label-regex` `--no-parent` | OR, a pattern over annotations, or an anti-join: query |
+| Q | `--exclude-label` `--label` `--label-any` `--no-labels` | contains / containsAny / excludes / missing, once `labels` projects values instead of references |
+| Q | `--no-parent` `--parent` | compare / missing on a computed `parent` projection, which `Issue` does not declare yet |
+| G | `--empty-description` `--label-pattern` `--label-regex` | OR, or a pattern over each label: query |
 | D | `--ready` | readiness is the issue package's definition |
 | R | `--flat` `--long` `--max-rows` `--no-pager` `--pretty` `--tree` `--watch` | display and client guards |
 | X | `--offset` | Core pages by cursor only |
@@ -444,8 +534,8 @@ donnabox/beads `6f73bb989`, without `--help` and without bd's global flags.
 | needs | flags | why |
 |---|---|---|
 | P | `--acceptance` `--append-notes` `--assignee` `--context` `--defer` `--description` `--design` `--due` `--estimate` `--event-actor` `--event-category` `--event-payload` `--event-target` `--external-ref` `--id` `--metadata` `--mol-type` `--notes` `--priority` `--skills` `--spec-id` `--title` `--type` `--wisp-type` | a member of create's WriteBody |
-| C | `--file` | one create per heading |
-| A | `--deps` `--labels` | label and edge resources that need the new issue's id |
+| G | `--deps` `--labels` | label and edge resources that need the new issue's id, in the same commit |
+| G | `--file` | one issue per heading: many creates in one request |
 | G | `--graph` | many issues with edges among them: an atomic batch with cross-references |
 | D | `--ephemeral` `--no-history` `--storage-class` | storageClass is service-set in Core |
 | D | `--no-inherit-labels` `--parent` `--validate` `--waits-for` `--waits-for-gate` | child id derivation, label inheritance, fan-out gate, template lint |
@@ -459,8 +549,8 @@ donnabox/beads `6f73bb989`, without `--help` and without bd's global flags.
 |---|---|---|
 | P | `--acceptance` `--await-id` `--clear-notes` `--description` `--design` `--due` `--estimate` `--external-ref` `--metadata` `--notes` `--priority` `--set-metadata` `--spec-id` `--title` `--type` `--unset-metadata` | one JSON Patch op on /body or /metadata |
 | P | `--if-assignee` `--if-revision` `--if-status` | JSON Patch test ops; If-Match |
-| C | `--append-notes` | get, then patch with a test on the old value; retry on conflict |
-| A | `--add-label` `--parent` `--remove-label` `--set-labels` | writes to label or edge resources beside the issue |
+| G | `--add-label` `--parent` `--remove-label` `--set-labels` | writes to label or edge resources beside the issue, in the same commit |
+| G | `--append-notes` | append to a text field: JSON Patch cannot, and read-then-write is two round trips |
 | D | `--assignee` | P when no live claim exists; a live claim makes it lease behaviour |
 | D | `--claim` `--force` `--session` `--ttl` | claim lease, close attribution, guard override |
 | D | `--defer` | P to set; clearing restores readiness (deferIssue) |
@@ -483,7 +573,8 @@ donnabox/beads `6f73bb989`, without `--help` and without bd's global flags.
 - #699: reflection carries no CLI-projection metadata.
 - #730: a failed JSON Patch `test` has no specified fault.
 - #735: the scope command tree is specified three ways.
-- #738, #739, #740: the three stdlib gaps found while writing this.
+- #738, #739, #740: three stdlib gaps found while writing this.
+- #741, #742, #743: what the one-round-trip rule changes, and two Core read questions.
 - `docs/cli-design/bdp-cli.md` §6: typed commands and how the write modifiers lower to `patch`.
 - `specs/src/packs/stdlib/stdlib.lumen`: `getMany`, `deleteMany`, `batch`, `query`.
 - `specs/src/packs/issue/issue.lumen`: the lifecycle note, and the create flows it designates.
