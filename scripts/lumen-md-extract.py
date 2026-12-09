@@ -36,7 +36,8 @@ def _generated_header(source_name):
 # block). The generators still read the legacy one-line `/// key: value` form, so the
 # extractor LOWERS the new carriers to it: a doc comment becomes `/// description: <text>`
 # (lines and paragraphs joined by single spaces), and each metadata entry becomes
-# `/// key: value` at the same indentation and position. Legacy `/// key:` lines are
+# `/// key: value` at the same indentation and position (a block-sequence value, one
+# node per `- ` line, becomes its one-line flow form `key: [node, node]`). Legacy `/// key:` lines are
 # rejected in a lowered file, so one file never mixes the two forms.
 _LEGACY_KEY_RE = re.compile(r'^(description\s*:|[A-Za-z][\w-]*(\.[\w-]+)+\s*[:=])')
 _META_LINE_RE = re.compile(r'^(\s*)---(?:[ \t]+(\S.*))?[ \t]*$')
@@ -61,9 +62,25 @@ def lower_doc_comments(text, where='source'):
                 j += 1
             if j == n or _META_LINE_RE.match(lines[j]).group(2) is not None:
                 fail(i, 'unterminated --- block')
-            for b in lines[i + 1:j]:
-                if b.strip():
-                    out.append(m.group(1) + '/// ' + b.strip())
+            body = [b for b in lines[i + 1:j] if b.strip()]
+            k = 0
+            while k < len(body):
+                entry = body[k].strip()
+                items = []
+                # a key whose value is a block sequence of one-line nodes (`  - {…}`)
+                # lowers to its one-line flow form: `key: [node, node]`
+                while (entry.endswith(':') and k + 1 < len(body)
+                        and re.match(r'^\s+- \S', body[k + 1])):
+                    k += 1
+                    items.append(body[k].strip()[2:].strip())
+                    if not (k + 1 < len(body) and re.match(r'^\s+- \S', body[k + 1])):
+                        break
+                if items:
+                    entry = entry + ' [' + ', '.join(items) + ']'
+                elif re.match(r'^\s', body[k]):
+                    fail(i, 'nested --- block value (only a sequence of one-line nodes lowers)')
+                out.append(m.group(1) + '/// ' + entry)
+                k += 1
             i = j + 1
             continue
         if m:                                    # single-line `--- key: value`
