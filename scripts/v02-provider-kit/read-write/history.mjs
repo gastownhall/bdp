@@ -239,7 +239,7 @@ export const historyObligations = [
       "core.lumen L219 rep (tombstone; unpinned read faults 410)",
       "core.lumen L1144 delete (not erasure; previousRevision names the last live)",
       "core.lumen L1146-1147 delete (idempotent; never-existed is 404 under permanent)",
-      "core.lumen L1148 delete (a write targeting a retired resource is 410)",
+      "core.lumen L1246 delete (a write targeting a retired resource is 410)",
     ],
     run: async (ctx) => {
       const created = await ctx.create("tombstone", ctx.body(ctx.text("tombstone")));
@@ -306,9 +306,9 @@ export const historyObligations = [
     needs: W,
     title: "A retired id is never reused: create and put If-None-Match: * at it are identity-taken",
     cites: [
-      "core.lumen L1722 IdModel (permanent: create and put ifAbsent at a retired id fault identity-taken)",
+      "core.lumen L1820 IdModel (permanent: create and put ifAbsent at a retired id fault identity-taken)",
       "core.lumen L1068 create (a permanently retired id is identity-taken)",
-      "core.lumen L1148 delete",
+      "core.lumen L1246 delete",
       "core.lumen L2252-2254 Appendix E.1",
     ],
     run: async (ctx) => {
@@ -921,7 +921,7 @@ export const historyObligations = [
     title:
       "An import record the scope cannot apply, one onto a retired id included, is that record's Conflicted result naming why; the load goes on, and the request is not refused",
     cites: [
-      "core.lumen L1568 import (a record the scope cannot apply is Conflicted, never a request fault, a retired target included; acceptedThrough counts it; import's only request fault stays 400; #452)",
+      "core.lumen L1662 import (a record the scope cannot apply is Conflicted, never a request fault, a retired target included; acceptedThrough counts it; import's only request fault stays 400; #452)",
       "core.lumen L1538-1553 ImportAck",
       "core.lumen L1144 delete (the id stays accounted for)",
     ],
