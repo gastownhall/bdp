@@ -38,7 +38,7 @@ export async function serveFixture(mutation = "none") {
   // obligation (Alias#2 -> not-run), never silently qualify it.
   if (mutation === "aliases-advertised") caps.scope.aliases = {};
   // A reusable/unversioned scope (reusable requires unversioned): the model-gated
-  // Appendix E guarantees relax here (E1 "never reused" and E5 "revision changes"
+  // §4 guarantees relax here (guarantee 1 "never reused" and guarantee 5 "revision changes"
   // are vacuous), so the kit must NOT fail them by model, only by offering.
   if (mutation === "reusable") {
     caps.scope.revisionModel = "unversioned";

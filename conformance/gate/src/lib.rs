@@ -422,61 +422,57 @@ pub fn source_surface() -> BTreeSet<SurfaceId> {
     out
 }
 
-/// The store-wide guarantees, parsed from `core.lumen`'s `// A conformant store keeps:` block.
+/// The store-wide guarantees, parsed from the numbered list under `A conformant store keeps:` in
+/// `core.lumen.md` §4 (Conformance).
 ///
 /// THE CONFORMANCE WEIGHT RUNS BACKWARDS TO THE SYNTAX, and that is why this function has to exist
-/// separately from everything above it. `core.lumen` carries obligations in three registers:
+/// separately from everything above it. Core carries obligations in three registers:
 ///
 /// | register            | force                                                            |
 /// |---------------------|------------------------------------------------------------------|
-/// | `/// normative:`    | the file says each one IS a conformance point                    |
-/// | `/// description:`  | carries real obligations ("under If-Match", "in commit order") — |
+/// | `normative`         | the file says each one IS a conformance point                    |
+/// | a description       | carries real obligations ("under If-Match", "in commit order") — |
 /// |                     | and NO conformance force at all                                  |
-/// | plain `//`          | the 14 guarantees below — COUNTED as conformance points          |
+/// | §4's prose list     | the 14 guarantees below — COUNTED as conformance points          |
 ///
-/// So the weakest syntactic form carries weight and a stronger one carries none. Every other
-/// surface check in this crate keys on `///` — [`source_surface`] skips a non-`///` line by
-/// deliberate design, so a prose example is never mistaken for an annotation — which left the 14
-/// invisible to the gate **by construction**, not by oversight in any one predicate.
+/// So the plainest form carries weight and an annotated one carries none. Every other surface
+/// check in this crate reads the generated `core.lumen`'s annotations, and the 14 are prose, not
+/// annotations — so they were invisible to the gate **by construction**, not by oversight in any
+/// one predicate. This parse reads them from the literate source, where they live.
 ///
 /// The hole that opened: a change to a guarantee moves the conformance-point count without moving
-/// a single wire row. `conformance.yml` triggers on `core.lumen`, so CI RUNS — and nothing asserts,
-/// so it passes. The interlock this crate exists to provide was absent for exactly the obligations
-/// that govern primitives it is about to cover (4 and 6 govern `revisions`, 12 governs `export`).
+/// a single wire row. `conformance.yml` triggers on the core source, so CI RUNS — and nothing
+/// asserts, so it passes. The interlock this crate exists to provide was absent for exactly the
+/// obligations that govern primitives it is about to cover (4 and 6 govern `revisions`, 12
+/// governs `export`).
 pub fn store_wide_guarantees() -> Vec<(u8, String)> {
     let mut out: Vec<(u8, String)> = Vec::new();
     let mut inside = false;
-    for raw in CORE_LUMEN.lines() {
-        let line = raw.trim_start();
-        if line.starts_with("// A conformant store keeps:") {
-            inside = true;
-            continue;
-        }
+    for raw in CORE_DOC.lines() {
         if !inside {
+            inside = raw.trim() == "A conformant store keeps:";
             continue;
         }
-        // A `///` line cannot appear in this block; reaching real code ends it.
-        if !line.starts_with("//") {
+        if raw.trim().is_empty() {
+            // The blank line after guarantee 14 closes the list; the Discovery prose that follows
+            // is NOT a guarantee and must not be swept in as a continuation.
+            if out.is_empty() {
+                continue;
+            }
             break;
         }
-        let body = line.trim_start_matches('/').trim();
-        // `n. text` opens a guarantee; anything else is its continuation (4 and 6 wrap).
+        let body = raw.trim();
+        // `n. text` at the margin opens a guarantee; an indented line continues it (items wrap).
         match body.split_once(". ") {
-            Some((n, rest)) if n.parse::<u8>().is_ok() => {
+            Some((n, rest)) if !raw.starts_with(' ') && n.parse::<u8>().is_ok() => {
                 out.push((n.parse().unwrap(), rest.trim().to_string()));
             }
-            _ => {
-                if body.is_empty() {
-                    // The blank `//` after guarantee 14 closes the list; the Discovery prose that
-                    // follows is NOT a guarantee and must not be swept in as a continuation.
-                    if !out.is_empty() {
-                        break;
-                    }
-                } else if let Some((_, text)) = out.last_mut() {
-                    text.push(' ');
-                    text.push_str(body);
-                }
+            _ if raw.starts_with(' ') && !out.is_empty() => {
+                let (_, text) = out.last_mut().unwrap();
+                text.push(' ');
+                text.push_str(body);
             }
+            _ => break,
         }
     }
     out
@@ -856,7 +852,7 @@ pub const OBLIGATION_CASE_BINDINGS: &[(&str, &[&str])] = &[
 ];
 
 /// The two lines in `core.lumen` that contain `/// normative:` WITHOUT being obligations: the file
-/// documents its own annotation syntax using that syntax, and Appendix E refers to it in prose.
+/// documents its own annotation syntax using that syntax, and §4 (Conformance) refers to it in prose.
 ///
 /// They are listed because they are the live form of a hazard that has now bitten this file three
 /// times — an unanchored `grep -c '/// normative:'` counts them, giving 87 where the answer is 85,
@@ -1443,10 +1439,11 @@ fn d9_catalogue() -> (String, String) {
     let start = CORE_DOC
         .find("D.9 Problem codes")
         .expect("core.lumen has a D.9 Problem codes appendix");
+    // D.9 runs to the next top-level heading, or to the end of the file (it is the last item).
     let end = CORE_DOC[start..]
-        .find("Appendix E")
+        .find("\n## ")
         .map(|i| start + i)
-        .expect("D.9 is followed by Appendix E");
+        .unwrap_or(CORE_DOC.len());
     let block = CORE_DOC[start..end].to_string();
     let rest = format!("{}{}", &CORE_DOC[..start], &CORE_DOC[end..]);
     (block, rest)

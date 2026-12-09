@@ -50,7 +50,7 @@ export const revisionObligations = [
       "core.lumen.md#rep rep (on a representation id.rev is the resolved revision)",
       "core.lumen.md#StorageClass StorageClass (an Intrinsic resource carries a `rev` too, a content-derived validator; revisions are scope-wide)",
       "core.lumen.md#RevisionModel RevisionModel (versioned: the scope mints revisions)",
-      "core.lumen.md#Appendix E Appendix E 5 (under versioned, a revision per resource)",
+      "core.lumen.md#§4 guarantee 5 (under versioned, a revision per resource)",
     ],
     run: async (ctx) => {
       const { listed, reads } = await inventory(ctx);
