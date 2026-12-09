@@ -12,6 +12,10 @@ The normative specification is the generated output under **[`generated/`](gener
 
 /// OPEN (Donna): rename `src/packs` → `profiles` and adopt that terminology — a repo-wide wave, needs your go + coordination; left pending.
 
+## Guidance — `guidance/`
+
+[`guidance/`](guidance/) holds non-normative guidance notes. A note explains how to build on BDP in an area Core deliberately leaves to the deployment; it binds nobody. It is not part of the normative specification under `generated/`, and nothing in it qualifies a conformance result. Each note states in its own header which of its statements merely restate a rule already in force, which are proposals not yet landed, and which are advice.
+
 ## Changing the spec
 
 The specification is authored under `src/` and regenerated into `generated/`. [`formats/`](formats/) holds the Markdown ↔ JSON Schema / OpenAPI conventions the generated documents follow. A hand-edit to anything under `generated/` fails CI; edit the source and regenerate.
