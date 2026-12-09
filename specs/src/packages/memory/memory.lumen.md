@@ -11,7 +11,7 @@ It also models the five relationships that connect them, and a command surface d
 
 This file is the source of truth. The generators read the declarations in the ` ```lumen! ` fences below, extracted in document order by `scripts/lumen-md-extract.py`. Everything outside those fences is prose and is not extracted. The older `specs/src/packs/memory/memory.lumen` is kept until a removal decision but is no longer a generation source.
 
-Each declaration has a heading, an informative description, and its fence. What a conforming service must do is stated separately, in the **requirements** under each declaration. A requirement is a prose section introduced by a ` ```yaml ` block carrying its `id`, `type: requirement`, and `applies-to` (the declarations it governs). Each one names a single testable constraint.
+Each declaration follows one layout: a heading naming it; one or two sentences that are its description; its fence; a **Parameters** (or, for a record, **Fields**) list; for an operation, a **Returns** list, which for a `Result<T, E>` names the `success` value and each `failure`; then free-form prose. What a conforming service must do is stated separately, in the **requirements** that follow. A requirement is a prose section introduced by a ` ```yaml ` block carrying its `id`, `type: requirement`, and `applies-to` (the declarations it governs). Each one names a single testable constraint.
 
 ## Where this package comes from
 
@@ -55,11 +55,6 @@ The root of the package. A Memory is open and directly instantiable: plain Memor
 
 A unit of arbitrary knowledge.
 
-- `title` — An optional named-content label (`--title`).
-- `body` — The Markdown content (`--body`). It may be empty.
-- `status` — An optional descriptive label (`--status`). It adds no workflow transition.
-- `supersededBy` — Computed: the Memory's successor, if it has one (see [[#req.memory-superseded-by-computed]]).
-
 ```lumen!
 /// description: Memory — a unit of arbitrary knowledge. Plain memories exist and the Constraint family refines subtypes. `title`/`status` are the named-content labels; `body` is Markdown and MAY be empty.
 type Memory is Bead {
@@ -74,6 +69,13 @@ type Memory is Bead {
   computed supersededBy: ref<SupersededBy>,
 }
 ```
+
+**Fields**
+
+- `title` — An optional named-content label (`--title`).
+- `body` — The Markdown content (`--body`). It may be empty.
+- `status` — An optional descriptive label (`--status`). It adds no workflow transition.
+- `supersededBy` — Computed: the Memory's successor, if it has one (see [[#req.memory-superseded-by-computed]]).
 
 ```yaml
 id: req.memory-no-relationship-fields
@@ -103,8 +105,6 @@ A Constraint is a kind of Memory that expresses an obligation. Its obligations (
 
 The abstract base of the family. Only the four concrete subtypes below are instantiated: creating one requires a concrete type, while a read may select the whole family through the abstract name.
 
-- `subrequirementOf` — Computed: the Constraint's parent, if it has one (see [[#req.constraint-subrequirement-of-computed]]).
-
 ```lumen!
 /// description: Constraint — an obligation expressed as a Memory. Abstract: only the concrete subtypes below are instantiated (creation requires a concrete Type; a read may select the family through the abstract name).
 abstract type Constraint is Memory {
@@ -112,6 +112,10 @@ abstract type Constraint is Memory {
   computed subrequirementOf: ref<Subrequirement>,
 }
 ```
+
+**Fields**
+
+- `subrequirementOf` — Computed: the Constraint's parent, if it has one (see [[#req.constraint-subrequirement-of-computed]]).
 
 ```yaml
 id: req.constraint-subrequirement-of-computed
@@ -164,14 +168,16 @@ A link carries **no named content**. It is a pure structural edge, read by ident
 | `Subrequirement` | parent → child Constraint | parent | ≤1 incoming | forbidden |
 | `SubjectTo` | any Bead → Constraint | subject | many | — |
 
-#### §1.3.1 `References`
+#### `References`
 
-A context pointer between a Memory and any resource: the canonical "this refers to that". The Memory can be on either end. It is unowned, so writing it revises neither endpoint.
+A context pointer between a Memory and any resource: the canonical "this refers to that". It is unowned, so writing it revises neither endpoint.
 
 ```lumen!
 /// description: References — a context pointer linking a Memory and any resource, the Memory on EITHER end. UNOWNED: a write revises neither endpoint. The canonical "this refers to that".
 type References is rel<resource, resource> {}
 ```
+
+The Memory can be on either end.
 
 ```yaml
 id: req.references-endpoints
@@ -213,14 +219,16 @@ applies-to: ["#References"]
 
 References is unowned, so it takes no source-revision guard.
 
-#### §1.3.2 `SupersededBy`
+#### `SupersededBy`
 
-Normative succession: the old Memory (source) has been replaced by the new one (target), and readers should follow the new one for current guidance. The old Memory owns the link, so recording it revises the old Memory, not the new one. The two endpoints are distinct Memories.
+Normative succession: the old Memory (source) has been replaced by the new one (target), and readers should follow the new one for current guidance.
 
 ```lumen!
 /// description: SupersededBy — normative succession: OLD (source) has been replaced by NEW (target); readers should follow NEW for current guidance. OWNED by OLD: recording it revises OLD, not NEW. Both endpoints are distinct Memory identities.
 type SupersededBy is acyclic rel<Memory, Memory> {}
 ```
+
+The old Memory owns the link, so recording it revises the old Memory, not the new one. The two endpoints are distinct Memories.
 
 ```yaml
 id: req.superseded-by-one-successor
@@ -252,14 +260,16 @@ applies-to: ["#SupersededBy"]
 
 Recording succession does not approve the new Memory, change status, rewrite SubjectTo declarations, or erase history. The old Memory stays readable, and its References are unchanged.
 
-#### §1.3.3 `Requires`
+#### `Requires`
 
-A necessary dependency between two Constraints: the source's obligations include the target, which is maintained independently. The source owns the link. Stating the dependency neither executes either Constraint nor proves it is satisfied.
+A necessary dependency between two Constraints: the source's obligations include the target, which is maintained independently. The source owns the link.
 
 ```lumen!
 /// description: Requires — a necessary-dependency Link between two Constraints: SOURCE's obligations include TARGET, which is maintained independently. OWNED by SOURCE. Stating the dependency neither executes either Constraint nor proves satisfaction.
 type Requires is rel<Constraint, Constraint> {}
 ```
+
+Stating the dependency neither executes either Constraint nor proves it is satisfied.
 
 ```yaml
 id: req.requires-cycles
@@ -291,16 +301,18 @@ applies-to: ["#Requires"]
 
 Requires is owned, so a source-revision guard is accepted.
 
-#### §1.3.4 `Subrequirement`
+#### `Subrequirement`
 
-The child (target) is a subrequirement of the parent (source), nested to any depth. It refines `Requires`, since a subrequirement is a necessary dependency. The parent owns the link. It matches a `Specification` nesting its `Requirement`s and `Scenario`s.
-
-The declaration restates `acyclic rel<Constraint, Constraint>` alongside `is Requires`, because acyclicity is the part `Requires` does not have.
+The child (target) is a subrequirement of the parent (source), nested to any depth. The parent owns the link.
 
 ```lumen!
 /// description: Subrequirement — CHILD (target) is a subrequirement of PARENT (source), nested arbitrarily deep; a refinement of `Requires` (a subrequirement is a necessary dependency). OWNED by PARENT. Matches `Specification` nesting `Requirement`|`Scenario`.
 type Subrequirement is Requires, acyclic rel<Constraint, Constraint> {}
 ```
+
+It refines `Requires`, since a subrequirement is a necessary dependency, and it matches a `Specification` nesting its `Requirement`s and `Scenario`s.
+
+The declaration restates `acyclic rel<Constraint, Constraint>` alongside `is Requires`, because acyclicity is the part `Requires` does not have.
 
 ```yaml
 id: req.subrequirement-is-requires
@@ -342,7 +354,7 @@ applies-to: ["#Subrequirement"]
 
 Nesting children does not claim they cover all of the parent's obligations. The parent's own body still applies.
 
-#### §1.3.5 `SubjectTo`
+#### `SubjectTo`
 
 A declaration that a subject (source) is governed by a Constraint (target). The source may be any Bead whose installed type and writer support owning this link, and the subject owns the link under that installed ownership.
 
@@ -490,7 +502,7 @@ Each command creates one concrete relationship resource through core `create`, a
 
 #### `createReference`
 
-Creates a References link between a Memory and any resource, with the Memory on either end (§1.3.1). Only eligible pairs are accepted, a self-link is refused, and there is no owner guard. `bd memory reference`.
+Creates a References link between a Memory and any resource, with the Memory on either end (§1.3.1).
 
 ```lumen!
 /// description: Create a References Link between a Memory and any resource (the Memory on either end; unowned; §1.3.1). Eligible pairs only; a self-Link refuses; no owner guard. `bd memory reference`. (`memory/reference`.)
@@ -502,6 +514,20 @@ command createReference(
     referent: ref<resource>
   ) -> Result<rep<References>, ReferenceError>
 ```
+
+**Parameters**
+
+- `source` — One end of the link (positional 0).
+- `referent` — The other end (positional 1).
+
+**Returns**
+
+- `success` — The created `References` link.
+- `failure` — A `ReferenceError`:
+  - `ineligible-endpoints` — Neither end is a Memory.
+  - `self-link` — Both ends are the same resource.
+
+There is no owner guard, since References is unowned. `bd memory reference`.
 
 #### `supersedeMemory`
 
@@ -518,6 +544,19 @@ command supersedeMemory(
   ) -> Result<rep<SupersededBy>, SupersedeError>
 ```
 
+**Parameters**
+
+- `old` — The Memory being replaced (positional 0).
+- `new` — Its replacement (positional 1).
+
+**Returns**
+
+- `success` — The created `SupersededBy` link.
+- `failure` — A `SupersedeError`:
+  - `existing-successor` — `old` already has a successor.
+  - `would-cycle` — The link would close a cycle in the replacement graph.
+  - `ineligible-endpoint` — An endpoint is not an eligible Memory.
+
 #### `createRequires`
 
 Records that one Constraint requires another, creating the owned `Requires` link (§1.3.3). `bd memory requires`.
@@ -532,6 +571,18 @@ command createRequires(
     dependency: ref<Constraint>
   ) -> Result<rep<Requires>, RequiresError>
 ```
+
+**Parameters**
+
+- `dependent` — The Constraint that requires (positional 0).
+- `dependency` — The Constraint it requires (positional 1).
+
+**Returns**
+
+- `success` — The created `Requires` link.
+- `failure` — A `RequiresError`:
+  - `ineligible-endpoints` — An endpoint is not a Constraint.
+  - `self-link` — Both ends are the same Constraint.
 
 #### `createSubrequirement`
 
@@ -548,9 +599,22 @@ command createSubrequirement(
   ) -> Result<rep<Subrequirement>, SubrequirementError>
 ```
 
+**Parameters**
+
+- `parent` — The enclosing Constraint (positional 0).
+- `child` — The Constraint nested under it (positional 1).
+
+**Returns**
+
+- `success` — The created `Subrequirement` link.
+- `failure` — A `SubrequirementError`:
+  - `existing-parent` — `child` already has a parent.
+  - `would-cycle` — The link would close a cycle in the Subrequirement graph.
+  - `ineligible-endpoints` — An endpoint is not a Constraint.
+
 #### `createSubjectTo`
 
-Declares that a Bead is subject to a Constraint, creating the owned `SubjectTo` link (§1.3.5). The source must have ownership support installed. `bd memory subject-to`.
+Declares that a Bead is subject to a Constraint, creating the owned `SubjectTo` link (§1.3.5).
 
 ```lumen!
 /// description: Declare that a Bead is subject to a Constraint — creates the owned `SubjectTo` Link (§1.3.5). Source must install ownership support. `bd memory subject-to`. (`memory/subject-to`.)
@@ -562,6 +626,21 @@ command createSubjectTo(
     constraint: ref<Constraint>
   ) -> Result<rep<SubjectTo>, SubjectToError>
 ```
+
+**Parameters**
+
+- `subject` — The governed Bead (positional 0).
+- `constraint` — The Constraint that governs it (positional 1).
+
+**Returns**
+
+- `success` — The created `SubjectTo` link.
+- `failure` — A `SubjectToError`:
+  - `ineligible-target` — `constraint` is not a Constraint.
+  - `self-link` — Both ends are the same resource.
+  - `ownership-unsupported` — `subject`'s installed type does not support owning this link.
+
+The source must have ownership support installed. `bd memory subject-to`.
 
 ### §2.C Relationship reads
 
@@ -592,6 +671,15 @@ fn listReferences(
   ) -> [ rep<resource> ]
 ```
 
+**Parameters**
+
+- `root` — Where to start (positional 0).
+- `depth` — How many hops to follow (`--depth`).
+
+**Returns**
+
+The resources reached, as full representations: they can be of any type, so there is no lean summary for them.
+
 #### `listReferencedBy`
 
 The resources that directly reference the root: its incoming References, one hop.
@@ -604,6 +692,14 @@ fn listReferencedBy(
     root: ref<resource>
   ) -> [ rep<resource> ]
 ```
+
+**Parameters**
+
+- `root` — The resource whose referrers to list (positional 0).
+
+**Returns**
+
+The referring resources, as full representations.
 
 #### `getSuccessorChain`
 
@@ -620,6 +716,15 @@ fn getSuccessorChain(
   ) -> [ MemorySummary ]
 ```
 
+**Parameters**
+
+- `root` — The Memory to start from (positional 0).
+- `depth` — How many successors to follow (`--depth`).
+
+**Returns**
+
+The successors in chain order, as `MemorySummary` rows.
+
 #### `listSupersedes`
 
 The Memories the root directly supersedes: its incoming SupersededBy links, one hop.
@@ -632,6 +737,14 @@ fn listSupersedes(
     root: ref<Memory>
   ) -> [ MemorySummary ]
 ```
+
+**Parameters**
+
+- `root` — The Memory whose predecessors to list (positional 0).
+
+**Returns**
+
+The superseded Memories, as `MemorySummary` rows.
 
 #### `listRequirements`
 
@@ -648,6 +761,15 @@ fn listRequirements(
   ) -> [ MemorySummary ]
 ```
 
+**Parameters**
+
+- `root` — The Constraint to start from (positional 0).
+- `depth` — How many hops to follow (`--depth`).
+
+**Returns**
+
+The required Constraints, as `MemorySummary` rows.
+
 #### `listRequiredBy`
 
 The Constraints that directly require the root: its incoming Requires links, one hop.
@@ -660,6 +782,14 @@ fn listRequiredBy(
     root: ref<Constraint>
   ) -> [ MemorySummary ]
 ```
+
+**Parameters**
+
+- `root` — The Constraint whose dependents to list (positional 0).
+
+**Returns**
+
+The requiring Constraints, as `MemorySummary` rows.
 
 #### `getSubrequirements`
 
@@ -676,6 +806,15 @@ fn getSubrequirements(
   ) -> [ MemorySummary ]
 ```
 
+**Parameters**
+
+- `root` — The parent Constraint (positional 0).
+- `depth` — How many levels to descend (`--depth`).
+
+**Returns**
+
+The subrequirements, as `MemorySummary` rows.
+
 #### `getParent`
 
 A Constraint's parent: its incoming Subrequirement link, one hop, so zero or one result.
@@ -689,9 +828,17 @@ fn getParent(
   ) -> [ MemorySummary ]
 ```
 
+**Parameters**
+
+- `root` — The Constraint whose parent to find (positional 0).
+
+**Returns**
+
+The parent as a one-row list, or an empty list when there is none.
+
 #### `listConstraints`
 
-The obligations that explicitly govern a subject. The read follows SubjectTo from the subject, then those Constraints' Requires. It is a staged bound, not one generic traversal.
+The obligations that explicitly govern a subject: the Constraints it is subject to, then what those Constraints require.
 
 ```lumen!
 /// description: The obligations explicitly governing a subject — the Constraints reached from the subject over SubjectTo, then those Constraints' Requires (a staged bound, not one generic traversal). (`memory/constraints`.)
@@ -701,6 +848,16 @@ fn listConstraints(
     subject: ref<Bead>
   ) -> [ MemorySummary ]
 ```
+
+**Parameters**
+
+- `subject` — The governed Bead (positional 0).
+
+**Returns**
+
+The governing Constraints, as `MemorySummary` rows.
+
+The read follows SubjectTo from the subject, then those Constraints' Requires. It is a staged bound, not one generic traversal.
 
 #### `listSubjects`
 
@@ -715,6 +872,14 @@ fn listSubjects(
   ) -> [ rep<Bead> ]
 ```
 
+**Parameters**
+
+- `constraint` — The Constraint whose subjects to list (positional 0).
+
+**Returns**
+
+The governed Beads, as full representations.
+
 > [!question] Open: a lean row for arbitrary resources
 > The three cross-resource reads (`references`, `referenced-by`, `subjects`) reach arbitrary resources, so they return `rep<resource>` or `rep<Bead>` rather than a lean summary. A lean cross-type row (ref, display label and type) would need a core-level `ResourceSummary`. This is parked as a core question.
 
@@ -726,7 +891,7 @@ Each adds no behaviour beyond the one core primitive it renders. Writes are `com
 
 #### `remember`
 
-Creates a Memory, or upserts onto `--key` when one is given: the Memory spelling of `put` or `create`. It returns the stored content as a `MemoryView`. Available as `bd memory remember` and top-level `remember`.
+Creates a Memory, or upserts onto `--key` when one is given: the Memory spelling of `put` or `create`.
 
 ```lumen!
 /// description: Remember a Memory — create one, or upsert onto `--key` when given; the Memory spelling of `put`/`create` (§2.A). Returns the stored content (lean `MemoryView`; full envelope via `bd show`). `bd memory remember` / top-level `remember`. (`memory/remember`.)
@@ -741,6 +906,18 @@ command remember(
   ) -> MemoryView
 ```
 
+**Parameters**
+
+- `title` — The Memory's title (positional 0).
+- `key` — Upsert onto this id instead of creating (`--key`).
+- `body` — The Markdown content (`--body`).
+
+**Returns**
+
+The stored content, as a `MemoryView`; `bd show` gives the full envelope.
+
+Available as `bd memory remember` and top-level `remember`.
+
 #### `recall`
 
 Reads a Memory by id and returns its content (`title`, `status` and `body`), not the provenance envelope. Available as `bd memory recall` and top-level `recall`.
@@ -754,9 +931,17 @@ fn recall(
   ) -> MemoryView
 ```
 
+**Parameters**
+
+- `key` — The Memory's id (positional 0).
+
+**Returns**
+
+Its content as a `MemoryView`, without the provenance envelope.
+
 #### `forget`
 
-Deletes a Memory by id: the Memory spelling of `delete`. It returns the tombstone `Rev` ([[core.lumen#delete]]), and is idempotent on an existing Memory. Available as `bd memory forget` and top-level `forget`.
+Deletes a Memory by id: the Memory spelling of `delete`. It is idempotent on an existing Memory.
 
 ```lumen!
 /// description: Forget a Memory by id — the Memory spelling of `delete`; returns the tombstone `Rev` ([[core.lumen#delete]]). Idempotent on an existing Memory. `bd memory forget` / top-level `forget`. (`memory/forget`.)
@@ -766,6 +951,16 @@ idempotent command forget(
     key: Id
   ) -> Rev
 ```
+
+**Parameters**
+
+- `key` — The Memory's id (positional 0).
+
+**Returns**
+
+The tombstone `Rev` ([[core.lumen#delete]]).
+
+Available as `bd memory forget` and top-level `forget`.
 
 #### `memories`
 
@@ -779,3 +974,11 @@ fn memories(
     searchText?: string
   ) -> [ MemorySummary ]
 ```
+
+**Parameters**
+
+- `searchText` — Narrows the list (positional 0).
+
+**Returns**
+
+The matching Memories, as `MemorySummary` rows.
