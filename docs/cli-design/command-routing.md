@@ -391,28 +391,46 @@ patch to an issue's title or priority is untouched. So is a patch that moves `st
 to blocked, because nothing is broken by it. Only the patch that would leave a done status with
 no close bundle is refused.
 
-Core already has both halves of this. `patch` must "validate against the representation the
-patch would produce", and `validation-failed` (400) is defined as "a well-formed body whose
-values violate a declared constraint". So B needs no new fault and no new wire shape. It needs
-the issue package to declare two things:
+**No Core change is needed** (Lydia, 2026-12-09, checked against `core.lumen` at `0a8d3e02`).
+`patch` must already "validate against the representation the patch would produce", and
+`validation-failed` (400) is already defined as "a well-formed body whose values violate a
+declared constraint". Two package-side pieces are available:
 
-- the close bundle (`closedAt`, `closeReason`, `startedAt`) as `readonly`, so a patch cannot
-  fake a close by writing them itself (`patch` already faults on `readonly` members);
-- the constraint "a done status requires `closedAt`".
+- **(a) The close bundle as `readonly`** (`closedAt`, `closeReason`, `startedAt`). `patch`
+  already faults `invalid-parameter` on a `readonly` member, so a patch could not fake a close
+  by writing the bundle itself.
+- **(b) The invariant "a done status requires `closedAt`".** This is not one of Core's
+  structural schema constraints; those are per-field only. It has two homes that need no Core
+  change. If the done statuses are a fixed list, it can ride the JSON Schema escape
+  (`if`/`then`). If they are scope configuration, which is the likely case, the service
+  enforces it under its existing duty to validate the result. The fault is `validation-failed`.
 
-With both, a raw patch to a done status can never produce a valid issue, and the fault names
-`closeIssue`. `put` ignores `readonly` members by rule, so a `get` then `put` round trip stays
-safe.
+The fault can name the operation to use. Core's `Problem` has no member for that, but the
+package may add its own extension member, and may say it in `detail`.
+
+**(a) has a price, and it changes my recommendation for 0.2.3.** `import` is `put`/`create`,
+and both ignore `readonly` members. So with the bundle `readonly`, a current-state import of a
+closed issue drops `closedAt`, breaks invariant (b), and is rejected for that record
+(`Conflicted`). Lydia reads history-restore as the faithful path for closed issues. The text
+says a history file is replayed in commit order; it does not say read-only members are
+restored, so I would not rely on that until a sentence says so. Moving closed issues between
+services is something the bridge must do.
+
+| | A status-only patch to a done status | A patch that writes status and the bundle together | Importing a closed issue |
+|---|---|---|---|
+| (b) alone | rejected | accepted: a coherent closed issue, but `closeIssue`'s own checks (open children) did not run | works |
+| (a) + (b) | rejected | rejected | does not work by current-state import |
+
+I recommend **(b) alone for 0.2.3**. It stops the damage that actually happens, the incoherent
+issue, and keeps import working. Add (a) once `import` has an answer for `readonly` members.
 
 **What B does not cover.** A service that does not host the issue package cannot know the rule,
 so there a raw `patch` is blind whatever we rule. That is why bd itself never sends a managed
 write as a bare `patch` (D3).
 
-**Timing.** #579 defers this to 0.2.4, pending Lydia's read on whether the declaration fits in
-the package or needs Core. Asked 2026-12-09, with the reading above: no Core change, two
-package declarations. If she confirms, take it in 0.2.3. If not, 0.2.3 ships C on the service
-with bd refusing on the client, and B lands in 0.2.4. One thing is open either way: how
-`import` carries `readonly` members between services, which the close bundle would then be.
+**Timing.** #579 deferred this to 0.2.4 pending Lydia's read. Her read is in: package work, no
+wire change, no objection under the freeze. So it can land in 0.2.3, sequenced with the issue
+package enrichment on #729.
 
 ## How this fits the earlier rulings
 
