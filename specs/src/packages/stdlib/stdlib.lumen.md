@@ -64,7 +64,7 @@ A resource that points at a target resource and carries its own payload. It is a
 /// Annotation — a rev-neutral resource that points AT a target resource and carries its own payload. `abstract` — only the concrete annotations below are instantiated.
 abstract type Annotation is Bead {
   /// The annotated resource, as a soft reference.
-  target: ref<resource>,          // the annotated resource — a SOFT reference
+  target: ref<resource>,
 }
 ```
 
@@ -117,10 +117,12 @@ Free-text commentary on a target resource.
 type Comment is Annotation {
   /// The comment text.
   body:            text,
+
   /// Computed: the creating actor, projected from the Comment's provenance. It is not a write input.
-  computed author: text,          // the creating actor, projected from provenance — not a write input
+  computed author: text,
+
   /// Optional: a soft reference to the parent comment. It carries thread structure only, and a reply shares its parent's target.
-  inReplyTo?:      ref<Comment>,  // SOFT ref to the parent comment — thread structure only; shares the parent's target
+  inReplyTo?:      ref<Comment>,
 }
 ```
 
@@ -195,8 +197,8 @@ A named tag on a target resource. Its natural key is (`target`, `name`): there i
 ```lumen!
 /// Label — a named tag on a target resource. Its natural key is (`target`, `name`): at most one Label of a given `name` on a given target, and a same-key re-add is an upsert onto the one id.
 type Label is Annotation {
-  /// The tag. Together with `target`, it is the natural key.
-  name: text,                     // natural key with `target` — pack-layer guard in 0.2.3; see KEY ENFORCEMENT above
+  /// The tag. Together with `target`, it is the natural key, which 0.2.3 enforces with a package-layer upsert guard (§1.2).
+  name: text,
 }
 ```
 
@@ -307,6 +309,7 @@ One sort key over a result set. `sort` parameters take an ordered list, where th
 type Sort = {
   /// The field to sort on.
   field: FieldPath,
+
   /// `asc` (the default) or `desc`.
   order: "asc" | "desc" = "asc"
 }
@@ -321,12 +324,16 @@ The current resources in `scope` that match a `QueryExpr`, ordered by `sort` and
 fn query(
     /// Where to look.
     scope: Scope,
+
     /// The predicate.
     where: QueryExpr,
+
     /// The sort keys, primary first.
     sort?: [ Sort ],
+
     /// Projects each resource.
     select?: selector,
+
     /// Core read options ([[core.lumen#ReadRequest]]).
     request?: ReadRequest
   )
@@ -384,8 +391,10 @@ One ranked search result.
 type SearchHit = {
   /// The matched resource.
   resource: ref<resource>,
+
   /// Its relevance: higher is better. The scale is set by the service and is comparable only within one response.
   score:    number,
+
   /// An optional highlighted excerpt.
   snippet?: string
 }
@@ -400,18 +409,23 @@ Ranked text search over resource bodies in `scope`: the matches for `text`, best
 --- cli.name: "search"
 fn search(
     scope:   Scope,
+
     /// What to search for (positional).
     --- cli.positional: 0
     text:    string,
+
     /// Pre-filters the corpus, with the same predicate language as `query`.
     --- cli.flag: --where
     where?:  QueryExpr,
+
     /// Lexical (the default), semantic or hybrid.
     --- cli.flag: --mode
     mode?:   SearchMode = "lexical",
+
     /// Expands each hit's resource inline.
     --- cli.flag: --select
     select?: selector,
+
     /// The most hits to return (`-n`).
     --- cli.alias: -n
     limit?:  integer
@@ -463,6 +477,7 @@ One resource reached by a traversal.
 type GraphNode = {
   /// The resource.
   resource: ref<resource>,
+
   /// The fewest hops from any root at which it was found.
   depth: integer
 }
@@ -477,10 +492,13 @@ One relationship traversed: the edge resource itself and its endpoints, denormal
 type GraphEdge = {
   /// The edge resource.
   edge:   ref<resource>,
+
   /// Its type path.
   type:   PathString,
+
   /// Its source endpoint.
   source: ref<resource>,
+
   /// Its target endpoint.
   target: ref<resource>
 }
@@ -508,16 +526,20 @@ fn graph(
     /// Where to start (positional).
     --- cli.positional: 0
     roots:      [ ref<resource> ],
+
     /// Which `rel<>` types to follow, by type-path prefix. Absent means all.
     --- cli.flag: --edge-types
     edgeTypes?: [ PathString ],
+
     /// `out` follows source to target (the default), `in` follows target to source, and `both` follows either.
     --- cli.flag: --direction
     direction?: "out" | "in" | "both" = "out",
+
     /// The most hops to take (`-d`). The default is 1.
     --- cli.alias: -d
     --- cli.flag: --depth
     depth?:     integer = 1,
+
     /// Expands each node's resource inline.
     --- cli.flag: --select
     select?:    selector
@@ -561,8 +583,10 @@ One invocation inside a `batch`.
 type BatchItem = {
   /// A caller label, echoed on the matching result.
   id:        string,
+
   /// The op to run: a primitive name like `create`, `patch` or `delete`, or an operation path like `issue/claim`.
   op:        PathString,
+
   /// Its inputs, in the same name/value shape as [[core.lumen#Request]]. They carry every input, including the subject or target resource as a named value.
   arguments: [ { name: string, value: any } ]
 }
@@ -587,6 +611,7 @@ The fate of one `BatchItem`, matched by `id`: the item's own `Outcome` (success,
 type BatchResult = {
   /// The item's caller label.
   id: string,
+
   /// How the item settled.
   outcome: Outcome<any, any>
 }
@@ -601,6 +626,7 @@ Runs many invocations in one request, applying the items in array order. `bd bat
 command batch(
     /// The invocations.
     items: [ BatchItem ],
+
     /// `false` (the default) runs the items independently and best-effort: each result stands alone, and partial success is normal. `true` runs them in one transaction: all commit or none.
     atomic?: bool = false
   )
@@ -670,6 +696,7 @@ The number of current resources in `scope` that match `where`, computed by the s
 fn count(
     /// Where to count.
     scope:  Scope,
+
     /// The predicate (`--where`).
     --- cli.flag: --where
     where?: QueryExpr
@@ -704,6 +731,7 @@ Resolves many refs within one scope against a single consistent snapshot, and re
 fn getMany(
     /// The refs to resolve.
     refs:    [ ref<any> ],
+
     /// Projects each hit.
     select?: selector
   )
@@ -760,6 +788,7 @@ The result of [[#getMany]]: the hits, each tagged with the ref the caller passed
 type GetManyResult = {
   /// The resolved hits, in request order.
   found:   [ GetManyHit ],
+
   /// The refs that did not resolve — absent, or retired (unpinned).
   missing: [ MissingRef ]
 }
@@ -774,6 +803,7 @@ One resolved hit in [[#getMany]]: the input ref (so an alias resolves back to it
 type GetManyHit = {
   /// The ref the caller passed (an alias name is preserved here, though `resource.id` is the canonical target).
   ref:      ref<any>,
+
   /// The resolved representation, projected by `select`.
   resource: Resource
 }
@@ -788,6 +818,7 @@ One ref that did not resolve in [[#getMany]].
 type MissingRef = {
   /// The ref that did not resolve.
   ref:      ref<any>,
+
   /// True when the target is retired (a tombstone, unpinned 410); absent when the target or pinned revision does not exist (404).
   retired?: bool
 }
@@ -861,8 +892,10 @@ Resources not updated within `olderThan`: the "possibly abandoned" view (native 
 fn stale(
     /// How long since the last update.
     olderThan: Duration,
+
     /// Pre-filters the set.
     where?: QueryExpr,
+
     /// Caps the result.
     limit?: integer
   )
@@ -895,8 +928,10 @@ Groups of resources whose content is exactly identical (native `bd duplicates`, 
 fn duplicates(
     /// The type to check.
     type: PathString,
+
     /// The `FieldPath` set that defines "content". A type may declare a default content key as metadata.
     fields?: [ FieldPath ],
+
     /// Pre-filters the set.
     where?: QueryExpr
   )
@@ -933,6 +968,7 @@ A set of resources sharing identical content.
 type DuplicateGroup = {
   /// The duplicates.
   members: [ ref<resource> ],
+
   /// Optionally, the shared content key.
   contentKey?: string
 }
@@ -947,14 +983,19 @@ Pairs of similar (not identical) resources, ranked: the fuzzy counterpart to `du
 fn similar(
     /// The type to check.
     type: PathString,
+
     /// The scorer. `lexical` is the default.
     mode?: string = "lexical",
+
     /// The lowest score to report.
     threshold?: number,
+
     /// The fields to compare.
     fields?: [ FieldPath ],
+
     /// Pre-filters the set.
     where?: QueryExpr,
+
     /// Caps the result.
     limit?: integer
   )
@@ -1001,10 +1042,13 @@ One scored pair of similar resources.
 type SimilarPair = {
   /// One resource of the pair.
   a: ref<resource>,
+
   /// The other.
   b: ref<resource>,
+
   /// How similar they are.
   score: number,
+
   /// Optionally, why they were judged similar.
   reason?: string
 }
@@ -1023,6 +1067,7 @@ Checks resources against their **type's** declared requirements and reports what
 fn lint(
     /// Scopes the set to check.
     where?: QueryExpr,
+
     /// Caps the result.
     limit?: integer
   )
@@ -1059,6 +1104,7 @@ One resource's lint findings.
 type LintResult = {
   /// The resource checked.
   resource: ref<resource>,
+
   /// What is wrong, such as missing sections or warnings.
   findings: [ string ]
 }
@@ -1077,12 +1123,16 @@ Retires many resources: the `stdlib` facade over core's [[core.lumen#delete]] pr
 --- cli.name: "delete"
 command deleteMany(
     refs:          [ unpinned<any> ],
+
     /// Cascade intention, applied per target — `false`/absent RESTRICTS (a target with a `cascade`-typed dependent settles `blocked`), `true` REAPS them transitively (listed per target in `DeleteOutcome.retired`). Exactly `delete`'s `cascade` ([[core.lumen#delete]]).
     cascade?:      bool = false,
+
     /// Compute the full outcome — every tombstone and cascade — without committing.
     dryRun?:       bool = false,
+
     /// Revision guard; SINGLE-ref only (faults `400` when `len(refs) ≠ 1`). Retire only if the one target still matches this revision; else that target is `blocked`.
     ifRevision?:   Rev,
+
     /// State guard. Retire a target only if it satisfies this Filter; else that target is `blocked`.
     precondition?: Filter
   )
@@ -1165,12 +1215,16 @@ The fate of one requested target in [[#deleteMany]].
 type DeleteOutcome = {
   /// The target this outcome is for.
   ref:      ref<any>,
+
   /// `deleted` (tombstone minted), `would-delete` (a `dryRun` projection of a real retirement), `skipped` (idempotent — already retired), `not-found` (never existed), or `blocked` (a guard refused it, or — under restrict — a `cascade`-typed dependent stands, reason `referential-integrity`).
   status:   "deleted" | "would-delete" | "skipped" | "not-found" | "blocked",
+
   /// The tombstone revision — minted now on `deleted`, or the existing one on `skipped` (matching `delete`'s idempotent return).
   rev?:     Rev,
+
   /// Every id retired for this target — the target itself plus, under `cascade`, its transitive `cascade`-typed structural dependents; in a `dryRun`, what WOULD be retired (unpinned refs, since no rev is minted).
   retired?: [ ref<any> ],
+
   /// Why, when `blocked`, `skipped`, or `not-found` (e.g. `referential-integrity` for a restricted cascade).
   reason?:  string
 }
@@ -1193,6 +1247,7 @@ Enumerates the `PackageMember`s a scope hosts: its reflected type, operation and
 fn reflect(
     /// Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL). Absent ⇒ every authority in scope. Binding-independent.
     authority?:  Authority,
+
     /// Filter to one refinement — BeadType (`"type"`) / Operation / Channel. Absent ⇒ all three.
     memberType?: "type" | "operation" | "channel"
   )

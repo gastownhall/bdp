@@ -61,14 +61,15 @@ type Memory is Bead {
   /// An optional named-content label (`--title`).
   --- cli.flag: --title
   title?:  string { minLength: 1 },
+
   /// The Markdown content (`--body`). It may be empty.
   --- cli.flag: --body
-  body:    markdown,                       // Markdown; may be empty
+  body:    markdown,
+
   /// An optional descriptive label (`--status`). It adds no workflow transition.
   --- cli.flag: --status
-  status?: string { minLength: 1 },        // descriptive label; adds no workflow transition
+  status?: string { minLength: 1 },
 
-  // -- computed: the ≤1 outgoing replacement, projected from the owning Link --
   /// Computed: the Memory's successor, if it has one (see [[#req.memory-superseded-by-computed]]).
   computed supersededBy: ref<SupersededBy>,
 }
@@ -105,7 +106,6 @@ The abstract base of the family. Only the four concrete subtypes below are insta
 ```lumen!
 /// Constraint — an obligation expressed as a Memory. Abstract: only the concrete subtypes below are instantiated (creation requires a concrete Type; a read may select the family through the abstract name).
 abstract type Constraint is Memory {
-  // -- computed: the ≤1 parent, projected from the owning Subrequirement Link --
   /// Computed: the Constraint's parent, if it has one (see [[#req.constraint-subrequirement-of-computed]]).
   computed subrequirementOf: ref<Subrequirement>,
 }
@@ -531,6 +531,7 @@ command createReference(
     /// One end of the link (positional 0).
     --- cli.positional: 0
     source: ref<resource>,
+
     /// The other end (positional 1).
     --- cli.positional: 1
     referent: ref<resource>
@@ -552,6 +553,7 @@ command supersedeMemory(
     /// The Memory being replaced (positional 0).
     --- cli.positional: 0
     old: ref<Memory>,
+
     /// Its replacement (positional 1).
     --- cli.positional: 1
     new: ref<Memory>
@@ -571,6 +573,7 @@ command createRequires(
     /// The Constraint that requires (positional 0).
     --- cli.positional: 0
     dependent: ref<Constraint>,
+
     /// The Constraint it requires (positional 1).
     --- cli.positional: 1
     dependency: ref<Constraint>
@@ -590,6 +593,7 @@ command createSubrequirement(
     /// The enclosing Constraint (positional 0).
     --- cli.positional: 0
     parent: ref<Constraint>,
+
     /// The Constraint nested under it (positional 1).
     --- cli.positional: 1
     child: ref<Constraint>
@@ -609,6 +613,7 @@ command createSubjectTo(
     /// The governed Bead (positional 0).
     --- cli.positional: 0
     subject: ref<Bead>,
+
     /// The Constraint that governs it (positional 1).
     --- cli.positional: 1
     constraint: ref<Constraint>
@@ -644,6 +649,7 @@ fn listReferences(
     /// Where to start (positional 0).
     --- cli.positional: 0
     root:   ref<resource>,
+
     /// How many hops to follow (`--depth`).
     --- cli.flag: --depth
     depth?: integer
@@ -679,6 +685,7 @@ fn getSuccessorChain(
     /// The Memory to start from (positional 0).
     --- cli.positional: 0
     root:   ref<Memory>,
+
     /// How many successors to follow (`--depth`).
     --- cli.flag: --depth
     depth?: integer
@@ -714,6 +721,7 @@ fn listRequirements(
     /// The Constraint to start from (positional 0).
     --- cli.positional: 0
     root:   ref<Constraint>,
+
     /// How many hops to follow (`--depth`).
     --- cli.flag: --depth
     depth?: integer
@@ -749,6 +757,7 @@ fn getSubrequirements(
     /// The parent Constraint (positional 0).
     --- cli.positional: 0
     root:   ref<Constraint>,
+
     /// How many levels to descend (`--depth`).
     --- cli.flag: --depth
     depth?: integer
@@ -827,9 +836,11 @@ command remember(
     /// The Memory's title (positional 0).
     --- cli.positional: 0
     title: string,
+
     /// Upsert onto this id instead of creating (`--key`).
     --- cli.flag: --key
     key?:  Id,
+
     /// The Markdown content (`--body`).
     --- cli.flag: --body
     body?: markdown

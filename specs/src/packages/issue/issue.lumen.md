@@ -41,117 +41,113 @@ A unit of work. It holds its own work, lifecycle and lease state; its dependency
 /// Issue — a unit of work. `owner`/`assignee` are native human strings, deliberately NOT BDP refs (outside BDP attribution).
 
 type Issue is Bead {
-  // -- required --
   /// The issue's one-line title; required, 1–255 characters.
   --- cli.positional: 0
   title:    string { minLength: 1, maxLength: 255 },
-  // a built-in or provider-configured value
+
   /// A free, provider-configured status label such as `open` or `in_progress`. It is not the canonical open/closed signal; `closedAt` is.
   --- cli.alias: -s
   --- cli.default: open
-  status:   string { minLength: 1 },             // free, provider-configured; canonical open/closed is `closedAt` (§lifecycle), not this label
-  // 0 = P0; never absent
+  status:   string { minLength: 1 },
+
   /// 0 (P0, the highest) to 4; never absent, and 2 by default on the CLI.
   --- cli.alias: -p
   --- cli.default: 2
   priority: integer { 0..4 },
 
-  // -- optional work fields --
   /// The body of the issue.
   --- cli.alias: -d
   description?:        text,
+
   /// What must be true for the issue to be done.
   --- cli.flag: --acceptance
   acceptanceCriteria?: text,
+
   /// Design notes.
   design?:             text,
+
   /// Free working notes.
   notes?:              text,
-  // owner/assignee are native human strings — NOT BDP refs
+
   /// Who owns the issue, as a native human string, not a BDP ref.
   owner?:              string { maxLength: 255 },
+
   /// Who is working the issue, as a native human string, not a BDP ref.
   --- cli.alias: -a
   assignee?:           string { maxLength: 255 },
+
   /// The estimated effort in minutes.
   --- cli.alias: -e
   --- cli.flag: --estimate
   estimatedMinutes?:   integer { min: 0 },
+
   /// The specification this issue implements.
   --- cli.flag: --spec-id
   specId?:             text,
+
   /// A reference into an external tracker.
   --- cli.flag: --external-ref
   externalRef?:        string,
-  // native federation origin — the adapter/system a cross-system import came through
+
   /// The adapter or system a cross-system import came through (native federation origin).
   sourceSystem?:       text,
 
-  // -- lifecycle (set by the lifecycle ops, not by patch; createdAt lives on Resource) --
   /// When work started; set by `claimIssue`.
   startedAt?:   Timestamp,
+
   /// When the issue closed; null while it is open. This is the canonical closed signal.
   closedAt?:    Timestamp,
+
   /// Why the issue closed.
   closeReason?: text,
-  // hide from ready work until this time
+
   /// Hide the issue from ready work until this time.
   --- cli.flag: --defer
   deferUntil?:  Timestamp,
+
   /// When the issue is due.
   --- cli.flag: --due
   dueAt?:       Timestamp,
 
-  // a persistent context marker, not a work item
   /// Marks a persistent context marker rather than a work item.
   pinned?: bool,
 
-  // -- computed: readiness over the dependency graph (revision-transparent) --
-  // LIFECYCLE (confirmed): the canonical "closed" signal is `closedAt` being set —
-  // NOT the free `status` string; open ⇔ `closedAt` null (and not deferred). Lifecycle
-  // transitions are owned by the verbs, never a raw patch: `claimIssue` sets `status` +
-  // a lease (+ `startedAt`); `closeIssue`/`reopenIssue` write the
-  // `closedAt`/`closeReason`/`closedBySession` bundle. Routing the generic `update`
-  // through a stdlib `updateResource` facade (so `bd update --status <done>` delegates to
-  // the verbs) + the symmetric `createResource` are tracked for RC4.
-  // isBlocked(X) = X is the SOURCE of an open hard-blocking edge whose TARGET (the blocker) is unclosed (`closedAt` null)
   /// Computed: the issue is the source of an open hard-blocking edge whose target (the blocker) is unclosed.
   computed isBlocked:      bool,
+
   /// Computed: how many such blockers there are.
   computed blockedByCount: integer,
 
-  // -- computed: annotation + edge projections (reverse lookups; see §1.2 and the stdlib annotation model) --
   /// Computed: the `Label` annotations whose `target` is this issue.
-  computed labels:       set<ref<Label>>,  // OPEN (lean pass): project label VALUES (set<text>) instead of refs?
+  computed labels:       set<ref<Label>>,
+
   /// Computed: the `Comment` annotations whose `target` is this issue, ordered by `(createdAt, id)`.
-  computed comments:     [ ref<Comment> ],  // OPEN (lean pass): project the product's comment shape instead of refs?
+  computed comments:     [ ref<Comment> ],
+
   /// Computed: the `Dependency` edges whose source is this issue.
   computed dependencies: [ ref<Dependency> ],
 
-  // -- computed: provenance projection --
-  // createdBy — the create actor, projected from provenance (beads' created_by), for
-  // wire-shape parity; the sibling of updatedAt (= provenance.committedAt). Never authored.
-  /// Computed: the create actor, projected from provenance (the sibling of `updatedAt`); never authored.
+  /// Computed: the create actor, projected from provenance (the sibling of `updatedAt`) for wire-shape parity with native `created_by`; never authored.
   computed createdBy: text,
 
-  // -- readonly: service-stored state — non-settable, but NOT
-  //    revision-transparent (so NOT `computed`, which is DERIVED). The reference
-  //    backend proved the distinction: a lease is stored, not recomputed. --
   /// Read-only: the session that closed the issue.
   readonly closedBySession:  text,
-  // arrivalSeq = commit-ordered create sequence (ephemeral-plane rows)
+
   /// Read-only: the commit-ordered create sequence, for ephemeral-plane rows.
   readonly arrivalSeq:       integer,
-  // lease / heartbeat (ephemeral, node-local; absent when unclaimed)
-  /// Read-only: when the current claim lease expires; absent when unclaimed.
+
+  /// Read-only: when the current claim lease expires; absent when unclaimed. Lease and heartbeat state is ephemeral and node-local.
   readonly leaseExpiresAt:   Timestamp,
+
   /// Read-only: the last heartbeat on the current claim.
   readonly heartbeatAt:      Timestamp,
+
   /// Read-only: the node that granted the current lease.
   readonly leaseGrantedNode: text,
-  // compaction state
+
   /// Read-only: how many times the issue has been compacted.
   readonly compactionLevel:  integer,
+
   /// Read-only: when the issue was last compacted.
   readonly compactedAt:      Timestamp,
 }
@@ -159,7 +155,9 @@ type Issue is Bead {
 
 **Computed versus read-only.** A `computed` field is *derived* and revision-transparent. A `readonly` field is service-stored state: callers cannot set it, but it is not revision-transparent. The reference backend proved the distinction: a lease is stored, not recomputed.
 
-**The lifecycle.** The canonical closed signal is `closedAt` being set, not the free `status` string: an issue is open exactly when `closedAt` is null (and it is not deferred). The lifecycle verbs own the transitions, never a raw patch. `claimIssue` sets `status` and a lease (and `startedAt`); `closeIssue` and `reopenIssue` write the `closedAt` / `closeReason` / `closedBySession` bundle.
+> **Open** — `labels` and `comments` project refs today. A leaner pass may project label values (`set<text>`) and the product's comment shape instead.
+
+**The lifecycle.** The canonical closed signal is `closedAt` being set, not the free `status` string: an issue is open exactly when `closedAt` is null (and it is not deferred). The lifecycle verbs own the transitions, never a raw patch. `claimIssue` sets `status` and a lease (and `startedAt`); `closeIssue` and `reopenIssue` write the `closedAt` / `closeReason` / `closedBySession` bundle. `createdAt` lives on `Resource`, not here.
 
 > **Todo** — route the generic `update` through a `stdlib` `updateResource` facade, so that `bd update --status <done>` delegates to the lifecycle verbs, together with the symmetric `createResource` (tracked for RC4).
 
@@ -279,10 +277,12 @@ A parent that aggregates child issues. Its rollups are computed over the `Parent
 type Epic is Issue {
   /// Computed: how many children the epic has.
   computed totalChildren:  integer,
+
   /// Computed: how many of them are closed.
   computed closedChildren: integer,
+
   /// Computed: every child is closed.
-  computed closeable:      bool,      // all children closed
+  computed closeable:      bool,
 }
 ```
 
@@ -307,7 +307,6 @@ An inter-agent message. It carries a sender and lives on the ephemeral (wisp) pl
 --- bdp.storageClass: ephemeral
 --- bdp.cutCandidate = true
 type Message is Issue {
-  // native sender string — NOT a ref
   /// The native sender string, not a ref.
   sender?: text,
 }
@@ -324,13 +323,16 @@ A swarm, patrol or work coordination unit; `advanceMolecule` (§2.B) steps it.
 --- bdp.cutCandidate = true
 type Molecule is Issue {
   /// The coordination kind: `swarm`, `patrol` or `work` (empty means `work`).
-  molType?:    MolType,          // swarm | patrol | work    (empty = work)
+  molType?:    MolType,
+
   /// The assignment model: `mutex` or `open_competition` (empty means `mutex`).
-  workType?:   WorkType,         // mutex | open_competition (empty = mutex)
+  workType?:   WorkType,
+
   /// Marks a read-only template molecule.
-  isTemplate?: bool,             // a read-only template molecule
+  isTemplate?: bool,
+
   /// The compound lineage: the constituent protos.
-  bondedFrom?: [ BondRef ],      // compound lineage — the constituent protos
+  bondedFrom?: [ BondRef ],
 }
 ```
 
@@ -345,17 +347,22 @@ An asynchronous coordination primitive: it waits on a condition and then clears.
 --- bdp.cutCandidate = ["sourceFormula", "sourceLocation", "waiters"]
 type Gate is Issue {
   /// The condition type: `gh:run`, `gh:pr`, `timer`, `human` or `mail`.
-  awaitType?:      text,         // condition type: gh:run | gh:pr | timer | human | mail
+  awaitType?:      text,
+
   /// The condition's identifier, such as a run id or a PR number.
-  awaitId?:        text,         // condition identifier (run id, PR number, …)
+  awaitId?:        text,
+
   /// The longest wait before escalation.
-  timeout?:        Duration,     // max wait before escalation
+  timeout?:        Duration,
+
   /// Mail addresses notified when the gate clears.
-  waiters?:        [ text ],     // mail addresses notified when the gate clears
+  waiters?:        [ text ],
+
   /// The formula where the step was defined (its cooking origin).
-  sourceFormula?:  text,         // formula where the step was defined (cooking origin)
+  sourceFormula?:  text,
+
   /// The path within that formula, such as `steps[0]`.
-  sourceLocation?: text,         // path within that formula, e.g. "steps[0]"
+  sourceLocation?: text,
 }
 ```
 
@@ -371,13 +378,16 @@ An operational state change, append-only. It lives on the ephemeral (wisp) plane
 --- bdp.cutCandidate = true
 type Event is Issue {
   /// The namespaced kind, such as `patrol.muted` or `agent.started`.
-  eventKind?: text,              // namespaced, e.g. "patrol.muted", "agent.started"
+  eventKind?: text,
+
   /// The entity URI that caused the event.
-  actor?:     text,              // entity URI that caused the event
+  actor?:     text,
+
   /// The entity URI or issue id affected.
-  target?:    text,              // entity URI or issue id affected
+  target?:    text,
+
   /// Event-specific JSON.
-  payload?:   text,              // event-specific JSON
+  payload?:   text,
 }
 ```
 
@@ -441,11 +451,11 @@ A relationship from an Issue, carried as a first-class edge resource with its ow
 ```lumen!
 /// Dependency — a relationship FROM an Issue, carried as a first-class edge resource. It has its own identity, revision history and provenance; `createdBy`/`threadId` are ordinary body properties, not a second-class metadata bag. `unique` keys the edge by its natural key `(source, target)` — at most ONE Dependency between a given pair, regardless of type; its id derives deterministically from that pair, and `type` is a non-key attribute of that single edge.
 abstract type Dependency is unique rel<Issue, resource> {
-  // createdBy — the create actor, projected from provenance (as Issue.createdBy); never authored
   /// Computed: the create actor, projected from provenance (as `Issue.createdBy`); never authored.
   computed createdBy: text,
+
   /// The conversation grouping carried from the native row (authored).
-  threadId?:  text,     // conversation grouping carried from the native row (authored)
+  threadId?:  text,
 }
 ```
 
@@ -925,12 +935,15 @@ fn listReadyWork(
     /// Only issues of this type.
     --- cli.flag: --type
     type?:        PathString,
+
     /// Leave out issues of this type.
     --- cli.flag: --exclude-type
     excludeType?: PathString,
+
     /// Only issues assigned to this person.
     --- cli.alias: -a
     assignee?:    string,
+
     /// At most this many.
     --- cli.alias: -n
     limit?:       integer
@@ -951,6 +964,7 @@ How many issues are ready: the size of the claimable frontier (see `listReadyWor
 fn countReadyWork(
     /// Only count issues of this type.
     type?: PathString,
+
     /// Leave out issues of this type.
     excludeType?: PathString
   )
@@ -969,6 +983,7 @@ fn listBlockedIssues(
     /// Only issues of this type.
     --- cli.flag: --type
     type?:  PathString,
+
     /// At most this many.
     --- cli.alias: -n
     limit?: integer
@@ -1050,6 +1065,7 @@ command releaseIssue(
     /// The issue to release.
     --- cli.positional: 0
     issue: ref<Issue>,
+
     /// Release only if this is the current assignee.
     --- cli.flag: --if-assignee
     ifAssignee?: string
@@ -1085,6 +1101,7 @@ command closeIssue(
     /// The issue to close.
     --- cli.positional: 0
     issue:        ref<Issue>,
+
     /// Why it is closing.
     --- cli.alias: -r
     --- cli.flag: --reason
@@ -1108,6 +1125,7 @@ command reopenIssue(
     /// The issue to reopen.
     --- cli.positional: 0
     issue:   ref<Issue>,
+
     /// Why it is reopening.
     --- cli.alias: -r
     --- cli.flag: --reason
@@ -1144,6 +1162,7 @@ command deferIssue(
     /// The issue to defer.
     --- cli.positional: 0
     issue:  ref<Issue>,
+
     /// When it returns to ready work; omit it to defer indefinitely.
     --- cli.positional: 1
     until?: Timestamp
@@ -1180,6 +1199,7 @@ command addComment(
     /// The issue to comment on.
     --- cli.positional: 0
     issue: ref<Issue>,
+
     /// The comment text (or read it from `-f FILE`).
     --- cli.positional: 1
     body:  text
@@ -1202,10 +1222,13 @@ Sets a metadata value only if it still holds the expected value (optimistic conc
 command compareAndSetMetadata(
     /// The issue whose metadata to set.
     issue: ref<Issue>,
+
     /// The metadata key.
     key: string,
+
     /// The value the caller expects the key to hold now; absent means the key is unset.
     expected?: any,
+
     /// The new value.
     value: any
   )
@@ -1224,6 +1247,7 @@ Sweeps closed or stale issues: the purge and prune batch, which differ only in t
 command sweepIssues(
     /// Which tier to sweep.
     tier?: string,
+
     /// Report what would be swept without sweeping it.
     dryRun?: bool
   )
@@ -1244,16 +1268,16 @@ command addDependency(
     /// The dependent, blocked issue.
     --- cli.positional: 0
     source:     ref<Issue>,
+
     /// What it depends on: the blocker.
     --- cli.positional: 1
     target:     ref<resource>,
+
     /// The concrete dependency type; `Blocks` by default.
     --- cli.alias: -t
     --- cli.flag: --type
     type?:      PathString,
-    // threadId is not surfaced on the CLI — native dep/add carries no flag; it rides in
-    // metadata, reachable via the generic `--set-property`. (createdBy is the create actor —
-    // now a computed provenance projection on Dependency, §1.2 — never a caller input.)
+
     /// The conversation grouping. Hidden on the CLI: native `dep add` has no flag for it, so it is reachable through the generic `--set-property`.
     --- cli.hidden = true
     threadId?:  text
@@ -1275,6 +1299,7 @@ command removeDependency(
     /// The dependent issue.
     --- cli.positional: 0
     source: ref<Issue>,
+
     /// What it depended on.
     --- cli.positional: 1
     target: ref<resource>
@@ -1296,6 +1321,7 @@ fn listDependencies(
     /// The issue whose edges to list.
     --- cli.positional: 0
     source?: ref<Issue>,
+
     /// Only edges of this type.
     --- cli.alias: -t
     --- cli.flag: --type
@@ -1315,6 +1341,7 @@ Counts dependency edges. `bd dep count`.
 fn countDependencyEdges(
     /// Only edges from this issue.
     source?: ref<Issue>,
+
     /// Only edges of this type.
     type?: PathString
   )
@@ -1333,6 +1360,7 @@ fn listRelatedIssues(
     /// The issue to start from.
     --- cli.positional: 0
     source: ref<Issue>,
+
     /// Only follow edges of this type.
     --- cli.alias: -t
     --- cli.flag: --type
@@ -1353,6 +1381,7 @@ fn getDependencyTree(
     /// The issue to start from.
     --- cli.positional: 0
     root:      ref<Issue>,
+
     /// How deep to walk.
     --- cli.alias: -d
     --- cli.flag: --max-depth

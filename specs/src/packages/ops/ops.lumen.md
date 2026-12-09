@@ -86,8 +86,10 @@ What `health` returns.
 type HealthReport = {
   /// `ok`, `degraded` or `down` (see [[#req.health-status]]).
   status:   "ok" | "degraded" | "down",
+
   /// Optional milliseconds per stage, keyed by stage name (resolve, open, query). The stage names are open, so a service can report its own stages.
   timings?: { ...: integer },
+
   /// Optional human-readable explanation, typically of why the status is not `ok`.
   detail?:  string
 }
@@ -134,8 +136,10 @@ One configuration entry.
 type ConfigEntry = {
   /// The entry's `ConfigKey`.
   key:    ConfigKey,
+
   /// The value, always a string.
   value:  string,
+
   /// Where the effective value comes from: the scope itself (the default), or a client-side override.
   source: "scope" | "client" = "scope"
 }
@@ -198,6 +202,7 @@ Sets a configuration value and returns the resulting entry.
 command setConfig(
     /// The key to set.
     key: ConfigKey,
+
     /// The value to store.
     value: string
   )
@@ -254,6 +259,7 @@ Runs the maintenance sweep and reports what moved. The sweep is idempotent and s
 command maintain(
     /// Preview the sweep without changing anything.
     dryRun?: bool = false,
+
     /// Limit the sweep to state older than this duration.
     olderThan?: Duration
   )
@@ -302,6 +308,7 @@ What `maintain` reports.
 type MaintenanceReport = {
   /// Bytes reclaimed, when the engine can measure it.
   reclaimedBytes?: integer,
+
   /// One entry per phase of the sweep. Each phase names what it did and whether it was skipped.
   phases:          [ MaintenancePhase ]
 }
@@ -316,8 +323,10 @@ One phase's outcome.
 type MaintenancePhase = {
   /// The phase, in the engine's own terms (for example a GC pass or a log compaction).
   name:    string,
+
   /// True when the phase was skipped.
   skipped: bool = false,
+
   /// Optional human-readable account of what the phase did.
   detail?: string
 }
@@ -338,10 +347,13 @@ Hard-deletes terminal and ephemeral resources (closed, or in the ephemeral stora
 command purge(
     /// Report the counts without deleting anything.
     dryRun?: bool = false,
+
     /// Only purge resources older than this duration.
     olderThan?: Duration,
+
     /// Only purge resources in this storage class.
     storageClass?: StorageClass,
+
     /// Only purge resources whose id matches this pattern.
     pattern?: string
   )
@@ -398,12 +410,16 @@ What `purge` removed (or, under `dryRun`, would remove).
 type PurgeReport = {
   /// Resources removed.
   purged:        integer,
+
   /// Dependency edges removed with them.
   dependencies?: integer,
+
   /// Annotations removed with them.
   annotations?:  integer,
+
   /// Events removed with them.
   events?:       integer,
+
   /// Resources that matched but were pinned, and so were kept.
   pinnedSkipped?: integer
 }
@@ -420,6 +436,7 @@ Rebuilds a scope's denormalized and `computed` projections from their sources. I
 command recompute(
     /// The one projection to rebuild. Omit it to rebuild all of them.
     projection?: string,
+
     /// Report how many rows *would* be corrected, without changing them.
     dryRun?: bool = false
   )
