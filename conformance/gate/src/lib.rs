@@ -762,10 +762,14 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     },
     // #498/#548 — `list` gains a `sort` wire param; a scope advertising `sort: true` MUST honor the
     // ordering (the advertise-but-ignore path is forbidden) and a malformed sort field faults 400.
+    // REWORDED by #610 (RC5): v0 is no longer LEXICAL — ordering now uses listCondition's JSON-scalar
+    // total order, and the missing-field clause now pins placement (before present scalars under asc).
+    // Re-registered against the new text; still Behavioural (the case exercises honored + bad-field),
+    // and the evidence carve-out now bounds the new typed-order / placement content it does NOT reach.
     Registration {
-        text: "`field` is a root-addressed `FieldPath` over the resource envelope, exactly as a `Filter` condition's `field`; a first segment that is not an envelope field faults `400` (`invalid-parameter`), the same malformed-field rule as `Filter`. Ordering is LEXICAL in v0 (string comparison, as in `listCondition` `compare`); typed ordering by the field's declared type is the same follow-up. A resource missing the `field` is ordered consistently (it does not fault).",
+        text: "`field` is a root-addressed `FieldPath` over the resource envelope, exactly as a `Filter` condition's `field`; a first segment that is not an envelope field faults `400` (`invalid-parameter`), the same malformed-field rule as `Filter`. Ordering uses the JSON-scalar total order defined for `listCondition`'s ordering operators ([[core.lumen#listCondition]]) — `null` < `false` < `true` < number (NUMERICALLY) < string (by code point); a structured value is unordered. A resource MISSING the `field`, or carrying a structured value there, is ordered consistently and sorts BEFORE all present scalar values under `asc` (and after them under `desc`); it does not fault.",
         disposition: Disposition::Behavioural,
-        evidence: "list_sort_is_honored_and_a_bad_field_is_refused — seeds three notes in non-sorted id order, lists by [\"id\"] asc then desc, and requires `desc` to REVERSE `asc`: a subject advertising `sort: true` but silently ignoring it returns its default (id-ascending) order both times, so the reversal fails (the advertise-but-ignore path this line forbids). The malformed-field trigger is asserted directly — a sort whose first segment is not an envelope root faults 400 `invalid-parameter` (list's existing row, no new surface). NOT asserted here: the LEXICAL-vs-typed distinction (v0 string order is not contrasted with a typed order — a named follow-up), and a field-ABSENT resource for the missing-field-consistent clause (that negative is held by bdp-inmem's own ordered-consistent tests, an argument from the subject rather than a measurement at this gate)",
+        evidence: "list_sort_is_honored_and_a_bad_field_is_refused — seeds three notes in non-sorted id order, lists by [\"id\"] asc then desc, and requires `desc` to REVERSE `asc`: a subject advertising `sort: true` but silently ignoring it returns its default (id-ascending) order both times, so the reversal fails (the advertise-but-ignore path this line forbids). The malformed-field trigger is asserted directly — a sort whose first segment is not an envelope root faults 400 `invalid-parameter` (list's existing row, no new surface). NOT asserted here: the cross-type JSON-scalar total order (`null` < `false` < `true` < number < string) — this case drives only a single-type string/id asc↔desc reversal, not a mixed-type ordering; and the missing-or-structured-field placement clause (sorts BEFORE present scalar values under `asc`), whose negative is held by bdp-inmem's own ordered-consistent tests, an argument from the subject rather than a measurement at this gate",
     },
     // #631/#602 — content negotiation on a request header MUST be declared in `Vary`, or a
     // shared cache keyed on the URI serves one request's representation to another. WAIVED:
@@ -2450,7 +2454,33 @@ mod tests {
         // authority context. One new `/// normative:` line on TypeRef (the adjacent line is
         // reworded, not added, so it does not move the count). Left UNREGISTERED (backlog); the
         // conformance lane dispositions.
-        const OBLIGATIONS: usize = 122;
+        //
+        // 122 -> 132: RC5 materialization (#749) — ten NEW `/// normative:` lines, one per ruled
+        // issue carrying a core edit:
+        //   #716 a pinned read (?revision=) on an UNVERSIONED scope faults 400, never silently
+        //        serves current;
+        //   #607 ROUND-TRIP FIDELITY — a stored body value is returned unaltered, or the write is
+        //        refused 400;
+        //   #607 the integer wire value is an integer-valued JSON number with no protocol magnitude
+        //        bound (i64 is a client mapping hint; I-JSON SHOULD);
+        //   #674 an Operation is itself a RESOURCE — a get-able rep<Operation> at its path-from-root;
+        //   #679 call SUCCESS STATUS is ALWAYS 200 — the created resource rides inside the Outcome,
+        //        never a 201/Location (that is reserved for the 202 async accept);
+        //   #685 the caller CREDENTIAL TERMINATES at the service — no token relay upstream; identity
+        //        propagates only as attested CallerProvenance;
+        //   #730 a failed JSON Patch `test` faults precondition-failed (412), reusing patch's own
+        //        guard code (no new ProblemCode / status);
+        //   #619 Authority FOLLOWS THE SCOPE'S REVISION MODEL — relaxes to unpinned under an
+        //        unversioned scope (a content-Digest authority still pins);
+        //   #617 an Intrinsic resource carries a CONTENT-DERIVED validator rev (not a revision), is
+        //        NOT on the changefeed, and MAY appear in list (interim);
+        //   #612 selector COMBINE RULES — include then omit; array projection compacts; an
+        //        unresolved pointer contributes nothing; unknown expand / both encodings fault 400.
+        // All ten left UNREGISTERED (backlog); the conformance lane dispositions them into cases, as
+        // with #596. The other RC5 edits are rewords that do NOT move the count (#610 listCondition +
+        // SortKey, re-registered below; #665 ServiceDescriptor) or non-`/// normative:` text (#679
+        // response descriptions, #671 CallCaps, #605 appendix).
+        const OBLIGATIONS: usize = 132;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
