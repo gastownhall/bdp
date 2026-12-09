@@ -380,21 +380,39 @@ accepted, and the issue then says `status: closed` with no `closedAt`.
 say no. A is a primitive doing more than it was asked. C is a primitive doing what it was asked
 and leaving a wrong issue behind.
 
-Core already has the shape for B. `patch` must "validate against the representation the patch
-would produce" and fault when that touches a member the caller may not set
-(`400 invalid-parameter`). The proposal is the same rule with one more declared case: a hosted
-type may declare a property *managed*, and a `patch` whose result changes a managed property
-faults the same way, with the owning operation named in the problem. `put` and `import` carry a
-whole representation for sync, so they are checked for a coherent result (done status if and
-only if `closedAt`) instead of being refused.
+**When exactly it rejects.** A `patch` is rejected if and only if all three hold:
+
+1. the service hosts the resource's type, so it knows the type's declaration;
+2. that type declares a requirement that only an operation can satisfy;
+3. the representation the patch would produce breaks that requirement.
+
+In every other case `patch` behaves exactly as it does today. A patch to a note is untouched. A
+patch to an issue's title or priority is untouched. So is a patch that moves `status` from open
+to blocked, because nothing is broken by it. Only the patch that would leave a done status with
+no close bundle is refused.
+
+Core already has both halves of this. `patch` must "validate against the representation the
+patch would produce", and `validation-failed` (400) is defined as "a well-formed body whose
+values violate a declared constraint". So B needs no new fault and no new wire shape. It needs
+the issue package to declare two things:
+
+- the close bundle (`closedAt`, `closeReason`, `startedAt`) as `readonly`, so a patch cannot
+  fake a close by writing them itself (`patch` already faults on `readonly` members);
+- the constraint "a done status requires `closedAt`".
+
+With both, a raw patch to a done status can never produce a valid issue, and the fault names
+`closeIssue`. `put` ignores `readonly` members by rule, so a `get` then `put` round trip stays
+safe.
 
 **What B does not cover.** A service that does not host the issue package cannot know the rule,
 so there a raw `patch` is blind whatever we rule. That is why bd itself never sends a managed
 write as a bare `patch` (D3).
 
 **Timing.** #579 defers this to 0.2.4, pending Lydia's read on whether the declaration fits in
-the package or needs Core. I would ask her now. If it fits in the package, take it in 0.2.3.
-If not, 0.2.3 ships C on the service with bd refusing on the client, and B lands in 0.2.4.
+the package or needs Core. Asked 2026-12-09, with the reading above: no Core change, two
+package declarations. If she confirms, take it in 0.2.3. If not, 0.2.3 ships C on the service
+with bd refusing on the client, and B lands in 0.2.4. One thing is open either way: how
+`import` carries `readonly` members between services, which the close bundle would then be.
 
 ## How this fits the earlier rulings
 
@@ -452,10 +470,11 @@ categories and sends a plain `patch` for the ordinary changes. *Trade-off:* (b) 
 store, but it needs a new discovery surface and a second copy of the rule in the client.
 *Recommendation:* (a) now. Revisit if the categories get reflected.
 
-**D4. A raw `patch` of a managed property is rejected.**
+**D4. A raw `patch` that would break a type's declared requirement is rejected.**
 Laid out in full under "What a raw patch should do". *Alternatives:* the patch gains the close
-logic; it is rejected; it sets the field blindly. *Recommendation:* rejected, with the owning
-operation named in the fault. Ask Lydia now whether that fits in the package for 0.2.3.
+logic; it is rejected; it sets the field blindly. *Recommendation:* rejected, and only when the
+service hosts the type, the type declares the requirement, and the patch's result breaks it.
+Every other patch is unchanged.
 
 **D5. A command with no single carrier is refused, with no opt-out.**
 *Context:* your one-round-trip rule, applied to a service that lacks the stdlib routine: for
