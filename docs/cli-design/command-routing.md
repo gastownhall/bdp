@@ -350,26 +350,37 @@ What it changes in this design:
 
 - **The plan for a bare `bd show X` gains a step:** read one, and read its edges in both
   directions. It is still one request.
-- **"All" is a generic question.** A projection on a type answers for the edge types that
-  package declares. `Issue.dependencies` is one direction of the `Dependency` edges and
-  nothing else. The one operation that reads every `rel<>` starting or ending at a resource,
-  of any type, is stdlib's `graph`: `roots: [X]`, `direction: both`, `depth: 1`.
-- **So the default climbs its own short ladder** (decision D9):
-  1. `graph`, where the service advertises it. This is the exact carrier.
-  2. Otherwise one `get`, expanding whatever edge projections the type declares.
-  3. Where that leaves a direction unread, bd says so in the output (decision D10).
-- **`graph` is not ready to be that carrier.** Three gaps, filed as #770: the text does not
-  say a root is in the result; there is one selector for every node, where `show` wants the
-  item in full and each neighbor short; and there is no cap and no count.
+- **Core's selector does not do this by itself.** Donna expected `get` with a selector to
+  return an item's relationships natively. As Core is written at RC4 it cannot, for any type:
+  - The envelope is "fixed and closed", and a domain type "contributes only `body`"
+    (`core.lumen#rep`). No envelope member holds a resource's edges.
+  - A relationship is its own resource, and making one "does NOT touch either endpoint"
+    (`core.lumen#rel`). So an item's body holds no edges either.
+  - `expand` "inlines a ref-bearing member's target in place of the ref"
+    (`core.lumen#selector`). It can only open a member that is already in the body, and only
+    one level: it gives the edge, not the title of the item at its far end.
+  - Core says where the rest lives: "Reachability and traversal through relationships are a
+    corelib surface, not Core" (`core.lumen#rel`).
+- **A selector does it wherever the type projects its edges.** A package may declare computed
+  members that list a type's edges. `Issue.dependencies` is one: the outbound `Dependency`
+  edges. Nothing lists the inbound ones. Add `dependents`, have both carry the short line about
+  the far end, and a bare `bd show X` on an issue is one `get` with `expand`, as Donna assumed.
+  Every edge the issue package defines refines `Dependency`, so for an issue those two members
+  are all of its relationships. This is package work only.
+- **For a type whose package projects nothing, there are two generic routes.** Core could
+  reserve names any resource's edges expand under, alongside the advertised expandable-name set
+  it already defers to 0.2.4. Or stdlib's `graph` at depth 1 (`roots: [X]`, `direction: both`),
+  which exists but has three gaps. Both are in #770.
+- **So the default climbs a short ladder** (decision D9):
+  1. One `get`, expanding the edge members the type declares. Primitive first.
+  2. Where the type declares none, the generic route, once one exists.
+  3. Where a direction is left unread, bd says so in the output (decision D10).
 - **Hubs.** An item with thousands of inbound edges is the reason native `--json` kept
   dependents behind a flag. A default needs a cap and the true total beside it ("50 of 2,311
   shown"), never a short list that reads as the whole list (decision D11).
 - **The short line about a neighbor is per type.** For an issue it is title, status and
-  priority. The type's CLI hints name those members; with no hint, bd prints the id and the
-  type. This replaces "a lean summary for dependencies" in the list above: the summary is a
-  selector bd sends, not a second shape the package projects.
-- **The `dependents` projection is still worth adding** to the issue package. It is what rung 2
-  uses, and `list --parent` and `list --no-parent` need `parent` either way.
+  priority. Because `expand` is one level, the edge members must carry it: the "lean summary"
+  in the list above, now for both directions.
 
 The flags that turn it off. They are generic, so they are declared once, on the generic read
 that `show` binds to, not per type:
@@ -377,15 +388,16 @@ that `show` binds to, not per type:
 | Flag | bd sends |
 |---|---|
 | `--no-relationships` | one plain `get`: Donna's "show is a `get`" |
-| `--no-inbound` | `graph` with `direction: out`, or `get` with the outbound projections |
-| `--no-outbound` | `graph` with `direction: in`, or `get` with the inbound projections |
+| `--no-inbound` | `get` expanding only the outbound members |
+| `--no-outbound` | `get` expanding only the inbound members |
 
 The names are a proposal. bd already uses the `--no-` form (`--no-parent`, `--no-labels`,
 `--no-assignee`). Each also needs a native meaning, which is small: leave the sections out.
 
-What bd can do today: none of the four services tried advertises `graph`, and none hosts the
-issue package. So today a routed `bd show` is rung 3 everywhere: one `get`, and one line that
-says relationships are not shown and why.
+What bd can do today: none of the four services tried hosts the issue package, and none
+advertises `graph`. Two of them (both bdp-rs stores) also advertise `selector: false`. So today
+a routed `bd show` is rung 3 everywhere: one `get`, and one line that says relationships are
+not shown and why.
 
 ### 7. Worked examples
 
@@ -395,7 +407,7 @@ primitives, stdlib and the issue package. Every cell is one request.
 
 | Command line | Plan | Read-only | Store | Stage 2 |
 |---|---|---|---|---|
-| `bd show X` | read one, read its edges both ways | `get`, and a line: relationships not shown | same | `graph` at depth 1 |
+| `bd show X` | read one, read its edges both ways | `get`, and a line: relationships not shown | same | `get` expanding `dependencies` and `dependents` |
 | `bd show X --no-relationships` | read one | `get` | same | same |
 | `bd show A B` | read one ×2 | refuse: needs `getMany` | refuse | `getMany` |
 | `bd list -s open -p 1 --sort priority` | read set | `list` with sort | refuse: no sort, no `query` | `list` |
@@ -516,8 +528,8 @@ package enrichment on #729.
 | stdlib | One family name. `stdlib.lumen` says `getMany` / `deleteMany`; `bdp-cli.md` and #579 say `deleteResource`. | #739 |
 | stdlib | A label operation, or labels only as inputs of the two facades. Today a label can be added only by a bare `create`, which skips the uniqueness guard. | #740 |
 | stdlib | `batch` items cannot refer to an earlier item's result. Less urgent now that the facades, not `batch`, carry multi-step commands. | #738 |
-| issue package | `labels` as names; computed `dependents`, `parent`, `children`; the members that make the short line about an issue (title, status, priority), as a CLI hint. | this PR |
-| stdlib | `graph` as the carrier of `show`'s default: roots in the result, a selector for the root apart from the neighbors, a cap with true totals. | #770 |
+| issue package | `labels` as names; computed `dependents`, `parent`, `children`; `dependencies` and `dependents` carry a short line about the far end (title, status, priority), a count, and a cap. | this PR |
+| Core or stdlib | A generic way to read any resource's edges in one request: reserved `expand` names in Core, or stdlib `graph` with its three gaps closed. Not needed for issues. | #770 |
 | stdlib | The three flags that turn `show`'s relationships off, declared on the generic read. | this PR |
 | issue package | The managed-property declaration. Issue operations for the class-D create flows (`--parent`, `--waits-for`, `--validate`) and for deleting descendants. | #579, this PR |
 | Core | A distinct fault for a failed `test` step. bd no longer depends on it once `--if-status` rides `?precondition=` (finding 6). | #730 |
@@ -598,15 +610,17 @@ still applies and the service's routine owns the rule.
 
 **D9. Which request carries `show`'s default.**
 *Context:* Chris's default, 2026-12-09: a bare `bd show X` shows every relationship, inbound and
-outbound. It must be one request. *Alternatives:* (a) stdlib `graph` at depth 1, both
-directions; (b) each type projects its own edges both ways and `show` stays a `get`;
-(c) `graph` where offered, otherwise (b). *Trade-off:* (a) is the only one that means "all",
-works for any type, and can take a cap without a Core change. It makes a bare `show` a `call`
-instead of a `get`, needs #770, and no service offers `graph` yet. (b) keeps `show` a cacheable
-`get`. It shows only the edges a package thought to project, shows nothing for a type whose
-package projects none, and Core's selector has no way to cap a long list. (c) costs two code
-paths in bd. *Recommendation:* (c), with `graph` first. `--no-relationships` is always a plain
-`get`.
+outbound. It must be one request. Donna expected `get`'s selector to do it. Core's selector
+cannot by itself (section 6); it can once the type projects its edges. *Alternatives:*
+(a) the issue package projects both directions and `show` is one `get` with `expand`;
+(b) Core reserves `expand` names for any resource's edges, so every type gets it;
+(c) stdlib `graph` at depth 1. *Trade-off:* (a) is package work only, keeps `show` a cacheable
+`get`, and covers every edge an issue can have. It does nothing for other types. (b) is what
+"natively" means and covers every type; it is a Core wire addition, Lydia's to judge, and fits
+with the expandable-name set Core already defers to 0.2.4. (c) needs no Core change and makes a
+bare `show` a `call`; it has three gaps (#770) and no service offers it.
+*Recommendation:* (a) now. Put (b) to Lydia as the generic answer for 0.2.4, and keep (c) for
+real traversal, which is what it is for.
 
 **D10. What the default does where the service can carry neither.**
 *Context:* true of all four services today. D5 says a command with no single carrier is
@@ -623,7 +637,7 @@ flag for that cost; Chris's default takes the flag away. *Alternatives:* (a) no 
 (b) a cap per direction, with the true total always printed beside it, and a flag that lifts
 it. *Trade-off:* (a) is the purest reading of "show all" and makes a plain `bd show` slow and
 long on exactly the busiest items. (b) shows less on hubs, says so, and needs the cap and the
-count from `graph` (#770). *Recommendation:* (b), 50 per direction. Worth asking Chris whether
+count from the issue package's projections. *Recommendation:* (b), 50 per direction. Worth asking Chris whether
 a counted cap still meets his goal.
 
 ## Proposed order of work
@@ -734,7 +748,7 @@ donnabox/beads `6f73bb989`, without `--help` and without bd's global flags.
 | X | `--as-of` | a Dolt commit; the portable form is ID@REV |
 
 Proposed on 2026-12-09 and not in the population above: `--no-relationships` (P, a plain `get`),
-`--no-inbound` and `--no-outbound` (G, `graph` in one direction, or the type's projections).
+`--no-inbound` and `--no-outbound` (Q, a `get` expanding one direction's projection).
 
 **`bd list`**
 
@@ -802,7 +816,7 @@ Proposed on 2026-12-09 and not in the population above: `--no-relationships` (P,
 - #738, #739, #740: three stdlib gaps found while writing this.
 - #741, #742, #743: what the one-round-trip rule changes, and two Core read questions.
 - #744: `import` drops `readonly` members; blocks making the close bundle `readonly`.
-- #770: what stdlib `graph` lacks to carry `show`'s default.
+- #770: no generic single request returns a resource's edges in both directions.
 - `docs/cli-design/bdp-cli.md` §6: typed commands and how the write modifiers lower to `patch`.
 - `specs/src/packs/stdlib/stdlib.lumen`: `getMany`, `deleteMany`, `batch`, `query`.
 - `specs/src/packs/issue/issue.lumen`: the lifecycle note, and the create flows it designates.
