@@ -2,7 +2,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 const schemaValidator = new Ajv2020({ strict: false, logger: false });
 const beadSchema = (value) =>
   requireThat(schemaValidator.validateSchema(value), "Wire BeadSchema is not valid JSON Schema");
-// Wire assertions follow specs/src/core/core.lumen. No provider code is imported.
+// Wire assertions follow specs/generated/core.lumen. No provider code is imported.
 export class Violation extends Error {}
 export function requireThat(value, message) {
   if (!value) throw new Violation(message);

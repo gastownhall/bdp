@@ -12,7 +12,7 @@ node --test scripts/v02-provider-kit.node-test.mjs
 ```
 
 The default entry point retains its existing v0.1 behavior when `--spec` is absent.
-The v0.2 profile follows `specs/src/core/core.lumen` and the stdlib source at
+The v0.2 profile follows `specs/src/core/core.lumen.md` and the stdlib source at
 `c66f0c66b6026fd270a5d77252fcd01260601631`, the merged PR403 head. It uses structured
 ResourceIds, `rep<T>`/`body`, capability presence, relationships as resources,
 internally tagged Filter/QueryExpr, named call arguments, and Reply/Outcome.

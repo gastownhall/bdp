@@ -1,5 +1,5 @@
 // A deliberately minimal, in-memory BDP Core 0.2.3 read/write scope, written from
-// specs/src/core/core.lumen to test the read/write provider kit (../v02-provider-kit/read-write)
+// specs/generated/core.lumen to test the read/write provider kit (../v02-provider-kit/read-write)
 // itself. It is not a reference implementation and shares no code with one: versioned, permanent
 // ids, one type (`note`), anonymous reads and bearer-token writes.
 //

@@ -11,7 +11,7 @@ import { coreObligations } from "./discovery.mjs";
 import { HarnessError, NotApplicable, NotRun, Violation } from "./errors.mjs";
 import { createClient } from "./http.mjs";
 
-const coreLumen = fileURLToPath(new URL("../../../specs/src/core/core.lumen", import.meta.url));
+const coreLumen = fileURLToPath(new URL("../../../specs/generated/core.lumen", import.meta.url));
 
 export const obligations = coreObligations;
 export const obligationIds = obligations.map((o) => o.id);
@@ -37,7 +37,7 @@ export async function runReadWrite(target, options = {}) {
       "Core 0.2.3 read/write on a versioned scope: discovery, create/put/patch/delete, guards, " +
       "revisions, aliases, the changefeed, export/import and call provenance",
     specification: {
-      source: "specs/src/core/core.lumen",
+      source: "specs/generated/core.lumen",
       sha256: createHash("sha256").update(readFileSync(coreLumen)).digest("hex"),
     },
     scope: target.scope,

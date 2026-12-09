@@ -25,15 +25,20 @@ def run(cmd):
 
 
 def regenerate():
+    # Core is authored as literate specs/src/core/core.lumen.md; its lumen! fences are
+    # extracted to the committed specs/generated/core.lumen, which every core consumer
+    # (generators, conformance gate, provider kit, specRevision) reads. Drift-checked below.
+    run(["python3", "scripts/lumen-md-extract.py",
+         "specs/src/core/core.lumen.md", "specs/generated/core.lumen"])
     run(["python3", "scripts/lumen-to-markdown.py",
-         "specs/src/core/core.lumen", "specs/generated/core.md"])
+         "specs/generated/core.lumen", "specs/generated/core.md"])
     # The narrative is authored with wikilinks; this light pass resolves them to
     # core.md anchors. It reads the core.md produced just above, so it runs after it.
     run(["python3", "scripts/generate-bdp-narrative.py",
          "specs/src/bdp.md", "specs/generated/core.md", "specs/generated/bdp.md"])
     run(["python3", "scripts/generate-schema-bundles.py"])
     run(["python3", "scripts/lumen-to-openapi.py",
-         "specs/src/core/core.lumen", "specs/generated/openapi/core.openapi.json"])
+         "specs/generated/core.lumen", "specs/generated/openapi/core.openapi.json"])
     os.makedirs(os.path.join(ROOT, "specs/generated/callables"), exist_ok=True)
     # Packages are sourced from specs/src/packages/*/*.lumen.md (extracted to .lumen by
     # pack_sources); the old specs/src/packs/ tree is retained but no longer generated from.

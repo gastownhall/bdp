@@ -14,6 +14,10 @@
 import re, sys
 
 src = open(sys.argv[1], encoding='utf-8').read().split('\n')
+# A literate extract (lumen-md-extract.py) opens with a `// GENERATED — do not edit` header
+# and a blank line; that is build provenance, not spec content, so it is not rendered.
+if src and src[0].startswith('// GENERATED — do not edit.'):
+    src = src[src.index('') + 1:]
 
 # --- pre-pass: every `## Name` -> its first `/// description:` line -------------
 # Lets named union arms and operation Returns show the referenced type's meaning

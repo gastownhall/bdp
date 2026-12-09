@@ -14,7 +14,7 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 # The canonical human reference in the v0.2.3 layout is the GENERATED Markdown
-# (emitted from specs/src/core/core.lumen) plus the CLI design doc. The old
+# (emitted from specs/generated/core.lumen) plus the CLI design doc. The old
 # per-profile documents are retired to docs/history/ (see check-generated.py for the
 # src -> generated drift/consistency gate that makes the generated reference load-bearing).
 CANONICAL = (

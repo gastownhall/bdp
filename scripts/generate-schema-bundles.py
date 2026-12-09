@@ -15,7 +15,7 @@ GEN = os.path.join(ROOT, "scripts", "lumen-to-jsonschema.py")
 OUT = os.path.join(ROOT, "specs", "generated", "schema")
 ID_BASE = "https://github.com/gastownhall/bdp/specs/generated/schema"
 
-sources = [("core", os.path.join(ROOT, "specs/src/core/core.lumen"))]
+sources = [("core", os.path.join(ROOT, "specs/generated/core.lumen"))]
 sources += pack_sources()
 
 os.makedirs(OUT, exist_ok=True)

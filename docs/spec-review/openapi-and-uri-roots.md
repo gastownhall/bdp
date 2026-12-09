@@ -1,7 +1,7 @@
 # OpenAPI delivery and the URI roots (`bdp/` vs `sys/`)
 
 Status: **design note**, driving the normative edits to [`bdp.md`](../../specs/src/bdp.md) and
-[`core.lumen`](../../specs/src/core/core.lumen). It documents the OpenAPI-delivery rules before
+[`core.lumen`](../../specs/src/core/core.lumen.md). It documents the OpenAPI-delivery rules before
 they land normatively. One fork (below) is open; everything else is the agreed direction.
 
 ## The question
@@ -93,5 +93,5 @@ The current spec does **not** yet state any of the above — this note is what c
 
 Once the fork is resolved, the normative edits land in [`bdp.md`](../../specs/src/bdp.md) (the
 roots, the bootstrap principle, discovery and OpenAPI delivery) and
-[`core.lumen`](../../specs/src/core/core.lumen) (the route table gains `/bdp/capabilities` and
+[`core.lumen`](../../specs/src/core/core.lumen.md) (the route table gains `/bdp/capabilities` and
 `/bdp/openapi`). This note is retired when those land.

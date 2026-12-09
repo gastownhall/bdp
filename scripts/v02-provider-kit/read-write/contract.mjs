@@ -1,4 +1,4 @@
-// Wire-shape checks for the read/write profile, each written from specs/src/core/core.lumen (line
+// Wire-shape checks for the read/write profile, each written from specs/generated/core.lumen (line
 // numbers are that file's as it is in this tree). A Lumen record lowers to a CLOSED JSON object
 // (`additionalProperties: false`, Appendix C), unless it is declared open (`...: any`). These are
 // the profile's own rather than ../contract.mjs's: that module checks a read-only scope's shapes,
