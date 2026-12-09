@@ -36,8 +36,10 @@
 //   putCreates201        answers a creating put 201
 //   capabilitiesUnpinned serves /sys/capabilities with no id.rev, as an intrinsic resource
 //   listedUnpinned       lists resources with no id.rev when the list is the whole scope
-//   pinnedChannelRefused refuses ?revision= on the channel's descriptor 400, as an unknown parameter
-// and one conformant variation:
+//   pinnedChannelStale   answers a get of the channel's descriptor pinned at its rev with another state
+// and two conformant variations:
+//   pinnedChannelRefused refuses ?revision= on the channel's descriptor 400: an Intrinsic resource is
+//                        not pinnable (core.lumen L380)
 //   perResourceRevs      numbers each resource's revisions 1, 2, 3 (Rev is opaque and per resource)
 //
 // Each request has a cause (its BDP-Cause, or one minted), stamped on every event it commits, and
@@ -1017,8 +1019,14 @@ export async function startReference({ variant } = {}) {
         return pull(req, url, p);
       if (fence >= 0 && left === "sys/changes" && action === "push")
         fail(405, "channel-not-pushable", "The changefeed is a source");
-      if (fence >= 0 && action === "call" && m === "POST" && left.startsWith("stdlib/"))
-        return call(req, url, p, left.slice(7), raw);
+      // An installed member is called at its own address (core.lumen L287, L1048).
+      if (
+        fence >= 0 &&
+        action === "call" &&
+        m === "POST" &&
+        left.startsWith("sys/packages/stdlib/")
+      )
+        return call(req, url, p, left.slice("sys/packages/stdlib/".length), raw);
       fail(404, "resource-not-found", "Unknown action");
     }
     if (path === "" && m === "GET") {
@@ -1033,8 +1041,9 @@ export async function startReference({ variant } = {}) {
         },
       };
     }
-    // The capabilities and the channel are intrinsic, and each has one revision (core.lumen L218,
-    // L378-381): pinned at it, a get is the same representation; at any other, missing.
+    // The capabilities and the channel are intrinsic, and each carries a rev (core.lumen L218,
+    // L380-381). Core does not require a pinned get of one to resolve; this provider answers one
+    // at that rev with the same representation, and at any other as missing.
     const pinnedAt = (rev) => {
       const at = url.searchParams.get("revision");
       if (at !== null && at !== rev) fail(404, "resource-not-found", "No such revision");
@@ -1055,7 +1064,11 @@ export async function startReference({ variant } = {}) {
     if (path === "sys/changes" && m === "GET") {
       if (v("bareChannelPull")) return pull(req, url, p);
       if (v("pinnedChannelRefused") && url.searchParams.has("revision"))
-        fail(400, "invalid-parameter", "Unknown parameter revision");
+        fail(400, "invalid-parameter", "An intrinsic resource is not pinnable");
+      if (v("pinnedChannelStale") && url.searchParams.has("revision")) {
+        const stale = channel();
+        return { status: 200, body: { ...stale, body: { ...stale.body, direction: "sink" } } };
+      }
       pinnedAt(channel().id.rev);
       return { status: 200, body: channel() };
     }

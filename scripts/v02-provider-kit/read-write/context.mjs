@@ -31,10 +31,13 @@ export const defaultSubject = {
   // An operation the scope installs, and arguments it accepts, for the call obligations: Core no
   // longer discovers operations (core.lumen:1131-1134).
   // `operation` is its path from the root, with no short form (core.lumen L1048): an installed
-  // member is at sys/packages/<binding>/<memberName>, the binding the scope's own, so a scope that
-  // mounts the standard library there names that path. The default is where the read-only profile
-  // and the test scope have it.
-  call: { operation: "stdlib/search", arguments: [{ name: "text", value: "provider-kit" }] },
+  // member is at sys/packages/<binding>/<memberName> (L287), the binding the scope's own. The
+  // default is the standard library's search under its default binding, where the read-only
+  // profile and the test scope have it; `stdlib/search` is not an address (gastownhall/bdp#727).
+  call: {
+    operation: "sys/packages/stdlib/search",
+    arguments: [{ name: "text", value: "provider-kit" }],
+  },
   // A write that commits two resources together: a body whose `field` is `prefix` + a name also
   // binds sys/aliases/<name> in the same commit. Absent: core.transaction.shared is not applicable.
   claim: { field: "url", prefix: "/" },

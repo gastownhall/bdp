@@ -203,6 +203,35 @@ test("the kit admits a Core 0.2.3 scope and probes each advertised condition kin
   }
 });
 
+// The standard library is found where it is installed, and called there (core.lumen L287, L1048;
+// gastownhall/bdp#727 dropped the short `stdlib/<op>` form). Its bounds are read from a `packs`
+// member or from each Operation's metadata: Core's Capabilities names no package.
+test("the kit finds the stdlib by its installed operations, with or without a packs member", async () => {
+  for (const mutation of ["none", "stdlib-on-operations"]) {
+    const f = await serveFixture(mutation);
+    try {
+      const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+      const state = (id) => r.obligations.find((x) => x.id === id)?.state;
+      assert.deepEqual(r.discovered.stdlib, { query: true, count: true }, mutation);
+      // The fixture answers a call at the installed address alone, so these pass only there.
+      for (const id of ["core.discovery", "stdlib.query", "stdlib.count"])
+        assert.equal(state(id), "pass", `${mutation} ${id}`);
+    } finally {
+      await f.cleanup();
+    }
+  }
+});
+
+test("checker catches a stdlib advertised but answered only at the short address", async () => {
+  const f = await serveFixture("stdlib-short-form");
+  try {
+    const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+    assert.equal(r.obligations.find((x) => x.id === "core.discovery")?.state, "fail");
+  } finally {
+    await f.cleanup();
+  }
+});
+
 test("a Core 0.2.3 scope that takes writes passes discovery and fails read-only admission", async () => {
   const f = await serveFixture("read-write");
   try {

@@ -259,7 +259,7 @@ export const writeObligations = [
       "core.lumen L1246 delete (put declares no 404: put creates)",
       "core.lumen L314 Provenance.inception",
       "core.lumen L1194 put openapi (success 200 ResourceRef)",
-      "core.lumen D.8 L2232-2233 (200 put success; 201 is create's, and a creating call's)",
+      "core.lumen D.8 L2232-2233 (200 put success; 201 is create's alone)",
     ],
     run: async (ctx) => {
       const id = ctx.fresh("put-create");

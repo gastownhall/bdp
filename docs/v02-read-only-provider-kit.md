@@ -36,6 +36,8 @@ not response bodies, arbitrary discovery extensions, or reflected error values.
 
 The CLI writes one JSON report to stdout and measurable case/page progress to
 stderr. `--timeout-ms`, `--max-bytes` and `--max-pages` override checker bounds.
+`--stdlib-binding` names the binding the scope installs the standard library under
+when it is not `stdlib`.
 Exceeding a bound is a harness error, not provider nonconformance or a pass.
 Integers beyond JavaScript's lossless numeric range are likewise inconclusive;
 the checker never qualifies values after silently rounding them.
@@ -75,12 +77,24 @@ ConditionKinds and the stated `idModel`, plus the cross-record rules Core gives
 (`revisions` only on a versioned scope, `cancel` only with asynchronous `call`,
 `cascade` only with `referentialIntegrity`, and `precondition` on `delete` for a
 reusable scope). A scope that advertises write primitives passes discovery and is
-then refused by `core.read-only`. The kit still reads the stdlib pack's
-advertisement from a `packs` member, which Core does not define, and still calls a
-stdlib operation at `stdlib/<name>/-/call`; Core addresses an installed member at
-`/sys/packages/<binding>/<memberName>` and gives `call` no short form, but leaves
-how a binding is found to a later package specification. A `limit` above the
-advertised `maxLimit` must clamp to `maxLimit` items and a cursor, not fault.
+then refused by `core.read-only`. A `limit` above the advertised `maxLimit` must
+clamp to `maxLimit` items and a cursor, not fault.
+
+The standard library is found where it is installed. Core addresses an installed
+member at `/sys/packages/<binding>/<memberName>` and gives `call` no short form
+(gastownhall/bdp#727 dropped `stdlib/<name>`), so a stdlib operation is offered
+where a `get` of `sys/packages/stdlib/<name>` answers its `Operation`, and it is
+called at `sys/packages/stdlib/<name>/-/call`. `stdlib` is the package's default
+binding; `--stdlib-binding` names another. Core's `Capabilities` is `{ core, scope }`
+and names no package, so an operation's bounds (search's modes, graph's depth,
+query's `via`) are read from a `packs.stdlib.<name>` member where the scope serves
+one, else from the Operation's own `metadata.capabilities`; neither place is
+Core's, and a scope that states none is held to the floor. An operation a `packs`
+member advertises and the scope does not install fails discovery.
+
+Numbers sort numerically and strings by code point, for `list` and the stdlib
+`query` alike: the order is Core's (`core.lumen` `listCondition`, `SortKey`), so
+`core.sorting` no longer waits for a scope to advertise it.
 
 Export holds exactly the scope's Durable resources (`core.lumen` `StorageClass`): an
 Ephemeral or Intrinsic resource in either export fails `core.export`, and so does a
@@ -192,7 +206,7 @@ cannot qualify. These are checker regressions. Qualification of an application
 still requires running the tool against that actual candidate and its real data.
 
 The JavaScript runner accepts focused development `only` and `requiredStdlib`,
-`requiredSort`, `requiredScalarSort`, `requiredHistory`, `requiredSse` options. These drive red/green
+`requiredSort`, `requiredHistory`, `requiredSse` options. These drive red/green
 implementation before discovery advertises a feature. Focused runs retain all
 omitted rows as required `not-run` and cannot qualify. Final evidence must use
 the full CLI run against the staged candidate.

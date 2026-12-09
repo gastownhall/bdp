@@ -139,6 +139,30 @@ export async function serveFixture(mutation = "none") {
     };
     data.push(decl, declare("notebook", "note"));
   }
+  // The standard library's operations are installed members too: each an Operation resource at
+  // /sys/packages/stdlib/<memberName>, called at that path (core.lumen L287, L886, L1048).
+  // Core's Capabilities names no package (L1756), so the bounds an operation states are served
+  // in a `packs` member or, with mutation `stdlib-on-operations`, as each Operation's own
+  // `metadata.capabilities`. Mutation `stdlib-short-form` answers only at the dropped
+  // `stdlib/<op>` address and installs nothing.
+  const offered = Object.keys(caps.packs.stdlib);
+  const stdlibCall =
+    mutation === "stdlib-short-form"
+      ? /^\/stdlib\/([a-z]+)\/-\/call$/
+      : /^\/sys\/packages\/stdlib\/([a-z]+)\/-\/call$/;
+  if (mutation !== "stdlib-short-form")
+    for (const name of offered) {
+      const operation = wrap(
+        `sys/packages/stdlib/${name}`,
+        "operation",
+        { memberName: name, signature: { async: "no" }, safe: true },
+        "intrinsic",
+      );
+      if (mutation === "stdlib-on-operations")
+        operation.metadata = { capabilities: caps.packs.stdlib[name] };
+      data.push(operation);
+    }
+  if (mutation === "stdlib-on-operations") delete caps.packs;
   const supertypes = (r) =>
     data.find((d) => d.type === "beadtype" && d.body.memberName === r.type)?.body.supertypes ?? [];
   const field = (r, path) => {
@@ -427,15 +451,8 @@ export async function serveFixture(mutation = "none") {
         if (mutation !== "extended-pushable-feed") fail(405, "channel-not-pushable");
         value = { acceptedThrough: 0, credit: 0, results: [] };
       } else if (method === "POST") {
-        const name = /^\/stdlib\/([a-z]+)\/-\/call$/.exec(url.pathname)?.[1];
-        if (
-          ![
-            "query",
-            "count",
-            ...(extended ? ["search", "graph", "duplicates", "similar", "lint"] : []),
-          ].includes(name)
-        )
-          fail(405, "capability-not-supported");
+        const name = stdlibCall.exec(url.pathname)?.[1];
+        if (!offered.includes(name)) fail(405, "capability-not-supported");
         const chunks = [];
         for await (const chunk of req) chunks.push(chunk);
         const input = JSON.parse(Buffer.concat(chunks));

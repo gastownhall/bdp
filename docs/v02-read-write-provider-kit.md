@@ -76,7 +76,7 @@ what to write:
   "optionalField": "note",
   "readonlyPointers": ["/body/wordCount"],
   "computedPointers": ["/body/rendered"],
-  "call": { "operation": "stdlib/search", "arguments": [{ "name": "text", "value": "provider-kit" }] },
+  "call": { "operation": "sys/packages/stdlib/search", "arguments": [{ "name": "text", "value": "provider-kit" }] },
   "claim": { "field": "url", "prefix": "/" }
 }
 ```
@@ -95,8 +95,9 @@ what to write:
 `call` targets an operation at its own path from the root, and Core gives it no short form
 (`core.lumen`, `call`, Addressing): an installed package's member is at
 `sys/packages/<binding>/<memberName>`, and the binding is the scope's own. The default,
-`stdlib/search`, is where the read-only profile and the test scope have the standard library; a
-scope that mounts it under `sys/packages` names that path in its subject.
+`sys/packages/stdlib/search`, is the standard library's search under its default binding, where
+the read-only profile and the test scope have it; a scope that binds it elsewhere names that
+path in its subject. The short `stdlib/search` is not an address (gastownhall/bdp#727).
 
 At the end of a run the kit deletes what it created and is still live. Under a permanent id
 model the tombstones stay: that is the model, not residue.

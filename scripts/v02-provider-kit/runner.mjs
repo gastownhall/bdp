@@ -70,6 +70,11 @@ const cond = (condition) => ({ kind: "cond", condition });
 // own resource (L813); `push` rides POST /{channel}/-/push (L829).
 const CHANNEL = "sys/changes",
   PULL = `${CHANNEL}/-/pull`;
+// The standard library is an installed package. Each operation it offers is an Operation resource
+// at /sys/packages/<binding>/<memberName> (core.lumen L287) and is called at that path, its path
+// from the root: Core gives `call` no short form (L1048), and `stdlib/<op>` is not an address
+// (gastownhall/bdp#727). `stdlib` is the package's default binding; a service may bind another.
+const STDLIB_OPERATIONS = ["query", "count", "search", "graph", "duplicates", "similar", "lint"];
 export async function runV02Provider(target, options = {}) {
   const report = {
     kit: "bdp-v0.2-read-only",
@@ -85,7 +90,9 @@ export async function runV02Provider(target, options = {}) {
     lifecycle: { provision: "pass", cleanup: "not-run" },
   };
   const io = transport(target.scope, { ...options, authorization: target.authorization });
+  const stdlibRoot = `sys/packages/${options.stdlibBinding ?? "stdlib"}`;
   let caps,
+    stdlib,
     discovery,
     resources,
     samples,
@@ -185,7 +192,7 @@ export async function runV02Provider(target, options = {}) {
     );
   const invoke = async (name, args, init = {}) => {
     const cause = randomUUID();
-    const r = await request(`stdlib/${name}/-/call`, {
+    const r = await request(`${stdlibRoot}/${name}/-/call`, {
       method: "POST",
       body: {
         arguments: Object.entries({
@@ -230,7 +237,7 @@ export async function runV02Provider(target, options = {}) {
         name: "query",
       },
     );
-  const hasStdlib = (name) => !!caps?.packs?.stdlib && Object.hasOwn(caps.packs.stdlib, name);
+  const hasStdlib = (name) => !!stdlib && Object.hasOwn(stdlib, name);
   const restricted = () => {
     requiredValue(resources, "inventory");
     return resources
@@ -260,9 +267,34 @@ export async function runV02Provider(target, options = {}) {
         revisionModel: caps.scope.revisionModel,
         idModel: caps.scope.idModel,
         storageClasses: caps.scope.storageClasses.map((v) => v.kind),
-        stdlib: { query: !!caps.packs?.stdlib?.query, count: !!caps.packs?.stdlib?.count },
       };
       resource(discovery, { revisionModel: caps.scope.revisionModel });
+      // What the standard library offers is what is installed: an operation is offered where its
+      // Operation resource is. Core's Capabilities is `{ core, scope }` (L1756) and names no
+      // package, so an operation's bounds (search's modes, graph's depth, query's `via`) are read
+      // where the scope states them: a `packs.stdlib` member where it serves one, else the
+      // Operation's own `metadata.capabilities`. A scope that states none is held to the floor.
+      const installed = {};
+      for (const name of STDLIB_OPERATIONS) {
+        const r = await request(`${stdlibRoot}/${name}`);
+        if (r.status === 404) {
+          requireThat(
+            !caps.packs?.stdlib || !Object.hasOwn(caps.packs.stdlib, name),
+            "An advertised stdlib operation is not installed at its address",
+          );
+          continue;
+        }
+        const operation = decoded(r);
+        resource(operation, { revisionModel: caps.scope.revisionModel });
+        requireThat(operation.type === "operation", "A stdlib operation must be an Operation");
+        installed[name] = caps.packs?.stdlib?.[name] ?? operation.metadata?.capabilities ?? {};
+        requireThat(
+          installed[name] !== null && typeof installed[name] === "object",
+          "A stdlib operation's stated bounds must be a record",
+        );
+      }
+      stdlib = installed;
+      report.discovered.stdlib = { query: hasStdlib("query"), count: hasStdlib("count") };
     },
     "core.read-only": async () => {
       requiredValue(caps, "discovery");
@@ -608,7 +640,10 @@ export async function runV02Provider(target, options = {}) {
         ],
         idempotencyKey: randomUUID(),
       };
-      await fault("stdlib/query/-/call", [400, 410], undefined, { method: "POST", body: bad });
+      await fault(`${stdlibRoot}/query/-/call`, [400, 410], undefined, {
+        method: "POST",
+        body: bad,
+      });
     },
     "stdlib.query-rejections": async () => {
       requiredValue(caps, "discovery");
@@ -620,7 +655,7 @@ export async function runV02Provider(target, options = {}) {
         { all: [] },
         { kind: "all", of: [], extra: true },
       ])
-        await fault("stdlib/query/-/call", [400], "malformed-query", {
+        await fault(`${stdlibRoot}/query/-/call`, [400], "malformed-query", {
           method: "POST",
           body: {
             arguments: [
@@ -634,8 +669,8 @@ export async function runV02Provider(target, options = {}) {
     "stdlib.query-via": async () => {
       requiredValue(caps, "discovery");
       ifOffered(hasStdlib("query"), "stdlib/query is not offered");
-      if (caps.packs.stdlib.query.via !== true) {
-        await fault("stdlib/query/-/call", [422], "query-capability-unsupported", {
+      if (stdlib.query.via !== true) {
+        await fault(`${stdlibRoot}/query/-/call`, [422], "query-capability-unsupported", {
           method: "POST",
           body: {
             arguments: [
@@ -692,7 +727,15 @@ export async function runV02Provider(target, options = {}) {
     "stdlib.lint": async () => {
       ifOffered(hasStdlib("lint") || options.requiredStdlib?.includes("lint"), "Lint not offered");
       requireThat(hasStdlib("lint"), "Required stdlib lint capability is missing");
-      await lintCase({ caps, resources, scope: target.scope, invoke, fault });
+      await lintCase({
+        caps,
+        stdlib,
+        stdlibRoot,
+        resources,
+        scope: target.scope,
+        invoke,
+        fault,
+      });
     },
     "stdlib.similar": async () => {
       ifOffered(
@@ -700,7 +743,15 @@ export async function runV02Provider(target, options = {}) {
         "Similar not offered",
       );
       requireThat(hasStdlib("similar"), "Required stdlib similar capability is missing");
-      await similarCase({ caps, resources, scope: target.scope, invoke, fault });
+      await similarCase({
+        caps,
+        stdlib,
+        stdlibRoot,
+        resources,
+        scope: target.scope,
+        invoke,
+        fault,
+      });
     },
     "stdlib.duplicates": async () => {
       ifOffered(
@@ -708,7 +759,15 @@ export async function runV02Provider(target, options = {}) {
         "Duplicates not offered",
       );
       requireThat(hasStdlib("duplicates"), "Required stdlib duplicates capability is missing");
-      await duplicatesCase({ caps, resources, scope: target.scope, invoke, fault });
+      await duplicatesCase({
+        caps,
+        stdlib,
+        stdlibRoot,
+        resources,
+        scope: target.scope,
+        invoke,
+        fault,
+      });
     },
     "stdlib.graph": async () => {
       ifOffered(
@@ -716,7 +775,15 @@ export async function runV02Provider(target, options = {}) {
         "Graph not offered",
       );
       requireThat(hasStdlib("graph"), "Required stdlib graph capability is missing");
-      await graphCase({ caps, resources, scope: target.scope, invoke, fault });
+      await graphCase({
+        caps,
+        stdlib,
+        stdlibRoot,
+        resources,
+        scope: target.scope,
+        invoke,
+        fault,
+      });
     },
     "core.sorting": async () => {
       requiredValue(caps, "discovery");
@@ -730,8 +797,7 @@ export async function runV02Provider(target, options = {}) {
         request,
         decoded,
         fault,
-        numericSort:
-          options.requiredScalarSort || caps.packs?.stdlib?.query?.sortOrder === "scalar",
+        stdlibRoot,
       });
     },
     "stdlib.search": async () => {
@@ -740,7 +806,15 @@ export async function runV02Provider(target, options = {}) {
         "Search not offered",
       );
       requireThat(hasStdlib("search"), "Required stdlib search capability is missing");
-      await searchCase({ caps, resources, scope: target.scope, invoke, fault });
+      await searchCase({
+        caps,
+        stdlib,
+        stdlibRoot,
+        resources,
+        scope: target.scope,
+        invoke,
+        fault,
+      });
     },
     "core.feed": async () => {
       requiredValue(caps, "discovery");

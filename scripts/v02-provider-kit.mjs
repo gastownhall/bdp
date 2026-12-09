@@ -6,7 +6,7 @@ import { runV02Provider } from "./v02-provider-kit/runner.mjs";
 import { runReadWrite } from "./v02-provider-kit/read-write/runner.mjs";
 export { runV02Provider, runReadWrite };
 export const usage =
-  "Usage: current-provider-kit.mjs --spec v0.2 --profile read-only --scope SCOPE_URL [--token-env NAME] [--allow-refusal-probes] [--timeout-ms N] [--max-bytes N] [--max-pages N]\n" +
+  "Usage: current-provider-kit.mjs --spec v0.2 --profile read-only --scope SCOPE_URL [--token-env NAME] [--allow-refusal-probes] [--stdlib-binding NAME] [--timeout-ms N] [--max-bytes N] [--max-pages N]\n" +
   "       current-provider-kit.mjs --spec v0.2 --profile read-write --scope SCOPE_URL --allow-writes [--token-env NAME] [--subject FILE] [--timeout-ms N] [--max-pages N]\n";
 export function parseV02Arguments(argv, env = {}) {
   const args = {},
@@ -34,6 +34,7 @@ export function parseV02Arguments(argv, env = {}) {
         "--timeout-ms",
         "--max-bytes",
         "--max-pages",
+        "--stdlib-binding",
       ].includes(flag)
     )
       return null;
@@ -61,6 +62,15 @@ export function parseV02Arguments(argv, env = {}) {
   )
     return null;
   if (args.profile === "read-only" && (args.allowWrites || args.subject)) return null;
+  // The binding the scope installs the standard library under (core.lumen L287): one path
+  // segment, read by the read-only profile alone. The read/write profile's subject names its
+  // operation by its whole path.
+  if (args["stdlib-binding"] !== undefined) {
+    if (args.profile !== "read-only" || !/^[A-Za-z0-9._~-]+$/.test(args["stdlib-binding"]))
+      return null;
+    args.stdlibBinding = args["stdlib-binding"];
+    delete args["stdlib-binding"];
+  }
   if (args.provider && !path.isAbsolute(args.provider)) return null;
   if (args.scope) {
     try {
