@@ -1,0 +1,1131 @@
+// Core 0.2.3 versions, deletion, the changefeed, aliases, export/import,
+// provenance and the Problem surface.
+import { isDeepStrictEqual } from "node:util";
+import { Violation, applicableIf, requireThat } from "./errors.mjs";
+import { idPath, mediaType, parseJsonl } from "./http.mjs";
+import * as shape from "./contract.mjs";
+import { W, unchanged } from "./writes.mjs";
+import { PULL } from "./context.mjs";
+
+const BAD = ["malformed-request", "invalid-parameter", "validation-failed"];
+const esc = (k) => k.replaceAll("~", "~0").replaceAll("/", "~1");
+
+async function expectCurrent(ctx, id, rev, what) {
+  const r = await ctx.get(id);
+  const rep = ctx.json(r, 200, `get after ${what}`);
+  requireThat(rep.id.rev === rev, `After ${what}, get shows another rev than the one returned`);
+  requireThat(
+    r.headers.etag === `"${rev}"`,
+    `After ${what}, the ETag is not the strong entity-tag of the rev`,
+  );
+}
+
+// create → put → patch (→ delete): the revs each write returned, and the
+// authored body at each live revision.
+async function lifecycle(ctx, name, { remove = true } = {}) {
+  const bodies = [ctx.body(ctx.text(`${name}-1`))];
+  const created = await ctx.create(name, bodies[0]);
+  const id = created.id;
+  const revs = [created.rev];
+  await expectCurrent(ctx, id, created.rev, "create");
+  bodies.push(ctx.body(ctx.text(`${name}-2`)));
+  revs.push(ctx.okRef(await ctx.put(id, ctx.writeBody(bodies[1])), "put").rev);
+  await expectCurrent(ctx, id, revs[1], "put");
+  const text = ctx.text(`${name}-3`);
+  bodies.push({ ...bodies[1], [ctx.subject.textField]: text });
+  revs.push(
+    ctx.okRef(
+      await ctx.patch(id, [
+        { op: "replace", path: `/body/${esc(ctx.subject.textField)}`, value: text },
+      ]),
+      "patch",
+    ).rev,
+  );
+  await expectCurrent(ctx, id, revs[2], "patch");
+  if (remove) {
+    const d = await ctx.delete(id);
+    const result = ctx.json(d, 200, "delete");
+    shape.deleteResult(result, { dryRun: false });
+    requireThat(
+      d.headers.etag === `"${result.rev}"`,
+      "The delete ETag does not mirror DeleteResult.rev",
+    );
+    revs.push(result.rev);
+  }
+  requireThat(new Set(revs).size === revs.length, "The writes returned a repeated rev");
+  return { id, revs, bodies };
+}
+
+// Revisions in commit order, whichever direction the scope lists them.
+function commitOrder(items, revs) {
+  const listed = items.map((i) => i.id.rev);
+  if (isDeepStrictEqual(listed, revs)) return items;
+  if (isDeepStrictEqual(listed, [...revs].reverse())) return [...items].reverse();
+  throw new Violation("revisions does not list every revision once in commit order");
+}
+
+function chain(ordered, what) {
+  ordered.forEach((item, i) => {
+    const prev = item.provenance?.previousRevision;
+    if (i === 0)
+      requireThat(prev === undefined, `${what}: the first revision names a previousRevision`);
+    else
+      requireThat(
+        prev === ordered[i - 1].id.rev,
+        `${what}: a revision's previousRevision does not name the revision before it`,
+      );
+  });
+}
+
+export async function exportLines(ctx, query, headers = {}) {
+  const r = await ctx.request("GET", "-/export", {
+    query,
+    headers: { Accept: "application/jsonl", ...headers },
+  });
+  requireThat(r.status === 200, `export answered ${r.status}`);
+  requireThat(mediaType(r) === "application/jsonl", "export must be application/jsonl");
+  const lines = parseJsonl(r.text, "export");
+  requireThat(lines.length >= 2, "An export has at least its begin and end records");
+  const begin = lines[0];
+  const end = lines.at(-1);
+  shape.closedRecord(
+    begin,
+    ["kind", "scope", "cursor", "partial"],
+    ["kind", "scope", "cursor"],
+    "ExportBegin",
+  );
+  requireThat(begin.kind === "export-begin", "An export starts with export-begin");
+  shape.absoluteHttpUrl(begin.scope, "ExportBegin.scope"); // L1452, RC3.1: AbsoluteHttpUrl
+  shape.closedRecord(end, ["kind", "count"], ["kind", "count"], "ExportEnd");
+  requireThat(end.kind === "export-end", "An export ends with export-end");
+  const records = lines.slice(1, -1);
+  requireThat(
+    end.count === records.length,
+    `ExportEnd.count ${end.count} disagrees with ${records.length} resource records`,
+  );
+  for (const rec of records) shape.resource(rec, { what: "export record" });
+  return { begin, end, records };
+}
+
+export async function bindAlias(ctx, name, targetId, headers = { "If-None-Match": "*" }) {
+  return ctx.put(
+    `sys/aliases/${name}`,
+    { type: "alias", body: { target: { id: targetId } } },
+    { headers },
+  );
+}
+
+export const historyObligations = [
+  {
+    id: "core.versions.mint",
+    needs: W,
+    title: "Every write mints a new rev, returned pinned and shown by get and its ETag",
+    cites: [
+      "core.lumen L118 Rev (changes exactly when state changes)",
+      "core.lumen L1717 RevisionModel (write refs pinned)",
+      "core.lumen L1087 L1115 L1138 (-> pinned<any>)",
+      "core.lumen L128-137 DeleteResult (ETag mirrors rev)",
+      "core.lumen L2096 D.6 ETag",
+    ],
+    run: async (ctx) => {
+      await lifecycle(ctx, "mint");
+    },
+  },
+  {
+    id: "core.versions.history",
+    needs: W,
+    title:
+      "/{id}/-/revisions lists every revision once, in commit order, chained by previousRevision; page-only; no from",
+    cites: [
+      "core.lumen L1207-1218 revisions",
+      "core.lumen L219 rep (a tombstone appears in revisions)",
+      "core.lumen L313 Provenance.previousRevision",
+      "core.lumen L667 Transport (revisions is page-only: jsonl faults 400)",
+      "core.lumen L673 ReadRequest (from on a snapshot: 400 invalid-parameter)",
+      "core.lumen L695 Page (a snapshot at head carries no cursor)",
+    ],
+    run: async (ctx) => {
+      const seq = await lifecycle(ctx, "history");
+      const items = await ctx.revisions(seq.id);
+      const ordered = commitOrder(items, seq.revs);
+      chain(ordered, "revisions");
+      for (const [i, item] of ordered.slice(0, 3).entries())
+        requireThat(
+          ctx.sameAuthored(item.body, seq.bodies[i]),
+          `revision ${i + 1} does not carry the body written`,
+        );
+      requireThat(
+        ordered[3].retired === true && ordered[3].body === null,
+        "The last revision of a deleted resource must be its tombstone",
+      );
+      const paged = await ctx.revisions(seq.id, { limit: 1 });
+      requireThat(
+        isDeepStrictEqual(
+          paged.map((i) => i.id.rev),
+          items.map((i) => i.id.rev),
+        ),
+        "Paging revisions with limit=1 does not yield the same sequence",
+      );
+      ctx.fault(
+        await ctx.request("GET", `${idPath(seq.id)}/-/revisions`, { headers: { format: "jsonl" } }),
+        400,
+        BAD,
+        "revisions with format jsonl",
+      );
+      ctx.fault(
+        await ctx.request("GET", `${idPath(seq.id)}/-/revisions`, { query: { from: "1" } }),
+        400,
+        "invalid-parameter",
+        "revisions with from",
+      );
+      ctx.fault(
+        await ctx.request("GET", `${idPath(ctx.fresh("never"))}/-/revisions`),
+        404,
+        "resource-not-found",
+        "revisions of an id that never existed",
+      );
+    },
+  },
+  {
+    id: "core.versions.pinned",
+    needs: W,
+    title:
+      "get ?revision= returns exactly that past revision, the tombstone included; an unknown rev is 404",
+    cites: [
+      "core.lumen L171-182 get (a pinned revision under ?revision=)",
+      "core.lumen L190-193 pinned",
+      "core.lumen L219 rep (a tombstone resolves through a pinned reference)",
+    ],
+    run: async (ctx) => {
+      const seq = await lifecycle(ctx, "pinned");
+      for (let i = 0; i < 3; i++) {
+        const r = await ctx.get(seq.id, { revision: seq.revs[i] });
+        const rep = ctx.json(r, 200, `pinned get of revision ${i + 1}`);
+        shape.resource(rep);
+        requireThat(
+          rep.id.rev === seq.revs[i],
+          `A get pinned to revision ${i + 1} returned another revision`,
+        );
+        requireThat(
+          ctx.sameAuthored(rep.body, seq.bodies[i]),
+          `A get pinned to revision ${i + 1} does not return that revision's body`,
+        );
+      }
+      const tomb = ctx.json(
+        await ctx.get(seq.id, { revision: seq.revs[3] }),
+        200,
+        "pinned get of the tombstone",
+      );
+      shape.resource(tomb);
+      requireThat(
+        tomb.retired === true && tomb.body === null,
+        "A get pinned to the tombstone must return retired: true and body: null",
+      );
+      ctx.fault(
+        await ctx.get(seq.id, { revision: `${seq.revs[0]}-conformance-none` }),
+        404,
+        "resource-not-found",
+        "get pinned to a rev that does not exist",
+      );
+    },
+  },
+  {
+    id: "core.delete.tombstone",
+    needs: W,
+    title:
+      "delete mints a tombstone: DeleteResult, 410 unpinned, idempotent re-delete, 404 for a never-existing id, 410 to later writes",
+    cites: [
+      "core.lumen L128-137 DeleteResult",
+      "core.lumen L219 rep (tombstone; unpinned read faults 410)",
+      "core.lumen L1144 delete (not erasure; previousRevision names the last live)",
+      "core.lumen L1146-1147 delete (idempotent; never-existed is 404 under permanent)",
+      "core.lumen L1148 delete (a write targeting a retired resource is 410)",
+    ],
+    run: async (ctx) => {
+      const created = await ctx.create("tombstone", ctx.body(ctx.text("tombstone")));
+      const d = await ctx.delete(created.id);
+      const result = ctx.json(d, 200, "delete");
+      shape.deleteResult(result, { dryRun: false });
+      requireThat(result.cascaded.length === 0, "A delete with no dependents reaped something");
+      requireThat(
+        d.headers.etag === `"${result.rev}"`,
+        "The delete ETag does not mirror DeleteResult.rev",
+      );
+      ctx.fault(
+        await ctx.get(created.id),
+        410,
+        "resource-erased",
+        "an unpinned get of a retired resource",
+      );
+      const tomb = ctx.json(
+        await ctx.get(created.id, { revision: result.rev }),
+        200,
+        "pinned get of the tombstone",
+      );
+      shape.resource(tomb);
+      requireThat(
+        tomb.retired === true && tomb.body === null,
+        "The tombstone must carry retired: true and body: null",
+      );
+      requireThat(
+        tomb.provenance?.previousRevision === created.rev,
+        "The tombstone must name the last live revision as previousRevision",
+      );
+      const again = ctx.json(await ctx.delete(created.id), 200, "re-delete of a retired resource");
+      shape.deleteResult(again, { dryRun: false });
+      requireThat(again.rev === result.rev, "A re-delete must return the same tombstone rev");
+      ctx.fault(
+        await ctx.delete(ctx.fresh("never")),
+        404,
+        "resource-not-found",
+        "delete of an id that never existed",
+      );
+      ctx.fault(
+        await ctx.put(created.id, ctx.writeBody(ctx.body(ctx.text("after-delete")))),
+        410,
+        "resource-erased",
+        "put to a retired resource",
+      );
+      ctx.fault(
+        await ctx.patch(created.id, [
+          { op: "replace", path: `/body/${esc(ctx.subject.textField)}`, value: "x" },
+        ]),
+        410,
+        "resource-erased",
+        "patch to a retired resource",
+      );
+      const history = await ctx.revisions(created.id);
+      requireThat(
+        history.length === 2,
+        `A created-then-deleted resource has ${history.length} revisions, not 2`,
+      );
+    },
+  },
+  {
+    id: "core.delete.permanent",
+    needs: W,
+    title: "A retired id is never reused: create and put If-None-Match: * at it are identity-taken",
+    cites: [
+      "core.lumen L1722 IdModel (permanent: create and put ifAbsent at a retired id fault identity-taken)",
+      "core.lumen L1068 create (a permanently retired id is identity-taken)",
+      "core.lumen L1148 delete",
+      "core.lumen L2252-2254 Appendix E.1",
+    ],
+    run: async (ctx) => {
+      const viaCreate = ctx.caps.core.create.clientProposedId;
+      const viaPut = ctx.caps.core.put.ifAbsent;
+      applicableIf(
+        viaCreate || viaPut,
+        "Neither an exact requestedId nor If-None-Match: * can claim a known id",
+      );
+      const created = await ctx.create("permanent", ctx.body(ctx.text("permanent")));
+      const result = ctx.json(await ctx.delete(created.id), 200, "delete");
+      if (viaCreate && ctx.exactIds) {
+        const r = await ctx.createRaw(
+          ctx.writeBody(ctx.body(ctx.text("reuse-create")), {
+            requestedId: { kind: "exact", value: created.id },
+          }),
+        );
+        ctx.fault(r, 409, "identity-taken", "create at a retired id");
+      }
+      if (viaPut) {
+        const r = await ctx.put(created.id, ctx.writeBody(ctx.body(ctx.text("reuse-put"))), {
+          headers: { "If-None-Match": "*" },
+        });
+        ctx.fault(r, 409, "identity-taken", "put If-None-Match: * at a retired id");
+      }
+      ctx.fault(
+        await ctx.get(created.id),
+        410,
+        "resource-erased",
+        "get of the retired id after the claims",
+      );
+      const history = await ctx.revisions(created.id);
+      requireThat(
+        history.length === 2 && history.some((h) => h.id.rev === result.rev),
+        "The claims changed the retired resource's history",
+      );
+    },
+  },
+  {
+    id: "core.delete.dry-run",
+    needs: W,
+    title:
+      "delete ?dryRun=true previews without committing, or is declined 400 where not advertised",
+    cites: [
+      "core.lumen L1151 delete (dryRun: nothing committed, rev absent)",
+      "core.lumen L1809 DeleteCaps.dryRun",
+      "core.lumen L1665 CoreCapabilities (advertised false declines 400)",
+    ],
+    run: async (ctx) => {
+      const created = await ctx.create("dry-run", ctx.body(ctx.text("dry-run")));
+      const r = await ctx.delete(created.id, { query: { dryRun: "true" } });
+      if (ctx.caps.core.delete.dryRun) {
+        const result = ctx.json(r, 200, "delete ?dryRun=true");
+        shape.deleteResult(result, { dryRun: true });
+        requireThat(
+          result.cascaded.length === 0,
+          "A dry run with no dependents would reap something",
+        );
+      } else
+        ctx.fault(
+          r,
+          400,
+          "invalid-parameter",
+          "delete ?dryRun=true where dryRun is not advertised",
+        );
+      await unchanged(ctx, created.id, created.rev, "dry-run delete");
+      requireThat(
+        (await ctx.revisions(created.id)).length === 1,
+        "A dry-run delete added a revision",
+      );
+    },
+  },
+  {
+    id: "core.delete.cascade",
+    needs: W,
+    title: "delete ?cascade=true is declined 400 invalid-parameter unless cascade is advertised",
+    cites: [
+      "core.lumen L1150 delete (cascade=true without the capability faults invalid-parameter 400)",
+      "core.lumen L1805-1808 DeleteCaps.referentialIntegrity, cascade",
+    ],
+    run: async (ctx) => {
+      const created = await ctx.create("cascade", ctx.body(ctx.text("cascade")));
+      const r = await ctx.delete(created.id, { query: { cascade: "true" } });
+      if (!ctx.caps.core.delete.cascade) {
+        ctx.fault(
+          r,
+          400,
+          "invalid-parameter",
+          "delete ?cascade=true where cascade is not advertised",
+        );
+        await unchanged(ctx, created.id, created.rev, "cascade delete");
+        return;
+      }
+      const result = ctx.json(r, 200, "delete ?cascade=true");
+      shape.deleteResult(result, { dryRun: false });
+      requireThat(
+        result.cascaded.length === 0,
+        "A cascade delete with no dependents reaped something",
+      );
+      ctx.fault(await ctx.get(created.id), 410, "resource-erased", "get after a cascade delete");
+    },
+  },
+  {
+    id: "core.feed.every-write",
+    needs: W,
+    title:
+      "The changefeed carries exactly one event per committed write, in order, and none for a refused or no-change write",
+    cites: [
+      "core.lumen L1337-1339 (the changefeed at /sys/changes)",
+      "core.lumen L1343 ChangeEvent (one event per resource per commit; none for failed or no-change)",
+      "core.lumen L1354-1356 (kind = the arm lowercased)",
+      "core.lumen L1389-1411 Created, Updated, Deleted",
+      "core.lumen L1094 put (no-change: no event)",
+      "core.lumen L2267-2268 Appendix E.9, E.11",
+    ],
+    run: async (ctx) => {
+      const start = await ctx.headCursor();
+      const b1 = ctx.body(ctx.text("feed-1"));
+      const created = await ctx.create("feed", b1);
+      const r2 = ctx.okRef(
+        await ctx.put(created.id, ctx.writeBody(ctx.body(ctx.text("feed-2")))),
+        "put",
+      );
+      const r3 = ctx.okRef(
+        await ctx.patch(created.id, [
+          { op: "replace", path: `/body/${esc(ctx.subject.textField)}`, value: ctx.text("feed-3") },
+        ]),
+        "patch",
+      );
+      if (ctx.caps.core.put.ifRevision) {
+        ctx.fault(
+          await ctx.put(created.id, ctx.writeBody(ctx.body(ctx.text("feed-stale"))), {
+            headers: ctx.ifMatch(created.rev),
+          }),
+          412,
+          "revision-mismatch",
+          "a stale put",
+        );
+      }
+      const { rep } = await ctx.read(created.id);
+      const same = ctx.okRef(await ctx.put(created.id, ctx.writeBody(rep.body)), "a no-change put");
+      requireThat(same.rev === r3.rev, "A no-change put minted a revision");
+      if (ctx.caps.core.delete.dryRun)
+        ctx.json(
+          await ctx.delete(created.id, { query: { dryRun: "true" } }),
+          200,
+          "dry-run delete",
+        );
+      const d = ctx.json(await ctx.delete(created.id), 200, "delete");
+      const { events } = await ctx.pullToHead(start);
+      for (let i = 1; i < events.length; i++)
+        requireThat(
+          events[i].ordinal > events[i - 1].ordinal,
+          "Changefeed ordinals are not increasing",
+        );
+      const mine = events.filter((e) => e.subject?.id === created.id);
+      const got = mine.map((e) => `${e.kind}@${e.subject.rev}`);
+      const want = [
+        `created@${created.rev}`,
+        `updated@${r2.rev}`,
+        `updated@${r3.rev}`,
+        `deleted@${d.rev}`,
+      ];
+      requireThat(
+        isDeepStrictEqual(got, want),
+        "The changefeed does not show the four writes as Created, Updated, Updated, Deleted at their revisions",
+      );
+      requireThat(
+        mine[0].representation.id.rev === created.rev &&
+          ctx.sameAuthored(mine[0].representation.body, b1),
+        "Created must carry the full post-image",
+      );
+      for (const u of mine.slice(1, 3)) {
+        if (u.content.kind === "full")
+          requireThat(
+            u.content.representation.id.rev === u.subject.rev,
+            "An Updated post-image is not the subject revision",
+          );
+      }
+      requireThat(
+        mine[3].provenance.previousRevision === r3.rev,
+        "Deleted provenance must name the last live revision",
+      );
+    },
+  },
+  {
+    id: "core.feed.resume",
+    needs: W,
+    title:
+      "Changefeed cursors resume exactly after their last item; limit windows the page; a malformed cursor is 400",
+    cites: [
+      "core.lumen L660-662 Cursor",
+      "core.lumen L651 (cursor resumes AFTER its last item)",
+      "core.lumen L674 ReadRequest (honor after, limit; 400 on a malformed value)",
+      "core.lumen L695 Page (a live source always carries a cursor)",
+    ],
+    run: async (ctx) => {
+      const start = await ctx.headCursor();
+      const created = await ctx.create("resume", ctx.body(ctx.text("resume-1")));
+      ctx.okRef(await ctx.put(created.id, ctx.writeBody(ctx.body(ctx.text("resume-2")))), "put");
+      ctx.okRef(
+        await ctx.patch(created.id, [
+          {
+            op: "replace",
+            path: `/body/${esc(ctx.subject.textField)}`,
+            value: ctx.text("resume-3"),
+          },
+        ]),
+        "patch",
+      );
+      const { events: whole } = await ctx.pullToHead(start);
+      requireThat(whole.length >= 3, "The changefeed did not carry the three writes");
+      const one = [];
+      const cursors = [];
+      let cursor = start;
+      for (let n = 0; n < whole.length + 2; n++) {
+        const p = ctx.json(
+          await ctx.request("GET", PULL, { query: { after: cursor, limit: "1" } }),
+          200,
+          "pull with limit=1",
+        );
+        shape.page(p, "changefeed Page");
+        requireThat(p.items.length <= 1, `pull with limit=1 returned ${p.items.length} items`);
+        requireThat(typeof p.cursor === "string", "A changefeed page must carry a cursor");
+        one.push(...p.items);
+        cursors.push(p.cursor);
+        if (p.head === true || one.length >= whole.length) break;
+        cursor = p.cursor;
+      }
+      requireThat(
+        isDeepStrictEqual(
+          one.slice(0, whole.length).map((e) => e.ordinal),
+          whole.map((e) => e.ordinal),
+        ),
+        "Walking the feed one event at a time does not yield the same events",
+      );
+      const tail = await ctx.pullToHead(cursors[0]);
+      requireThat(
+        tail.events[0]?.ordinal === whole[1].ordinal,
+        "Resuming from a cursor does not continue exactly after its last event",
+      );
+      ctx.fault(
+        await ctx.request("GET", PULL, { query: { after: "conformance-not-a-cursor" } }),
+        400,
+        BAD,
+        "pull with a malformed cursor",
+      );
+    },
+  },
+  {
+    id: "core.feed.from",
+    needs: W,
+    title:
+      "from starts the changefeed at an ordinal; with after it is malformed; snapshots refuse it",
+    cites: [
+      "core.lumen L671-673 ReadRequest (after xor from; from only on pull; snapshots refuse it 400 invalid-parameter)",
+      "core.lumen L679 ReadRequest.from (start at a known ordinal)",
+    ],
+    run: async (ctx) => {
+      const start = await ctx.headCursor();
+      const created = await ctx.create("from", ctx.body(ctx.text("from")));
+      const { events } = await ctx.pullToHead(start);
+      const mine = events.find((e) => e.subject?.id === created.id);
+      requireThat(mine, "The create is not on the changefeed");
+      const p = ctx.json(
+        await ctx.request("GET", PULL, { query: { from: String(mine.ordinal) } }),
+        200,
+        "pull with from",
+      );
+      shape.page(p, "changefeed Page");
+      requireThat(
+        p.items[0]?.ordinal === mine.ordinal,
+        `pull from=${mine.ordinal} starts at ${p.items[0]?.ordinal}, not at that ordinal`,
+      );
+      ctx.fault(
+        await ctx.request("GET", PULL, { query: { from: String(mine.ordinal), after: start } }),
+        400,
+        BAD,
+        "pull with both after and from",
+      );
+      ctx.fault(
+        await ctx.request("GET", "-/list", { query: { from: "1" } }),
+        400,
+        "invalid-parameter",
+        "list with from",
+      );
+    },
+  },
+  {
+    id: "core.alias.bind",
+    needs: W,
+    title:
+      "put sys/aliases/{name} under If-None-Match: * binds a free name once; the second bind is identity-taken",
+    cites: [
+      "core.lumen L484-486 Alias (create-if-absent: put + ifAbsent; identity-taken on a live name)",
+      "core.lumen L1705-1706 ScopeCapabilities.aliases",
+      "core.lumen L1711-1713 AliasCaps",
+    ],
+    run: async (ctx) => {
+      applicableIf(ctx.caps.scope.aliases !== undefined, "aliases is not advertised");
+      const target = await ctx.create("alias-target", ctx.body(ctx.text("alias-target")));
+      const name = ctx.fresh("alias");
+      const bound = ctx.json(
+        await bindAlias(ctx, name, target.id),
+        [200, 201],
+        "binding a free alias name",
+      );
+      shape.ref(bound, { pinned: true });
+      ctx.created.add(`sys/aliases/${name}`);
+      const other = await ctx.create("alias-other", ctx.body(ctx.text("alias-other")));
+      ctx.fault(
+        await bindAlias(ctx, name, other.id),
+        409,
+        "identity-taken",
+        "binding a live alias name again",
+      );
+      const alias = ctx.json(await ctx.get(`sys/aliases/${name}`), 200, "get of the alias binding");
+      requireThat(
+        alias.body?.target?.id === target.id,
+        "The alias binding does not name its target",
+      );
+    },
+  },
+  {
+    id: "core.alias.resolve",
+    needs: W,
+    title:
+      "A bare alias name resolves to its target for get and the targeted writes, with Content-Location",
+    cites: [
+      "core.lumen L487 Alias (THE OVERLAY: get/put/patch/delete act on the target)",
+      "core.lumen L488 Alias (transparent rewrite; Content-Location names the target)",
+      "core.lumen L2098-2101 D.6 Content-Location",
+    ],
+    run: async (ctx) => {
+      applicableIf(ctx.caps.scope.aliases !== undefined, "aliases is not advertised");
+      const target = await ctx.create("resolve-target", ctx.body(ctx.text("resolve-target")));
+      const name = ctx.fresh("resolve");
+      ctx.json(await bindAlias(ctx, name, target.id), [200, 201], "binding an alias");
+      ctx.created.add(`sys/aliases/${name}`);
+      const r = await ctx.get(name);
+      const rep = ctx.json(r, 200, "get through an alias");
+      requireThat(
+        rep.id.id === target.id && rep.id.rev === target.rev,
+        "get through an alias does not return the target",
+      );
+      const cl = r.headers["content-location"];
+      requireThat(
+        typeof cl === "string" &&
+          new URL(cl, ctx.http.base).pathname.endsWith(`/${idPath(target.id)}`),
+        "get through an alias must carry Content-Location naming the target",
+      );
+      const text = ctx.text("through-alias");
+      const patched = ctx.okRef(
+        await ctx.patch(name, [
+          { op: "replace", path: `/body/${esc(ctx.subject.textField)}`, value: text },
+        ]),
+        "patch through an alias",
+      );
+      requireThat(patched.id === target.id, "patch through an alias did not act on the target");
+      const { rep: after } = await ctx.read(target.id);
+      requireThat(
+        after.body[ctx.subject.textField] === text,
+        "patch through an alias did not change the target",
+      );
+    },
+  },
+  {
+    id: "core.alias.unique",
+    needs: W,
+    title: "A scope-root name is held by one claimant: resource or alias, never both",
+    cites: [
+      "core.lumen L489 Alias (UNIQUENESS: identity-taken on either claim path)",
+      "core.lumen L1068 create (a live alias name is identity-taken)",
+    ],
+    run: async (ctx) => {
+      applicableIf(ctx.caps.scope.aliases !== undefined, "aliases is not advertised");
+      const target = await ctx.create("unique-target", ctx.body(ctx.text("unique-target")));
+      const name = ctx.fresh("unique");
+      ctx.json(await bindAlias(ctx, name, target.id), [200, 201], "binding an alias");
+      ctx.created.add(`sys/aliases/${name}`);
+      if (ctx.caps.core.create.clientProposedId && ctx.exactIds) {
+        const r = await ctx.createRaw(
+          ctx.writeBody(ctx.body(ctx.text("unique-claim")), {
+            requestedId: { kind: "exact", value: name },
+          }),
+        );
+        ctx.fault(r, 409, "identity-taken", "create at a live alias name");
+      }
+      const live = await ctx.create("unique-live", ctx.body(ctx.text("unique-live")));
+      ctx.fault(
+        await bindAlias(ctx, live.id, target.id),
+        409,
+        "identity-taken",
+        "binding an alias at a live resource id",
+      );
+      await unchanged(ctx, live.id, live.rev, "alias bind at a live resource id");
+      const alias = ctx.json(await ctx.get(`sys/aliases/${name}`), 200, "get of the alias binding");
+      requireThat(alias.body?.target?.id === target.id, "The refused claims changed the alias");
+    },
+  },
+  {
+    id: "core.export.revisions",
+    needs: W,
+    title:
+      "export ?revisions=true is a whole jsonl backup with every revision in commit order; it refuses where, page and from",
+    cites: [
+      "core.lumen L1470-1474 export (revisions emits every revision in order; refuses where/select; jsonl only)",
+      "core.lumen L1441-1468 ExportRecord, ExportBegin, ExportEnd",
+      "core.lumen L1824 ExportCaps.revisions",
+      "core.lumen L673 ReadRequest (from refused 400 invalid-parameter)",
+    ],
+    run: async (ctx) => {
+      if (!ctx.caps.core.export.revisions) {
+        ctx.fault(
+          await ctx.request("GET", "-/export", { query: { revisions: "true" } }),
+          400,
+          "invalid-parameter",
+          "a revisions export where it is not advertised",
+        );
+        return;
+      }
+      const seq = await lifecycle(ctx, "export");
+      const { begin, records } = await exportLines(ctx, { revisions: "true" });
+      requireThat(begin.partial === undefined, "A revisions export must omit partial");
+      const mine = records.filter((r) => r.id.id === seq.id).map((r) => r.id.rev);
+      requireThat(
+        isDeepStrictEqual(mine, seq.revs),
+        "The revisions export does not carry every revision of the resource in order",
+      );
+      ctx.fault(
+        await ctx.request("GET", "-/export", {
+          query: { revisions: "true", where: [ctx.eq(["type"], ctx.subject.type)] },
+        }),
+        400,
+        BAD,
+        "a revisions export with where",
+      );
+      ctx.fault(
+        await ctx.request("GET", "-/export", { headers: { format: "page" } }),
+        400,
+        BAD,
+        "export with format page",
+      );
+      ctx.fault(
+        await ctx.request("GET", "-/export", { query: { from: "1" } }),
+        400,
+        "invalid-parameter",
+        "export with from",
+      );
+    },
+  },
+  {
+    id: "core.export.current",
+    needs: W,
+    title:
+      "A current-state export carries each resource at its current revision; a where makes it partial; its cursor resumes the feed",
+    cites: [
+      "core.lumen L1447 ExportBegin (partial marks a projection)",
+      "core.lumen L1472-1474 export",
+      "core.lumen L1453-1454 ExportBegin.cursor (where a consumer resumes the changefeed)",
+      "core.lumen L2268-2269 Appendix E.12",
+    ],
+    run: async (ctx) => {
+      const text = ctx.text("export-current");
+      const created = await ctx.create("export-current", ctx.body(text));
+      const now = ctx.okRef(
+        await ctx.put(created.id, ctx.writeBody(ctx.body(`${text} v2`))),
+        "put",
+      );
+      const whole = await exportLines(ctx, {});
+      requireThat(
+        whole.begin.partial === undefined,
+        "An unprojected current-state export must omit partial",
+      );
+      const mine = whole.records.filter((r) => r.id.id === created.id);
+      requireThat(
+        mine.length === 1 && mine[0].id.rev === now.rev,
+        "A current-state export must carry the resource once, at its current revision",
+      );
+      const filtered = await exportLines(ctx, {
+        where: [ctx.eq(["body", ctx.subject.textField], `${text} v2`)],
+      });
+      requireThat(
+        filtered.begin.partial === true,
+        "A current-state export with where must set partial: true",
+      );
+      requireThat(
+        filtered.records.length === 1 && filtered.records[0].id.id === created.id,
+        "export where did not select exactly the matching resource",
+      );
+      const p = ctx.json(
+        await ctx.request("GET", PULL, { query: { after: whole.begin.cursor } }),
+        200,
+        "pull from the export cursor",
+      );
+      shape.page(p, "changefeed Page");
+    },
+  },
+  {
+    id: "core.import.round-trip",
+    needs: W,
+    title:
+      "An exported history imports under a new id and reads back the same; partial, truncated and miscounted streams are refused",
+    cites: [
+      "core.lumen L1562-1585 import (history replayed in commit order)",
+      "core.lumen L1566 import (refuses partial 400)",
+      "core.lumen L1461-1462 ExportEnd (truncated or miscounted refused 400)",
+      "core.lumen L1541-1556 ImportAck",
+      "core.lumen L309 Provenance.inception (import)",
+      "core.lumen L1829-1836 ImportCaps",
+    ],
+    run: async (ctx) => {
+      applicableIf(ctx.caps.core.import !== undefined, "import is not advertised");
+      const history = ctx.caps.core.import.historyRestore && ctx.caps.core.export.revisions;
+      const seq = await lifecycle(ctx, "import-source", { remove: false });
+      const source = await exportLines(ctx, history ? { revisions: "true" } : {});
+      const mine = source.records.filter((r) => r.id.id === seq.id);
+      requireThat(
+        mine.length === (history ? 3 : 1),
+        "The export does not carry the source resource as expected",
+      );
+      const remap = (records, id) =>
+        records.map((r) => ({ ...structuredClone(r), id: { ...r.id, id } }));
+      const send = (lines) =>
+        ctx.request("POST", "-/import", {
+          body: `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`,
+          headers: { "Content-Type": "application/jsonl" },
+        });
+      const id = ctx.fresh("imported");
+      const lines = [source.begin, ...remap(mine, id), { kind: "export-end", count: mine.length }];
+      const ack = ctx.json(await send(lines), 200, "import");
+      ctx.created.add(id);
+      shape.closedRecord(
+        ack,
+        ["acceptedThrough", "credit", "retryAfter", "results", "complete", "tallies"],
+        ["acceptedThrough", "credit", "results", "tallies"],
+        "ImportAck",
+      );
+      requireThat(
+        ack.complete === true,
+        "A one-shot import that carries export-end must be complete",
+      );
+      requireThat(
+        ack.acceptedThrough === lines.length,
+        `ImportAck.acceptedThrough is ${ack.acceptedThrough}, not ${lines.length}`,
+      );
+      requireThat(
+        Array.isArray(ack.results) && ack.results.length === lines.length,
+        "ImportAck.results must carry one fate per offered record",
+      );
+      requireThat(
+        ack.results.every((r) => r === "deferred" || r.kind !== "conflicted"),
+        "The import conflicted",
+      );
+      requireThat(
+        ack.tallies.imported === mine.length && ack.tallies.conflicts.length === 0,
+        `ImportAck.tallies does not count ${mine.length} records imported`,
+      );
+      const { rep } = await ctx.read(id);
+      requireThat(
+        ctx.sameAuthored(rep.body, seq.bodies[2]),
+        "The imported resource does not read back as the source",
+      );
+      requireThat(
+        rep.provenance?.inception === "import",
+        "An imported resource must record inception import",
+      );
+      if (history) {
+        const items = await ctx.revisions(id);
+        const ordered =
+          items.length === 3 && ctx.sameAuthored(items[0].body, seq.bodies[0])
+            ? items
+            : [...items].reverse();
+        requireThat(
+          ordered.length === 3 &&
+            ordered.every((item, i) => ctx.sameAuthored(item.body, seq.bodies[i])),
+          "The restored history does not replay the source revisions in order",
+        );
+      }
+      const refusals = [
+        [
+          "a partial stream",
+          (rid) => [
+            { ...source.begin, partial: true },
+            ...remap(mine, rid),
+            { kind: "export-end", count: mine.length },
+          ],
+        ],
+        ["a stream without export-end", (rid) => [source.begin, ...remap(mine, rid)]],
+        [
+          "a stream whose export-end count disagrees",
+          (rid) => [
+            source.begin,
+            ...remap(mine, rid),
+            { kind: "export-end", count: mine.length + 1 },
+          ],
+        ],
+      ];
+      for (const [what, build] of refusals) {
+        const rid = ctx.fresh("import-refused");
+        ctx.fault(await send(build(rid)), 400, BAD, `import of ${what}`);
+        const g = await ctx.get(rid);
+        requireThat(g.status === 404, `The refused import of ${what} wrote ${rid}`);
+      }
+    },
+  },
+  {
+    id: "core.import.retired-target",
+    needs: W,
+    title:
+      "An import record the scope cannot apply, one onto a retired id included, is that record's Conflicted result naming why; the load goes on, and the request is not refused",
+    cites: [
+      "core.lumen L1568 import (a record the scope cannot apply is Conflicted, never a request fault, a retired target included; acceptedThrough counts it; import's only request fault stays 400; #452)",
+      "core.lumen L1538-1553 ImportAck",
+      "core.lumen L1144 delete (the id stays accounted for)",
+    ],
+    run: async (ctx) => {
+      applicableIf(ctx.caps.core.import !== undefined, "import is not advertised");
+      const spent = await ctx.create("import-spent", ctx.body(ctx.text("import-spent")));
+      ctx.json(await ctx.delete(spent.id), 200, "delete");
+      ctx.fault(await ctx.get(spent.id), 410, "resource-erased", "get of the retired id");
+      const fresh = ctx.fresh("import-fresh");
+      const record = (id, text) => ({
+        id: { id },
+        type: ctx.subject.type,
+        ...(ctx.subject.authority ? { authority: ctx.subject.authority } : {}),
+        body: ctx.body(ctx.text(text)),
+      });
+      const lines = [
+        { kind: "export-begin", scope: ctx.http.base.href, cursor: await ctx.headCursor() },
+        record(spent.id, "import-onto-spent"),
+        record(fresh, "import-fresh"),
+        { kind: "export-end", count: 2 },
+      ];
+      const r = await ctx.request("POST", "-/import", {
+        body: `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`,
+        headers: { "Content-Type": "application/jsonl" },
+      });
+      ctx.created.add(fresh);
+      const ack = ctx.json(
+        r,
+        200,
+        "an import with a record onto a retired id (a per-record fate, not a request fault)",
+      );
+      requireThat(
+        ack.acceptedThrough === lines.length,
+        `ImportAck.acceptedThrough is ${ack.acceptedThrough}, not ${lines.length}: the conflicted record counts as processed`,
+      );
+      requireThat(
+        Array.isArray(ack.results) && ack.results.length === lines.length,
+        "ImportAck.results must carry one fate per offered record",
+      );
+      const fate = ack.results[1];
+      requireThat(fate?.kind === "conflicted", "The record onto the retired id was not conflicted");
+      requireThat(
+        typeof fate.reason === "string" && fate.reason.length > 0,
+        "A Conflicted result names its cause (reason)",
+      );
+      requireThat(
+        ack.results[2]?.kind === "accepted",
+        "The load did not go on past the conflicted record",
+      );
+      requireThat(
+        ack.tallies.conflicts.some((c) => c.ordinal === 2),
+        "ImportAck.tallies.conflicts does not record the conflicted record",
+      );
+      ctx.fault(
+        await ctx.get(spent.id),
+        410,
+        "resource-erased",
+        "get of the retired id after the import",
+      );
+      const { rep } = await ctx.read(fresh);
+      requireThat(
+        rep.body[ctx.subject.textField] === lines[2].body[ctx.subject.textField],
+        "The record after the conflict was not imported",
+      );
+    },
+  },
+  {
+    id: "core.provenance",
+    needs: W,
+    title:
+      "Each revision records server-supplied provenance: committedAt, inception, the previousRevision chain; a caller cannot set them or a basis",
+    cites: [
+      "core.lumen L302-318 Provenance (committedAt and inception server-supplied; a caller cannot supply basis)",
+      "core.lumen L349-369 CallerProvenance, CallerPrincipal (RC3.1: the caller's part, closed)",
+      "core.lumen L69-70 §0.10",
+      "core.lumen L336-347 IdentityBasis",
+      "core.lumen L2079-2083 D.5 BDP-Provenance",
+      "core.lumen L2270 Appendix E.10",
+    ],
+    run: async (ctx) => {
+      const created = await ctx.create("provenance", ctx.body(ctx.text("provenance-1")));
+      const forged = {
+        principals: [{ id: "urn:conformance:forged", basis: "channel-authenticated" }],
+        inception: "import",
+        committedAt: "2000-01-01T00:00:00Z",
+        message: "bdp-conformance provenance message",
+      };
+      const ops = [
+        {
+          op: "replace",
+          path: `/body/${esc(ctx.subject.textField)}`,
+          value: ctx.text("provenance-2"),
+        },
+      ];
+      let r = await ctx.patch(created.id, ops, {
+        headers: { "BDP-Provenance": JSON.stringify(forged) },
+      });
+      if (r.status === 400) {
+        ctx.fault(r, 400, BAD, "a patch carrying a forged BDP-Provenance");
+        r = await ctx.patch(created.id, ops);
+      }
+      ctx.okRef(r, "patch");
+      ctx.json(await ctx.delete(created.id), 200, "delete");
+      const items = await ctx.revisions(created.id);
+      requireThat(items.length === 3, `Expected 3 revisions, found ${items.length}`);
+      const ordered =
+        items[0].provenance?.previousRevision === undefined ? items : [...items].reverse();
+      for (const item of ordered) {
+        requireThat(item.provenance !== undefined, "A revision carries no provenance");
+        requireThat(
+          item.provenance.inception === "create",
+          "A revision records an inception other than create",
+        );
+        requireThat(
+          item.provenance.committedAt !== forged.committedAt,
+          "A caller-supplied committedAt was recorded",
+        );
+        requireThat(
+          !item.provenance.principals.some(
+            (p) => p.id === forged.principals[0].id && p.basis === "channel-authenticated",
+          ),
+          "A caller-supplied principal was recorded as channel-authenticated",
+        );
+      }
+      chain(ordered, "provenance");
+      for (let i = 1; i < ordered.length; i++) {
+        requireThat(
+          Date.parse(ordered[i].provenance.committedAt) >=
+            Date.parse(ordered[i - 1].provenance.committedAt),
+          "committedAt goes backwards along the history",
+        );
+      }
+    },
+  },
+  {
+    id: "core.problems",
+    needs: W,
+    title:
+      "Each refusal is an RFC 9457 Problem with its registered code at its status: 400, 404, 409, 410, 412, 415",
+    cites: [
+      "core.lumen L901-927 ProblemCode, Problem",
+      "core.lumen L2123-2184 D.8 status codes",
+      "core.lumen L2209-2222 D.9 Problem codes",
+      "core.lumen L2110-2121 D.7 (application/problem+json)",
+    ],
+    run: async (ctx) => {
+      ctx.fault(
+        await ctx.request("POST", "-/create", {
+          body: '{"type": "note", "body": ',
+          headers: { "Content-Type": "application/json" },
+        }),
+        400,
+        "malformed-request",
+        "create with an unparseable body",
+      );
+      ctx.fault(
+        await ctx.get(ctx.fresh("never")),
+        404,
+        "resource-not-found",
+        "get of an id that never existed",
+      );
+      const created = await ctx.create("problems", ctx.body(ctx.text("problems")));
+      ctx.fault(
+        await ctx.request("GET", `${idPath(created.id)}/-/conformance-unknown-action`),
+        404,
+        "resource-not-found",
+        "an unknown action right of the fence",
+      );
+      if (ctx.caps.core.put.ifAbsent)
+        ctx.fault(
+          await ctx.put(created.id, ctx.writeBody(ctx.body("x")), {
+            headers: { "If-None-Match": "*" },
+          }),
+          409,
+          "identity-taken",
+          "put If-None-Match: * at a live id",
+        );
+      const second = ctx.okRef(
+        await ctx.put(created.id, ctx.writeBody(ctx.body(ctx.text("problems-2")))),
+        "put",
+      );
+      if (ctx.caps.core.put.ifRevision)
+        ctx.fault(
+          await ctx.put(created.id, ctx.writeBody(ctx.body("x")), {
+            headers: ctx.ifMatch(created.rev),
+          }),
+          412,
+          "revision-mismatch",
+          "a stale If-Match",
+        );
+      ctx.fault(
+        await ctx.patch(created.id, [], { contentType: "application/json" }),
+        415,
+        undefined,
+        "patch as application/json",
+      );
+      ctx.json(
+        await ctx.delete(created.id, {
+          headers: ctx.caps.core.delete.ifRevision ? ctx.ifMatch(second.rev) : {},
+        }),
+        200,
+        "delete",
+      );
+      ctx.fault(await ctx.get(created.id), 410, "resource-erased", "get of a retired resource");
+    },
+  },
+];

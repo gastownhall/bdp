@@ -111,95 +111,94 @@ export function resource(value, { partial = false, revisionModel } = {}) {
     );
   }
 }
+// core.lumen L1752: each ConditionKind is the wire `kind` discriminator, the kebab-cased arm name.
 export const conditionKinds = [
   "compare",
   "matches",
   "has",
   "missing",
   "contains",
-  "containsAny",
+  "contains-any",
   "excludes",
-  "isType",
+  "is-type",
 ];
 export const writeCapabilities = ["create", "put", "patch", "delete", "import", "push"];
+// Core 0.2.3's closed capability records (core.lumen L1653-1856): for each primitive, its members
+// and their kinds. A member ending in `?` is optional; every other member is required.
+const capabilityRecords = {
+  get: { selector: "bool" }, // L1729
+  list: {
+    conditions: "conditions",
+    selector: "bool",
+    sort: "bool",
+    compactFilter: "bool",
+    "maxLimit?": "bound",
+  }, // L1736
+  pull: { sse: "bool", jsonl: "bool", filter: "bool", selector: "bool" }, // L1756
+  create: { serverAllocatesId: "bool", clientProposedId: "bool", idempotencyKey: "bool" }, // L1769
+  put: { ifRevision: "bool", ifAbsent: "bool", precondition: "bool" }, // L1780
+  patch: { ifRevision: "bool", precondition: "bool" }, // L1791
+  delete: {
+    ifRevision: "bool",
+    precondition: "bool",
+    "referentialIntegrity?": "bool",
+    "cascade?": "bool",
+    "dryRun?": "bool",
+  }, // L1800
+  revisions: { selector: "bool" }, // L1815
+  export: { revisions: "bool", selector: "bool" }, // L1822
+  import: { historyRestore: "bool", "window?": "bound" }, // L1831
+  push: { "maxBatch?": "bound", "window?": "bound" }, // L1840
+  call: { async: "bool" }, // L1849
+  cancel: {}, // L1856
+};
 export function capabilities(value) {
+  // L1656: Capabilities is `{ core, scope }`. `packs` is not Core's: it is where the kit reads the
+  // stdlib pack's advertisement, which stdlib.lumen places "in discovery" without a Core member.
   record(value, ["core", "scope", "packs"], ["core", "scope"]);
-  record(
-    value.core,
-    [
-      "get",
-      "list",
-      "pull",
-      "create",
-      "put",
-      "patch",
-      "delete",
-      "revisions",
-      "export",
-      "import",
-      "push",
-    ],
-    ["get"],
-  );
-  record(value.core.get, ["selector"], ["selector"]);
-  boolean(value.core.get.selector);
-  const specs = {
-    list: [
-      ["conditions", "selector", "sort", "compactFilter", "maxLimit"],
-      ["conditions", "selector", "sort", "compactFilter"],
-    ],
-    pull: [
-      ["sse", "jsonl", "filter", "selector"],
-      ["sse", "jsonl", "filter", "selector"],
-    ],
-    export: [["revisions", "selector"], ["revisions"]],
-    revisions: [[], []],
-    create: [
-      ["serverAllocatesId", "clientProposedId"],
-      ["serverAllocatesId", "clientProposedId"],
-    ],
-    put: [[], []],
-    patch: [["ifMatch"], ["ifMatch"]],
-    delete: [["ifMatch"], ["ifMatch"]],
-    import: [["historyRestore"], ["historyRestore"]],
-    push: [["maxBatch", "window"], []],
-  };
-  for (const [name, [keys, required]] of Object.entries(specs))
-    if (value.core[name] !== undefined) {
-      const c = value.core[name];
-      record(c, keys, required);
-      for (const k of [
-        "selector",
-        "sort",
-        "compactFilter",
-        "sse",
-        "jsonl",
-        "filter",
-        "revisions",
-        "ifMatch",
-        "historyRestore",
-        "serverAllocatesId",
-        "clientProposedId",
-      ])
-        if (c[k] !== undefined) boolean(c[k]);
-      for (const k of ["maxLimit", "maxBatch", "window"])
-        if (c[k] !== undefined) {
-          integer(c[k]);
-          requireThat(c[k] > 0, "Capability bound must be positive");
-        }
-      if (name === "list")
+  record(value.core, Object.keys(capabilityRecords), ["get"]); // L1666-1693
+  for (const [name, members] of Object.entries(capabilityRecords)) {
+    const c = value.core[name];
+    if (c === undefined) continue;
+    const keys = Object.keys(members).map((k) => k.replace(/\?$/, ""));
+    record(
+      c,
+      keys,
+      Object.keys(members).filter((k) => !k.endsWith("?")),
+    );
+    for (const [k, kind] of Object.entries(members)) {
+      const v = c[k.replace(/\?$/, "")];
+      if (v === undefined) continue;
+      if (kind === "bool") boolean(v);
+      if (kind === "bound") {
+        integer(v);
+        requireThat(v > 0, "Capability bound must be positive");
+      }
+      if (kind === "conditions")
         requireThat(
-          Array.isArray(c.conditions) &&
-            new Set(c.conditions).size === c.conditions.length &&
-            c.conditions.every((k) => conditionKinds.includes(k)),
+          Array.isArray(v) &&
+            new Set(v).size === v.length &&
+            v.every((k) => conditionKinds.includes(k)),
           "Invalid list condition advertisement",
         );
     }
+  }
+  // L1807: `cascade` requires `referentialIntegrity`.
+  if (value.core.delete?.cascade === true)
+    requireThat(
+      value.core.delete.referentialIntegrity === true,
+      "Delete cascade requires referentialIntegrity",
+    );
+  // L1855: `cancel` is offered only where `call` advertises `async`.
+  if (value.core.cancel !== undefined)
+    requireThat(value.core.call?.async === true, "Cancel requires asynchronous call");
+  // L1698-1709: `idModel` is stated outright; `aliases` and `bodyFormSpill` are optional.
   record(
     value.scope,
-    ["storageClasses", "revisionModel", "idModel", "aliases"],
-    ["storageClasses", "revisionModel"],
+    ["storageClasses", "revisionModel", "idModel", "aliases", "bodyFormSpill"],
+    ["storageClasses", "revisionModel", "idModel"],
   );
+  if (value.scope.bodyFormSpill !== undefined) boolean(value.scope.bodyFormSpill);
   // ScopeCapabilities.aliases (AliasCaps) — presence signals the scope-root alias overlay.
   if (value.scope.aliases !== undefined)
     requireThat(object(value.scope.aliases), "AliasCaps must be a record when advertised");
@@ -207,18 +206,24 @@ export function capabilities(value) {
     ["versioned", "unversioned"].includes(value.scope.revisionModel),
     "Invalid scope revision model",
   );
-  if (value.scope.idModel !== undefined) {
-    requireThat(["permanent", "reusable"].includes(value.scope.idModel), "Invalid scope id model");
-    // core.lumen ScopeCapabilities#1: versioned+reusable is forbidden (versioned ⇒ permanent).
+  requireThat(["permanent", "reusable"].includes(value.scope.idModel), "Invalid scope id model");
+  // core.lumen ScopeCapabilities#1: versioned+reusable is forbidden (versioned ⇒ permanent).
+  requireThat(
+    !(value.scope.revisionModel === "versioned" && value.scope.idModel === "reusable"),
+    "versioned+reusable is a forbidden scope-trait combination",
+  );
+  // L1681: `revisions` is offered only by a versioned scope.
+  if (value.core.revisions !== undefined)
     requireThat(
-      !(value.scope.revisionModel === "versioned" && value.scope.idModel === "reusable"),
-      "versioned+reusable is a forbidden scope-trait combination",
+      value.scope.revisionModel === "versioned",
+      "Revisions are offered only by a versioned scope",
     );
+  // L1724: a reusable scope offering `delete` advertises `precondition` on delete.
+  if (value.scope.idModel === "reusable" && value.core.delete !== undefined)
     requireThat(
-      !(value.scope.idModel === "reusable" && value.scope.revisionModel === "versioned"),
-      "reusable requires unversioned",
+      value.core.delete.precondition === true,
+      "A reusable scope offering delete must advertise its precondition guard",
     );
-  }
   requireThat(
     Array.isArray(value.scope.storageClasses),
     "Scope persistence classes must be an array",
@@ -302,25 +307,24 @@ export function descriptor(value) {
     }
   }
   if (kind === "type-def") {
-    record(body, ["refines", "abstract", "properties"], ["properties"]);
+    // Core 0.2.3-rc3's TypeDef, PropertyDeclaration and TypeRef (core.lumen L479-509 and L546-554
+    // at bdp-core-0.2.3-rc3). RC3.1 moved the type-definition bead out of Core to a later stdlib
+    // profile, so this is the last shape Core defined for it.
+    record(body, ["authority", "name", "refines", "abstract", "properties"], ["properties"]);
+    if (body.authority !== undefined) reference(body.authority);
+    if (body.name !== undefined) string(body.name);
     if (body.refines !== undefined) {
-      record(body.refines, ["authority", "path"], ["path"]);
-      string(body.refines.path);
+      record(body.refines, ["authority", "type"], ["type"]);
+      string(body.refines.type);
       if (body.refines.authority !== undefined) reference(body.refines.authority);
     }
     if (body.abstract !== undefined) boolean(body.abstract);
     requireThat(Array.isArray(body.properties), "Type properties must be declarations");
     for (const p of body.properties) {
-      record(
-        p,
-        ["name", "type", "computed", "initOnly", "serviceManaged", "readOnly"],
-        ["name", "type"],
-      );
+      record(p, ["name", "type", "computed", "readonly"], ["name", "type"]);
       string(p.name);
       beadSchema(p.type);
-      const modes = ["computed", "initOnly", "serviceManaged", "readOnly"].filter(
-        (k) => p[k] !== undefined,
-      );
+      const modes = ["computed", "readonly"].filter((k) => p[k] !== undefined);
       modes.forEach((k) => {
         boolean(p[k]);
       });
