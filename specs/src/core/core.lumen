@@ -881,6 +881,7 @@ type PushResult = union {
 ## Operation
 /// description: An operation-descriptor bead body — the call contract and the behavioural guarantees. Its resource is `rep<Operation>`.
 /// normative: The effect markers (`pure`/`safe`/`idempotent`/`atomic`) are three-valued — present = a known guarantee, absent = unknown. `pure` ⟹ `safe`; `pure:true` + `safe:false` is a rejectable contradiction. The Lumen surface callable keywords lower to these fields (`fn` ⇒ pure).
+/// normative: An `Operation` is itself a RESOURCE — `rep<Operation>` ([[core.lumen#rep]]) at its path-from-root. `get` on that path yields this descriptor (the `signature` and effect markers), so resolving then reading a callable is meaningful and a scope offering `call` HOSTS its callable operations as resources. Such a callable is TYPICALLY [[core.lumen#StorageClass]] `Intrinsic` — computed, not an authored stored bead — but it is a resource with a readable representation, not a bare verb; a call-only scope still hosts get-able `Operation` resources, so its resource traits describe them honestly.
 type Operation is PackageMember {
   /// description: The call contract.
   signature:       Signature
@@ -907,7 +908,7 @@ type Signature {
   failure?:    BeadSchema
   /// description: Async disposition — sync-only · caller-picks · async-only.
   async?:      "no" | "optional" | "required"
-  /// description: Whether a successful call mints a resource → 201 + Location.
+  /// description: Whether the operation mints a resource — informational metadata only; the created resource is returned in the call's declared `success` `Outcome`, NOT via a `201`/`Location`. A sync `call` success is always `200`.
   creates?:    bool
 }
 
@@ -1040,14 +1041,16 @@ type AsyncResult is Bead {
 
 ## call
 /// bdp = { kind = "primitive", primitive = "call" }
-/// description: Invoke an Operation. Sync (default) returns the Outcome directly (200 / 201+Location when `creates` / 409 on a declared failure / Problem status on `fault`). `?mode=async` returns 202 + the AsyncResult at Location; settle later. The only primitive with the rich Outcome.
+/// description: Invoke an Operation. Sync (default) returns the Outcome directly (always 200 on success / 409 on a declared failure / Problem status on `fault`). `?mode=async` returns 202 + the AsyncResult at Location; settle later. The only primitive with the rich Outcome.
 /// normative: Dispatch rule — `call` is a primitive and may fault with a `Problem` like any primitive. A PRE-dispatch failure (unresolvable `operation`, malformed `request`, unauthorized, idempotency-key mismatch) faults as a `Problem` with NO `Outcome`: the operation never ran and nothing is recorded. A POST-dispatch failure rides the `Outcome` (`Result.failure` → 409; `fault { problem }` → the Problem's status; `canceled`). So a bare `Problem` means the call could not run; a `Problem` inside `Outcome.fault` means the operation ran and faulted — the recorded `AsyncResult.reply` is the witness that it dispatched.
 /// normative: Addressing — `call` targets an Operation by its path-from-root (its resource id); `operation: ref<Operation>` resolves to that path, and the client does NOT materialize an Operation bead first. There is NO special short call form: any resolvable Operation is callable at its own path-from-root — an INSTALLED package member at its `/sys/packages/<binding>/<name…>` address ([[core.lumen#PathString]]), or a stored / transiently-created operation at its own id. A transient operation is callable the same way and by definition sits OUTSIDE `/sys/packages` (it is not installed), so `/sys/packages` is where installed packages live, never a precondition for `call`. (How a stored operation carries its mounted behaviour is deferred — the speculative `implementation` carrier was removed from [[core.lumen#Operation]] this increment, re-addable non-breaking once the stored-operation story is specced.)
+/// normative: SUCCESS STATUS. A synchronous `call` that succeeds returns `200` carrying the `success` `Outcome` — ALWAYS `200`, even when the operation mints a resource. An operation whose [[core.lumen#Operation]] `creates` is true returns the created resource (its `ref` / representation) INSIDE the success `Outcome`, never via a `201` / `Location`; `creates` is descriptive metadata, not a status selector. A client branches on the `Outcome` arm, not on `200`-vs-`201`. `Location` on `call` is reserved for the `202` async accept (the `AsyncResult` URL).
+/// normative: CALLER CREDENTIAL TERMINATES AT THE SERVICE. `call` does NOT forward the caller's credential to a system the operation fronts: a BDP service authenticates to any upstream under its OWN identity. The caller's identity propagates only as attested [[core.lumen#CallerProvenance]] (the `provenance` part of a [[core.lumen#Request]]), never as a relayed token. Per-caller end-to-end delegation — passing the caller's own credential through to an upstream — is a future capability, deferred to 0.2.4.
 // Declared Problem statuses cover the pre-dispatch faults a reference service produces today:
 // 400 (malformed `request`), 404 (unresolvable `operation`), 410 (erased `operation`). The
 // `unauthorized` and idempotency-mismatch faults named above await an authorization surface and
 // an assigned status respectively, and are not declared here yet.
-/// openapi = { operationId = "call", method = "POST", pathItem = "operation", tags = ["Core"], params = { mode = { in = "query", schema = "\"sync\" | \"async\"", required = false } }, request = { contentType = "application/json", schema = "Request" }, responses = [ { status = 200, schema = "Reply", description = "sync ok" }, { status = 201, schema = "Reply", description = "sync ok, mints a resource" }, { status = 409, schema = "Reply", description = "declared failure — branch on the arm" }, { status = 202, schema = "rep<AsyncResult>", description = "async — result at Location" } ], problem = { status = [400, 404, 410] }, responseHeaders = { Location = { schema = "AbsoluteHttpUrl" } } }
+/// openapi = { operationId = "call", method = "POST", pathItem = "operation", tags = ["Core"], params = { mode = { in = "query", schema = "\"sync\" | \"async\"", required = false } }, request = { contentType = "application/json", schema = "Request" }, responses = [ { status = 200, schema = "Reply", description = "sync ok" }, { status = 409, schema = "Reply", description = "declared failure — branch on the arm" }, { status = 202, schema = "rep<AsyncResult>", description = "async — result at Location" } ], problem = { status = [400, 404, 410] }, responseHeaders = { Location = { schema = "AbsoluteHttpUrl" } } }
 fn call(
     /// description: The operation to invoke (see [[core.lumen#Operation]]).
     operation: ref<Operation>,
@@ -1939,7 +1942,7 @@ type PushCaps = {
 }
 
 ## CallCaps
-/// description: Limits advertised for `call` — the invoke primitive. Presence advertises that `call` is offered; its fields carry the invocation limits.
+/// description: Limits advertised for `call` — the invoke primitive. Presence here in [[core.lumen#CoreCapabilities]] advertises that `call` is offered as a Core primitive (never a packaged operation); its fields carry the invocation limits.
 type CallCaps = {
   /// description: Whether asynchronous invocation (`?mode=async` → `202` + an `AsyncResult` at `Location`) is honored. A scope advertising `async: false` is sync-only and faults an `?mode=async` request `400` (`invalid-parameter`); `cancel` is meaningful only where `async` is honored.
   async: bool
@@ -2197,7 +2200,7 @@ type CancelCaps = { }
 //                    (it names the target) and on a body-form (POST-tunneled) read/write.
 //                    A cache keys on the REQUEST target URI, not on this header; an unsafe
 //                    request invalidates the named URI per RFC 9111 §4.4
-//   Location         the new URL on `create` / a creating `call` / an async accept
+//   Location         the new URL on `create` / an async accept
 //   Vary             the request headers the representation depends on — at least `format`
 //                    and `Accept` on a content-negotiated read — so a shared cache keyed on
 //                    the request URI never serves one request's representation to another
@@ -2224,7 +2227,7 @@ type CancelCaps = { }
 //
 // --- D.8 status codes -------------------------------------------------------
 //   200  get / put / patch / list / revisions / pull success; call → outcome success
-//   201  create success, and a call whose Operation `creates` — Location: the new URL
+//   201  create success — Location: the new URL
 //   202  call ?mode=async — Location: the AsyncResult URL; body: no outcome yet
 /// id: d8-400
 //   400  `malformed-request` / `invalid-parameter` / `validation-failed` — a malformed or
