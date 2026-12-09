@@ -15,9 +15,9 @@ export async function serveFixture(mutation = "none") {
           "has",
           "missing",
           "contains",
-          "containsAny",
+          "contains-any",
           "excludes",
-          "isType",
+          "is-type",
         ],
         selector: true,
         sort: false,
@@ -25,9 +25,13 @@ export async function serveFixture(mutation = "none") {
         maxLimit: 2,
       },
       pull: { sse: false, jsonl: true, filter: false, selector: false },
-      export: { revisions: false },
+      export: { revisions: false, selector: false },
     },
-    scope: { storageClasses: [], revisionModel: "versioned", idModel: "permanent" },
+    scope: {
+      storageClasses: [{ kind: "durable" }],
+      revisionModel: "versioned",
+      idModel: "permanent",
+    },
     packs: { stdlib: { query: { via: true }, count: {} } },
   };
   // A scope advertising the alias overlay: the kit must FLAG the unexercised read
@@ -40,11 +44,25 @@ export async function serveFixture(mutation = "none") {
     caps.scope.revisionModel = "unversioned";
     caps.scope.idModel = "reusable";
   }
-  const wrap = (id, type, body) => ({
+  // A Core 0.2.3 scope that takes writes, advertising each write primitive with its guard
+  // members (core.lumen L1769-1847) and `call` (L1849). The read-only profile must admit the
+  // record at discovery and then refuse the scope at core.read-only, not at discovery.
+  if (mutation === "read-write")
+    Object.assign(caps.core, {
+      create: { serverAllocatesId: true, clientProposedId: true, idempotencyKey: false },
+      put: { ifRevision: true, ifAbsent: true, precondition: false },
+      patch: { ifRevision: true, precondition: false },
+      delete: { ifRevision: true, precondition: false, dryRun: false },
+      import: { historyRestore: false },
+      call: { async: false },
+    });
+  // The scope's data is Durable, as a store's authored resources are; its capabilities and
+  // changefeed channel are Intrinsic, computed by the service and not stored (core.lumen L373-374).
+  const wrap = (id, type, body, kind = "durable") => ({
     id: { id, rev: "1" },
     type,
     body,
-    storageClass: { kind: "intrinsic" },
+    storageClass: { kind },
   });
   const a = wrap("a", "note", { title: "Alpha", priority: 10, tags: ["red"] }),
     b = wrap("b", "note/task", { title: "Beta", priority: 2, tags: ["blue"] }),
@@ -54,14 +72,19 @@ export async function serveFixture(mutation = "none") {
     b,
     c,
     wrap("edge/ab", "edge", { source: { id: "a" }, target: { id: "b" } }),
-    wrap("sys/capabilities", "capabilities", caps),
-    wrap("sys/changes", "channel", {
-      direction: "source",
-      pushSchema: null,
-      pullSchema: { type: "object" },
-      retention: { kind: "forever" },
-      cardinality: "broadcast",
-    }),
+    wrap("sys/capabilities", "capabilities", caps, "intrinsic"),
+    wrap(
+      "sys/changes",
+      "channel",
+      {
+        direction: "source",
+        pushSchema: null,
+        pullSchema: { type: "object" },
+        retention: { kind: "forever" },
+        cardinality: "broadcast",
+      },
+      "intrinsic",
+    ),
   ];
   // Under `unversioned` a resource carries no `rev` (RevisionModel#1 / resource contract).
   if (mutation === "reusable") for (const r of data) delete r.id.rev;
@@ -76,7 +99,7 @@ export async function serveFixture(mutation = "none") {
     caps.core.list.sort = true;
     caps.packs.stdlib.query.sortOrder = "scalar";
     caps.core.pull.sse = true;
-    caps.core.revisions = {};
+    caps.core.revisions = { selector: false };
     caps.core.export.revisions = true;
     Object.assign(caps.packs.stdlib, {
       search: { modes: ["lexical"] },
@@ -358,7 +381,13 @@ export async function serveFixture(mutation = "none") {
       const accept = req.headers.accept;
       if (accept === "text/html" || accept?.startsWith("application/json;q=0"))
         fail(406, "capability-not-supported");
-      if (method === "POST") {
+      // The changefeed is a source channel (core.lumen L1337-1339): `push` rides the action fence
+      // at POST /{channel}/-/push (L733) and a source refuses it 405 `channel-not-pushable` (L729,
+      // L2180). Mutation `extended-pushable-feed` accepts it instead.
+      if (method === "POST" && url.pathname === "/sys/changes/-/push") {
+        if (mutation !== "extended-pushable-feed") fail(405, "channel-not-pushable");
+        value = { acceptedThrough: 0, credit: 0, results: [] };
+      } else if (method === "POST") {
         const name = /^\/stdlib\/([a-z]+)\/-\/call$/.exec(url.pathname)?.[1];
         if (
           ![
@@ -407,9 +436,13 @@ export async function serveFixture(mutation = "none") {
         res.setHeader("BDP-Cause", value.cause);
         if (mutation === "safe-transaction") value.transaction = "invented-commit";
       } else if (
-        url.pathname === "/sys/changes" &&
-        (mutation === "channel-point" ||
-          (!url.searchParams.has("revision") && !url.searchParams.has("select")))
+        // `pull` rides the action fence at GET /{channel}/-/pull (core.lumen L717); the bare
+        // GET /sys/changes is a `get` of the channel's own resource, served below with the rest.
+        // Mutation `extended-unfenced-feed` is a provider from before #649: it serves the events at
+        // the bare path and has no fence.
+        mutation === "extended-unfenced-feed"
+          ? url.pathname === "/sys/changes"
+          : url.pathname === "/sys/changes/-/pull"
       ) {
         if (format === "sse") {
           if (!extended) fail(422, "capability-not-supported");
@@ -429,14 +462,29 @@ export async function serveFixture(mutation = "none") {
         if (!extended && url.searchParams.get("revisions") === "true")
           fail(422, "capability-not-supported");
         contentType = "application/jsonl";
+        // Export includes only Durable resources (core.lumen L374). The mutations break that each
+        // way, an Intrinsic resource exported or a Durable one left out, in both exports or only in
+        // the history export.
+        const history = url.searchParams.get("revisions") === "true";
+        let exported = data.filter((r) => r.storageClass.kind === "durable");
+        if (
+          mutation === "extended-export-intrinsic" ||
+          (history && mutation === "extended-history-export-intrinsic")
+        )
+          exported = data;
+        if (
+          mutation === "extended-export-omits-durable" ||
+          (history && mutation === "extended-history-export-omits-durable")
+        )
+          exported = exported.slice(1);
         const records = [
           {
             kind: "export-begin",
             scope: `${origin}/`,
             cursor: mutation === "export-cut" ? "wrong-cut" : "cut",
           },
-          ...data,
-          { kind: "export-end", count: mutation === "export-count" ? 999 : data.length },
+          ...exported,
+          { kind: "export-end", count: mutation === "export-count" ? 999 : exported.length },
         ];
         if (mutation === "export-truncated") records.pop();
         if (mutation === "export-state") records[1] = { ...records[1], body: { title: "changed" } };
@@ -458,6 +506,7 @@ export async function serveFixture(mutation = "none") {
         );
       } else if (url.pathname === "/-/list") {
         // The scope collection moved off the bare root to the action fence (/-/list).
+        if (mutation === "extended-no-inventory") fail(503, "unavailable");
         if (format === "sse") fail(400, "invalid-parameter");
         const where = JSON.parse(url.searchParams.get("where") ?? "[]");
         if (where.some((c) => c.kind !== "is-type" && !Array.isArray(c.field))) fail();

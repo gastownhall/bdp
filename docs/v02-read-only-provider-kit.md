@@ -1,6 +1,7 @@
 # Core v0.2 read-only provider qualification
 
-Run the updated provider kit against an isolated, quiescent read-only scope:
+Run the updated provider kit against an isolated, quiescent read-only scope (a scope that
+takes writes has its own [read/write profile](v02-read-write-provider-kit.md)):
 
 ```sh
 pnpm install --frozen-lockfile
@@ -18,7 +19,8 @@ internally tagged Filter/QueryExpr, named call arguments, and Reply/Outcome.
 It does not reinterpret v0.1 profiles or separate Link records as v0.2.
 
 `--allow-refusal-probes` permits PUT/PATCH/DELETE/POST negative checks against a
-fresh random identity. They must all refuse. Use this flag only on an owned test
+fresh random identity, and a push to the changefeed at `POST /sys/changes/-/push`.
+They must all refuse. Use this flag only on an owned test
 scope: a broken provider could accept one. No such methods are sent unless the
 flag is present **and** discovery first passes read-only capability admission.
 Without this permission the refusal row is `not-run`, so qualification is incomplete.
@@ -66,6 +68,24 @@ metadata values remain opaque; data is learned over HTTP, not from a provider's
 private storage or expected-answer hook. No domain-specific type or known corpus
 answer is hardcoded.
 
+Discovery checks `/sys/capabilities` against Core 0.2.3's closed capability records
+(`core.lumen` `Capabilities` through `CancelCaps`): every primitive's record, the
+write primitives' guard members, `revisions.selector`, `call.async`, the kebab-case
+ConditionKinds and the stated `idModel`, plus the cross-record rules Core gives
+(`revisions` only on a versioned scope, `cancel` only with asynchronous `call`,
+`cascade` only with `referentialIntegrity`, and `precondition` on `delete` for a
+reusable scope). A scope that advertises write primitives passes discovery and is
+then refused by `core.read-only`. The kit still reads the stdlib pack's
+advertisement from a `packs` member, which Core does not define.
+
+Export holds exactly the scope's Durable resources (`core.lumen` `StorageClass`): an
+Ephemeral or Intrinsic resource in either export fails `core.export`, and so does a
+Durable one the export leaves out. A resource that states no storage class counts
+as Durable. A `type-def` body is checked against Core 0.2.3-rc3's `TypeDef`, the
+last shape Core gave it before RC3.1 moved the type-definition bead to a later
+stdlib profile: the type's own `authority` and `name`, `refines` as a `TypeRef`
+(`authority`, `type`), and each property's `computed` or `readonly` access mode.
+
 Refusal probes use syntactically valid HTTP request targets. For example, history
 rejects conflicting `after` and `from` positions with a BDP Problem and cause
 header. A raw malformed percent escape can be rejected by an HTTP gateway before
@@ -79,6 +99,9 @@ reported `not-run`, rather than inventing a route or mistaking a Page for a reso
 The JSONL List binding uses the documented bulk sequence of resources and resumes
 JSON cursors. The callable Query checks use the JSON Reply containing a Page.
 
+The changefeed's events are pulled at the action fence, `GET /sys/changes/-/pull`,
+with `after`, `format` and `Last-Event-ID` there. A bare `GET /sys/changes` must
+return the changefeed's own channel resource, a `source`, and not its events.
 An empty changefeed is valid. The checker does not require fabricated events,
 principals, writes or deletion history from a frozen read-only provider. It checks
 that observed safe call IDs acquire no unsafe call frames. General write/crash
