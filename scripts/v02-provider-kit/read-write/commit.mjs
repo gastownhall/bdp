@@ -95,7 +95,7 @@ export const commitObligations = [
       "A guarded put on an id that holds nothing is refused 412 with the guard's code, and creates nothing",
     cites: [
       "core.lumen L1096 put (a guard is a precondition: a stale ifRevision makes no change, revision-mismatch 412; an unmet precondition, precondition-failed 412)",
-      "core.lumen L1148 delete (put declares no 404: an absent id is not an error for it, put creates)",
+      "core.lumen L1246 delete (put declares no 404: an absent id is not an error for it, put creates)",
       "core.lumen L2160-2162 D.8 412",
     ],
     run: async (ctx) => {
@@ -330,7 +330,7 @@ export const commitObligations = [
     cites: [
       "core.lumen D.6 L2091 (BDP-Cause always present)",
       "core.lumen L2264 Appendix E.8 (a cause minted once per incoming request, stamped on every effect it sets off)",
-      "core.lumen L1368 ChangeEnvelope.cause",
+      "core.lumen L1467 ChangeEnvelope.cause",
     ],
     run: async (ctx) => {
       const created = await ctx.create("cause", ctx.body(ctx.text("cause")));

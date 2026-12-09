@@ -185,6 +185,8 @@ Safe point read — resolve a `ref<T>` to the current representation `rep<T>`, o
 
 > **Normative.** A resource outside the caller's authorization view is reported exactly as a missing one by every operation that RESOLVES an existing resource — the reads (`get`/`list`/`revisions`/`pull`) and the targeted mutates (`patch`/`delete`) — identical status, on every operation and every stream; a service never reveals that a hidden resource exists, including through an error only a hidden resource could cause. An identity-ASSERTING write follows its own identity rules instead: `create` and a creating `put` ([create](#create)/[put](#put)) neither read back nor overwrite a hidden resource's representation, and `create` at an occupied identity faults `identity-taken` (409) without disclosing whether the occupant is visible or hidden — the same status a visible occupant yields. (A `reusable` retired id is createable again, [IdModel](#IdModel); a tombstone is a retired revision, not an authorization-hidden resource.)
 
+> **Normative.** A pinned read — `?revision=` (or a ref that pins `rev`) — is meaningful only where the scope is `versioned` ([RevisionModel](#RevisionModel)). On an `unversioned` scope, which mints no revisions so `rev` is absent everywhere, `?revision=` is a declared input the scope cannot honor: it faults `400` (`invalid-parameter`). The scope MUST NOT silently serve the current representation as if it were the requested revision — a declared read parameter it cannot satisfy is DECLINED, never ignored.
+
 ```lumen
 fn get<T>(
     resource:  ref<T>,
@@ -252,6 +254,8 @@ The representation of a versioned resource — the protocol envelope around a ty
 > **Normative.** The envelope members are fixed and closed — a domain type contributes only `body`, never a new envelope member. `id`, `type` and `body` are always present; the rest is optional. On a representation `id.rev` is the resolved revision; a reference floats to the current revision when its `rev` is absent.
 
 > **Normative.** At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `readonly` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A NON-SETTABLE member — a body property marked `computed`/`readonly`, OR a SERVICE-SET envelope member (`createdAt`, `provenance`, `retired`, `storageClass`), each set by the service and never by a writer — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation is safe; supplied on `create` it is refused `400` (`invalid-parameter`), because `create` is a closed input and a writer MUST NOT forge such a value at birth. `id` joins this set — ignored on `put` (the URL is authoritative) and refused on `create` as a bare representation member — because the caller-proposed identity is carried instead by `create`'s `requestedId` ([RequestedId](#RequestedId)), the one proposal channel. Refusing a bare `id` on `create` therefore does NOT break `clientProposedId` ([CreateCaps](#CreateCaps)): a client proposes through `requestedId`, not by forging an `id` into the representation.
+
+> **Normative.** ROUND-TRIP FIDELITY. Core does not interpret `body`, but a scope that stores and returns a `body` value MUST NOT ALTER it: a `get` → `put`/`create` of a representation returns the same `body` value it was given, preserving a scalar exactly (an integer's exact magnitude, a string's exact text). A scope that cannot preserve a value exactly MUST refuse the write `400` (`invalid-parameter`) rather than silently round or re-encode it — e.g. a store that parses body numbers as IEEE-754 doubles refuses an integer beyond its exact range instead of truncating it. Core adds no numeric interpretation or bound of its own; an ADVERTISED exact numeric bound (so a client learns the limit without failing) defers to 0.2.4 ([integer](#integer); #611).
 
 > **Normative.** A TOMBSTONE — the final revision [delete](#delete) mints — carries `retired: true` and a `null` body, so it is an untyped [Resource](#Resource) (`rep<any>`), never a typed representation. It is a real, pinnable revision: it appears in [revisions](#revisions) (which yields `Resource`) and resolves through a pinned reference. A live revision has `retired` absent or false and a non-null body. An UNPINNED read of a retired resource faults `410 Gone`; the tombstone is still reachable by pinning its `rev`, so retirement is observable, not merely an error. `retired` is SERVICE-SET — minted only by `delete`, refused on `create` and ignored on `put`, and read-only to `patch` ([patch](#patch)); a write can neither forge nor clear a tombstone. A pinned `get<T>` of a tombstone revision therefore yields the untyped tombstone `rep<any>` (`body: null`), NOT a `rep<T>`; `get`'s effective return is `rep<T>` OR a tombstone `rep<any>`, and a typed client checks `retired` before relying on `body: T`.
 
@@ -370,6 +374,8 @@ type PathString = string
 The reference and/or identifier of the authoritative body that defines and specifies this type (a bead's defining document, or a registry like IANA for content). A `ResourceRef`, silent as to whether it is a bdp reference or a plain URL; either serves.
 
 > **Normative.** The pair (authority, type) fully qualifies a type. `authority.rev` MAY pin the definition revision — present when the authority is revision-addressable (a versioned bdp resource, or a version-bearing URL), absent for a bare/unversioned URL. When a pin is present, the type a resource was born against is frozen at inception and replays identically against that revision; when it is absent, the authority names the type only at document level. The place to REQUIRE the pin is a later packaging/publishing specification, which gives authoritative bodies versioned addresses to pin to.
+
+> **Normative.** `Authority` is a `ResourceRef`, so it FOLLOWS THE SCOPE'S REVISION MODEL: under an `unversioned` scope it relaxes to `unpinned` exactly as other write refs do ([RevisionModel](#RevisionModel)) — an unversioned scope does not force a pinned authority. A content-`Digest` authority still pins regardless (it is content-addressed — `Digest is Rev`, independent of scope revisions), so a type frozen by digest stays frozen. This is the ref-relaxation rule already in the spec, not a new concept.
 
 > **Normative.** `authority` MAY be caller-supplied (accepted as given); when absent on a write it is server-resolved from `type` — an installed default authority (the standard types) is consulted before a registry like IANA, and a `type` that resolves to neither is ad-hoc (authority absent / duck-typed). A service SHOULD cache the well-known media types so content resolution need not reach IANA.
 
@@ -515,6 +521,8 @@ How a Resource is kept — whether it is persisted, not whether it is versioned 
 
 > **Normative.** Export (the primitive) includes only `Durable` resources; `StorageClass` is per-resource, so a `Durable` scope MAY hold individual `Ephemeral` resources, and an `Ephemeral` resource is local state that is NEVER included in an export stream; `Intrinsic` is computed by the service, not stored.
 
+> **Normative.** An `Intrinsic` resource (computed, not stored — e.g. `/sys/capabilities`, the changefeed `/sys/changes`, `sys/aliases/*`) carries a CONTENT-DERIVED validator `rev`, so a conditional `get` / `If-None-Match` on it is meaningful — that is the intended way to detect a change (e.g. a capability change). That `rev` is NOT a revision: an Intrinsic keeps no `revisions` history and is not pinnable through a pinned read. Intrinsic changes are NOT emitted on the changefeed (`/sys/changes` is the stored-resource stream); a client POLLS / conditional-`GET`s instead. A scope MAY surface Intrinsic resources in `list`, but a client MUST NOT depend on their presence or absence there. (Interim — first-class versioning of Intrinsics stays available if a later need appears.)
+
 > **Normative.** Whether revisions are kept is a SCOPE-WIDE property, not per-resource: a scope's `revisionModel` ([RevisionModel](#RevisionModel), advertised in discovery) is `versioned` (mints revisions; write refs `pinned`) or `unversioned` (mints none; write refs relax to `unpinned`). StorageClass is orthogonal — it says only whether a resource is persisted.
 
 ```lumen
@@ -588,6 +596,8 @@ type SemVer is string
 ### `integer`
 
 A whole number — JSON `number` restricted to an integer value. Distinct from `number` (which admits fractions) so a typed or generated client maps it to an integer type (e.g. i64); on the wire it is an integer-valued JSON number. Use `integer` for counts, bounds, positions and priorities; keep `number` for genuinely fractional values (a score, a ratio).
+
+> **Normative.** The wire value is an integer-valued JSON number with NO protocol-imposed magnitude bound; `i64` is a client MAPPING HINT, not a wire limit. A client SHOULD follow I-JSON (RFC 7493 §2.2 — exact integers within ±(2^53 - 1)) where it cannot carry a wider integer exactly. An arbitrary-magnitude integer occurs only inside `body` (which Core does not interpret) or in a filter/`eq` against a body member; its preservation is governed by the round-trip-fidelity rule ([rep](#rep)). An advertised exact numeric bound defers to 0.2.4 (#611).
 
 ```lumen
 type integer is number
@@ -1239,6 +1249,8 @@ An operation-descriptor bead body — the call contract and the behavioural guar
 
 > **Normative.** The effect markers (`pure`/`safe`/`idempotent`/`atomic`) are three-valued — present = a known guarantee, absent = unknown. `pure` ⟹ `safe`; `pure:true` + `safe:false` is a rejectable contradiction. The Lumen surface callable keywords lower to these fields (`fn` ⇒ pure).
 
+> **Normative.** An `Operation` is itself a RESOURCE — `rep<Operation>` ([rep](#rep)) at its path-from-root. `get` on that path yields this descriptor (the `signature` and effect markers), so resolving then reading a callable is meaningful and a scope offering `call` HOSTS its callable operations as resources. Such a callable is TYPICALLY [StorageClass](#StorageClass) `Intrinsic` — computed, not an authored stored bead — but it is a resource with a readable representation, not a bare verb; a call-only scope still hosts get-able `Operation` resources, so its resource traits describe them honestly.
+
 ```lumen
 type Operation is PackageMember {
   signature:       Signature
@@ -1281,7 +1293,7 @@ type Signature {
 | `success?` | `BeadSchema` | The success type (T). |
 | `failure?` | `BeadSchema` | The declared failure type (E). |
 | `async?` | `"no" \| "optional" \| "required"` | Async disposition — sync-only · caller-picks · async-only. |
-| `creates?` | `bool` | Whether a successful call mints a resource → 201 + Location. |
+| `creates?` | `bool` | Whether the operation mints a resource — informational metadata only; the created resource is returned in the call's declared `success` `Outcome`, NOT via a `201`/`Location`. A sync `call` success is always `200`. |
 
 **the call protocol: correlation, request/reply, result/outcome/problem**
 
@@ -1500,11 +1512,15 @@ Note (resolved): as a bead (below) this inherits provenance/createdAt/metadata f
 
 ### `call`
 
-Invoke an Operation. Sync (default) returns the Outcome directly (200 / 201+Location when `creates` / 409 on a declared failure / Problem status on `fault`). `?mode=async` returns 202 + the AsyncResult at Location; settle later. The only primitive with the rich Outcome.
+Invoke an Operation. Sync (default) returns the Outcome directly (always 200 on success / 409 on a declared failure / Problem status on `fault`). `?mode=async` returns 202 + the AsyncResult at Location; settle later. The only primitive with the rich Outcome.
 
 > **Normative.** Dispatch rule — `call` is a primitive and may fault with a `Problem` like any primitive. A PRE-dispatch failure (unresolvable `operation`, malformed `request`, unauthorized, idempotency-key mismatch) faults as a `Problem` with NO `Outcome`: the operation never ran and nothing is recorded. A POST-dispatch failure rides the `Outcome` (`Result.failure` → 409; `fault { problem }` → the Problem's status; `canceled`). So a bare `Problem` means the call could not run; a `Problem` inside `Outcome.fault` means the operation ran and faulted — the recorded `AsyncResult.reply` is the witness that it dispatched.
 
 > **Normative.** Addressing — `call` targets an Operation by its path-from-root (its resource id); `operation: ref<Operation>` resolves to that path, and the client does NOT materialize an Operation bead first. There is NO special short call form: any resolvable Operation is callable at its own path-from-root — an INSTALLED package member at its `/sys/packages/<binding>/<name…>` address ([PathString](#PathString)), or a stored / transiently-created operation at its own id. A transient operation is callable the same way and by definition sits OUTSIDE `/sys/packages` (it is not installed), so `/sys/packages` is where installed packages live, never a precondition for `call`. (How a stored operation carries its mounted behaviour is deferred — the speculative `implementation` carrier was removed from [Operation](#Operation) this increment, re-addable non-breaking once the stored-operation story is specced.)
+
+> **Normative.** SUCCESS STATUS. A synchronous `call` that succeeds returns `200` carrying the `success` `Outcome` — ALWAYS `200`, even when the operation mints a resource. An operation whose [Operation](#Operation) `creates` is true returns the created resource (its `ref` / representation) INSIDE the success `Outcome`, never via a `201` / `Location`; `creates` is descriptive metadata, not a status selector. A client branches on the `Outcome` arm, not on `200`-vs-`201`. `Location` on `call` is reserved for the `202` async accept (the `AsyncResult` URL).
+
+> **Normative.** CALLER CREDENTIAL TERMINATES AT THE SERVICE. `call` does NOT forward the caller's credential to a system the operation fronts: a BDP service authenticates to any upstream under its OWN identity. The caller's identity propagates only as attested [CallerProvenance](#CallerProvenance) (the `provenance` part of a [Request](#Request)), never as a relayed token. Per-caller end-to-end delegation — passing the caller's own credential through to an upstream — is a future capability, deferred to 0.2.4.
 
 ```lumen
 fn call(
@@ -1717,6 +1733,8 @@ Note: a separate id proposal was folded into the `resource` ref. The guards (ifR
 
 JSON Patch over the resource representation, ROOT-addressed (`/body/…`, `/metadata/…`, `/type`, `/authority`). The immutable envelope (`/id`, `/provenance`, `/createdAt`, `/storageClass`, `/retired`) and any property declared `computed` or `readonly` are read-only — a patch that touches one faults. Guards ride the request line (`If-Match` for `ifRevision`; `?precondition=` for a state guard), so the body stays exactly the JSON Patch. Returns the patched resource's pinned `ref`. (JSON Patch is the base format; a richer patch format is an advertised capability.)
 
+> **Normative.** A failed JSON Patch `test` operation faults `precondition-failed` (412) — a `test` IS a state precondition, so it reuses the code `patch` already declares for its `?precondition=` guard. No new `ProblemCode` and no new HTTP status (NOT a `422`/`expectation-mismatch`): a client has one `precondition-failed` handler for both the `?precondition=` filter and an inline `test`.
+
 > **Normative.** A patch whose path names an envelope member (`/id`, `/provenance`, `/createdAt`, `/storageClass`, `/retired`), the whole-document root (`""`), or a property declared `computed` or `readonly` faults — for ANY JSON Patch operation, and for the `from` pointer of `move`/`copy` — whatever the implementation's patch document contains. The protection is on the ACCESS-MODE CONTRACT of the resulting representation, not the literal path set: a patch that would ADD, CHANGE or REMOVE any non-settable member (a `computed`/`readonly` property or a service-set envelope member) faults EVEN WHEN no operation names it directly — as when `replace`/`remove` targets an ANCESTOR (such as `/body` or `/body/settings`) whose value carries or drops a nested non-settable member, or a `move`/`copy` lands one. A service MUST validate against the representation the patch would produce, never only the paths it mentions; the fault is `400` (`invalid-parameter`), as for a forged non-settable member on `create`.
 
 ```lumen
@@ -1832,6 +1850,8 @@ fn revisions(
 A read projection over a representation — include/omit subtrees (JSON Pointer) and expand. Query-string, so a projected read has its own cacheable identity; `type`/`id` are never dropped.
 
 > **Normative.** Query-string encoding — the three fields lower to the baseline params `?include=`, `?omit=` (comma-separated JSON Pointers) and `?expand=` (comma-separated names), matching the CLI `--include` / `--omit` / `--expand` flags; a leading `/` on a pointer is optional. `?select=<URL-encoded selector JSON>` is the complete form (the CLI `--select` shorthand), accepted for tooling and for a pointer that contains a literal comma. `type`/`id` are never dropped.
+
+> **Normative.** COMBINE RULES. `include` applies first, then `omit` SUBTRACTS from the included set. An array projection COMPACTS — surviving elements keep their relative order and reindex from 0 (no holes, no null-fill), so a projection is always valid JSON. A pointer that does not resolve CONTRIBUTES NOTHING and does NOT fault (an `include` of an absent path yields nothing; an `omit` of one removes nothing) — consistent with a filter's no-match-on-absence ([listCondition](#listCondition)) and non-brittle across revisions. `expand` inlines a ref-bearing member's target in place of the ref; an UNKNOWN or unexpandable name faults `400` (`invalid-parameter`). The `?select=` JSON form and the `?include=`/`?omit=`/`?expand=` params are ONE selector in two encodings, accepted identically on `get`, `list` and `revisions`; supplying BOTH forms in one request faults `400` (`invalid-parameter`, ambiguous). The advertised expandable-name set (a `GetCaps` field) defers to 0.2.4.
 
 ```lumen
 type selector {
@@ -1967,7 +1987,7 @@ One flat field condition. `isType` tests the resource's type — by refinement M
 
 > **Normative.** Wire encoding — every protocol DU is INTERNALLY-TAGGED with a `kind` discriminator = the arm name in kebab-case (the convention of [Outcome](#Outcome), [ChangeEvent](#ChangeEvent)), NEVER externally-tagged (`{"compare":{…}}`). A condition is `{"kind":"compare","field":["body","status"],"op":"eq","value":…}`; a flat `Filter` is a JSON array of them. list and the stdlib `query` share this one encoding. On the query string the baseline floor every scope accepts is the URL-encoded JSON of this `Filter` array — for both `?where=` (list) and `?precondition=` (the write state guard). For `?where=` ONLY, a scope MAY ALSO advertise ([ListCaps](#ListCaps) `compactFilter`) a compact `field op value` dialect (comma-separated conditions, `/`-separated field paths) for the common `compare`/`has`/`missing` subset — a human-typable convenience, never required, with the gnarly arms (`matches`, `contains*`, array-valued `in`) staying JSON or going to the stdlib `query`. `?precondition=` is JSON-only — it is machine-generated, never the compact dialect.
 
-> **Normative.** v0 `compare` is LEXICAL (string) comparison — a numeric `lt`/`le`/`gt`/`ge` on a value like `priority` orders as text (`"10" < "2"`). Typed comparison by the field's declared type (now that `integer` and `number` are distinguished) is a follow-up, to land consistently across `list` and `query`.
+> **Normative.** COMPARISON IS BY THE VALUE'S INTRINSIC JSON TYPE — not by a declared field type, and not lexically — so `body` stays uninterpreted ([rep](#rep)). `eq`/`ne` compare by JSON VALUE: for a scalar this is type-AND-value (`1` the number ≠ `"1"` the string), for a structured value it is deep JSON equality. The ordering operators `lt`/`le`/`gt`/`ge` (and `sort`, [SortKey](#SortKey)) use ONE JSON-SCALAR TOTAL ORDER: `null` < `false` < `true` < number < string, where numbers order NUMERICALLY (`2 < 10`, on the exact value the round-trip guarantee preserves, [rep](#rep)) and strings order by UNICODE CODE POINT. A structured value (object or array) is UNORDERED — it NO-MATCHES an ordering operator, and `sort` places it consistently. This holds identically for `list`'s `where`, a write `precondition`, and the stdlib `query`. Locale-aware collation is a future ADVERTISED capability, never the baseline.
 
 ```lumen
 type listCondition = union {
@@ -2009,7 +2029,7 @@ type FieldPath = [ string ]
 
 One ordering term for `list` — a field to order by, and the direction. A `[SortKey]` is lexicographic: the first key is primary, each next breaks ties. Server-side sort is offered iff [ListCaps](#ListCaps) `sort`.
 
-> **Normative.** `field` is a root-addressed `FieldPath` over the resource envelope, exactly as a `Filter` condition's `field`; a first segment that is not an envelope field faults `400` (`invalid-parameter`), the same malformed-field rule as `Filter`. Ordering is LEXICAL in v0 (string comparison, as in `listCondition` `compare`); typed ordering by the field's declared type is the same follow-up. A resource missing the `field` is ordered consistently (it does not fault).
+> **Normative.** `field` is a root-addressed `FieldPath` over the resource envelope, exactly as a `Filter` condition's `field`; a first segment that is not an envelope field faults `400` (`invalid-parameter`), the same malformed-field rule as `Filter`. Ordering uses the JSON-scalar total order defined for `listCondition`'s ordering operators ([listCondition](#listCondition)) — `null` < `false` < `true` < number (NUMERICALLY) < string (by code point); a structured value is unordered. A resource MISSING the `field`, or carrying a structured value there, is ordered consistently and sorts BEFORE all present scalar values under `asc` (and after them under `desc`); it does not fault.
 
 ```lumen
 type SortKey = {
@@ -2531,7 +2551,7 @@ command import(
 
 The bounded discovery signpost returned by `GET /` (a scope's base URL) — a THIN envelope that names the protocol and LINKS to the rest, never embedding it. With `get` and `/sys/capabilities`, it is the mandatory floor.
 
-> **Normative.** `GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope list moved to `/-/list`. The fixed well-known paths ARE the floor and ARE load-bearing: a client MAY hardcode `GET /`, `GET /sys/capabilities` and `GET /bdp/openapi`. The `links` (and their `Link`-header mirror, RFC 8288) are an OPTIONAL relation-following convenience over those paths — the body is authoritative; the `Link` header is a hint and MAY relocate the `base`.
+> **Normative.** `GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope list moved to `/-/list`. The MANDATORY floor is two ALWAYS-SERVED routes — `GET /` (this descriptor) and `GET /sys/capabilities`; every scope answers both. `GET /bdp/openapi` is an OPTIONAL route (advertised by `serviceDesc?`; absent ⇒ not offered), NOT part of the mandatory floor. All three are nonetheless FIXED well-known PATHS a client MAY hardcode as stable addresses: path STABILITY (these addresses are never discovered) is distinct from route EXISTENCE (only the two floor routes are guaranteed to answer; `/bdp/openapi` answers only where offered). The `links` (and their `Link`-header mirror, RFC 8288) are an OPTIONAL relation-following convenience over those paths — the body is authoritative; the `Link` header is a hint and MAY relocate the `base`.
 
 ```lumen
 type ServiceDescriptor = {
@@ -2931,7 +2951,7 @@ type PushCaps = {
 
 ### `CallCaps`
 
-Limits advertised for `call` — the invoke primitive. Presence advertises that `call` is offered; its fields carry the invocation limits.
+Limits advertised for `call` — the invoke primitive. Presence here in [CoreCapabilities](#CoreCapabilities) advertises that `call` is offered as a Core primitive (never a packaged operation); its fields carry the invocation limits.
 
 ```lumen
 type CallCaps = {
@@ -3191,7 +3211,7 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
   Idempotency-Key  opaque client replay key for `create` (iff `CreateCaps.idempotencyKey`)
   Rules: one header per member; each appears at most once; header names use
   hyphens, never underscores. The three together have a floor of 4096 bytes a
-  Scope MUST accept (its max is advertised); oversize ⇒ `request-too-large`,
+  Scope MUST accept; oversize ⇒ `request-too-large`,
   never truncated. A browser EventStream reader sends no request context —
   allowed, since every member is optional.
 ```
@@ -3213,7 +3233,7 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
                    (it names the target) and on a body-form (POST-tunneled) read/write.
                    A cache keys on the REQUEST target URI, not on this header; an unsafe
                    request invalidates the named URI per RFC 9111 §4.4
-  Location         the new URL on `create` / a creating `call` / an async accept
+  Location         the new URL on `create` / an async accept
   Vary             the request headers the representation depends on — at least `format`
                    and `Accept` on a content-negotiated read — so a shared cache keyed on
                    the request URI never serves one request's representation to another
@@ -3244,7 +3264,7 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
 ```
 --- D.8 status codes -------------------------------------------------------
   200  get / put / patch / list / revisions / pull success; call → outcome success
-  201  create success, and a call whose Operation `creates` — Location: the new URL
+  201  create success — Location: the new URL
   202  call ?mode=async — Location: the AsyncResult URL; body: no outcome yet
   400  `malformed-request` / `invalid-parameter` / `validation-failed` — a malformed or
        invalid request. Shapes that reach it. A BAD BODY (`malformed-request`): unparseable
@@ -3282,8 +3302,8 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
   413  CLIENT-REACTIVE, never origin-declared (`request-too-large`): a request refused as too
        large. NO operation declares it — ruling D undeclared it from `put`/`patch`/`delete` —
        because the threshold it would fire at is advertised nowhere. The URL-guard budget is
-       undeclared, and the request-context max promised in D.5 has no capability field to carry
-       it, while D.5's 4096-byte floor is a size a Scope MUST ACCEPT. A client handles this
+       undeclared, and D.5 declares no advertised request-context max — only a 4096-byte floor
+       a Scope MUST ACCEPT. A client handles this
        reactively; no portable conformance case can construct the boundary.
   414  CLIENT-REACTIVE, never origin-declared: the read's query string exceeds the URL budget —
        retry as a body-form POST. NO operation declares it — ruling D undeclared it from

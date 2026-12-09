@@ -256,7 +256,7 @@ export const writeObligations = [
     title: "put at an unused id creates the resource, and answers 200: 201 is create's",
     cites: [
       "core.lumen L1092 put (create-or-replace)",
-      "core.lumen L1148 delete (put declares no 404: put creates)",
+      "core.lumen L1246 delete (put declares no 404: put creates)",
       "core.lumen L309 Provenance.inception",
       "core.lumen L1097 put openapi (success 200 ResourceRef)",
       "core.lumen D.8 L2124-2125 (200 put success; 201 is create's, and a creating call's)",
@@ -614,7 +614,7 @@ export const writeObligations = [
       "core.lumen L1096 put (precondition → ?precondition=, else precondition-failed 412)",
       "core.lumen L1289-1290 listCondition (closed roots; JSON on the query string)",
       "core.lumen L2050-2053 D.3",
-      "core.lumen L1785 L1794 L1803 precondition caps",
+      "core.lumen L1785 L1808 L1803 precondition caps",
       "core.lumen L1665 (advertised false declines 400)",
     ],
     run: async (ctx) => {

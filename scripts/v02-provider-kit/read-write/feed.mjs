@@ -269,7 +269,7 @@ export const feedObligations = [
     title: "list and revisions are windowed snapshot reads: page only, refusing jsonl and sse 400",
     cites: [
       "core.lumen L666-667 Transport (sse only on a live source; list and revisions are page only and refuse jsonl)",
-      "core.lumen L1186 list (snapshot: page only)",
+      "core.lumen L1282 list (snapshot: page only)",
       "core.lumen L1209 revisions (page only)",
       "core.lumen L2107 D.7 (jsonl: pull and export; not list, #614)",
     ],
