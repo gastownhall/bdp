@@ -161,7 +161,7 @@ type Issue is Bead {
 
 > **Todo** — route the generic `update` through a `stdlib` `updateResource` facade, so that `bd update --status <done>` delegates to the lifecycle verbs, together with the symmetric `createResource` (tracked for RC4).
 
-**CLI hints.** These describe the issue's create and update flags:
+**CLI hints.** These describe the issue's create and update flags. The edge and label flags are not CLI metadata: they follow from the model (a `Blocks` relationship has Issue endpoints; a `Label` targets an issue), so a client derives them (`docs/design/extern-cli-review.md`).
 
 - `--blocks TARGET` — this issue blocks TARGET: a `Blocks` edge with source = TARGET (the blocked, dependent issue) and target = this issue (the blocker). Natively, TARGET depends on this issue.
 - `--blocked-by TARGET` — this issue is blocked by TARGET: a `Blocks` edge with source = this issue (the blocked, dependent issue) and target = TARGET (the blocker). Native `bd dep add <this> <TARGET>`.
@@ -305,7 +305,7 @@ An inter-agent message. It carries a sender and lives on the ephemeral (wisp) pl
 ```lumen!
 /// Message — an inter-agent message. Carries a sender; lives on the ephemeral (wisp) plane (see §1.1.2).
 --- bdp.storageClass: ephemeral
---- bdp.cutCandidate = true
+--- bdp.cutCandidate: true
 type Message is Issue {
   /// The native sender string, not a ref.
   sender?: text,
@@ -320,7 +320,7 @@ A swarm, patrol or work coordination unit; `advanceMolecule` (§2.B) steps it.
 
 ```lumen!
 /// Molecule — a swarm/patrol/work coordination unit; `advanceMolecule` (§2.B) steps it.
---- bdp.cutCandidate = true
+--- bdp.cutCandidate: true
 type Molecule is Issue {
   /// The coordination kind: `swarm`, `patrol` or `work` (empty means `work`).
   molType?:    MolType,
@@ -344,7 +344,7 @@ An asynchronous coordination primitive: it waits on a condition and then clears.
 
 ```lumen!
 /// Gate — an async coordination primitive: it waits on a condition and clears.
---- bdp.cutCandidate = ["sourceFormula", "sourceLocation", "waiters"]
+--- bdp.cutCandidate: [sourceFormula, sourceLocation, waiters]
 type Gate is Issue {
   /// The condition type: `gh:run`, `gh:pr`, `timer`, `human` or `mail`.
   awaitType?:      text,
@@ -375,7 +375,7 @@ An operational state change, append-only. It lives on the ephemeral (wisp) plane
 ```lumen!
 /// Event — an operational state change (append-only); lives on the ephemeral (wisp) plane.
 --- bdp.storageClass: ephemeral
---- bdp.cutCandidate = true
+--- bdp.cutCandidate: true
 type Event is Issue {
   /// The namespaced kind, such as `patrol.muted` or `agent.started`.
   eventKind?: text,
@@ -1297,7 +1297,7 @@ command addDependency(
     type?:      PathString,
 
     /// The conversation grouping. Hidden on the CLI: native `dep add` has no flag for it, so it is reachable through the generic `--set-property`.
-    --- cli.hidden = true
+    --- cli.hidden: true
     threadId?:  text
   )
   /// The new `Dependency` edge.
