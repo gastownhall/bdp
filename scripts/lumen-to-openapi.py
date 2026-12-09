@@ -76,9 +76,17 @@ def schema_ref(expr):
         return {"type": prim[expr]}
     if expr == 'AbsoluteHttpUrl':
         return {"type": "string", "format": "uri"}
-    m = re.match(r'^[A-Za-z_]\w*<(.+)>$', expr)        # rep<T>/ref<T> -> the carried base
+    m = re.match(r'^([A-Za-z_]\w*)<(.+)>$', expr)
     if m:
-        return {"$ref": f"#/components/schemas/{m.group(1).strip()}"}
+        gen, arg = m.group(1), m.group(2).strip()
+        if gen == 'rep':
+            # the representation ENVELOPE (id, type, …) with its body typed T (#763). The second
+            # branch only narrows `body`, a member the closed `rep` already declares, so it composes.
+            return {"allOf": [{"$ref": "#/components/schemas/rep"},
+                              {"properties": {"body": schema_ref(arg)}}]}
+        if gen == 'ref':
+            return {"$ref": "#/components/schemas/ResourceRef"}   # a reference is its id
+        sys.exit(f"lumen-to-openapi: no lowering for the generic `{expr}` in an openapi annotation")
     if re.match(r'^[A-Za-z_]\w*$', expr):
         return {"$ref": f"#/components/schemas/{expr}"}
     return {}

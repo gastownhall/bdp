@@ -577,7 +577,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AsyncResult"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/rep"
+                    },
+                    {
+                      "properties": {
+                        "body": {
+                          "$ref": "#/components/schemas/AsyncResult"
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             },
