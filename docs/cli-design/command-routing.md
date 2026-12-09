@@ -462,7 +462,8 @@ package enrichment on #729.
 | stdlib | `batch` items cannot refer to an earlier item's result. Less urgent now that the facades, not `batch`, carry multi-step commands. | #738 |
 | issue package | `labels` as names; computed `dependents`, `parent`, `children`; a lean summary for dependencies; the default selector for `show`. | this PR |
 | issue package | The managed-property declaration. Issue operations for the class-D create flows (`--parent`, `--waits-for`, `--validate`) and for deleting descendants. | #579, this PR |
-| Core | A distinct fault for a failed `test` step, so `--if-status` can keep its exit code. | #730 |
+| Core | A distinct fault for a failed `test` step. bd no longer depends on it once `--if-status` rides `?precondition=` (finding 6). | #730 |
+| services | One spelling of the type condition; `If-Match` takes the quoted revision. | #747, #750 |
 | Core | Whether `list` may filter and sort on computed properties; whether `get` and `list` refuse an unadvertised selector. | #743 |
 | Core | Rejecting a raw `patch` of a managed property: whether the declaration fits in the package or needs Core. | #579 |
 | reflect | Carry the CLI hints and the managed set, so a client need not be built against the package source. | #699 |
@@ -521,13 +522,33 @@ package source; (b) render the commands from `reflect` at run time, as `bdp` doe
 *Trade-off:* (b) is the end state but waits on #699 and on exact flag parity in the package.
 *Recommendation:* (a) now, (b) later. The dispatch is dynamic in both.
 
+**D8. On a service with no issue package, bd keeps an issue's close fields in step itself.**
+*Context:* new on 2026-12-09, found by building it. D2(b) lets bd write plain fields to a plain
+store. `status` is the awkward one: written blindly it leaves a closed issue with no `closedAt`,
+which is the incoherent issue the hand-run showed, and the exact state your D4 ruling rejects
+where the package is hosted. *Alternatives:* (a) refuse `--status` on a plain store; (b) write
+`status` blindly; (c) bd sends one guarded `patch`: a move to `closed` also writes `closedAt`,
+and every status change carries the precondition "`closedAt` is missing", so a change to an
+already closed issue is answered 412. *Trade-off:* (a) is safest and makes `bd update --status`
+useless on three of the four services tried. (b) has the reach and writes bad data. (c) is one
+request, needs nothing new from any service, and writes an issue that passes the D4 invariant.
+Its cost: bd carries a small copy of the close rule (the done status is the literal `closed`,
+and a reopen through `bd update --status open` is refused, because bd may not read first to
+learn whether the issue is closed). *Recommendation:* (c). It is built on the Stage 2 branch
+and works unchanged on typegraph-bdp and both bdp-rs stores. Where the package is hosted, D3
+still applies and the service's routine owns the rule.
+
 ## Proposed order of work
 
 **Started 2026-12-09.** The flag table, the plan and the carrier choice exist as code on the
 Stage 2 branch (`stage2/command-routing` in donnabox/beads), behind one command that only
 explains: `bd bdp explain update bd-1 --status closed`. It prints the service as bd sees it, the
-plan, and the one request bd would send or why it would refuse. The five commands do not use
-it yet. A test fails when a flag has no rule; it is how the ten hidden aliases were found.
+plan, and the one request bd would send or why it would refuse. A test fails when a flag has no
+rule; it is how the ten hidden aliases were found.
+
+Moves 1 and 2 below are built on that branch (donnabox/beads#390). In a workspace connected to
+a native BDP service, the five commands now go through the router. `bd serve` is untouched. See
+"What the build found".
 
 Each move leaves as-built as the carrier wherever the ladder does not reach yet, so `bd serve`
 never regresses.
@@ -541,6 +562,70 @@ never regresses.
    cases that compare routine and primitive.
 4. **The issue package:** the projections that make `show` and `list` one request, the managed
    declaration, and the class-D operations. Then retire as-built for these five commands.
+
+## What the build found
+
+Built and run on 2026-12-09 against four native services: Paul's typegraph-bdp (`2a0c1e1`), a
+bdp-rs file store, a bdp-rs versioned in-memory store, and chris-bot (read-only). None hosts the
+issue package, so this is the D2 case throughout.
+
+**It is one request.** Measured through a logging proxy in front of typegraph-bdp. `bd connect`
+reads the service's capabilities and `reflect` once and records them in the user's cache. After
+that `bd create`, `show`, `list`, `update` and `delete` each send exactly one request. A command
+that cannot be one request sends none: it is refused with exit 3 and the reason.
+
+**What each service did.** `0` is sent and answered. `3` is bd refusing because the service
+does not offer what the command needs. `4` is the service refusing.
+
+| Command | typegraph-bdp | bdp-rs file | bdp-rs versioned | chris-bot |
+|---|---|---|---|---|
+| `bd create "T" --type bug -p 1 --id X` | 0 | 0 | 0 | 3, no `create` |
+| `bd show X` | 0 | 0 | 0 | 0 on its own ids |
+| `bd list` (open issues) | 0 | 0 | 0 | 4, see #747 |
+| `bd list --status open --priority-max 1` | 0 | 0 | 0 | 4, see #747 |
+| `bd list --title-contains T` | 3, no `matches` condition | 0 | 0 | 4, see #747 |
+| `bd list --created-after D --no-assignee` | 0 | 0 | 0 | 4, see #747 |
+| `bd update X --title T2 --if-status open` | 0 | 0 | 0 | 3, no `patch` |
+| `bd update X --title T3 --if-status blocked` (guard fails) | 4, 412 | 4, 412 | 4, 412 | 3 |
+| `bd update X --type feature --assignee me` | 0 | 0 | 0 | 3 |
+| `bd update X --status closed` (also writes `closedAt`) | 0 | 0 | 0 | 3 |
+| `bd update X --status open` (X is closed) | 4, 412 | 4, 412 | 4, 412 | 3 |
+| `bd list --status closed`, `bd list --all --type feature` | 0 | 0 | 0 | 4, see #747 |
+| `bd delete X` (a preview) | 0 | 3, no `delete.dryRun` | 3, no `delete.dryRun` | 3, no `delete` |
+| `bd delete X --force` | 0 | 0 | 0 | 3 |
+| `bd show X Y` | 3, needs `getMany` | 3 | 3 | 3 |
+| `bd update X --add-label a` | 3, needs `updateResource` | 3 | 3 | 3 |
+| `bd list --ready` | 3, needs `listReadyWork` | 3 | 3 | 3 |
+
+The table is reproducible: `~/lumen-bdp/playtest/rc4/interop.sh`.
+
+**Findings.**
+
+1. *The ladder holds.* Every command line ended in one request or a named refusal. No case
+   needed a second request.
+2. *The close rule fits in one guarded `patch`.* That is D8. All three writable services gave the
+   same answers, including the 412 for a status change on a closed issue.
+3. *bd sent `If-Match` without quotes*, so `--if-revision` failed on every service. Fixed on the
+   branch; #750. Stage 1 has the same bug.
+4. *Three services take three spellings of the type condition* (#747). bd sends the spelling a
+   service advertises, which is right for typegraph-bdp and bdp-rs and wrong for chris-bot, so
+   every `bd list` there is refused. Only the services can fix this.
+5. *`--force` is not `cascade`.* bd first sent `cascade=true` for `--force`. A service that tracks
+   no structural edges refuses the parameter, as Core says it must. bd now sends it only where
+   `delete.cascade` is advertised.
+6. *A failed `--if-status` was a 400, with two different codes* (`invalid-parameter`,
+   `malformed-request`), because it rode a JSON Patch `test` step (#730). The same guard sent
+   as `?precondition=` is answered 412 `precondition-failed` by all three. bd now carries
+   `--if-status` and `--if-assignee` as a precondition where `patch.precondition` is
+   advertised, and keeps the `test` step where it is not. That removes bd's need for #730.
+7. *Preview needs `delete.dryRun`.* `bd delete X` without `--force` is a preview. bdp-rs does not
+   advertise dry run, so the preview is refused there and `--force` is the only delete.
+8. *Reads are thin until the package projects more.* `bd show` prints the stored properties.
+   Labels, comments and dependencies wait on the issue package changes in section 6.
+
+**Not built yet:** the stdlib routines (move 3), any issue operation (move 4), the check of a
+command's flags against an operation's reflected parameters, and a routed `bd reopen` (it is one
+`patch`: set `status`, remove `closedAt`, precondition "`closedAt` is set").
 
 ## Appendix: every flag
 
