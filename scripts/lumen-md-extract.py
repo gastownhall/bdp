@@ -220,6 +220,9 @@ def _lower_block(text, where):
     while i < len(lines):
         m = _ATTR_RE.match(lines[i])
         if not m:
+            if lines[i].lstrip().startswith('///'):
+                raise LoweringError(f'{where}: `///` is removed: write `---: text` or `--- key: value` '
+                                    f'(donnabox/lumen#47): {lines[i].strip()[:60]!r}')
             if lines[i].lstrip().startswith('---'):
                 raise LoweringError(f'{where}: not an attribute line: {lines[i].strip()!r}')
             seen = set()                         # an attribute block ends at a non-attribute line
