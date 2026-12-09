@@ -63,7 +63,7 @@ def parse_sources(root: str) -> dict:
         + [src for _name, src in pack_sources()]
     for path in files:
         pending_disp = None
-        with open(path) as fh:
+        with open(path, encoding='utf-8') as fh:
             for line in fh:
                 s = line.strip()
                 m = re.match(r"///\s*referential-integrity:\s*(cascade|dangle)\b", s)
@@ -174,7 +174,7 @@ def main() -> None:
             )
     index = dict(sorted(index.items()))
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    with open(out, "w") as fh:
+    with open(out, "w", encoding="utf-8") as fh:
         json.dump(index, fh, indent=2)
         fh.write("\n")
     cascade = sum(1 for v in index.values() if v == "cascade")

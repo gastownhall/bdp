@@ -25,7 +25,7 @@ for name, src in sources:
     r = subprocess.run([sys.executable, GEN, src, tmp], capture_output=True, text=True)
     first = (r.stdout.strip().splitlines() or [r.stderr.strip()])[0]
     print(f"{name:9} {first}")
-    bundles[name] = json.load(open(tmp))
+    bundles[name] = json.load(open(tmp, encoding='utf-8'))
 
 # global def name -> owning bundle (first declarer wins; core is listed first)
 owner = {}
@@ -51,7 +51,7 @@ for name, b in bundles.items():
                  json.dumps(b, ensure_ascii=False))
     out_b = json.loads(txt)
     out_b["$id"] = f"{ID_BASE}/{name}.schema.json"
-    open(os.path.join(OUT, f"{name}.schema.json"), "w").write(
+    open(os.path.join(OUT, f"{name}.schema.json"), "w", encoding="utf-8").write(
         json.dumps(out_b, indent=2, ensure_ascii=False) + "\n")
     if miss:
         dangling[name] = sorted(miss)

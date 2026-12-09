@@ -52,7 +52,7 @@ def pack_sources():
         if name in EXCLUDE:
             continue
         dst = os.path.join(tmpdir, f"{name}.lumen")
-        with open(dst, "w") as fh:
-            fh.write(extract(open(md).read(), os.path.basename(md)))
+        with open(dst, "w", encoding="utf-8") as fh:
+            fh.write(extract(open(md, encoding='utf-8').read(), os.path.basename(md)))
         out.append((name, dst))
     return out

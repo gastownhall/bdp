@@ -39,8 +39,8 @@ def main():
         if len(args) != 3:
             print('usage: lumen-md-extract.py --check <in.lumen.md> <out.lumen>', file=sys.stderr)
             sys.exit(2)
-        md = open(args[1]).read()
-        want = open(args[2]).read()
+        md = open(args[1], encoding='utf-8').read()
+        want = open(args[2], encoding='utf-8').read()
         got = extract(md, os.path.basename(args[1]))
         if got != want:
             print(f'DRIFT: extract({args[1]}) != {args[2]} — regenerate the .lumen', file=sys.stderr)
@@ -50,10 +50,10 @@ def main():
     if not args:
         print('usage: lumen-md-extract.py <in.lumen.md> [out.lumen]', file=sys.stderr)
         sys.exit(2)
-    md = open(args[0]).read()
+    md = open(args[0], encoding='utf-8').read()
     out = extract(md, os.path.basename(args[0]))
     if len(args) > 1:
-        open(args[1], 'w').write(out)
+        open(args[1], 'w', encoding='utf-8').write(out)
     else:
         sys.stdout.write(out)
 
