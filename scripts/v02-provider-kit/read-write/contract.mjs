@@ -23,7 +23,7 @@ export function booleans(value, keys, what) {
   }
 }
 
-// core.lumen ProblemCode (core.lumen:903): the closed Core register.
+// core.lumen ProblemCode (core.lumen:992): the closed Core register.
 export const problemCodes = [
   "malformed-request",
   "invalid-parameter",
@@ -45,10 +45,10 @@ export const problemCodes = [
   "channel-not-pushable",
 ];
 
-// Problem (core.lumen:905-927): RFC 9457 plus `code` and `retry`; open; the HTTP status
-// line governs and `status` must equal it (core.lumen:909); `type` is
-// `tag:bdp.dev,2026:problem/<code>` (core.lumen:907). A 415 has no registered code
-// (D.8 core.lumen:2176, D.9), so its code is checked only for presence.
+// Problem (core.lumen:994-1016): RFC 9457 plus `code` and `retry`; open; the HTTP status
+// line governs and `status` must equal it (core.lumen:998); `type` is
+// `tag:bdp.dev,2026:problem/<code>` (core.lumen:996). A 415 has no registered code
+// (D.8 core.lumen:2274, D.9), so its code is checked only for presence.
 export function problem(value, httpStatus, { registered = true } = {}) {
   requireThat(isObject(value), "A Problem must be a JSON object");
   for (const key of ["type", "title", "status", "code", "retry"]) {
@@ -77,7 +77,7 @@ export function problem(value, httpStatus, { registered = true } = {}) {
 }
 
 // ResourceId (core.lumen:144-153) / ResourceRef (core.lumen:163-165). Writes on a versioned scope
-// return a pinned ref: `rev` present (core.lumen:1717).
+// return a pinned ref: `rev` present (core.lumen:1807).
 export function ref(value, { pinned = false, what = "ResourceRef" } = {}) {
   closedRecord(value, ["scope", "id", "rev"], ["id"], what);
   requireThat(
@@ -113,7 +113,7 @@ export function resource(value, { what = "Resource", versioned = true } = {}) {
   if (value.provenance !== undefined) provenance(value.provenance, `${what}.provenance`);
 }
 
-// ProjectedResource (core.lumen:245-267, RC3.1): the read envelope a selector may project. `id` and `type` are never dropped;
+// ProjectedResource (core.lumen:245-268, RC3.1): the read envelope a selector may project. `id` and `type` are never dropped;
 // every other member, `body` included, may be absent. Closed like rep.
 export function projectedResource(value, { what = "ProjectedResource", versioned = true } = {}) {
   closedRecord(value, envelope, ["id", "type"], what);
@@ -122,7 +122,7 @@ export function projectedResource(value, { what = "ProjectedResource", versioned
   if (value.provenance !== undefined) provenance(value.provenance, `${what}.provenance`);
 }
 
-// AbsoluteHttpUrl (core.lumen:400-403, RC3.1): an absolute, dereferenceable http(s) URL.
+// AbsoluteHttpUrl (core.lumen:402-405, RC3.1): an absolute, dereferenceable http(s) URL.
 export function absoluteHttpUrl(value, what) {
   let url;
   try {
@@ -136,7 +136,7 @@ export function absoluteHttpUrl(value, what) {
   );
 }
 
-// ConditionKind (core.lumen:1748-1752, RC3.1): each value IS the wire `kind`, the kebab-cased listCondition arm.
+// ConditionKind (core.lumen:1838-1842, RC3.1): each value IS the wire `kind`, the kebab-cased listCondition arm.
 export const conditionKinds = [
   "compare",
   "matches",
@@ -148,7 +148,7 @@ export const conditionKinds = [
   "is-type",
 ];
 
-// CallerProvenance (core.lumen:349-359) and CallerPrincipal (core.lumen:361-369), RC3.1: the closed caller's part of provenance.
+// CallerProvenance (core.lumen:351-361) and CallerPrincipal (core.lumen:363-371), RC3.1: the closed caller's part of provenance.
 export const serviceOnlyProvenance = ["inception", "committedAt", "previousRevision"];
 export const serviceOnlyPrincipal = ["basis", "authority"];
 
@@ -156,7 +156,7 @@ const timestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 export const isTimestamp = (v) =>
   typeof v === "string" && timestamp.test(v) && !Number.isNaN(Date.parse(v));
 
-// Provenance (core.lumen:302-318), Principal (core.lumen:320-334).
+// Provenance (core.lumen:304-320), Principal (core.lumen:322-336).
 export function provenance(value, what = "provenance") {
   closedRecord(
     value,
@@ -188,7 +188,7 @@ export function provenance(value, what = "provenance") {
   );
 }
 
-// Page<T> / ResourcePage (core.lumen:690-710).
+// Page<T> / ResourcePage (core.lumen:781-801).
 export function page(value, what = "Page") {
   closedRecord(value, ["items", "cursor", "head"], ["items"], what);
   requireThat(Array.isArray(value.items), `${what}.items must be an array`);
@@ -212,8 +212,8 @@ export function deleteResult(value, { dryRun }) {
     );
 }
 
-// ChangeEvent (core.lumen:1341-1434): the resource arms carry `kind` = the arm name
-// lowercased (core.lumen:1354-1356).
+// ChangeEvent (core.lumen:1430-1523): the resource arms carry `kind` = the arm name
+// lowercased (core.lumen:1443-1445).
 export function changeEvent(value) {
   requireThat(isObject(value), "A ChangeEvent must be a JSON object");
   requireThat(

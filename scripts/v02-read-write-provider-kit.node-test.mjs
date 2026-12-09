@@ -36,6 +36,12 @@ test("a scope whose revisions are numbered per resource passes every obligation"
   assert.deepEqual(notPassing(await run("perResourceRevs")), []);
 });
 
+// An Intrinsic resource's rev is a validator, not a revision: it is "not pinnable through a pinned
+// read" (core.lumen L380), so a scope that refuses one is conformant.
+test("a scope that refuses a pinned get of an intrinsic resource passes every obligation", async () => {
+  assert.deepEqual(notPassing(await run("pinnedChannelRefused")), []);
+});
+
 // Every obligation cites the core.lumen text it checks, by line; a cited line that no longer
 // exists or is blank means the spec moved under the profile. Lines count in the Core
 // extract (specs/generated/core.lumen) after its generated header, i.e. in the declarations
@@ -94,11 +100,11 @@ const broken = [
   ["revisionsLimitIgnored", "core.versions.window"],
   ["createdAtMoves", "core.put.created-at"],
   ["putCreates201", "core.put.create"],
-  // Every resource of a versioned scope has a revision, not only those written, and a get pinned
-  // at it resolves (core.lumen L217, L373-375, L1717).
+  // Every resource of a versioned scope carries a rev, not only those written (core.lumen L218,
+  // L380-381, L1817), and a pinned get never answers another state under it.
   ["capabilitiesUnpinned", "core.rev.every-resource"],
   ["listedUnpinned", "core.rev.every-resource"],
-  ["pinnedChannelRefused", "core.rev.pinned-get"],
+  ["pinnedChannelStale", "core.rev.pinned-get"],
 ];
 
 for (const [variant, id] of broken)

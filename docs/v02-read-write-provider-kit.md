@@ -76,7 +76,7 @@ what to write:
   "optionalField": "note",
   "readonlyPointers": ["/body/wordCount"],
   "computedPointers": ["/body/rendered"],
-  "call": { "operation": "stdlib/search", "arguments": [{ "name": "text", "value": "provider-kit" }] },
+  "call": { "operation": "sys/packages/stdlib/search", "arguments": [{ "name": "text", "value": "provider-kit" }] },
   "claim": { "field": "url", "prefix": "/" }
 }
 ```
@@ -89,8 +89,15 @@ what to write:
 | `textField` | A string body field the kit owns: unique values go here (required) |
 | `optionalField` | A body field that may be omitted, to see that `put` replaces wholesale |
 | `readonlyPointers`, `computedPointers` | Members the type declares `readonly` or `computed` |
-| `call` | An operation the scope installs and arguments it accepts; absent, `core.call.provenance` is not applicable |
+| `call` | An operation the scope installs, named by its path from the scope's root, and arguments it accepts; absent, `core.call.provenance` is not applicable |
 | `claim` | A body field whose value `prefix` + name binds `sys/aliases/<name>` in the same write; absent, `core.transaction.shared` is not applicable |
+
+`call` targets an operation at its own path from the root, and Core gives it no short form
+(`core.lumen`, `call`, Addressing): an installed package's member is at
+`sys/packages/<binding>/<memberName>`, and the binding is the scope's own. The default,
+`sys/packages/stdlib/search`, is the standard library's search under its default binding, where
+the read-only profile and the test scope have it; a scope that binds it elsewhere names that
+path in its subject. The short `stdlib/search` is not an address (gastownhall/bdp#727).
 
 At the end of a run the kit deletes what it created and is still live. Under a permanent id
 model the tombstones stay: that is the model, not residue.
