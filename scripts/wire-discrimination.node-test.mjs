@@ -81,3 +81,50 @@ test("checker does not echo a server-supplied value into its report", async () =
   const report = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
   assert.equal(JSON.stringify(report).includes("DO_NOT_REPORT_SERVER_VALUE"), false);
 });
+
+// #652: since #649 a channel's events are pulled at the action fence, GET /{channel}/-/pull
+// (core.lumen L717), and a bare GET /{channel} is a `get` of the channel's own resource. `push`
+// rides POST /{channel}/-/push (L733), and the changefeed, a source (L1337-1339), refuses it 405
+// `channel-not-pushable` (L729, L2180). The fixture is checked against those lines first, so the
+// kit's passes below are passes against the spec and not against the kit's own reading of it.
+test("the kit reads the changefeed at the action fence and the bare path as the channel", async () => {
+  const f = await serveFixture("extended");
+  try {
+    const bare = await fetch(`${f.scope}sys/changes`).then((r) => r.json());
+    assert.equal(bare.id.id, "sys/changes");
+    assert.equal(bare.type.split("/").at(-1), "channel");
+    assert.equal(bare.body.direction, "source");
+    assert.equal(Object.hasOwn(bare, "items"), false);
+    const pulled = await fetch(`${f.scope}sys/changes/-/pull`).then((r) => r.json());
+    assert.ok(Array.isArray(pulled.items));
+    const pushed = await fetch(`${f.scope}sys/changes/-/push`, {
+      method: "POST",
+      headers: { "Content-Type": "application/jsonl" },
+      body: "{}\n",
+    });
+    assert.equal(pushed.status, 405);
+    assert.equal((await pushed.json()).code, "channel-not-pushable");
+    const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+    const state = (id) => r.obligations.find((x) => x.id === id)?.state;
+    for (const id of ["core.feed", "core.live", "core.safe-reads", "core.unoffered"])
+      assert.equal(state(id), "pass", id);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+// A provider from before #649, serving the events at the bare channel path, fails the feed; one
+// that takes a push to the changefeed fails the refusal probes.
+for (const [mutation, row] of [
+  ["unfenced-feed", "core.feed"],
+  ["pushable-feed", "core.unoffered"],
+])
+  test(`checker catches a changefeed off the action fence: ${mutation}`, async () => {
+    const f = await serveFixture(`extended-${mutation}`);
+    try {
+      const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+      assert.equal(r.obligations.find((x) => x.id === row)?.state, "fail");
+    } finally {
+      await f.cleanup();
+    }
+  });

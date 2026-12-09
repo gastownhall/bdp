@@ -358,7 +358,13 @@ export async function serveFixture(mutation = "none") {
       const accept = req.headers.accept;
       if (accept === "text/html" || accept?.startsWith("application/json;q=0"))
         fail(406, "capability-not-supported");
-      if (method === "POST") {
+      // The changefeed is a source channel (core.lumen L1337-1339): `push` rides the action fence
+      // at POST /{channel}/-/push (L733) and a source refuses it 405 `channel-not-pushable` (L729,
+      // L2180). Mutation `extended-pushable-feed` accepts it instead.
+      if (method === "POST" && url.pathname === "/sys/changes/-/push") {
+        if (mutation !== "extended-pushable-feed") fail(405, "channel-not-pushable");
+        value = { acceptedThrough: 0, credit: 0, results: [] };
+      } else if (method === "POST") {
         const name = /^\/stdlib\/([a-z]+)\/-\/call$/.exec(url.pathname)?.[1];
         if (
           ![
@@ -407,9 +413,13 @@ export async function serveFixture(mutation = "none") {
         res.setHeader("BDP-Cause", value.cause);
         if (mutation === "safe-transaction") value.transaction = "invented-commit";
       } else if (
-        url.pathname === "/sys/changes" &&
-        (mutation === "channel-point" ||
-          (!url.searchParams.has("revision") && !url.searchParams.has("select")))
+        // `pull` rides the action fence at GET /{channel}/-/pull (core.lumen L717); the bare
+        // GET /sys/changes is a `get` of the channel's own resource, served below with the rest.
+        // Mutation `extended-unfenced-feed` is a provider from before #649: it serves the events at
+        // the bare path and has no fence.
+        mutation === "extended-unfenced-feed"
+          ? url.pathname === "/sys/changes"
+          : url.pathname === "/sys/changes/-/pull"
       ) {
         if (format === "sse") {
           if (!extended) fail(422, "capability-not-supported");

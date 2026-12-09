@@ -19,7 +19,8 @@ internally tagged Filter/QueryExpr, named call arguments, and Reply/Outcome.
 It does not reinterpret v0.1 profiles or separate Link records as v0.2.
 
 `--allow-refusal-probes` permits PUT/PATCH/DELETE/POST negative checks against a
-fresh random identity. They must all refuse. Use this flag only on an owned test
+fresh random identity, and a push to the changefeed at `POST /sys/changes/-/push`.
+They must all refuse. Use this flag only on an owned test
 scope: a broken provider could accept one. No such methods are sent unless the
 flag is present **and** discovery first passes read-only capability admission.
 Without this permission the refusal row is `not-run`, so qualification is incomplete.
@@ -80,6 +81,9 @@ reported `not-run`, rather than inventing a route or mistaking a Page for a reso
 The JSONL List binding uses the documented bulk sequence of resources and resumes
 JSON cursors. The callable Query checks use the JSON Reply containing a Page.
 
+The changefeed's events are pulled at the action fence, `GET /sys/changes/-/pull`,
+with `after`, `format` and `Last-Event-ID` there. A bare `GET /sys/changes` must
+return the changefeed's own channel resource, a `source`, and not its events.
 An empty changefeed is valid. The checker does not require fabricated events,
 principals, writes or deletion history from a frozen read-only provider. It checks
 that observed safe call IDs acquire no unsafe call frames. General write/crash

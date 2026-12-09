@@ -5,6 +5,9 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 import { resource, page, changeEvent } from "./contract.mjs";
 import { transport, parseJson } from "./transport.mjs";
+// The changefeed's events are pulled at the action fence (core.lumen L717); a bare GET of
+// /sys/changes is the channel's own resource.
+const PULL = "sys/changes/-/pull";
 const [scope, file] = process.argv.slice(2);
 if (!scope || !file) throw Error("Usage: history-witness.mjs SCOPE WITNESS.json");
 const witness = JSON.parse(fs.readFileSync(file, "utf8")),
@@ -74,7 +77,7 @@ try {
   let after = witness.cursor,
     events = [];
   do {
-    const p = await read("sys/changes?limit=100&after=" + encodeURIComponent(after));
+    const p = await read(PULL + "?limit=100&after=" + encodeURIComponent(after));
     page(p);
     for (const e of p.items) changeEvent(e, "versioned");
     events.push(...p.items);
@@ -103,7 +106,7 @@ try {
   const malformed = JSON.parse(Buffer.from(after, "base64url").toString());
   malformed.generation = { foo: "bar" };
   const refused = await io.request(
-    "sys/changes?after=" + Buffer.from(JSON.stringify(malformed)).toString("base64url"),
+    PULL + "?after=" + Buffer.from(JSON.stringify(malformed)).toString("base64url"),
   );
   assert.ok([400, 410].includes(refused.status), "malformed cursor must be a client fault");
   report.checks.push("malformed cursor is refused without internal failure");
@@ -120,21 +123,21 @@ try {
     assert.ok([400, 410].includes(mismatch.status), "export cursor crossed revision mode");
   }
   report.checks.push("export cursors bind revision selection");
-  const tail = await read("sys/changes?after=" + encodeURIComponent(after));
+  const tail = await read(PULL + "?after=" + encodeURIComponent(after));
   assert.deepEqual(tail.items, []);
   assert.equal(tail.head, true);
   report.checks.push("feed resumes from the previous snapshot cut through actual changes");
   const bulk = await io.request(
-    "sys/changes?format=jsonl&after=" + encodeURIComponent(witness.cursor),
+    PULL + "?format=jsonl&after=" + encodeURIComponent(witness.cursor),
     { headers: { Accept: "application/jsonl" } },
   );
   assert.equal(bulk.status, 200);
   assert.deepEqual(bulk.text.trim().split("\n").map(parseJson), events);
   report.checks.push("JSONL changefeed has the same ordered events");
-  const live = await io.request(
-    "sys/changes?format=sse&after=" + encodeURIComponent(witness.cursor),
-    { headers: { Accept: "text/event-stream" }, observeForMs: 1000 },
-  );
+  const live = await io.request(PULL + "?format=sse&after=" + encodeURIComponent(witness.cursor), {
+    headers: { Accept: "text/event-stream" },
+    observeForMs: 1000,
+  });
   assert.equal(live.status, 200);
   const frames = live.text
     .split("\n\n")
