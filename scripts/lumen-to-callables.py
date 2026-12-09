@@ -3,7 +3,8 @@
 #
 # Each `command`/`fn` operation in a pack is a CALLABLE — invoked via the generic
 # `call` primitive at POST /{path}/-/call, not a REST route of its own. This emits a
-# catalog enumerating every callable with: its element path, cli name, summary,
+# catalog enumerating every callable with: its element path (the op's `bdp.path`
+# metadata — required, never read out of prose), cli name, summary,
 # parameters (name / type / required), the success return type, the effect markers
 # (safe/idempotent), and the declared error set (the E of `Result<T, E>`). Types are
 # recorded as their Lumen form (resolvable against the generated schema bundles).
@@ -38,11 +39,14 @@ OP_RE = re.compile(r'^(idempotent\s+|safe\s+)?(command|fn)\s+([A-Za-z_]\w*)')
 # --- collect op declarations with their preceding /// description --------------
 ops = []
 i, n = 0, len(src)
-desc, cli_name = None, None
+desc, cli_name, path_meta = None, None, None
 while i < n:
     l = src[i]; s = l.strip()
     dm = re.match(r'^/// description: ?(.*)$', l)
     cm = re.match(r'^/// cli\.name:\s*"([^"]+)"', l)
+    pm = re.match(r'^/// bdp\.path:\s*(\S+)\s*$', l)
+    if pm:
+        path_meta = pm.group(1); i += 1; continue
     if dm:
         desc = dm.group(1).strip(); i += 1; continue
     if cm:
@@ -66,11 +70,11 @@ while i < n:
                     - ln.count(')') - ln.count(']') - ln.count('}')
             i += 1
         ops.append({'markers': om.group(1), 'kind': om.group(2), 'name': om.group(3),
-                    'desc': desc, 'cli': cli_name, 'body': body})
-        desc, cli_name = None, None
+                    'desc': desc, 'cli': cli_name, 'path': path_meta, 'body': body})
+        desc, cli_name, path_meta = None, None, None
         continue
     if s == '' or s.startswith('##') or re.match(r'^(?:abstract\s+)?type\s', s):
-        desc, cli_name = None, None
+        desc, cli_name, path_meta = None, None, None
     i += 1
 
 # --- parse one op signature: params + return -----------------------------------
@@ -108,20 +112,18 @@ def return_and_errors(ret):
         return success, errors
     return ret, []
 
-# --- the callable element path lives in the description's trailing (`pack/path`.) --
-def callable_path(desc):
-    if not desc:
-        return None
-    m = re.search(r'\([`]?([a-z][a-z0-9]+(?:/[a-z0-9-]+)+)[`]?[.;]', desc)
-    return m.group(1) if m else None
+# --- the callable element path is the op's `bdp.path` metadata; it is wire, so it is
+# never inferred from prose or defaulted from the op name -----------------------------
+missing = [op['name'] for op in ops if not op['path']]
+if missing:
+    sys.exit(f"{src_path}: callable(s) without `bdp.path` metadata: {', '.join(missing)}")
 
 catalog = {"pack": pack, "callables": []}
 for op in ops:
     params, ret = signature(op['body'])
     success, errors = return_and_errors(ret)
-    path = callable_path(op['desc'])
     entry = {
-        "path": path or f"{pack}/{op['name']}",
+        "path": op['path'],
         "operation": op['name'],
         "safe": op['kind'] == 'fn' or (op['markers'] or '').strip() == 'safe',
         "idempotent": (op['markers'] or '').strip() == 'idempotent',

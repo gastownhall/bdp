@@ -50,6 +50,7 @@ Resolves the scope, opens the store, runs a trivial read, and reports the outcom
 
 ```lumen!
 /// A liveness + latency probe — resolve the scope, open the store, run a trivial read, and report status with per-stage timings. The operational "are you there, and how fast?" (`ops/health`; `cli.name: "health"`, alias `ping`.)
+--- bdp.path: ops/health
 fn health()
 /// A `HealthReport`, even when a stage fails (see [[#req.health-status]]).
 -> HealthReport
@@ -151,6 +152,7 @@ Reads one configuration value.
 
 ```lumen!
 /// Read one configuration value. (`ops/config/get`; `cli.name: "config get"`.)
+--- bdp.path: ops/config/get
 fn getConfig(
     /// The key to read.
     key: ConfigKey
@@ -185,6 +187,7 @@ Lists configuration entries, optionally under one namespace.
 
 ```lumen!
 /// List configuration entries, optionally under a key prefix. (`ops/config/list`; `cli.name: "config list"`.)
+--- bdp.path: ops/config/list
 fn listConfig(
     /// Only list keys under this prefix, such as `jira.`. Omit it to list everything.
     prefix?: string
@@ -199,6 +202,7 @@ Sets a configuration value and returns the resulting entry.
 
 ```lumen!
 /// Set a configuration value. (`ops/config/set`; `cli.name: "config set"`.)
+--- bdp.path: ops/config/set
 command setConfig(
     /// The key to set.
     key: ConfigKey,
@@ -236,6 +240,7 @@ Removes a configuration value.
 
 ```lumen!
 /// Remove a configuration value. (`ops/config/unset`; `cli.name: "config unset"`.)
+--- bdp.path: ops/config/unset
 command unsetConfig(
     /// The key to remove.
     key: ConfigKey
@@ -256,6 +261,7 @@ Runs the maintenance sweep and reports what moved. The sweep is idempotent and s
 
 ```lumen!
 /// Reclaim storage and compact internal history/state — the generic maintenance sweep. The service does its engine-specific work behind it (GC, log compaction, vacuum) and reports what moved. Idempotent; safe to schedule. (`ops/maintain`; `cli.name: "maintain"`, alias `gc`.)
+--- bdp.path: ops/maintain
 command maintain(
     /// Preview the sweep without changing anything.
     dryRun?: bool = false,
@@ -344,6 +350,7 @@ Hard-deletes terminal and ephemeral resources (closed, or in the ephemeral stora
 
 ```lumen!
 /// HARD-delete terminal/ephemeral resources (closed + ephemeral storage-class) and their dependent edges/annotations/events, reclaiming space. The irreversible counterpart to `delete`'s tombstone. Scoped by age, storage-class, and id pattern; pinned resources are skipped. (`ops/purge`; `cli.name: "purge"`.)
+--- bdp.path: ops/purge
 command purge(
     /// Report the counts without deleting anything.
     dryRun?: bool = false,
@@ -433,6 +440,7 @@ Rebuilds a scope's denormalized and `computed` projections from their sources. I
 
 ```lumen!
 /// Recompute a scope's denormalized / `computed` projections from their source — e.g. repair a stale blocked-flag or child-count after an out-of-band change or a failed merge. Idempotent integrity repair. (`ops/recompute`; `cli.name: "recompute"`.)
+--- bdp.path: ops/recompute
 command recompute(
     /// The one projection to rebuild. Omit it to rebuild all of them.
     projection?: string,
