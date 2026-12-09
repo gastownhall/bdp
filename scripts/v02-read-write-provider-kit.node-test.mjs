@@ -47,15 +47,24 @@ test("every obligation cites a Core anchor that exists", () => {
     fileURLToPath(new URL("../specs/src/core/core.lumen.md", import.meta.url)),
     "utf8",
   ).split("\n");
+  // Each anchor form: the line shape that declares it, and the name a cite uses for it.
+  const anchorForms = [
+    [/^## (\w+)$/, (x) => x],
+    [/^### (\d+\.\d+) /, (x) => `§${x}`],
+    [/^## (\d+)\. /, (x) => `§${x}`],
+    [/^### (§\d+)\./, (x) => x],
+    [/^## (Appendix [A-Z])\./, (x) => x],
+    [/^--- ([A-E]\.\d+) /, (x) => x],
+  ];
   const names = new Set();
   for (const l of md) {
-    let m;
-    if ((m = /^## (\w+)$/.exec(l))) names.add(m[1]);
-    else if ((m = /^### (\d+\.\d+) /.exec(l))) names.add(`§${m[1]}`);
-    else if ((m = /^## (\d+)\. /.exec(l))) names.add(`§${m[1]}`);
-    else if ((m = /^### (§\d+)\./.exec(l))) names.add(m[1]);
-    else if ((m = /^## (Appendix [A-Z])\./.exec(l))) names.add(m[1]);
-    else if ((m = /^--- ([A-E]\.\d+) /.exec(l))) names.add(m[1]);
+    for (const [form, name] of anchorForms) {
+      const m = form.exec(l);
+      if (m) {
+        names.add(name(m[1]));
+        break;
+      }
+    }
   }
   for (const o of obligations) {
     assert.ok(o.cites.length > 0, `${o.id} cites nothing`);
