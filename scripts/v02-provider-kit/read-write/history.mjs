@@ -121,11 +121,11 @@ export const historyObligations = [
     needs: W,
     title: "Every write mints a new rev, returned pinned and shown by get and its ETag",
     cites: [
-      "core.lumen L118 Rev (changes exactly when state changes)",
-      "core.lumen L1717 RevisionModel (write refs pinned)",
-      "core.lumen L1087 L1115 L1138 (-> pinned<any>)",
-      "core.lumen L128-137 DeleteResult (ETag mirrors rev)",
-      "core.lumen L2096 D.6 ETag",
+      "core.lumen.md#Rev (changes exactly when state changes)",
+      "core.lumen.md#RevisionModel (write refs pinned)",
+      "core.lumen.md#§3 L1115 L1138 (-> pinned<any>)",
+      "core.lumen.md#DeleteResult (ETag mirrors rev)",
+      "core.lumen.md#D.6 ETag",
     ],
     run: async (ctx) => {
       await lifecycle(ctx, "mint");
@@ -137,12 +137,12 @@ export const historyObligations = [
     title:
       "/{id}/-/revisions lists every revision once, in commit order, chained by previousRevision; page-only; no from",
     cites: [
-      "core.lumen L1207-1218 revisions",
-      "core.lumen L219 rep (a tombstone appears in revisions)",
-      "core.lumen L313 Provenance.previousRevision",
-      "core.lumen L667 Transport (revisions is page-only: jsonl faults 400)",
-      "core.lumen L673 ReadRequest (from on a snapshot: 400 invalid-parameter)",
-      "core.lumen L695 Page (a snapshot at head carries no cursor)",
+      "core.lumen.md#revisions",
+      "core.lumen.md#rep (a tombstone appears in revisions)",
+      "core.lumen.md#Provenance Provenance.previousRevision",
+      "core.lumen.md#Transport (revisions is page-only: jsonl faults 400)",
+      "core.lumen.md#ReadRequest (from on a snapshot: 400 invalid-parameter)",
+      "core.lumen.md#Page (a snapshot at head carries no cursor)",
     ],
     run: async (ctx) => {
       const seq = await lifecycle(ctx, "history");
@@ -192,9 +192,9 @@ export const historyObligations = [
     title:
       "get ?revision= returns exactly that past revision, the tombstone included; an unknown rev is 404",
     cites: [
-      "core.lumen L171-182 get (a pinned revision under ?revision=)",
-      "core.lumen L190-193 pinned",
-      "core.lumen L219 rep (a tombstone resolves through a pinned reference)",
+      "core.lumen.md#get (a pinned revision under ?revision=)",
+      "core.lumen.md#pinned",
+      "core.lumen.md#rep (a tombstone resolves through a pinned reference)",
     ],
     run: async (ctx) => {
       const seq = await lifecycle(ctx, "pinned");
@@ -235,11 +235,11 @@ export const historyObligations = [
     title:
       "delete mints a tombstone: DeleteResult, 410 unpinned, idempotent re-delete, 404 for a never-existing id, 410 to later writes",
     cites: [
-      "core.lumen L128-137 DeleteResult",
-      "core.lumen L219 rep (tombstone; unpinned read faults 410)",
-      "core.lumen L1144 delete (not erasure; previousRevision names the last live)",
-      "core.lumen L1146-1147 delete (idempotent; never-existed is 404 under permanent)",
-      "core.lumen L1246 delete (a write targeting a retired resource is 410)",
+      "core.lumen.md#DeleteResult",
+      "core.lumen.md#rep (tombstone; unpinned read faults 410)",
+      "core.lumen.md#delete (not erasure; previousRevision names the last live)",
+      "core.lumen.md#delete (idempotent; never-existed is 404 under permanent)",
+      "core.lumen.md#delete (a write targeting a retired resource is 410)",
     ],
     run: async (ctx) => {
       const created = await ctx.create("tombstone", ctx.body(ctx.text("tombstone")));
@@ -306,10 +306,10 @@ export const historyObligations = [
     needs: W,
     title: "A retired id is never reused: create and put If-None-Match: * at it are identity-taken",
     cites: [
-      "core.lumen L1820 IdModel (permanent: create and put ifAbsent at a retired id fault identity-taken)",
-      "core.lumen L1068 create (a permanently retired id is identity-taken)",
-      "core.lumen L1246 delete",
-      "core.lumen L2252-2254 Appendix E.1",
+      "core.lumen.md#IdModel (permanent: create and put ifAbsent at a retired id fault identity-taken)",
+      "core.lumen.md#create (a permanently retired id is identity-taken)",
+      "core.lumen.md#delete",
+      "core.lumen.md#D.8 Appendix E.1",
     ],
     run: async (ctx) => {
       const viaCreate = ctx.caps.core.create.clientProposedId;
@@ -353,9 +353,9 @@ export const historyObligations = [
     title:
       "delete ?dryRun=true previews without committing, or is declined 400 where not advertised",
     cites: [
-      "core.lumen L1151 delete (dryRun: nothing committed, rev absent)",
-      "core.lumen L1809 DeleteCaps.dryRun",
-      "core.lumen L1665 CoreCapabilities (advertised false declines 400)",
+      "core.lumen.md#delete (dryRun: nothing committed, rev absent)",
+      "core.lumen.md#DeleteCaps DeleteCaps.dryRun",
+      "core.lumen.md#CoreCapabilities (advertised false declines 400)",
     ],
     run: async (ctx) => {
       const created = await ctx.create("dry-run", ctx.body(ctx.text("dry-run")));
@@ -386,8 +386,8 @@ export const historyObligations = [
     needs: W,
     title: "delete ?cascade=true is declined 400 invalid-parameter unless cascade is advertised",
     cites: [
-      "core.lumen L1150 delete (cascade=true without the capability faults invalid-parameter 400)",
-      "core.lumen L1805-1808 DeleteCaps.referentialIntegrity, cascade",
+      "core.lumen.md#delete (cascade=true without the capability faults invalid-parameter 400)",
+      "core.lumen.md#DeleteCaps DeleteCaps.referentialIntegrity, cascade",
     ],
     run: async (ctx) => {
       const created = await ctx.create("cascade", ctx.body(ctx.text("cascade")));
@@ -417,12 +417,12 @@ export const historyObligations = [
     title:
       "The changefeed carries exactly one event per committed write, in order, and none for a refused or no-change write",
     cites: [
-      "core.lumen L1337-1339 (the changefeed at /sys/changes)",
-      "core.lumen L1343 ChangeEvent (one event per resource per commit; none for failed or no-change)",
-      "core.lumen L1354-1356 (kind = the arm lowercased)",
-      "core.lumen L1389-1411 Created, Updated, Deleted",
-      "core.lumen L1094 put (no-change: no event)",
-      "core.lumen L2267-2268 Appendix E.9, E.11",
+      "core.lumen.md#JsonPatchOp (the changefeed at /sys/changes)",
+      "core.lumen.md#ChangeEvent (one event per resource per commit; none for failed or no-change)",
+      "core.lumen.md#WriteBody (kind = the arm lowercased)",
+      "core.lumen.md#Created, Updated, Deleted",
+      "core.lumen.md#put (no-change: no event)",
+      "core.lumen.md#D.8 Appendix E.9, E.11",
     ],
     run: async (ctx) => {
       const start = await ctx.headCursor();
@@ -500,10 +500,10 @@ export const historyObligations = [
     title:
       "Changefeed cursors resume exactly after their last item; limit windows the page; a malformed cursor is 400",
     cites: [
-      "core.lumen L660-662 Cursor",
-      "core.lumen L651 (cursor resumes AFTER its last item)",
-      "core.lumen L674 ReadRequest (honor after, limit; 400 on a malformed value)",
-      "core.lumen L695 Page (a live source always carries a cursor)",
+      "core.lumen.md#Cursor",
+      "core.lumen.md#RelationshipType (cursor resumes AFTER its last item)",
+      "core.lumen.md#ReadRequest (honor after, limit; 400 on a malformed value)",
+      "core.lumen.md#Page (a live source always carries a cursor)",
     ],
     run: async (ctx) => {
       const start = await ctx.headCursor();
@@ -564,8 +564,8 @@ export const historyObligations = [
     title:
       "from starts the changefeed at an ordinal; with after it is malformed; snapshots refuse it",
     cites: [
-      "core.lumen L671-673 ReadRequest (after xor from; from only on pull; snapshots refuse it 400 invalid-parameter)",
-      "core.lumen L679 ReadRequest.from (start at a known ordinal)",
+      "core.lumen.md#ReadRequest (after xor from; from only on pull; snapshots refuse it 400 invalid-parameter)",
+      "core.lumen.md#ReadRequest ReadRequest.from (start at a known ordinal)",
     ],
     run: async (ctx) => {
       const start = await ctx.headCursor();
@@ -603,9 +603,9 @@ export const historyObligations = [
     title:
       "put sys/aliases/{name} under If-None-Match: * binds a free name once; the second bind is identity-taken",
     cites: [
-      "core.lumen L484-486 Alias (create-if-absent: put + ifAbsent; identity-taken on a live name)",
-      "core.lumen L1705-1706 ScopeCapabilities.aliases",
-      "core.lumen L1711-1713 AliasCaps",
+      "core.lumen.md#Alias (create-if-absent: put + ifAbsent; identity-taken on a live name)",
+      "core.lumen.md#ScopeCapabilities ScopeCapabilities.aliases",
+      "core.lumen.md#AliasCaps",
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.scope.aliases !== undefined, "aliases is not advertised");
@@ -638,9 +638,9 @@ export const historyObligations = [
     title:
       "A bare alias name resolves to its target for get and the targeted writes, with Content-Location",
     cites: [
-      "core.lumen L487 Alias (THE OVERLAY: get/put/patch/delete act on the target)",
-      "core.lumen L488 Alias (transparent rewrite; Content-Location names the target)",
-      "core.lumen L2098-2101 D.6 Content-Location",
+      "core.lumen.md#Alias (THE OVERLAY: get/put/patch/delete act on the target)",
+      "core.lumen.md#Alias (transparent rewrite; Content-Location names the target)",
+      "core.lumen.md#D.6 Content-Location",
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.scope.aliases !== undefined, "aliases is not advertised");
@@ -680,8 +680,8 @@ export const historyObligations = [
     needs: W,
     title: "A scope-root name is held by one claimant: resource or alias, never both",
     cites: [
-      "core.lumen L489 Alias (UNIQUENESS: identity-taken on either claim path)",
-      "core.lumen L1068 create (a live alias name is identity-taken)",
+      "core.lumen.md#Alias (UNIQUENESS: identity-taken on either claim path)",
+      "core.lumen.md#create (a live alias name is identity-taken)",
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.scope.aliases !== undefined, "aliases is not advertised");
@@ -715,10 +715,10 @@ export const historyObligations = [
     title:
       "export ?revisions=true is a whole jsonl backup with every revision in commit order; it refuses where, page and from",
     cites: [
-      "core.lumen L1470-1474 export (revisions emits every revision in order; refuses where/select; jsonl only)",
-      "core.lumen L1441-1468 ExportRecord, ExportBegin, ExportEnd",
-      "core.lumen L1824 ExportCaps.revisions",
-      "core.lumen L673 ReadRequest (from refused 400 invalid-parameter)",
+      "core.lumen.md#export (revisions emits every revision in order; refuses where/select; jsonl only)",
+      "core.lumen.md#ExportRecord, ExportBegin, ExportEnd",
+      "core.lumen.md#ExportCaps ExportCaps.revisions",
+      "core.lumen.md#ReadRequest (from refused 400 invalid-parameter)",
     ],
     run: async (ctx) => {
       if (!ctx.caps.core.export.revisions) {
@@ -766,10 +766,10 @@ export const historyObligations = [
     title:
       "A current-state export carries each resource at its current revision; a where makes it partial; its cursor resumes the feed",
     cites: [
-      "core.lumen L1447 ExportBegin (partial marks a projection)",
-      "core.lumen L1472-1474 export",
-      "core.lumen L1453-1454 ExportBegin.cursor (where a consumer resumes the changefeed)",
-      "core.lumen L2268-2269 Appendix E.12",
+      "core.lumen.md#ExportBegin (partial marks a projection)",
+      "core.lumen.md#export",
+      "core.lumen.md#ExportBegin ExportBegin.cursor (where a consumer resumes the changefeed)",
+      "core.lumen.md#D.8 Appendix E.12",
     ],
     run: async (ctx) => {
       const text = ctx.text("export-current");
@@ -813,12 +813,12 @@ export const historyObligations = [
     title:
       "An exported history imports under a new id and reads back the same; partial, truncated and miscounted streams are refused",
     cites: [
-      "core.lumen L1562-1585 import (history replayed in commit order)",
-      "core.lumen L1566 import (refuses partial 400)",
-      "core.lumen L1461-1462 ExportEnd (truncated or miscounted refused 400)",
-      "core.lumen L1541-1556 ImportAck",
-      "core.lumen L309 Provenance.inception (import)",
-      "core.lumen L1829-1836 ImportCaps",
+      "core.lumen.md#import (history replayed in commit order)",
+      "core.lumen.md#import (refuses partial 400)",
+      "core.lumen.md#ExportEnd (truncated or miscounted refused 400)",
+      "core.lumen.md#ImportAck",
+      "core.lumen.md#Provenance Provenance.inception (import)",
+      "core.lumen.md#ImportCaps",
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.core.import !== undefined, "import is not advertised");
@@ -921,9 +921,9 @@ export const historyObligations = [
     title:
       "An import record the scope cannot apply, one onto a retired id included, is that record's Conflicted result naming why; the load goes on, and the request is not refused",
     cites: [
-      "core.lumen L1662 import (a record the scope cannot apply is Conflicted, never a request fault, a retired target included; acceptedThrough counts it; import's only request fault stays 400; #452)",
-      "core.lumen L1538-1553 ImportAck",
-      "core.lumen L1144 delete (the id stays accounted for)",
+      "core.lumen.md#import (a record the scope cannot apply is Conflicted, never a request fault, a retired target included; acceptedThrough counts it; import's only request fault stays 400; #452)",
+      "core.lumen.md#ImportAck",
+      "core.lumen.md#delete (the id stays accounted for)",
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.core.import !== undefined, "import is not advertised");
@@ -994,12 +994,12 @@ export const historyObligations = [
     title:
       "Each revision records server-supplied provenance: committedAt, inception, the previousRevision chain; a caller cannot set them or a basis",
     cites: [
-      "core.lumen L302-318 Provenance (committedAt and inception server-supplied; a caller cannot supply basis)",
-      "core.lumen L349-369 CallerProvenance, CallerPrincipal (RC3.1: the caller's part, closed)",
-      "core.lumen L69-70 §0.10",
-      "core.lumen L336-347 IdentityBasis",
-      "core.lumen L2079-2083 D.5 BDP-Provenance",
-      "core.lumen L2270 Appendix E.10",
+      "core.lumen.md#Provenance (committedAt and inception server-supplied; a caller cannot supply basis)",
+      "core.lumen.md#CallerProvenance, CallerPrincipal (RC3.1: the caller's part, closed)",
+      "core.lumen.md#§0 §0.10",
+      "core.lumen.md#IdentityBasis",
+      "core.lumen.md#D.5 BDP-Provenance",
+      "core.lumen.md#D.8 Appendix E.10",
     ],
     run: async (ctx) => {
       const created = await ctx.create("provenance", ctx.body(ctx.text("provenance-1")));
@@ -1062,10 +1062,10 @@ export const historyObligations = [
     title:
       "Each refusal is an RFC 9457 Problem with its registered code at its status: 400, 404, 409, 410, 412, 415",
     cites: [
-      "core.lumen L901-927 ProblemCode, Problem",
-      "core.lumen L2123-2184 D.8 status codes",
-      "core.lumen L2209-2222 D.9 Problem codes",
-      "core.lumen L2110-2121 D.7 (application/problem+json)",
+      "core.lumen.md#ProblemCode, Problem",
+      "core.lumen.md#D.8 status codes",
+      "core.lumen.md#D.9 Problem codes",
+      "core.lumen.md#D.7 (application/problem+json)",
     ],
     run: async (ctx) => {
       ctx.fault(

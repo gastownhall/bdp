@@ -206,7 +206,7 @@ export async function startReference({ variant } = {}) {
       resources.set(id, entry);
     }
     const prev = entry.revs.at(-1)?.rep;
-    // perResourceRevs: Rev is an opaque per-resource token (core.lumen L115-119), so two resources may share one.
+    // perResourceRevs: Rev is an opaque per-resource token (core.lumen.md#Rev ), so two resources may share one.
     const rev = v("perResourceRevs") ? String(entry.revs.length + 1) : `r${++revSeq}`;
     const at = now();
     const author = p.id;
@@ -242,7 +242,7 @@ export async function startReference({ variant } = {}) {
   };
   const current = (id) => resources.get(id)?.revs.at(-1)?.rep;
 
-  // --- filters (core.lumen listCondition L1286-1309) -------------------------
+  // --- filters (core.lumen.md#listCondition) -------------------------
   const field = (rep, path) => {
     let at = rep;
     for (const k of path) {
@@ -607,7 +607,7 @@ export async function startReference({ variant } = {}) {
     });
   };
 
-  // --- projection (core.lumen selector L1222-1232; ProjectedResource L245-267) --------------------------
+  // --- projection (core.lumen.md#selector, core.lumen.md#ProjectedResource) --------------------------
   // The baseline ?include= / ?omit= (comma-separated JSON Pointers, the leading / optional) or ?select= JSON.
   // `id` and `type` are never dropped.
   const selectorOf = (url) => {
@@ -928,7 +928,7 @@ export async function startReference({ variant } = {}) {
       },
     };
   };
-  // The caller's part of provenance (core.lumen CallerProvenance L349-359, CallerPrincipal L361-369): closed.
+  // The caller's part of provenance (core.lumen.md#CallerProvenance, core.lumen.md#CallerPrincipal): closed.
   const checkCallerProvenance = (given) => {
     const closed = (value, keys, what) => {
       if (!value || typeof value !== "object" || Array.isArray(value))
@@ -1024,8 +1024,7 @@ export async function startReference({ variant } = {}) {
         },
       };
     }
-    // The capabilities and the channel are intrinsic, and each has one revision (core.lumen L217,
-    // L373-375): pinned at it, a get is the same representation; at any other, missing.
+    // The capabilities and the channel are intrinsic, and each has one revision (core.lumen.md#rep // L373-375): pinned at it, a get is the same representation; at any other, missing.
     const pinnedAt = (rev) => {
       const at = url.searchParams.get("revision");
       if (at !== null && at !== rev) fail(404, "resource-not-found", "No such revision");

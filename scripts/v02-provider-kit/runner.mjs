@@ -65,7 +65,7 @@ const ifOffered = (condition, reason) => {
   if (!condition) throw new NotApplicable(reason);
 };
 const cond = (condition) => ({ kind: "cond", condition });
-// The changefeed is the channel at /sys/changes (core.lumen L1337-1339). Its events are pulled at
+// The changefeed is the channel at /sys/changes (core.lumen.md#JsonPatchOp ). Its events are pulled at
 // the action fence, GET /{channel}/-/pull, and a bare GET /{channel} is a `get` of the channel's
 // own resource (L717); `push` rides POST /{channel}/-/push (L733).
 const CHANNEL = "sys/changes",
@@ -841,7 +841,7 @@ export async function runV02Provider(target, options = {}) {
         "Export is truncated or count is wrong",
       );
       for (const r of lines) resource(r, { revisionModel: caps.scope.revisionModel });
-      // Export includes only Durable resources (core.lumen L374): never an Ephemeral one, and never
+      // Export includes only Durable resources (core.lumen.md#CallerPrincipal ): never an Ephemeral one, and never
       // an Intrinsic one, which is computed by the service and not stored. A resource that states
       // no storage class is taken as Durable.
       const durable = (r) => (r.storageClass?.kind ?? "durable") === "durable";

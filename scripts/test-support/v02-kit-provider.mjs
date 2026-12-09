@@ -45,7 +45,7 @@ export async function serveFixture(mutation = "none") {
     caps.scope.idModel = "reusable";
   }
   // A Core 0.2.3 scope that takes writes, advertising each write primitive with its guard
-  // members (core.lumen L1769-1847) and `call` (L1849). The read-only profile must admit the
+  // members (core.lumen.md#§3.3 ) and `call` (L1849). The read-only profile must admit the
   // record at discovery and then refuse the scope at core.read-only, not at discovery.
   if (mutation === "read-write")
     Object.assign(caps.core, {
@@ -57,7 +57,7 @@ export async function serveFixture(mutation = "none") {
       call: { async: false },
     });
   // The scope's data is Durable, as a store's authored resources are; its capabilities and
-  // changefeed channel are Intrinsic, computed by the service and not stored (core.lumen L373-374).
+  // changefeed channel are Intrinsic, computed by the service and not stored (core.lumen.md#CallerPrincipal ).
   const wrap = (id, type, body, kind = "durable") => ({
     id: { id, rev: "1" },
     type,
@@ -381,7 +381,7 @@ export async function serveFixture(mutation = "none") {
       const accept = req.headers.accept;
       if (accept === "text/html" || accept?.startsWith("application/json;q=0"))
         fail(406, "capability-not-supported");
-      // The changefeed is a source channel (core.lumen L1337-1339): `push` rides the action fence
+      // The changefeed is a source channel (core.lumen.md#JsonPatchOp ): `push` rides the action fence
       // at POST /{channel}/-/push (L733) and a source refuses it 405 `channel-not-pushable` (L729,
       // L2180). Mutation `extended-pushable-feed` accepts it instead.
       if (method === "POST" && url.pathname === "/sys/changes/-/push") {
@@ -436,7 +436,7 @@ export async function serveFixture(mutation = "none") {
         res.setHeader("BDP-Cause", value.cause);
         if (mutation === "safe-transaction") value.transaction = "invented-commit";
       } else if (
-        // `pull` rides the action fence at GET /{channel}/-/pull (core.lumen L717); the bare
+        // `pull` rides the action fence at GET /{channel}/-/pull (core.lumen.md#pull ); the bare
         // GET /sys/changes is a `get` of the channel's own resource, served below with the rest.
         // Mutation `extended-unfenced-feed` is a provider from before #649: it serves the events at
         // the bare path and has no fence.
@@ -462,7 +462,7 @@ export async function serveFixture(mutation = "none") {
         if (!extended && url.searchParams.get("revisions") === "true")
           fail(422, "capability-not-supported");
         contentType = "application/jsonl";
-        // Export includes only Durable resources (core.lumen L374). The mutations break that each
+        // Export includes only Durable resources (core.lumen.md#CallerPrincipal ). The mutations break that each
         // way, an Intrinsic resource exported or a Durable one left out, in both exports or only in
         // the history export.
         const history = url.searchParams.get("revisions") === "true";

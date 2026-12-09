@@ -28,15 +28,15 @@ export const coreObligations = [
     id: "core.discovery",
     title: "The signpost and /sys/capabilities describe a scope offering the read/write primitives",
     cites: [
-      "core.lumen L1623-1637 ServiceDescriptor",
-      "core.lumen L1653-1661 Capabilities (a Bead: get /sys/capabilities is a rep)",
-      "core.lumen L1663-1693 CoreCapabilities",
-      "core.lumen L1695-1709 ScopeCapabilities",
-      "core.lumen L1727-1765 GetCaps, ListCaps, PullCaps",
-      "core.lumen L1820-1836 ExportCaps, ImportCaps",
-      "core.lumen L1748-1752 ConditionKind (RC3.1: the wire kind, kebab-cased)",
-      "core.lumen L1639-1651 ServiceLinks",
-      "core.lumen L400-403 AbsoluteHttpUrl (RC3.1)",
+      "core.lumen.md#ServiceDescriptor",
+      "core.lumen.md#Capabilities (a Bead: get /sys/capabilities is a rep)",
+      "core.lumen.md#CoreCapabilities",
+      "core.lumen.md#ScopeCapabilities",
+      "core.lumen.md#GetCaps, ListCaps, PullCaps",
+      "core.lumen.md#ExportCaps, ImportCaps",
+      "core.lumen.md#ConditionKind (RC3.1: the wire kind, kebab-cased)",
+      "core.lumen.md#ServiceLinks",
+      "core.lumen.md#AbsoluteHttpUrl (RC3.1)",
     ],
     run: async (ctx) => {
       const signpost = ctx.json(await ctx.request("GET", ""), 200, "GET / (ServiceDescriptor)");
@@ -159,10 +159,10 @@ export const coreObligations = [
     needs: D,
     title: "The scope is versioned and advertises revisions with a closed RevisionsCaps",
     cites: [
-      "core.lumen L1681-1682 CoreCapabilities.revisions (present iff versioned)",
-      "core.lumen L1715-1718 RevisionModel",
-      "core.lumen L1813-1818 RevisionsCaps { selector: bool }",
-      "core.lumen L1934-1935 Appendix C (a record lowers closed)",
+      "core.lumen.md#CoreCapabilities CoreCapabilities.revisions (present iff versioned)",
+      "core.lumen.md#RevisionModel",
+      "core.lumen.md#RevisionsCaps { selector: bool }",
+      "core.lumen.md#ImportCaps Appendix C (a record lowers closed)",
     ],
     run: async ({ caps }) => {
       requireThat(
@@ -182,8 +182,8 @@ export const coreObligations = [
     needs: D,
     title: "The scope declares permanent ids (versioned requires permanent)",
     cites: [
-      "core.lumen L1697 ScopeCapabilities (versioned ⇒ permanent)",
-      "core.lumen L1720-1725 IdModel",
+      "core.lumen.md#ScopeCapabilities (versioned ⇒ permanent)",
+      "core.lumen.md#IdModel",
     ],
     run: async ({ caps }) => {
       requireThat(
@@ -197,11 +197,11 @@ export const coreObligations = [
     needs: D,
     title: "create, put, patch and delete are advertised with their closed capability records",
     cites: [
-      "core.lumen L1673-1680 CoreCapabilities (create/put/patch/delete)",
-      "core.lumen L1767-1776 CreateCaps",
-      "core.lumen L1778-1787 PutCaps",
-      "core.lumen L1789-1796 PatchCaps",
-      "core.lumen L1798-1811 DeleteCaps (cascade requires referentialIntegrity)",
+      "core.lumen.md#CoreCapabilities (create/put/patch/delete)",
+      "core.lumen.md#CreateCaps",
+      "core.lumen.md#PutCaps",
+      "core.lumen.md#PatchCaps",
+      "core.lumen.md#DeleteCaps (cascade requires referentialIntegrity)",
     ],
     run: async ({ caps }) => {
       for (const p of ["create", "put", "patch", "delete"])
@@ -256,9 +256,9 @@ export const coreObligations = [
     title:
       "call and cancel, where advertised, carry their closed records; cancel only with async call",
     cites: [
-      "core.lumen L1689-1692 CoreCapabilities.call/cancel",
-      "core.lumen L1847-1852 CallCaps",
-      "core.lumen L1854-1856 CancelCaps (offered only where call advertises async)",
+      "core.lumen.md#CoreCapabilities CoreCapabilities.call/cancel",
+      "core.lumen.md#CallCaps",
+      "core.lumen.md#CancelCaps (offered only where call advertises async)",
     ],
     run: async ({ caps }) => {
       applicableIf(
@@ -281,12 +281,12 @@ export const coreObligations = [
     title:
       "A projected get, list item or revision is a ProjectedResource: the body omitted when asked, id and type never dropped",
     cites: [
-      "core.lumen L245-267 ProjectedResource (RC3.1)",
-      "core.lumen L176 get (success: ProjectedResource)",
-      "core.lumen L701-710 ResourcePage (items: [ProjectedResource])",
-      "core.lumen L1222-1232 selector (baseline ?omit=; type/id are never dropped)",
-      "core.lumen L1727-1765 GetCaps.selector, ListCaps.selector",
-      "core.lumen L1813-1818 RevisionsCaps.selector",
+      "core.lumen.md#ProjectedResource (RC3.1)",
+      "core.lumen.md#get (success: ProjectedResource)",
+      "core.lumen.md#ResourcePage (items: [ProjectedResource])",
+      "core.lumen.md#selector (baseline ?omit=; type/id are never dropped)",
+      "core.lumen.md#GetCaps GetCaps.selector, ListCaps.selector",
+      "core.lumen.md#RevisionsCaps RevisionsCaps.selector",
     ],
     run: async (ctx) => {
       const c = ctx.caps.core;
@@ -345,11 +345,11 @@ export const coreObligations = [
     title:
       "call takes the caller's part of provenance as a closed CallerProvenance: service-only fields and a principal's basis are refused 400",
     cites: [
-      "core.lumen L838-856 Request (provenance: CallerProvenance, RC3.1)",
-      "core.lumen L349-359 CallerProvenance (closed; service-only fields refused 400 invalid-parameter)",
-      "core.lumen L361-369 CallerPrincipal (no basis, no authority)",
-      "core.lumen L949-964 call",
-      "core.lumen L1689-1692 CoreCapabilities.call",
+      "core.lumen.md#Request (provenance: CallerProvenance, RC3.1)",
+      "core.lumen.md#CallerProvenance (closed; service-only fields refused 400 invalid-parameter)",
+      "core.lumen.md#CallerPrincipal (no basis, no authority)",
+      "core.lumen.md#call",
+      "core.lumen.md#CoreCapabilities CoreCapabilities.call",
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.core.call !== undefined, "`call` is not advertised");

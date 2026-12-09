@@ -10,7 +10,7 @@ import * as shape from "./contract.mjs";
 
 // The channel is read as a resource here, so its descriptor must be served (core.feed.channel).
 const D = ["core.discovery", "core.discovery.versioned", "core.feed.channel"];
-// A revision no resource is at: Rev is opaque (core.lumen L115-118), so this only has to be one
+// A revision no resource is at: Rev is opaque (core.lumen.md#Rev ), so this only has to be one
 // the scope never minted.
 const NEVER = "bdp-conformance-no-such-revision";
 // Resources a scope need not list but every versioned scope serves.
@@ -39,10 +39,10 @@ export const revisionObligations = [
     title:
       "Every resource of a versioned scope carries id.rev: each one listed, the capabilities, the channel, and a point read of each type",
     cites: [
-      "core.lumen L217 rep (on a representation id.rev is the resolved revision)",
-      "core.lumen L373-375 StorageClass (revisions are scope-wide; StorageClass, intrinsic included, is orthogonal)",
-      "core.lumen L1717 RevisionModel (versioned: the scope mints revisions)",
-      "core.lumen L2259-2261 Appendix E 5 (under versioned, a revision per resource)",
+      "core.lumen.md#rep (on a representation id.rev is the resolved revision)",
+      "core.lumen.md#StorageClass (revisions are scope-wide; StorageClass, intrinsic included, is orthogonal)",
+      "core.lumen.md#RevisionModel (versioned: the scope mints revisions)",
+      "core.lumen.md#D.8 Appendix E 5 (under versioned, a revision per resource)",
     ],
     run: async (ctx) => {
       const { listed, reads } = await inventory(ctx);
@@ -67,10 +67,10 @@ export const revisionObligations = [
     title:
       "A get pinned (?revision=) at a resource's current revision resolves to it, for every kind of resource; one of a type it does not write is missing at a revision it never had",
     cites: [
-      "core.lumen L1717 RevisionModel (versioned: pinned-revision get resolves)",
-      "core.lumen L171-180 get (a pinned revision when ?revision= is set; 404/410 when absent)",
-      "core.lumen L190-192 pinned (a reference pinned to one exact revision)",
-      "core.lumen L115-118 Rev (opaque, compared for equality)",
+      "core.lumen.md#RevisionModel (versioned: pinned-revision get resolves)",
+      "core.lumen.md#get (a pinned revision when ?revision= is set; 404/410 when absent)",
+      "core.lumen.md#pinned (a reference pinned to one exact revision)",
+      "core.lumen.md#Rev (opaque, compared for equality)",
     ],
     run: async (ctx) => {
       const { reads } = await inventory(ctx);

@@ -13,6 +13,7 @@ name: conformance
 #   specs/generated/openapi/core.openapi.json   -> the denominator (ops + declared >=400 faults)
 #   specs/generated/core.lumen                  -> the independent source-side witness
 #                                                  (extract of specs/src/core/core.lumen.md)
+#   specs/src/core/core.lumen.md                -> the prose checks (D.9 catalogue, codes the spec names)
 #   specs/generated/schema/core.schema.json     -> the ProblemCode-register witness (2nd published artefact; #479)
 #   apps/bdptest/src/**                         -> the TS subsumption ledger's live file listing (walked, not include_str!'d)
 #

@@ -59,12 +59,12 @@ export const feedObligations = [
     title:
       "The changefeed is a channel: a bare GET reads its descriptor (rep<Channel>), its events are pulled at the action fence, and a source takes no push",
     cites: [
-      "core.lumen L717 pull (rides the action fence at GET /{channel}/-/pull; a bare GET /{channel} is a get of the descriptor)",
-      "core.lumen L733 push (POST /{channel}/-/push)",
-      "core.lumen L586-602 Channel (direction and the two schemas constrain each other)",
-      "core.lumen L603-612 Retention",
-      "core.lumen L1337-1339 (the changefeed at /sys/changes)",
-      "core.lumen L2180 D.8 405 channel-not-pushable",
+      "core.lumen.md#pull (rides the action fence at GET /{channel}/-/pull; a bare GET /{channel} is a get of the descriptor)",
+      "core.lumen.md#push (POST /{channel}/-/push)",
+      "core.lumen.md#Channel (direction and the two schemas constrain each other)",
+      "core.lumen.md#Retention",
+      "core.lumen.md#JsonPatchOp (the changefeed at /sys/changes)",
+      "core.lumen.md#D.8 405 channel-not-pushable",
     ],
     run: async (ctx) => {
       const channel = ctx.json(
@@ -130,10 +130,10 @@ export const feedObligations = [
     title:
       "pull encodes in jsonl when PullCaps.jsonl says so (the same events, resumable from the same cursor), and refuses it 400 otherwise",
     cites: [
-      "core.lumen L664-668 Transport (jsonl serves the bulk reads, pull among them)",
-      "core.lumen L674 ReadRequest (MUST HONOR format; 400 on a value not offered)",
-      "core.lumen L1754-1765 PullCaps.jsonl",
-      "core.lumen L2107 D.7 application/jsonl",
+      "core.lumen.md#Transport (jsonl serves the bulk reads, pull among them)",
+      "core.lumen.md#ReadRequest (MUST HONOR format; 400 on a value not offered)",
+      "core.lumen.md#PullCaps PullCaps.jsonl",
+      "core.lumen.md#D.7 application/jsonl",
     ],
     run: async (ctx) => {
       const r = await ctx.request("GET", PULL, {
@@ -179,12 +179,12 @@ export const feedObligations = [
     title:
       "pull follows the feed live in sse when PullCaps.sse says so (each event's id a cursor; Last-Event-ID resumes as after; one Cursor across transports), and refuses it 400 otherwise",
     cites: [
-      "core.lumen L614-654 the streaming model (sse is live-only; one Cursor spans page, jsonl and sse)",
-      "core.lumen L664-668 Transport (sse only on a source)",
-      "core.lumen L674 ReadRequest (MUST HONOR format)",
-      "core.lumen L714 pull (sse is valid here)",
-      "core.lumen L1754-1765 PullCaps.sse",
-      "core.lumen L2108-2109 D.7 text/event-stream (the SSE event id is the cursor; Last-Event-ID resumes exactly as after)",
+      "core.lumen.md#§2.1 the streaming model (sse is live-only; one Cursor spans page, jsonl and sse)",
+      "core.lumen.md#Transport (sse only on a source)",
+      "core.lumen.md#ReadRequest (MUST HONOR format)",
+      "core.lumen.md#pull (sse is valid here)",
+      "core.lumen.md#PullCaps PullCaps.sse",
+      "core.lumen.md#D.7 text/event-stream (the SSE event id is the cursor; Last-Event-ID resumes exactly as after)",
     ],
     run: async (ctx) => {
       if (!ctx.caps.core.pull.sse) {
@@ -268,10 +268,10 @@ export const feedObligations = [
     needs: W,
     title: "list and revisions are windowed snapshot reads: page only, refusing jsonl and sse 400",
     cites: [
-      "core.lumen L666-667 Transport (sse only on a live source; list and revisions are page only and refuse jsonl)",
-      "core.lumen L1282 list (snapshot: page only)",
-      "core.lumen L1209 revisions (page only)",
-      "core.lumen L2107 D.7 (jsonl: pull and export; not list, #614)",
+      "core.lumen.md#Transport (sse only on a live source; list and revisions are page only and refuse jsonl)",
+      "core.lumen.md#list (snapshot: page only)",
+      "core.lumen.md#revisions (page only)",
+      "core.lumen.md#D.7 (jsonl: pull and export; not list, #614)",
     ],
     run: async (ctx) => {
       for (const format of ["jsonl", "sse"]) {

@@ -111,7 +111,7 @@ export function resource(value, { partial = false, revisionModel } = {}) {
     );
   }
 }
-// core.lumen L1852: each ConditionKind is the wire `kind` discriminator, the kebab-cased arm name.
+// core.lumen.md#ConditionKind : each ConditionKind is the wire `kind` discriminator, the kebab-cased arm name.
 export const conditionKinds = [
   "compare",
   "matches",
@@ -123,7 +123,7 @@ export const conditionKinds = [
   "is-type",
 ];
 export const writeCapabilities = ["create", "put", "patch", "delete", "import", "push"];
-// Core 0.2.3's closed capability records (core.lumen L1653-1856): for each primitive, its members
+// Core 0.2.3's closed capability records (core.lumen.md#§3.2, core.lumen.md#§3.3 ): for each primitive, its members
 // and their kinds. A member ending in `?` is optional; every other member is required.
 const capabilityRecords = {
   get: { selector: "bool" }, // L1729
@@ -307,7 +307,7 @@ export function descriptor(value) {
     }
   }
   if (kind === "type-def") {
-    // Core 0.2.3-rc3's TypeDef, PropertyDeclaration and TypeRef (core.lumen L479-509 and L546-554
+    // Core 0.2.3-rc3's TypeDef, PropertyDeclaration and TypeRef (core.lumen.md#§2, core.lumen.md#§1.9, core.lumen.md#§2.1 and L546-554
     // at bdp-core-0.2.3-rc3). RC3.1 moved the type-definition bead out of Core to a later stdlib
     // profile, so this is the last shape Core defined for it.
     record(body, ["authority", "name", "refines", "abstract", "properties"], ["properties"]);

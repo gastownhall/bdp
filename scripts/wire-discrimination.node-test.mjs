@@ -62,7 +62,7 @@ test("ListCaps requires a boolean compactFilter, rejecting both omission and a n
   assert.throws(() => capabilities(stringly));
 });
 
-// Core 0.2.3's capability records, core.lumen L1653-1856. Every member of every record, each
+// Core 0.2.3's capability records, core.lumen.md#§3.3. Every member of every record, each
 // optional one present, so the closed records are checked against the whole definition.
 const core023 = () => ({
   core: {
@@ -231,7 +231,7 @@ test("rows that compare against the inventory wait for it when it fails", async 
   }
 });
 
-// Export includes only Durable resources (core.lumen L374). The fixture's data is Durable and its
+// Export includes only Durable resources (core.lumen.md#StorageClass). The fixture's data is Durable and its
 // capabilities and channel are Intrinsic, so core.export expects exactly the Durable ones, in the
 // current-state export and in the history export, and fails either export when it holds an
 // Intrinsic resource or omits a Durable one.
@@ -253,7 +253,7 @@ for (const [mutation, expected] of [
     }
   });
 
-// A type definition is checked against Core 0.2.3-rc3's TypeDef (its core.lumen L479-509 and
+// A type definition is checked against Core 0.2.3-rc3's TypeDef (its core.lumen.md#§2.1 and
 // L546-554): the type's own `authority` and `name`, `refines` as a TypeRef `{ authority?, type }`,
 // and a property's access modes `computed` and `readonly`, at most one of them set.
 const typeDef = (body) => ({
@@ -319,7 +319,7 @@ test("checker does not echo a server-supplied value into its report", async () =
 });
 
 // #652: since #649 a channel's events are pulled at the action fence, GET /{channel}/-/pull
-// (core.lumen L717), and a bare GET /{channel} is a `get` of the channel's own resource. `push`
+// (core.lumen.md#pull), and a bare GET /{channel} is a `get` of the channel's own resource. `push`
 // rides POST /{channel}/-/push (L733), and the changefeed, a source (L1337-1339), refuses it 405
 // `channel-not-pushable` (L729, L2180). The fixture is checked against those lines first, so the
 // kit's passes below are passes against the spec and not against the kit's own reading of it.

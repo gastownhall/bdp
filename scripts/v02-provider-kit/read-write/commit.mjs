@@ -40,11 +40,11 @@ export const commitObligations = [
     title:
       "A one-shot import is applied whole or refused whole: past the admission window it is refused 400 before any record is applied",
     cites: [
-      "core.lumen L1564 import (a minimal scope keeps one-shot import: one ack, already complete)",
-      "core.lumen L1567 import (importId names a resumable session; a one-shot import omits it)",
-      "core.lumen L1570 import (limit-exceeded 400 is the hard refusal of a request over a static bound, fixed by shrinking; backpressure is not an error)",
-      "core.lumen L1834 ImportCaps.window",
-      "core.lumen L2273 Appendix E.9 (no change record for a failed request)",
+      "core.lumen.md#import (a minimal scope keeps one-shot import: one ack, already complete)",
+      "core.lumen.md#import (importId names a resumable session; a one-shot import omits it)",
+      "core.lumen.md#import (limit-exceeded 400 is the hard refusal of a request over a static bound, fixed by shrinking; backpressure is not an error)",
+      "core.lumen.md#ImportCaps ImportCaps.window",
+      "core.lumen.md#D.8 Appendix E.9 (no change record for a failed request)",
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.core.import !== undefined, "import is not advertised");
@@ -94,9 +94,9 @@ export const commitObligations = [
     title:
       "A guarded put on an id that holds nothing is refused 412 with the guard's code, and creates nothing",
     cites: [
-      "core.lumen L1096 put (a guard is a precondition: a stale ifRevision makes no change, revision-mismatch 412; an unmet precondition, precondition-failed 412)",
-      "core.lumen L1246 delete (put declares no 404: an absent id is not an error for it, put creates)",
-      "core.lumen L2160-2162 D.8 412",
+      "core.lumen.md#put (a guard is a precondition: a stale ifRevision makes no change, revision-mismatch 412; an unmet precondition, precondition-failed 412)",
+      "core.lumen.md#delete (put declares no 404: an absent id is not an error for it, put creates)",
+      "core.lumen.md#D.8 412",
     ],
     run: async (ctx) => {
       const cases = [];
@@ -134,10 +134,10 @@ export const commitObligations = [
     title:
       "Deleting a retired resource with If-Match at its tombstone revision is the idempotent case: 200 and the same rev, no second tombstone",
     cites: [
-      "core.lumen L1144 delete (idempotent on an existing resource: an already retired one returns the same tombstone Rev and does not fault)",
-      "core.lumen L1146 delete (the idempotency is unconditional)",
-      "core.lumen L1096 put (If-Match: a matching revision applies)",
-      "core.lumen L1798-1811 DeleteCaps.ifRevision",
+      "core.lumen.md#delete (idempotent on an existing resource: an already retired one returns the same tombstone Rev and does not fault)",
+      "core.lumen.md#delete (the idempotency is unconditional)",
+      "core.lumen.md#put (If-Match: a matching revision applies)",
+      "core.lumen.md#DeleteCaps DeleteCaps.ifRevision",
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.core.delete.ifRevision, "DeleteCaps.ifRevision is false");
@@ -168,9 +168,9 @@ export const commitObligations = [
     needs: W,
     title: "Binding an alias whose target is a live alias is refused invalid-target: no chains",
     cites: [
-      "core.lumen L488 Alias (SINGLE HOP: binding an alias whose target is a live alias is refused invalid-target)",
-      "core.lumen L491 Alias.target (never another alias)",
-      "core.lumen L1711-1713 AliasCaps (always single-hop)",
+      "core.lumen.md#Alias (SINGLE HOP: binding an alias whose target is a live alias is refused invalid-target)",
+      "core.lumen.md#Alias Alias.target (never another alias)",
+      "core.lumen.md#AliasCaps (always single-hop)",
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.scope.aliases !== undefined, "aliases is not advertised");
@@ -197,10 +197,10 @@ export const commitObligations = [
     title:
       "Cursors resume over ids outside ASCII and Latin-1: revisions and an export window page through one",
     cites: [
-      "core.lumen L282-286 PathString (an id is a string; only bdp, sys and a bare - are reserved)",
-      "core.lumen L660-662 Cursor (opaque, bound to its stream)",
-      "core.lumen L674 ReadRequest (a read MUST honor after and limit)",
-      "core.lumen L1472-1474 export (resumes by a cut Cursor)",
+      "core.lumen.md#PathString (an id is a string; only bdp, sys and a bare - are reserved)",
+      "core.lumen.md#Cursor (opaque, bound to its stream)",
+      "core.lumen.md#ReadRequest (a read MUST honor after and limit)",
+      "core.lumen.md#export (resumes by a cut Cursor)",
     ],
     run: async (ctx) => {
       const text = ctx.text("any-id");
@@ -256,9 +256,9 @@ export const commitObligations = [
     title:
       "A write that commits says its transaction (BDP-Transaction), the one its changefeed event carries; a write that changes nothing says none",
     cites: [
-      "core.lumen D.6 L2092 (BDP-Transaction present only where the request made exactly one commit)",
-      "core.lumen L1094 put (a no-change write produces no event and the reply carries no transaction)",
-      "core.lumen L1366 ChangeEnvelope.transaction (the commit the event belongs to)",
+      "core.lumen.md#D.6 (BDP-Transaction present only where the request made exactly one commit)",
+      "core.lumen.md#put (a no-change write produces no event and the reply carries no transaction)",
+      "core.lumen.md#ChangeEnvelope ChangeEnvelope.transaction (the commit the event belongs to)",
     ],
     run: async (ctx) => {
       const created = await ctx.create("transaction", ctx.body(ctx.text("transaction")));
@@ -292,9 +292,9 @@ export const commitObligations = [
     title:
       "Everything one write commits shares its transaction: a write that also binds an alias puts both on the changefeed under one transaction",
     cites: [
-      "core.lumen L2263 Appendix E.7 (a transaction marker shared by everything committed together)",
-      "core.lumen L830-832 Transaction (shared by every change that commits together)",
-      "core.lumen D.6 L2092 BDP-Transaction",
+      "core.lumen.md#D.8 Appendix E.7 (a transaction marker shared by everything committed together)",
+      "core.lumen.md#Transaction (shared by every change that commits together)",
+      "core.lumen.md#D.6 BDP-Transaction",
     ],
     run: async (ctx) => {
       applicableIf(
@@ -328,9 +328,9 @@ export const commitObligations = [
     needs: W,
     title: "Every reply says its cause (BDP-Cause); a write's changefeed events carry that cause",
     cites: [
-      "core.lumen D.6 L2091 (BDP-Cause always present)",
-      "core.lumen L2264 Appendix E.8 (a cause minted once per incoming request, stamped on every effect it sets off)",
-      "core.lumen L1467 ChangeEnvelope.cause",
+      "core.lumen.md#D.6 (BDP-Cause always present)",
+      "core.lumen.md#D.8 Appendix E.8 (a cause minted once per incoming request, stamped on every effect it sets off)",
+      "core.lumen.md#ChangeEnvelope ChangeEnvelope.cause",
     ],
     run: async (ctx) => {
       const created = await ctx.create("cause", ctx.body(ctx.text("cause")));
@@ -368,10 +368,10 @@ export const commitObligations = [
     title:
       "revisions honors limit: a window of one is one revision and a cursor, and the cursors walk every revision in order",
     cites: [
-      "core.lumen L674 ReadRequest (a read MUST honor after and limit; ignoring one is non-conformant)",
-      "core.lumen L680 ReadRequest.limit",
-      "core.lumen L701-710 ResourcePage",
-      "core.lumen L1813-1818 RevisionsCaps",
+      "core.lumen.md#ReadRequest (a read MUST honor after and limit; ignoring one is non-conformant)",
+      "core.lumen.md#ReadRequest ReadRequest.limit",
+      "core.lumen.md#ResourcePage",
+      "core.lumen.md#RevisionsCaps",
     ],
     run: async (ctx) => {
       const created = await ctx.create("window", ctx.body(ctx.text("window-1")));
@@ -407,9 +407,9 @@ export const commitObligations = [
     title:
       "createdAt is the resource's birth: a later revision carries the first revision's createdAt",
     cites: [
-      "core.lumen L233-234 rep.createdAt (the resource's birth time, denormalized onto every revision)",
-      "core.lumen L218 rep (createdAt is service-set)",
-      "core.lumen L1472 export (a backup keeps createdAt)",
+      "core.lumen.md#rep rep.createdAt (the resource's birth time, denormalized onto every revision)",
+      "core.lumen.md#rep (createdAt is service-set)",
+      "core.lumen.md#export (a backup keeps createdAt)",
     ],
     run: async (ctx) => {
       const created = await ctx.create("created-at", ctx.body(ctx.text("created-at")));

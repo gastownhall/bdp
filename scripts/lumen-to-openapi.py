@@ -172,12 +172,20 @@ while i < n:
     paths.setdefault(path, {})[method] = build_operation(opid, hint, desc)
     count += 1
 
-# core.lumen version (from the `// Version: x.y.z` header, if present)
-ver = "0.2.0"
-for l in src[:40]:
+# the spec version: the literate source's front matter `version:` (argv[3]); else a legacy
+# `// Version: x.y.z` header comment in the plain source
+ver = None
+if len(sys.argv) > 3:
+    fm = re.match(r'^---\n(.*?)\n---\n', open(sys.argv[3], encoding='utf-8').read(), re.S)
+    vm = fm and re.search(r'^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\s*$', fm.group(1), re.M)
+    if not vm:
+        sys.exit(f"{sys.argv[3]}: no `version: x.y.z` in its front matter")
+    ver = vm.group(1)
+for l in ([] if ver else src[:40]):
     vm = re.search(r'Version:\s*([0-9]+\.[0-9]+\.[0-9]+)', l)
     if vm:
         ver = vm.group(1); break
+ver = ver or "0.2.0"
 
 # embed the generated schema bundle under components/schemas (refs rewritten from
 # #/$defs/ to #/components/schemas/) so the OpenAPI document is self-contained
