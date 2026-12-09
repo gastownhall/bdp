@@ -6,9 +6,9 @@ It is deliberately narrow. Reading and writing resource data belongs to core and
 
 ## How to read this file
 
-This file is the source of truth. The generators read the declarations in the ` ```lumen! ` fences below, extracted in document order by `scripts/lumen-md-extract.py`. Everything outside those fences is prose and is not extracted. The older `specs/src/packs/ops/ops.lumen` is kept until a removal decision but is no longer a generation source.
+This file is the source of truth. The generators read the declarations in the ` ```lumen! ` fences below, extracted in document order by `scripts/lumen-md-extract.py`. Everything outside those fences is prose and is not extracted. Inside the fences, a `///` doc comment is a description (Markdown), and `---` carries keyed metadata such as CLI hints (Lumen `metadata.md` §1). When it extracts the fences, `scripts/lumen-md-extract.py` lowers both carriers to the one-line `/// key: value` form the generators read. The older `specs/src/packs/ops/ops.lumen` is kept until a removal decision but is no longer a generation source.
 
-Each declaration follows one layout: a heading naming it; one or two sentences that are its description; its fence; a **Parameters** (or, for a record, **Fields**) list; for an operation, a **Returns** list, which for a `Result<T, E>` names the `success` value and each `failure`; then free-form prose. What a conforming service must do is stated separately, in the **requirements** that follow. A requirement is a prose section introduced by a ` ```yaml ` block carrying its `id`, `type: requirement`, and `applies-to` (the declaration it governs). Each one names a single testable constraint.
+Each declaration follows one layout: a heading naming it; one or two sentences that are its description; its fence, in which each field, parameter, union option and return clause carries its own `///` description; then free-form prose. What a conforming service must do is stated separately, in the **requirements** that follow. A requirement is a prose section introduced by a ` ```yaml ` block carrying its `id`, `type: requirement`, and `applies-to` (the declarations it governs). Each one names a single testable constraint.
 
 ## Status: specified, not built
 
@@ -49,13 +49,11 @@ One probe that answers the operator's first question: is the scope there, and ho
 Resolves the scope, opens the store, runs a trivial read, and reports the outcome with per-stage timings.
 
 ```lumen!
-/// description: A liveness + latency probe — resolve the scope, open the store, run a trivial read, and report status with per-stage timings. The operational "are you there, and how fast?" (`ops/health`; `cli.name: "health"`, alias `ping`.)
-fn health() -> HealthReport
+/// A liveness + latency probe — resolve the scope, open the store, run a trivial read, and report status with per-stage timings. The operational "are you there, and how fast?" (`ops/health`; `cli.name: "health"`, alias `ping`.)
+fn health()
+/// A `HealthReport`, even when a stage fails (see [[#req.health-status]]).
+-> HealthReport
 ```
-
-**Returns**
-
-A `HealthReport`, even when a stage fails (see [[#req.health-status]]).
 
 The CLI name is `health`, with `ping` as an alias for the native command it replaces.
 
@@ -84,19 +82,18 @@ applies-to: ["#health", "#HealthReport"]
 What `health` returns.
 
 ```lumen!
-/// description: What `health` returns — overall status, optional per-stage timings (resolve / open / query), and an optional human detail.
+/// What `health` returns — overall status, optional per-stage timings (resolve / open / query), and an optional human detail.
 type HealthReport = {
+  /// `ok`, `degraded` or `down` (see [[#req.health-status]]).
   status:   "ok" | "degraded" | "down",
+
+  /// Optional milliseconds per stage, keyed by stage name (resolve, open, query). The stage names are open, so a service can report its own stages.
   timings?: { ...: integer },
+
+  /// Optional human-readable explanation, typically of why the status is not `ok`.
   detail?:  string
 }
 ```
-
-**Fields**
-
-- `status` — `ok`, `degraded` or `down` (see [[#req.health-status]]).
-- `timings` — Optional milliseconds per stage, keyed by stage name (resolve, open, query). The stage names are open, so a service can report its own stages.
-- `detail` — Optional human-readable explanation, typically of why the status is not `ok`.
 
 ## §2. Scope configuration
 
@@ -124,7 +121,7 @@ The `config` and `kv` surfaces MUST NOT overlap keys.
 A dotted configuration key, such as `jira.url`, `claim.pools` or `storage-class.wisp`. It is a nominal refinement of `string` (`is`), so a key is its own named type rather than any string.
 
 ```lumen!
-/// description: A configuration key — a dotted namespace (`jira.url`, `claim.pools`, `storage-class.wisp`). Reserved/internal namespaces (`kv.*`, `memory.*`, `sync.*`, …) are refused here.
+/// A configuration key — a dotted namespace (`jira.url`, `claim.pools`, `storage-class.wisp`). Reserved/internal namespaces (`kv.*`, `memory.*`, `sync.*`, …) are refused here.
 type ConfigKey is string
 ```
 
@@ -135,36 +132,32 @@ Reserved and internal namespaces (`kv.*`, `memory.*`, `sync.*` and others) are r
 One configuration entry.
 
 ```lumen!
-/// description: One configuration entry — its key, its string value, and where the effective value comes from (the scope, or a client-side override).
+/// One configuration entry — its key, its string value, and where the effective value comes from (the scope, or a client-side override).
 type ConfigEntry = {
+  /// The entry's `ConfigKey`.
   key:    ConfigKey,
+
+  /// The value, always a string.
   value:  string,
+
+  /// Where the effective value comes from: the scope itself (the default), or a client-side override.
   source: "scope" | "client" = "scope"
 }
 ```
-
-**Fields**
-
-- `key` — The entry's `ConfigKey`.
-- `value` — The value, always a string.
-- `source` — Where the effective value comes from: the scope itself (the default), or a client-side override.
 
 ### `getConfig`
 
 Reads one configuration value.
 
 ```lumen!
-/// description: Read one configuration value. (`ops/config/get`; `cli.name: "config get"`.)
-fn getConfig(key: ConfigKey) -> ConfigEntry?
+/// Read one configuration value. (`ops/config/get`; `cli.name: "config get"`.)
+fn getConfig(
+    /// The key to read.
+    key: ConfigKey
+  )
+  /// The `ConfigEntry`, or absent when the key is not set.
+  -> ConfigEntry?
 ```
-
-**Parameters**
-
-- `key` — The key to read.
-
-**Returns**
-
-The `ConfigEntry`, or absent when the key is not set.
 
 ```yaml
 id: req.config-get-missing
@@ -191,35 +184,31 @@ A secret-bearing key (credentials, tokens) MUST be redacted in any non-authentic
 Lists configuration entries, optionally under one namespace.
 
 ```lumen!
-/// description: List configuration entries, optionally under a key prefix. (`ops/config/list`; `cli.name: "config list"`.)
-fn listConfig(prefix?: string) -> [ ConfigEntry ]
+/// List configuration entries, optionally under a key prefix. (`ops/config/list`; `cli.name: "config list"`.)
+fn listConfig(
+    /// Only list keys under this prefix, such as `jira.`. Omit it to list everything.
+    prefix?: string
+  )
+  /// The matching entries.
+  -> [ ConfigEntry ]
 ```
-
-**Parameters**
-
-- `prefix` — Only list keys under this prefix, such as `jira.`. Omit it to list everything.
-
-**Returns**
-
-The matching entries.
 
 ### `setConfig`
 
 Sets a configuration value and returns the resulting entry.
 
 ```lumen!
-/// description: Set a configuration value. (`ops/config/set`; `cli.name: "config set"`.)
-command setConfig(key: ConfigKey, value: string) -> ConfigEntry
+/// Set a configuration value. (`ops/config/set`; `cli.name: "config set"`.)
+command setConfig(
+    /// The key to set.
+    key: ConfigKey,
+
+    /// The value to store.
+    value: string
+  )
+  /// The resulting `ConfigEntry`.
+  -> ConfigEntry
 ```
-
-**Parameters**
-
-- `key` — The key to set.
-- `value` — The value to store.
-
-**Returns**
-
-The resulting `ConfigEntry`.
 
 ```yaml
 id: req.config-protected-namespace
@@ -246,17 +235,14 @@ A value that looks like a live secret, written into a git-tracked scope, SHOULD 
 Removes a configuration value.
 
 ```lumen!
-/// description: Remove a configuration value. (`ops/config/unset`; `cli.name: "config unset"`.)
-command unsetConfig(key: ConfigKey) -> Rev
+/// Remove a configuration value. (`ops/config/unset`; `cli.name: "config unset"`.)
+command unsetConfig(
+    /// The key to remove.
+    key: ConfigKey
+  )
+  /// The revision of the change.
+  -> Rev
 ```
-
-**Parameters**
-
-- `key` — The key to remove.
-
-**Returns**
-
-The revision of the change.
 
 ## §3. Storage maintenance
 
@@ -269,18 +255,17 @@ The outcome is specified; the mechanism is the service's own. It might be Dolt G
 Runs the maintenance sweep and reports what moved. The sweep is idempotent and safe to schedule.
 
 ```lumen!
-/// description: Reclaim storage and compact internal history/state — the generic maintenance sweep. The service does its engine-specific work behind it (GC, log compaction, vacuum) and reports what moved. Idempotent; safe to schedule. (`ops/maintain`; `cli.name: "maintain"`, alias `gc`.)
-command maintain(dryRun?: bool = false, olderThan?: Duration) -> MaintenanceReport
+/// Reclaim storage and compact internal history/state — the generic maintenance sweep. The service does its engine-specific work behind it (GC, log compaction, vacuum) and reports what moved. Idempotent; safe to schedule. (`ops/maintain`; `cli.name: "maintain"`, alias `gc`.)
+command maintain(
+    /// Preview the sweep without changing anything.
+    dryRun?: bool = false,
+
+    /// Limit the sweep to state older than this duration.
+    olderThan?: Duration
+  )
+  /// A `MaintenanceReport` of what the sweep did (or, under `dryRun`, would do).
+  -> MaintenanceReport
 ```
-
-**Parameters**
-
-- `dryRun` — Preview the sweep without changing anything.
-- `olderThan` — Limit the sweep to state older than this duration.
-
-**Returns**
-
-A `MaintenanceReport` of what the sweep did (or, under `dryRun`, would do).
 
 The CLI name is `maintain`, with `gc` as an alias.
 
@@ -319,36 +304,33 @@ applies-to: ["#maintain"]
 What `maintain` reports.
 
 ```lumen!
-/// description: What `maintain` reports — bytes reclaimed (when known), and a per-phase breakdown (each phase names what it did and whether it was skipped).
+/// What `maintain` reports — bytes reclaimed (when known), and a per-phase breakdown (each phase names what it did and whether it was skipped).
 type MaintenanceReport = {
+  /// Bytes reclaimed, when the engine can measure it.
   reclaimedBytes?: integer,
+
+  /// One entry per phase of the sweep. Each phase names what it did and whether it was skipped.
   phases:          [ MaintenancePhase ]
 }
 ```
-
-**Fields**
-
-- `reclaimedBytes` — Bytes reclaimed, when the engine can measure it.
-- `phases` — One entry per phase of the sweep. Each phase names what it did and whether it was skipped.
 
 ### `MaintenancePhase`
 
 One phase's outcome.
 
 ```lumen!
-/// description: One maintenance phase's outcome.
+/// One maintenance phase's outcome.
 type MaintenancePhase = {
+  /// The phase, in the engine's own terms (for example a GC pass or a log compaction).
   name:    string,
+
+  /// True when the phase was skipped.
   skipped: bool = false,
+
+  /// Optional human-readable account of what the phase did.
   detail?: string
 }
 ```
-
-**Fields**
-
-- `name` — The phase, in the engine's own terms (for example a GC pass or a log compaction).
-- `skipped` — True when the phase was skipped.
-- `detail` — Optional human-readable account of what the phase did.
 
 ## §4. Purge: hard, terminal deletion
 
@@ -361,20 +343,23 @@ Core `delete` **tombstones** a resource. Its id stays retired, and a later read 
 Hard-deletes terminal and ephemeral resources (closed, or in the ephemeral storage class), together with their dependent edges, annotations and events. Pinned resources are skipped and counted.
 
 ```lumen!
-/// description: HARD-delete terminal/ephemeral resources (closed + ephemeral storage-class) and their dependent edges/annotations/events, reclaiming space. The irreversible counterpart to `delete`'s tombstone. Scoped by age, storage-class, and id pattern; pinned resources are skipped. (`ops/purge`; `cli.name: "purge"`.)
-command purge(dryRun?: bool = false, olderThan?: Duration, storageClass?: StorageClass, pattern?: string) -> PurgeReport
+/// HARD-delete terminal/ephemeral resources (closed + ephemeral storage-class) and their dependent edges/annotations/events, reclaiming space. The irreversible counterpart to `delete`'s tombstone. Scoped by age, storage-class, and id pattern; pinned resources are skipped. (`ops/purge`; `cli.name: "purge"`.)
+command purge(
+    /// Report the counts without deleting anything.
+    dryRun?: bool = false,
+
+    /// Only purge resources older than this duration.
+    olderThan?: Duration,
+
+    /// Only purge resources in this storage class.
+    storageClass?: StorageClass,
+
+    /// Only purge resources whose id matches this pattern.
+    pattern?: string
+  )
+  /// A `PurgeReport` of what was removed (or, under `dryRun`, would be).
+  -> PurgeReport
 ```
-
-**Parameters**
-
-- `dryRun` — Report the counts without deleting anything.
-- `olderThan` — Only purge resources older than this duration.
-- `storageClass` — Only purge resources in this storage class.
-- `pattern` — Only purge resources whose id matches this pattern.
-
-**Returns**
-
-A `PurgeReport` of what was removed (or, under `dryRun`, would be).
 
 ```yaml
 id: req.purge-no-tombstone
@@ -421,23 +406,24 @@ applies-to: ["#purge"]
 What `purge` removed (or, under `dryRun`, would remove).
 
 ```lumen!
-/// description: What `purge` removed — the primary count plus cascaded dependent counts.
+/// What `purge` removed — the primary count plus cascaded dependent counts.
 type PurgeReport = {
+  /// Resources removed.
   purged:        integer,
+
+  /// Dependency edges removed with them.
   dependencies?: integer,
+
+  /// Annotations removed with them.
   annotations?:  integer,
+
+  /// Events removed with them.
   events?:       integer,
+
+  /// Resources that matched but were pinned, and so were kept.
   pinnedSkipped?: integer
 }
 ```
-
-**Fields**
-
-- `purged` — Resources removed.
-- `dependencies` — Dependency edges removed with them.
-- `annotations` — Annotations removed with them.
-- `events` — Events removed with them.
-- `pinnedSkipped` — Resources that matched but were pinned, and so were kept.
 
 ## §5. Recompute: derived-state repair
 
@@ -446,18 +432,17 @@ type PurgeReport = {
 Rebuilds a scope's denormalized and `computed` projections from their sources. It is idempotent integrity repair, and replaces the native `recompute_blocked`.
 
 ```lumen!
-/// description: Recompute a scope's denormalized / `computed` projections from their source — e.g. repair a stale blocked-flag or child-count after an out-of-band change or a failed merge. Idempotent integrity repair. (`ops/recompute`; `cli.name: "recompute"`.)
-command recompute(projection?: string, dryRun?: bool = false) -> RecomputeReport
+/// Recompute a scope's denormalized / `computed` projections from their source — e.g. repair a stale blocked-flag or child-count after an out-of-band change or a failed merge. Idempotent integrity repair. (`ops/recompute`; `cli.name: "recompute"`.)
+command recompute(
+    /// The one projection to rebuild. Omit it to rebuild all of them.
+    projection?: string,
+
+    /// Report how many rows *would* be corrected, without changing them.
+    dryRun?: bool = false
+  )
+  /// A `RecomputeReport` with the number of rows corrected (or, under `dryRun`, that would be).
+  -> RecomputeReport
 ```
-
-**Parameters**
-
-- `projection` — The one projection to rebuild. Omit it to rebuild all of them.
-- `dryRun` — Report how many rows *would* be corrected, without changing them.
-
-**Returns**
-
-A `RecomputeReport` with the number of rows corrected (or, under `dryRun`, that would be).
 
 Use it to repair a stale blocked flag or child count after an out-of-band change or a failed merge.
 
@@ -496,10 +481,9 @@ applies-to: ["#recompute"]
 What `recompute` reports.
 
 ```lumen!
-/// description: How many projection rows were corrected (or would be, under `dryRun`).
-type RecomputeReport = { corrected: integer }
+/// How many projection rows were corrected (or would be, under `dryRun`).
+type RecomputeReport = {
+  /// How many projection rows were corrected, or would be under `dryRun`.
+  corrected: integer
+}
 ```
-
-**Fields**
-
-- `corrected` — How many projection rows were corrected, or would be under `dryRun`.
