@@ -124,6 +124,17 @@ impl Store {
 /// is what makes a note's id a 404 here rather than a 409.
 const ASYNC_RESULT_KIND: &str = "asyncResult";
 
+/// The intrinsic stdlib `reflect` callable's operation id. Served by the scope ITSELF — never
+/// seeded as an Operation bead — so a client can discover a scope's members without a bootstrap
+/// write. It rides the same `POST /{op}/-/call` route as every other callable.
+const STDLIB_REFLECT_ID: &str = "stdlib/reflect";
+
+/// The stdlib package authority `reflect` members carry. SUBJECT-CHOSEN: the conformance subject is
+/// suite-internal (see conformance/Cargo.toml — "no upstream to track or re-vendor from"), so this
+/// URI diverges from any product stdlib authority by design. `reflect`'s case reads only
+/// `packageAuthority.id`, and self-calibrates the authority filter against this value.
+const STDLIB_AUTHORITY: &str = "https://bdp.dev/packages/stdlib";
+
 /// An opened, in-memory BDP scope, bound to one scope name (like `PgScope`). Cheap to construct;
 /// `Default` gives a scope named `"inmem"`.
 pub struct InMemScope {
@@ -2391,6 +2402,19 @@ impl BdpScope for InMemScope {
 
     async fn call(&self, operation: &ResourceId, request: Request, mode: CallMode)
         -> Result<BdpResult<CallOutcome>, BdpError> {
+        // --- INTRINSIC stdlib `reflect`. It is served by the scope directly, so it RESOLVES
+        // without a prior `put` — unlike the seeded fixture operations below, which must exist as
+        // beads. It reads member beads only and writes nothing (stdlib.lumen :457, "Read-or-fault
+        // and PURE"). `?mode=async` still mints a handle, mirroring every other callable; a
+        // settled read rides the same success Outcome the fixtures do.
+        if operation.id.0.to_string() == STDLIB_REFLECT_ID {
+            if mode == CallMode::Async {
+                let handle = self.mint_async_result(operation, &request)?;
+                return Ok(one_outcome(handle));
+            }
+            return reflect_outcome(&request);
+        }
+
         // --- PRE-dispatch: resolve the operation. Faults as a Problem, no Outcome.
         let implementation = {
             let store = self.store.read().unwrap();
@@ -2720,6 +2744,124 @@ fn builtin_of(properties: Option<&str>) -> Option<Builtin> {
         "remove-dependency" => Some(Builtin::RemoveDependency),
         _ => None,
     }
+}
+
+/// The stdlib `reflect` callable (stdlib.lumen :457). Reads member beads only, writes nothing, and
+/// settles on the success Outcome every `call` rides — `reflect` has no wire status of its own.
+///
+/// THE SHAPE. The success value is a BARE `[ PackageMember ]` array; each member is a whole bead
+/// `{ memberName, packageAuthority, signature, pure, safe }`, never a bare name. The reply wraps it
+/// in the same `{ "outcome": { "kind": "success", "value": … }, "cause", "callId" }` envelope the
+/// fixture built-ins produce, so the binding projects `200` off `outcome.kind` unchanged.
+///
+/// THE REFINEMENT. `memberType` lowers to a core `isType` condition over the members:
+///   - `type` / `channel` select refinements this subject's stdlib package hosts NONE of, so they
+///     answer EMPTY. That empty is the filter DISCRIMINATING — a silent return-all would be the
+///     bug the standalone case guards (filter-hides-the-evidence).
+///   - `operation` / absent return the operation members. This subject's stdlib package declares
+///     exactly one member — `reflect` itself — so the set is `[ reflect ]`. The seeded fixture ops
+///     (echo / always-refuses / remove-dependency) are ad-hoc Operation beads, NOT stdlib package
+///     members, so they are deliberately not enumerated here.
+///
+/// THE AUTHORITY FILTER. When `authority` is given, members are kept iff their `packageAuthority.id`
+/// matches — so filtering by `reflect`'s own authority keeps it, and an unused URL empties the set.
+///
+/// READ-OR-FAULT. An out-of-enum `memberType`, an unknown argument, a duplicate argument, or a
+/// malformed envelope FAULTS `invalid-parameter` (400) — a BARE Problem (no Outcome), the pre-return
+/// channel, which is where a bad declared-input VALUE belongs (core.lumen `export`/`select`
+/// precedent). It must NOT degrade to a 200 return-all.
+fn reflect_outcome(request: &Request) -> Result<BdpResult<CallOutcome>, BdpError> {
+    // A bad declared-input value faults `invalid-parameter`, carrying the field as `capability`
+    // (the subject's InvalidParameter extension member — see WireProblem::from_error). The wire
+    // `code` (invalid-parameter) and `status` (400) are the normative surface the case asserts.
+    let bad = |detail: String| BdpError::InvalidParameter {
+        capability: "reflect.memberType".to_string(),
+        detail,
+    };
+
+    let body: serde_json::Value = serde_json::from_slice(&request.0 .0)
+        .map_err(|e| bad(format!("reflect request body is not JSON: {e}")))?;
+
+    let mut member_type: Option<String> = None;
+    let mut authority: Option<String> = None;
+    if let Some(args) = body.get("arguments").and_then(|a| a.as_array()) {
+        let mut seen: std::collections::BTreeSet<String> = Default::default();
+        for arg in args {
+            let name = arg
+                .get("name")
+                .and_then(|n| n.as_str())
+                .ok_or_else(|| bad("each reflect argument needs a string `name`".to_string()))?;
+            if !seen.insert(name.to_string()) {
+                return Err(bad(format!("duplicate reflect argument {name:?}")));
+            }
+            let value = arg.get("value");
+            match name {
+                "memberType" => {
+                    let v = value
+                        .and_then(|v| v.as_str())
+                        .ok_or_else(|| bad("`memberType` must be a string".to_string()))?;
+                    match v {
+                        "type" | "operation" | "channel" => member_type = Some(v.to_string()),
+                        other => {
+                            return Err(bad(format!(
+                                "memberType must be \"type\" | \"operation\" | \"channel\"; got \
+                                 {other:?}"
+                            )))
+                        }
+                    }
+                }
+                "authority" => {
+                    // A bare URL string (stdlib.lumen:279) or an `{ id, rev? }` ref; reflect reads
+                    // the id.
+                    let id = match value {
+                        Some(serde_json::Value::String(s)) => s.clone(),
+                        Some(serde_json::Value::Object(o)) => o
+                            .get("id")
+                            .and_then(|i| i.as_str())
+                            .ok_or_else(|| bad("`authority` object needs a string `id`".to_string()))?
+                            .to_string(),
+                        _ => {
+                            return Err(bad(
+                                "`authority` must be a URL string or an { id } ref".to_string(),
+                            ))
+                        }
+                    };
+                    authority = Some(id);
+                }
+                other => return Err(bad(format!("reflect has no parameter {other:?}"))),
+            }
+        }
+    }
+
+    // `type`/`channel` ⇒ this subject's stdlib package hosts no such members ⇒ EMPTY.
+    // `operation`/absent ⇒ the operation members (here: `reflect` itself, first).
+    let mut members: Vec<serde_json::Value> = Vec::new();
+    if matches!(member_type.as_deref(), None | Some("operation")) {
+        members.push(reflect_member());
+    }
+
+    if let Some(auth) = &authority {
+        members.retain(|m| m["packageAuthority"]["id"].as_str() == Some(auth.as_str()));
+    }
+
+    let reply = serde_json::json!({
+        "outcome": { "kind": "success", "value": serde_json::Value::Array(members) },
+        "cause": "inmem-cause",
+        "callId": "inmem-call",
+    });
+    let bytes = serde_json::to_vec(&reply).expect("reflect reply serializes");
+    Ok(BdpResult::ok(CallOutcome::Reply(Reply(RawJson(Bytes::from(bytes))))))
+}
+
+/// The whole `reflect` PackageMember bead. `pure`/`safe` encode :457's "Read-or-fault and PURE".
+fn reflect_member() -> serde_json::Value {
+    serde_json::json!({
+        "memberName": "reflect",
+        "packageAuthority": { "id": STDLIB_AUTHORITY },
+        "signature": "reflect(authority: Authority?, memberType: MemberType?) -> [ PackageMember ]",
+        "pure": true,
+        "safe": true,
+    })
 }
 
 #[cfg(test)]

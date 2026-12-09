@@ -11,6 +11,80 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Changefeed floor conditioned on `pull`, and Appendix E's observability
+  reclassified (#618, #583).** Appendix E stated the `/sys/changes` changefeed as an
+  unconditional floor guarantee while `pull` is optional, so a `get`-only scope could
+  not satisfy it. Now: recording each commit durably stays a FLOOR obligation (read back
+  through the resource's own provenance and through `export` where offered), but the
+  **changefeed stream** that carries those events is offered only with `pull` — where
+  `pull` is offered every commit (replicated included) MUST appear on the feed; where it
+  is not, there is no changefeed to stream from (`ChangeEvent` normative; Appendix E
+  guarantee 11, now one of six conditional). Appendix E also gains a **black-box
+  observability** axis distinct from conditionality — structural / wire-behavioral /
+  capability-gated / crash-test — documenting which assertions a portable suite can
+  establish from the offered wire surface and which (e.g. `Rev` "never inspected",
+  "provenance never invented") it records as coverage limits rather than counting a
+  citation as a test. Relaxation only (conditions an obligation); no wire change. The
+  per-clause splitting of compound normatives stays tracked in #700.
+
+- **Discovered type references normalise to absolute authority — `TypeRef` at the
+  discovery boundary (#596).** The old text equated authority-present with absolute
+  form, but an `authority` whose scope is a bare, receiving-scope-relative id (e.g.
+  `{ authority: { id: "definitions" }, type: "issue" }`) is still relative: moving a
+  discovered definition between scopes could change its nominal identity or resolve its
+  property types against the wrong document. Now: a `TypeRef` is absolute only when its
+  `authority` names its scope absolutely (an absolute BDP scope URL, or `scope: "uri"` +
+  an absolute URI); a scope MUST normalise every TypeRef it DISCOVERS or SERVES to that
+  absolute form at the discovery boundary; and a nested relative TypeRef inside a served
+  descriptor (a `refines` chain, a property's `Ref { to }`) inherits the enclosing
+  descriptor's absolute authority as its resolution context. Framed as "discovered refs
+  normalise," not the full identity model. No wire change — existing fields suffice;
+  tightens a normative obligation on what a scope serves.
+
+- **Reflection V1 — the type-system surface a client reads back: `JsonType` /
+  `JsonSchemaSource`, JSON-Schema-exact constraint facets, `isType`, and
+  cross-authority `TypeRef` (#653).** Core gains the shapes that let a client
+  discover and reason about a scope's types; the `reflect` surface itself rides
+  the ordinary primitives (a `list` over `PackageMember` filtered by `isType`,
+  plus typed discovery), so no new primitive is added. The core-visible changes:
+  - **`BeadSchema`'s opaque arm is now `JsonType { jsonSchema: JsonSchemaSource,
+    id? }`** (was `JsonSchema { text }`). The new `JsonSchemaSource = Inline { text }
+    | Url { url }` carries a JSON Schema document either by value or by a named URL.
+    `id` is a JSON Pointer in URI-fragment form (RFC 6901 §6, e.g. `#/$defs/ChangeEvent`)
+    naming a node in the resolved document; `#`/omitted ⇒ the whole document, and an
+    `id` that does not resolve leaves the `JsonType` an opaque pass-through rather than
+    a rejection. The union stays CLOSED and internally-tagged; `JsonType` is its one
+    advertised escape.
+  - **Constraint facets respelled to the JSON Schema validation keywords** — `min`/`max`
+    → `minimum`/`maximum`, adding `exclusiveMinimum`/`exclusiveMaximum`/`multipleOf` on
+    `Scalar` and `uniqueItems` on `Array`; `Scalar.of` gains `integer`. This makes the
+    structural subset project to JSON Schema 1:1. The projection claim is scoped
+    accordingly: the external BeadSchema→JSON-Schema projection is DETERMINISTIC over
+    that defined structural subset only — a schema with features outside it (a
+    `description`, `Set.on`) rides the `JsonType` escape verbatim and lossless, and NO
+    byte-identity is claimed beyond the subset. The v0.2.0 freeze is not reopened.
+  - **Security: schema-reference resolution is pinned-and-trusted, never a blind
+    fetch.** A `$ref` / `$dynamicRef` / `$schema` (or a redirect) met while processing
+    an `Inline` body OR a resolved `Url` document is followed ONLY to known, vetted,
+    already-local documents; a reference to an unapproved target is not fetched, and no
+    value that arrived on the wire steers an outbound network read. A scope that cannot
+    (or will not) resolve a source treats the carrying `JsonType` as opaque pass-through:
+    it validates nothing, must not claim it validated, and never rejects the resource for
+    it. Support is capability-advertised; the `Url` arm is in the type from day one, so
+    lighting up URL resolution later is not a wire change.
+  - **`isType { type: TypeRef, match: "exact" | "is-a" = "is-a" }`** — a `list` filter
+    condition (wire `kind` `is-type`) testing a resource's type by exact equality or by
+    refinement membership. `is-a` reads the resource type's own frozen `supertypes`
+    locally — `is-a T` ⇔ `T ∈ (supertypes ∪ { leaf type })`, reflexive — never
+    re-resolving cross-authority at query time. `TypeRef` is a type reference that MAY be
+    cross-authority (carrying another package's `authority`).
+  - **`BeadType.refines: TypeRef`; `supertypes` is a non-settable computed member** — a
+    caller-supplied value is refused on `create` (`400`) and ignored on `put`, present on
+    read. `rel` is reflexive (`rel ∈ supertypes ∪ { self }`).
+  - **Reserved core system-type identities** — only the core authority's own
+    `(authority, type)` identities (and their `/sys/` instances) are reserved; a client
+    defining its own types/operations/channels under its own authority is unaffected.
+
 - **`bdp.md` §2 bead definition reframed to the canonical Resource/Bead contrast
   (editorial; follows #525).** Narrative-only; no wire change, and no §2 claim
   changed. §2 now leads with the model's own framing — a resource body is

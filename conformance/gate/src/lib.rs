@@ -65,6 +65,11 @@ pub mod subsumption;
 /// constructed from `BdpError` variants cannot reach.
 pub mod http_problem_codes;
 
+/// The stdlib `reflect` callables lane (RC4): a member-shape SURFACE denominator over
+/// `stdlib.callables.json` + a source-anchored obligation LEDGER over `stdlib.lumen`, separate
+/// from the core tier-1 lane. See the module docs for the deferrals and the binding model.
+pub mod reflect_stdlib;
+
 /// One row of the tier-1 coverage surface: either a primitive operation, or a declared fault
 /// (an HTTP `>=400` response) on that operation.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -761,6 +766,26 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         text: "`field` is a root-addressed `FieldPath` over the resource envelope, exactly as a `Filter` condition's `field`; a first segment that is not an envelope field faults `400` (`invalid-parameter`), the same malformed-field rule as `Filter`. Ordering is LEXICAL in v0 (string comparison, as in `listCondition` `compare`); typed ordering by the field's declared type is the same follow-up. A resource missing the `field` is ordered consistently (it does not fault).",
         disposition: Disposition::Behavioural,
         evidence: "list_sort_is_honored_and_a_bad_field_is_refused — seeds three notes in non-sorted id order, lists by [\"id\"] asc then desc, and requires `desc` to REVERSE `asc`: a subject advertising `sort: true` but silently ignoring it returns its default (id-ascending) order both times, so the reversal fails (the advertise-but-ignore path this line forbids). The malformed-field trigger is asserted directly — a sort whose first segment is not an envelope root faults 400 `invalid-parameter` (list's existing row, no new surface). NOT asserted here: the LEXICAL-vs-typed distinction (v0 string order is not contrasted with a typed order — a named follow-up), and a field-ABSENT resource for the missing-field-consistent clause (that negative is held by bdp-inmem's own ordered-consistent tests, an argument from the subject rather than a measurement at this gate)",
+    },
+    // #631/#602 — content negotiation on a request header MUST be declared in `Vary`, or a
+    // shared cache keyed on the URI serves one request's representation to another. WAIVED:
+    // the in-memory subject is a loopback with no HTTP response headers, so there is no case
+    // to key on today; the server-emits-`Vary` work and its shared-cache witness are #709.
+    Registration {
+        text: "A response whose representation depends on a request header MUST name that header in `Vary` — at least `format` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `format=jsonl` refusal). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.",
+        disposition: Disposition::Waived,
+        evidence: "gastownhall/bdp#709 — the in-memory subject is a loopback with no HTTP response headers, so there is no behavioural case; discharging needs the bdp-protocol server to emit `Vary` on a negotiated read plus a shared-cache witness (a plain GET warms the page, then the same URL with `format: jsonl` must be refused, confirming `Vary: format`)",
+    },
+    // #630 item 4 — how an export CUT ACROSS REQUESTS frames its chunks: begin-on-first,
+    // `BDP-Cursor` carrying the resume point on every non-final chunk, end-on-last with the whole
+    // export's count. WAIVED: the loopback / read-only subjects return a single-chunk export, so
+    // nothing drives the multi-chunk frame placement or the `BDP-Cursor` carrier yet. Flips to
+    // Behavioural on a case that forces >=2 chunks (small `limit`) and asserts the frame placement
+    // and that resuming by each chunk's `BDP-Cursor` reconstructs the whole export — #713.
+    Registration {
+        text: "An export CUT ACROSS REQUESTS by `limit`/`after` (resumed by cut `Cursor` — NOT a windowed `Page`, since `export` is jsonl and never paged) frames its chunks as a resumable `import` reassembles them ([[core.lumen#ExportEnd]]): `ExportBegin` opens the FIRST chunk only; a non-final chunk hands its resume point to the next in the `BDP-Cursor` response header (Appendix D.6) — the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7), since a jsonl stream has no envelope to hold it — and omits `ExportEnd`; the FINAL chunk carries `ExportEnd` and no `BDP-Cursor`, its `count` the WHOLE export (every Resource line across all chunks), which is the figure a reassembling reader validates `count` against. An intermediate chunk is a PREFIX: no `ExportBegin`, no `ExportEnd`, re-offered from by `after`.",
+        disposition: Disposition::Waived,
+        evidence: "gastownhall/bdp#713 — the loopback / read-only subjects return a single-chunk export (ExportBegin, resource lines, ExportEnd in one response), so no case drives the first-chunk / intermediate-prefix / last-chunk frame placement or the `BDP-Cursor` carrier; discharging needs a case that forces >=2 chunks via a small `limit` and asserts begin-on-first-only, `BDP-Cursor`-on-every-non-final, end-on-last-only with the whole-export `count`, and that resuming each chunk by the prior `BDP-Cursor` reconstructs the export exactly",
     },
 ];
 
@@ -1681,9 +1706,10 @@ pub fn codes_named_by_a_fault_verb() -> Vec<String> {
 /// were written at the point of use and never carried back to the registry. A peer found
 /// `channel-not-pullable` by reading one normative line; measuring the whole file found its mirror
 /// and a third on an unrelated primitive.
-pub const CODES_USED_BUT_UNREGISTERED: &[(&str, &str)] = &[
-    ("invalid-target", "core.lumen alias binding: an alias whose target is a live alias is refused it; absent from D.9"),
-];
+// Empty: #590/#694 repointed the alias binding's live-alias refusal from the unregistered
+// `invalid-target` to the registered `invalid-parameter` (400), closing the last gap. A code a
+// fault verb names but D.9 does not register belongs here, with its reason, until D.9 grows a home.
+pub const CODES_USED_BUT_UNREGISTERED: &[(&str, &str)] = &[];
 
 /// The subject's server source, for the SECOND problem producer.
 pub const SERVER_RS: &str = include_str!("../../subject/bdp-protocol/src/server.rs");
@@ -2144,7 +2170,7 @@ mod tests {
         (8, "A cause minted once per incoming request, stamped on every effect it sets off."),
         (9, "A durable change record per resource per commit — none for a failed or no-change request."),
         (10, "Provenance saved with the change, immutable, never invented."),
-        (11, "A changefeed at /sys/changes carrying every commit (replication included)."),
+        (11, "Where `pull` is offered, a changefeed at /sys/changes carrying every commit (replication included); where `pull` is not offered there is no changefeed, though the commit record (9) and its provenance (10) are still kept."),
         (12, "Where `export` is offered, an export consistent with itself, with the cursor that matches it."),
         (13, "An authorization view — a hidden resource reads exactly as a missing one."),
         (14, "Where `delete` is offered, deletion that does not erase — under `permanent` the id stays accounted for, and where the scope is also `versioned` the tombstone revision is kept. A `reusable` scope retains neither record ([[core.lumen#delete]]); that is the declared model, not a breach of this guarantee."),
@@ -2370,7 +2396,61 @@ mod tests {
         // driving the fenced paths. The two new obligations surface as named REGISTRATION-backlog
         // items here; their disposition (Behavioural-vs-Waived) is separate triage, deliberately
         // NOT ruled unmeasured in this land (the half-true-Behavioural trap, cf. the import line).
-        const OBLIGATIONS: usize = 108;
+        // 108 -> 109: #631/#602 add ONE `/// normative:` line to Transport — a response MUST name
+        // in `Vary` the request headers its representation depends on (`format`/`Accept`), or a
+        // shared cache keyed on the URI serves one request's representation to another. Registered
+        // WAIVED (gastownhall/bdp#709): the in-memory subject is loopback with no HTTP response
+        // headers, so no behavioural case keys on it yet. No denominator row moves — `Vary` is a
+        // response-header rule, not a new op or fault.
+        //
+        // 109 -> 110: #630 item 5 adds ONE `/// normative:` line to Transport — `format` MAY also
+        // be carried as `?format=`, header and query are one parameter, a CONFLICT faults 400.
+        // Left UNREGISTERED (joins the backlog, not strict-blocking): an optional query-form
+        // convenience the loopback subject does not exercise; named here so the +1 is not silent.
+        // (#630 items 1/2 reword existing `//`/normative lines — clamp-not-fault on an over-maxLimit
+        // read `limit`, and an empty FieldPath `[]` is malformed — moving no normative-line count.)
+        //
+        // 110 -> 111: #630 item 4 adds ONE `/// normative:` line to `export` — how an export CUT
+        // ACROSS REQUESTS by `limit`/`after` frames its chunks: `ExportBegin` on the first chunk
+        // only, `BDP-Cursor` (a new D.6 `//` reply-header entry, not an obligation) carrying the
+        // resume point on every non-final chunk, `ExportEnd` on the last chunk only with the WHOLE
+        // export's `count`. Registered WAIVED (gastownhall/bdp#713): the loopback / read-only
+        // subjects return a single-chunk export, so no case drives the multi-chunk frame placement
+        // yet. No denominator row moves — the chunk framing adds no op and no fault (its refusals
+        // are the existing #ExportEnd `400`s), and the reply header is appendix prose.
+        //
+        // 111 -> 119: BDP Reflection V1 (gastownhall/bdp#653) adds EIGHT `/// normative:` lines to
+        // core.lumen and rewrites TWO in place (the BeadSchema wire-form line, now naming
+        // `Record { properties }` and `Ref { to? }`; the intrinsic-operation addressing line).
+        // The eight: fixed core type paths; the closed BeadSchema union with its one opaque
+        // `JsonType` escape; PackageMember is abstract (the member-type axis);
+        // `packageAuthority` + `memberName` are identity; one name namespace per authority;
+        // `refines` may cross authorities; a relationship type is a refinement; relationship
+        // lineage roots at core `rel`. No core operation is added
+        // (`reflect` is a stdlib pack member), so the denominator is unchanged at 13 ops + 36
+        // faults. As with #634/#637, the new obligations surface as named REGISTRATION-backlog
+        // items; their Behavioural-vs-Waived disposition is separate triage, not ruled here.
+        //
+        // 119 -> 121: the reflection FOLD (gastownhall/bdp#707/#587/#708) respelled the BeadSchema
+        // constraint facets to JSON-Schema-exact keywords (`minimum`/`maximum`,
+        // `exclusiveMinimum`/`exclusiveMaximum`/`multipleOf`, `uniqueItems` — structural type
+        // edits, NO new obligation) and turned the one opaque escape into
+        // `JsonType { jsonSchema: JsonSchemaSource, id? }`, adding TWO `/// normative:` lines: the
+        // `JsonSchemaSource` source-of-truth (Inline/Url, Url pinned-and-trusted never a blind
+        // fetch, opaque pass-through fallback) and the `Record.required`-is-presence /
+        // `JsonType.id`-is-a-JSON-Pointer clarification. Like the eight above, these surface as
+        // named REGISTRATION-backlog items; their disposition is the reflection increment's
+        // separate triage, not ruled here.
+        // (The #653 count was computed against the pre-Vary/#630 base of 108; rebased onto main's
+        // 111 the +8 reflection delta lands at 119, and the fold's +2 lands the parsed total
+        // at 121.)
+        //
+        // 121 -> 122: #596 — discovered/served TypeRefs normalise to absolute authority at the
+        // discovery boundary, and nested relative TypeRefs inherit the enclosing descriptor's
+        // authority context. One new `/// normative:` line on TypeRef (the adjacent line is
+        // reworded, not added, so it does not move the count). Left UNREGISTERED (backlog); the
+        // conformance lane dispositions.
+        const OBLIGATIONS: usize = 122;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
@@ -3001,7 +3081,7 @@ mod tests {
         // The six it missed all named REGISTERED codes, so the used-but-unregistered result was
         // right while the method was incomplete — a number correct for a reason that would not have
         // held if any of those six had been unregistered.
-        const VERB_SITES: usize = 13;
+        const VERB_SITES: usize = 12;
         assert!(
             found.len() == VERB_SITES,
             "{} codes named by a fault verb, expected {VERB_SITES}. {} Either way the two registry \
