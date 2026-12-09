@@ -450,4 +450,21 @@ type DeleteOutcome = {
 // `GetManyResult`, `deleteMany` → `[DeleteOutcome]`); the output shape follows the
 // arity. A client whose scope does not advertise stdlib fans the multi-id form out to N
 // core primitives and synthesizes the partition / outcome list itself.
+
+// -----------------------------------------------------------------------------
+// §3.6  reflect — the member-introspection surface
+// -----------------------------------------------------------------------------
+// The one NEW op this increment adds; everything it reads (the PackageMember base,
+// the three refinements, isType-as-membership) landed in core. The Package BEAD —
+// install / dependsOn / lock — stays deferred to 0.2.4 (experimental/package.lumen).
+
+/// description: Enumerate the PackageMembers a scope hosts — its reflected type / operation / channel DECLARATIONS (native `bd reflect`). A NAMED entry point over `list` of [[core.lumen#PackageMember]]: `memberType` is an `isType` filter over the three refinements (absent ⇒ all three), and `authority` filters on each member's own `packageAuthority` ([[core.lumen#PackageMember]]) so it is BINDING-INDEPENDENT — it catches every binding of one authoritative body. Pure/safe, rides [[core.lumen#call]] — NO new wire. (`stdlib/reflect`; `cli.name: "reflect"`.)
+/// normative: Read-or-fault and PURE — it reads member beads only, writes nothing. `memberType` selects the refinement — `"type"` ⇒ BeadType, `"operation"` ⇒ Operation, `"channel"` ⇒ Channel — lowering to a core `isType { type: <that refinement>, match: "is-a" }` condition ([[core.lumen#listCondition]]); absent returns all PackageMembers. `authority`, when given, is matched against each member's `packageAuthority` (an [[core.lumen#Authority]] URL); absent returns every authority in scope. The result carries whole [[core.lumen#PackageMember]] beads — the caller reads `memberName` and, per refinement, `bodySchema` / `signature` / the channel schemas; a `select?` projection rides the generic `list` path and is not re-declared here.
+/// normative: A reflected member is ADDRESSED at `/sys/packages/<binding>/<name…>`, where `<binding>` is a LOCAL, rebindable alias for an authoritative body (NOT identity — a member's identity is its `memberName`) and `<name…>` is the hierarchical `memberName`. Two bindings are RESERVED: `-` (the local / ad-hoc authority — unbound in-scope declarations) and `content` (IANA media types, exact-match). The binding NODE carrying `{ authority, version }`, binding→authority resolution, and the full Package bead (install / `dependsOn` / `lock`) are DEFERRED to 0.2.4 (experimental/package.lumen); here `<binding>` resolves client-side and this op's `authority` filter takes the authority URL directly. The `typeof` / `istype` reflect verbs are likewise parked for 0.2.4.
+fn reflect(
+    /// description: Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL). Absent ⇒ every authority in scope. Binding-independent.
+    authority?:  Authority,
+    /// description: Filter to one refinement — BeadType (`"type"`) / Operation / Channel. Absent ⇒ all three.
+    memberType?: "type" | "operation" | "channel"
+  ) -> [ PackageMember ]
 ```
