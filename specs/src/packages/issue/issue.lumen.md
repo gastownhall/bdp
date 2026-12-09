@@ -40,6 +40,12 @@ A unit of work. It holds its own work, lifecycle and lease state; its dependency
 ```lumen!
 /// Issue — a unit of work. `owner`/`assignee` are native human strings, deliberately NOT BDP refs (outside BDP attribution).
 
+---
+cli.edge:
+  - {flag: "--blocks TARGET", type: Blocks, source: TARGET, target: self, doc: "This issue blocks TARGET. Natively, TARGET depends on this issue."}
+  - {flag: "--blocked-by TARGET", type: Blocks, source: self, target: TARGET, doc: "This issue is blocked by TARGET. Native `bd dep add <this> <TARGET>`."}
+  - {flag: "--deps TYPE:ID", type: TYPE, defaultType: Blocks, doc: "A dependency of the named concrete type; a bare ID defaults to `Blocks`."}
+---
 type Issue is Bead {
   /// The issue's one-line title; required, 1–255 characters.
   --- cli.positional: 0
@@ -161,11 +167,8 @@ type Issue is Bead {
 
 > **Todo** — route the generic `update` through a `stdlib` `updateResource` facade, so that `bd update --status <done>` delegates to the lifecycle verbs, together with the symmetric `createResource` (tracked for RC4).
 
-**CLI hints.** These describe the issue's create and update flags:
+**CLI hints.** The edge-creating flags on `create` (`--blocks`, `--blocked-by`, `--deps`) are the `cli.edge` list on the declaration: each entry names the flag, the concrete edge type, and which end of the edge this issue is (`self`). The other create and update flags:
 
-- `--blocks TARGET` — this issue blocks TARGET: a `Blocks` edge with source = TARGET (the blocked, dependent issue) and target = this issue (the blocker). Natively, TARGET depends on this issue.
-- `--blocked-by TARGET` — this issue is blocked by TARGET: a `Blocks` edge with source = this issue (the blocked, dependent issue) and target = TARGET (the blocker). Native `bd dep add <this> <TARGET>`.
-- `--deps TYPE:ID` — creates a dependency of the named concrete type; a bare `ID` defaults to `Blocks`.
 - `--labels`/`-l` (on create) and `--add-label`/`--remove-label`/`--set-labels` (on update) are annotation sugar. They create or delete rev-neutral `stdlib` `Label` resources ([[stdlib.lumen#Label]]) targeting the issue; `labels` is the computed reverse-lookup projection (over `Label.target = this issue`), never a written Issue field.
 - The complex create flows are designated operations (`cli.create`), not flag sugar: `--parent` (a hierarchical child, with id derivation), `--graph` (a plan file) and `-f`/`--file` (one issue per `##` heading).
 
@@ -305,7 +308,7 @@ An inter-agent message. It carries a sender and lives on the ephemeral (wisp) pl
 ```lumen!
 /// Message — an inter-agent message. Carries a sender; lives on the ephemeral (wisp) plane (see §1.1.2).
 --- bdp.storageClass: ephemeral
---- bdp.cutCandidate = true
+--- bdp.cutCandidate: true
 type Message is Issue {
   /// The native sender string, not a ref.
   sender?: text,
@@ -320,7 +323,7 @@ A swarm, patrol or work coordination unit; `advanceMolecule` (§2.B) steps it.
 
 ```lumen!
 /// Molecule — a swarm/patrol/work coordination unit; `advanceMolecule` (§2.B) steps it.
---- bdp.cutCandidate = true
+--- bdp.cutCandidate: true
 type Molecule is Issue {
   /// The coordination kind: `swarm`, `patrol` or `work` (empty means `work`).
   molType?:    MolType,
@@ -344,7 +347,7 @@ An asynchronous coordination primitive: it waits on a condition and then clears.
 
 ```lumen!
 /// Gate — an async coordination primitive: it waits on a condition and clears.
---- bdp.cutCandidate = ["sourceFormula", "sourceLocation", "waiters"]
+--- bdp.cutCandidate: [sourceFormula, sourceLocation, waiters]
 type Gate is Issue {
   /// The condition type: `gh:run`, `gh:pr`, `timer`, `human` or `mail`.
   awaitType?:      text,
@@ -375,7 +378,7 @@ An operational state change, append-only. It lives on the ephemeral (wisp) plane
 ```lumen!
 /// Event — an operational state change (append-only); lives on the ephemeral (wisp) plane.
 --- bdp.storageClass: ephemeral
---- bdp.cutCandidate = true
+--- bdp.cutCandidate: true
 type Event is Issue {
   /// The namespaced kind, such as `patrol.muted` or `agent.started`.
   eventKind?: text,
@@ -1279,7 +1282,7 @@ command addDependency(
     type?:      PathString,
 
     /// The conversation grouping. Hidden on the CLI: native `dep add` has no flag for it, so it is reachable through the generic `--set-property`.
-    --- cli.hidden = true
+    --- cli.hidden: true
     threadId?:  text
   )
   /// The new `Dependency` edge.
