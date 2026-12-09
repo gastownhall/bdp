@@ -177,7 +177,7 @@ type ref<T> = ResourceRef
 /// normative: `get` is safe and has no declared failure — it returns a `rep<T>` (the by-value representation of the referenced resource) or faults with a Problem. A `selector`-projected read is a partial representation, cacheable under its own query-string identity.
 /// normative: A resource outside the caller's authorization view is reported exactly as a missing one by every operation that RESOLVES an existing resource — the reads (`get`/`list`/`revisions`/`pull`) and the targeted mutates (`patch`/`delete`) — identical status, on every operation and every stream; a service never reveals that a hidden resource exists, including through an error only a hidden resource could cause. An identity-ASSERTING write follows its own identity rules instead: `create` and a creating `put` ([[core.lumen#create]]/[[core.lumen#put]]) neither read back nor overwrite a hidden resource's representation, and `create` at an occupied identity faults `identity-taken` (409) without disclosing whether the occupant is visible or hidden — the same status a visible occupant yields. (A `reusable` retired id is createable again, [[core.lumen#IdModel]]; a tombstone is a retired revision, not an authorization-hidden resource.)
 /// normative: A pinned read — `?revision=` (or a ref that pins `rev`) — is meaningful only where the scope is `versioned` ([[core.lumen#RevisionModel]]). On an `unversioned` scope, which mints no revisions so `rev` is absent everywhere, `?revision=` is a declared input the scope cannot honor: it faults `400` (`invalid-parameter`). The scope MUST NOT silently serve the current representation as if it were the requested revision — a declared read parameter it cannot satisfy is DECLINED, never ignored.
-/// openapi = { operationId = "get", method = "GET", pathItem = "resource", tags = ["Core"], params = { revision = { in = "query", schema = "Rev", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false } }, success = { status = 200, schema = "ProjectedResource" }, problem = { status = [400,404,410] } }
+/// openapi = { operationId = "get", method = "GET", pathItem = "resource", tags = ["Core"], params = { revision = { in = "query", schema = "Rev", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, relationships = { in = "query", schema = "[RelationshipDirection]", required = false }, select = { in = "query", schema = "selector", required = false } }, success = { status = 200, schema = "ProjectedResource" }, problem = { status = [400,404,410] } }
 fn get<T>(
     /// description: The reference to resolve — current revision, or the pinned one when `rev` is set (or `?revision=`).
     resource:  ref<T>,
@@ -269,7 +269,9 @@ type ProjectedResource = {
   /// description: How the resource is kept; MAY be omitted by a projection.
   storageClass?: StorageClass,
   /// description: True on a tombstone; MAY be omitted by a projection.
-  retired?:      bool
+  retired?:      bool,
+  /// description: The relationships this resource is an endpoint of — present ONLY when the read's `selector` asked for them (`relationships`), and absent otherwise; absence says nothing about whether any exist. The one member a read may carry that `rep` does not declare: it is added by the read, never stored, so the envelope of [[core.lumen#rep]] stays fixed and closed.
+  relationships?: RelationshipList
 }
 
 ## Bead
@@ -1104,7 +1106,7 @@ command cancel(
 //   discovery   GET     /                          → ServiceDescriptor (the signpost; links mirrored in a Link header)
 //   discovery   GET     /sys/capabilities          live, per-deployment Capabilities (a `get` on a /sys bead)
 //   discovery   GET     /bdp/openapi               the static OpenAPI contract (RFC 8631 service-desc)
-//   get         GET     /{id}                      ?include=/?omit=/?expand= (or ?select=) projection; ?revision= time-travel
+//   get         GET     /{id}                      ?include=/?omit=/?expand= (or ?select=) projection; ?relationships= edges; ?revision= time-travel
 //   list        GET     /-/list                    scope list → Page (moved off the bare root)
 //   create      POST    /-/create                  body = the rep (body: any); fail-if-exists → identity-taken
 //   put         PUT     /{id}                      If-Match (OCC) · If-None-Match:* (create-if-absent) · ?precondition= (state guard)
@@ -1324,13 +1326,51 @@ fn revisions(
 /// description: A read projection over a representation — include/omit subtrees (JSON Pointer) and expand. Query-string, so a projected read has its own cacheable identity; `type`/`id` are never dropped.
 /// normative: Query-string encoding — the three fields lower to the baseline params `?include=`, `?omit=` (comma-separated JSON Pointers) and `?expand=` (comma-separated names), matching the CLI `--include` / `--omit` / `--expand` flags; a leading `/` on a pointer is optional. `?select=<URL-encoded selector JSON>` is the complete form (the CLI `--select` shorthand), accepted for tooling and for a pointer that contains a literal comma. `type`/`id` are never dropped.
 /// normative: COMBINE RULES. `include` applies first, then `omit` SUBTRACTS from the included set. An array projection COMPACTS — surviving elements keep their relative order and reindex from 0 (no holes, no null-fill), so a projection is always valid JSON. A pointer that does not resolve CONTRIBUTES NOTHING and does NOT fault (an `include` of an absent path yields nothing; an `omit` of one removes nothing) — consistent with a filter's no-match-on-absence ([[core.lumen#listCondition]]) and non-brittle across revisions. `expand` inlines a ref-bearing member's target in place of the ref; an UNKNOWN or unexpandable name faults `400` (`invalid-parameter`). The `?select=` JSON form and the `?include=`/`?omit=`/`?expand=` params are ONE selector in two encodings, accepted identically on `get`, `list` and `revisions`; supplying BOTH forms in one request faults `400` (`invalid-parameter`, ambiguous). The advertised expandable-name set (a `GetCaps` field) defers to 0.2.4.
+/// normative: `relationships` asks a `get` to ALSO enumerate the relationships the resource is an endpoint of, in the directions named — `outbound` (the resource is the relationship's `source`), `inbound` (it is the `target`), or both. It lowers to `?relationships=` (comma-separated directions) and rides the `?select=` JSON form as the `relationships` member. The answer is the `relationships` member of the read ([[core.lumen#ProjectedResource]], [[core.lumen#RelationshipList]]); nothing else in the response changes, and `include` / `omit` do not address it.
+/// normative: `relationships` is honored on a CURRENT-revision `get` only, and only where the scope advertises it ([[core.lumen#GetCaps]]). It is the one selector clause NOT accepted identically on every read: on `list`, on `revisions`, on a pinned `get` (`?revision=`, or a ref that pins `rev`), and on a scope that does not advertise it, a selector carrying `relationships` faults `400` (`invalid-parameter`) — declined, never ignored. A relationship is its own resource and never touches an endpoint's revision ([[core.lumen#rel]]), so there is no "relationships as of a revision" to serve.
+/// normative: A read's `rev` (and its `ETag`) validates the resource's OWN state only. Content a selector brings in from OTHER resources — an `expand`ed target, the `relationships` list — is current as of the read and is NOT covered by that validator: an unchanged `rev` says the resource is unchanged, not that an expanded target or the set of relationships is.
 type selector {
   /// description: Keep only these subtrees (JSON Pointer); everything else is dropped.
   include?: [ JsonPointer ],
   /// description: Drop these subtrees; everything else is kept.
   omit?:    [ JsonPointer ],
   /// description: Expand these named references inline instead of leaving them as refs.
-  expand?:  [ LocalName ]
+  expand?:  [ LocalName ],
+  /// description: Also enumerate the relationships this resource is an endpoint of, in these directions. Honored on a current-revision `get` only, and only where the scope advertises it (`GetCaps.relationships`).
+  relationships?: [ RelationshipDirection ]
+}
+
+## RelationshipDirection
+/// description: Which end of a relationship a resource sits at. `outbound` — the resource is the relationship's `source`; `inbound` — it is the relationship's `target`.
+type RelationshipDirection = "outbound" | "inbound"
+
+## RelationshipEntry
+/// description: One relationship, seen from one of its two endpoints — the relationship's own identity and type, which end the read resource sits at, and a reference to the resource at the opposite end. It is a pointer, not a representation: the relationship itself (its properties, revision and provenance) is read with `get` on `id`.
+/// normative: `id`, `authority` and `type` are the RELATIONSHIP's own — a relationship is a resource ([[core.lumen#rel]]) — never those of the resource at the opposite end. `opposite` is the relationship's `target` when `direction` is `outbound`, and its `source` when `direction` is `inbound`.
+type RelationshipEntry = {
+  /// description: The relationship's own id.
+  id:         ResourceId,
+  /// description: The authoritative body that defines the relationship's `type`; absent ⇒ ad-hoc.
+  authority?: Authority,
+  /// description: The relationship's type path.
+  type:       PathString,
+  /// description: Which end the read resource sits at.
+  direction:  RelationshipDirection,
+  /// description: The resource at the opposite end of the relationship.
+  opposite:   ResourceRef
+}
+
+## RelationshipList
+/// description: The relationships a resource is an endpoint of, as enumerated by a `get` whose `selector` carried `relationships`. A list of pointers with the true count beside it; it is derived by the read, never stored with the resource.
+/// normative: WHAT IS ENUMERATED. Every CURRENT (not retired) relationship of a declared relationship type ([[core.lumen#rel]]) whose `source` (for `outbound`) or `target` (for `inbound`) is the read resource — and nothing else: a bare `ref<T>` in a body is data, not a relationship, and is never listed. A relationship whose `source` and `target` are BOTH the read resource is listed once per requested direction. A relationship whose opposite end is retired is still listed.
+/// normative: VISIBILITY. A relationship outside the caller's authorization view, or whose opposite end is outside it, is omitted and is NOT counted in `total` — the list never reveals that a hidden resource exists ([[core.lumen#get]]).
+/// normative: THE CAP IS NEVER SILENT. `total` is the true number of relationships the two rules above select, across the requested directions. A service MAY cap the list at its advertised `maxItems` ([[core.lumen#GetCaps]]): it then returns the lesser of `total` and `maxItems` items, and a service that advertises no `maxItems` returns them all. `items` shorter than `total` is how a caller learns the list was cut. The complete set is read with `list` over the relationships, filtered on `source` or `target` ([[core.lumen#list]]). The order of `items` is not significant.
+/// normative: The list is DERIVED and read-only. It is not part of `rep`, is never stored with the resource, and contributes to no revision and no content hash: creating or deleting a relationship changes this list without minting a revision of, or emitting a change event for, either endpoint.
+type RelationshipList = {
+  /// description: The relationships returned — all of them, or the first `maxItems` where the service caps.
+  items: [ RelationshipEntry ],
+  /// description: The true number of relationships selected, whether or not all are in `items`.
+  total: integer
 }
 
 ## JsonPointer
@@ -1831,7 +1871,9 @@ type IdModel = "permanent" | "reusable"
 /// description: Limits advertised for `get`.
 type GetCaps = {
   /// description: Whether a `select` projection is honored on a read.
-  selector: bool
+  selector: bool,
+  /// description: Present iff the selector's `relationships` clause is honored on a current-revision `get`; absent ⇒ a `get` carrying the clause faults `400` (`invalid-parameter`). `maxItems`, when present, is the most relationships one read returns ([[core.lumen#RelationshipList]]).
+  relationships?: { maxItems?: integer }
 }
 
 ## ListCaps

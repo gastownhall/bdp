@@ -2480,7 +2480,17 @@ mod tests {
         // with #596. The other RC5 edits are rewords that do NOT move the count (#610 listCondition +
         // SortKey, re-registered below; #665 ServiceDescriptor) or non-`/// normative:` text (#679
         // response descriptions, #671 CallCaps, #605 appendix).
-        const OBLIGATIONS: usize = 132;
+        //
+        // 132 -> 140 (#770, DRAFT): the selector's `relationships` clause adds eight lines —
+        //   selector (3): what the clause asks for and how it lowers; honored on a current-revision
+        //        `get` only, declined `400` everywhere else; a read's `rev` validates the resource's
+        //        own state, not content a selector brings in from other resources (`expand` too);
+        //   RelationshipEntry (1): the entry names the RELATIONSHIP's id/authority/type, and
+        //        `opposite` is the far end for the stated direction;
+        //   RelationshipList (4): what is enumerated; hidden relationships omitted and uncounted;
+        //        the cap is never silent (`total` is the true count); the list is derived.
+        // All eight left UNREGISTERED (backlog) until the text is ruled.
+        const OBLIGATIONS: usize = 140;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

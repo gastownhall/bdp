@@ -184,6 +184,9 @@
         },
         "retired": {
           "type": "boolean"
+        },
+        "relationships": {
+          "$ref": "#/$defs/RelationshipList__projected"
         }
       },
       "required": [
@@ -1513,8 +1516,69 @@
           "items": {
             "$ref": "#/$defs/LocalName"
           }
+        },
+        "relationships": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RelationshipDirection"
+          }
         }
       },
+      "additionalProperties": false
+    },
+    "RelationshipDirection": {
+      "description": "Which end of a relationship a resource sits at. `outbound` — the resource is the relationship's `source`; `inbound` — it is the relationship's `target`.",
+      "enum": [
+        "outbound",
+        "inbound"
+      ]
+    },
+    "RelationshipEntry": {
+      "description": "One relationship, seen from one of its two endpoints — the relationship's own identity and type, which end the read resource sits at, and a reference to the resource at the opposite end. It is a pointer, not a representation: the relationship itself (its properties, revision and provenance) is read with `get` on `id`.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ResourceId"
+        },
+        "authority": {
+          "$ref": "#/$defs/Authority"
+        },
+        "type": {
+          "$ref": "#/$defs/PathString"
+        },
+        "direction": {
+          "$ref": "#/$defs/RelationshipDirection"
+        },
+        "opposite": {
+          "$ref": "#/$defs/ResourceRef"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "direction",
+        "opposite"
+      ],
+      "additionalProperties": false
+    },
+    "RelationshipList": {
+      "description": "The relationships a resource is an endpoint of, as enumerated by a `get` whose `selector` carried `relationships`. A list of pointers with the true count beside it; it is derived by the read, never stored with the resource.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RelationshipEntry"
+          }
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
       "additionalProperties": false
     },
     "JsonPointer": {
@@ -2413,6 +2477,15 @@
       "properties": {
         "selector": {
           "type": "boolean"
+        },
+        "relationships": {
+          "type": "object",
+          "properties": {
+            "maxItems": {
+              "type": "integer"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "required": [
@@ -2729,6 +2802,44 @@
         },
         "metadata": {
           "$ref": "#/$defs/Metadata"
+        }
+      },
+      "additionalProperties": false
+    },
+    "RelationshipEntry__projected": {
+      "description": "One relationship, seen from one of its two endpoints — the relationship's own identity and type, which end the read resource sits at, and a reference to the resource at the opposite end. It is a pointer, not a representation: the relationship itself (its properties, revision and provenance) is read with `get` on `id`.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ResourceId__projected"
+        },
+        "authority": {
+          "$ref": "#/$defs/Authority__projected"
+        },
+        "type": {
+          "$ref": "#/$defs/PathString"
+        },
+        "direction": {
+          "$ref": "#/$defs/RelationshipDirection"
+        },
+        "opposite": {
+          "$ref": "#/$defs/ResourceRef__projected"
+        }
+      },
+      "additionalProperties": false
+    },
+    "RelationshipList__projected": {
+      "description": "The relationships a resource is an endpoint of, as enumerated by a `get` whose `selector` carried `relationships`. A list of pointers with the true count beside it; it is derived by the read, never stored with the resource.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RelationshipEntry__projected"
+          }
+        },
+        "total": {
+          "type": "integer"
         }
       },
       "additionalProperties": false

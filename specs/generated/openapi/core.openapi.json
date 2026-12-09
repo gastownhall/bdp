@@ -42,6 +42,12 @@
             "schema": {}
           },
           {
+            "name": "relationships",
+            "in": "query",
+            "required": false,
+            "schema": {}
+          },
+          {
             "name": "select",
             "in": "query",
             "required": false,
@@ -1262,6 +1268,9 @@
           },
           "retired": {
             "type": "boolean"
+          },
+          "relationships": {
+            "$ref": "#/components/schemas/RelationshipList__projected"
           }
         },
         "required": [
@@ -2591,8 +2600,69 @@
             "items": {
               "$ref": "#/components/schemas/LocalName"
             }
+          },
+          "relationships": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelationshipDirection"
+            }
           }
         },
+        "additionalProperties": false
+      },
+      "RelationshipDirection": {
+        "description": "Which end of a relationship a resource sits at. `outbound` — the resource is the relationship's `source`; `inbound` — it is the relationship's `target`.",
+        "enum": [
+          "outbound",
+          "inbound"
+        ]
+      },
+      "RelationshipEntry": {
+        "description": "One relationship, seen from one of its two endpoints — the relationship's own identity and type, which end the read resource sits at, and a reference to the resource at the opposite end. It is a pointer, not a representation: the relationship itself (its properties, revision and provenance) is read with `get` on `id`.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ResourceId"
+          },
+          "authority": {
+            "$ref": "#/components/schemas/Authority"
+          },
+          "type": {
+            "$ref": "#/components/schemas/PathString"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/RelationshipDirection"
+          },
+          "opposite": {
+            "$ref": "#/components/schemas/ResourceRef"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "direction",
+          "opposite"
+        ],
+        "additionalProperties": false
+      },
+      "RelationshipList": {
+        "description": "The relationships a resource is an endpoint of, as enumerated by a `get` whose `selector` carried `relationships`. A list of pointers with the true count beside it; it is derived by the read, never stored with the resource.",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelationshipEntry"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
         "additionalProperties": false
       },
       "JsonPointer": {
@@ -3491,6 +3561,15 @@
         "properties": {
           "selector": {
             "type": "boolean"
+          },
+          "relationships": {
+            "type": "object",
+            "properties": {
+              "maxItems": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
@@ -3807,6 +3886,44 @@
           },
           "metadata": {
             "$ref": "#/components/schemas/Metadata"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RelationshipEntry__projected": {
+        "description": "One relationship, seen from one of its two endpoints — the relationship's own identity and type, which end the read resource sits at, and a reference to the resource at the opposite end. It is a pointer, not a representation: the relationship itself (its properties, revision and provenance) is read with `get` on `id`.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ResourceId__projected"
+          },
+          "authority": {
+            "$ref": "#/components/schemas/Authority__projected"
+          },
+          "type": {
+            "$ref": "#/components/schemas/PathString"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/RelationshipDirection"
+          },
+          "opposite": {
+            "$ref": "#/components/schemas/ResourceRef__projected"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RelationshipList__projected": {
+        "description": "The relationships a resource is an endpoint of, as enumerated by a `get` whose `selector` carried `relationships`. A list of pointers with the true count beside it; it is derived by the read, never stored with the resource.",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelationshipEntry__projected"
+            }
+          },
+          "total": {
+            "type": "integer"
           }
         },
         "additionalProperties": false

@@ -11,6 +11,20 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **DRAFT, not ruled — the selector can enumerate a resource's relationships (#770).**
+  `selector` gains a `relationships` clause (`?relationships=outbound,inbound`). On a
+  current-revision `get`, where the scope advertises it (`GetCaps.relationships`), the read
+  also returns `relationships`: a `RelationshipList` of `{ id, authority?, type, direction,
+  opposite }` entries with the true `total` beside them. It is a list of pointers — the
+  relationship's own id and type and a ref to the opposite end — not representations. The
+  clause is declined `400` on `list`, `revisions`, a pinned `get`, and any scope that does
+  not advertise it. Hidden relationships are omitted and uncounted; a service cap
+  (`maxItems`) is never silent because `total` is the true count. The list is derived: it
+  is not part of `rep` and touches no revision. Also states what was unstated for `expand`:
+  a read's `rev` validates the resource's own state, not content a selector brings in from
+  other resources. Additive and capability-gated; a Core wire addition (schema, OpenAPI,
+  eight new normative lines). Release (0.2.3 or 0.2.4) is not decided.
+
 - **Changefeed floor conditioned on `pull`, and Appendix E's observability
   reclassified (#618, #583).** Appendix E stated the `/sys/changes` changefeed as an
   unconditional floor guarantee while `pull` is optional, so a `get`-only scope could
