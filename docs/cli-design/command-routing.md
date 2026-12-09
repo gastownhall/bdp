@@ -22,7 +22,7 @@ Donna, 2026-12-08:
 
 ## Short answer
 
-Yes to the three-step rule, and yes to deciding it dynamically. Six things make it work.
+Yes to the three-step rule, and yes to deciding it dynamically. Seven things make it work.
 
 1. **One command, one round trip.** (Donna, 2026-12-09.) bd sends exactly one request per
    command line. Anything that would take two becomes a stdlib routine, so the service does the
@@ -39,6 +39,8 @@ Yes to the three-step rule, and yes to deciding it dynamically. Six things make 
    known privately by bd.
 6. **When no single exact carrier is offered, bd refuses and names what is missing.** It never
    sends a weaker request that looks like it worked.
+7. **`bd show` shows every relationship by default, in both directions.** (Chris, through
+   Donna, 2026-12-09.) Flags turn it off. See "The default for `show`" in section 6.
 
 What is dynamic is the choice of carrier, made per command line from what bd learned when it
 connected. What is not dynamic is what a flag means. That is fixed before bd looks at the
@@ -307,7 +309,7 @@ returns them. Core's `selector` has `include`, `omit` and `expand`, on `get` and
 
 | `bd show` | Selector on the one `get` |
 |---|---|
-| default | `expand` the labels and dependencies; omit comment bodies |
+| default | the item in full, plus every edge in both directions with a short line about its far end; omit comment bodies (revised 2026-12-09, below) |
 | `--include-comments` | add `expand=comments` |
 | `--brief-deps`, `--head` | `omit` the long text members |
 | `--children`, `--include-dependents` | `expand` the matching projection |
@@ -332,6 +334,59 @@ Two Core questions follow, both for Lydia (#743): whether `list` may filter and 
 computed property, and whether `get` and `list` refuse a selector they do not advertise, as
 `export` does. bdp-rs advertises `selector: false` today.
 
+#### The default for `show`: every relationship, both ways
+
+Added 2026-12-09. Donna asked Chris what `bd show` should do with no flags. His answer: show
+**all** inbound and outbound relationships, and give flags to turn that off. The aim is
+discoverability. A reader should see what an item is connected to without knowing which flag
+to ask with.
+
+Native text output already does this: it prints both directions, grouped by edge type. Native
+`--json` does not: it carries dependencies in full, and dependents only under
+`--include-dependents`, whose help says "may be slow on hub beads". This section is about the
+routed path. Changing native `--json` is a change to bd upstream and is not proposed here.
+
+What it changes in this design:
+
+- **The plan for a bare `bd show X` gains a step:** read one, and read its edges in both
+  directions. It is still one request.
+- **"All" is a generic question.** A projection on a type answers for the edge types that
+  package declares. `Issue.dependencies` is one direction of the `Dependency` edges and
+  nothing else. The one operation that reads every `rel<>` starting or ending at a resource,
+  of any type, is stdlib's `graph`: `roots: [X]`, `direction: both`, `depth: 1`.
+- **So the default climbs its own short ladder** (decision D9):
+  1. `graph`, where the service advertises it. This is the exact carrier.
+  2. Otherwise one `get`, expanding whatever edge projections the type declares.
+  3. Where that leaves a direction unread, bd says so in the output (decision D10).
+- **`graph` is not ready to be that carrier.** Three gaps, filed as #770: the text does not
+  say a root is in the result; there is one selector for every node, where `show` wants the
+  item in full and each neighbor short; and there is no cap and no count.
+- **Hubs.** An item with thousands of inbound edges is the reason native `--json` kept
+  dependents behind a flag. A default needs a cap and the true total beside it ("50 of 2,311
+  shown"), never a short list that reads as the whole list (decision D11).
+- **The short line about a neighbor is per type.** For an issue it is title, status and
+  priority. The type's CLI hints name those members; with no hint, bd prints the id and the
+  type. This replaces "a lean summary for dependencies" in the list above: the summary is a
+  selector bd sends, not a second shape the package projects.
+- **The `dependents` projection is still worth adding** to the issue package. It is what rung 2
+  uses, and `list --parent` and `list --no-parent` need `parent` either way.
+
+The flags that turn it off. They are generic, so they are declared once, on the generic read
+that `show` binds to, not per type:
+
+| Flag | bd sends |
+|---|---|
+| `--no-relationships` | one plain `get`: Donna's "show is a `get`" |
+| `--no-inbound` | `graph` with `direction: out`, or `get` with the outbound projections |
+| `--no-outbound` | `graph` with `direction: in`, or `get` with the inbound projections |
+
+The names are a proposal. bd already uses the `--no-` form (`--no-parent`, `--no-labels`,
+`--no-assignee`). Each also needs a native meaning, which is small: leave the sections out.
+
+What bd can do today: none of the four services tried advertises `graph`, and none hosts the
+issue package. So today a routed `bd show` is rung 3 everywhere: one `get`, and one line that
+says relationships are not shown and why.
+
 ### 7. Worked examples
 
 Three service kinds. **Read-only** is Core `get` and `list` and nothing else (chris-bot).
@@ -340,7 +395,8 @@ primitives, stdlib and the issue package. Every cell is one request.
 
 | Command line | Plan | Read-only | Store | Stage 2 |
 |---|---|---|---|---|
-| `bd show X` | read one | `get` with the default selector | same | same |
+| `bd show X` | read one, read its edges both ways | `get`, and a line: relationships not shown | same | `graph` at depth 1 |
+| `bd show X --no-relationships` | read one | `get` | same | same |
 | `bd show A B` | read one ×2 | refuse: needs `getMany` | refuse | `getMany` |
 | `bd list -s open -p 1 --sort priority` | read set | `list` with sort | refuse: no sort, no `query` | `list` |
 | `bd list --label a` | read set | `list`, once `labels` projects names | same | same |
@@ -460,7 +516,9 @@ package enrichment on #729.
 | stdlib | One family name. `stdlib.lumen` says `getMany` / `deleteMany`; `bdp-cli.md` and #579 say `deleteResource`. | #739 |
 | stdlib | A label operation, or labels only as inputs of the two facades. Today a label can be added only by a bare `create`, which skips the uniqueness guard. | #740 |
 | stdlib | `batch` items cannot refer to an earlier item's result. Less urgent now that the facades, not `batch`, carry multi-step commands. | #738 |
-| issue package | `labels` as names; computed `dependents`, `parent`, `children`; a lean summary for dependencies; the default selector for `show`. | this PR |
+| issue package | `labels` as names; computed `dependents`, `parent`, `children`; the members that make the short line about an issue (title, status, priority), as a CLI hint. | this PR |
+| stdlib | `graph` as the carrier of `show`'s default: roots in the result, a selector for the root apart from the neighbors, a cap with true totals. | #770 |
+| stdlib | The three flags that turn `show`'s relationships off, declared on the generic read. | this PR |
 | issue package | The managed-property declaration. Issue operations for the class-D create flows (`--parent`, `--waits-for`, `--validate`) and for deleting descendants. | #579, this PR |
 | Core | A distinct fault for a failed `test` step. bd no longer depends on it once `--if-status` rides `?precondition=` (finding 6). | #730 |
 | services | One spelling of the type condition; `If-Match` takes the quoted revision. | #747, #750 |
@@ -537,6 +595,36 @@ and a reopen through `bd update --status open` is refused, because bd may not re
 learn whether the issue is closed). *Recommendation:* (c). It is built on the Stage 2 branch
 and works unchanged on typegraph-bdp and both bdp-rs stores. Where the package is hosted, D3
 still applies and the service's routine owns the rule.
+
+**D9. Which request carries `show`'s default.**
+*Context:* Chris's default, 2026-12-09: a bare `bd show X` shows every relationship, inbound and
+outbound. It must be one request. *Alternatives:* (a) stdlib `graph` at depth 1, both
+directions; (b) each type projects its own edges both ways and `show` stays a `get`;
+(c) `graph` where offered, otherwise (b). *Trade-off:* (a) is the only one that means "all",
+works for any type, and can take a cap without a Core change. It makes a bare `show` a `call`
+instead of a `get`, needs #770, and no service offers `graph` yet. (b) keeps `show` a cacheable
+`get`. It shows only the edges a package thought to project, shows nothing for a type whose
+package projects none, and Core's selector has no way to cap a long list. (c) costs two code
+paths in bd. *Recommendation:* (c), with `graph` first. `--no-relationships` is always a plain
+`get`.
+
+**D10. What the default does where the service can carry neither.**
+*Context:* true of all four services today. D5 says a command with no single carrier is
+refused. *Alternatives:* (a) refuse a bare `bd show`; (b) send one `get`, print the item, and
+print one line naming what is not shown and why; (c) send a second request for the edges.
+*Trade-off:* (a) makes `bd show` fail on every service we have. (c) breaks the one-round-trip
+rule. (b) weakens D5 in one place: a default is not something the user asked for, so falling
+short of it is reported, not refused. A flag the user typed is still refused when it cannot be
+met. *Recommendation:* (b). The line goes to the text output, and to stderr under `--json`.
+
+**D11. A cap on the default, for hubs.**
+*Context:* an item can have thousands of inbound edges. Native `--json` kept dependents behind a
+flag for that cost; Chris's default takes the flag away. *Alternatives:* (a) no cap;
+(b) a cap per direction, with the true total always printed beside it, and a flag that lifts
+it. *Trade-off:* (a) is the purest reading of "show all" and makes a plain `bd show` slow and
+long on exactly the busiest items. (b) shows less on hubs, says so, and needs the cap and the
+count from `graph` (#770). *Recommendation:* (b), 50 per direction. Worth asking Chris whether
+a counted cap still meets his goal.
 
 ## Proposed order of work
 
@@ -621,7 +709,9 @@ The table is reproducible: `~/lumen-bdp/playtest/rc4/interop.sh`.
 7. *Preview needs `delete.dryRun`.* `bd delete X` without `--force` is a preview. bdp-rs does not
    advertise dry run, so the preview is refused there and `--force` is the only delete.
 8. *Reads are thin until the package projects more.* `bd show` prints the stored properties.
-   Labels, comments and dependencies wait on the issue package changes in section 6.
+   Labels, comments and dependencies wait on the issue package changes in section 6. It prints
+   them silently: nothing says that relationships are missing. Under the 2026-12-09 default
+   that silence is the defect (D10).
 
 **Not built yet:** the stdlib routines (move 3), any issue operation (move 4), the check of a
 command's flags against an operation's reflected parameters, and a routed `bd reopen` (it is one
@@ -637,11 +727,14 @@ donnabox/beads `6f73bb989`, without `--help` and without bd's global flags.
 | needs | flags | why |
 |---|---|---|
 | P | `--include-comments` | `expand=comments` on the one `get` |
-| Q | `--children` `--include-dependents` | `expand` of a computed `children` / `dependents` projection, which `Issue` does not declare yet |
+| Q | `--children` `--include-dependents` | `expand` of a computed `children` / `dependents` projection, which `Issue` does not declare yet. Under the 2026-12-09 default the inbound edges are shown without a flag, and `--include-dependents` asks only for the issues at their far end in full |
 | G | `--refs` `--thread` | reverse lookup / thread walk: graph or search |
 | D | `--current` | the actor's active issue: claim state plus local last-touched |
 | R | `--brief-deps` `--comments-tail` `--head` `--id` `--local-time` `--long` `--short` `--watch` | display or operand spelling |
 | X | `--as-of` | a Dolt commit; the portable form is ID@REV |
+
+Proposed on 2026-12-09 and not in the population above: `--no-relationships` (P, a plain `get`),
+`--no-inbound` and `--no-outbound` (G, `graph` in one direction, or the type's projections).
 
 **`bd list`**
 
@@ -709,6 +802,7 @@ donnabox/beads `6f73bb989`, without `--help` and without bd's global flags.
 - #738, #739, #740: three stdlib gaps found while writing this.
 - #741, #742, #743: what the one-round-trip rule changes, and two Core read questions.
 - #744: `import` drops `readonly` members; blocks making the close bundle `readonly`.
+- #770: what stdlib `graph` lacks to carry `show`'s default.
 - `docs/cli-design/bdp-cli.md` §6: typed commands and how the write modifiers lower to `patch`.
 - `specs/src/packs/stdlib/stdlib.lumen`: `getMany`, `deleteMany`, `batch`, `query`.
 - `specs/src/packs/issue/issue.lumen`: the lifecycle note, and the create flows it designates.
