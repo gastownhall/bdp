@@ -57,6 +57,29 @@ def lower_doc_comments(text, where='source'):
         raise LoweringError(f'{where}: fence line {k + 1}: {msg}: {lines[k].strip()!r}')
     while i < n:
         line = lines[i]
+        a = re.match(r'^(\s*)---: (.*)$', line)
+        if a:                                    # `---: text` / `---: |` — a description
+            indent, val = a.group(1), a.group(2)
+            if val == '|':
+                body, j = [], i + 1
+                while j < n and (lines[j].strip() == '' or
+                                 len(lines[j]) - len(lines[j].lstrip()) > len(indent)):
+                    body.append(lines[j]); j += 1
+                body = [b for b in body if b.strip()]
+                if not body:
+                    fail(i, 'empty | value')
+                cut = len(body[0]) - len(body[0].lstrip())
+                joined = ' '.join(b[cut:].rstrip() for b in body)
+                i = j
+            else:
+                joined = _unscalar(val)
+                i += 1
+            if not joined:
+                fail(i - 1, 'empty description')
+            out.append(indent + '/// description: ' + joined)
+            continue
+        if _DOC_LINE_RE.match(line):
+            fail(i, '`///` is removed: write the description as `---: text` (donnabox/lumen#47)')
         m = _META_LINE_RE.match(line)
         if m and m.group(2) is None:            # `---` … `---` block
             j = i + 1
@@ -197,6 +220,9 @@ def _lower_block(text, where):
     while i < len(lines):
         m = _ATTR_RE.match(lines[i])
         if not m:
+            if lines[i].lstrip().startswith('///'):
+                raise LoweringError(f'{where}: `///` is removed: write `---: text` or `--- key: value` '
+                                    f'(donnabox/lumen#47): {lines[i].strip()[:60]!r}')
             if lines[i].lstrip().startswith('---'):
                 raise LoweringError(f'{where}: not an attribute line: {lines[i].strip()!r}')
             seen = set()                         # an attribute block ends at a non-attribute line
