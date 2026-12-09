@@ -37,12 +37,15 @@ test("a scope whose revisions are numbered per resource passes every obligation"
 });
 
 // Every obligation cites the core.lumen text it checks, by line; a cited line that no longer
-// exists or is blank means the spec moved under the profile.
+// exists or is blank means the spec moved under the profile. Lines count in the Core
+// extract (specs/generated/core.lumen) after its generated header, i.e. in the declarations
+// as extracted from core.lumen.md. STOPGAP: line cites are replaced by stable anchors (#746).
 test("every obligation cites existing core.lumen lines", () => {
-  const lines = readFileSync(
-    fileURLToPath(new URL("../specs/src/core/core.lumen", import.meta.url)),
+  const extract = readFileSync(
+    fileURLToPath(new URL("../specs/generated/core.lumen", import.meta.url)),
     "utf8",
-  ).split("\n");
+  );
+  const lines = extract.slice(extract.indexOf("\n\n") + 2).split("\n");
   for (const o of obligations) {
     assert.ok(o.cites.length > 0, `${o.id} cites nothing`);
     for (const cite of o.cites) {

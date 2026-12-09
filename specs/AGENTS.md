@@ -19,8 +19,11 @@ Do not edit a generated file by hand. Change `core.lumen` and generate again.
 The reference generator **is** in this repository: `scripts/lumen-to-markdown.py`, which follows the format in [`formats/lumendoc-markdown-reference.md`](formats/lumendoc-markdown-reference.md). (A Rust `lumendoc` is a *speculative* future replacement — not yet used in the product; today it has no reference renderer.) Regenerate with:
 
 ```
-python3 scripts/lumen-to-markdown.py specs/src/core/core.lumen specs/generated/core.md
+python3 scripts/lumen-md-extract.py specs/src/core/core.lumen.md specs/generated/core.lumen
+python3 scripts/lumen-to-markdown.py specs/generated/core.lumen specs/generated/core.md
 ```
+
+Core is authored as literate `specs/src/core/core.lumen.md`; edit that, never `specs/generated/core.lumen` (its extract, which the generators, the conformance gate and the provider kit read).
 
 `scripts/check-generated.py` regenerates every artifact under `generated/` from the source and fails on any drift or hand-edit, so the generated specification and its source cannot silently disagree — CI enforces it. Still regenerate locally after every `core.lumen` change so your commit carries current output; the gate rejects it otherwise. When a generated file disagrees with the source, the generated file is stale: regenerate it, never hand-edit it.
 

@@ -11,7 +11,8 @@ name: conformance
 # runtime from files OUTSIDE this directory — three `include_str!`d and one directory walked:
 #
 #   specs/generated/openapi/core.openapi.json   -> the denominator (ops + declared >=400 faults)
-#   specs/src/core/core.lumen                   -> the independent source-side witness
+#   specs/generated/core.lumen                  -> the independent source-side witness
+#                                                  (extract of specs/src/core/core.lumen.md)
 #   specs/generated/schema/core.schema.json     -> the ProblemCode-register witness (2nd published artefact; #479)
 #   apps/bdptest/src/**                         -> the TS subsumption ledger's live file listing (walked, not include_str!'d)
 #
@@ -34,7 +35,8 @@ on:
       - "conformance/**"
       - ".github/workflows/conformance.yml"
       - "specs/generated/openapi/core.openapi.json"
-      - "specs/src/core/core.lumen"
+      - "specs/src/core/core.lumen.md"
+      - "specs/generated/core.lumen"
       - "specs/generated/schema/core.schema.json"
       - "apps/bdptest/src/**"
   push:
@@ -43,7 +45,8 @@ on:
       - "conformance/**"
       - ".github/workflows/conformance.yml"
       - "specs/generated/openapi/core.openapi.json"
-      - "specs/src/core/core.lumen"
+      - "specs/src/core/core.lumen.md"
+      - "specs/generated/core.lumen"
       - "specs/generated/schema/core.schema.json"
       - "apps/bdptest/src/**"
 

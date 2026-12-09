@@ -46,7 +46,7 @@
 //! subject's routes and the typed client's request paths are both checked against it.
 //!
 //! This gate does NOT consume `specs/generated/schema/*.schema.json`, so #407's self-cycle was never
-//! reachable from here. It DOES read `specs/src/core/core.lumen` (see [`source_surface`]), so both
+//! reachable from here. It DOES read `specs/generated/core.lumen` (the extract of `specs/src/core/core.lumen.md`) (see [`source_surface`]), so both
 //! that path and the catalog path are live dependencies: moving either fails the build.
 //!
 //! The LIBRARY stays pure and dependency-light. Its `#[cfg(test)]` module does not: the #637 path
@@ -315,7 +315,7 @@ pub const CORE_PRIMITIVES: [&str; 13] = [
 /// The NORMATIVE source the catalog is generated from, also read live. Pairing this with
 /// [`CORE_OPENAPI`] lets the gate witness the generator from the opposite side: see
 /// [`source_surface`].
-pub const CORE_LUMEN: &str = include_str!("../../../specs/src/core/core.lumen");
+pub const CORE_LUMEN: &str = include_str!("../../../specs/generated/core.lumen");
 
 /// The generated JSON Schema bundle -- the PRIMARY lowering, and now the source of the problem-code
 /// register (`$defs/ProblemCode`, landed by #479).
@@ -2258,7 +2258,7 @@ mod tests {
             panic!(
                 "the generated catalog and the normative source disagree \
                  (generated {} rows, source {}).\n  \
-                 In the GENERATED catalog but NOT in specs/src/core/core.lumen: {}\n  \
+                 In the GENERATED catalog but NOT in specs/generated/core.lumen: {}\n  \
                  In core.lumen but MISSING from the generated catalog: {}\n\
                  Either specs/generated/ is stale (regenerate it) or the lowering is wrong. Do not \
                  relax this test to make it pass.",

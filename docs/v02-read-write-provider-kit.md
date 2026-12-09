@@ -18,7 +18,7 @@ repeats a value the provider sent. `--provider /absolute/adapter.mjs` takes the 
 profile's adapter shape (`{scope, authorization?, cleanup?}`). `--timeout-ms` and `--max-pages`
 work as there; `--allow-refusal-probes` and `--max-bytes` belong to the read-only profile.
 
-Every obligation is written from `specs/src/core/core.lumen` and cites the lines it checks
+Every obligation is written from `specs/src/core/core.lumen.md` and cites the lines it checks (counted in its extract, `specs/generated/core.lumen`, after the generated header)
 (`cites` in each report row). `scripts/v02-read-write-provider-kit.node-test.mjs` holds every
 cited line to existing text, so a spec edit that moves them fails the test rather than leaving
 stale citations.
