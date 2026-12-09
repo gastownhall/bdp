@@ -27,11 +27,11 @@ export const writeObligations = [
     needs: W,
     title: "create without requestedId allocates an id: 201, Location, a pinned ref",
     cites: [
-      "core.lumen.md#create (201, pinned ref, URL in Location)",
-      "core.lumen.md#create openapi (201 + Location)",
-      "core.lumen.md#RevisionModel (write refs pinned)",
+      "core.lumen.md#create create (201, pinned ref, URL in Location)",
+      "core.lumen.md#create create openapi (201 + Location)",
+      "core.lumen.md#RevisionModel RevisionModel (write refs pinned)",
       "core.lumen.md#CreateCaps CreateCaps.serverAllocatesId",
-      "core.lumen.md#D.6 ETag",
+      "core.lumen.md#D.6 D.6 ETag",
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.core.create.serverAllocatesId, "CreateCaps.serverAllocatesId is false");
@@ -70,10 +70,10 @@ export const writeObligations = [
     needs: W,
     title: "create honors requestedId (exact, prefix) and refuses a taken id with identity-taken",
     cites: [
-      "core.lumen.md#RequestedId",
-      "core.lumen.md#create (identity-taken; an unsupported arm declines 400 invalid-parameter)",
+      "core.lumen.md#RequestedId RequestedId",
+      "core.lumen.md#create create (identity-taken; an unsupported arm declines 400 invalid-parameter)",
       "core.lumen.md#CreateCaps CreateCaps.clientProposedId",
-      "core.lumen.md#D.8 409",
+      "core.lumen.md#D.8 D.8 409",
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.core.create.clientProposedId, "CreateCaps.clientProposedId is false");
@@ -128,10 +128,10 @@ export const writeObligations = [
     title:
       "create input is closed: undeclared and service-set members are refused 400 invalid-parameter",
     cites: [
-      "core.lumen.md#create (input is closed)",
-      "core.lumen.md#rep, access modes (non-settable members refused on create, 400 invalid-parameter)",
-      "core.lumen.md#rep (retired refused on create)",
-      "core.lumen.md#WriteBody",
+      "core.lumen.md#create create (input is closed)",
+      "core.lumen.md#rep rep, access modes (non-settable members refused on create, 400 invalid-parameter)",
+      "core.lumen.md#rep rep (retired refused on create)",
+      "core.lumen.md#WriteBody WriteBody",
     ],
     run: async (ctx) => {
       const text = ctx.text("closed");
@@ -172,10 +172,10 @@ export const writeObligations = [
     title:
       "Idempotency-Key replays the original create; a reused key never makes a second resource",
     cites: [
-      "core.lumen.md#create (IDEMPOTENT CREATE)",
+      "core.lumen.md#create create (IDEMPOTENT CREATE)",
       "core.lumen.md#CreateCaps CreateCaps.idempotencyKey",
-      "core.lumen.md#IdempotencyKey",
-      "core.lumen.md#D.5 Idempotency-Key",
+      "core.lumen.md#IdempotencyKey IdempotencyKey",
+      "core.lumen.md#D.5 D.5 Idempotency-Key",
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.core.create.idempotencyKey, "CreateCaps.idempotencyKey is false");
@@ -227,9 +227,9 @@ export const writeObligations = [
     needs: W,
     title: "put replaces state wholesale and mints a new revision",
     cites: [
-      "core.lumen.md#put (returns the new pinned ref)",
-      "core.lumen.md#put (full-state write, not a merge)",
-      "core.lumen.md#put openapi (200 ResourceRef)",
+      "core.lumen.md#put put (returns the new pinned ref)",
+      "core.lumen.md#put put (full-state write, not a merge)",
+      "core.lumen.md#put put openapi (200 ResourceRef)",
     ],
     run: async (ctx) => {
       const field = ctx.subject.optionalField;
@@ -255,11 +255,11 @@ export const writeObligations = [
     needs: W,
     title: "put at an unused id creates the resource, and answers 200: 201 is create's",
     cites: [
-      "core.lumen.md#put (create-or-replace)",
-      "core.lumen.md#delete (put declares no 404: put creates)",
+      "core.lumen.md#put put (create-or-replace)",
+      "core.lumen.md#delete delete (put declares no 404: put creates)",
       "core.lumen.md#Provenance Provenance.inception",
-      "core.lumen.md#put openapi (success 200 ResourceRef)",
-      "core.lumen.md#D.8 (200 put success; 201 is create's, and a creating call's)",
+      "core.lumen.md#put put openapi (success 200 ResourceRef)",
+      "core.lumen.md#D.8 (200 put success; 201 is create's alone)",
     ],
     run: async (ctx) => {
       const id = ctx.fresh("put-create");
@@ -282,8 +282,8 @@ export const writeObligations = [
     needs: W,
     title: "put refuses undeclared envelope members and requestedId, 400 invalid-parameter",
     cites: [
-      "core.lumen.md#put (input is closed; requestedId refused 400 invalid-parameter)",
-      "core.lumen.md#WriteBody",
+      "core.lumen.md#put put (input is closed; requestedId refused 400 invalid-parameter)",
+      "core.lumen.md#WriteBody WriteBody",
     ],
     run: async (ctx) => {
       const created = await ctx.create("put-closed", ctx.body(ctx.text("put-closed")));
@@ -313,10 +313,10 @@ export const writeObligations = [
     title:
       "get → put of a whole representation is safe: service-set members are ignored and nothing changes",
     cites: [
-      "core.lumen.md#rep, access modes (non-settable members on put are IGNORED)",
-      "core.lumen.md#put (a no-change put keeps the revision)",
-      "core.lumen.md#Rev (no state change, no revision)",
-      "core.lumen.md#rep (retired ignored on put)",
+      "core.lumen.md#rep rep, access modes (non-settable members on put are IGNORED)",
+      "core.lumen.md#put put (a no-change put keeps the revision)",
+      "core.lumen.md#Rev Rev (no state change, no revision)",
+      "core.lumen.md#rep rep (retired ignored on put)",
     ],
     run: async (ctx) => {
       const created = await ctx.create("round-trip", ctx.body(ctx.text("round-trip")));
@@ -352,7 +352,7 @@ export const writeObligations = [
     id: "core.patch.apply",
     needs: W,
     title: "patch applies a root-addressed JSON Patch and mints a new revision",
-    cites: ["core.lumen.md#patch", "core.lumen.md#JsonPatchOp, JsonPatch"],
+    cites: ["core.lumen.md#patch patch", "core.lumen.md#JsonPatchOp JsonPatchOp, JsonPatch"],
     run: async (ctx) => {
       const body = ctx.body(ctx.text("patch"));
       const created = await ctx.create("patch", body);
@@ -378,9 +378,9 @@ export const writeObligations = [
     title:
       "patch takes only application/json-patch+json; any other or a missing Content-Type is 415",
     cites: [
-      "core.lumen.md#D.7 (REQUIRED means PRESENT-OR-FAULT)",
-      "core.lumen.md#D.8 415",
-      "core.lumen.md#patch openapi (415)",
+      "core.lumen.md#D.7 D.7 (REQUIRED means PRESENT-OR-FAULT)",
+      "core.lumen.md#D.8 D.8 415",
+      "core.lumen.md#patch patch openapi (415)",
     ],
     run: async (ctx) => {
       const created = await ctx.create("patch-type", ctx.body(ctx.text("patch-type")));
@@ -409,11 +409,11 @@ export const writeObligations = [
     title:
       "patch faults on the envelope, the root, and readonly/computed properties, for any op and any from, and on any patch whose result would add, change or remove one",
     cites: [
-      "core.lumen.md#patch (the immutable envelope and computed/readonly are read-only)",
-      "core.lumen.md#patch (ANY operation, and the from of move/copy, faults)",
-      "core.lumen.md#rep (retired read-only to patch)",
-      "core.lumen.md#D.8 400",
-      "core.lumen.md#patch (#593: the protection is on the resulting representation; an ancestor replaced or removed, or a move or copy that lands one, faults 400 invalid-parameter)",
+      "core.lumen.md#patch patch (the immutable envelope and computed/readonly are read-only)",
+      "core.lumen.md#patch patch (ANY operation, and the from of move/copy, faults)",
+      "core.lumen.md#rep rep (retired read-only to patch)",
+      "core.lumen.md#D.8 D.8 400",
+      "core.lumen.md#patch patch (#593: the protection is on the resulting representation; an ancestor replaced or removed, or a move or copy that lands one, faults 400 invalid-parameter)",
     ],
     run: async (ctx) => {
       const created = await ctx.create("patch-read-only", ctx.body(ctx.text("patch-read-only")));
@@ -477,12 +477,12 @@ export const writeObligations = [
     needs: W,
     title: "If-Match with a stale rev is refused 412 revision-mismatch on put, patch and delete",
     cites: [
-      "core.lumen.md#put (WRITE GUARDS: ifRevision → If-Match, stale ⇒ revision-mismatch 412)",
-      "core.lumen.md#D.3 If-Match",
-      "core.lumen.md#D.8 412",
-      "core.lumen.md#D.6 ETag (strong, quoted)",
-      "core.lumen.md#CoreCapabilities (advertised false declines 400)",
-      "core.lumen.md#CoreCapabilities L1793 L1802 ifRevision",
+      "core.lumen.md#put put (WRITE GUARDS: ifRevision → If-Match, stale ⇒ revision-mismatch 412)",
+      "core.lumen.md#D.3 D.3 If-Match",
+      "core.lumen.md#D.8 D.8 412",
+      "core.lumen.md#D.6 D.6 ETag (strong, quoted)",
+      "core.lumen.md#CoreCapabilities CoreCapabilities (advertised false declines 400)",
+      "core.lumen.md#PutCaps, core.lumen.md#PatchCaps, core.lumen.md#DeleteCaps ifRevision",
     ],
     run: async (ctx) => {
       for (const prim of ["put", "patch", "delete"]) {
@@ -551,9 +551,9 @@ export const writeObligations = [
     title:
       "If-None-Match: * on put is create-if-absent (409 identity-taken when present); patch and delete do not define it",
     cites: [
-      "core.lumen.md#put (ifAbsent → If-None-Match: *, else identity-taken 409)",
-      "core.lumen.md#D.3 If-None-Match",
-      "core.lumen.md#D.8 (a guard the operation does not define is malformed-request)",
+      "core.lumen.md#put put (ifAbsent → If-None-Match: *, else identity-taken 409)",
+      "core.lumen.md#D.3 D.3 If-None-Match",
+      "core.lumen.md#D.8 D.8 (a guard the operation does not define is malformed-request)",
       "core.lumen.md#PutCaps PutCaps.ifAbsent",
     ],
     run: async (ctx) => {
@@ -611,11 +611,11 @@ export const writeObligations = [
     title:
       "A ?precondition= Filter the resource does not satisfy is refused 412 precondition-failed",
     cites: [
-      "core.lumen.md#put (precondition → ?precondition=, else precondition-failed 412)",
-      "core.lumen.md#listCondition (closed roots; JSON on the query string)",
-      "core.lumen.md#D.3",
-      "core.lumen.md#CoreCapabilities L1808 L1803 precondition caps",
-      "core.lumen.md#import (advertised false declines 400)",
+      "core.lumen.md#put put (precondition → ?precondition=, else precondition-failed 412)",
+      "core.lumen.md#listCondition listCondition (closed roots; JSON on the query string)",
+      "core.lumen.md#D.3 D.3",
+      "core.lumen.md#PutCaps, core.lumen.md#PatchCaps, core.lumen.md#DeleteCaps precondition caps",
+      "core.lumen.md#CoreCapabilities (advertised false declines 400)",
     ],
     run: async (ctx) => {
       for (const prim of ["put", "patch", "delete"]) {
@@ -688,10 +688,10 @@ export const writeObligations = [
     title:
       "N concurrent writes guarded on one revision: exactly one succeeds, the rest are refused",
     cites: [
-      "core.lumen.md#put (a stale If-Match makes no change: revision-mismatch 412)",
-      "core.lumen.md#Rev",
-      "core.lumen.md#put (If-None-Match: * applies only if nothing is there: identity-taken 409)",
-      "core.lumen.md#create (fail-if-exists: identity-taken)",
+      "core.lumen.md#put put (a stale If-Match makes no change: revision-mismatch 412)",
+      "core.lumen.md#Rev Rev",
+      "core.lumen.md#put put (If-None-Match: * applies only if nothing is there: identity-taken 409)",
+      "core.lumen.md#create create (fail-if-exists: identity-taken)",
     ],
     run: async (ctx) => {
       const n = ctx.concurrency;

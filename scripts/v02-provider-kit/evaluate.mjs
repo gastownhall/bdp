@@ -1,6 +1,6 @@
 // Independent reference semantics for the spec's Filter / QueryExpr wire AST.
 import { isDeepStrictEqual } from "node:util";
-import { requireThat, record, reference, string } from "./contract.mjs";
+import { requireThat, record, reference, string, typeRef } from "./contract.mjs";
 export const canonical = (value) =>
   Array.isArray(value)
     ? `[${value.map(canonical).join(",")}]`
@@ -26,8 +26,8 @@ export function field(value, path) {
   return { present: true, value: found };
 }
 function lexical(a, b) {
-  const left = [...String(a)],
-    right = [...String(b)];
+  const left = [...a],
+    right = [...b];
   for (let i = 0; i < Math.max(left.length, right.length); i++) {
     if (left[i] === right[i]) continue;
     if (left[i] === undefined) return -1;
@@ -36,9 +36,60 @@ function lexical(a, b) {
   }
   return 0;
 }
-export function condition(c, r) {
+// An ordering comparison is by the value's own JSON type, in one total order (core.lumen.md#listCondition, the
+// ruling on #610): null < false < true < number < string, numbers numerically and strings by code
+// point. A structured value has no place in it and no-matches. Returns undefined for one.
+const rank = (v) =>
+  v === null
+    ? 0
+    : v === false
+      ? 1
+      : v === true
+        ? 2
+        : typeof v === "number"
+          ? 3
+          : typeof v === "string"
+            ? 4
+            : undefined;
+export function scalarOrder(a, b) {
+  const left = rank(a),
+    right = rank(b);
+  if (left === undefined || right === undefined) return undefined;
+  if (left !== right) return left - right;
+  if (left === 3) return a < b ? -1 : a > b ? 1 : 0;
+  return left === 4 ? lexical(a, b) : 0;
+}
+// isType (core.lumen.md#listCondition) tests a resource's type against a TypeRef: `exact` is equality,
+// and `is-a`, the default, is membership in the type's own `supertypes` or the type itself,
+// "NOT a type-path prefix scan". The chain is read from the BeadType that declares the resource's
+// type (core.lumen.md#BeadType), found among `resources` by its `memberName`; a type nothing declares has no
+// ancestors here, so only its own TypeRef is-a it. A TypeRef that names no authority is relative
+// (core.lumen.md#TypeRef) and is compared by type path; one that names an authority also needs that authority.
+const sameAuthority = (wanted, actual) =>
+  wanted === undefined ||
+  (actual !== undefined &&
+    actual.id === wanted.id &&
+    (actual.scope ?? null) === (wanted.scope ?? null));
+const names = (ref, authority, type) =>
+  ref.type === type && sameAuthority(ref.authority, authority);
+export function supertypesOf(r, resources = []) {
+  const declared = resources.filter(
+    (d) =>
+      (d.type === "beadtype" || d.type.startsWith("beadtype/")) && d.body?.memberName === r.type,
+  );
+  const own = declared.filter(
+    (d) => r.authority !== undefined && sameAuthority(d.body.packageAuthority, r.authority),
+  );
+  const declaration = (own.length ? own : declared)[0];
+  return Array.isArray(declaration?.body.supertypes) ? declaration.body.supertypes : [];
+}
+export function condition(c, r, resources) {
   if (c.kind === "is-type")
-    return r.type === c.type || (c.match !== "exact" && r.type.startsWith(`${c.type}/`));
+    return (
+      names(c.type, r.authority, r.type) ||
+      (c.match !== "exact" &&
+        supertypesOf(r, resources).some((t) => names(c.type, t.authority, t.type)))
+    );
   const f = field(r, c.field);
   if (c.kind === "has") return f.present;
   if (c.kind === "missing") return !f.present;
@@ -48,12 +99,8 @@ export function condition(c, r) {
     if (c.op === "eq") return isDeepStrictEqual(value, c.value);
     if (c.op === "ne") return !isDeepStrictEqual(value, c.value);
     if (c.op === "in") return c.value.some((v) => isDeepStrictEqual(v, value));
-    if (
-      !["string", "number", "boolean"].includes(typeof value) ||
-      !["string", "number", "boolean"].includes(typeof c.value)
-    )
-      return false;
-    const order = lexical(value, c.value);
+    const order = scalarOrder(value, c.value);
+    if (order === undefined) return false;
     return { lt: order < 0, le: order <= 0, gt: order > 0, ge: order >= 0 }[c.op];
   }
   if (c.kind === "contains")
@@ -86,7 +133,7 @@ export function condition(c, r) {
   }
   throw Error("Unknown reference condition");
 }
-export const filter = (where, r) => where.every((c) => condition(c, r));
+export const filter = (where, r, resources) => where.every((c) => condition(c, r, resources));
 export function query(expr, r, resources, scope) {
   switch (expr.kind) {
     case "all":
@@ -96,7 +143,7 @@ export function query(expr, r, resources, scope) {
     case "not":
       return !query(expr.expr, r, resources, scope);
     case "cond":
-      return condition(expr.condition, r);
+      return condition(expr.condition, r, resources);
     case "via":
       return resources.some((edge) => {
         if (edge.type !== expr.edge || !edge.body?.source || !edge.body?.target) return false;
@@ -186,9 +233,9 @@ export function validateCondition(value) {
   const keys = spec[value.kind];
   record(value, ["kind", ...keys], ["kind", ...keys.filter((k) => k !== "match")]);
   if (value.kind === "is-type") {
-    string(value.type);
+    typeRef(value.type);
     requireThat(
-      value.match === undefined || ["prefix", "exact"].includes(value.match),
+      value.match === undefined || ["exact", "is-a"].includes(value.match),
       "Invalid type match",
     );
     return;

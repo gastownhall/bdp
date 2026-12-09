@@ -36,6 +36,8 @@ not response bodies, arbitrary discovery extensions, or reflected error values.
 
 The CLI writes one JSON report to stdout and measurable case/page progress to
 stderr. `--timeout-ms`, `--max-bytes` and `--max-pages` override checker bounds.
+`--stdlib-binding` names the binding the scope installs the standard library under
+when it is not `stdlib`.
 Exceeding a bound is a harness error, not provider nonconformance or a pass.
 Integers beyond JavaScript's lossless numeric range are likewise inconclusive;
 the checker never qualifies values after silently rounding them.
@@ -61,7 +63,7 @@ evidence that the checker can fail at all is the discrimination suite
 
 The runner checks discovery and closed wire envelopes, full inventory identity,
 point/pinned/repeat reads, anonymous absence behavior, context correlation and its
-4096-byte floor, projections, flat conditions, lexical comparison, boolean Query,
+4096-byte floor, projections, flat conditions, comparison by JSON type, boolean Query,
 malformed Query admission, both relationship directions, count, continuation,
 JSON/JSONL cursor interoperability, and export/feed-cut consistency. Body and
 metadata values remain opaque; data is learned over HTTP, not from a provider's
@@ -75,16 +77,52 @@ ConditionKinds and the stated `idModel`, plus the cross-record rules Core gives
 (`revisions` only on a versioned scope, `cancel` only with asynchronous `call`,
 `cascade` only with `referentialIntegrity`, and `precondition` on `delete` for a
 reusable scope). A scope that advertises write primitives passes discovery and is
-then refused by `core.read-only`. The kit still reads the stdlib pack's
-advertisement from a `packs` member, which Core does not define.
+then refused by `core.read-only`. A `limit` above the advertised `maxLimit` must
+clamp to `maxLimit` items and a cursor, not fault.
+
+The standard library is found where it is installed. Core addresses an installed
+member at `/sys/packages/<binding>/<memberName>` and gives `call` no short form
+(gastownhall/bdp#727 dropped `stdlib/<name>`), so a stdlib operation is offered
+where a `get` of `sys/packages/stdlib/<name>` answers its `Operation`, and it is
+called at `sys/packages/stdlib/<name>/-/call`. `stdlib` is the package's default
+binding; `--stdlib-binding` names another. Core's `Capabilities` is `{ core, scope }`
+and names no package, so an operation's bounds (search's modes, graph's depth,
+query's `via`) are read from a `packs.stdlib.<name>` member where the scope serves
+one, else from the Operation's own `metadata.capabilities`; neither place is
+Core's, and a scope that states none is held to the floor. An operation a `packs`
+member advertises and the scope does not install fails discovery.
+
+Numbers sort numerically and strings by code point, for `list` and the stdlib
+`query` alike: the order is Core's (`core.lumen` `listCondition`, `SortKey`), so
+`core.sorting` no longer waits for a scope to advertise it.
+
+An ordering comparison (`lt`, `le`, `gt`, `ge`) uses the same order, by the
+value's own JSON type: `null` < `false` < `true` < number < string. The reference
+evaluator compared the two values as text, so it failed a provider that follows
+the rule wherever an id began with a digit below the probe's. `core.list-filter`
+now also asks for the ids below `true` (none: every id is a string) and above
+`null` (every one).
 
 Export holds exactly the scope's Durable resources (`core.lumen` `StorageClass`): an
 Ephemeral or Intrinsic resource in either export fails `core.export`, and so does a
 Durable one the export leaves out. A resource that states no storage class counts
-as Durable. A `type-def` body is checked against Core 0.2.3-rc3's `TypeDef`, the
-last shape Core gave it before RC3.1 moved the type-definition bead to a later
-stdlib profile: the type's own `authority` and `name`, `refines` as a `TypeRef`
-(`authority`, `type`), and each property's `computed` or `readonly` access mode.
+as Durable. A retired resource's tombstone (`retired: true`, a null body) is a
+resource the current-state export may carry and `list` does not, so the inventory
+is compared with the export's live records; a tombstone for a resource the
+inventory holds fails.
+
+A package's members are checked as Core declares them since reflection (#653), at
+the core authority's fixed type paths: `beadtype`, `beadtype/relationship-type`,
+`operation` and `channel`, with no `core/` prefix. Each is a `PackageMember` and
+states its `memberName`. A `BeadType` carries its `bodySchema`, the parent it
+`refines` as a `TypeRef` (`authority`, `type`) and its computed `supertypes`; a
+`RelationshipType` adds the endpoints and modifiers. A `BeadSchema` is checked as
+its wire union (`scalar`, `record` with `properties`, `ref`, `json-type` and the
+rest), not as a JSON Schema document. An `is-type` condition is sent with a
+`TypeRef` and `match` `exact` or `is-a`; `is-a` is expected to follow the declared
+`supertypes` of the resource's type, never its path prefix, so a type no listed
+`BeadType` declares is-a only itself. The lint case reads its rules from a
+`BeadType`'s metadata, by `memberName`.
 
 Refusal probes use syntactically valid HTTP request targets. For example, history
 rejects conflicting `after` and `from` positions with a BDP Problem and cause
@@ -101,7 +139,9 @@ JSON cursors. The callable Query checks use the JSON Reply containing a Page.
 
 The changefeed's events are pulled at the action fence, `GET /sys/changes/-/pull`,
 with `after`, `format` and `Last-Event-ID` there. A bare `GET /sys/changes` must
-return the changefeed's own channel resource, a `source`, and not its events.
+return the changefeed's own channel resource, a `source`, and not its events: a
+resource of type `channel` whose body is Core's `Channel`, a `PackageMember` with
+its `memberName` and a `BeadSchema` for what `pull` delivers.
 An empty changefeed is valid. The checker does not require fabricated events,
 principals, writes or deletion history from a frozen read-only provider. It checks
 that observed safe call IDs acquire no unsafe call frames. General write/crash
@@ -129,13 +169,9 @@ publication/recovery requires a real changed-data witness outside this frozen
 read-only scope. The transport avoids pooled idle sockets so CPU-heavy reference
 calculations cannot accidentally reuse a server-closed socket.
 
-Sorting checks exercise standard stdlib Query Sort keys and cursor binding.
-When `packs.stdlib.query.sortOrder` advertises `scalar`, numeric keys are checked
-numerically; otherwise the general checker uses string identity keys. This
-provider policy does not change Core Filter comparisons, which remain lexical. The
-Core draft advertises List sorting but lacks its parameter in the List signature;
-the List `sort` JSON query parameter is an explicit provider binding exercised by
-this tool, not an invented normative parameter in the Lumen source.
+Sorting checks exercise standard stdlib Query Sort keys and cursor binding. A
+numeric key is checked numerically whenever the inventory has one. `list` takes
+its order as `sort`, a `[SortKey]` (`core.lumen` `list`), sent as URL-encoded JSON.
 
 An offered feature without qualification cases stays `not-run`. This still
 includes filtered/projected event streams and other optional stdlib operations.
@@ -173,7 +209,7 @@ cannot qualify. These are checker regressions. Qualification of an application
 still requires running the tool against that actual candidate and its real data.
 
 The JavaScript runner accepts focused development `only` and `requiredStdlib`,
-`requiredSort`, `requiredScalarSort`, `requiredHistory`, `requiredSse` options. These drive red/green
+`requiredSort`, `requiredHistory`, `requiredSse` options. These drive red/green
 implementation before discovery advertises a feature. Focused runs retain all
 omitted rows as required `not-run` and cannot qualify. Final evidence must use
 the full CLI run against the staged candidate.

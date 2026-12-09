@@ -59,12 +59,14 @@ export const feedObligations = [
     title:
       "The changefeed is a channel: a bare GET reads its descriptor (rep<Channel>), its events are pulled at the action fence, and a source takes no push",
     cites: [
-      "core.lumen.md#pull (rides the action fence at GET /{channel}/-/pull; a bare GET /{channel} is a get of the descriptor)",
-      "core.lumen.md#push (POST /{channel}/-/push)",
-      "core.lumen.md#Channel (direction and the two schemas constrain each other)",
-      "core.lumen.md#Retention",
-      "core.lumen.md#JsonPatchOp (the changefeed at /sys/changes)",
-      "core.lumen.md#D.8 405 channel-not-pushable",
+      "core.lumen.md#pull pull (rides the action fence at GET /{channel}/-/pull; a bare GET /{channel} is a get of the descriptor)",
+      "core.lumen.md#push push (POST /{channel}/-/push)",
+      "core.lumen.md#Channel Channel (direction and the two schemas constrain each other)",
+      "core.lumen.md#PackageMember PackageMember (a Channel is one, and states its memberName)",
+      "core.lumen.md#BeadSchema BeadSchema (its wire form is the internally tagged union)",
+      "core.lumen.md#Retention Retention",
+      "core.lumen.md#§3.2 (the changefeed at /sys/changes)",
+      "core.lumen.md#D.8 D.8 405 channel-not-pushable",
     ],
     run: async (ctx) => {
       const channel = ctx.json(
@@ -85,8 +87,12 @@ export const feedObligations = [
         "The changefeed's direction is neither source nor duplex, as a feed one pulls is",
       );
       requireThat(
-        shape.isObject(body.pullSchema),
-        "A source channel names what pull delivers (pullSchema)",
+        typeof body.memberName === "string" && body.memberName.length > 0,
+        "A Channel is a PackageMember and states its memberName",
+      );
+      requireThat(
+        shape.isObject(body.pullSchema) && typeof body.pullSchema.kind === "string",
+        "A source channel names what pull delivers (pullSchema), a BeadSchema",
       );
       if (body.direction === "source")
         requireThat(
@@ -130,10 +136,10 @@ export const feedObligations = [
     title:
       "pull encodes in jsonl when PullCaps.jsonl says so (the same events, resumable from the same cursor), and refuses it 400 otherwise",
     cites: [
-      "core.lumen.md#Transport (jsonl serves the bulk reads, pull among them)",
-      "core.lumen.md#ReadRequest (MUST HONOR format; 400 on a value not offered)",
+      "core.lumen.md#Transport Transport (jsonl serves the bulk reads, pull among them)",
+      "core.lumen.md#ReadRequest ReadRequest (MUST HONOR format; 400 on a value not offered)",
       "core.lumen.md#PullCaps PullCaps.jsonl",
-      "core.lumen.md#D.7 application/jsonl",
+      "core.lumen.md#D.7 D.7 application/jsonl",
     ],
     run: async (ctx) => {
       const r = await ctx.request("GET", PULL, {
@@ -179,12 +185,12 @@ export const feedObligations = [
     title:
       "pull follows the feed live in sse when PullCaps.sse says so (each event's id a cursor; Last-Event-ID resumes as after; one Cursor across transports), and refuses it 400 otherwise",
     cites: [
-      "core.lumen.md#§2.1 the streaming model (sse is live-only; one Cursor spans page, jsonl and sse)",
-      "core.lumen.md#Transport (sse only on a source)",
-      "core.lumen.md#ReadRequest (MUST HONOR format)",
-      "core.lumen.md#pull (sse is valid here)",
+      "core.lumen.md#§2.2 the streaming model (sse is live-only; one Cursor spans page, jsonl and sse)",
+      "core.lumen.md#Transport Transport (sse only on a source)",
+      "core.lumen.md#ReadRequest ReadRequest (MUST HONOR format)",
+      "core.lumen.md#pull pull (sse is valid here)",
       "core.lumen.md#PullCaps PullCaps.sse",
-      "core.lumen.md#D.7 text/event-stream (the SSE event id is the cursor; Last-Event-ID resumes exactly as after)",
+      "core.lumen.md#D.7 D.7 text/event-stream (the SSE event id is the cursor; Last-Event-ID resumes exactly as after)",
     ],
     run: async (ctx) => {
       if (!ctx.caps.core.pull.sse) {
@@ -268,10 +274,10 @@ export const feedObligations = [
     needs: W,
     title: "list and revisions are windowed snapshot reads: page only, refusing jsonl and sse 400",
     cites: [
-      "core.lumen.md#Transport (sse only on a live source; list and revisions are page only and refuse jsonl)",
-      "core.lumen.md#list (snapshot: page only)",
-      "core.lumen.md#revisions (page only)",
-      "core.lumen.md#D.7 (jsonl: pull and export; not list, #614)",
+      "core.lumen.md#Transport Transport (sse only on a live source; list and revisions are page only and refuse jsonl)",
+      "core.lumen.md#list list (snapshot: page only)",
+      "core.lumen.md#revisions revisions (page only)",
+      "core.lumen.md#D.7 D.7 (jsonl: pull and export; not list, #614)",
     ],
     run: async (ctx) => {
       for (const format of ["jsonl", "sse"]) {

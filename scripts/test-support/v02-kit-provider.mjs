@@ -45,7 +45,7 @@ export async function serveFixture(mutation = "none") {
     caps.scope.idModel = "reusable";
   }
   // A Core 0.2.3 scope that takes writes, advertising each write primitive with its guard
-  // members (core.lumen.md#§3.3 ) and `call` (L1849). The read-only profile must admit the
+  // members (core.lumen.md#§3.3) and `call` (core.lumen.md#CallCaps). The read-only profile must admit the
   // record at discovery and then refuse the scope at core.read-only, not at discovery.
   if (mutation === "read-write")
     Object.assign(caps.core, {
@@ -57,7 +57,7 @@ export async function serveFixture(mutation = "none") {
       call: { async: false },
     });
   // The scope's data is Durable, as a store's authored resources are; its capabilities and
-  // changefeed channel are Intrinsic, computed by the service and not stored (core.lumen.md#CallerPrincipal ).
+  // changefeed channel are Intrinsic, computed by the service and not stored (core.lumen.md#StorageClass).
   const wrap = (id, type, body, kind = "durable") => ({
     id: { id, rev: "1" },
     type,
@@ -77,9 +77,14 @@ export async function serveFixture(mutation = "none") {
       "sys/changes",
       "channel",
       {
+        // Channel is a PackageMember (core.lumen.md#Channel) and its schemas are BeadSchema values (core.lumen.md#BeadSchema).
+        memberName: "sys/changes",
         direction: "source",
         pushSchema: null,
-        pullSchema: { type: "object" },
+        pullSchema: {
+          kind: "json-type",
+          jsonSchema: { kind: "inline", text: '{"type":"object"}' },
+        },
         retention: { kind: "forever" },
         cardinality: "broadcast",
       },
@@ -109,14 +114,57 @@ export async function serveFixture(mutation = "none") {
       lint: {},
     });
     data.push(wrap("edge/ba", "edge", { source: { id: "b" }, target: { id: "a" } }));
-    const decl = wrap("types/note", "core/type-def", {
-      properties: [{ name: "title", type: { type: "string" } }],
-    });
+    // The types are declared by BeadType beads (core.lumen.md#BeadType), installed members at
+    // /sys/packages/<binding>/<memberName> (core.lumen.md#PathString). `notebook` refines `note`, and its path does
+    // not sit beneath `note/`: `is-a` reads the declared `supertypes`, never the path (core.lumen.md#listCondition).
+    const declare = (memberName, parent) =>
+      wrap(
+        `sys/packages/kit/${memberName}`,
+        "beadtype",
+        {
+          memberName,
+          ...(parent ? { refines: { type: parent } } : {}),
+          bodySchema: {
+            kind: "record",
+            properties: [{ name: "title", type: { kind: "scalar", of: "string" }, required: true }],
+            open: true,
+          },
+          supertypes: parent ? [{ type: parent }] : [],
+        },
+        "intrinsic",
+      );
+    const decl = declare("note");
     decl.metadata = {
       lint: [{ field: ["body", "published"], required: true, message: "Publication date missing" }],
     };
-    data.push(decl);
+    data.push(decl, declare("notebook", "note"));
   }
+  // The standard library's operations are installed members too: each an Operation resource at
+  // /sys/packages/stdlib/<memberName>, called at that path (core.lumen.md#PathString, core.lumen.md#Operation, core.lumen.md#call).
+  // Core's Capabilities names no package (core.lumen.md#Capabilities), so the bounds an operation states are served
+  // in a `packs` member or, with mutation `stdlib-on-operations`, as each Operation's own
+  // `metadata.capabilities`. Mutation `stdlib-short-form` answers only at the dropped
+  // `stdlib/<op>` address and installs nothing.
+  const offered = Object.keys(caps.packs.stdlib);
+  const stdlibCall =
+    mutation === "stdlib-short-form"
+      ? /^\/stdlib\/([a-z]+)\/-\/call$/
+      : /^\/sys\/packages\/stdlib\/([a-z]+)\/-\/call$/;
+  if (mutation !== "stdlib-short-form")
+    for (const name of offered) {
+      const operation = wrap(
+        `sys/packages/stdlib/${name}`,
+        "operation",
+        { memberName: name, signature: { async: "no" }, safe: true },
+        "intrinsic",
+      );
+      if (mutation === "stdlib-on-operations")
+        operation.metadata = { capabilities: caps.packs.stdlib[name] };
+      data.push(operation);
+    }
+  if (mutation === "stdlib-on-operations") delete caps.packs;
+  const supertypes = (r) =>
+    data.find((d) => d.type === "beadtype" && d.body.memberName === r.type)?.body.supertypes ?? [];
   const field = (r, path) => {
     let x = r;
     for (const p of path) {
@@ -141,8 +189,18 @@ export async function serveFixture(mutation = "none") {
   ];
   // Kept separate from the checker reference evaluator. Tests below also assert literal results.
   function match(c, r) {
-    if (c.kind === "is-type")
-      return r.type === c.type || (c.match !== "exact" && r.type.startsWith(`${c.type}/`));
+    // isType takes a TypeRef and matches `exact` or `is-a` (core.lumen.md#listCondition); anything else is a
+    // malformed filter. Mutation `extended-istype-prefix` scans the type path instead of reading
+    // the declared supertypes, as a provider from before #653 did.
+    if (c.kind === "is-type") {
+      if (typeof c.type?.type !== "string" || !["exact", "is-a", undefined].includes(c.match))
+        throw Object.assign(Error(), { status: 400, code: "invalid-parameter" });
+      if (r.type === c.type.type) return true;
+      if (c.match === "exact") return false;
+      return mutation === "extended-istype-prefix"
+        ? r.type.startsWith(`${c.type.type}/`)
+        : supertypes(r).some((t) => t.type === c.type.type);
+    }
     const f = field(r, c.field);
     if (c.kind === "has") return f.exists;
     if (c.kind === "missing") return !f.exists;
@@ -163,9 +221,30 @@ export async function serveFixture(mutation = "none") {
     if (c.op === "eq") return isDeepStrictEqual(x, c.value);
     if (c.op === "ne") return !isDeepStrictEqual(x, c.value);
     if (c.op === "in") return c.value.some((y) => isDeepStrictEqual(x, y));
-    const l = String(x),
-      rvalue = String(c.value);
-    return { lt: l < rvalue, le: l <= rvalue, gt: l > rvalue, ge: l >= rvalue }[c.op];
+    // An ordering comparison is by JSON type: null < false < true < number < string (core.lumen
+    // core.lumen.md#listCondition). Mutation `lexical-compare` compares the two values as text, as a provider from
+    // before that ruling did.
+    if (mutation === "lexical-compare") {
+      const l = String(x),
+        rvalue = String(c.value);
+      return { lt: l < rvalue, le: l <= rvalue, gt: l > rvalue, ge: l >= rvalue }[c.op];
+    }
+    const place = (v) => [null, false, true].indexOf(v) + 1 || { number: 4, string: 5 }[typeof v];
+    if (!place(x) || !place(c.value)) return false;
+    const codePoints = (v) => [...v].map((ch) => ch.codePointAt(0));
+    const text = (l, rvalue) => {
+      for (let i = 0; i < Math.max(l.length, rvalue.length); i++)
+        if (l[i] !== rvalue[i]) return (l[i] ?? -1) - (rvalue[i] ?? -1);
+      return 0;
+    };
+    const order =
+      place(x) - place(c.value) ||
+      (typeof x === "number"
+        ? x - c.value
+        : typeof x === "string"
+          ? text(codePoints(x), codePoints(c.value))
+          : 0);
+    return { lt: order < 0, le: order <= 0, gt: order > 0, ge: order >= 0 }[c.op];
   }
   function admit(expr) {
     if (!expr || typeof expr !== "object" || Array.isArray(expr)) throw Error();
@@ -234,7 +313,12 @@ export async function serveFixture(mutation = "none") {
     const start = request.after
       ? position(request.after, stream, selection)
       : Number(request.from ?? 0);
-    const n = Number(request.limit ?? (mutation === "default-limit" ? 1 : 2));
+    // A `limit` above `maxLimit` clamps to it (core.lumen.md#§2.2). Mutation `overlimit-refused`
+    // declines it instead, as a provider might before #630 settled it.
+    const ceiling = caps.core.list.maxLimit;
+    if (mutation === "overlimit-refused" && Number(request.limit) > ceiling)
+      throw Object.assign(Error(), { status: 400, code: "limit-exceeded" });
+    const n = Math.min(Number(request.limit ?? (mutation === "default-limit" ? 1 : 2)), ceiling);
     const end = Math.min(items.length, start + n);
     return {
       items: items.slice(start, end).map((r) => select(r, selector)),
@@ -381,22 +465,15 @@ export async function serveFixture(mutation = "none") {
       const accept = req.headers.accept;
       if (accept === "text/html" || accept?.startsWith("application/json;q=0"))
         fail(406, "capability-not-supported");
-      // The changefeed is a source channel (core.lumen.md#JsonPatchOp ): `push` rides the action fence
-      // at POST /{channel}/-/push (L733) and a source refuses it 405 `channel-not-pushable` (L729,
-      // L2180). Mutation `extended-pushable-feed` accepts it instead.
+      // The changefeed is a source channel (core.lumen.md#§3.2): `push` rides the action fence
+      // at POST /{channel}/-/push (core.lumen.md#push) and a source refuses it 405 `channel-not-pushable` (core.lumen.md#push,
+      // core.lumen.md#D.8). Mutation `extended-pushable-feed` accepts it instead.
       if (method === "POST" && url.pathname === "/sys/changes/-/push") {
         if (mutation !== "extended-pushable-feed") fail(405, "channel-not-pushable");
         value = { acceptedThrough: 0, credit: 0, results: [] };
       } else if (method === "POST") {
-        const name = /^\/stdlib\/([a-z]+)\/-\/call$/.exec(url.pathname)?.[1];
-        if (
-          ![
-            "query",
-            "count",
-            ...(extended ? ["search", "graph", "duplicates", "similar", "lint"] : []),
-          ].includes(name)
-        )
-          fail(405, "capability-not-supported");
+        const name = stdlibCall.exec(url.pathname)?.[1];
+        if (!offered.includes(name)) fail(405, "capability-not-supported");
         const chunks = [];
         for await (const chunk of req) chunks.push(chunk);
         const input = JSON.parse(Buffer.concat(chunks));
@@ -436,7 +513,7 @@ export async function serveFixture(mutation = "none") {
         res.setHeader("BDP-Cause", value.cause);
         if (mutation === "safe-transaction") value.transaction = "invented-commit";
       } else if (
-        // `pull` rides the action fence at GET /{channel}/-/pull (core.lumen.md#pull ); the bare
+        // `pull` rides the action fence at GET /{channel}/-/pull (core.lumen.md#pull); the bare
         // GET /sys/changes is a `get` of the channel's own resource, served below with the rest.
         // Mutation `extended-unfenced-feed` is a provider from before #649: it serves the events at
         // the bare path and has no fence.
@@ -462,7 +539,7 @@ export async function serveFixture(mutation = "none") {
         if (!extended && url.searchParams.get("revisions") === "true")
           fail(422, "capability-not-supported");
         contentType = "application/jsonl";
-        // Export includes only Durable resources (core.lumen.md#CallerPrincipal ). The mutations break that each
+        // Export includes only Durable resources (core.lumen.md#StorageClass). The mutations break that each
         // way, an Intrinsic resource exported or a Durable one left out, in both exports or only in
         // the history export.
         const history = url.searchParams.get("revisions") === "true";
@@ -477,6 +554,23 @@ export async function serveFixture(mutation = "none") {
           (history && mutation === "extended-history-export-omits-durable")
         )
           exported = exported.slice(1);
+        // A retired resource's tombstone, which a current-state export may carry (core.lumen
+        // core.lumen.md#import) and `list` does not. Mutation `extended-export-retires-listed` gives one for a
+        // resource the list still holds.
+        if (
+          mutation === "extended-export-tombstone" ||
+          mutation === "extended-export-retires-listed"
+        )
+          exported = [
+            ...exported,
+            {
+              id: { id: mutation === "extended-export-tombstone" ? "gone" : "a", rev: "2" },
+              type: "note",
+              body: null,
+              storageClass: { kind: "durable" },
+              retired: true,
+            },
+          ];
         const records = [
           {
             kind: "export-begin",
@@ -508,6 +602,8 @@ export async function serveFixture(mutation = "none") {
         // The scope collection moved off the bare root to the action fence (/-/list).
         if (mutation === "extended-no-inventory") fail(503, "unavailable");
         if (format === "sse") fail(400, "invalid-parameter");
+        // A snapshot read has no ordinals and rejects `from` (core.lumen.md#ReadRequest).
+        if (url.searchParams.has("from")) fail(400, "invalid-parameter");
         const where = JSON.parse(url.searchParams.get("where") ?? "[]");
         if (where.some((c) => c.kind !== "is-type" && !Array.isArray(c.field))) fail();
         // core list `sort` carries a [SortKey] — `SortKey = { field: root-addressed FieldPath,

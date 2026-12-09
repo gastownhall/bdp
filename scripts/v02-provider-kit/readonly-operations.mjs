@@ -64,7 +64,7 @@ function searchNeedle(resources, scope) {
   }
   return best;
 }
-export async function searchCase({ caps, resources, scope, invoke, fault }) {
+export async function searchCase({ stdlib, stdlibRoot, resources, scope, invoke, fault }) {
   const needle = searchNeedle(resources, scope);
   requireThat(!!needle, "Search needs a text-bearing inventory witness");
   const witness = needle.witness,
@@ -123,9 +123,9 @@ export async function searchCase({ caps, resources, scope, invoke, fault }) {
   );
   const empty = await invoke("search", { text, where: { kind: "any", of: [] }, limit: 3 });
   requireThat(Array.isArray(empty) && empty.length === 0, "Search ignored empty predicate");
-  const modes = caps.packs.stdlib.search.modes ?? ["lexical"];
+  const modes = stdlib.search.modes ?? ["lexical"];
   for (const mode of ["semantic", "hybrid"].filter((m) => !modes.includes(m)))
-    await fault("stdlib/search/-/call", [400, 422], "search-mode-unsupported", {
+    await fault(`${stdlibRoot}/search/-/call`, [400, 422], "search-mode-unsupported", {
       method: "POST",
       body: {
         arguments: [
@@ -144,12 +144,12 @@ export async function sortingCase({
   request,
   decoded,
   fault,
-  numericSort,
+  stdlibRoot,
 }) {
   requireThat(caps.core.list?.sort === true, "Required server sorting capability is missing");
-  const chosen = numericSort
-    ? resources.filter((r) => typeof r.body?.ordinal === "number").slice(0, 12)
-    : [];
+  // Numbers order numerically, for `list` and the stdlib `query` alike: the JSON-scalar total
+  // order is Core's own (core.lumen.md#listCondition, core.lumen.md#SortKey), not an option a scope advertises.
+  const chosen = resources.filter((r) => typeof r.body?.ordinal === "number").slice(0, 12);
   const sortOrdinal = chosen.length > 2;
   const set = chosen.length > 2 ? chosen : resources.slice(0, 12);
   const filter = [
@@ -227,7 +227,7 @@ export async function sortingCase({
     "invalid-parameter",
   );
   if (first)
-    await fault("stdlib/query/-/call", [400, 410, 422], undefined, {
+    await fault(`${stdlibRoot}/query/-/call`, [400, 410, 422], undefined, {
       method: "POST",
       body: {
         arguments: [
@@ -239,7 +239,7 @@ export async function sortingCase({
       },
     });
 }
-export async function graphCase({ caps, resources, scope, invoke, fault }) {
+export async function graphCase({ stdlib, stdlibRoot, resources, scope, invoke, fault }) {
   const edge = resources.find((r) => r.body?.source?.id && r.body?.target?.id);
   requireThat(!!edge, "Graph needs a relationship witness");
   const root = edge.body.source,
@@ -315,9 +315,9 @@ export async function graphCase({ caps, resources, scope, invoke, fault }) {
     g.edges.length === 0 && g.nodes.length === 1,
     "Graph edge type prefixes must end on segment boundaries",
   );
-  const max = caps.packs.stdlib.graph.maxGraphDepth;
+  const max = stdlib.graph.maxGraphDepth;
   requireThat(Number.isSafeInteger(max) && max >= 2, "Graph needs advertised depth limit");
-  await fault("stdlib/graph/-/call", [400, 422], "graph-depth-exceeded", {
+  await fault(`${stdlibRoot}/graph/-/call`, [400, 422], "graph-depth-exceeded", {
     method: "POST",
     body: {
       arguments: [
@@ -328,7 +328,7 @@ export async function graphCase({ caps, resources, scope, invoke, fault }) {
     },
   });
 }
-export async function duplicatesCase({ resources, scope, invoke, fault }) {
+export async function duplicatesCase({ stdlib, stdlibRoot, resources, scope, invoke, fault }) {
   const witness = resources.find((r) => r.body?.kind !== undefined);
   requireThat(!!witness, "Duplicates needs content-bearing witness");
   const selected = resources.filter((r) => r.type === witness.type).slice(0, 20),
@@ -374,7 +374,7 @@ export async function duplicatesCase({ resources, scope, invoke, fault }) {
     canonical(members) === canonical(expected),
     "Duplicate groups do not match identical field tuples",
   );
-  await fault("stdlib/duplicates/-/call", [400, 422], undefined, {
+  await fault(`${stdlibRoot}/duplicates/-/call`, [400, 422], undefined, {
     method: "POST",
     body: {
       arguments: [{ name: "type", value: witness.type }],
@@ -382,7 +382,7 @@ export async function duplicatesCase({ resources, scope, invoke, fault }) {
     },
   });
 }
-export async function similarCase({ caps, resources, scope, invoke, fault }) {
+export async function similarCase({ stdlib, stdlibRoot, resources, scope, invoke, fault }) {
   const witness = resources.find((r) => typeof r.body?.text === "string");
   requireThat(!!witness, "Similarity needs text-bearing witnesses");
   const selected = resources.filter((r) => r.type === witness.type).slice(0, 8),
@@ -431,9 +431,9 @@ export async function similarCase({ caps, resources, scope, invoke, fault }) {
     limit: 1,
   });
   requireThat(Array.isArray(none) && none.length === 0, "Similarity ignored predicate");
-  const modes = caps.packs.stdlib.similar.similarityModes ?? ["lexical"];
+  const modes = stdlib.similar.similarityModes ?? ["lexical"];
   if (!modes.includes("semantic"))
-    await fault("stdlib/similar/-/call", [400, 422], "similarity-mode-unsupported", {
+    await fault(`${stdlibRoot}/similar/-/call`, [400, 422], "similarity-mode-unsupported", {
       method: "POST",
       body: {
         arguments: [
@@ -446,12 +446,12 @@ export async function similarCase({ caps, resources, scope, invoke, fault }) {
     });
 }
 export async function lintCase({ resources, scope, invoke }) {
+  // A type is declared by a BeadType (core.lumen.md#BeadType), which names it in `memberName`.
   const declarations = resources.filter(
-    (r) => r.type === "core/type-def" && Array.isArray(r.metadata?.lint),
+    (r) =>
+      (r.type === "beadtype" || r.type.startsWith("beadtype/")) && Array.isArray(r.metadata?.lint),
   );
-  const byType = new Map(
-    declarations.map((d) => [d.id.id.replace(/^types\//, ""), d.metadata.lint]),
-  );
+  const byType = new Map(declarations.map((d) => [d.body.memberName, d.metadata.lint]));
   const selected = declarations.length
       ? [...byType.keys()].flatMap((type) => resources.filter((r) => r.type === type).slice(0, 4))
       : resources.slice(0, 16),

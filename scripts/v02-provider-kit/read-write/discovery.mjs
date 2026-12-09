@@ -28,15 +28,15 @@ export const coreObligations = [
     id: "core.discovery",
     title: "The signpost and /sys/capabilities describe a scope offering the read/write primitives",
     cites: [
-      "core.lumen.md#ServiceDescriptor",
-      "core.lumen.md#Capabilities (a Bead: get /sys/capabilities is a rep)",
-      "core.lumen.md#CoreCapabilities",
-      "core.lumen.md#ScopeCapabilities",
-      "core.lumen.md#GetCaps, ListCaps, PullCaps",
-      "core.lumen.md#ExportCaps, ImportCaps",
-      "core.lumen.md#ConditionKind (RC3.1: the wire kind, kebab-cased)",
-      "core.lumen.md#ServiceLinks",
-      "core.lumen.md#AbsoluteHttpUrl (RC3.1)",
+      "core.lumen.md#ServiceDescriptor ServiceDescriptor",
+      "core.lumen.md#Capabilities Capabilities (a Bead: get /sys/capabilities is a rep)",
+      "core.lumen.md#CoreCapabilities CoreCapabilities",
+      "core.lumen.md#ScopeCapabilities ScopeCapabilities",
+      "core.lumen.md#GetCaps GetCaps, ListCaps, PullCaps",
+      "core.lumen.md#ExportCaps ExportCaps, ImportCaps",
+      "core.lumen.md#ConditionKind ConditionKind (RC3.1: the wire kind, kebab-cased)",
+      "core.lumen.md#ServiceLinks ServiceLinks",
+      "core.lumen.md#AbsoluteHttpUrl AbsoluteHttpUrl (RC3.1)",
     ],
     run: async (ctx) => {
       const signpost = ctx.json(await ctx.request("GET", ""), 200, "GET / (ServiceDescriptor)");
@@ -160,9 +160,9 @@ export const coreObligations = [
     title: "The scope is versioned and advertises revisions with a closed RevisionsCaps",
     cites: [
       "core.lumen.md#CoreCapabilities CoreCapabilities.revisions (present iff versioned)",
-      "core.lumen.md#RevisionModel",
-      "core.lumen.md#RevisionsCaps { selector: bool }",
-      "core.lumen.md#ImportCaps Appendix C (a record lowers closed)",
+      "core.lumen.md#RevisionModel RevisionModel",
+      "core.lumen.md#RevisionsCaps RevisionsCaps { selector: bool }",
+      "core.lumen.md#Appendix C Appendix C (a record lowers closed)",
     ],
     run: async ({ caps }) => {
       requireThat(
@@ -181,7 +181,10 @@ export const coreObligations = [
     id: "core.discovery.permanent",
     needs: D,
     title: "The scope declares permanent ids (versioned requires permanent)",
-    cites: ["core.lumen.md#ScopeCapabilities (versioned ⇒ permanent)", "core.lumen.md#IdModel"],
+    cites: [
+      "core.lumen.md#ScopeCapabilities ScopeCapabilities (versioned ⇒ permanent)",
+      "core.lumen.md#IdModel IdModel",
+    ],
     run: async ({ caps }) => {
       requireThat(
         caps.scope.idModel === "permanent",
@@ -194,11 +197,11 @@ export const coreObligations = [
     needs: D,
     title: "create, put, patch and delete are advertised with their closed capability records",
     cites: [
-      "core.lumen.md#CoreCapabilities (create/put/patch/delete)",
-      "core.lumen.md#CreateCaps",
-      "core.lumen.md#PutCaps",
-      "core.lumen.md#PatchCaps",
-      "core.lumen.md#DeleteCaps (cascade requires referentialIntegrity)",
+      "core.lumen.md#CoreCapabilities CoreCapabilities (create/put/patch/delete)",
+      "core.lumen.md#CreateCaps CreateCaps",
+      "core.lumen.md#PutCaps PutCaps",
+      "core.lumen.md#PatchCaps PatchCaps",
+      "core.lumen.md#DeleteCaps DeleteCaps (cascade requires referentialIntegrity)",
     ],
     run: async ({ caps }) => {
       for (const p of ["create", "put", "patch", "delete"])
@@ -254,8 +257,8 @@ export const coreObligations = [
       "call and cancel, where advertised, carry their closed records; cancel only with async call",
     cites: [
       "core.lumen.md#CoreCapabilities CoreCapabilities.call/cancel",
-      "core.lumen.md#CallCaps",
-      "core.lumen.md#CancelCaps (offered only where call advertises async)",
+      "core.lumen.md#CallCaps CallCaps",
+      "core.lumen.md#CancelCaps CancelCaps (offered only where call advertises async)",
     ],
     run: async ({ caps }) => {
       applicableIf(
@@ -278,10 +281,10 @@ export const coreObligations = [
     title:
       "A projected get, list item or revision is a ProjectedResource: the body omitted when asked, id and type never dropped",
     cites: [
-      "core.lumen.md#ProjectedResource (RC3.1)",
-      "core.lumen.md#get (success: ProjectedResource)",
-      "core.lumen.md#ResourcePage (items: [ProjectedResource])",
-      "core.lumen.md#selector (baseline ?omit=; type/id are never dropped)",
+      "core.lumen.md#ProjectedResource ProjectedResource (RC3.1)",
+      "core.lumen.md#get get (success: ProjectedResource)",
+      "core.lumen.md#ResourcePage ResourcePage (items: [ProjectedResource])",
+      "core.lumen.md#selector selector (baseline ?omit=; type/id are never dropped)",
       "core.lumen.md#GetCaps GetCaps.selector, ListCaps.selector",
       "core.lumen.md#RevisionsCaps RevisionsCaps.selector",
     ],
@@ -342,15 +345,15 @@ export const coreObligations = [
     title:
       "call takes the caller's part of provenance as a closed CallerProvenance: service-only fields and a principal's basis are refused 400",
     cites: [
-      "core.lumen.md#Request (provenance: CallerProvenance, RC3.1)",
-      "core.lumen.md#CallerProvenance (closed; service-only fields refused 400 invalid-parameter)",
-      "core.lumen.md#CallerPrincipal (no basis, no authority)",
-      "core.lumen.md#call",
+      "core.lumen.md#Request Request (provenance: CallerProvenance, RC3.1)",
+      "core.lumen.md#CallerProvenance CallerProvenance (closed; service-only fields refused 400 invalid-parameter)",
+      "core.lumen.md#CallerPrincipal CallerPrincipal (no basis, no authority)",
+      "core.lumen.md#call call",
       "core.lumen.md#CoreCapabilities CoreCapabilities.call",
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.core.call !== undefined, "`call` is not advertised");
-      // Core no longer discovers the installed operations (L1042-1045): the subject names one to call.
+      // Core no longer discovers the installed operations (core.lumen.md#§3): the subject names one to call.
       applicableIf(ctx.subject.call !== undefined, "The subject names no operation to call");
       const { operation, arguments: args } = ctx.subject.call;
       const send = (provenance) =>

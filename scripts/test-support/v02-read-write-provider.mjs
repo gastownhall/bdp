@@ -36,8 +36,10 @@
 //   putCreates201        answers a creating put 201
 //   capabilitiesUnpinned serves /sys/capabilities with no id.rev, as an intrinsic resource
 //   listedUnpinned       lists resources with no id.rev when the list is the whole scope
-//   pinnedChannelRefused refuses ?revision= on the channel's descriptor 400, as an unknown parameter
-// and one conformant variation:
+//   pinnedChannelStale   answers a get of the channel's descriptor pinned at its rev with another state
+// and two conformant variations:
+//   pinnedChannelRefused refuses ?revision= on the channel's descriptor 400: an Intrinsic resource is
+//                        not pinnable (core.lumen.md#StorageClass)
 //   perResourceRevs      numbers each resource's revisions 1, 2, 3 (Rev is opaque and per resource)
 //
 // Each request has a cause (its BDP-Cause, or one minted), stamped on every event it commits, and
@@ -206,7 +208,7 @@ export async function startReference({ variant } = {}) {
       resources.set(id, entry);
     }
     const prev = entry.revs.at(-1)?.rep;
-    // perResourceRevs: Rev is an opaque per-resource token (core.lumen.md#Rev ), so two resources may share one.
+    // perResourceRevs: Rev is an opaque per-resource token (core.lumen.md#Rev), so two resources may share one.
     const rev = v("perResourceRevs") ? String(entry.revs.length + 1) : `r${++revSeq}`;
     const at = now();
     const author = p.id;
@@ -266,8 +268,13 @@ export async function startReference({ variant } = {}) {
     return f;
   };
   const matches = (c, rep) => {
-    if (c.kind === "is-type")
-      return rep.type === c.type || (c.match !== "exact" && rep.type.startsWith(`${c.type}/`));
+    // isType names a TypeRef and matches `exact` or `is-a` (core.lumen.md#listCondition). `is-a` reads the
+    // type's declared supertypes, and this scope declares no BeadType, so a type is-a only itself.
+    if (c.kind === "is-type") {
+      if (typeof c.type?.type !== "string" || !["exact", "is-a", undefined].includes(c.match))
+        fail(400, "invalid-parameter", "isType takes a TypeRef and matches exact or is-a");
+      return rep.type === c.type.type;
+    }
     const f = field(rep, c.field);
     if (c.kind === "has") return f.present;
     if (c.kind === "missing") return !f.present;
@@ -414,7 +421,7 @@ export async function startReference({ variant } = {}) {
         current(target) &&
         !current(target).retired
       )
-        fail(400, "invalid-target", "An alias may not name an alias");
+        fail(400, "invalid-parameter", "An alias may not name an alias");
       const occupant = current(name);
       if (occupant && !occupant.retired)
         fail(409, "identity-taken", "The name is a live resource id");
@@ -738,8 +745,12 @@ export async function startReference({ variant } = {}) {
     id: { id: "sys/changes", rev: "channel-1" },
     type: "channel",
     body: {
+      memberName: "sys/changes",
       pushSchema: null,
-      pullSchema: { kind: "json-schema", text: '{"$ref":"#/components/schemas/ChangeEvent"}' },
+      pullSchema: {
+        kind: "json-type",
+        jsonSchema: { kind: "inline", text: '{"$ref":"#/components/schemas/ChangeEvent"}' },
+      },
       direction: "source",
       retention: { kind: "forever" },
       cardinality: "broadcast",
@@ -1008,8 +1019,14 @@ export async function startReference({ variant } = {}) {
         return pull(req, url, p);
       if (fence >= 0 && left === "sys/changes" && action === "push")
         fail(405, "channel-not-pushable", "The changefeed is a source");
-      if (fence >= 0 && action === "call" && m === "POST" && left.startsWith("stdlib/"))
-        return call(req, url, p, left.slice(7), raw);
+      // An installed member is called at its own address (core.lumen.md#PathString, core.lumen.md#call).
+      if (
+        fence >= 0 &&
+        action === "call" &&
+        m === "POST" &&
+        left.startsWith("sys/packages/stdlib/")
+      )
+        return call(req, url, p, left.slice("sys/packages/stdlib/".length), raw);
       fail(404, "resource-not-found", "Unknown action");
     }
     if (path === "" && m === "GET") {
@@ -1024,7 +1041,9 @@ export async function startReference({ variant } = {}) {
         },
       };
     }
-    // The capabilities and the channel are intrinsic, and each has one revision (core.lumen.md#rep // L373-375): pinned at it, a get is the same representation; at any other, missing.
+    // The capabilities and the channel are intrinsic, and each carries a rev (core.lumen.md#rep,
+    // core.lumen.md#StorageClass). Core does not require a pinned get of one to resolve; this provider answers one
+    // at that rev with the same representation, and at any other as missing.
     const pinnedAt = (rev) => {
       const at = url.searchParams.get("revision");
       if (at !== null && at !== rev) fail(404, "resource-not-found", "No such revision");
@@ -1045,7 +1064,11 @@ export async function startReference({ variant } = {}) {
     if (path === "sys/changes" && m === "GET") {
       if (v("bareChannelPull")) return pull(req, url, p);
       if (v("pinnedChannelRefused") && url.searchParams.has("revision"))
-        fail(400, "invalid-parameter", "Unknown parameter revision");
+        fail(400, "invalid-parameter", "An intrinsic resource is not pinnable");
+      if (v("pinnedChannelStale") && url.searchParams.has("revision")) {
+        const stale = channel();
+        return { status: 200, body: { ...stale, body: { ...stale.body, direction: "sink" } } };
+      }
       pinnedAt(channel().id.rev);
       return { status: 200, body: channel() };
     }
