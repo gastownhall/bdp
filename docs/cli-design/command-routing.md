@@ -619,8 +619,17 @@ cannot by itself (section 6); it can once the type projects its edges. *Alternat
 "natively" means and covers every type; it is a Core wire addition, Lydia's to judge, and fits
 with the expandable-name set Core already defers to 0.2.4. (c) needs no Core change and makes a
 bare `show` a `call`; it has three gaps (#770) and no service offers it.
-*Recommendation:* (a) now. Put (b) to Lydia as the generic answer for 0.2.4, and keep (c) for
-real traversal, which is what it is for.
+*Recommendation:* (a) now, for issues. For every other type, (c) with its gaps closed.
+
+*Lydia's read, 2026-12-09 (she owns `core.lumen`; a lean, not a ruling):* not (b). An inbound
+lookup is a query over other resources, which needs an index by target on every store, in
+Core's floor read. It would be the first selector clause valid on only one of the three reads
+that share the selector. And Core itself would be returning content the resource's revision
+cannot validate. If it went into Core anyway: 0.2.4 at the earliest, and as new clauses, not
+reserved `expand` names. I first leaned to (b) for the generic case and now agree with her:
+(c) keeps the cap, the count and the visibility rule in one operation's contract. Donna asked
+whether this is "just a matter of adding a couple of clauses to the selector"; the sketch and
+what it would take are on #770.
 
 **D10. What the default does where the service can carry neither.**
 *Context:* true of all four services today. D5 says a command with no single carrier is
