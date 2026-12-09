@@ -53,7 +53,27 @@ def from_literate(md):
             continue
         prose.append(l)
     flush()
-    return out
+    # The `## Name` declaration markers are not in the literate source (the heading names the
+    # declaration); put each back above the declaration's leading `///` lines. A doc run may span
+    # blank lines and `//` commentary that sits between it and its declaration.
+    at = {}
+    for k, l in enumerate(out):
+        m = re.match(r'^(?:abstract\s+|idempotent\s+|safe\s+)*(?:type|fn|command|channel)\s+([A-Za-z_]\w*)', l)
+        if not m:
+            continue
+        s, first = k, None
+        while s > 0 and (out[s - 1].startswith('//') or out[s - 1] == ''):
+            s -= 1
+            if out[s].startswith('///'):
+                first = s
+        if first is not None:
+            at[first] = m.group(1)
+    res = []
+    for k, l in enumerate(out):
+        if k in at:
+            res.append('## ' + at[k])
+        res.append(l)
+    return res
 
 src = open(sys.argv[1], encoding='utf-8').read()
 src = from_literate(src) if sys.argv[1].endswith('.lumen.md') else src.split('\n')

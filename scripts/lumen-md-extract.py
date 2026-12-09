@@ -13,6 +13,7 @@
 # Usage:
 #   lumen-md-extract.py <in.lumen.md> [out.lumen]     # write (or stdout) the .lumen
 #   lumen-md-extract.py --check <in.lumen.md> <out.lumen>   # drift check (exit 1 on drift)
+#   --markers (core) restores the `## Name` line above each top-level declaration.
 #   --lower (before the other arguments) lowers `///` doc comments and `---` metadata to
 #   the legacy `/// key:` form the generators read (see lower_doc_comments).
 import os, re, sys
@@ -146,17 +147,48 @@ def _rejoin_unprojected(out, where):
     return res
 
 
-def extract(md_text, source_name=None, lower=False):
+# Declaration markers (`--markers`, BDP core). Core's consumers (the conformance gate, the
+# provider kit's history) read a `## Name` line above each top-level declaration of the
+# extract. In the literate source the declaration's name is its Markdown heading, so the
+# marker is not written there: the extractor puts it back, above the declaration's leading
+# `///` lines (a doc run may span blank lines, and may sit in an earlier block).
+_DECL_RE = re.compile(r'^(?:abstract\s+|idempotent\s+|safe\s+)*(?:type|fn|command|channel)\s+([A-Za-z_]\w*)')
+
+
+def add_markers(lines):
+    at = {}
+    for k, line in enumerate(lines):
+        m = _DECL_RE.match(line)
+        if not m:
+            continue
+        s = k
+        while s > 0 and (lines[s - 1].startswith('///') or
+                         (lines[s - 1] == '' and s > 1 and lines[s - 2].startswith('///'))):
+            s -= 1
+        at[s] = m.group(1)
+    out = []
+    for k, line in enumerate(lines):
+        if k in at:
+            out.append('## ' + at[k])
+        out.append(line)
+    return out
+
+
+def extract(md_text, source_name=None, lower=False, markers=False):
     name = source_name or 'the source .lumen.md'
     blocks = [m.group(1).rstrip('\n') for m in _FENCE_RE.finditer(md_text)]
     if lower:
         blocks = [lower_doc_comments(b, name) for b in blocks]
-    return _generated_header(name) + '\n' + '\n\n'.join(blocks).rstrip('\n') + '\n'
+    body = '\n\n'.join(blocks).rstrip('\n')
+    if markers:
+        body = '\n'.join(add_markers(body.split('\n')))
+    return _generated_header(name) + '\n' + body + '\n'
 
 def main():
     args = sys.argv[1:]
-    lower = bool(args) and args[0] == '--lower'
-    if lower:
+    lower = markers = False
+    while args and args[0] in ('--lower', '--markers'):
+        lower, markers = lower or args[0] == '--lower', markers or args[0] == '--markers'
         args = args[1:]
     if args and args[0] == '--check':
         if len(args) != 3:
@@ -164,7 +196,7 @@ def main():
             sys.exit(2)
         md = open(args[1], encoding='utf-8').read()
         want = open(args[2], encoding='utf-8').read()
-        got = extract(md, os.path.basename(args[1]), lower)
+        got = extract(md, os.path.basename(args[1]), lower, markers)
         if got != want:
             print(f'DRIFT: extract({args[1]}) != {args[2]} — regenerate the .lumen', file=sys.stderr)
             sys.exit(1)
@@ -174,7 +206,7 @@ def main():
         print('usage: lumen-md-extract.py <in.lumen.md> [out.lumen]', file=sys.stderr)
         sys.exit(2)
     md = open(args[0], encoding='utf-8').read()
-    out = extract(md, os.path.basename(args[0]), lower)
+    out = extract(md, os.path.basename(args[0]), lower, markers)
     if len(args) > 1:
         open(args[1], 'w', encoding='utf-8').write(out)
     else:

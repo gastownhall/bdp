@@ -44,8 +44,8 @@ test("a scope that refuses a pinned get of an intrinsic resource passes every ob
 
 // Every obligation cites the Core text it checks BY NAME, never by line: a line cite breaks the
 // moment text moves, and before this change 157 of 209 named cites had already drifted to the
-// wrong declaration. An anchor is `core.lumen.md#<X>`, where X is a declaration (its `## X` line
-// inside a lumen! block), a section or part (`§3.1`, `§3`, `§0`), an Appendix D item (`D.6`), or an
+// wrong declaration. An anchor is `core.lumen.md#<X>`, where X is a declaration (its `#### `X``
+// heading), a section or part (`§3.1`, `§3`, `§0`), an Appendix D item (`D.6`), or an
 // appendix (`Appendix D`). An anchor that resolves to nothing means the spec moved under the
 // profile. Obligation-level precision comes with the stable obligation ids (#756).
 test("every obligation cites a Core anchor that exists", () => {
@@ -55,7 +55,7 @@ test("every obligation cites a Core anchor that exists", () => {
   ).split("\n");
   // Each anchor form: the line shape that declares it, and the name a cite uses for it.
   const anchorForms = [
-    [/^## (\w+)$/, (x) => x],
+    [/^#### (`\w+`(?: · `\w+`)*)$/, (x) => x.match(/\w+/g)],
     [/^### (\d+\.\d+) /, (x) => `§${x}`],
     [/^## (\d+)\. /, (x) => `§${x}`],
     [/^### (§\d+)\./, (x) => x],
@@ -67,7 +67,7 @@ test("every obligation cites a Core anchor that exists", () => {
     for (const [form, name] of anchorForms) {
       const m = form.exec(l);
       if (m) {
-        names.add(name(m[1]));
+        for (const n of [name(m[1])].flat()) names.add(n);
         break;
       }
     }
