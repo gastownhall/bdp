@@ -420,7 +420,7 @@ a Core gap, #744. Moving closed issues between services is something the bridge 
 | (b) alone | rejected | accepted: a coherent closed issue, but `closeIssue`'s own checks (open children) did not run | works |
 | (a) + (b) | rejected | rejected | does not work by current-state import |
 
-I recommend **(b) alone for 0.2.3**, and Lydia agrees. It stops the damage that actually
+**Ruled (Donna, 2026-12-09): (b) alone for 0.2.3.** That was my recommendation, and Lydia agrees. It stops the damage that actually
 happens, the incoherent issue, and keeps import working. (a) waits on #744.
 
 To be plain about what that leaves open: with (b) alone, a patch that writes `status` and
@@ -491,7 +491,8 @@ categories and sends a plain `patch` for the ordinary changes. *Trade-off:* (b) 
 store, but it needs a new discovery surface and a second copy of the rule in the client.
 *Recommendation:* (a) now. Revisit if the categories get reflected.
 
-**D4. A raw `patch` that would break a type's declared requirement is rejected.**
+**D4. A raw `patch` that would break a type's declared requirement is rejected.** *Ruled
+2026-12-09: yes, the invariant alone for 0.2.3; the `readonly` bundle waits on #744.*
 Laid out in full under "What a raw patch should do". *Alternatives:* the patch gains the close
 logic; it is rejected; it sets the field blindly. *Recommendation:* rejected, and only when the
 service hosts the type, the type declares the requirement, and the patch's result breaks it.
