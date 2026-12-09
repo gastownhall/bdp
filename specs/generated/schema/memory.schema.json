@@ -3,11 +3,11 @@
   "$id": "https://github.com/gastownhall/bdp/specs/generated/schema/memory.schema.json",
   "$defs": {
     "markdown": {
-      "description": "Markdown text — a nominal string (lowers to a nominal over string).",
+      "description": "Markdown text. It is a nominal refinement of `string`, and it lowers to a nominal over `string`.",
       "type": "string"
     },
     "Memory": {
-      "description": "Memory — a unit of arbitrary knowledge. Plain memories exist and the Constraint family refines subtypes. `title`/`status` are the named-content labels; `body` is Markdown and MAY be empty.",
+      "description": "A unit of arbitrary knowledge.",
       "allOf": [
         {
           "$ref": "core.schema.json#/$defs/Bead"
@@ -39,7 +39,7 @@
       ]
     },
     "Constraint": {
-      "description": "Constraint — an obligation expressed as a Memory. Abstract: only the concrete subtypes below are instantiated (creation requires a concrete Type; a read may select the family through the abstract name).",
+      "description": "The abstract base of the family. Only the four concrete subtypes below are instantiated: creating one requires a concrete type, while a read may select the whole family through the abstract name.",
       "allOf": [
         {
           "$ref": "#/$defs/Memory"
@@ -111,7 +111,7 @@
       ]
     },
     "References": {
-      "description": "References — a context pointer linking a Memory and any resource, the Memory on EITHER end. UNOWNED: a write revises neither endpoint. The canonical \"this refers to that\".",
+      "description": "A context pointer between a Memory and any resource: the canonical \"this refers to that\". It is unowned, so writing it revises neither endpoint.",
       "allOf": [
         {
           "$ref": "core.schema.json#/$defs/rel"
@@ -124,11 +124,11 @@
       ]
     },
     "SupersededBy": {
-      "description": "SupersededBy — normative succession: OLD (source) has been replaced by NEW (target); readers should follow NEW for current guidance. OWNED by OLD: recording it revises OLD, not NEW. Both endpoints are distinct Memory identities.",
+      "description": "Normative succession: the old Memory (source) has been replaced by the new one (target), and readers should follow the new one for current guidance.",
       "$comment": "UNLOWERED: acyclic rel<Memory, Memory> {}"
     },
     "Requires": {
-      "description": "Requires — a necessary-dependency Link between two Constraints: SOURCE's obligations include TARGET, which is maintained independently. OWNED by SOURCE. Stating the dependency neither executes either Constraint nor proves satisfaction.",
+      "description": "A necessary dependency between two Constraints: the source's obligations include the target, which is maintained independently. The source owns the link.",
       "allOf": [
         {
           "$ref": "core.schema.json#/$defs/rel"
@@ -141,11 +141,11 @@
       ]
     },
     "Subrequirement": {
-      "description": "Subrequirement — CHILD (target) is a subrequirement of PARENT (source), nested arbitrarily deep; a refinement of `Requires` (a subrequirement is a necessary dependency). OWNED by PARENT. Matches `Specification` nesting `Requirement`|`Scenario`.",
+      "description": "The child (target) is a subrequirement of the parent (source), nested to any depth. The parent owns the link.",
       "$comment": "UNLOWERED: Requires, acyclic rel<Constraint, Constraint> {}"
     },
     "SubjectTo": {
-      "description": "SubjectTo — a declaration that SUBJECT (source) is governed by CONSTRAINT (target). SOURCE may be any Bead whose installed Type and writer support ownership of this Link; the target is a Constraint. OWNED by SUBJECT (under its installed ownership declaration).",
+      "description": "A declaration that a subject (source) is governed by a Constraint (target). The source may be any Bead whose installed type and writer support owning this link, and the subject owns the link under that installed ownership.",
       "allOf": [
         {
           "$ref": "core.schema.json#/$defs/rel"
@@ -158,7 +158,7 @@
       ]
     },
     "MemorySummary": {
-      "description": "MemorySummary — the lean row view of a Memory for lists and traversals: its ref and the two content labels, no body and no provenance. Full content via `recall`; full envelope via `bd show`.",
+      "description": "The lean row for lists and traversals: the Memory's ref and its two labels, with no body and no provenance. Use `recall` for the full content and `bd show` for the full envelope.",
       "type": "object",
       "properties": {
         "ref": {
@@ -177,7 +177,7 @@
       "additionalProperties": false
     },
     "MemoryView": {
-      "description": "MemoryView — the lean single-Memory view: the `body` content and the `title`/`status` labels, without the provenance envelope. `bd show` returns the full `rep<Memory>`.",
+      "description": "The lean single-Memory view: the `body` and the `title` and `status` labels, without the provenance envelope.",
       "type": "object",
       "properties": {
         "title": {

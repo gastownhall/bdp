@@ -7,7 +7,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "reference",
-      "summary": "Create a References Link between a Memory and any resource (the Memory on either end; unowned; §1.3.1)",
+      "summary": "Creates a References link between a Memory and any resource, with the Memory on either end (§1.3.1).",
       "parameters": [
         {
           "name": "source",
@@ -31,7 +31,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "supersede",
-      "summary": "Record that OLD is superseded by NEW — creates the ≤1 outgoing, acyclic `SupersededBy` Link owned by OLD (§1.3.2)",
+      "summary": "Records that the old Memory is superseded by the new one, creating the `SupersededBy` link owned by the old Memory (§1.3.2)",
       "parameters": [
         {
           "name": "old",
@@ -55,7 +55,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "requires",
-      "summary": "Record that one Constraint requires another — creates the owned, cyclic `Requires` Link (§1.3.3)",
+      "summary": "Records that one Constraint requires another, creating the owned `Requires` link (§1.3.3)",
       "parameters": [
         {
           "name": "dependent",
@@ -79,7 +79,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "subrequirement",
-      "summary": "Nest a Constraint as a subrequirement of another — creates the owned, ≤1-incoming, acyclic `Subrequirement` Link (§1.3.4)",
+      "summary": "Nests one Constraint as a subrequirement of another, creating the owned `Subrequirement` link (§1.3.4)",
       "parameters": [
         {
           "name": "parent",
@@ -103,7 +103,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "subject-to",
-      "summary": "Declare that a Bead is subject to a Constraint — creates the owned `SubjectTo` Link (§1.3.5)",
+      "summary": "Declares that a Bead is subject to a Constraint, creating the owned `SubjectTo` link (§1.3.5).",
       "parameters": [
         {
           "name": "subject",
@@ -127,7 +127,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "references",
-      "summary": "The direct-and-onward context of a resource — the resources reached by following References from the root(s), to `depth`",
+      "summary": "The context of a resource: the resources reached by following References from the root, out to `depth`.",
       "parameters": [
         {
           "name": "root",
@@ -148,7 +148,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "referenced-by",
-      "summary": "The resources that directly reference the root — the incoming References (one hop)",
+      "summary": "The resources that directly reference the root: its incoming References, one hop.",
       "parameters": [
         {
           "name": "root",
@@ -164,7 +164,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "successor",
-      "summary": "The replacement path from a Memory — the acyclic SupersededBy chain of successors, followed to `depth`",
+      "summary": "A Memory's replacement path: the acyclic chain of successors, followed out to `depth`.",
       "parameters": [
         {
           "name": "root",
@@ -185,7 +185,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "supersedes",
-      "summary": "The Memories directly superseded BY the root — the incoming SupersededBy Links (one hop)",
+      "summary": "The Memories the root directly supersedes: its incoming SupersededBy links, one hop.",
       "parameters": [
         {
           "name": "root",
@@ -201,7 +201,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "requirements",
-      "summary": "A Constraint's requirements — the Constraints reached by following Requires (Subrequirement included, as a Requires refinement) from the roo",
+      "summary": "A Constraint's requirements: the Constraints reached by following Requires from the root, out to `depth`",
       "parameters": [
         {
           "name": "root",
@@ -222,7 +222,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "required-by",
-      "summary": "The Constraints that directly require the root — the incoming Requires Links (one hop)",
+      "summary": "The Constraints that directly require the root: its incoming Requires links, one hop.",
       "parameters": [
         {
           "name": "root",
@@ -238,7 +238,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "subrequirements",
-      "summary": "A Constraint's subrequirements — its child subrequirements over the Subrequirement subgraph, to `depth` (nested children shown before other ",
+      "summary": "A Constraint's subrequirements over the Subrequirement subgraph, out to `depth`",
       "parameters": [
         {
           "name": "root",
@@ -259,7 +259,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "parent",
-      "summary": "The ≤1 parent of a Constraint — the incoming Subrequirement Link (one hop; 0 or 1)",
+      "summary": "A Constraint's parent: its incoming Subrequirement link, one hop, so zero or one result.",
       "parameters": [
         {
           "name": "root",
@@ -275,7 +275,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "constraints",
-      "summary": "The obligations explicitly governing a subject — the Constraints reached from the subject over SubjectTo, then those Constraints' Requires (",
+      "summary": "The obligations that explicitly govern a subject: the Constraints it is subject to, then what those Constraints require.",
       "parameters": [
         {
           "name": "subject",
@@ -291,7 +291,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "subjects",
-      "summary": "The subjects directly subject to a Constraint — the incoming SubjectTo Links (one hop, direct only)",
+      "summary": "The subjects directly subject to a Constraint: its incoming SubjectTo links, one hop.",
       "parameters": [
         {
           "name": "constraint",
@@ -307,7 +307,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "remember",
-      "summary": "Remember a Memory — create one, or upsert onto `--key` when given; the Memory spelling of `put`/`create` (§2.A)",
+      "summary": "Creates a Memory, or upserts onto `--key` when one is given: the Memory spelling of `put` or `create`.",
       "parameters": [
         {
           "name": "title",
@@ -333,7 +333,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "recall",
-      "summary": "Recall a Memory by id — returns its content (`title`/`status`/`body`), not the provenance envelope; `bd show`/`get` is the full `rep<Memory>",
+      "summary": "Reads a Memory by id and returns its content (`title`, `status` and `body`), not the provenance envelope",
       "parameters": [
         {
           "name": "key",
@@ -349,7 +349,7 @@
       "safe": false,
       "idempotent": true,
       "cli": "forget",
-      "summary": "Forget a Memory by id — the Memory spelling of `delete`; returns the tombstone `Rev` ([[core.lumen#delete]])",
+      "summary": "Deletes a Memory by id: the Memory spelling of `delete`",
       "parameters": [
         {
           "name": "key",
@@ -365,7 +365,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "memories",
-      "summary": "List Memories — the Memory spelling of `list`, optionally narrowed by `searchText`; returns lean `MemorySummary` rows (`recall`/`bd show` fo",
+      "summary": "Lists Memories, optionally narrowed by `searchText`, as lean `MemorySummary` rows",
       "parameters": [
         {
           "name": "searchText",

@@ -6,7 +6,7 @@
       "operation": "query",
       "safe": true,
       "idempotent": false,
-      "summary": "The full query — list's rich sibling",
+      "summary": "The current resources in `scope` that match a `QueryExpr`, ordered by `sort` and projected by `select`",
       "parameters": [
         {
           "name": "scope",
@@ -42,7 +42,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "search",
-      "summary": "Ranked text search over resource bodies in `scope` — the matches for `text`, best first",
+      "summary": "Ranked text search over resource bodies in `scope`: the matches for `text`, best first",
       "parameters": [
         {
           "name": "scope",
@@ -83,7 +83,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "graph",
-      "summary": "Traverse relationships from one or more roots into a `Subgraph`",
+      "summary": "Traverses relationships from one or more roots into a `Subgraph`: the generic form of `issue`'s `getDependencyTree`, over any `rel<>`.",
       "parameters": [
         {
           "name": "roots",
@@ -118,7 +118,7 @@
       "operation": "batch",
       "safe": false,
       "idempotent": false,
-      "summary": "Run many invocations in one request",
+      "summary": "Runs many invocations in one request, applying the items in array order",
       "parameters": [
         {
           "name": "items",
@@ -139,7 +139,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "count",
-      "summary": "The number of current resources in `scope` matching `where` — the aggregate reduction of `query`/`list`, computed service-side (no bodies re",
+      "summary": "The number of current resources in `scope` that match `where`, computed by the service with no bodies returned.",
       "parameters": [
         {
           "name": "scope",
@@ -160,7 +160,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "get",
-      "summary": "Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot, returned as `found` + `missing`",
+      "summary": "Resolves many refs within one scope against a single consistent snapshot, and returns them split into `found` and `missing`.",
       "parameters": [
         {
           "name": "refs",
@@ -180,7 +180,7 @@
       "operation": "stale",
       "safe": true,
       "idempotent": false,
-      "summary": "Resources not updated within `olderThan` — the \"possibly abandoned\" view (native `bd stale`)",
+      "summary": "Resources not updated within `olderThan`: the \"possibly abandoned\" view (native `bd stale`).",
       "parameters": [
         {
           "name": "olderThan",
@@ -205,7 +205,7 @@
       "operation": "duplicates",
       "safe": true,
       "idempotent": false,
-      "summary": "Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical, grouped (native `bd duplicates`, detection ",
+      "summary": "Groups of resources whose content is exactly identical (native `bd duplicates`, the detection half).",
       "parameters": [
         {
           "name": "type",
@@ -230,7 +230,7 @@
       "operation": "similar",
       "safe": true,
       "idempotent": false,
-      "summary": "Similar (not identical) resource PAIRS, ranked — the fuzzy counterpart to `duplicates` (native `bd find-duplicates`)",
+      "summary": "Pairs of similar (not identical) resources, ranked: the fuzzy counterpart to `duplicates` (native `bd find-duplicates`)",
       "parameters": [
         {
           "name": "type",
@@ -270,7 +270,7 @@
       "operation": "lint",
       "safe": true,
       "idempotent": false,
-      "summary": "Validate resources against their TYPE's declared requirements and report what is missing/ill-formed — never auto-fixing (native `bd lint`, w",
+      "summary": "Checks resources against their **type's** declared requirements and reports what is missing or ill-formed (native `bd lint`, which only repo",
       "parameters": [
         {
           "name": "where",
@@ -291,7 +291,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "delete",
-      "summary": "Multi-id retire — the stdlib facade over the core [[core.lumen#delete]] primitive (the generic form of native `bd delete <id>...`, and of v0",
+      "summary": "Retires many resources: the `stdlib` facade over core's [[core.lumen#delete]] primitive, with a per-batch `cascade` and `dryRun`.",
       "parameters": [
         {
           "name": "refs",
@@ -326,7 +326,7 @@
       "operation": "reflect",
       "safe": true,
       "idempotent": false,
-      "summary": "Enumerate the PackageMembers a scope hosts — its reflected type / operation / channel DECLARATIONS (native `bd reflect`)",
+      "summary": "Enumerates the `PackageMember`s a scope hosts: its reflected type, operation and channel declarations (native `bd reflect`).",
       "parameters": [
         {
           "name": "authority",

@@ -336,6 +336,42 @@ def lower_literate(md_text, where='source'):
     return '\n'.join(l for _, lines in segs for l in lines)
 
 
+# Heading prose is the description (donnabox/lumen#47 §1). In a doc-comment package, the prose
+# between a declaration's heading and its block is the declaration's description: before
+# lowering, it is put at the head of the block as a `---:` line. A block whose declaration
+# already carries a top-level `---:` is an error (one declaration, one description).
+def prose_about(md_text, where='source'):
+    lines, out, last_head = md_text.split('\n'), [], None
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if re.match(r'^#{1,6} ', line):
+            last_head = len(out)
+        if re.match(r'^```' + re.escape(FENCE) + r'[ \t]*$', line):
+            j, has_about = i + 1, False
+            while j < len(lines) and re.match(r'^---(?:: | [A-Za-z])', lines[j]):
+                has_about = has_about or lines[j].startswith('---: ')
+                j += 1
+            top = j < len(lines) and _DECL_RE.match(lines[j])
+            if top and last_head is not None:
+                prose = [l.strip() for l in out[last_head + 1:] if l.strip()]
+                # only plain paragraphs: a list or table under the heading is not a description
+                if prose and not any(l.startswith(('```', '|', '- ', '* ', '>')) for l in prose):
+                    if has_about:
+                        raise LoweringError(f'{where}: a declaration with heading prose also '
+                                            f'carries `---:`: {lines[i + 1][:60]!r}')
+                    import json
+                    out.append(line)
+                    out.append('---: ' + json.dumps(' '.join(prose), ensure_ascii=False))
+                    last_head = None
+                    i += 1
+                    continue
+            last_head = None
+        out.append(line)
+        i += 1
+    return '\n'.join(out)
+
+
 # Declaration markers (`--markers`, BDP core). Core's consumers (the conformance gate, the
 # provider kit's history) read a `## Name` line above each top-level declaration of the
 # extract. In the literate source the declaration's name is its Markdown heading, so the
@@ -367,6 +403,8 @@ def extract(md_text, source_name=None, lower=False, markers=False, attrs=False):
     name = source_name or 'the source .lumen.md'
     if attrs:
         md_text = lower_literate(md_text, name)
+    if lower:
+        md_text = prose_about(md_text, name)
     blocks = [m.group(1).rstrip('\n') for m in _FENCE_RE.finditer(md_text)]
     if lower:
         blocks = [lower_doc_comments(b, name) for b in blocks]

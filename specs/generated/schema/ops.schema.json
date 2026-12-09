@@ -3,7 +3,7 @@
   "$id": "https://github.com/gastownhall/bdp/specs/generated/schema/ops.schema.json",
   "$defs": {
     "HealthReport": {
-      "description": "What `health` returns — overall status, optional per-stage timings (resolve / open / query), and an optional human detail.",
+      "description": "What `health` returns.",
       "type": "object",
       "properties": {
         "status": {
@@ -28,11 +28,11 @@
       "additionalProperties": false
     },
     "ConfigKey": {
-      "description": "A configuration key — a dotted namespace (`jira.url`, `claim.pools`, `storage-class.wisp`). Reserved/internal namespaces (`kv.*`, `memory.*`, `sync.*`, …) are refused here.",
+      "description": "A dotted configuration key, such as `jira.url`, `claim.pools` or `storage-class.wisp`. It is a nominal refinement of `string` (`is`), so a key is its own named type rather than any string.",
       "type": "string"
     },
     "ConfigEntry": {
-      "description": "One configuration entry — its key, its string value, and where the effective value comes from (the scope, or a client-side override).",
+      "description": "One configuration entry.",
       "type": "object",
       "properties": {
         "key": {
@@ -57,7 +57,7 @@
       "additionalProperties": false
     },
     "MaintenanceReport": {
-      "description": "What `maintain` reports — bytes reclaimed (when known), and a per-phase breakdown (each phase names what it did and whether it was skipped).",
+      "description": "What `maintain` reports.",
       "type": "object",
       "properties": {
         "reclaimedBytes": {
@@ -76,7 +76,7 @@
       "additionalProperties": false
     },
     "MaintenancePhase": {
-      "description": "One maintenance phase's outcome.",
+      "description": "One phase's outcome.",
       "type": "object",
       "properties": {
         "name": {
@@ -97,7 +97,7 @@
       "additionalProperties": false
     },
     "PurgeReport": {
-      "description": "What `purge` removed — the primary count plus cascaded dependent counts.",
+      "description": "What `purge` removed (or, under `dryRun`, would remove).",
       "type": "object",
       "properties": {
         "purged": {
@@ -122,7 +122,7 @@
       "additionalProperties": false
     },
     "RecomputeReport": {
-      "description": "How many projection rows were corrected (or would be, under `dryRun`).",
+      "description": "What `recompute` reports.",
       "type": "object",
       "properties": {
         "corrected": {

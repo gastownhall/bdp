@@ -7,7 +7,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "ready",
-      "summary": "Ready work — the CLAIMABLE FRONTIER: issues that are open (closedAt null), unblocked, not deferred, AND not already claimed / in_progress",
+      "summary": "The claimable frontier: issues that are open (`closedAt` null), unblocked, not deferred, and not already claimed or in progress",
       "parameters": [
         {
           "name": "type",
@@ -38,7 +38,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "ready-count",
-      "summary": "Count of ready work (the claimable frontier; see `listReadyWork`)",
+      "summary": "How many issues are ready: the size of the claimable frontier (see `listReadyWork`)",
       "parameters": [
         {
           "name": "type",
@@ -59,7 +59,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "blocked",
-      "summary": "Blocked issues — open issues with at least one open blocker",
+      "summary": "Open issues with at least one open blocker",
       "parameters": [
         {
           "name": "type",
@@ -80,7 +80,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "context",
-      "summary": "Work-shaping context for an actor — the standard \"what should I do\" projection",
+      "summary": "Work-shaping context for an actor: the standard \"what should I do\" projection",
       "parameters": [
         {
           "name": "assignee",
@@ -106,7 +106,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "claim",
-      "summary": "Claim an issue for the acting principal (the actor rides in provenance, never a parameter)",
+      "summary": "Claims an issue for the acting principal",
       "parameters": [
         {
           "name": "issue",
@@ -125,7 +125,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "claim-next",
-      "summary": "Claim the next ready issue for the acting principal",
+      "summary": "Claims the next ready issue for the acting principal",
       "parameters": [
         {
           "name": "type",
@@ -144,7 +144,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "unclaim",
-      "summary": "Release a claimed issue",
+      "summary": "Releases a claimed issue",
       "parameters": [
         {
           "name": "issue",
@@ -168,7 +168,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "heartbeat",
-      "summary": "Refresh the lease/fence on a claimed issue",
+      "summary": "Refreshes the lease on a claimed issue",
       "parameters": [
         {
           "name": "issue",
@@ -187,7 +187,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "close",
-      "summary": "Close an issue, recording a reason",
+      "summary": "Closes an issue, recording a reason",
       "parameters": [
         {
           "name": "issue",
@@ -216,7 +216,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "reopen",
-      "summary": "Reopen a closed issue, recording a reason",
+      "summary": "Reopens a closed issue, recording a reason",
       "parameters": [
         {
           "name": "issue",
@@ -240,7 +240,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "advance",
-      "summary": "Advance a molecule/workflow step on an issue",
+      "summary": "Advances a molecule or workflow step on an issue",
       "parameters": [
         {
           "name": "issue",
@@ -259,7 +259,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "defer",
-      "summary": "Defer an issue out of ready work until a time (or indefinitely) — a lifecycle verb that sets `deferUntil`; `bd defer <id>`",
+      "summary": "Defers an issue out of ready work until a time, or indefinitely",
       "parameters": [
         {
           "name": "issue",
@@ -280,7 +280,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "reclaim",
-      "summary": "Reclaim issues whose lease has expired",
+      "summary": "Reclaims issues whose lease has expired",
       "parameters": [
         {
           "name": "where",
@@ -296,7 +296,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "comment",
-      "summary": "Add a comment — writes a stdlib `Comment` annotation ([[stdlib.lumen#Comment]]) targeting the issue (rev-neutral); `author` is projected fro",
+      "summary": "Adds a comment: writes a `stdlib` `Comment` annotation ([[stdlib.lumen#Comment]]) targeting the issue, rev-neutrally",
       "parameters": [
         {
           "name": "issue",
@@ -317,7 +317,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "metadata compare-and-set",
-      "summary": "Compare-and-set a metadata value under optimistic concurrency",
+      "summary": "Sets a metadata value only if it still holds the expected value (optimistic concurrency)",
       "parameters": [
         {
           "name": "issue",
@@ -351,7 +351,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "purge",
-      "summary": "Sweep closed/stale issues — the prune/purge batch (differs only in tier defaults)",
+      "summary": "Sweeps closed or stale issues: the purge and prune batch, which differ only in tier defaults",
       "parameters": [
         {
           "name": "tier",
@@ -372,7 +372,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "dep add",
-      "summary": "Add a dependency edge — CREATES a Dependency resource (default concrete type `Blocks`) with create-semantics (fail-if-exists)",
+      "summary": "Adds a dependency edge: creates a `Dependency` resource (by default a `Blocks`) with fail-if-exists semantics",
       "parameters": [
         {
           "name": "source",
@@ -406,7 +406,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "dep remove",
-      "summary": "Remove a dependency edge — DELETES (tombstones) the Dependency resource, identified by its `(source, target)` pair — one edge per pair, so n",
+      "summary": "Removes a dependency edge: deletes (tombstones) the `Dependency` identified by its `(source, target)` pair",
       "parameters": [
         {
           "name": "source",
@@ -427,7 +427,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "dep edges",
-      "summary": "The dependency edges of an issue — the Dependency resources on a source",
+      "summary": "The dependency edges of an issue: the `Dependency` resources on a source",
       "parameters": [
         {
           "name": "source",
@@ -448,7 +448,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "dep count",
-      "summary": "Count dependency edges",
+      "summary": "Counts dependency edges",
       "parameters": [
         {
           "name": "source",
@@ -469,7 +469,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "dep list",
-      "summary": "Related issues — the targets reached from a source across the dependency relations",
+      "summary": "The issues reached from a source across the dependency relations",
       "parameters": [
         {
           "name": "source",
@@ -490,7 +490,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "dep tree",
-      "summary": "The dependency tree from a root — the transitive closure over the hard-blocking subgraph",
+      "summary": "The dependency tree from a root: the transitive closure over the hard-blocking subgraph",
       "parameters": [
         {
           "name": "root",
@@ -511,7 +511,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "dep cycles",
-      "summary": "Dependency cycles — the reported blocking cycles, over `Blocks` + `ConditionalBlocks` (`WaitsFor`'s mutual waits are legitimate and excluded",
+      "summary": "The blocking cycles over `Blocks` and `ConditionalBlocks`",
       "parameters": [],
       "returns": "[ [ rep<Issue> ] ]"
     },
@@ -521,7 +521,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "blocking-annotations",
-      "summary": "Blocking annotations — the open blockers that make issues blocked",
+      "summary": "The open blockers that make issues blocked",
       "parameters": [
         {
           "name": "issue",

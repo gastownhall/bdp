@@ -3,11 +3,11 @@
   "$id": "https://github.com/gastownhall/bdp/specs/generated/schema/stdlib.schema.json",
   "$defs": {
     "text": {
-      "description": "Free text — a nominal string.",
+      "description": "Free text: a nominal refinement of `string`.",
       "type": "string"
     },
     "Annotation": {
-      "description": "Annotation — a rev-neutral resource that points AT a target resource and carries its own payload. `abstract` — only the concrete annotations below are instantiated.",
+      "description": "A resource that points at a target resource and carries its own payload. It is abstract: only the concrete annotations below are instantiated.",
       "allOf": [
         {
           "$ref": "core.schema.json#/$defs/Bead"
@@ -27,7 +27,7 @@
       ]
     },
     "Comment": {
-      "description": "Comment — free-text commentary on a target resource.",
+      "description": "Free-text commentary on a target resource.",
       "allOf": [
         {
           "$ref": "#/$defs/Annotation"
@@ -54,7 +54,7 @@
       ]
     },
     "Label": {
-      "description": "Label — a named tag on a target resource. Its natural key is (`target`, `name`): at most one Label of a given `name` on a given target, and a same-key re-add is an upsert onto the one id.",
+      "description": "A named tag on a target resource. Its natural key is (`target`, `name`): there is at most one Label of a given `name` on a given target, and adding one with the same key again is an upsert onto the same id.",
       "allOf": [
         {
           "$ref": "#/$defs/Annotation"
@@ -74,7 +74,7 @@
       ]
     },
     "QueryExpr": {
-      "description": "The full query predicate — the rich form of list's flat [[core.lumen#Filter]]. A tree of boolean combinators over the same leaf conditions, plus edge traversal. `cond` reuses the base `listCondition` verbatim, so every `where: Filter` is a degenerate `all` of `cond`s — floor and capability speak ONE condition language.",
+      "description": "The full query predicate: a tree of boolean combinators over `list`'s leaf conditions, plus edge traversal.",
       "oneOf": [
         {
           "type": "object",
@@ -179,7 +179,7 @@
       }
     },
     "Sort": {
-      "description": "One sort key over the result set; `sort` is an ordered list (the first key is primary).",
+      "description": "One sort key over a result set. `sort` parameters take an ordered list, where the first key is primary.",
       "type": "object",
       "properties": {
         "field": {
@@ -200,7 +200,7 @@
       "additionalProperties": false
     },
     "SearchMode": {
-      "description": "How a search matches — `lexical` (substring / full-text, the floor for any `search` service), `semantic` (embedding similarity), or `hybrid` (both, fused).",
+      "description": "How a search matches:",
       "enum": [
         "lexical",
         "semantic",
@@ -208,7 +208,7 @@
       ]
     },
     "SearchHit": {
-      "description": "One ranked search result — the matched resource, its relevance score (higher = better; the scale is service-defined and comparable only WITHIN one response), and an optional highlighted snippet.",
+      "description": "One ranked search result.",
       "type": "object",
       "properties": {
         "resource": {
@@ -228,7 +228,7 @@
       "additionalProperties": false
     },
     "GraphNode": {
-      "description": "One resource reached by a traversal, with the fewest hops from any root at which it was found.",
+      "description": "One resource reached by a traversal.",
       "type": "object",
       "properties": {
         "resource": {
@@ -245,7 +245,7 @@
       "additionalProperties": false
     },
     "GraphEdge": {
-      "description": "One relationship traversed — the edge resource itself and its endpoints, denormalized so a client renders the graph without re-reading each edge.",
+      "description": "One relationship traversed: the edge resource itself and its endpoints, denormalised so a client can draw the graph without re-reading each edge.",
       "type": "object",
       "properties": {
         "edge": {
@@ -270,7 +270,7 @@
       "additionalProperties": false
     },
     "Subgraph": {
-      "description": "The result of a `graph` traversal — the reachable nodes and the edges among them. A node appears ONCE (lowest depth); an edge that closes a cycle is still reported, so the shape is the actual graph, not a spanning tree.",
+      "description": "The result of a `graph` traversal: the reachable nodes and the edges among them.",
       "type": "object",
       "properties": {
         "nodes": {
@@ -293,7 +293,7 @@
       "additionalProperties": false
     },
     "BatchItem": {
-      "description": "One invocation inside a `batch` — the op to run (a primitive name like `create`/`patch`/`delete`, or an operation path like `issue/claim`) and its `arguments` (the same name/value shape as [[core.lumen#Request]]), which carry EVERY input including the subject/target resource as a named value. `id` is a caller label echoed on the matching result.",
+      "description": "One invocation inside a `batch`.",
       "type": "object",
       "properties": {
         "id": {
@@ -328,7 +328,7 @@
       "additionalProperties": false
     },
     "BatchResult": {
-      "description": "The fate of one `BatchItem`, correlated by `id` — the item's own `Outcome` (success / failure / fault / canceled).",
+      "description": "The fate of one `BatchItem`, matched by `id`: the item's own `Outcome` (success, failure, fault or canceled).",
       "type": "object",
       "properties": {
         "id": {
@@ -345,7 +345,7 @@
       "additionalProperties": false
     },
     "GetManyResult": {
-      "description": "The result of [[stdlib.lumen#getMany]] — the hits (each tagged with the ref the caller passed) and the refs that did not resolve.",
+      "description": "The result of [[#getMany]]: the hits, each tagged with the ref the caller passed, and the refs that did not resolve.",
       "type": "object",
       "properties": {
         "found": {
@@ -368,7 +368,7 @@
       "additionalProperties": false
     },
     "GetManyHit": {
-      "description": "One resolved hit in [[stdlib.lumen#getMany]] — the input ref (so an alias resolves back to its name) and the resolved representation.",
+      "description": "One resolved hit in [[#getMany]]: the input ref (so an alias resolves back to its name) and the resolved representation.",
       "type": "object",
       "properties": {
         "ref": {
@@ -385,7 +385,7 @@
       "additionalProperties": false
     },
     "MissingRef": {
-      "description": "One ref that did not resolve in [[stdlib.lumen#getMany]].",
+      "description": "One ref that did not resolve in [[#getMany]].",
       "type": "object",
       "properties": {
         "ref": {
@@ -401,7 +401,7 @@
       "additionalProperties": false
     },
     "KvEntry": {
-      "description": "A general-purpose scoped key-value entry — arbitrary string data under a dotted key, outside the domain model (native `bd kv`). Modelled as a RESOURCE: `get`/`put`/`list`/`delete` are the generic primitives, and the CLI sugars `kv get/set/list/clear` (cli.name-mounted) onto them — so no new ops are needed. Distinct from ops `config` (operational settings): kv is user DATA, and the two MUST NOT share keys.",
+      "description": "A general-purpose, scoped key-value entry: arbitrary string data under a dotted key, outside the domain model (native `bd kv`).",
       "allOf": [
         {
           "$ref": "core.schema.json#/$defs/Bead"
@@ -464,7 +464,7 @@
       "additionalProperties": false
     },
     "LintResult": {
-      "description": "One resource's lint findings — the resource and its list of issues (missing sections, warnings).",
+      "description": "One resource's lint findings.",
       "type": "object",
       "properties": {
         "resource": {
@@ -484,7 +484,7 @@
       "additionalProperties": false
     },
     "DeleteOutcome": {
-      "description": "The fate of one requested target in [[stdlib.lumen#deleteMany]].",
+      "description": "The fate of one requested target in [[#deleteMany]].",
       "type": "object",
       "properties": {
         "ref": {
