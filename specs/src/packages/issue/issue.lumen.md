@@ -40,12 +40,6 @@ A unit of work. It holds its own work, lifecycle and lease state; its dependency
 ```lumen!
 /// Issue — a unit of work. `owner`/`assignee` are native human strings, deliberately NOT BDP refs (outside BDP attribution).
 
----
-cli.edge:
-  - {flag: "--blocks TARGET", type: Blocks, source: TARGET, target: self, doc: "This issue blocks TARGET. Natively, TARGET depends on this issue."}
-  - {flag: "--blocked-by TARGET", type: Blocks, source: self, target: TARGET, doc: "This issue is blocked by TARGET. Native `bd dep add <this> <TARGET>`."}
-  - {flag: "--deps TYPE:ID", type: TYPE, defaultType: Blocks, doc: "A dependency of the named concrete type; a bare ID defaults to `Blocks`."}
----
 type Issue is Bead {
   /// The issue's one-line title; required, 1–255 characters.
   --- cli.positional: 0
@@ -167,8 +161,11 @@ type Issue is Bead {
 
 > **Todo** — route the generic `update` through a `stdlib` `updateResource` facade, so that `bd update --status <done>` delegates to the lifecycle verbs, together with the symmetric `createResource` (tracked for RC4).
 
-**CLI hints.** The edge-creating flags on `create` (`--blocks`, `--blocked-by`, `--deps`) are the `cli.edge` list on the declaration: each entry names the flag, the concrete edge type, and which end of the edge this issue is (`self`). The other create and update flags:
+**CLI hints.** These describe the issue's create and update flags. The edge and label flags are not CLI metadata: they follow from the model (a `Blocks` relationship has Issue endpoints; a `Label` targets an issue), so a client derives them (`docs/design/extern-cli-review.md`).
 
+- `--blocks TARGET` — this issue blocks TARGET: a `Blocks` edge with source = TARGET (the blocked, dependent issue) and target = this issue (the blocker). Natively, TARGET depends on this issue.
+- `--blocked-by TARGET` — this issue is blocked by TARGET: a `Blocks` edge with source = this issue (the blocked, dependent issue) and target = TARGET (the blocker). Native `bd dep add <this> <TARGET>`.
+- `--deps TYPE:ID` — creates a dependency of the named concrete type; a bare `ID` defaults to `Blocks`.
 - `--labels`/`-l` (on create) and `--add-label`/`--remove-label`/`--set-labels` (on update) are annotation sugar. They create or delete rev-neutral `stdlib` `Label` resources ([[stdlib.lumen#Label]]) targeting the issue; `labels` is the computed reverse-lookup projection (over `Label.target = this issue`), never a written Issue field.
 - The complex create flows are designated operations (`cli.create`), not flag sugar: `--parent` (a hierarchical child, with id derivation), `--graph` (a plan file) and `-f`/`--file` (one issue per `##` heading).
 
