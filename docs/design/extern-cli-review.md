@@ -74,7 +74,7 @@ These hints exist **only in prose** (as text in descriptions or section prose, n
 
 Donna ratified `ffi.*` → `extern.*` on 2026-12-05, but it hasn't been applied in Lumen yet.
 
-**Proposed:** `extern.cli.*`.
+**Ruled (Donna, 2026-12-10): `extern.cli.*`.**
 - A CLI is a projection of *any* Lumen declaration, not just a BDP one. That's what §3's general targets say.
 - `bdp`'s CLI is one consumer of it.
 - The Lumen chapter's `ffi.bdp.cli` predates both the rename and that framing.
@@ -230,7 +230,7 @@ Each step is its own PR, in order:
 
 ## Rulings needed
 
-- **R1:** the namespace is `extern.cli.*` (not `extern.bdp.cli.*`).
+- **R1 — RULED (Donna, 2026-12-10): `extern.cli.*`** (not `extern.bdp.cli.*`).
 - **R2:** values are bare tokens, and the renderer adds the dashes.
 - **R3:** split `alias` into `short` (a member) and `aliases` (an operation).
 - **R4:** the edge entry shape `{flag, op, self, other, args?, value?, summary?}` on the type, with `issue.lumen`'s direction.
