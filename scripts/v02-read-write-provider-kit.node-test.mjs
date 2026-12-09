@@ -61,7 +61,9 @@ test("every obligation cites a Core anchor that exists", () => {
     assert.ok(o.cites.length > 0, `${o.id} cites nothing`);
     for (const cite of o.cites) {
       assert.match(cite, /^core\.lumen\.md#/, `${o.id}: ${cite}`);
-      const anchors = [...cite.matchAll(/core\.lumen\.md#((?:Appendix [A-Z])|[^\s,;:)]+)/g)].map((m) => m[1]);
+      const anchors = [...cite.matchAll(/core\.lumen\.md#((?:Appendix [A-Z])|[^\s,;:)]+)/g)].map(
+        (m) => m[1],
+      );
       for (const a of anchors) assert.ok(names.has(a), `${o.id}: ${cite} — no anchor ${a}`);
     }
   }

@@ -181,10 +181,7 @@ export const coreObligations = [
     id: "core.discovery.permanent",
     needs: D,
     title: "The scope declares permanent ids (versioned requires permanent)",
-    cites: [
-      "core.lumen.md#ScopeCapabilities (versioned ⇒ permanent)",
-      "core.lumen.md#IdModel",
-    ],
+    cites: ["core.lumen.md#ScopeCapabilities (versioned ⇒ permanent)", "core.lumen.md#IdModel"],
     run: async ({ caps }) => {
       requireThat(
         caps.scope.idModel === "permanent",
