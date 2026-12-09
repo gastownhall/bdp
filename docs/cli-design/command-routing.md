@@ -206,7 +206,8 @@ First bd settles **which issue model the service hosts**, from `reflect`:
 
 - the issue package: use the ladder below, all of it;
 - only the as-built package (`bd serve` today): send the whole command through as-built, as now;
-- neither: use the ladder below, and expect it to end early for anything in class D.
+- neither, or no `reflect` at all: use the ladder below, and expect it to end early for
+  anything in class D.
 
 This first step is a lookup, not trial and error. `bd serve` advertises `get`, but it answers
 404 for an issue id by ruling, so "try the primitive and see" would report a live issue as
@@ -291,14 +292,15 @@ lacks a parameter the plan needs, bd moves to the next rung.
 
 Every command gets `--explain`: print the plan and the chosen carrier, send nothing. That is
 the debugging tool, and it is also the test surface: a table of (command line, service profile)
-to expected route, in the same style as the front-door matrix.
+to expected route, in the same style as bd's connect front-door matrix in donnabox/beads.
 
 ### 6. Worked examples
 
-Three service kinds: **R** is read-only Core (chris-bot). **P** is every primitive and no
-packages (bdp-rs store). **S** is the Stage-2 target: primitives, stdlib and the issue package.
+Three service kinds. **Read-only** is Core `get` and `list` and nothing else (chris-bot).
+**Store** is every primitive and no packages (a bdp-rs store). **Stage 2** is the target:
+primitives, stdlib and the issue package.
 
-| Command line | Plan | On R | On P | On S |
+| Command line | Plan | Read-only | Store | Stage 2 |
 |---|---|---|---|---|
 | `bd show X` | read one, then reads of its labels and edges | `get` + `list` | same | same |
 | `bd show A B` | read one ×2 | `get` ×2 | `get` ×2 | `getMany` |
