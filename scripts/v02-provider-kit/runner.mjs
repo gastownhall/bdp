@@ -425,13 +425,13 @@ export async function runV02Provider(target, options = {}) {
             value: { kind: "durable" },
           },
         ],
-        containsAny: [
+        "contains-any": [
           { kind: "contains-any", field: ["body", "scope", "storageClasses"], values: [] },
         ],
         excludes: [
           { kind: "excludes", field: ["body", "scope", "storageClasses"], value: "absent" },
         ],
-        isType: [
+        "is-type": [
           { kind: "is-type", type: type.split("/")[0] },
           { kind: "is-type", type: type.slice(0, -1), match: "prefix" },
           { kind: "is-type", type, match: "exact" },
@@ -690,7 +690,9 @@ export async function runV02Provider(target, options = {}) {
       await graphCase({ caps, resources, scope: target.scope, invoke, fault });
     },
     "core.sorting": async () => {
+      requiredValue(caps, "discovery");
       ifOffered(caps.core.list?.sort || options.requiredSort, "Server sorting not offered");
+      requiredValue(resources, "inventory");
       await sortingCase({
         caps,
         resources,
@@ -839,12 +841,13 @@ export async function runV02Provider(target, options = {}) {
         "Export is truncated or count is wrong",
       );
       for (const r of lines) resource(r, { revisionModel: caps.scope.revisionModel });
-      requireThat(
-        lines.every((r) => r.storageClass?.kind !== "ephemeral"),
-        "Export leaked ephemeral resources",
-      );
+      // Export includes only Durable resources (core.lumen L374): never an Ephemeral one, and never
+      // an Intrinsic one, which is computed by the service and not stored. A resource that states
+      // no storage class is taken as Durable.
+      const durable = (r) => (r.storageClass?.kind ?? "durable") === "durable";
+      requireThat(lines.every(durable), "Export holds a resource that is not Durable");
       if (resources) {
-        const expected = resources.filter((r) => r.storageClass?.kind !== "ephemeral");
+        const expected = resources.filter(durable);
         sameSet(lines, expected);
         const byId = new Map(expected.map((r) => [key(r), canonical(r)]));
         requireThat(
@@ -871,6 +874,7 @@ export async function runV02Provider(target, options = {}) {
             end.count === records.length,
           "History export incomplete",
         );
+        requireThat(records.every(durable), "History export holds a resource that is not Durable");
         const keys = new Set();
         for (const r of records) {
           resource(r);
@@ -878,12 +882,12 @@ export async function runV02Provider(target, options = {}) {
           requireThat(!keys.has(k), "History export repeats a revision");
           keys.add(k);
         }
-        for (const r of resources)
-          if (r.storageClass?.kind !== "ephemeral")
-            requireThat(
-              keys.has(canonical([key(r), r.id.rev])),
-              "History export omits a known revision",
-            );
+        // Checked against the inventory when it completed, like the current-state export above.
+        for (const r of (resources ?? []).filter(durable))
+          requireThat(
+            keys.has(canonical([key(r), r.id.rev])),
+            "History export omits a known revision",
+          );
       }
       if (!caps.core.export.revisions)
         await fault("-/export?revisions=true", [400], "invalid-parameter");
@@ -937,6 +941,7 @@ export async function runV02Provider(target, options = {}) {
     "core.history": async () => {
       requiredValue(caps, "discovery");
       ifOffered(caps.core.revisions || options.requiredHistory, "Prior history is not offered");
+      requiredValue(resources, "inventory");
       await historyCase({ caps, resources, scope: target.scope, request, decoded, fault });
     },
     "core.restart": async () => {
