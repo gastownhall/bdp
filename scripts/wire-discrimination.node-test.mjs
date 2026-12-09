@@ -515,6 +515,48 @@ test("core.list-cursors expects a limit above maxLimit to clamp", async () => {
     await refusing.cleanup();
   }
 });
+// An ordering comparison is by the value's JSON type, in one total order: null < false < true <
+// number (numerically) < string (by code point) (core.lumen L1390, the ruling on #610). A provider
+// that compares the values as text answers other resources, and the checker's own reference must
+// not: it compared as text, and so failed every provider that follows the rule.
+test("an ordering comparison is by JSON type, and the checker catches one made as text", async () => {
+  const ids = async (f, condition) => {
+    const where = encodeURIComponent(JSON.stringify([condition]));
+    const found = [];
+    for (let after = ""; after !== undefined; ) {
+      const page = await (await fetch(`${f.scope}-/list?where=${where}${after}`)).json();
+      found.push(...page.items.map((r) => r.id.id));
+      after = page.cursor ? `&after=${encodeURIComponent(page.cursor)}` : undefined;
+    }
+    return found.sort();
+  };
+  const byPriority = (op, value) => ({ kind: "compare", field: ["body", "priority"], op, value });
+  const byId = (op, value) => ({ kind: "compare", field: ["id", "id"], op, value });
+  const f = await serveFixture();
+  try {
+    // Numbers order numerically: 0 and 2 are below 10, and 10 is not below 2.
+    assert.deepEqual(await ids(f, byPriority("lt", 10)), ["b", "c"]);
+    assert.deepEqual(await ids(f, byPriority("gt", 2)), ["a"]);
+    // Every number is below every string, and every string above null and both booleans.
+    assert.deepEqual(await ids(f, byPriority("lt", "")), ["a", "b", "c"]);
+    assert.deepEqual(await ids(f, byPriority("gt", "")), []);
+    assert.deepEqual(await ids(f, byId("lt", true)), []);
+    assert.deepEqual(await ids(f, byId("lt", 2)), []);
+    assert.deepEqual(await ids(f, byId("gt", null)), await ids(f, { kind: "has", field: ["id"] }));
+    const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+    assert.equal(r.obligations.find((x) => x.id === "core.list-filter")?.state, "pass");
+  } finally {
+    await f.cleanup();
+  }
+  const textual = await serveFixture("lexical-compare");
+  try {
+    assert.deepEqual(await ids(textual, byPriority("lt", 10)), ["c"]);
+    const r = await runV02Provider(textual, { allowRefusalProbes: true, maxPages: 100 });
+    assert.equal(r.obligations.find((x) => x.id === "core.list-filter")?.state, "fail");
+  } finally {
+    await textual.cleanup();
+  }
+});
 test("checker catches isType answered by a type-path prefix scan", async () => {
   const f = await serveFixture("extended-istype-prefix");
   try {

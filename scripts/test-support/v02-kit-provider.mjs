@@ -221,9 +221,30 @@ export async function serveFixture(mutation = "none") {
     if (c.op === "eq") return isDeepStrictEqual(x, c.value);
     if (c.op === "ne") return !isDeepStrictEqual(x, c.value);
     if (c.op === "in") return c.value.some((y) => isDeepStrictEqual(x, y));
-    const l = String(x),
-      rvalue = String(c.value);
-    return { lt: l < rvalue, le: l <= rvalue, gt: l > rvalue, ge: l >= rvalue }[c.op];
+    // An ordering comparison is by JSON type: null < false < true < number < string (core.lumen
+    // L1390). Mutation `lexical-compare` compares the two values as text, as a provider from
+    // before that ruling did.
+    if (mutation === "lexical-compare") {
+      const l = String(x),
+        rvalue = String(c.value);
+      return { lt: l < rvalue, le: l <= rvalue, gt: l > rvalue, ge: l >= rvalue }[c.op];
+    }
+    const place = (v) => [null, false, true].indexOf(v) + 1 || { number: 4, string: 5 }[typeof v];
+    if (!place(x) || !place(c.value)) return false;
+    const codePoints = (v) => [...v].map((ch) => ch.codePointAt(0));
+    const text = (l, rvalue) => {
+      for (let i = 0; i < Math.max(l.length, rvalue.length); i++)
+        if (l[i] !== rvalue[i]) return (l[i] ?? -1) - (rvalue[i] ?? -1);
+      return 0;
+    };
+    const order =
+      place(x) - place(c.value) ||
+      (typeof x === "number"
+        ? x - c.value
+        : typeof x === "string"
+          ? text(codePoints(x), codePoints(c.value))
+          : 0);
+    return { lt: order < 0, le: order <= 0, gt: order > 0, ge: order >= 0 }[c.op];
   }
   function admit(expr) {
     if (!expr || typeof expr !== "object" || Array.isArray(expr)) throw Error();

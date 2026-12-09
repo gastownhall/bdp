@@ -26,8 +26,8 @@ export function field(value, path) {
   return { present: true, value: found };
 }
 function lexical(a, b) {
-  const left = [...String(a)],
-    right = [...String(b)];
+  const left = [...a],
+    right = [...b];
   for (let i = 0; i < Math.max(left.length, right.length); i++) {
     if (left[i] === right[i]) continue;
     if (left[i] === undefined) return -1;
@@ -35,6 +35,29 @@ function lexical(a, b) {
     return left[i].codePointAt(0) - right[i].codePointAt(0);
   }
   return 0;
+}
+// An ordering comparison is by the value's own JSON type, in one total order (core.lumen L1390, the
+// ruling on #610): null < false < true < number < string, numbers numerically and strings by code
+// point. A structured value has no place in it and no-matches. Returns undefined for one.
+const rank = (v) =>
+  v === null
+    ? 0
+    : v === false
+      ? 1
+      : v === true
+        ? 2
+        : typeof v === "number"
+          ? 3
+          : typeof v === "string"
+            ? 4
+            : undefined;
+export function scalarOrder(a, b) {
+  const left = rank(a),
+    right = rank(b);
+  if (left === undefined || right === undefined) return undefined;
+  if (left !== right) return left - right;
+  if (left === 3) return a < b ? -1 : a > b ? 1 : 0;
+  return left === 4 ? lexical(a, b) : 0;
 }
 // isType (core.lumen L1406-1407) tests a resource's type against a TypeRef: `exact` is equality,
 // and `is-a`, the default, is membership in the type's own `supertypes` or the type itself,
@@ -76,12 +99,8 @@ export function condition(c, r, resources) {
     if (c.op === "eq") return isDeepStrictEqual(value, c.value);
     if (c.op === "ne") return !isDeepStrictEqual(value, c.value);
     if (c.op === "in") return c.value.some((v) => isDeepStrictEqual(v, value));
-    if (
-      !["string", "number", "boolean"].includes(typeof value) ||
-      !["string", "number", "boolean"].includes(typeof c.value)
-    )
-      return false;
-    const order = lexical(value, c.value);
+    const order = scalarOrder(value, c.value);
+    if (order === undefined) return false;
     return { lt: order < 0, le: order <= 0, gt: order > 0, ge: order >= 0 }[c.op];
   }
   if (c.kind === "contains")

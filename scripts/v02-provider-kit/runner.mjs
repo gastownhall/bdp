@@ -436,8 +436,13 @@ export async function runV02Provider(target, options = {}) {
         compare: [
           { kind: "compare", field: ["id", "id"], op: "eq", value: r.id.id },
           { kind: "compare", field: ["id", "id"], op: "ne", value: r.id.id },
+          // An ordering operator compares by JSON type, in one order: null < false < true < number
+          // < string (core.lumen L1390). An id is a string, so it is above every number, both
+          // booleans and null, whatever its text.
           { kind: "compare", field: ["id", "id"], op: "lt", value: 2 },
           { kind: "compare", field: ["id", "id"], op: "ge", value: "10" },
+          { kind: "compare", field: ["id", "id"], op: "lt", value: true },
+          { kind: "compare", field: ["id", "id"], op: "gt", value: null },
         ],
         matches: [
           { kind: "matches", field: ["type"], using: "substring", pattern: type },

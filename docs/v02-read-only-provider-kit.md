@@ -63,7 +63,7 @@ evidence that the checker can fail at all is the discrimination suite
 
 The runner checks discovery and closed wire envelopes, full inventory identity,
 point/pinned/repeat reads, anonymous absence behavior, context correlation and its
-4096-byte floor, projections, flat conditions, lexical comparison, boolean Query,
+4096-byte floor, projections, flat conditions, comparison by JSON type, boolean Query,
 malformed Query admission, both relationship directions, count, continuation,
 JSON/JSONL cursor interoperability, and export/feed-cut consistency. Body and
 metadata values remain opaque; data is learned over HTTP, not from a provider's
@@ -95,6 +95,13 @@ member advertises and the scope does not install fails discovery.
 Numbers sort numerically and strings by code point, for `list` and the stdlib
 `query` alike: the order is Core's (`core.lumen` `listCondition`, `SortKey`), so
 `core.sorting` no longer waits for a scope to advertise it.
+
+An ordering comparison (`lt`, `le`, `gt`, `ge`) uses the same order, by the
+value's own JSON type: `null` < `false` < `true` < number < string. The reference
+evaluator compared the two values as text, so it failed a provider that follows
+the rule wherever an id began with a digit below the probe's. `core.list-filter`
+now also asks for the ids below `true` (none: every id is a string) and above
+`null` (every one).
 
 Export holds exactly the scope's Durable resources (`core.lumen` `StorageClass`): an
 Ephemeral or Intrinsic resource in either export fails `core.export`, and so does a
@@ -162,13 +169,9 @@ publication/recovery requires a real changed-data witness outside this frozen
 read-only scope. The transport avoids pooled idle sockets so CPU-heavy reference
 calculations cannot accidentally reuse a server-closed socket.
 
-Sorting checks exercise standard stdlib Query Sort keys and cursor binding.
-When `packs.stdlib.query.sortOrder` advertises `scalar`, numeric keys are checked
-numerically; otherwise the general checker uses string identity keys. This
-provider policy does not change Core Filter comparisons, which remain lexical. The
-Core draft advertises List sorting but lacks its parameter in the List signature;
-the List `sort` JSON query parameter is an explicit provider binding exercised by
-this tool, not an invented normative parameter in the Lumen source.
+Sorting checks exercise standard stdlib Query Sort keys and cursor binding. A
+numeric key is checked numerically whenever the inventory has one. `list` takes
+its order as `sort`, a `[SortKey]` (`core.lumen` `list`), sent as URL-encoded JSON.
 
 An offered feature without qualification cases stays `not-run`. This still
 includes filtered/projected event streams and other optional stdlib operations.
