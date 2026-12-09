@@ -68,7 +68,7 @@ const core023 = () => ({
   core: {
     get: { selector: true },
     list: {
-      // L1752: the advertised spelling is the wire `kind`, kebab-case.
+      // L1852: the advertised spelling is the wire `kind`, kebab-case.
       conditions: [
         "compare",
         "matches",
@@ -132,7 +132,7 @@ test("capabilities accepts every record and member Core 0.2.3 defines", () => {
 // Each mutation leaves the record outside Core 0.2.3 by exactly one member or rule. The
 // unmutated record is accepted first, so a rejection here is the mutation's and not the base's.
 for (const [name, mutate] of [
-  // L1752: the pre-#606 camelCase spellings are not ConditionKinds.
+  // L1852: the pre-#606 camelCase spellings are not ConditionKinds.
   ["camelCase containsAny", (c) => (c.core.list.conditions[5] = "containsAny")],
   ["camelCase isType", (c) => (c.core.list.conditions[7] = "isType")],
   ["an undefined condition kind", (c) => c.core.list.conditions.push("near")],

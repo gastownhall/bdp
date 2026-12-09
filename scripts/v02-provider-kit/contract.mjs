@@ -111,7 +111,7 @@ export function resource(value, { partial = false, revisionModel } = {}) {
     );
   }
 }
-// core.lumen L1752: each ConditionKind is the wire `kind` discriminator, the kebab-cased arm name.
+// core.lumen L1852: each ConditionKind is the wire `kind` discriminator, the kebab-cased arm name.
 export const conditionKinds = [
   "compare",
   "matches",
