@@ -6,7 +6,7 @@ It is deliberately narrow. Reading and writing resource data belongs to core and
 
 ## How to read this file
 
-This file is the source of truth. The generators read the declarations in the ` ```lumen! ` fences below, extracted in document order by `scripts/lumen-md-extract.py`. Everything outside those fences is prose and is not extracted. The older `specs/src/packs/ops/ops.lumen` is kept until a removal decision but is no longer a generation source.
+This file is the source of truth. The generators read the declarations in the ` ```lumen! ` fences below, extracted in document order by `scripts/lumen-md-extract.py`. Everything outside those fences is prose and is not extracted. Inside the fences, a `///` doc comment is a description (Markdown), and `---` carries keyed metadata such as CLI hints (Lumen `metadata.md` §1). When it extracts the fences, `scripts/lumen-md-extract.py` lowers both carriers to the one-line `/// key: value` form the generators read. The older `specs/src/packs/ops/ops.lumen` is kept until a removal decision but is no longer a generation source.
 
 Each declaration follows one layout: a heading naming it; one or two sentences that are its description; its fence; a **Parameters** (or, for a record, **Fields**) list; for an operation, a **Returns** list, which for a `Result<T, E>` names the `success` value and each `failure`; then free-form prose. What a conforming service must do is stated separately, in the **requirements** that follow. A requirement is a prose section introduced by a ` ```yaml ` block carrying its `id`, `type: requirement`, and `applies-to` (the declaration it governs). Each one names a single testable constraint.
 
@@ -49,7 +49,7 @@ One probe that answers the operator's first question: is the scope there, and ho
 Resolves the scope, opens the store, runs a trivial read, and reports the outcome with per-stage timings.
 
 ```lumen!
-/// description: A liveness + latency probe — resolve the scope, open the store, run a trivial read, and report status with per-stage timings. The operational "are you there, and how fast?" (`ops/health`; `cli.name: "health"`, alias `ping`.)
+/// A liveness + latency probe — resolve the scope, open the store, run a trivial read, and report status with per-stage timings. The operational "are you there, and how fast?" (`ops/health`; `cli.name: "health"`, alias `ping`.)
 fn health() -> HealthReport
 ```
 
@@ -84,7 +84,7 @@ applies-to: ["#health", "#HealthReport"]
 What `health` returns.
 
 ```lumen!
-/// description: What `health` returns — overall status, optional per-stage timings (resolve / open / query), and an optional human detail.
+/// What `health` returns — overall status, optional per-stage timings (resolve / open / query), and an optional human detail.
 type HealthReport = {
   status:   "ok" | "degraded" | "down",
   timings?: { ...: integer },
@@ -124,7 +124,7 @@ The `config` and `kv` surfaces MUST NOT overlap keys.
 A dotted configuration key, such as `jira.url`, `claim.pools` or `storage-class.wisp`. It is a nominal refinement of `string` (`is`), so a key is its own named type rather than any string.
 
 ```lumen!
-/// description: A configuration key — a dotted namespace (`jira.url`, `claim.pools`, `storage-class.wisp`). Reserved/internal namespaces (`kv.*`, `memory.*`, `sync.*`, …) are refused here.
+/// A configuration key — a dotted namespace (`jira.url`, `claim.pools`, `storage-class.wisp`). Reserved/internal namespaces (`kv.*`, `memory.*`, `sync.*`, …) are refused here.
 type ConfigKey is string
 ```
 
@@ -135,7 +135,7 @@ Reserved and internal namespaces (`kv.*`, `memory.*`, `sync.*` and others) are r
 One configuration entry.
 
 ```lumen!
-/// description: One configuration entry — its key, its string value, and where the effective value comes from (the scope, or a client-side override).
+/// One configuration entry — its key, its string value, and where the effective value comes from (the scope, or a client-side override).
 type ConfigEntry = {
   key:    ConfigKey,
   value:  string,
@@ -154,7 +154,7 @@ type ConfigEntry = {
 Reads one configuration value.
 
 ```lumen!
-/// description: Read one configuration value. (`ops/config/get`; `cli.name: "config get"`.)
+/// Read one configuration value. (`ops/config/get`; `cli.name: "config get"`.)
 fn getConfig(key: ConfigKey) -> ConfigEntry?
 ```
 
@@ -191,7 +191,7 @@ A secret-bearing key (credentials, tokens) MUST be redacted in any non-authentic
 Lists configuration entries, optionally under one namespace.
 
 ```lumen!
-/// description: List configuration entries, optionally under a key prefix. (`ops/config/list`; `cli.name: "config list"`.)
+/// List configuration entries, optionally under a key prefix. (`ops/config/list`; `cli.name: "config list"`.)
 fn listConfig(prefix?: string) -> [ ConfigEntry ]
 ```
 
@@ -208,7 +208,7 @@ The matching entries.
 Sets a configuration value and returns the resulting entry.
 
 ```lumen!
-/// description: Set a configuration value. (`ops/config/set`; `cli.name: "config set"`.)
+/// Set a configuration value. (`ops/config/set`; `cli.name: "config set"`.)
 command setConfig(key: ConfigKey, value: string) -> ConfigEntry
 ```
 
@@ -246,7 +246,7 @@ A value that looks like a live secret, written into a git-tracked scope, SHOULD 
 Removes a configuration value.
 
 ```lumen!
-/// description: Remove a configuration value. (`ops/config/unset`; `cli.name: "config unset"`.)
+/// Remove a configuration value. (`ops/config/unset`; `cli.name: "config unset"`.)
 command unsetConfig(key: ConfigKey) -> Rev
 ```
 
@@ -269,7 +269,7 @@ The outcome is specified; the mechanism is the service's own. It might be Dolt G
 Runs the maintenance sweep and reports what moved. The sweep is idempotent and safe to schedule.
 
 ```lumen!
-/// description: Reclaim storage and compact internal history/state — the generic maintenance sweep. The service does its engine-specific work behind it (GC, log compaction, vacuum) and reports what moved. Idempotent; safe to schedule. (`ops/maintain`; `cli.name: "maintain"`, alias `gc`.)
+/// Reclaim storage and compact internal history/state — the generic maintenance sweep. The service does its engine-specific work behind it (GC, log compaction, vacuum) and reports what moved. Idempotent; safe to schedule. (`ops/maintain`; `cli.name: "maintain"`, alias `gc`.)
 command maintain(dryRun?: bool = false, olderThan?: Duration) -> MaintenanceReport
 ```
 
@@ -319,7 +319,7 @@ applies-to: ["#maintain"]
 What `maintain` reports.
 
 ```lumen!
-/// description: What `maintain` reports — bytes reclaimed (when known), and a per-phase breakdown (each phase names what it did and whether it was skipped).
+/// What `maintain` reports — bytes reclaimed (when known), and a per-phase breakdown (each phase names what it did and whether it was skipped).
 type MaintenanceReport = {
   reclaimedBytes?: integer,
   phases:          [ MaintenancePhase ]
@@ -336,7 +336,7 @@ type MaintenanceReport = {
 One phase's outcome.
 
 ```lumen!
-/// description: One maintenance phase's outcome.
+/// One maintenance phase's outcome.
 type MaintenancePhase = {
   name:    string,
   skipped: bool = false,
@@ -361,7 +361,7 @@ Core `delete` **tombstones** a resource. Its id stays retired, and a later read 
 Hard-deletes terminal and ephemeral resources (closed, or in the ephemeral storage class), together with their dependent edges, annotations and events. Pinned resources are skipped and counted.
 
 ```lumen!
-/// description: HARD-delete terminal/ephemeral resources (closed + ephemeral storage-class) and their dependent edges/annotations/events, reclaiming space. The irreversible counterpart to `delete`'s tombstone. Scoped by age, storage-class, and id pattern; pinned resources are skipped. (`ops/purge`; `cli.name: "purge"`.)
+/// HARD-delete terminal/ephemeral resources (closed + ephemeral storage-class) and their dependent edges/annotations/events, reclaiming space. The irreversible counterpart to `delete`'s tombstone. Scoped by age, storage-class, and id pattern; pinned resources are skipped. (`ops/purge`; `cli.name: "purge"`.)
 command purge(dryRun?: bool = false, olderThan?: Duration, storageClass?: StorageClass, pattern?: string) -> PurgeReport
 ```
 
@@ -421,7 +421,7 @@ applies-to: ["#purge"]
 What `purge` removed (or, under `dryRun`, would remove).
 
 ```lumen!
-/// description: What `purge` removed — the primary count plus cascaded dependent counts.
+/// What `purge` removed — the primary count plus cascaded dependent counts.
 type PurgeReport = {
   purged:        integer,
   dependencies?: integer,
@@ -446,7 +446,7 @@ type PurgeReport = {
 Rebuilds a scope's denormalized and `computed` projections from their sources. It is idempotent integrity repair, and replaces the native `recompute_blocked`.
 
 ```lumen!
-/// description: Recompute a scope's denormalized / `computed` projections from their source — e.g. repair a stale blocked-flag or child-count after an out-of-band change or a failed merge. Idempotent integrity repair. (`ops/recompute`; `cli.name: "recompute"`.)
+/// Recompute a scope's denormalized / `computed` projections from their source — e.g. repair a stale blocked-flag or child-count after an out-of-band change or a failed merge. Idempotent integrity repair. (`ops/recompute`; `cli.name: "recompute"`.)
 command recompute(projection?: string, dryRun?: bool = false) -> RecomputeReport
 ```
 
@@ -496,7 +496,7 @@ applies-to: ["#recompute"]
 What `recompute` reports.
 
 ```lumen!
-/// description: How many projection rows were corrected (or would be, under `dryRun`).
+/// How many projection rows were corrected (or would be, under `dryRun`).
 type RecomputeReport = { corrected: integer }
 ```
 

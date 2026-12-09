@@ -13,6 +13,8 @@
 # Usage:
 #   lumen-md-extract.py <in.lumen.md> [out.lumen]     # write (or stdout) the .lumen
 #   lumen-md-extract.py --check <in.lumen.md> <out.lumen>   # drift check (exit 1 on drift)
+#   --lower (before the other arguments) lowers `///` doc comments and `---` metadata to
+#   the legacy `/// key:` form the generators read (see lower_doc_comments).
 import os, re, sys
 
 FENCE = 'lumen!'
@@ -28,20 +30,98 @@ def _generated_header(source_name):
         f'// GENERATED — do not edit. Derived from {source_name} by\n'
         '// scripts/lumen-md-extract.py (extract of the ```' + FENCE + '``` fences).\n')
 
-def extract(md_text, source_name=None):
+# Doc-comment lowering (Lumen metadata.md §1, donnabox/lumen#45/#46). A migrated package
+# writes a description as a `///` doc comment (Markdown; prefixed lines, or `///` followed
+# by a fence) and keyed metadata as `---` (single-line `--- key: value`, or a `---` … `---`
+# block). The generators still read the legacy one-line `/// key: value` form, so the
+# extractor LOWERS the new carriers to it: a doc comment becomes `/// description: <text>`
+# (lines and paragraphs joined by single spaces), and each metadata entry becomes
+# `/// key: value` at the same indentation and position. Legacy `/// key:` lines are
+# rejected in a lowered file, so one file never mixes the two forms.
+_LEGACY_KEY_RE = re.compile(r'^(description\s*:|[A-Za-z][\w-]*(\.[\w-]+)+\s*[:=])')
+_META_LINE_RE = re.compile(r'^(\s*)---(?:[ \t]+(\S.*))?[ \t]*$')
+_DOC_LINE_RE = re.compile(r'^(\s*)///(?: (.*))?$')
+
+
+class LoweringError(ValueError):
+    pass
+
+
+def lower_doc_comments(text, where='source'):
+    lines = text.split('\n')
+    out, i, n = [], 0, len(lines)
+    def fail(k, msg):
+        raise LoweringError(f'{where}: fence line {k + 1}: {msg}: {lines[k].strip()!r}')
+    while i < n:
+        line = lines[i]
+        m = _META_LINE_RE.match(line)
+        if m and m.group(2) is None:            # `---` … `---` block
+            j = i + 1
+            while j < n and not _META_LINE_RE.match(lines[j]):
+                j += 1
+            if j == n or _META_LINE_RE.match(lines[j]).group(2) is not None:
+                fail(i, 'unterminated --- block')
+            for b in lines[i + 1:j]:
+                if b.strip():
+                    out.append(m.group(1) + '/// ' + b.strip())
+            i = j + 1
+            continue
+        if m:                                    # single-line `--- key: value`
+            out.append(m.group(1) + '/// ' + m.group(2))
+            i += 1
+            continue
+        d = _DOC_LINE_RE.match(line)
+        if d:
+            indent, first = d.group(1), (d.group(2) or '').rstrip()
+            fm = re.match(r'^(`{3,})', first)
+            if fm:                               # fenced doc comment
+                run, body, j = fm.group(1), [], i + 1
+                while j < n and not (lines[j].strip().startswith(run)
+                                     and set(lines[j].strip()) == {'`'}):
+                    body.append(lines[j].strip())
+                    j += 1
+                if j == n:
+                    fail(i, 'unterminated fenced doc comment')
+                i = j + 1
+            else:                                # prefixed doc lines
+                body, j = [], i
+                while j < n and _DOC_LINE_RE.match(lines[j]) \
+                        and _DOC_LINE_RE.match(lines[j]).group(1) == indent:
+                    s = (_DOC_LINE_RE.match(lines[j]).group(2) or '').rstrip()
+                    if _LEGACY_KEY_RE.match(s):
+                        fail(j, 'legacy /// key in a doc-comment file (use ---)')
+                    body.append(s)
+                    j += 1
+                i = j
+            joined = ' '.join(s for s in body if s)
+            if not joined:
+                fail(i - 1, 'empty doc comment')
+            out.append(indent + '/// description: ' + joined)
+            continue
+        out.append(line)
+        i += 1
+    return '\n'.join(out)
+
+
+def extract(md_text, source_name=None, lower=False):
     name = source_name or 'the source .lumen.md'
     blocks = [m.group(1).rstrip('\n') for m in _FENCE_RE.finditer(md_text)]
+    if lower:
+        blocks = [lower_doc_comments(b, name) for b in blocks]
     return _generated_header(name) + '\n' + '\n\n'.join(blocks).rstrip('\n') + '\n'
 
 def main():
     args = sys.argv[1:]
+    lower = bool(args) and args[0] == '--lower'
+    if lower:
+        args = args[1:]
     if args and args[0] == '--check':
         if len(args) != 3:
             print('usage: lumen-md-extract.py --check <in.lumen.md> <out.lumen>', file=sys.stderr)
             sys.exit(2)
         md = open(args[1], encoding='utf-8').read()
         want = open(args[2], encoding='utf-8').read()
-        got = extract(md, os.path.basename(args[1]))
+        got = extract(md, os.path.basename(args[1]), lower)
         if got != want:
             print(f'DRIFT: extract({args[1]}) != {args[2]} — regenerate the .lumen', file=sys.stderr)
             sys.exit(1)
@@ -51,7 +131,7 @@ def main():
         print('usage: lumen-md-extract.py <in.lumen.md> [out.lumen]', file=sys.stderr)
         sys.exit(2)
     md = open(args[0], encoding='utf-8').read()
-    out = extract(md, os.path.basename(args[0]))
+    out = extract(md, os.path.basename(args[0]), lower)
     if len(args) > 1:
         open(args[1], 'w', encoding='utf-8').write(out)
     else:

@@ -28,6 +28,10 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 EXCLUDE = {"asbuilt"}
+# Packages migrated to `///` doc comments + `---` metadata (Lumen metadata.md §1); their
+# extract is lowered to the legacy `/// key:` form the generators read. asbuilt and core
+# stay on the legacy form until their owners migrate them.
+DOC_COMMENTS = {"issue", "memory", "ops", "stdlib"}
 
 
 def _extract():
@@ -53,6 +57,7 @@ def pack_sources():
             continue
         dst = os.path.join(tmpdir, f"{name}.lumen")
         with open(dst, "w", encoding="utf-8") as fh:
-            fh.write(extract(open(md, encoding='utf-8').read(), os.path.basename(md)))
+            fh.write(extract(open(md, encoding='utf-8').read(), os.path.basename(md),
+                             lower=name in DOC_COMMENTS))
         out.append((name, dst))
     return out
