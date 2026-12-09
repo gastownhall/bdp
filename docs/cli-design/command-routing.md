@@ -92,7 +92,8 @@ as-built operations: a bdp-rs store, a BDP head over another tracker, and the St
 ### Most flags need nothing more than one primitive request
 
 I classified every flag of the five commands by the least it needs from a service, under the
-one-round-trip rule. The population is the 170 command-local flags in `--help` at `6f73bb989`.
+one-round-trip rule. The population is the 170 command-local flags in `--help` at `6f73bb989`. Ten more flags are hidden
+aliases of these (`--body`, `--message`, `--state` and the like); each routes as the flag it stands for.
 It leaves out `--help` and bd's global flags. The full table is in the appendix.
 
 | Needs | Meaning |
@@ -521,6 +522,12 @@ package source; (b) render the commands from `reflect` at run time, as `bdp` doe
 *Recommendation:* (a) now, (b) later. The dispatch is dynamic in both.
 
 ## Proposed order of work
+
+**Started 2026-12-09.** The flag table, the plan and the carrier choice exist as code on the
+Stage 2 branch (`stage2/command-routing` in donnabox/beads), behind one command that only
+explains: `bd bdp explain update bd-1 --status closed`. It prints the service as bd sees it, the
+plan, and the one request bd would send or why it would refuse. The five commands do not use
+it yet. A test fails when a flag has no rule; it is how the ten hidden aliases were found.
 
 Each move leaves as-built as the carrier wherever the ladder does not reach yet, so `bd serve`
 never regresses.
