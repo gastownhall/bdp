@@ -334,9 +334,9 @@ On `bd serve` today every row goes through as-built, unchanged.
 | Where | What | Tracked |
 |---|---|---|
 | stdlib | `createResource` and `updateResource`, each with the "defined by its steps" sentence. Inputs from #579's class B that are generic: labels, edges at birth, append to a text field, dry run. | #579 |
-| stdlib | `batch` items cannot refer to an earlier item's result, so "create, then label the new id" needs a caller-proposed id. Decide whether that is enough. | to file |
-| stdlib | One family name. `stdlib.lumen` says `getMany` / `deleteMany`; `bdp-cli.md` and #579 say `deleteResource`. | to file |
-| stdlib | A label operation, or labels only as inputs of the two facades. Today a label can be added only by a bare `create`, which skips the uniqueness guard. | to file |
+| stdlib | `batch` items cannot refer to an earlier item's result, so "create, then label the new id" needs a caller-proposed id. Decide whether that is enough. | #738 |
+| stdlib | One family name. `stdlib.lumen` says `getMany` / `deleteMany`; `bdp-cli.md` and #579 say `deleteResource`. | #739 |
+| stdlib | A label operation, or labels only as inputs of the two facades. Today a label can be added only by a bare `create`, which skips the uniqueness guard. | #740 |
 | issue package | The managed-property declaration. Issue operations for the class-D create flows (`--parent`, `--waits-for`, `--validate`) and for deleting descendants. | #579, this PR |
 | Core | Nothing for 0.2.3. A distinct fault for a failed `test` step, so `--if-status` can keep its exit code. Strict enforcement of managed properties in 0.2.4. | #730 |
 | reflect | Carry the CLI hints and the managed set, so a client need not be built against the package source. | #699 |
@@ -481,6 +481,7 @@ donnabox/beads `6f73bb989`, without `--help` and without bd's global flags.
 - #699: reflection carries no CLI-projection metadata.
 - #730: a failed JSON Patch `test` has no specified fault.
 - #735: the scope command tree is specified three ways.
+- #738, #739, #740: the three stdlib gaps found while writing this.
 - `docs/cli-design/bdp-cli.md` §6: typed commands and how the write modifiers lower to `patch`.
 - `specs/src/packs/stdlib/stdlib.lumen`: `getMany`, `deleteMany`, `batch`, `query`.
 - `specs/src/packs/issue/issue.lumen`: the lifecycle note, and the create flows it designates.
