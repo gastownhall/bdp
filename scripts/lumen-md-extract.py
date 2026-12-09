@@ -13,6 +13,7 @@
 # Usage:
 #   lumen-md-extract.py <in.lumen.md> [out.lumen]     # write (or stdout) the .lumen
 #   lumen-md-extract.py --check <in.lumen.md> <out.lumen>   # drift check (exit 1 on drift)
+#   --attrs (core) reads attribute lines and heading descriptions (lower_literate).
 #   --markers (core) restores the `## Name` line above each top-level declaration.
 #   --lower (before the other arguments) lowers `///` doc comments and `---` metadata to
 #   the legacy `/// key:` form the generators read (see lower_doc_comments).
@@ -147,6 +148,171 @@ def _rejoin_unprojected(out, where):
     return res
 
 
+# Attribute lines (`--attrs`, BDP core; donnabox/lumen#47). The literate source writes a
+# declaration's description as the paragraph under its `#### `Name`` heading, and every other
+# annotation as YAML on `---` lines inside the block:
+#   `--- key: value`  a keyed attribute         `---: value`  a member's description
+#   `--- key: |`      a multi-line value: the following lines indented deeper than the `---`
+#   `--- key: { a: "x" }`  a structured value, YAML flow style
+# The generators still read the legacy `///` lines, so `lower_literate` rewrites the source back
+# to that form before extraction; it is a pure function of the text, so the extract is exactly
+# what the legacy source produced.
+_ATTR_RE = re.compile(r'^(\s*)---(?:: (.*)| ([A-Za-z][\w.-]*):(?: (.*))?)$')
+_HEAD_RE = re.compile(r'^#### `([A-Za-z_]\w*)`$')
+
+
+def _unscalar(v):
+    v = v.rstrip()
+    if v.startswith('"'):
+        import json
+        return json.loads(v)
+    if v.startswith("'"):
+        return v[1:-1].replace("''", "'")
+    return v
+
+
+def _flow_to_record(v):
+    # YAML flow `{ a: "x", b: [..] }` -> the Lumen record `{ a = "x", b = [..] }`
+    out, i, q = [], 0, False
+    while i < len(v):
+        c = v[i]
+        if q:
+            out.append(c)
+            if c == '\\':
+                out.append(v[i + 1]); i += 2; continue
+            if c == '"':
+                q = False
+        elif c == '"':
+            q = True; out.append(c)
+        elif v.startswith(': ', i):
+            out.append(' = '); i += 2; continue
+        else:
+            out.append(c)
+        i += 1
+    return ''.join(out)
+
+
+def _lower_block(text, where):
+    lines, out, i, seen = text.split('\n'), [], 0, set()
+    while i < len(lines):
+        m = _ATTR_RE.match(lines[i])
+        if not m:
+            if lines[i].lstrip().startswith('---'):
+                raise LoweringError(f'{where}: not an attribute line: {lines[i].strip()!r}')
+            seen = set()                         # an attribute block ends at a non-attribute line
+            out.append(lines[i]); i += 1; continue
+        ind = m.group(1)
+        key, val = ('description', m.group(2)) if m.group(2) is not None else (m.group(3), m.group(4))
+        if key in seen:                          # YAML keys are unique; repeat values are a list
+            raise LoweringError(f'{where}: `{key}` repeated in one attribute block (write a list): '
+                                f'{lines[i].strip()!r}')
+        seen.add(key)
+        if val is None:
+            # a list: `--- key:` then `- item` lines indented deeper; each item lowers to its own
+            # `/// key: item` line (an item may itself be a `|` value)
+            j, items = i + 1, []
+            while j < len(lines) and (lines[j].strip() == '' or
+                                      len(lines[j]) - len(lines[j].lstrip()) > len(ind)):
+                items.append(lines[j]); j += 1
+            while items and items[-1].strip() == '':
+                items.pop(); j -= 1
+            if not items or not items[0].lstrip().startswith('- '):
+                raise LoweringError(f'{where}: `{key}:` with no value and no list: {lines[i].strip()!r}')
+            item_ind = len(items[0]) - len(items[0].lstrip())
+            k = 0
+            while k < len(items):
+                head = items[k]
+                if not (len(head) - len(head.lstrip()) == item_ind and head.lstrip().startswith('- ')):
+                    raise LoweringError(f'{where}: not a list item: {head.strip()!r}')
+                v = head.lstrip()[2:]
+                k += 1
+                if v == '|':
+                    body = []
+                    while k < len(items) and (items[k].strip() == '' or
+                                              len(items[k]) - len(items[k].lstrip()) > item_ind):
+                        body.append(items[k]); k += 1
+                    while body and body[-1].strip() == '':
+                        body.pop()
+                    cut = len(body[0]) - len(body[0].lstrip())
+                    tl = [b_[cut:] for b_ in body]
+                    out.append(f'{ind}/// {key}: {tl[0]}')
+                    out.extend(f'{ind}/// {x}'.rstrip() for x in tl[1:])
+                else:
+                    out.append(f'{ind}/// {key}: {_unscalar(v)}')
+            i = j; continue
+        if val == '|':
+            j, body = i + 1, []
+            while j < len(lines) and (lines[j].strip() == '' or
+                                      len(lines[j]) - len(lines[j].lstrip()) > len(ind)):
+                body.append(lines[j]); j += 1
+            while body and body[-1].strip() == '':
+                body.pop(); j -= 1
+            if not body:
+                raise LoweringError(f'{where}: empty | value: {lines[i].strip()!r}')
+            cut = len(body[0]) - len(body[0].lstrip())
+            text_lines = [b[cut:] for b in body]
+            out.append(f'{ind}/// {key}: {text_lines[0]}')
+            out.extend(f'{ind}/// {x}'.rstrip() for x in text_lines[1:])
+            i = j; continue
+        if val.startswith('{'):
+            out.append(f'{ind}/// {key} = {_flow_to_record(val)}')
+        else:
+            out.append(f'{ind}/// {key}: {_unscalar(val)}')
+        i += 1
+    return '\n'.join(out)
+
+
+def lower_literate(md_text, where='source'):
+    """The literate source with attribute lines and heading descriptions -> the legacy `///` form."""
+    segs, cur, fence = [], [], False
+    for line in md_text.split('\n'):
+        if not fence and re.match(r'^```' + re.escape(FENCE) + r'[ \t]*$', line):
+            segs.append(('prose', cur)); cur, fence = [line], True; continue
+        if fence and re.match(r'^```[ \t]*$', line):
+            cur.append(line); segs.append(('fence', cur)); cur, fence = [], False; continue
+        cur.append(line)
+    segs.append(('prose', cur))
+    # 1. heading descriptions: `#### `Name`` + blank + one-line paragraph + blank
+    pending = {}
+    for kind, lines in segs:
+        if kind != 'prose':
+            continue
+        k = 0
+        while k < len(lines):
+            h = _HEAD_RE.match(lines[k])
+            if h and k + 3 < len(lines) and lines[k + 1] == '' and lines[k + 2].strip() \
+                    and lines[k + 3] == '' and not lines[k + 2].startswith(('#', '```', '--- ')):
+                pending[h.group(1)] = lines[k + 2]
+                del lines[k + 2:k + 4]
+            k += 1
+    # 2. attribute lines -> `///` lines
+    for n, (kind, lines) in enumerate(segs):
+        if kind == 'fence':
+            segs[n] = (kind, [lines[0]] + _lower_block('\n'.join(lines[1:-1]), where).split('\n') + [lines[-1]])
+    # 3. each description goes to the head of its declaration's `///` run (after a leading
+    #    `/// bdp = …`); the run may start in an earlier block.
+    flat = [(n, k) for n, (kind, lines) in enumerate(segs) if kind == 'fence'
+            for k in range(1, len(lines) - 1)]
+    text = lambda p: segs[p[0]][1][p[1]]
+    inserts = []
+    for idx, p in enumerate(flat):
+        m = _DECL_RE.match(text(p))
+        if not m or m.group(1) not in pending:
+            continue
+        s = idx
+        while s > 0 and (text(flat[s - 1]).startswith('///') or
+                         (text(flat[s - 1]) == '' and s > 1 and text(flat[s - 2]).startswith('///'))):
+            s -= 1
+        while s < idx and text(flat[s]).startswith('/// bdp ='):
+            s += 1
+        inserts.append((flat[s], '/// description: ' + pending.pop(m.group(1))))
+    if pending:
+        raise LoweringError(f'{where}: description for no declaration: {sorted(pending)}')
+    for (n, k), line in sorted(inserts, reverse=True):
+        segs[n][1].insert(k, line)
+    return '\n'.join(l for _, lines in segs for l in lines)
+
+
 # Declaration markers (`--markers`, BDP core). Core's consumers (the conformance gate, the
 # provider kit's history) read a `## Name` line above each top-level declaration of the
 # extract. In the literate source the declaration's name is its Markdown heading, so the
@@ -174,8 +340,10 @@ def add_markers(lines):
     return out
 
 
-def extract(md_text, source_name=None, lower=False, markers=False):
+def extract(md_text, source_name=None, lower=False, markers=False, attrs=False):
     name = source_name or 'the source .lumen.md'
+    if attrs:
+        md_text = lower_literate(md_text, name)
     blocks = [m.group(1).rstrip('\n') for m in _FENCE_RE.finditer(md_text)]
     if lower:
         blocks = [lower_doc_comments(b, name) for b in blocks]
@@ -186,9 +354,10 @@ def extract(md_text, source_name=None, lower=False, markers=False):
 
 def main():
     args = sys.argv[1:]
-    lower = markers = False
-    while args and args[0] in ('--lower', '--markers'):
+    lower = markers = attrs = False
+    while args and args[0] in ('--lower', '--markers', '--attrs'):
         lower, markers = lower or args[0] == '--lower', markers or args[0] == '--markers'
+        attrs = attrs or args[0] == '--attrs'
         args = args[1:]
     if args and args[0] == '--check':
         if len(args) != 3:
@@ -196,7 +365,7 @@ def main():
             sys.exit(2)
         md = open(args[1], encoding='utf-8').read()
         want = open(args[2], encoding='utf-8').read()
-        got = extract(md, os.path.basename(args[1]), lower, markers)
+        got = extract(md, os.path.basename(args[1]), lower, markers, attrs)
         if got != want:
             print(f'DRIFT: extract({args[1]}) != {args[2]} — regenerate the .lumen', file=sys.stderr)
             sys.exit(1)
@@ -206,7 +375,7 @@ def main():
         print('usage: lumen-md-extract.py <in.lumen.md> [out.lumen]', file=sys.stderr)
         sys.exit(2)
     md = open(args[0], encoding='utf-8').read()
-    out = extract(md, os.path.basename(args[0]), lower, markers)
+    out = extract(md, os.path.basename(args[0]), lower, markers, attrs)
     if len(args) > 1:
         open(args[1], 'w', encoding='utf-8').write(out)
     else:
