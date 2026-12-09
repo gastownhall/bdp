@@ -2634,7 +2634,7 @@
       "additionalProperties": false
     },
     "CallCaps": {
-      "description": "Limits advertised for `call` — the invoke primitive. Presence advertises that `call` is offered; its fields carry the invocation limits.",
+      "description": "Limits advertised for `call` — the invoke primitive. Presence here in [[core.lumen#CoreCapabilities]] advertises that `call` is offered as a Core primitive (never a packaged operation); its fields carry the invocation limits.",
       "type": "object",
       "properties": {
         "async": {
