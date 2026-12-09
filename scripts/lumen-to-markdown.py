@@ -11,7 +11,7 @@
 #   scalar / single alias -> a compact inline `type X is Y` line
 #   op Returns -> the return type's own one-line description, looked up
 #   // comment prose -> paragraphs; "- "/"N." -> md lists; | pipe tables | -> md tables
-import re, sys
+import os, re, sys
 
 def from_literate(md):
     """A literate `.lumen.md` -> the commented `.lumen` form this renderer reads. Its prose is the
@@ -76,7 +76,14 @@ def from_literate(md):
     return res
 
 src = open(sys.argv[1], encoding='utf-8').read()
-src = from_literate(src) if sys.argv[1].endswith('.lumen.md') else src.split('\n')
+if sys.argv[1].endswith('.lumen.md'):
+    # attribute lines and heading descriptions -> the `///` form this renderer reads
+    import importlib.util
+    _s = importlib.util.spec_from_file_location('lumen_md_extract', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lumen-md-extract.py'))
+    _x = importlib.util.module_from_spec(_s); _s.loader.exec_module(_x)
+    src = from_literate(_x.lower_literate(src, os.path.basename(sys.argv[1])))
+else:
+    src = src.split('\n')
 # A literate extract (lumen-md-extract.py) opens with a `// GENERATED — do not edit` header
 # and a blank line; that is build provenance, not spec content, so it is not rendered.
 if src and src[0].startswith('// GENERATED — do not edit.'):
