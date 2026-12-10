@@ -41,6 +41,13 @@ the forms here add, as OPTIONAL convention over REST:
 - **a collection** — a standard library of useful types, operations, and channels (a separate
   spec, layered on core).
 
+#### Primitives and Operations
+This specification defines a small number of **Primitives** which describe the specific uses of HTTP methods (e.g., `GET`, `POST`, et al) to enable uniform access to BDP abstractions. The number of BDP primitives is deliberately kept small to keep the detailed interop surface as small as possible. To allow extensibility, BDP has one core primitive (`call`) that allows new **Operations** to be implemented, exposed and discovered without requiring the core BDP protocol to move.
+
+
+
+/// I could swear we decided this was stale and had to go.
+
 ### §0. Design decisions (current — the newer ruling wins)
 
 Recorded as decisions so the design does not read as drift. These reflect the
@@ -143,6 +150,8 @@ type Scope =
 type Rev is string
 ```
 
+/// revresult/deleteresult should move down by the delete primitive.
+
 #### `RevResult`
 
 The wire body of a bare-`Rev` return (a `-> Rev` callable such as `removeDependency`) — a minimal self-describing object `{ "rev": <Rev> }`, never a raw JSON string; the `ETag` header mirrors it. `delete` does NOT use this shape: it returns the richer [[core.lumen#DeleteResult]], a superset of `{ rev }`, because a delete may retire more than its target (a cascade) and a `dryRun` delete mints no `rev` at all.
@@ -208,9 +217,11 @@ type ResourceId {
 ### 1.2 References & representations — ref<T>, rep<T>, and `show`
 
 You name a resource with a `ref<T>` and read it into a `rep<T>` — the
-representation (the envelope around a `body: T`, §1.4). `show` turns the first
-into the second. `T` is the resource's BODY type: `ref<Issue>` references the
-resource whose body is `Issue`.
+representation (the envelope around a `body: T`, §1.4). 
+
+The BDP `show` primitive is defined as an `HTTP GET` operation that retrieves the point-in-time representation (`rep<T>`) of the resource being referenced (with a `ref<T>`). 
+
+The `T` in `ref<T>`/`rep<T>` is the type of the resource's `body` (e.g., `ref<Issue>` references a resource who's `body` is of type `Issue`.
 
 #### `ResourceRef`
 
@@ -229,6 +240,15 @@ type ref<T> = ResourceRef
 ```
 
 #### `show`
+
+THE BDP `show` primitive is built on HTTP GET.
+
+The `show` primitive returns a structured JSON value that includes provenance, metadata, and other BDP-isms.
+
+The `show` primitive also defines the mechanism for:
+- Inclusion/exclusion of specific properties
+- Expansion of reference properties
+
 
 Safe point read — resolve a `ref<T>` to the current representation `rep<T>`, or a pinned revision when the ref pins `rev` (or `?revision=`). An optional `selector` projects the result (which gets its own cacheable identity). Faults 404/410 when absent or erased.
 
@@ -478,6 +498,7 @@ type ProjectedResource = {
 
 #### `Bead`
 
+//// it is not vacuous.  Bead indicates that the `body` is a JSON record and can be described and operated on uniformly.  We have great prose for describing what a bead is in either bdp.md or readme.md. Let's grab it.
 A vacuous type marker — a body type tagged `is Bead` is a record authored under an authoritative body. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under such an authority. It is the implicit ROOT of a bead's type path and contributes NO path segment: `type Issue is Bead` ⇒ type `"issue"`.
 
 ```lumen!
@@ -991,6 +1012,8 @@ type Alias is Bead {
 
 ## 2. Beads
 
+/// see comment earlier about where we introduce the actual Bead type.  It shoudl really be in this section - it's where all of the cotnext is
+
 A bead is a resource whose body consists of schematized properties whose type is
 identified by a type path and optionally defined by an authority. A bead type is
 written as the BODY alone, tagged `is Bead`:
@@ -1345,13 +1368,28 @@ type RelationshipType is BeadType {
 - `source` — The source endpoint type F — the owning endpoint that asserts the relationship. Absent ⇒ inherited from the refined relationship type.
 
 ### 2.2 Channels & the streaming model — pull, push
+/// this likely needs editorial work.  A channel is actually a sequence of values (list members, sequential computed results, events.)
+/// I think in general we want to soften the use of the term event.  
 
-A channel carries a sequence of events; `pull` reads it and `push` writes it. A
+
+A channel represents a sequence of values. Those values might be members of a collection, a sequence of computed results, or events).
+
+For channels that are readable (the vast majority), the `pull` primitive reads values out of the channel.
+For channels that are writable (the minority), the `push` primitive writes values into the channel.
+
+//// can we simply use the term finite and infinte?  is live-vs-cut important?  Let's normalize our langauge.   BTW, if the live-v-cut distinction is important it should be part of the signature of the channel (like finiite is)
+A channel can represent either a LIVE (and potentially infinte) feed, or a FINITE cut (a scope listing, a resource's history, an export).
+
+BDP offers one streaming convention over both LIVE and FINITE channels. 
+
+
+/// here is where we need the definition of feed<T>, snapshot<T>, page<T> et al.  Both in lumen! and the table indicating live vs finite.
+
+////
+; `pull` reads it and `push` writes it. A
 read of a sequence is one of two natures: a LIVE feed (`pull` a channel) is a
-`source<T>`; a FINITE cut (a scope listing, a resource's history, an export) is a
-`snapshot<T>`. BDP offers one streaming convention over both; the nature decides
-which transport forms are valid (see the streaming model below).
-
+`source<T>`; a FINITE cut  is a
+`snapshot<T>`. 
 #### `Channel`
 
 A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics. Its resource is `rep<Channel>`.
