@@ -66,7 +66,8 @@ one operation it stands for: `bd kv get` is `stdlib/kv/get`, `bd remember` is
 3. Otherwise bd refuses (exit 3), and names the operation the service would need.
 
 Step 2 is decision 1 below. It is what lets most of this page run today on four services that
-host no standard library at all.
+host no standard library at all. Where this is heading is the section "A stable set of CLI
+operations" below: an operation for every command, so step 1 is the normal case.
 
 ## The commands
 
@@ -111,7 +112,7 @@ any service I can reach can carry it.
 |---|---|---|---|
 | `bd import FILE` | `POST /-/import` | `import` | yes (Shelly's) |
 | `bd batch` | `call stdlib/batch {items, atomic: true}` | `batch` reflected | stand-in only |
-| `bd show A B` | `call stdlib/getMany {refs}` | `getMany` reflected | stand-in only |
+| `bd show A B` | `call stdlib/showMany {refs}` | `showMany` reflected (renamed from `getMany`, Donna 2026-12-10) | stand-in only |
 | `bd delete A B` | `call stdlib/deleteMany {refs}` | `deleteMany` reflected | stand-in only |
 | `bd update A B ...` | `call stdlib/batch` of one `patch` each | `batch` reflected | stand-in only |
 | `bd edit ID` | `GET /{id}`, the editor, then `PATCH /{id}` guarded by the revision read | `get`, `patch.ifRevision` | yes: decision 7 |
@@ -274,10 +275,13 @@ each with one sentence saying so. Two point somewhere useful: `bd backup` names
 Each is built the recommended way so it can be tried. None is ruled.
 
 **1. May bd send the primitive when the service does not offer the operation?** Ruled
-(Donna, 2026-12-10): the same rule as the eight commands of #807. bd sends the primitive when
-the flags fit it, and the operation when they do not. A primitive "fits" only when its one
-request answers the command line by itself; anything bd would have to filter, join or count
-on its side goes to the operation. The rest of this entry is the record of the question.
+(Donna, 2026-12-10, second ruling, replacing her first of the same day): "If operation is
+there, use it. If not, if primitive is there, use it. Else fail." That is the order in "How a
+command finds its request" above. The first ruling (primitive first, when its one request
+answers the command line by itself) was built and measured, then reverted: on Shelly's build it
+refused `bd memories SEARCH` and `bd label list-all`, and `bd kv list --prefix` hit a glob that
+bdp-rs advertises and refuses (gastownhall/bdp#818). The rest of this entry is the record of
+the question.
 - Context: the 3A ruling says a verb binds to an operation. No service reflects `kv/get`,
   `memory/remember` or the rest today.
 - Alternatives: (a) operation only; (b) the operation first, else the primitive it is a thin
@@ -356,6 +360,49 @@ The change feed never ends, so `bd events export` stops at the first page with `
 - Recommendation: allow it. The write is guarded by the revision that was read, so an edit
   that raced another is refused, not lost.
 
+## A stable set of CLI operations
+
+**Direction (Donna, 2026-12-10):** "the CLI work should focus WAY less on primitives at this
+point and instead on a stable set of operations that map 1:1 to CLI commands. show/list are
+unique. For everything else, I think we default to an operation that was specifically designed
+to work well with the current CLI. And for completeness, we already have "showMany" and
+"deleteMany" - we can do the same for list, revisions, et al."
+
+**Draft for review, not ruled.** What I read into it:
+
+- **`show` and `list` stay on Core's primitives.** `GET /{id}` and `list` (`enumerate` from
+  0.2.3's cut of gastownhall/bdp#819). `bd list --sort` and the like still go to `stdlib/query`.
+- **Every other command has one operation, shaped for the command.** Its arguments are the
+  command's flags. Its answer carries what the command prints, so the one request is enough.
+  This is the fix for the reads in gastownhall/bdp#813 whose answers are references only and
+  leave the title, status and priority columns with no source.
+- **The primitive stays as the fallback** (decision 1), so a service with no standard library
+  still runs what it can.
+- **`*Many` forms** where the command takes several ids: `showMany` and `deleteMany` exist;
+  the same pattern gives the rest.
+
+| Command | Operation | State |
+|---|---|---|
+| `bd show ID`, `bd list` | Core `show`, `list` | unique: primitives |
+| `bd show A B` | `stdlib/showMany` | in the text as `getMany`; rename with #806 |
+| `bd delete A B` | `stdlib/deleteMany` | in the text |
+| `bd update A B ...` | `stdlib/patchMany` | new (gap 3); `batch` today |
+| `bd history ID`, `bd versions ID` | `stdlib/history`: the whole history, in the native shape | new; Core `revisions` today |
+| `bd count`, `bd status`, `bd label list-all` | `stdlib/count` with `groupBy` | `count` in the text; `groupBy` is gap 1 |
+| `bd search`, `bd stale` | `stdlib/query`, `stdlib/stale` | in the text (`stale` is gap 9) |
+| `bd kv get/set/clear/list` | `stdlib/kv/...` | being brought back (gap 7); kv deferred |
+| `bd remember`, `recall`, `memories`, `forget` | `memory/...` | in the memory package |
+| `bd comment(s)` | `stdlib/comment/add`, `stdlib/comment/list` | new (gap 2) |
+| `bd label add/remove/list/rename` | `stdlib/label/...` | new (gap 2); waits on gastownhall/bdp#817 |
+| `bd duplicates`, `find-duplicates`, `lint` | `stdlib/duplicates`, `similar`, `lint` | in the text; answers to carry the printed columns |
+| `bd batch` | `stdlib/batch` | in the text (gap 10) |
+| `bd import`, `bd export`, `bd events` | Core `import`, `export`, the change feed | unchanged: they speak BDP's own format |
+| `bd config`, `gc`, `purge` and the rest | the operations package | specified, not built |
+
+Open for Donna: whether "the same for list, revisions" means `*Many` forms of them (several
+ids in one request), or CLI-shaped operations over them, as in the `stdlib/history` row. Each
+new row goes to Lydia as a standard-library proposal once the set is agreed.
+
 ## What the specs need
 
 | # | Gap | Whose |
@@ -401,8 +448,8 @@ checks per service, both waves together.
 
 | Service | Pass | Refused by bd (exit 3) | Not passed |
 |---|---|---|---|
-| a stand-in with `count`, `getMany`, `deleteMany`, `batch`, `query`, `kv`, `memory` | 82 | 2: grouped counts, off by default (gap 1) | 2: gap 11 |
-| bdp-rs, branch `shelly/stdlib-list-experiment` (`query`, cut `export`, `import`) | 68 | 12: no `count`, `getMany`, `deleteMany`, `batch` | 2: gap 11 |
+| a stand-in with `count`, `getMany` (now `showMany`), `deleteMany`, `batch`, `query`, `kv`, `memory` | 82 | 2: grouped counts, off by default (gap 1) | 2: gap 11 |
+| bdp-rs, branch `shelly/stdlib-list-experiment` (`query`, cut `export`, `import`) | 68 | 12: no `count`, `getMany` (now `showMany`), `deleteMany`, `batch` | 2: gap 11 |
 | bdp-rs, in-memory store | 63 | 19: those, and no `query` | 2: gap 11 |
 | bdp-rs, file store | 64 | 19 | `bd versions`: it keeps no revisions |
 | typegraph-bdp, sqlite | 60 | 20: those, and no `matches`, no `export` | 2: gap 11 |
@@ -452,7 +499,7 @@ What the build settled, and where it left the text of this page:
    `bd priority`, `bd q`: primitives only, so they run on real services now.
 2. `bd count`, `bd search`, `bd stale`, `bd import`, `bd events`: need `query`, `count`,
    `import` or `pull`.
-3. `bd batch` and the several-ids forms: need `batch`, `getMany`, `deleteMany`.
+3. `bd batch` and the several-ids forms: need `batch`, `showMany`, `deleteMany`.
 4. Refusals with reasons for the backend's own commands, the operations package's commands
    and the four with no form.
 
