@@ -1374,22 +1374,30 @@ pushed. §2.2.1 lays out sequences, the channels `enumerate` and `revisions` ope
 §2.2.2 `export`, the one sequence without a channel; §2.2.3 `push`; §2.2.4 the channel's own
 descriptor; and §2.2.5 how an operation hands back a sequence.
 
-**Finite and infinite.** A Channel represents either a FINITE or INFINITE sequence. A finite sequence ends: after its
-last value nothing follows. An infinite sequence never ends: another value may always
-follow. A channel declares which it is (`finite`, [[core.lumen#Channel]]).
+**Finite and infinite.** A channel holds either a FINITE or an INFINITE sequence. A finite
+sequence ends: after its last value nothing follows. An infinite sequence never ends: another
+value may always follow. A channel declares which it is (`finite`, [[core.lumen#Channel]]).
+The channels `enumerate` and `revisions` open are always finite, and so is what `export`
+returns (§2.2.2).
 
 **Opening a channel.** Two primitives open a channel over a finite sequence:
 
-/// enumerate can enumerate ANY kind of value.  The T does not need to be a resource - that's the not-common case
 - `enumerate` — the current resources in this scope ([[core.lumen#enumerate]]).
 - `revisions` — the kept revisions of one resource ([[core.lumen#revisions]]).
 
 Each answers in JSON with an `Enumeration`: the first values in `items` and, only when more
-remain, a `channel` that holds the rest. The initial values are returned in the first response to allow the caller to begin processing after the first round-trip.
+remain, a `channel` that holds the rest. The first values come back in the first response, so
+the caller can begin processing after one round trip, and a short result needs no more.
+
+An `Enumeration` can carry values of any type, not only resources: an operation that hands back
+a sequence of values it computes answers with one too (§2.2.5). In 0.2.3 both primitives that
+open a channel enumerate resources, so they answer with its resource form,
+`ResourceEnumeration`.
 
 #### `Enumeration`
 
-The result of a request to enumerate values or resources. It contains the first members, and the channel holding the rest.
+The answer to a request that enumerates values or resources: the first values, and the channel
+holding the rest.
 
 ```lumen!
 ---: The answer to a channel factory — the first members, and the channel holding the rest.
@@ -1400,11 +1408,17 @@ type Enumeration<T> = {
   channel?: ref<Channel>
 }
 ```
-/// I really don't know why this isn't just Enumeration<ProjectedResource>
 
 #### `ResourceEnumeration`
 
-The wire shape of an `enumerate` or `revisions` answer: an `Enumeration` whose items are (possibly projected) representations. Naming it pins the element type in the generated schema, which the generic `Enumeration<T>` leaves open.
+The answer of `enumerate` and `revisions`: an `Enumeration` whose items are (possibly
+projected) representations. It means `Enumeration<ProjectedResource>`, spelled out, because the
+schema generator does not yet carry a generic type's argument into the schema: written as
+`Enumeration<ProjectedResource>`, its `items` would accept any value. `ResourcePage` spells out
+`Page<ProjectedResource>` for the same reason.
+
+> **Todo** — once the generator expands a generic type's argument, declare `ResourceEnumeration`
+> and `ResourcePage` as `Enumeration<ProjectedResource>` and `Page<ProjectedResource>`.
 
 ```lumen!
 ---: The wire shape of an `enumerate` or `revisions` answer.
@@ -1416,35 +1430,18 @@ type ResourceEnumeration = {
 }
 ```
 
+**Sequence types.** The values of a channel travel in one of three PATTERNS, each with exactly
+one wire shape:
 
+| type | pattern | media type | requests | where the position rides | the end of a finite sequence |
+|---|---|---|---|---|---|
+| `page<T>` | windowed | `application/json` | one per window | the `cursor` of each `Page` ([[core.lumen#Page]]) | the last `Page` has no `cursor` |
+| `jsonl<T>` | bulk | `application/jsonl` | one per run of values, as `limit` cuts it | the `BDP-Cursor` response header (D.6) | the last response has no `BDP-Cursor` |
+| `sse<T>` | live | `text/event-stream` | one, held open | the SSE event id (D.7) | a final `end` event, then the stream closes |
 
-
-/// not sure what we are saying here.
- the the channels `enumerate` and `revisions` open, are always finite. This
-is the only distinction the protocol draws between sequences, and it decides one thing: how a response marks the
-position it reached.
-
-
-**Sequence types.** A sequence of `T` travels in one of three PATTERNS, each with exactly one
-wire shape:
-
-/// any reason we drop the <T>
-/// isn't this table redundant with the next one?
-| pattern | finite | infinite |
-|---|---|---|
-| `page` | the last `Page` carries no `cursor` | every `Page` carries a `cursor`, and `head: true` once caught up |
-| `jsonl` | the last response carries no `BDP-Cursor` | every response carries `BDP-Cursor` |
-| `sse` | a final `end` event, then the stream closes | the stream stays open and follows new values |
-
-Nothing else turns on it. Which patterns a primitive accepts is fixed by its declared type
-(below), and `from` (start at an ordinal) is `pull`'s alone.
-
-
-| pattern | type | media type | requests | where the position rides |
-|---|---|---|---|---|
-| windowed | `page<T>` | `application/json` | one per window | in the body — the `cursor` of each `Page` ([[core.lumen#Page]]) |
-| bulk | `jsonl<T>` | `application/jsonl` | one per run of values, as `limit` cuts it | the `BDP-Cursor` response header (D.6) |
-| live | `sse<T>` | `text/event-stream` | one, held open | the SSE event id (D.7) |
+On an infinite sequence every `Page` carries a `cursor` (and `head: true` once caught up),
+every `jsonl` response carries `BDP-Cursor`, and an `sse` stream stays open. That is the only
+thing on the wire that finite or infinite changes.
 
 `feed<T>` is the caller's pick of the three, made with `format` ([[core.lumen#Transport]]); it
 is what `pull` returns. These name wire patterns, not schemas: none has a declaration of its
@@ -1456,7 +1453,8 @@ own, and the table is the whole of each.
   picks.
 
 A primitive's declared type is the whole statement of which patterns it accepts: a `format`
-outside it faults `400`. `pull` takes all three, and is the only primitive that offers `sse`.
+outside it faults `400`. `pull` takes all three, and is the only primitive that offers `sse` or takes `from`, a
+starting ordinal.
 One Cursor spans the three patterns of a `feed<T>`: page in JSON, catch up in JSONL, then hand
 the same cursor to SSE to follow.
 

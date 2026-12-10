@@ -1042,36 +1042,18 @@ type RelationshipType is BeadType {
 
 A channel is a sequence of values. The values may be the members of a collection, results an operation computes one after another, or events as they happen. `pull` takes values out of a channel, and `push` puts values into one. Most channels can be pulled; few can be pushed. §2.2.1 lays out sequences, the channels `enumerate` and `revisions` open, and `pull`; §2.2.2 `export`, the one sequence without a channel; §2.2.3 `push`; §2.2.4 the channel's own descriptor; and §2.2.5 how an operation hands back a sequence.
 
-**Finite and infinite.** A sequence is FINITE or INFINITE. A finite sequence ends: after its last value nothing follows. An infinite sequence never ends: another value may always follow. A channel declares which it is (`finite`, [Channel](#Channel)); the sequences `export` returns, and the channels `enumerate` and `revisions` open, are always finite. This is the only distinction the protocol draws between sequences, and it decides one thing: how a response marks the position it reached.
-
-| pattern | finite | infinite |
-|---|---|---|
-| `page` | the last `Page` carries no `cursor` | every `Page` carries a `cursor`, and `head: true` once caught up |
-| `jsonl` | the last response carries no `BDP-Cursor` | every response carries `BDP-Cursor` |
-| `sse` | a final `end` event, then the stream closes | the stream stays open and follows new values |
-
-Nothing else turns on it. Which patterns a primitive accepts is fixed by its declared type (below), and `from` (start at an ordinal) is `pull`'s alone.
-
-## 2.2.1 Sequences and pull
-
-**Sequence types.** A sequence of `T` travels in one of three PATTERNS, each with exactly one wire shape:
-
-| pattern | type | media type | requests | where the position rides |
-|---|---|---|---|---|
-| windowed | `page<T>` | `application/json` | one per window | in the body — the `cursor` of each `Page` ([Page](#Page)) |
-| bulk | `jsonl<T>` | `application/jsonl` | one per run of values, as `limit` cuts it | the `BDP-Cursor` response header (D.6) |
-| live | `sse<T>` | `text/event-stream` | one, held open | the SSE event id (D.7) |
-
-`feed<T>` is the caller's pick of the three, made with `format` ([Transport](#Transport)); it is what `pull` returns. These name wire patterns, not schemas: none has a declaration of its own, and the table is the whole of each.
+**Finite and infinite.** A channel holds either a FINITE or an INFINITE sequence. A finite sequence ends: after its last value nothing follows. An infinite sequence never ends: another value may always follow. A channel declares which it is (`finite`, [Channel](#Channel)). The channels `enumerate` and `revisions` open are always finite, and so is what `export` returns (§2.2.2).
 
 **Opening a channel.** Two primitives open a channel over a finite sequence:
 
 - `enumerate` — the current resources in this scope ([enumerate](#enumerate)).
 - `revisions` — the kept revisions of one resource ([revisions](#revisions)).
 
-Each answers in JSON with an `Enumeration`: the first values in `items` and, only when more remain, a `channel` that holds the rest. A short result takes one request and opens no channel.
+Each answers in JSON with an `Enumeration`: the first values in `items` and, only when more remain, a `channel` that holds the rest. The first values come back in the first response, so the caller can begin processing after one round trip, and a short result needs no more.
 
-The answer to a channel factory: the first members, and the channel holding the rest.
+An `Enumeration` can carry values of any type, not only resources: an operation that hands back a sequence of values it computes answers with one too (§2.2.5). In 0.2.3 both primitives that open a channel enumerate resources, so they answer with its resource form, `ResourceEnumeration`.
+
+The answer to a request that enumerates values or resources: the first values, and the channel holding the rest.
 
 <a id="Enumeration"></a>
 
@@ -1091,7 +1073,9 @@ type Enumeration<T> = {
 | `items` | `[T]` | The first members, in order. |
 | `channel?` | `ref<Channel>` | The rest, read with `pull`; absent when `items` holds every member. |
 
-The wire shape of an `enumerate` or `revisions` answer: an `Enumeration` whose items are (possibly projected) representations. Naming it pins the element type in the generated schema, which the generic `Enumeration<T>` leaves open.
+The answer of `enumerate` and `revisions`: an `Enumeration` whose items are (possibly projected) representations. It means `Enumeration<ProjectedResource>`, spelled out, because the schema generator does not yet carry a generic type's argument into the schema: written as `Enumeration<ProjectedResource>`, its `items` would accept any value. `ResourcePage` spells out `Page<ProjectedResource>` for the same reason.
+
+> **Todo** — once the generator expands a generic type's argument, declare `ResourceEnumeration` > and `ResourcePage` as `Enumeration<ProjectedResource>` and `Page<ProjectedResource>`.
 
 <a id="ResourceEnumeration"></a>
 
@@ -1111,11 +1095,23 @@ type ResourceEnumeration = {
 | `items` | `[ProjectedResource]` | The first members, each a (possibly projected) representation. |
 | `channel?` | `ref<Channel>` | The rest, read with `pull`; absent when `items` holds every member. |
 
+**Sequence types.** The values of a channel travel in one of three PATTERNS, each with exactly one wire shape:
+
+| type | pattern | media type | requests | where the position rides | the end of a finite sequence |
+|---|---|---|---|---|---|
+| `page<T>` | windowed | `application/json` | one per window | the `cursor` of each `Page` ([Page](#Page)) | the last `Page` has no `cursor` |
+| `jsonl<T>` | bulk | `application/jsonl` | one per run of values, as `limit` cuts it | the `BDP-Cursor` response header (D.6) | the last response has no `BDP-Cursor` |
+| `sse<T>` | live | `text/event-stream` | one, held open | the SSE event id (D.7) | a final `end` event, then the stream closes |
+
+On an infinite sequence every `Page` carries a `cursor` (and `head: true` once caught up), every `jsonl` response carries `BDP-Cursor`, and an `sse` stream stays open. That is the only thing on the wire that finite or infinite changes.
+
+`feed<T>` is the caller's pick of the three, made with `format` ([Transport](#Transport)); it is what `pull` returns. These name wire patterns, not schemas: none has a declaration of its own, and the table is the whole of each.
+
 **Taking values out of a channel.** Exactly one primitive does it:
 
 - `pull` — the values of a channel, from where the caller resumes, in the pattern the caller picks.
 
-A primitive's declared type is the whole statement of which patterns it accepts: a `format` outside it faults `400`. `pull` takes all three, and is the only primitive that offers `sse`. One Cursor spans the three patterns of a `feed<T>`: page in JSON, catch up in JSONL, then hand the same cursor to SSE to follow.
+A primitive's declared type is the whole statement of which patterns it accepts: a `format` outside it faults `400`. `pull` takes all three, and is the only primitive that offers `sse` or takes `from`, a starting ordinal. One Cursor spans the three patterns of a `feed<T>`: page in JSON, catch up in JSONL, then hand the same cursor to SSE to follow.
 
 Takes values out of a Channel — the changefeed (well-known `/sys/changes`) or a declared stream — as a `feed<T>` of its `pullSchema` values. `format` picks the pattern (`page` windowed, `jsonl` bulk, `sse` live); one Cursor spans all three. `pull` is the one primitive that offers `sse`.
 
