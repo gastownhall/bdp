@@ -51,18 +51,6 @@ type Sort = {
   order: "asc" | "desc" = "asc"
 }
 
-/// description: A finite sequence of `T`, yielded by an operation and walked with `enumerate`.
-type Enumeration<T> is Bead {
-  /// description: True when the items and their order are fixed for the life of this enumeration.
-  pinned:     bool,
-
-  /// description: The changefeed position the items reflect; nothing after it is included.
-  asOf?:      Ordinal,
-
-  /// description: After this instant the service MAY retire the enumeration.
-  expiresAt?: Timestamp
-}
-
 /// description: The full query — list's rich sibling.
 /// bdp.path: stdlib/query
 fn query(
@@ -77,20 +65,7 @@ fn query(
 
     /// description: Projects each resource.
     select?: selector
-  ) -> ref<Enumeration<Resource>>
-
-/// description: One page of an enumeration, starting after a position the caller supplies.
-/// bdp.path: stdlib/enumerate
-fn enumerate<T>(
-    /// description: The enumeration to read.
-    enumeration: ref<Enumeration<T>>,
-
-    /// description: The `cursor` of the page last read; absent for the first page.
-    after?: Cursor,
-
-    /// description: The most items to return; the service MAY return fewer.
-    limit?: integer
-  ) -> Page<T>
+  ) -> ref<Channel>
 
 /// description: How a search matches — `lexical` (substring / full-text, the floor for any `search` service).
 type SearchMode = "lexical" | "semantic" | "hybrid"

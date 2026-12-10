@@ -29,32 +29,7 @@
           "required": false
         }
       ],
-      "returns": "ref<Enumeration<Resource>>"
-    },
-    {
-      "path": "stdlib/enumerate",
-      "operation": "enumerate",
-      "safe": true,
-      "idempotent": false,
-      "summary": "One page of an enumeration, starting after a position the caller supplies.",
-      "parameters": [
-        {
-          "name": "enumeration",
-          "type": "ref<Enumeration<T>>",
-          "required": true
-        },
-        {
-          "name": "after",
-          "type": "Cursor",
-          "required": false
-        },
-        {
-          "name": "limit",
-          "type": "integer",
-          "required": false
-        }
-      ],
-      "returns": "Page<T>"
+      "returns": "ref<Channel>"
     },
     {
       "path": "stdlib/search",

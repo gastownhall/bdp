@@ -11,13 +11,13 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
-- **stdlib: `query` yields an enumeration; `enumerate` reads its pages.** `query` returned
+- **stdlib: `query` returns a channel; its results are read with `pull`.** `query` returned
   `snapshot<Resource>` and claimed `page` or `jsonl`, but it is invoked through `call`, which
   could carry neither a line stream nor a resumable walk without re-sending the whole query for
-  every page. It now returns `ref<Enumeration<Resource>>`: a transient resource standing for the
-  finite sequence of matches. The new `stdlib/enumerate` reads one `Page` of any enumeration from
-  a position the caller supplies. `query` no longer takes a `ReadRequest`. Any operation may
-  yield an `Enumeration<T>`; that is the paging contract for operations. No Core change.
+  every page. It now returns a `ref<Channel>`: a finite, ephemeral channel the service creates
+  for the call, carrying the matches in order. The caller reads it with core `pull`, by GET, a
+  page at a time, as lines or as a stream. `query` no longer takes a `ReadRequest`. Relies on
+  the Core statements that a channel can end and that an operation can return one.
 - **Aliases are stored data; one answer for a `put` at an alias name; writes under a
   reserved root are refused by default (#589, #504, #635).** Three statements about an
   alias could not all hold: the `Alias` section called it an ordinary bead that a client
