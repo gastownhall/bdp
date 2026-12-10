@@ -1,67 +1,30 @@
-# `specs/src/packages/` — the bd packages as literate `.lumen.md`
+# `specs/src/packages/` — the bd packages
 
-The five bd **packages** (terminology per Donna/chris — formerly "packs") in the one
-literate `.lumen.md` format. This tree is **additive and non-destructive**: the old
-`specs/src/packs/` plain-`.lumen` sources are untouched and remain canonical until a
-separate cutover decision. `core.lumen`/core are not involved.
+Each package is authored here, and only here, as one literate `.lumen.md`. The prose explains
+it; the ` ```lumen! ` fences hold the declarations the generators read.
 
-| package | `.lumen.md` | origin | status |
+| package | source | plain `.lumen` (generated) | notes |
 |---|---|---|---|
-| **asbuilt** | `asbuilt/asbuilt.lumen.md` | byte-identical copy of the verified induction `docs/reverse-translator/bridge/generated-v0/v0.lumen.md` | **FIXED / READ-ONLY** |
-| issue | `issue/issue.lumen.md` | `specs/src/packs/issue/issue.lumen` (hand-authored) | format landing |
-| memory | `memory/memory.lumen.md` | `specs/src/packs/memory/memory.lumen` | format landing |
-| stdlib | `stdlib/stdlib.lumen.md` | `specs/src/packs/stdlib/stdlib.lumen` | format landing |
-| ops | `ops/ops.lumen.md` | `specs/src/packs/ops/ops.lumen` | format landing |
+| issue | `issue/issue.lumen.md` | `specs/generated/packages/issue.lumen` | |
+| memory | `memory/memory.lumen.md` | `specs/generated/packages/memory.lumen` | |
+| ops | `ops/ops.lumen.md` | `specs/generated/packages/ops.lumen` | |
+| stdlib | `stdlib/stdlib.lumen.md` | `specs/generated/packages/stdlib.lumen` | `stdlib/CHANGELOG.md` beside it |
+| asbuilt | `asbuilt/asbuilt.lumen.md` | `specs/generated/packages/asbuilt.lumen` | **generated, read-only**: written by `scripts/openapi-to-lumen-v0.py` from the beads v0 OpenAPI; checked by `scripts/v0-bridge-check.py` and `scripts/asbuilt-roundtrip.py` |
 
-## Faithfulness invariant (proven per package)
+**The plain `.lumen` form.** Each package is also committed in the older plain-`.lumen` form
+(`///` attribute lines) under `specs/generated/packages/`, for anyone who generates from that
+form. `scripts/check-generated.py` regenerates those files and fails CI if a committed one
+differs. Never edit them by hand.
 
-For the four converted packages the conversion is a **format landing only** — every
-declaration, field and comment is preserved verbatim in a single `lumen!` fence, so
-`extract(<name>.lumen.md)` reproduces the current `.lumen` content byte-for-byte.
-Nothing was added, removed, renamed or re-described; package semantics belong to the
-author (Shelly) and design (Brianna), not to this landing.
+**House style.** Attributes follow the 2026-12-10 rulings:
+- `---key: value`;
+- `---requirement:`;
+- `|` paragraphs;
+- `---` … `---` blocks;
+- a `---:` description of at most 120 characters, with the full text in the prose.
 
-Run the drift check:
+`python3 scripts/lumen_attr_style.py <file>` applies the style; `scripts/check-description-length.py`
+enforces the length.
 
-```bash
-for n in issue memory stdlib ops; do
-  python3 scripts/lumen-md-extract.py specs/src/packages/$n/$n.lumen.md /tmp/$n.lumen
-  diff specs/src/packs/$n/$n.lumen /tmp/$n.lumen   # see note on the header below
-done
-```
-
-Measured result (this branch): for every package the **content is byte-identical** —
-the only difference is the 3-line generated-header banner that `lumen-md-extract.py`
-prepends to *every* extraction by design (the `.lumen` is a derived artifact). With
-that banner excluded the diff is empty:
-
-```
-[issue]  content-diff (header-excluded) = 0 lines  -> BYTE-IDENTICAL
-[memory] content-diff (header-excluded) = 0 lines  -> BYTE-IDENTICAL
-[stdlib] content-diff (header-excluded) = 0 lines  -> BYTE-IDENTICAL
-[ops]    content-diff (header-excluded) = 0 lines  -> BYTE-IDENTICAL
-```
-
-asbuilt is proven the same way and additionally stays byte-identical to the already
-round-trip-verified induction: `extract(asbuilt.lumen.md)` equals the committed
-`v0.lumen` byte-for-byte (see `docs/reverse-translator/asbuilt-roundtrip-verification.md`).
-
-## Surfaced (not papered over)
-
-1. **The extract banner is the only diff.** `lumen-md-extract.py` prepends a
-   `// GENERATED — do not edit. Derived from <source>.lumen.md …` banner to every
-   extraction by design (the `.lumen` is a derived artifact), which the hand-authored
-   sources have no counterpart for — so a raw `diff` shows exactly those 3 added lines
-   while the declarations are byte-identical. **Fixed (landed):** the banner now names
-   the actual source basename it was extracted from (`issue.lumen.md`, `memory.lumen.md`,
-   `stdlib.lumen.md`, `ops.lumen.md`; `asbuilt.lumen.md`; `v0.lumen.md` for the v0
-   induction), so the provenance line is true per package. `v0.lumen`'s derived output
-   is unchanged byte-for-byte (its basename is already `v0.lumen.md`), so the v0 bridge
-   gate stays green.
-2. **`stdlib` has a sibling `CHANGELOG.md`** in `specs/src/packs/stdlib/`. It is not a
-   `.lumen` and is outside this format landing; left in place.
-3. **Literate richness is deliberately minimal.** Each converted `.lumen.md` wraps its
-   source in one verbatim fence rather than lifting the inline `//` comments into
-   markdown prose. Promoting comments to prose would move content out of the fence and
-   risk altering semantics — an authoring/design pass for Shelly and Brianna, not a
-   format landing.
+The plain-`.lumen` sources that used to live in `specs/src/packs/` were retired on 2026-12-10;
+they had been stale since 2026-12-07.

@@ -64,6 +64,8 @@ jobs:
         run: python3 -B scripts/check-spec-editorial.py
       - name: Check generated artifacts are current with specs/src and valid
         run: python3 -B scripts/check-generated.py
+      - name: Check every description fits a hover line
+        run: python3 -B scripts/check-description-length.py
 
   implementation:
     needs: changes

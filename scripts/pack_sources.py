@@ -9,8 +9,8 @@ generators eat unchanged. Because the `.lumen.md` content is faithful, the extra
 generated-provenance banner (a `//` comment the generators ignore), so the generated
 artifacts are byte-identical across the switch.
 
-The old `specs/src/packs/` tree is retained pending a removal decision; it is no longer
-a generation source.
+The old `specs/src/packs/` tree was retired 2026-12-10; the plain `.lumen` form is now
+committed, generated, at `specs/generated/packages/<name>.lumen`.
 
 `asbuilt` is intentionally EXCLUDED: it is the READONLY v0-induction package, verified
 by its own bridge harnesses (`scripts/asbuilt-roundtrip.py`, `scripts/v0-bridge-check.py`),

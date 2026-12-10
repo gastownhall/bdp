@@ -441,7 +441,7 @@ properties, one on the type:
 | `cli.name: <name>` | operation | the op's command name in the tree (default: the path tail), overriding the call-path — e.g. `issue/ready` → `cli.name: "ready"` → `bd ready`; may contain spaces to nest (`"dep add"`). The call-by-path (`bd call issue/ready`) always works. |
 | `cli.mount: <prefix>` | pack | where the pack's commands attach to the aggregate `bd` tree — `"/"` (top-level, so `bd ready`), or a prefix (`"issue"` → `bd issue …`); default: the pack name |
 
-`Issue`, in `specs/src/packs/issue/issue.lumen`, is the worked example: `title` is
+`Issue`, in `specs/src/packages/issue/issue.lumen.md`, is the worked example: `title` is
 positional 0; `priority`/`assignee`/`description`/`status`/`estimate` carry
 `-p`/`-a`/`-d`/`-s`/`-e`; `priority` defaults to `2`. Everything else auto-infers its
 long flag with no annotation.

@@ -13,7 +13,7 @@
 # Usage:
 #   lumen-md-extract.py <in.lumen.md> [out.lumen]     # write (or stdout) the .lumen
 #   lumen-md-extract.py --check <in.lumen.md> <out.lumen>   # drift check (exit 1 on drift)
-#   --attrs (core) reads attribute lines and heading descriptions (lower_literate).
+#   --attrs (core) reads attribute lines (lower_literate).
 #   --markers (core) restores the `## Name` line above each top-level declaration.
 #   --lower (before the other arguments) lowers `///` doc comments and `---` metadata to
 #   the legacy `/// key:` form the generators read (see lower_doc_comments).
@@ -186,7 +186,6 @@ def _rejoin_unprojected(out, where):
 # to that form before extraction; it is a pure function of the text, so the extract is exactly
 # what the legacy source produced.
 _ATTR_RE = re.compile(r'^(\s*)---(?:: (.*)|([A-Za-z][\w.-]*):(?: (.*))?)$')
-_HEAD_RE = re.compile(r'^#{3,4} `([A-Za-z_]\w*)`$')
 
 
 def _unscalar(v):
@@ -498,7 +497,7 @@ def _lower_block(text, where):
 
 
 def lower_literate(md_text, where='source'):
-    """The literate source with attribute lines and heading descriptions -> the legacy `///` form."""
+    """The literate source with attribute lines -> the legacy `///` form."""
     segs, cur, fence = [], [], False
     for line in md_text.split('\n'):
         if not fence and re.match(r'^```' + re.escape(FENCE) + r'[ \t]*$', line):
@@ -507,44 +506,11 @@ def lower_literate(md_text, where='source'):
             cur.append(line); segs.append(('fence', cur)); cur, fence = [], False; continue
         cur.append(line)
     segs.append(('prose', cur))
-    # 1. heading descriptions: `#### `Name`` + blank + one-line paragraph + blank
-    pending = {}
-    for kind, lines in segs:
-        if kind != 'prose':
-            continue
-        k = 0
-        while k < len(lines):
-            h = _HEAD_RE.match(lines[k])
-            if h and k + 3 < len(lines) and lines[k + 1] == '' and lines[k + 2].strip() \
-                    and lines[k + 3] == '' and not lines[k + 2].startswith(('#', '```', '---', '- ')):
-                pending[h.group(1)] = lines[k + 2]
-                del lines[k + 2:k + 4]
-            k += 1
-    # 2. attribute lines -> `///` lines
+    # A declaration's description is its explicit `---:` attribute (Donna 2026-12-10). The prose
+    # under a heading is prose: it is never captured, so no prose edit can change a schema.
     for n, (kind, lines) in enumerate(segs):
         if kind == 'fence':
             segs[n] = (kind, [lines[0]] + _lower_block('\n'.join(lines[1:-1]), where).split('\n') + [lines[-1]])
-    # 3. each description goes to the head of its declaration's `///` run (after a leading
-    #    `/// bdp = …`); the run may start in an earlier block.
-    flat = [(n, k) for n, (kind, lines) in enumerate(segs) if kind == 'fence'
-            for k in range(1, len(lines) - 1)]
-    text = lambda p: segs[p[0]][1][p[1]]
-    inserts = []
-    for idx, p in enumerate(flat):
-        m = _DECL_RE.match(text(p))
-        if not m or m.group(1) not in pending:
-            continue
-        s = idx
-        while s > 0 and (text(flat[s - 1]).startswith('///') or
-                         (text(flat[s - 1]) == '' and s > 1 and text(flat[s - 2]).startswith('///'))):
-            s -= 1
-        while s < idx and text(flat[s]).startswith('/// bdp ='):
-            s += 1
-        inserts.append((flat[s], '/// description: ' + pending.pop(m.group(1))))
-    if pending:
-        raise LoweringError(f'{where}: description for no declaration: {sorted(pending)}')
-    for (n, k), line in sorted(inserts, reverse=True):
-        segs[n][1].insert(k, line)
     return '\n'.join(l for _, lines in segs for l in lines)
 
 

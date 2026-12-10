@@ -7,7 +7,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "reference",
-      "summary": "Create a References Link between a Memory and any resource (the Memory on either end; unowned; §1.3.1)",
+      "summary": "Create a References Link between a Memory and any resource (the Memory on either end; unowned; §1.3.1).",
       "parameters": [
         {
           "name": "source",
@@ -31,7 +31,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "supersede",
-      "summary": "Record that OLD is superseded by NEW — creates the ≤1 outgoing, acyclic `SupersededBy` Link owned by OLD (§1.3.2)",
+      "summary": "Record that OLD is superseded by NEW — creates the ≤1 outgoing, acyclic `SupersededBy` Link owned by OLD (§1.3.2).",
       "parameters": [
         {
           "name": "old",
@@ -55,7 +55,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "requires",
-      "summary": "Record that one Constraint requires another — creates the owned, cyclic `Requires` Link (§1.3.3)",
+      "summary": "Record that one Constraint requires another — creates the owned, cyclic `Requires` Link (§1.3.3).",
       "parameters": [
         {
           "name": "dependent",
@@ -79,7 +79,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "subrequirement",
-      "summary": "Nest a Constraint as a subrequirement of another — creates the owned, ≤1-incoming, acyclic `Subrequirement` Link (§1.3.4)",
+      "summary": "Nest a Constraint as a subrequirement of another.",
       "parameters": [
         {
           "name": "parent",
@@ -103,7 +103,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "subject-to",
-      "summary": "Declare that a Bead is subject to a Constraint — creates the owned `SubjectTo` Link (§1.3.5)",
+      "summary": "Declare that a Bead is subject to a Constraint — creates the owned `SubjectTo` Link (§1.3.5).",
       "parameters": [
         {
           "name": "subject",
@@ -127,7 +127,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "references",
-      "summary": "The direct-and-onward context of a resource — the resources reached by following References from the root(s), to `depth`",
+      "summary": "The direct-and-onward context of a resource.",
       "parameters": [
         {
           "name": "root",
@@ -164,7 +164,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "successor",
-      "summary": "The replacement path from a Memory — the acyclic SupersededBy chain of successors, followed to `depth`",
+      "summary": "The replacement path from a Memory — the acyclic SupersededBy chain of successors, followed to `depth`.",
       "parameters": [
         {
           "name": "root",
@@ -201,7 +201,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "requirements",
-      "summary": "A Constraint's requirements — the Constraints reached by following Requires (Subrequirement included, as a Requires refinement) from the roo",
+      "summary": "A Constraint's requirements — the Constraints reached by following Requires from the root(s), to `depth`.",
       "parameters": [
         {
           "name": "root",
@@ -238,7 +238,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "subrequirements",
-      "summary": "A Constraint's subrequirements — its child subrequirements over the Subrequirement subgraph, to `depth` (nested children shown before other ",
+      "summary": "A Constraint's subrequirements — its child subrequirements over the Subrequirement subgraph.",
       "parameters": [
         {
           "name": "root",
@@ -275,7 +275,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "constraints",
-      "summary": "The obligations explicitly governing a subject — the Constraints reached from the subject over SubjectTo, then those Constraints' Requires (",
+      "summary": "The obligations explicitly governing a subject.",
       "parameters": [
         {
           "name": "subject",
@@ -291,7 +291,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "subjects",
-      "summary": "The subjects directly subject to a Constraint — the incoming SubjectTo Links (one hop, direct only)",
+      "summary": "The subjects directly subject to a Constraint — the incoming SubjectTo Links (one hop, direct only).",
       "parameters": [
         {
           "name": "constraint",
@@ -307,7 +307,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "remember",
-      "summary": "Remember a Memory — create one, or upsert onto `--key` when given; the Memory spelling of `put`/`create` (§2.A)",
+      "summary": "Remember a Memory — create one, or upsert onto `--key` when given; the Memory spelling of `put`/`create` (§2.A).",
       "parameters": [
         {
           "name": "title",
@@ -333,7 +333,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "recall",
-      "summary": "Recall a Memory by id — returns its content (`title`/`status`/`body`), not the provenance envelope; `bd show`/`get` is the full `rep<Memory>",
+      "summary": "Recall a Memory by id — returns its content (`title`/`status`/`body`), not the provenance envelope.",
       "parameters": [
         {
           "name": "key",
@@ -349,7 +349,7 @@
       "safe": false,
       "idempotent": true,
       "cli": "forget",
-      "summary": "Forget a Memory by id — the Memory spelling of `delete`; returns the tombstone `Rev` ([[core.lumen#delete]])",
+      "summary": "Forget a Memory by id — the Memory spelling of `delete`; returns the tombstone `Rev` ([[core.lumen#delete]]).",
       "parameters": [
         {
           "name": "key",
@@ -365,7 +365,7 @@
       "safe": true,
       "idempotent": false,
       "cli": "memories",
-      "summary": "List Memories — the Memory spelling of `list`, optionally narrowed by `searchText`; returns lean `MemorySummary` rows (`recall`/`bd show` fo",
+      "summary": "List Memories — the Memory spelling of `list`, optionally narrowed by `searchText`.",
       "parameters": [
         {
           "name": "searchText",

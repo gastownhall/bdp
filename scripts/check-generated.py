@@ -12,6 +12,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -43,8 +44,14 @@ def regenerate():
          "specs/src/core/core.lumen.md"])
     os.makedirs(os.path.join(ROOT, "specs/generated/callables"), exist_ok=True)
     # Packages are sourced from specs/src/packages/*/*.lumen.md (extracted to .lumen by
-    # pack_sources); the old specs/src/packs/ tree is retained but no longer generated from.
+    # pack_sources). Each extract is also committed, in the legacy plain-`.lumen` form, at
+    # specs/generated/packages/<name>.lumen, for anyone who generates from that form.
+    # asbuilt's is there too, though no generator below reads it.
+    os.makedirs(os.path.join(ROOT, "specs/generated/packages"), exist_ok=True)
+    run(["python3", "scripts/lumen-md-extract.py", "--attrs",
+         "specs/src/packages/asbuilt/asbuilt.lumen.md", "specs/generated/packages/asbuilt.lumen"])
     for pack, src in pack_sources():
+        shutil.copyfile(src, os.path.join(ROOT, f"specs/generated/packages/{pack}.lumen"))
         run(["python3", "scripts/lumen-to-callables.py", src,
              f"specs/generated/callables/{pack}.callables.json"])
     # The `/// referential-integrity:` disposition does not lower to JSON Schema (rel
@@ -61,6 +68,10 @@ def main():
     # 1. drift — regenerating must not change anything committed under specs/generated/
     diff = subprocess.run(["git", "diff", "--name-only", "--", "specs/generated/"],
                           cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    # a generated file nobody committed is drift too
+    new = subprocess.run(["git", "ls-files", "--others", "--exclude-standard", "--", "specs/generated/"],
+                         cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    diff = "\n".join(x for x in (diff, new) if x)
     if diff:
         fail.append("specs/generated/ is STALE — run the generators and commit:\n  "
                     + diff.replace("\n", "\n  "))
