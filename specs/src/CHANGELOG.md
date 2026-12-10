@@ -34,9 +34,11 @@ Draft changes toward the next release (pre-1.0, status: draft).
   alias record as `Conflicted` and continues — the names are not restored there.
   Wire-behavioral: a scope that accepted writes under `sys/` (or
   answered `identity-taken` to a bare `put` at an alias name) changes its answer. No
-  shape, schema or status-set change. Editorial, beside guarantee 1 (§4 Conformance): the id is
-  the scope's public name; how a store locates a resource — any internal key, and any
-  change to it — is not part of the protocol and is never written in place of the id.
+  shape, schema or status-set change. Guarantee 1 (§4 Conformance) gains a sentence: the id
+  is the scope's public name; how a store locates a resource — any internal key, and any
+  change to it — is not part of the protocol, is never written in place of the id, and
+  changing it is not a change to the resource. The guarantee count stays 14; no case
+  covers the new sentence (a store's internal key is not observable on the wire).
 
 - **Changefeed floor conditioned on `pull`, and Appendix E's observability
   reclassified (#618, #583).** Appendix E stated the `/sys/changes` changefeed as an
