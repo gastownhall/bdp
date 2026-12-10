@@ -44,7 +44,7 @@ def main():
         print('[FAIL] 1. v0.lumen.md drifted from a fresh regeneration'); ok = False
 
     # 2. derivation invariant (no drift)
-    derived = mdx.extract(committed_md, os.path.basename(MD))
+    derived = mdx.extract(committed_md, os.path.basename(MD), attrs=True)
     committed_lum = open(LUM).read()
     if derived == committed_lum:
         print('[ ok ] 2. invariant: v0.lumen == extract(v0.lumen.md)')

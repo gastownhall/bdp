@@ -8,7 +8,7 @@ The `stdlib` package holds the shared types and cross-cutting operations that si
 
 ## How to read this file
 
-This file is the source of truth. The generators read the declarations in the ` ```lumen! ` fences below, extracted in document order by `scripts/lumen-md-extract.py`. Everything outside those fences is prose and is not extracted. Inside the fences, every attribute is a `---` line of YAML (donnabox/lumen#47): `---: text` is a description (Markdown), and `--- key: value` carries keyed metadata such as CLI hints. When it extracts the fences, `scripts/lumen-md-extract.py` lowers them to the one-line `/// key: value` form the generators read. The older `specs/src/packs/stdlib/stdlib.lumen` is kept until a removal decision but is no longer a generation source.
+This file is the source of truth. The generators read the declarations in the ` ```lumen! ` fences below, extracted in document order by `scripts/lumen-md-extract.py`. Everything outside those fences is prose and is not extracted. Inside the fences, every attribute is a `---` line of YAML (donnabox/lumen#47): `---: text` is a description (Markdown), and `---key: value` (no space after `---`) carries keyed metadata such as CLI hints. When it extracts the fences, `scripts/lumen-md-extract.py` lowers them to the one-line `/// key: value` form the generators read. The older `specs/src/packs/stdlib/stdlib.lumen` is kept until a removal decision but is no longer a generation source.
 
 Each declaration follows one layout: a heading naming it; one or two sentences that are its description; its fence, in which each field, parameter, union option and return clause carries its own `---:` description; then free-form prose. What a conforming service must do is stated separately, in the **requirements** that follow. A requirement is a prose section introduced by a ` ```yaml ` block carrying its `id`, `type: requirement`, and `applies-to` (the declarations it governs). Each one names a single testable constraint.
 
@@ -61,7 +61,9 @@ The `issue` package keeps `labels` and `comments` as computed projections over t
 A resource that points at a target resource and carries its own payload. It is abstract: only the concrete annotations below are instantiated.
 
 ```lumen!
----: Annotation — a rev-neutral resource that points AT a target resource and carries its own payload. `abstract` — only the concrete annotations below are instantiated.
+---: |
+  Annotation — a rev-neutral resource that points AT a target resource and carries its own payload.
+  `abstract` — only the concrete annotations below are instantiated.
 abstract type Annotation is Bead {
   ---: The annotated resource, as a soft reference.
   target: ref<resource>,
@@ -118,10 +120,13 @@ type Comment is Annotation {
   ---: The comment text.
   body:            text,
 
-  ---: "Computed: the creating actor, projected from the Comment's provenance. It is not a write input."
+  ---: |
+    Computed: the creating actor, projected from the Comment's provenance. It is not a write input.
   computed author: text,
 
-  ---: "Optional: a soft reference to the parent comment. It carries thread structure only, and a reply shares its parent's target."
+  ---: |
+    Optional: a soft reference to the parent comment. It carries thread structure only, and a reply
+    shares its parent's target.
   inReplyTo?:      ref<Comment>,
 }
 ```
@@ -195,9 +200,13 @@ There is NO predecessor or linked-list pointer, and `inReplyTo` carries thread s
 A named tag on a target resource. Its natural key is (`target`, `name`): there is at most one Label of a given `name` on a given target, and adding one with the same key again is an upsert onto the same id.
 
 ```lumen!
----: "Label — a named tag on a target resource. Its natural key is (`target`, `name`): at most one Label of a given `name` on a given target, and a same-key re-add is an upsert onto the one id."
+---: |
+  Label — a named tag on a target resource. Its natural key is (`target`, `name`): at most one Label
+  of a given `name` on a given target, and a same-key re-add is an upsert onto the one id.
 type Label is Annotation {
-  ---: The tag. Together with `target`, it is the natural key, which 0.2.3 enforces with a package-layer upsert guard (§1.2).
+  ---: |
+    The tag. Together with `target`, it is the natural key, which 0.2.3 enforces with a
+    package-layer upsert guard (§1.2).
   name: text,
 }
 ```
@@ -273,7 +282,11 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 The full query predicate: a tree of boolean combinators over `list`'s leaf conditions, plus edge traversal.
 
 ```lumen!
----: "The full query predicate — the rich form of list's flat [[core.lumen#Filter]]. A tree of boolean combinators over the same leaf conditions, plus edge traversal. `cond` reuses the base `listCondition` verbatim, so every `where: Filter` is a degenerate `all` of `cond`s — floor and capability speak ONE condition language."
+---: |
+  The full query predicate — the rich form of list's flat [[core.lumen#Filter]]. A tree of boolean
+  combinators over the same leaf conditions, plus edge traversal. `cond` reuses the base
+  `listCondition` verbatim, so every `where: Filter` is a degenerate `all` of `cond`s — floor and
+  capability speak ONE condition language.
 type QueryExpr = union {
   ---: Conjunction — every sub-expression must hold (an empty `of` is vacuously true).
   all  { of: [ QueryExpr ] }
@@ -283,7 +296,10 @@ type QueryExpr = union {
   not  { expr: QueryExpr }
   ---: A leaf — one base field condition ([[core.lumen#listCondition]]).
   cond { condition: listCondition }
-  ---: Traverse a relationship and match on the far end — holds when a neighbor reached over `edge` (a `rel<>` type-path) in `direction` satisfies `where`. The generic "has a neighbor such that" test.
+  ---: |
+    Traverse a relationship and match on the far end — holds when a neighbor reached over `edge` (a
+    `rel<>` type-path) in `direction` satisfies `where`. The generic "has a neighbor such that"
+    test.
   via  { edge: PathString, direction: "out" | "in" = "out", where?: QueryExpr }
 }
 ```
@@ -310,7 +326,8 @@ type Sort = {
   ---: The field to sort on.
   field: FieldPath,
 
-  ---: "`asc` (the default) or `desc`."
+  ---: |
+    `asc` (the default) or `desc`.
   order: "asc" | "desc" = "asc"
 }
 ```
@@ -320,8 +337,12 @@ type Sort = {
 The current resources in `scope` that match a `QueryExpr`, ordered by `sort` and projected by `select`. `bd query`.
 
 ```lumen!
----: "The full query — list's rich sibling. The current resources in `scope` matching a boolean/traversal `QueryExpr`, ordered by `sort`, projected by `select`. The capability form of `list(where: Filter)`; a flat `Filter` is the degenerate case. snapshot<Resource> — a FINITE cut (`--format page|jsonl`; no `sse`). (`stdlib/query`; `cli.name: \"query\"` → `bd query`.)"
---- bdp.path: stdlib/query
+---: |
+  The full query — list's rich sibling. The current resources in `scope` matching a
+  boolean/traversal `QueryExpr`, ordered by `sort`, projected by `select`. The capability form of
+  `list(where: Filter)`; a flat `Filter` is the degenerate case. snapshot<Resource> — a FINITE cut
+  (`--format page|jsonl`; no `sse`). (`stdlib/query`; `cli.name: "query"` → `bd query`.)
+---bdp.path: stdlib/query
 fn query(
     ---: Where to look.
     scope: Scope,
@@ -338,7 +359,8 @@ fn query(
     ---: Core read options ([[core.lumen#ReadRequest]]).
     request?: ReadRequest
   )
-  ---: "A `snapshot<Resource>`: a finite cut (`--format page|jsonl`, no `sse`)."
+  ---: |
+    A `snapshot<Resource>`: a finite cut (`--format page|jsonl`, no `sse`).
   -> snapshot<Resource>
 ```
 
@@ -373,7 +395,9 @@ Ranked text search.
 How a search matches:
 
 ```lumen!
----: How a search matches — `lexical` (substring / full-text, the floor for any `search` service), `semantic` (embedding similarity), or `hybrid` (both, fused).
+---: |
+  How a search matches — `lexical` (substring / full-text, the floor for any `search` service),
+  `semantic` (embedding similarity), or `hybrid` (both, fused).
 type SearchMode =
   ---: Substring or full-text. This is the floor for any `search` service.
   "lexical"
@@ -388,12 +412,16 @@ type SearchMode =
 One ranked search result.
 
 ```lumen!
----: One ranked search result — the matched resource, its relevance score (higher = better; the scale is service-defined and comparable only WITHIN one response), and an optional highlighted snippet.
+---: |
+  One ranked search result — the matched resource, its relevance score (higher = better; the scale
+  is service-defined and comparable only WITHIN one response), and an optional highlighted snippet.
 type SearchHit = {
   ---: The matched resource.
   resource: ref<resource>,
 
-  ---: "Its relevance: higher is better. The scale is set by the service and is comparable only within one response."
+  ---: |
+    Its relevance: higher is better. The scale is set by the service and is comparable only within
+    one response.
   score:    number,
 
   ---: An optional highlighted excerpt.
@@ -406,30 +434,34 @@ type SearchHit = {
 Ranked text search over resource bodies in `scope`: the matches for `text`, best first. `bd search`.
 
 ```lumen!
----: "Ranked text search over resource bodies in `scope` — the matches for `text`, best first. `where` pre-filters the corpus (the same predicate as `query`); `mode` picks lexical / semantic / hybrid; `select` expands each hit's resource inline. (`stdlib/search`; `cli.name: \"search\"` → `bd search`.)"
---- cli.name: "search"
---- bdp.path: stdlib/search
+---: |
+  Ranked text search over resource bodies in `scope` — the matches for `text`, best first. `where`
+  pre-filters the corpus (the same predicate as `query`); `mode` picks lexical / semantic / hybrid;
+  `select` expands each hit's resource inline. (`stdlib/search`; `cli.name: "search"` → `bd
+  search`.)
+---cli.name: "search"
+---bdp.path: stdlib/search
 fn search(
     scope:   Scope,
 
     ---: What to search for (positional).
-    --- cli.positional: 0
+    ---cli.positional: 0
     text:    string,
 
     ---: Pre-filters the corpus, with the same predicate language as `query`.
-    --- cli.flag: --where
+    ---cli.flag: --where
     where?:  QueryExpr,
 
     ---: Lexical (the default), semantic or hybrid.
-    --- cli.flag: --mode
+    ---cli.flag: --mode
     mode?:   SearchMode = "lexical",
 
     ---: Expands each hit's resource inline.
-    --- cli.flag: --select
+    ---cli.flag: --select
     select?: selector,
 
     ---: The most hits to return (`-n`).
-    --- cli.alias: -n
+    ---cli.alias: -n
     limit?:  integer
   )
   ---: Up to `limit` hits, best first.
@@ -490,7 +522,9 @@ type GraphNode = {
 One relationship traversed: the edge resource itself and its endpoints, denormalised so a client can draw the graph without re-reading each edge.
 
 ```lumen!
----: One relationship traversed — the edge resource itself and its endpoints, denormalized so a client renders the graph without re-reading each edge.
+---: |
+  One relationship traversed — the edge resource itself and its endpoints, denormalized so a client
+  renders the graph without re-reading each edge.
 type GraphEdge = {
   ---: The edge resource.
   edge:   ref<resource>,
@@ -511,7 +545,10 @@ type GraphEdge = {
 The result of a `graph` traversal: the reachable nodes and the edges among them.
 
 ```lumen!
----: The result of a `graph` traversal — the reachable nodes and the edges among them. A node appears ONCE (lowest depth); an edge that closes a cycle is still reported, so the shape is the actual graph, not a spanning tree.
+---: |
+  The result of a `graph` traversal — the reachable nodes and the edges among them. A node appears
+  ONCE (lowest depth); an edge that closes a cycle is still reported, so the shape is the actual
+  graph, not a spanning tree.
 type Subgraph = { nodes: [ GraphNode ], edges: [ GraphEdge ] }
 ```
 
@@ -522,29 +559,36 @@ A node appears once, at its lowest depth. An edge that closes a cycle is still r
 Traverses relationships from one or more roots into a `Subgraph`: the generic form of `issue`'s `getDependencyTree`, over any `rel<>`.
 
 ```lumen!
----: "Traverse relationships from one or more roots into a `Subgraph`. `edgeTypes` restricts which `rel<>` types to follow (type-path prefix; absent = all); `direction` follows `source→target` (`out`), `target→source` (`in`), or `both`; `depth` caps the hops. The generic form of issue.lumen's `getDependencyTree`, over any `rel<>`. (`stdlib/graph`; `cli.name: \"graph\"` → `bd graph`.)"
---- cli.name: "graph"
---- bdp.path: stdlib/graph
+---: |
+  Traverse relationships from one or more roots into a `Subgraph`. `edgeTypes` restricts which
+  `rel<>` types to follow (type-path prefix; absent = all); `direction` follows `source→target`
+  (`out`), `target→source` (`in`), or `both`; `depth` caps the hops. The generic form of
+  issue.lumen's `getDependencyTree`, over any `rel<>`. (`stdlib/graph`; `cli.name: "graph"` → `bd
+  graph`.)
+---cli.name: "graph"
+---bdp.path: stdlib/graph
 fn graph(
     ---: Where to start (positional).
-    --- cli.positional: 0
+    ---cli.positional: 0
     roots:      [ ref<resource> ],
 
     ---: Which `rel<>` types to follow, by type-path prefix. Absent means all.
-    --- cli.flag: --edge-types
+    ---cli.flag: --edge-types
     edgeTypes?: [ PathString ],
 
-    ---: "`out` follows source to target (the default), `in` follows target to source, and `both` follows either."
-    --- cli.flag: --direction
+    ---: |
+      `out` follows source to target (the default), `in` follows target to source, and `both`
+      follows either.
+    ---cli.flag: --direction
     direction?: "out" | "in" | "both" = "out",
 
     ---: The most hops to take (`-d`). The default is 1.
-    --- cli.alias: -d
-    --- cli.flag: --depth
+    ---cli.alias: -d
+    ---cli.flag: --depth
     depth?:     integer = 1,
 
     ---: Expands each node's resource inline.
-    --- cli.flag: --select
+    ---cli.flag: --select
     select?:    selector
   )
   ---: The `Subgraph` reached.
@@ -582,15 +626,23 @@ Many invocations in one request.
 One invocation inside a `batch`.
 
 ```lumen!
----: One invocation inside a `batch` — the op to run (a primitive name like `create`/`patch`/`delete`, or an operation path like `issue/claim`) and its `arguments` (the same name/value shape as [[core.lumen#Request]]), which carry EVERY input including the subject/target resource as a named value. `id` is a caller label echoed on the matching result.
+---: |
+  One invocation inside a `batch` — the op to run (a primitive name like `create`/`patch`/`delete`,
+  or an operation path like `issue/claim`) and its `arguments` (the same name/value shape as
+  [[core.lumen#Request]]), which carry EVERY input including the subject/target resource as a named
+  value. `id` is a caller label echoed on the matching result.
 type BatchItem = {
   ---: A caller label, echoed on the matching result.
   id:        string,
 
-  ---: "The op to run: a primitive name like `create`, `patch` or `delete`, or an operation path like `issue/claim`."
+  ---: |
+    The op to run: a primitive name like `create`, `patch` or `delete`, or an operation path like
+    `issue/claim`.
   op:        PathString,
 
-  ---: Its inputs, in the same name/value shape as [[core.lumen#Request]]. They carry every input, including the subject or target resource as a named value.
+  ---: |
+    Its inputs, in the same name/value shape as [[core.lumen#Request]]. They carry every input,
+    including the subject or target resource as a named value.
   arguments: [ { name: string, value: any } ]
 }
 ```
@@ -610,7 +662,9 @@ There is NO separate `target` field. A resource-targeted op names its subject as
 The fate of one `BatchItem`, matched by `id`: the item's own `Outcome` (success, failure, fault or canceled).
 
 ```lumen!
----: The fate of one `BatchItem`, correlated by `id` — the item's own `Outcome` (success / failure / fault / canceled).
+---: |
+  The fate of one `BatchItem`, correlated by `id` — the item's own `Outcome` (success / failure /
+  fault / canceled).
 type BatchResult = {
   ---: The item's caller label.
   id: string,
@@ -625,13 +679,19 @@ type BatchResult = {
 Runs many invocations in one request, applying the items in array order. `bd batch`.
 
 ```lumen!
----: "Run many invocations in one request. `atomic: false` (default) runs the items independently and best-effort — each result stands alone and partial success is normal. `atomic: true` runs them in one transaction — all commit or none. Items apply in array order. (`stdlib/batch`; `cli.name: \"batch\"` → `bd batch`.)"
---- bdp.path: stdlib/batch
+---: |
+  Run many invocations in one request. `atomic: false` (default) runs the items independently and
+  best-effort — each result stands alone and partial success is normal. `atomic: true` runs them in
+  one transaction — all commit or none. Items apply in array order. (`stdlib/batch`; `cli.name:
+  "batch"` → `bd batch`.)
+---bdp.path: stdlib/batch
 command batch(
     ---: The invocations.
     items: [ BatchItem ],
 
-    ---: "`false` (the default) runs the items independently and best-effort: each result stands alone, and partial success is normal. `true` runs them in one transaction: all commit or none."
+    ---: |
+      `false` (the default) runs the items independently and best-effort: each result stands alone,
+      and partial success is normal. `true` runs them in one transaction: all commit or none.
     atomic?: bool = false
   )
   ---: One `BatchResult` per item, in item order, each carrying that item's own `Outcome`.
@@ -695,15 +755,18 @@ In v0.2, items target one scope; cross-scope batching is out of scope.
 The number of current resources in `scope` that match `where`, computed by the service with no bodies returned.
 
 ```lumen!
----: "The number of current resources in `scope` matching `where` — the aggregate reduction of `query`/`list`, computed service-side (no bodies returned). The op issue.lumen §2.A's `count` verb lowers to. (`stdlib/count`; `cli.name: \"count\"` → `bd count`.)"
---- cli.name: "count"
---- bdp.path: stdlib/count
+---: |
+  The number of current resources in `scope` matching `where` — the aggregate reduction of
+  `query`/`list`, computed service-side (no bodies returned). The op issue.lumen §2.A's `count` verb
+  lowers to. (`stdlib/count`; `cli.name: "count"` → `bd count`.)
+---cli.name: "count"
+---bdp.path: stdlib/count
 fn count(
     ---: Where to count.
     scope:  Scope,
 
     ---: The predicate (`--where`).
-    --- cli.flag: --where
+    ---cli.flag: --where
     where?: QueryExpr
   )
   ---: The count.
@@ -731,9 +794,15 @@ The bulk point-read that reports misses.
 Resolves many refs within one scope against a single consistent snapshot, and returns them split into `found` and `missing`.
 
 ```lumen!
----: "Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot, returned as `found` + `missing`. A plain batch of `get`s loses which ids were absent and the alias→target correlation; `getMany` returns the miss set explicitly and tags each hit with the ref the caller passed. Each ref resolves exactly as [[core.lumen#get]] (the alias overlay, a pinned `rev`), and `select` projects each hit. (`stdlib/getMany`; `cli.name: \"get\"` → `bd get <id>...`.)"
---- cli.name: "get"
---- bdp.path: stdlib/getMany
+---: |
+  Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent
+  snapshot, returned as `found` + `missing`. A plain batch of `get`s loses which ids were absent and
+  the alias→target correlation; `getMany` returns the miss set explicitly and tags each hit with the
+  ref the caller passed. Each ref resolves exactly as [[core.lumen#get]] (the alias overlay, a
+  pinned `rev`), and `select` projects each hit. (`stdlib/getMany`; `cli.name: "get"` → `bd get
+  <id>...`.)
+---cli.name: "get"
+---bdp.path: stdlib/getMany
 fn getMany(
     ---: The refs to resolve.
     refs:    [ ref<any> ],
@@ -741,7 +810,9 @@ fn getMany(
     ---: Projects each hit.
     select?: selector
   )
-  ---: "A `GetManyResult`: the hits, each tagged with the ref the caller passed, and the refs that did not resolve."
+  ---: |
+    A `GetManyResult`: the hits, each tagged with the ref the caller passed, and the refs that did
+    not resolve.
   -> GetManyResult
 ```
 
@@ -790,7 +861,9 @@ applies-to: ["#getMany", "#GetManyResult"]
 The result of [[#getMany]]: the hits, each tagged with the ref the caller passed, and the refs that did not resolve.
 
 ```lumen!
----: The result of [[stdlib.lumen#getMany]] — the hits (each tagged with the ref the caller passed) and the refs that did not resolve.
+---: |
+  The result of [[stdlib.lumen#getMany]] — the hits (each tagged with the ref the caller passed) and
+  the refs that did not resolve.
 type GetManyResult = {
   ---: The resolved hits, in request order.
   found:   [ GetManyHit ],
@@ -805,9 +878,13 @@ type GetManyResult = {
 One resolved hit in [[#getMany]]: the input ref (so an alias resolves back to its name) and the resolved representation.
 
 ```lumen!
----: One resolved hit in [[stdlib.lumen#getMany]] — the input ref (so an alias resolves back to its name) and the resolved representation.
+---: |
+  One resolved hit in [[stdlib.lumen#getMany]] — the input ref (so an alias resolves back to its
+  name) and the resolved representation.
 type GetManyHit = {
-  ---: The ref the caller passed (an alias name is preserved here, though `resource.id` is the canonical target).
+  ---: |
+    The ref the caller passed (an alias name is preserved here, though `resource.id` is the
+    canonical target).
   ref:      ref<any>,
 
   ---: The resolved representation, projected by `select`.
@@ -825,7 +902,9 @@ type MissingRef = {
   ---: The ref that did not resolve.
   ref:      ref<any>,
 
-  ---: True when the target is retired (a tombstone, unpinned 410); absent when the target or pinned revision does not exist (404).
+  ---: |
+    True when the target is retired (a tombstone, unpinned 410); absent when the target or pinned
+    revision does not exist (404).
   retired?: bool
 }
 ```
@@ -848,7 +927,12 @@ Several of these ops **generalise** an issue-flavoured native command: the gener
 A general-purpose, scoped key-value entry: arbitrary string data under a dotted key, outside the domain model (native `bd kv`).
 
 ```lumen!
----: "A general-purpose scoped key-value entry — arbitrary string data under a dotted key, outside the domain model (native `bd kv`). Modelled as a RESOURCE: `get`/`put`/`list`/`delete` are the generic primitives, and the CLI sugars `kv get/set/list/clear` (cli.name-mounted) onto them — so no new ops are needed. Distinct from ops `config` (operational settings): kv is user DATA, and the two MUST NOT share keys."
+---: |
+  A general-purpose scoped key-value entry — arbitrary string data under a dotted key, outside the
+  domain model (native `bd kv`). Modelled as a RESOURCE: `get`/`put`/`list`/`delete` are the generic
+  primitives, and the CLI sugars `kv get/set/list/clear` (cli.name-mounted) onto them — so no new
+  ops are needed. Distinct from ops `config` (operational settings): kv is user DATA, and the two
+  MUST NOT share keys.
 type KvEntry is Bead {
   ---: The entry's value, opaque text. The key is the resource `id`.
   value: string,
@@ -894,8 +978,12 @@ A `KvEntry` is an ordinary resource, with its own revision and provenance. It is
 Resources not updated within `olderThan`: the "possibly abandoned" view (native `bd stale`).
 
 ```lumen!
----: "Resources not updated within `olderThan` — the \"possibly abandoned\" view (native `bd stale`). A NAMED entry point over `query`: it composes the `updatedAt`-age predicate so callers need not hand-roll it. Generic over any resource carrying an `updatedAt`. (`stdlib/stale`; `cli.name: \"stale\"`.)"
---- bdp.path: stdlib/stale
+---: |
+  Resources not updated within `olderThan` — the "possibly abandoned" view (native `bd stale`). A
+  NAMED entry point over `query`: it composes the `updatedAt`-age predicate so callers need not
+  hand-roll it. Generic over any resource carrying an `updatedAt`. (`stdlib/stale`; `cli.name:
+  "stale"`.)
+---bdp.path: stdlib/stale
 fn stale(
     ---: How long since the last update.
     olderThan: Duration,
@@ -931,13 +1019,19 @@ These ops **detect** only, and never merge. The resolve or merge action (re-pare
 Groups of resources whose content is exactly identical (native `bd duplicates`, the detection half).
 
 ```lumen!
----: "Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical, grouped (native `bd duplicates`, detection half). `fields` names the `FieldPath` set that defines \"content\"; a type MAY declare a default content-key as metadata. (`stdlib/duplicates`; `cli.name: \"duplicates\"`.)"
---- bdp.path: stdlib/duplicates
+---: |
+  Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical,
+  grouped (native `bd duplicates`, detection half). `fields` names the `FieldPath` set that defines
+  "content"; a type MAY declare a default content-key as metadata. (`stdlib/duplicates`; `cli.name:
+  "duplicates"`.)
+---bdp.path: stdlib/duplicates
 fn duplicates(
     ---: The type to check.
     type: PathString,
 
-    ---: The `FieldPath` set that defines "content". A type may declare a default content key as metadata.
+    ---: |
+      The `FieldPath` set that defines "content". A type may declare a default content key as
+      metadata.
     fields?: [ FieldPath ],
 
     ---: Pre-filters the set.
@@ -987,8 +1081,11 @@ type DuplicateGroup = {
 Pairs of similar (not identical) resources, ranked: the fuzzy counterpart to `duplicates` (native `bd find-duplicates`). Like `search`, it is capability-gated.
 
 ```lumen!
----: "Similar (not identical) resource PAIRS, ranked — the fuzzy counterpart to `duplicates` (native `bd find-duplicates`). `mode` picks the scorer, `threshold` the floor. Capability-gated like `search`. (`stdlib/similar`; `cli.name: \"similar\"`.)"
---- bdp.path: stdlib/similar
+---: |
+  Similar (not identical) resource PAIRS, ranked — the fuzzy counterpart to `duplicates` (native `bd
+  find-duplicates`). `mode` picks the scorer, `threshold` the floor. Capability-gated like `search`.
+  (`stdlib/similar`; `cli.name: "similar"`.)
+---bdp.path: stdlib/similar
 fn similar(
     ---: The type to check.
     type: PathString,
@@ -1072,8 +1169,12 @@ Validates resources against their type's declared requirements.
 Checks resources against their **type's** declared requirements and reports what is missing or ill-formed (native `bd lint`, which only reports). The requirements are type-declared metadata, such as an issue subtype's required template sections, and `lint` is the generic checker that reads them.
 
 ```lumen!
----: "Validate resources against their TYPE's declared requirements and report what is missing/ill-formed — never auto-fixing (native `bd lint`, which only reports). The requirements are TYPE-declared metadata (e.g. an issue subtype's required template sections); `lint` is the generic checker that reads them. (`stdlib/lint`; `cli.name: \"lint\"`.)"
---- bdp.path: stdlib/lint
+---: |
+  Validate resources against their TYPE's declared requirements and report what is
+  missing/ill-formed — never auto-fixing (native `bd lint`, which only reports). The requirements
+  are TYPE-declared metadata (e.g. an issue subtype's required template sections); `lint` is the
+  generic checker that reads them. (`stdlib/lint`; `cli.name: "lint"`.)
+---bdp.path: stdlib/lint
 fn lint(
     ---: Scopes the set to check.
     where?: QueryExpr,
@@ -1110,7 +1211,8 @@ The rule source is type-declared metadata: a package ships its rules on its type
 One resource's lint findings.
 
 ```lumen!
----: One resource's lint findings — the resource and its list of issues (missing sections, warnings).
+---: |
+  One resource's lint findings — the resource and its list of issues (missing sections, warnings).
 type LintResult = {
   ---: The resource checked.
   resource: ref<resource>,
@@ -1129,22 +1231,35 @@ The multi-id delete, with cascade and dry run.
 Retires many resources: the `stdlib` facade over core's [[core.lumen#delete]] primitive, with a per-batch `cascade` and `dryRun`.
 
 ```lumen!
----: "Multi-id retire — the stdlib facade over the core [[core.lumen#delete]] primitive (the generic form of native `bd delete <id>...`, and of v0's issue-flavoured bulk delete). `delete` retires ONE resource; `deleteMany` adds the array request shape and a per-batch `cascade` / `dryRun`, settling each target as its own outcome. The cascade disposition and the guards are exactly `delete`'s ([[core.lumen#delete]]) — the facade adds ARITY, not new delete semantics; it rides as call ARGUMENTS (it is a callable, not an HTTP method), not conditional headers. (`stdlib/deleteMany`; `cli.name: \"delete\"` → `bd delete`.)"
---- cli.name: "delete"
---- bdp.path: stdlib/deleteMany
+---: |
+  Multi-id retire — the stdlib facade over the core [[core.lumen#delete]] primitive (the generic
+  form of native `bd delete <id>...`, and of v0's issue-flavoured bulk delete). `delete` retires ONE
+  resource; `deleteMany` adds the array request shape and a per-batch `cascade` / `dryRun`, settling
+  each target as its own outcome. The cascade disposition and the guards are exactly `delete`'s
+  ([[core.lumen#delete]]) — the facade adds ARITY, not new delete semantics; it rides as call
+  ARGUMENTS (it is a callable, not an HTTP method), not conditional headers. (`stdlib/deleteMany`;
+  `cli.name: "delete"` → `bd delete`.)
+---cli.name: "delete"
+---bdp.path: stdlib/deleteMany
 command deleteMany(
     refs:          [ unpinned<any> ],
 
-    ---: Cascade intention, applied per target — `false`/absent RESTRICTS (a target with a `cascade`-typed dependent settles `blocked`), `true` REAPS them transitively (listed per target in `DeleteOutcome.retired`). Exactly `delete`'s `cascade` ([[core.lumen#delete]]).
+    ---: |
+      Cascade intention, applied per target — `false`/absent RESTRICTS (a target with a
+      `cascade`-typed dependent settles `blocked`), `true` REAPS them transitively (listed per
+      target in `DeleteOutcome.retired`). Exactly `delete`'s `cascade` ([[core.lumen#delete]]).
     cascade?:      bool = false,
 
     ---: Compute the full outcome — every tombstone and cascade — without committing.
     dryRun?:       bool = false,
 
-    ---: Revision guard; SINGLE-ref only (faults `400` when `len(refs) ≠ 1`). Retire only if the one target still matches this revision; else that target is `blocked`.
+    ---: |
+      Revision guard; SINGLE-ref only (faults `400` when `len(refs) ≠ 1`). Retire only if the one
+      target still matches this revision; else that target is `blocked`.
     ifRevision?:   Rev,
 
-    ---: State guard. Retire a target only if it satisfies this Filter; else that target is `blocked`.
+    ---: |
+      State guard. Retire a target only if it satisfies this Filter; else that target is `blocked`.
     precondition?: Filter
   )
   ---: One `DeleteOutcome` per requested target, in request order.
@@ -1227,16 +1342,27 @@ type DeleteOutcome = {
   ---: The target this outcome is for.
   ref:      ref<any>,
 
-  ---: "`deleted` (tombstone minted), `would-delete` (a `dryRun` projection of a real retirement), `skipped` (idempotent — already retired), `not-found` (never existed), or `blocked` (a guard refused it, or — under restrict — a `cascade`-typed dependent stands, reason `referential-integrity`)."
+  ---: |
+    `deleted` (tombstone minted), `would-delete` (a `dryRun` projection of a real retirement),
+    `skipped` (idempotent — already retired), `not-found` (never existed), or `blocked` (a guard
+    refused it, or — under restrict — a `cascade`-typed dependent stands, reason
+    `referential-integrity`).
   status:   "deleted" | "would-delete" | "skipped" | "not-found" | "blocked",
 
-  ---: The tombstone revision — minted now on `deleted`, or the existing one on `skipped` (matching `delete`'s idempotent return).
+  ---: |
+    The tombstone revision — minted now on `deleted`, or the existing one on `skipped` (matching
+    `delete`'s idempotent return).
   rev?:     Rev,
 
-  ---: Every id retired for this target — the target itself plus, under `cascade`, its transitive `cascade`-typed structural dependents; in a `dryRun`, what WOULD be retired (unpinned refs, since no rev is minted).
+  ---: |
+    Every id retired for this target — the target itself plus, under `cascade`, its transitive
+    `cascade`-typed structural dependents; in a `dryRun`, what WOULD be retired (unpinned refs,
+    since no rev is minted).
   retired?: [ ref<any> ],
 
-  ---: Why, when `blocked`, `skipped`, or `not-found` (e.g. `referential-integrity` for a restricted cascade).
+  ---: |
+    Why, when `blocked`, `skipped`, or `not-found` (e.g. `referential-integrity` for a restricted
+    cascade).
   reason?:  string
 }
 ```
@@ -1254,10 +1380,18 @@ The member-introspection surface. It is the one new op in this increment. Everyt
 Enumerates the `PackageMember`s a scope hosts: its reflected type, operation and channel declarations (native `bd reflect`).
 
 ```lumen!
----: "Enumerate the PackageMembers a scope hosts — its reflected type / operation / channel DECLARATIONS (native `bd reflect`). A NAMED entry point over `list` of [[core.lumen#PackageMember]]: `memberType` is an `isType` filter over the three refinements (absent ⇒ all three), and `authority` filters on each member's own `packageAuthority` ([[core.lumen#PackageMember]]) so it is BINDING-INDEPENDENT — it catches every binding of one authoritative body. Pure/safe, rides [[core.lumen#call]] — NO new wire. (`stdlib/reflect`; `cli.name: \"reflect\"`.)"
---- bdp.path: stdlib/reflect
+---: |
+  Enumerate the PackageMembers a scope hosts — its reflected type / operation / channel DECLARATIONS
+  (native `bd reflect`). A NAMED entry point over `list` of [[core.lumen#PackageMember]]:
+  `memberType` is an `isType` filter over the three refinements (absent ⇒ all three), and
+  `authority` filters on each member's own `packageAuthority` ([[core.lumen#PackageMember]]) so it
+  is BINDING-INDEPENDENT — it catches every binding of one authoritative body. Pure/safe, rides
+  [[core.lumen#call]] — NO new wire. (`stdlib/reflect`; `cli.name: "reflect"`.)
+---bdp.path: stdlib/reflect
 fn reflect(
-    ---: Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL). Absent ⇒ every authority in scope. Binding-independent.
+    ---: |
+      Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL).
+      Absent ⇒ every authority in scope. Binding-independent.
     authority?:  Authority,
 
     ---: Filter to one refinement — BeadType (`"type"`) / Operation / Channel. Absent ⇒ all three.
