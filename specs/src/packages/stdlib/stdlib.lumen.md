@@ -907,8 +907,6 @@ Admin commands (`compact`, `gc`, `purge`, `config` and the rest) go to the `ops`
 
 Several of these ops **generalise** an issue-flavoured native command: the generic form is parameterised, and the type or package supplies the specifics. Each is flagged for the review's placement call.
 
->Review: `Duration` is used here and in the `ops` package but currently lives in `issue`. It should move to core, so the lower packages can use it without depending upward.
-
 ### `KvEntry`
 
 A general-purpose, scoped key-value entry: arbitrary string data under a dotted key, outside the domain model (native `bd kv`).

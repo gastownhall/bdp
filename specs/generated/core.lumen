@@ -258,7 +258,9 @@ type StorageClass = union {
 type Timestamp is string
 
 ## Duration
-/// description: A time span (e.g. a gate timeout). Wire form (ISO-8601 duration vs native span) is a small open.
+/// description: A time span as an ISO 8601 duration, such as `P30D` or `PT15M`.
+/// normative: A `Duration` is an ISO 8601 duration in the grammar of RFC 3339 Appendix A, with UPPERCASE designators (`P30D`, `PT15M`, `P1DT12H`).
+/// jsonschema = { format = "duration" }
 type Duration is string
 
 ## AbsoluteUri

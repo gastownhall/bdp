@@ -605,11 +605,15 @@ RFC 3339 date-time; uppercase `T` and `Z`.
 type Timestamp is string
 ```
 
+A time span, such as a gate timeout or the age past which a purge applies. A client MAY accept a friendlier spelling (`--days 30`) and lower it to this form; the wire carries only the ISO 8601 text.
+
 <a id="Duration"></a>
 
 ### `Duration`
 
-A time span (e.g. a gate timeout). Wire form (ISO-8601 duration vs native span) is a small open.
+A time span as an ISO 8601 duration, such as `P30D` or `PT15M`.
+
+> **Normative.** A `Duration` is an ISO 8601 duration in the grammar of RFC 3339 Appendix A, with UPPERCASE designators (`P30D`, `PT15M`, `P1DT12H`).
 
 ```lumen
 type Duration is string
