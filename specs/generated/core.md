@@ -2990,8 +2990,9 @@ A content resource on the wire (`text/plain`) — a bare Resource:
 # Appendix B. The attribute vocabulary
 
 ```
-A declaration's description is the prose under its heading; a member's is a `---: text` line. Every
-other piece of metadata is an attribute line, `---key: value` (YAML, no space after `---`),
+A description — of a declaration or a member — is a `---: text` line directly above it, kept short:
+it is what `--help` and an editor's hover show. Prose under a heading is prose and never becomes a
+description, so no prose edit can change a schema. Every other piece of metadata is an attribute line, `---key: value` (YAML, no space after `---`),
 directly above the declaration or member it describes. The key is a backend's namespace — one
 namespaced record per backend, no dotted keys — and a structured value is a YAML flow mapping, e.g.
 `---bdp: { kind: "primitive", primitive: "get" }`. A long value is written `---key: |` with its
@@ -3020,7 +3021,7 @@ The lowering is deterministic and structure-preserving: a Lumen declaration and 
 | Lumen | JSON Schema |
 |---|---|
 | a declaration heading `` #### `Name` `` | a named schema (component; `$id` = `Name`) |
-| the prose under the heading; `---: …` on a member | `"description"` |
+| `---: …` on the declaration or member | `"description"` |
 | `---jsonschema: { k: v }` | merged as keyword `k` (`format` / `pattern` / …) |
 | `type X is string` | `{ "type": "string" }` (+ refinements) |
 | `type X is number` | `{ "type": "number" }` |
