@@ -195,7 +195,21 @@
     },
     "SupersededBy": {
       "description": "SupersededBy — normative succession: OLD (source) has been replaced by NEW (target).",
-      "$comment": "UNLOWERED: acyclic rel<Memory, Memory> {}"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        }
+      },
+      "required": [
+        "source",
+        "target"
+      ],
+      "additionalProperties": true,
+      "$comment": "store-enforced, not expressible here: acyclic"
     },
     "Requires": {
       "description": "Requires — a necessary-dependency Link between two Constraints.",
@@ -216,7 +230,21 @@
     },
     "Subrequirement": {
       "description": "Subrequirement — CHILD (target) is a subrequirement of PARENT (source), nested arbitrarily deep.",
-      "$comment": "UNLOWERED: Requires, acyclic rel<Constraint, Constraint> {}"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        }
+      },
+      "required": [
+        "source",
+        "target"
+      ],
+      "additionalProperties": true,
+      "$comment": "store-enforced, not expressible here: acyclic"
     },
     "SubjectTo": {
       "description": "SubjectTo — a declaration that SUBJECT (source) is governed by CONSTRAINT (target).",

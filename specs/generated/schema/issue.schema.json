@@ -2040,91 +2040,535 @@
     },
     "Dependency": {
       "description": "Dependency — a relationship FROM an Issue, carried as a first-class edge resource.",
-      "$comment": "UNLOWERED: unique rel<Issue, resource> {\n  computed createdBy: text,\n  threadId?:  text,\n}"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true,
+      "$comment": "store-enforced, not expressible here: unique"
     },
     "ReadyAffecting": {
       "description": "ReadyAffecting — an edge that affects an issue's ready-work status; both endpoints are Issues.",
-      "$comment": "UNLOWERED: Dependency rel<Issue, Issue> {}"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "HardBlocking": {
       "description": "HardBlocking — a hard dependency (⊂ ready-affecting).",
-      "$ref": "#/$defs/ReadyAffecting"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "Blocks": {
       "description": "Blocks — the default hard dependency: the SOURCE depends on the TARGET.",
-      "$comment": "UNLOWERED: HardBlocking, acyclic rel<Issue, Issue> {}"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true,
+      "$comment": "store-enforced, not expressible here: acyclic"
     },
     "ConditionalBlocks": {
       "description": "ConditionalBlocks — \"B runs only if A fails\"; a conditional block. ACYCLIC.",
-      "$comment": "UNLOWERED: HardBlocking, acyclic rel<Issue, Issue> {}"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true,
+      "$comment": "store-enforced, not expressible here: acyclic"
     },
     "WaitsFor": {
       "description": "WaitsFor — a fanout gate: wait for dynamically-discovered children.",
-      "$ref": "#/$defs/HardBlocking"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "ParentChild": {
       "description": "ParentChild — hierarchy: `source` is the parent of `target`.",
-      "$comment": "UNLOWERED: ReadyAffecting, acyclic rel<Issue, Issue> {}"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true,
+      "$comment": "store-enforced, not expressible here: acyclic"
     },
     "Related": {
       "description": "Related — a generic relation between two issues.",
-      "$ref": "#/$defs/Dependency"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "DiscoveredFrom": {
       "description": "DiscoveredFrom — this issue was discovered while working the target.",
-      "$ref": "#/$defs/Dependency"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "RepliesTo": {
       "description": "RepliesTo — conversation threading: a reply to the target.",
-      "$ref": "#/$defs/Dependency"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "RelatesTo": {
       "description": "RelatesTo — a loose knowledge-graph edge.",
-      "$ref": "#/$defs/Dependency"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "Duplicates": {
       "description": "Duplicates — a deduplication link: this issue duplicates the target.",
-      "$ref": "#/$defs/Dependency"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "Supersedes": {
       "description": "Supersedes — a replacement link: the target is superseded by this issue. NOT a version relation.",
-      "$ref": "#/$defs/Dependency"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "AuthoredBy": {
       "description": "AuthoredBy — creator relationship; target is a principal, not an Issue.",
-      "$ref": "#/$defs/Dependency"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "AssignedTo": {
       "description": "AssignedTo — assignment relationship; target is a principal.",
-      "$ref": "#/$defs/Dependency"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "ApprovedBy": {
       "description": "ApprovedBy — approval relationship; target is a principal.",
-      "$ref": "#/$defs/Dependency"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "Attests": {
       "description": "Attests — skill attestation (\"source attests target has a skill\"); target is a skill/claim.",
-      "$ref": "#/$defs/Dependency"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "Tracks": {
       "description": "Tracks — a convoy→issue tracking edge; non-blocking.",
-      "$ref": "#/$defs/Dependency"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "Until": {
       "description": "Until — active until the target closes (e.g. muted until an issue resolves).",
-      "$ref": "#/$defs/Dependency"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "CausedBy": {
       "description": "CausedBy — triggered by the target (audit trail); target is often an event.",
-      "$ref": "#/$defs/Dependency"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "Validates": {
       "description": "Validates — a validation relationship.",
-      "$ref": "#/$defs/Dependency"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "DelegatedFrom": {
       "description": "DelegatedFrom — work delegated from the target (a parent/principal); completion cascades up.",
-      "$ref": "#/$defs/Dependency"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "createdBy"
+      ],
+      "additionalProperties": true
     },
     "ClaimError": {
       "description": "Domain refusals of `claimIssue`.",
