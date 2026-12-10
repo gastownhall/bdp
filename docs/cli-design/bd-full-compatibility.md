@@ -377,7 +377,7 @@ about a real service. No real service reflects the `kv` or `memory` operations y
 
 ## Measured: the second wave
 
-Built on the same branch, at bf4361b72: `bd count`, `bd search`, `bd stale`, `bd status`,
+Built on the same branch, at bf4361b72 (db0005fdc with the three commands named below): `bd count`, `bd search`, `bd stale`, `bd status`,
 `bd list --sort` sent as `query`, `bd show` and `bd delete` of several ids, `bd update` of
 several ids, `bd batch`, `bd label add` and `remove` of several, `bd import`, `bd events tail`
 and `export`, `bd priority`, `bd q`, `bd edit`, `bd create-form`, the flags every command
@@ -418,6 +418,11 @@ What the build settled, and where it left the text of this page:
 - **A batch item names its primitive bare** (`patch`, `create`, `put`, `delete`), with the
   target as the argument `resource`. The text calls `op` a path and does not say what a
   primitive's path is. This belongs with gap 10.
+- **`bd duplicates`, `bd find-duplicates` and `bd lint` are built against stubs only**
+  (db0005fdc). Each is one `call` of `stdlib/duplicates`, `similar` or `lint`; no service or
+  stand-in reflects them, so on every service tested each is refused, exit 3, naming its
+  operation. Their answers are references only, so the native title, status and priority
+  columns have no source in one request (gastownhall/bdp#813).
 - **`bd where`, `bd info` and `bd context` are unchanged.** They answer about the workspace
   and touch no store, as natively.
 - Two services answer `pull` in two shapes; bd reads both (gastownhall/bdp#815).
