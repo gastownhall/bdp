@@ -1217,7 +1217,7 @@ type Page<T> = {
 
 | Member | Type | Description |
 |---|---|---|
-| `items` | `[T]` | The items in this window (the stream's element type `T` — `ChangeEvent` for the changefeed, `ProjectedResource` for a channel `enumerate` opened). |
+| `items` | `[T]` | The items in this window — the stream's element type `T` (`ChangeEvent` for the changefeed). |
 | `cursor?` | `Cursor` | Where to resume; opaque, bound to this stream + selection. |
 | `head?` | `bool` | Caught up to the live edge? |
 
@@ -3254,7 +3254,7 @@ type ExportCaps = {
 | Member | Type | Description |
 |---|---|---|
 | `revisions` | `bool` | Whether the export can include prior revisions (history), not only the current state. |
-| `selector` | `bool` | Whether a `select` projection is honored on the export — advertised per-op, as `show`/`enumerate`/`pull` advertise their own. |
+| `selector` | `bool` | Whether a `select` projection is honored on the export — advertised per-op, as the other reads advertise their own. |
 
 <a id="ImportCaps"></a>
 

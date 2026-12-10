@@ -1559,9 +1559,7 @@ type ReadRequest = {
   One finite page of a stream — the windowed floor every service offers: one request, one page,
   nothing held open.
 type Page<T> = {
-  ---: |
-    The items in this window (the stream's element type `T` — `ChangeEvent` for the changefeed,
-    `ProjectedResource` for a channel `enumerate` opened).
+  ---: The items in this window — the stream's element type `T` (`ChangeEvent` for the changefeed).
   items:  [T],
   ---: Where to resume; opaque, bound to this stream + selection.
   cursor?: Cursor,
@@ -4161,8 +4159,8 @@ type ExportCaps = {
   ---: Whether the export can include prior revisions (history), not only the current state.
   revisions: bool,
   ---: |
-    Whether a `select` projection is honored on the export — advertised per-op, as
-    `show`/`enumerate`/`pull` advertise their own.
+    Whether a `select` projection is honored on the export — advertised per-op, as the other reads
+    advertise their own.
   selector:  bool
 }
 ```
