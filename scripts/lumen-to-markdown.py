@@ -20,6 +20,7 @@ def from_literate(md):
     it), and the file's preface (before the first section heading or block) is the literate file's
     own front matter, not rendered."""
     out, prose, fence, started, in_fence, glued = [], [], [], False, False, False
+    prose_code = text_block = False
     def flush():
         nonlocal glued
         while prose and prose[0] == '': prose.pop(0)
@@ -40,8 +41,18 @@ def from_literate(md):
             fence.clear(); continue
         if l.startswith('```lumen!'):
             started = True; flush(); in_fence = True; continue
-        if l in ('```text', '```'):
-            continue                      # a preformatted prose block: its lines are prose lines
+        # a code fence in the prose (```lumen, ```jsonc, …) stays a fence, open and close, so
+        # render_comment can pass it through; only a ```text block's own fence lines are dropped
+        if prose_code:
+            prose.append(l)
+            if l == '```': prose_code = False
+            continue
+        if l == '```text':
+            text_block = True; continue
+        if l == '```' and text_block:
+            text_block = False; continue
+        if l.startswith('```'):
+            prose.append(l); prose_code = True; continue
         h = re.match(r'^(#{2,4}) (.*)$', l)
         if h: started = True
         if not started: continue

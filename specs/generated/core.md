@@ -2963,12 +2963,11 @@ type Memory     { statement: string }
 type Spec       is Memory     { status: "draft" | "accepted" }     // → "memory/spec"
 type Constraint is Memory     { applies: "always" | "conditional" }// → "memory/constraint"
 type Policy     is Constraint { enforcement: "advisory" | "block" }// → "memory/constraint/policy"
+```
 
 A bead on the wire (a task). Its type (derived) is `type.id` = `"issue/task"`.
 
 ```jsonc
-
-```
 { id:        { id: "4821", rev: "r7" },                              // scope absent ⇒ local
   authority: { scope: "uri", id: "https://pkg.gastownhall.dev/beads", rev: "sha256:9f…" },
   type:      "issue/task",
@@ -2978,6 +2977,15 @@ A bead on the wire (a task). Its type (derived) is `type.id` = `"issue/task"`.
 ```
 
 A content resource on the wire (`text/plain`) — a bare Resource:
+
+```jsonc
+{ id:        { id: "assets/readme.txt", rev: "r1" },                 // scope absent ⇒ local
+  authority: { scope: "uri", id: "https://www.iana.org/assignments/media-types" },
+  type:      "text/plain",
+  body:      "Hello, world.\n",                                      // raw, flat — no firewall
+  metadata: {}, provenance: { … }, createdAt: "2026-11-02T09:00:00Z",
+  storageClass: Durable }
+```
 
 # Appendix B. The attribute vocabulary
 
