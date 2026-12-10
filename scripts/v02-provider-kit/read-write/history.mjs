@@ -309,7 +309,7 @@ export const historyObligations = [
       "core.lumen.md#IdModel IdModel (permanent: create and put ifAbsent at a retired id fault identity-taken)",
       "core.lumen.md#create create (a permanently retired id is identity-taken)",
       "core.lumen.md#delete delete",
-      "core.lumen.md#Appendix E Appendix E.1",
+      "core.lumen.md#§4 guarantee 1",
     ],
     run: async (ctx) => {
       const viaCreate = ctx.caps.core.create.clientProposedId;
@@ -422,8 +422,8 @@ export const historyObligations = [
       "core.lumen.md#§3.2 (kind = the arm lowercased)",
       "core.lumen.md#Created Created, Updated, Deleted",
       "core.lumen.md#put put (no-change: no event)",
-      "core.lumen.md#Appendix E Appendix E.9 (a durable change record per resource per commit)",
-      "core.lumen.md#Appendix E Appendix E.11 (where pull is offered, the changefeed carries every commit)",
+      "core.lumen.md#§4 guarantee 9 (a durable change record per resource per commit)",
+      "core.lumen.md#§4 guarantee 11 (where pull is offered, the changefeed carries every commit)",
     ],
     run: async (ctx) => {
       const start = await ctx.headCursor();
@@ -770,7 +770,7 @@ export const historyObligations = [
       "core.lumen.md#ExportBegin ExportBegin (partial marks a projection)",
       "core.lumen.md#export export",
       "core.lumen.md#ExportBegin ExportBegin.cursor (where a consumer resumes the changefeed)",
-      "core.lumen.md#Appendix E Appendix E.12",
+      "core.lumen.md#§4 guarantee 12",
     ],
     run: async (ctx) => {
       const text = ctx.text("export-current");
@@ -1000,7 +1000,7 @@ export const historyObligations = [
       "core.lumen.md#§0 §0.10",
       "core.lumen.md#IdentityBasis IdentityBasis",
       "core.lumen.md#D.5 D.5 BDP-Provenance",
-      "core.lumen.md#Appendix E Appendix E.10",
+      "core.lumen.md#§4 guarantee 10",
     ],
     run: async (ctx) => {
       const created = await ctx.create("provenance", ctx.body(ctx.text("provenance-1")));

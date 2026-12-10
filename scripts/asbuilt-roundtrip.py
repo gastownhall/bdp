@@ -101,7 +101,7 @@ def check(md_path, committed_lumen):
     with tempfile.TemporaryDirectory() as scratch:
         # --- invariant #0: literate pass-through (md -> extract is byte-stable) ---
         L = os.path.join(scratch, 'extracted.lumen')
-        run(['python3', MD_EXTRACT, md_path, L])
+        run(['python3', MD_EXTRACT, '--attrs', md_path, L])
         if committed_lumen and os.path.exists(committed_lumen):
             if open(L).read() != open(committed_lumen).read():
                 ok = False

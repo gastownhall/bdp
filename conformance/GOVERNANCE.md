@@ -123,11 +123,12 @@ should be a deliberate decision.
 
 ## 5. `core.lumen` parses anchored on literal text
 
-**The store-wide guarantee list** — parsed from the exact header `// A conformant store keeps:`,
-`n. ` opening each item, and a **blank `//` closing the list**. That blank is load-bearing: the
+**The store-wide guarantee list** — parsed from `core.lumen.md` §4: the exact line
+`A conformant store keeps:`, then a Markdown numbered list (`n. ` at the margin opens each item, an
+indented line continues it), closed by the **first blank line**. That blank is load-bearing: the
 Discovery prose after it must not be swept in as a continuation. Rewrapping is safe (continuations
-join with a single space). Changing the header, the numbering form, or dropping the terminator breaks
-`the_store_wide_guarantees_have_not_moved`. **14 items pinned.**
+join with a single space). Changing the header, the numbering form, or putting a blank line inside
+the list breaks `the_store_wide_guarantees_have_not_moved`. **14 items pinned.**
 
 **`/// normative:`** — parsed anchored on the first non-whitespace token (`trim_start()` then
 `starts_with`), **not** on column 0, because obligations inside a type body are indented. The anchor

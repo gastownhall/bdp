@@ -34,7 +34,7 @@ def _generated_header(source_name):
 
 # Doc-comment lowering (Lumen metadata.md §1, donnabox/lumen#45/#46). A migrated package
 # writes a description as a `///` doc comment (Markdown; prefixed lines, or `///` followed
-# by a fence) and keyed metadata as `---` (single-line `--- key: value`, or a `---` … `---`
+# by a fence) and keyed metadata as `---` (single-line `---key: value`, or a `---` … `---`
 # block). The generators still read the legacy one-line `/// key: value` form, so the
 # extractor LOWERS the new carriers to it: a doc comment becomes `/// description: <text>`
 # (lines and paragraphs joined by single spaces), and each metadata entry becomes
@@ -42,7 +42,7 @@ def _generated_header(source_name):
 # node per `- ` line, becomes its one-line flow form `key: [node, node]`). Legacy `/// key:` lines are
 # rejected in a lowered file, so one file never mixes the two forms.
 _LEGACY_KEY_RE = re.compile(r'^(description\s*:|[A-Za-z][\w-]*(\.[\w-]+)+\s*[:=])')
-_META_LINE_RE = re.compile(r'^(\s*)---(?:[ \t]+(\S.*))?[ \t]*$')
+_META_LINE_RE = re.compile(r'^(\s*)---(?:([A-Za-z][\w.-]*:(?: .*)?))?[ \t]*$')
 _DOC_LINE_RE = re.compile(r'^(\s*)///(?: (.*))?$')
 
 
@@ -65,6 +65,8 @@ def lower_doc_comments(text, where='source'):
                 while j < n and (lines[j].strip() == '' or
                                  len(lines[j]) - len(lines[j].lstrip()) > len(indent)):
                     body.append(lines[j]); j += 1
+                while body and not body[-1].strip():     # trailing blanks are not the value's
+                    body.pop(); j -= 1
                 body = [b for b in body if b.strip()]
                 if not body:
                     fail(i, 'empty | value')
@@ -80,6 +82,8 @@ def lower_doc_comments(text, where='source'):
             continue
         if _DOC_LINE_RE.match(line):
             fail(i, '`///` is removed: write the description as `---: text` (donnabox/lumen#47)')
+        if re.match(r'^\s*--- [A-Za-z]', line):
+            fail(i, 'write `---key: value`, with no space after `---`')
         m = _META_LINE_RE.match(line)
         if m and m.group(2) is None:            # `---` … `---` block
             j = i + 1
@@ -108,7 +112,7 @@ def lower_doc_comments(text, where='source'):
                 k += 1
             i = j + 1
             continue
-        if m:                                    # single-line `--- key: value`
+        if m:                                    # single-line `---key: value`
             out.append(m.group(1) + '/// ' + m.group(2))
             i += 1
             continue
@@ -174,14 +178,15 @@ def _rejoin_unprojected(out, where):
 # Attribute lines (`--attrs`, BDP core; donnabox/lumen#47). The literate source writes a
 # declaration's description as the paragraph under its `#### `Name`` heading, and every other
 # annotation as YAML on `---` lines inside the block:
-#   `--- key: value`  a keyed attribute         `---: value`  a member's description
-#   `--- key: |`      a multi-line value: the following lines indented deeper than the `---`
-#   `--- key: { a: "x" }`  a structured value, YAML flow style
+#   `---key: value`   a keyed attribute         `---: value`  a member's description
+#   `---key: |`       one paragraph on the following lines, deeper than the `---`; folds to one line
+#   `---key: { a: "x" }`  a structured value, YAML flow style
+#   `---` … `---`      a YAML attribute block (block style) — for 3+ attributes or a long value
 # The generators still read the legacy `///` lines, so `lower_literate` rewrites the source back
 # to that form before extraction; it is a pure function of the text, so the extract is exactly
 # what the legacy source produced.
-_ATTR_RE = re.compile(r'^(\s*)---(?:: (.*)| ([A-Za-z][\w.-]*):(?: (.*))?)$')
-_HEAD_RE = re.compile(r'^#### `([A-Za-z_]\w*)`$')
+_ATTR_RE = re.compile(r'^(\s*)---(?:: (.*)|([A-Za-z][\w.-]*):(?: (.*))?)$')
+_HEAD_RE = re.compile(r'^#{3,4} `([A-Za-z_]\w*)`$')
 
 
 def _unscalar(v):
@@ -215,26 +220,224 @@ def _flow_to_record(v):
     return ''.join(out)
 
 
+def _fold(text_lines, where, head):
+    # a wrapped `|` value: its lines join with single spaces into one line
+    if any(t.strip() == '' for t in text_lines):
+        raise LoweringError(f'{where}: a `|` value is one paragraph (no blank lines): {head.strip()!r}')
+    return ' '.join(t.strip() for t in text_lines)
+
+
+# ---------------------------------------------------------------------------------------------
+# A `---` … `---` attribute block: a YAML mapping, block style. The subset: nested mappings by
+# indentation; plain or double-quoted scalars (a plain `200` / `true` is a number / boolean);
+# `|` paragraphs (folded to one line); block sequences (`- item`); one-line flow sequences
+# (`[a, b]`) and flow mappings (`{ k: v }`). Lowered to the `///` forms the generators read: a
+# scalar `/// key: value`, a sequence one `/// key: item` per item, a mapping a Lumen record
+# `/// key = { k = v, … }`.
+
+def _ind(l):
+    return len(l) - len(l.lstrip())
+
+
+def _yscalar(v, where):
+    v = v.strip()
+    if v.startswith('"'):
+        import json
+        return json.loads(v)
+    if v.startswith("'"):
+        return v[1:-1].replace("''", "'")
+    if re.fullmatch(r'-?\d+', v):
+        return int(v)
+    if v in ('true', 'false'):
+        return v == 'true'
+    if v[:1] in '[]{}&*!|>%@`' or ': ' in v or ' #' in v:
+        raise LoweringError(f'{where}: quote this YAML value: {v!r}')
+    return v
+
+
+def _yflow(v, where):
+    # one-line flow `[ … ]` / `{ … }` -> (kind, items) with scalars typed
+    out, i = _yflow_at(v.strip(), 0, where)
+    if v.strip()[i:].strip():
+        raise LoweringError(f'{where}: trailing text after a flow value: {v!r}')
+    return out
+
+
+def _yflow_at(s, i, where):
+    while s[i] == ' ': i += 1
+    if s[i] in '[{':
+        close = ']' if s[i] == '[' else '}'
+        items, i = [], i + 1
+        while True:
+            while s[i] == ' ': i += 1
+            if s[i] == close:
+                return (('seq', items) if close == ']' else ('map', items)), i + 1
+            if close == '}':
+                m = re.match(r'([A-Za-z0-9_][\w.-]*): ', s[i:])
+                if not m:
+                    raise LoweringError(f'{where}: bad flow mapping key at {s[i:i+20]!r}')
+                i += m.end()
+                val, i = _yflow_at(s, i, where)
+                items.append((m.group(1), val))
+            else:
+                val, i = _yflow_at(s, i, where)
+                items.append(val)
+            while s[i] == ' ': i += 1
+            if s[i] == ',': i += 1
+    if s[i] == '"':
+        j = i + 1
+        while s[j] != '"':
+            j += 2 if s[j] == '\\' else 1
+        return _yscalar(s[i:j + 1], where), j + 1
+    m = re.match(r'[^,\]}]+', s[i:])
+    return _yscalar(m.group(0), where), i + m.end()
+
+
+def _yblock(lines, where):
+    """lines (dedented to 0) -> [(key, value)]"""
+    items, k = [], 0
+    while k < len(lines):
+        l = lines[k]
+        if not l.strip():
+            k += 1; continue
+        m = re.match(r'^([A-Za-z0-9_][\w.-]*):(?: (.*))?$', l)
+        if not m or _ind(l):
+            raise LoweringError(f'{where}: not a YAML mapping entry: {l.strip()!r}')
+        key, rest = m.group(1), (m.group(2) or '').strip()
+        j = k + 1
+        while j < len(lines) and (not lines[j].strip() or _ind(lines[j]) > 0):
+            j += 1
+        child = lines[k + 1:j]
+        while child and not child[-1].strip():
+            child.pop()
+        if rest == '|':
+            items.append((key, _yfold(child, where, l)))
+        elif rest:
+            if child:
+                raise LoweringError(f'{where}: a value on the key line AND below it: {l!r}')
+            items.append((key, _yflow(rest, where) if rest[0] in '[{' else _yscalar(rest, where)))
+        else:
+            if not child:
+                raise LoweringError(f'{where}: `{key}:` has no value')
+            cut = _ind(child[0])
+            child = [c[cut:] for c in child]
+            if child[0].startswith('- '):
+                items.append((key, ('seq', _yseq(child, where))))
+            else:
+                items.append((key, ('map', _yblock(child, where))))
+        k = j
+    return items
+
+
+def _yseq(lines, where):
+    out, k = [], 0
+    while k < len(lines):
+        l = lines[k]
+        if not l.startswith('- '):
+            raise LoweringError(f'{where}: not a sequence item: {l.strip()!r}')
+        j = k + 1
+        while j < len(lines) and (not lines[j].strip() or _ind(lines[j]) > 0):
+            j += 1
+        rest, child = l[2:].strip(), [c for c in lines[k + 1:j]]
+        while child and not child[-1].strip():
+            child.pop()
+        if rest == '|':
+            out.append(_yfold(child, where, l))
+        elif rest[:1] in '[{':
+            out.append(_yflow(rest, where))
+        else:
+            out.append(_yscalar(rest, where))
+        k = j
+    return out
+
+
+def _yfold(child, where, head):
+    if not child:
+        raise LoweringError(f'{where}: empty | value: {head.strip()!r}')
+    cut = _ind(child[0])
+    return _fold([c[cut:] for c in child], where, head)
+
+
+def _yrec(v):
+    import json
+    if isinstance(v, bool):
+        return 'true' if v else 'false'
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, str):
+        return json.dumps(v, ensure_ascii=False)
+    kind, items = v
+    if kind == 'map':
+        return '{ ' + ', '.join(f'{k} = {_yrec(x)}' for k, x in items) + ' }' if items else '{ }'
+    # the two legacy record writers spell lists differently; reproduce both: numbers `[1,2]`,
+    # other scalars `["a", "b"]`, records `[ { … }, { … } ]`
+    if all(isinstance(x, int) and not isinstance(x, bool) for x in items):
+        return '[' + ','.join(_yrec(x) for x in items) + ']'
+    if all(not isinstance(x, tuple) for x in items):
+        return '[' + ', '.join(_yrec(x) for x in items) + ']'
+    return '[ ' + ', '.join(_yrec(x) for x in items) + ' ]'
+
+
+def _lower_yaml_block(body, ind, where):
+    cut = min((_ind(b) for b in body if b.strip()), default=0)
+    out = []
+    for key, v in _yblock([b[cut:] for b in body], where):
+        if key == 'normative':
+            raise LoweringError(f'{where}: `normative` is now `requirement`')
+        lk = 'normative' if key == 'requirement' else ('description' if key == 'about' else key)
+        if isinstance(v, tuple) and v[0] == 'map':
+            out.append(f'{ind}/// {lk} = {_yrec(v)}')
+        elif isinstance(v, tuple) and v[0] == 'seq' and key == 'requirement':
+            out.extend(f'{ind}/// {lk}: {x}' for x in v[1])
+        elif isinstance(v, tuple):
+            out.append(f'{ind}/// {lk} = {_yrec(v)}')
+        else:
+            out.append(f'{ind}/// {lk}: {v if isinstance(v, str) else _yrec(v)}')
+    return out
+
+
 def _lower_block(text, where):
     lines, out, i, seen = text.split('\n'), [], 0, set()
     while i < len(lines):
+        y = re.match(r'^(\s*)---\s*$', lines[i])
+        if y:                                    # a `---` … `---` YAML attribute block
+            j = i + 1
+            while j < len(lines) and not re.match(r'^' + re.escape(y.group(1)) + r'---\s*$', lines[j]):
+                j += 1
+            if j == len(lines):
+                raise LoweringError(f'{where}: unterminated --- block')
+            out.extend(_lower_yaml_block(lines[i + 1:j], y.group(1), where))
+            seen = set()
+            i = j + 1
+            continue
         m = _ATTR_RE.match(lines[i])
         if not m:
             if lines[i].lstrip().startswith('///'):
-                raise LoweringError(f'{where}: `///` is removed: write `---: text` or `--- key: value` '
+                raise LoweringError(f'{where}: `///` is removed: write `---: text` or `---key: value` '
                                     f'(donnabox/lumen#47): {lines[i].strip()[:60]!r}')
+            if re.match(r'^\s*--- [A-Za-z]', lines[i]):
+                raise LoweringError(f'{where}: write `---key: value`, with no space after `---`: '
+                                    f'{lines[i].strip()!r}')
             if lines[i].lstrip().startswith('---'):
                 raise LoweringError(f'{where}: not an attribute line: {lines[i].strip()!r}')
             seen = set()                         # an attribute block ends at a non-attribute line
             out.append(lines[i]); i += 1; continue
         ind = m.group(1)
         key, val = ('description', m.group(2)) if m.group(2) is not None else (m.group(3), m.group(4))
+        if key == 'normative':
+            raise LoweringError(f'{where}: `normative` is now `requirement`: {lines[i].strip()!r}')
+        # a requirement is one statement: its `|` lines fold into one line (blank lines are refused)
+        # every `|` value folds to ONE line: each consumer (generators, gate, renderer) reads an
+        # attribute as a single line, so a continuation line would be silently dropped
+        fold = True
+        if key == 'requirement':
+            key = 'normative'                    # the generators and the gate read `/// normative:`
         if key in seen:                          # YAML keys are unique; repeat values are a list
             raise LoweringError(f'{where}: `{key}` repeated in one attribute block (write a list): '
                                 f'{lines[i].strip()!r}')
         seen.add(key)
         if val is None:
-            # a list: `--- key:` then `- item` lines indented deeper; each item lowers to its own
+            # a list: `---key:` then `- item` lines indented deeper; each item lowers to its own
             # `/// key: item` line (an item may itself be a `|` value)
             j, items = i + 1, []
             while j < len(lines) and (lines[j].strip() == '' or
@@ -261,8 +464,11 @@ def _lower_block(text, where):
                         body.pop()
                     cut = len(body[0]) - len(body[0].lstrip())
                     tl = [b_[cut:] for b_ in body]
-                    out.append(f'{ind}/// {key}: {tl[0]}')
-                    out.extend(f'{ind}/// {x}'.rstrip() for x in tl[1:])
+                    if fold:
+                        out.append(f'{ind}/// {key}: {_fold(tl, where, lines[i])}')
+                    else:
+                        out.append(f'{ind}/// {key}: {tl[0]}')
+                        out.extend(f'{ind}/// {x}'.rstrip() for x in tl[1:])
                 else:
                     out.append(f'{ind}/// {key}: {_unscalar(v)}')
             i = j; continue
@@ -277,8 +483,11 @@ def _lower_block(text, where):
                 raise LoweringError(f'{where}: empty | value: {lines[i].strip()!r}')
             cut = len(body[0]) - len(body[0].lstrip())
             text_lines = [b[cut:] for b in body]
-            out.append(f'{ind}/// {key}: {text_lines[0]}')
-            out.extend(f'{ind}/// {x}'.rstrip() for x in text_lines[1:])
+            if fold:
+                out.append(f'{ind}/// {key}: {_fold(text_lines, where, lines[i])}')
+            else:
+                out.append(f'{ind}/// {key}: {text_lines[0]}')
+                out.extend(f'{ind}/// {x}'.rstrip() for x in text_lines[1:])
             i = j; continue
         if val.startswith('{'):
             out.append(f'{ind}/// {key} = {_flow_to_record(val)}')
@@ -307,7 +516,7 @@ def lower_literate(md_text, where='source'):
         while k < len(lines):
             h = _HEAD_RE.match(lines[k])
             if h and k + 3 < len(lines) and lines[k + 1] == '' and lines[k + 2].strip() \
-                    and lines[k + 3] == '' and not lines[k + 2].startswith(('#', '```', '--- ')):
+                    and lines[k + 3] == '' and not lines[k + 2].startswith(('#', '```', '---', '- ')):
                 pending[h.group(1)] = lines[k + 2]
                 del lines[k + 2:k + 4]
             k += 1

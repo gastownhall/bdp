@@ -7,10 +7,7 @@ type BdpScope = AbsoluteUri
 
 ## Scope
 /// description: The decoder ring for every id — the namespace an `id` resolves in, and so how to read the `id`. The one place the three readings are defined; everything that carries an id is read through this.
-/// normative: A Scope is exactly one of —
-///   • `null` (equivalently, absent on the wire): the local BDP scope — `id` is a local name in the store you are talking to.
-///   • a BdpScope URL: another BDP store — `id` is relative to that URL (the wire URL is the scope URL ⊕ id).
-///   • the literal `"uri"`: NOT a BDP scope — `id` is itself an absolute URI, resolved by its scheme.
+/// normative: A Scope is exactly one of — • `null` (equivalently, absent on the wire): the local BDP scope — `id` is a local name in the store you are talking to. • a BdpScope URL: another BDP store — `id` is relative to that URL (the wire URL is the scope URL ⊕ id). • the literal `"uri"`: NOT a BDP scope — `id` is itself an absolute URI, resolved by its scheme.
 type Scope =
     null
   | BdpScope
@@ -712,7 +709,7 @@ type AsyncResult is Bead {
 /// normative: SUCCESS STATUS. A synchronous `call` that succeeds returns `200` carrying the `success` `Outcome` — ALWAYS `200`, even when the operation mints a resource. An operation whose [[core.lumen#Operation]] `creates` is true returns the created resource (its `ref` / representation) INSIDE the success `Outcome`, never via a `201` / `Location`; `creates` is descriptive metadata, not a status selector. A client branches on the `Outcome` arm, not on `200`-vs-`201`. `Location` on `call` is reserved for the `202` async accept (the `AsyncResult` URL).
 /// normative: CALLER CREDENTIAL TERMINATES AT THE SERVICE. `call` does NOT forward the caller's credential to a system the operation fronts: a BDP service authenticates to any upstream under its OWN identity. The caller's identity propagates only as attested [[core.lumen#CallerProvenance]] (the `provenance` part of a [[core.lumen#Request]]), never as a relayed token. Per-caller end-to-end delegation — passing the caller's own credential through to an upstream — is a future capability, deferred to 0.2.4.
 
-/// openapi = { operationId = "call", method = "POST", pathItem = "operation", tags = ["Core"], params = { mode = { in = "query", schema = "\"sync\" | \"async\"", required = false } }, request = { contentType = "application/json", schema = "Request" }, responses = [ { status = 200, schema = "Reply", description = "sync ok" }, { status = 409, schema = "Reply", description = "declared failure — branch on the arm" }, { status = 202, schema = "rep<AsyncResult>", description = "async — result at Location" } ], problem = { status = [400, 404, 410] }, responseHeaders = { Location = { schema = "AbsoluteHttpUrl" } } }
+/// openapi = { operationId = "call", method = "POST", pathItem = "operation", tags = ["Core"], params = { mode = { in = "query", schema = "\"sync\" | \"async\"", required = false } }, request = { contentType = "application/json", schema = "Request" }, responses = [ { status = 200, schema = "Reply", description = "sync ok" }, { status = 409, schema = "Reply", description = "declared failure — branch on the arm" }, { status = 202, schema = "rep<AsyncResult>", description = "async — result at Location" } ], problem = { status = [400,404,410] }, responseHeaders = { Location = { schema = "AbsoluteHttpUrl" } } }
 fn call(
     /// description: The operation to invoke (see [[core.lumen#Operation]]).
     operation: ref<Operation>,
@@ -1500,30 +1497,3 @@ type CancelCaps = { }
 /// id: d8-415
 
 /// id: d8-405
-
-// A conformant store keeps:
-//  1. A stable identity per resource — never changed, and under `permanent`
-//     ([[core.lumen#IdModel]]) never reused; opaque local part. Under `reusable` a retired id
-//     MAY be minted again, which is what that model declares.
-//  2. A type per resource — the (authority, type) pair, frozen at inception when the authority is pinned.
-//  3. A body and metadata it stores and does NOT interpret.
-//  4. A storage class per resource — Durable | Ephemeral | Intrinsic; whether
-//     revisions are kept is the scope's revisionModel, not a per-resource field.
-//  5. Under `versioned` ([[core.lumen#RevisionModel]]), a revision per resource that changes
-//     exactly when its state changes. Under `unversioned` no revision is minted and `rev` is
-//     absent everywhere, so this guarantee is vacuous rather than violated.
-//  6. History where offered — prior revisions addressable; offered or not, discoverable.
-//  7. A transaction marker shared by everything committed together.
-//  8. A cause minted once per incoming request, stamped on every effect it sets off.
-//  9. A durable change record per resource per commit — none for a failed or no-change request.
-// 10. Provenance saved with the change, immutable, never invented.
-// 11. Where `pull` is offered, a changefeed at /sys/changes carrying every commit (replication
-//     included); where `pull` is not offered there is no changefeed, though the commit record (9)
-//     and its provenance (10) are still kept.
-// 12. Where `export` is offered, an export consistent with itself, with the cursor that
-//     matches it.
-// 13. An authorization view — a hidden resource reads exactly as a missing one.
-// 14. Where `delete` is offered, deletion that does not erase — under `permanent` the id stays
-//     accounted for, and where the scope is also `versioned` the tombstone revision is kept.
-//     A `reusable` scope retains neither record ([[core.lumen#delete]]); that is the declared
-//     model, not a breach of this guarantee.

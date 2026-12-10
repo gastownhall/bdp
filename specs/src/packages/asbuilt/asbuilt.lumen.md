@@ -4,11 +4,11 @@
 
 This markdown file is the **source of truth**. The plain `v0.lumen` consumed by the bridge is **derived** from the `lumen!` fences below (`scripts/lumen-md-extract.py`); never hand-edit `v0.lumen`.
 
-Declarations inside the fences are current **Lumen 0.2.3**. Each callable is a `fn` in the `v0` namespace (BDP op path `v0/<operationId>`) with its HTTP binding in a `/// openapi` metadata block; the method-derived kind is `/// openapi.kind`.
+Declarations inside the fences are current **Lumen 0.2.3**. Each callable is a `fn` in the `v0` namespace (BDP op path `v0/<operationId>`) with its HTTP binding in its `openapi` attribute (a `---` block); the method-derived kind is `openapi.kind`.
 
 ## Types
 
-One Lumen type per component schema (names verbatim). Field-level descriptions — which 0.2.3 attributes cannot carry — are recovered here as prose bullets.
+One Lumen type per component schema (names verbatim). The paragraph under each heading is the type's description; field-level descriptions are recovered as prose bullets.
 
 ### `AddCommentRequest`
 
@@ -18,7 +18,6 @@ One comment to append. The issue is named by the path, so it is not a member her
 - `text` — The comment body, stored VERBATIM: newlines, surrounding space and unicode all survive, and nothing trims the value that lands in the row. NO LENGTH BOUND AND NO CHARACTER RULE, unlike `author` beside it, and both absences are the column: this one is `LONGTEXT` rather than a 255-character field, and a comment that is a stack trace or a diff is an ordinary comment. The only cap is the 1 MiB every body on this surface shares. BOTH PLANES AGREE ABOUT THAT, which is worth stating because they did not. `wisp_comments.text` was left `TEXT` — 65535 bytes — when the durable column was widened, so a comment past that limit wrote fine against an issue and failed against a wisp, on an operation that resolves its anchor across both planes deliberately. A caller therefore could not know which side of the bound it was on until the write failed. The ephemeral column is widened to match, so this member's bound is one number rather than two. Blank after trimming is a `400` — a comment of nothing but whitespace carries no information and is almost always a shell quoting accident — and blankness is judged on a TRIMMED COPY while the stored value is untrimmed, so a comment that merely begins with a newline is a comment.
 
 ```lumen!
-/// description: One comment to append. The issue is named by the path, so it is not a member here: a body carrying it too would give one request two spellings of one anchor and a question about what to do when they disagree.
 type AddCommentRequest {
   author: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
   text: string
@@ -86,7 +85,6 @@ One anchor's edge cardinality, or the report that it is not there.
 - `missing` — True when no issue and no wisp carries this id. ALWAYS PRESENT, including as `false`. It is the member that keeps this from being a question a caller cannot tell it got wrong: a count of 0 is otherwise indistinguishable from a typo, and an absent boolean would be ambiguous between "present" and "this producer does not report misses". A missing anchor counts 0 whatever rows are still keyed to it — a dependency row whose source has been deleted is orphaned data, and counting it would contradict this flag. DANGLING EDGES ARE NOT MISSING ANCHORS. This is about the ANCHOR. An edge whose OTHER end names nothing is counted like any other edge, and nothing here reports on it.
 
 ```lumen!
-/// description: One anchor's edge cardinality, or the report that it is not there.
 type AnchorEdgeCount {
   count: integer { format: "int64" },
   id: string,
@@ -136,7 +134,6 @@ Closes one existing issue, under `POST /v0/beads/issues/{id}:close`'s rules incl
 - `session` — The working session that closed the issue, stored and read back as `closed_by_session`, under the same first-close-wins rule.
 
 ```lumen!
-/// description: Closes one existing issue, under `POST /v0/beads/issues/{id}:close`'s rules including first-close-wins.
 type ApplyCloseItem {
   expected_version?: string,
   force?: bool = false,
@@ -170,7 +167,6 @@ Creates one issue and optionally NAMES it, so later items can reach the row with
 - `waiters` — The addresses woken when the gate clears, stored as sent: duplicates are kept and nothing is trimmed, as a local create stores them. The list's JSON encoding must fit the stored TEXT column (65535 bytes); a larger one is a `400` naming this member. Requires the behavior token `issues.create.gates`.
 
 ```lumen!
-/// description: Creates one issue and optionally NAMES it, so later items can reach the row without knowing an id the request has not minted yet. It publishes the whole create vocabulary rather than `POST /v0/beads/issues:batchCreate`'s narrow one, and the additions are the point: `status`, `sender`, `metadata`, `ephemeral` and `no_history` are the members whose absence there makes that operation unusable for a caller composing a real plan. THE EDGES ARE NOT HERE. An issue's dependencies and its parent are `dep_add` ITEMS, so the order of every edge in the request is total and there is exactly one spelling for an edge. An item carrying comments or dependencies on the issue is a `400`. `metadata` is the issue's own metadata document and must be a JSON OBJECT where it is present at all. It is stored as sent; the resolved ids `metadata_refs` splices are written over its top-level keys after every id in the request exists.
 type ApplyCreateItem {
   acceptance_criteria?: string,
   assignee?: string { maxLength: 255 },
@@ -210,7 +206,6 @@ Asserts ONE dependency edge, under `POST /v0/beads/dependencies:add`'s rules. An
 - `type` — The edge type, from the same OPEN vocabulary `Dependency.type` carries: checked for BEING a storable value, never for membership of a known-types list, so a workspace's own type passes.
 
 ```lumen!
-/// description: Asserts ONE dependency edge, under `POST /v0/beads/dependencies:add`'s rules. An edge from a row to itself is a `400`. A TARGET NEED NOT BE A ROW THIS DATABASE HOLDS: an `external:` reference and an id belonging to another repository are legitimate targets, so only an absence this database can SEE is refused. A SOURCE has no such latitude — an edge follows its source, so a source this database holds no row for has no plane to land in. `metadata` is the edge's type-specific JSON blob, and an OBJECT where it is present at all. Most edge types carry none. A WAITS-FOR EDGE IS NORMALIZED RATHER THAN STORED AS ASKED. An absent, empty or `{}` `metadata` on a `waits-for` edge is STORED as `{"gate":"all-children"}`, because a stored waits-for row must be self-describing: readers predating the gate's introduction do not default a missing one, so an empty gate is a row those readers get wrong. A metadata that names a gate keeps it, along with the spawner and also-blocks members a caller may carry, and a gate that is neither `all-children` nor `any-children` is a `400`. Nothing else about that member is interpreted. THERE IS NO TYPED `waits_for` MEMBER, and that is the shape rather than an omission: every measured caller already carries the gate as metadata, a typed spelling lowers to these same bytes, and the blob carries members a two-field typed member could not express. One spelling, and it is this one. `has_spawner` and `thread_id` require `issues.batchApply.depAddLineage`: a client naming either on a server that has not advertised the token refuses locally before the dial rather than sending bytes an older server would answer with its own `400` for an unknown member.
 type ApplyDepAddItem {
   has_spawner?: bool,
   metadata?: MetadataValue,
@@ -228,7 +223,6 @@ One item of a plan: a `kind` naming what it does, plus exactly one payload membe
 - `kind` — Which member below is read. A CLOSED set, unlike a dependency `type`: every value here is a verb this operation implements, and an unknown one is a request the server cannot execute rather than a workspace's own vocabulary.
 
 ```lumen!
-/// description: One item of a plan: a `kind` naming what it does, plus exactly one payload member matching it. IT IS A TAGGED SINGLE-SHAPE OBJECT rather than a polymorphic one, and the spelling is deliberate. This document uses no `oneOf`, `anyOf` or `allOf` anywhere: a component carrying a composition keyword alongside the `x-go-type` pins the response schemas depend on silently loses the pin, and the generated result is a second wire struct that drifts from the canonical one. So the union is carried as four OPTIONAL members with a required tag rather than as a schema alternation. WHAT A CLIENT MUST DO, since no validator can enforce it from this schema alone: send `kind`, send the ONE member `kind` names, and send no other. An item carrying no payload does nothing; an item carrying a payload its `kind` does not name has two halves that disagree; an item carrying two payloads cannot say which it meant. All three are a `400` and nothing in the request is written. A generated client's type will make all four members constructible at once — that is the cost of the spelling, and checking it is the client's. READING one is the same rule from the other side: dispatch on `kind` and read only that member. The other three are absent.
 type ApplyItem {
   close?: ApplyCloseItem,
   create?: ApplyCreateItem,
@@ -249,7 +243,6 @@ What ONE item did, at the index the item occupied. IT IS LEAN, AND CARRIES NO IS
 - `revision` — The row's optimistic-concurrency token AFTER the item, and the value an `expected_version` guard is composed from. The same member the CLI's detail view publishes under this name; it is not a new word. IT IS EQUALITY-ONLY: compare it, never order or interpret it. A change signals the row was mutated since you read it, and nothing more — it is a random value the engine rewrites, not a counter. ITS COVERAGE IS PARTIAL, and the partiality is inherited rather than introduced: the token is rewritten by claim, close, unclaim and the generic update path, and NOT by the direct-update paths that rewrite text without touching it. A client needing complete change detection combines it with `updated_at`, `status` and the label set. It is ALWAYS PRESENT, including as 0. Zero is a real value — a legacy row backfilled and not mutated since — and a `dep_add` is 0 too, because an edge acts on no single row's version. An absent member would be ambiguous between the two. IT IS A STRING, the token's decimal spelling — `"-3819021935081927"`, or `"0"` for a legacy migration-0054 row. Send it back verbatim as an `expected_version`; do not parse it into a number. A JSON number would not survive the trip: the token spans the FULL 64-bit range, and an IEEE-754-double parser — JavaScript's `JSON.parse`, Go's `any`, Python's `float` — rounds anything past 2^53 to a value NEAR the token that is not it, so a guard composed from it is refused against a row nothing else touched. A string round-trips exactly in every consumer.
 
 ```lumen!
-/// description: What ONE item did, at the index the item occupied. IT IS LEAN, AND CARRIES NO ISSUE. Every other write on this surface answers with the stored row; this one answers with ids and a revision, and a client that wants the rows reads them back. A hundred hydrated issues with their labels and edges is a response an order of magnitude larger than the request that produced it, and no client needs all of them: the ids are what a plan's next step is composed from. The library contract behind this operation DOES carry a post-item snapshot, because its completion hooks hand a script the row it is being told about — and hooks never fire on this surface at all, which is exactly why the snapshot stops here.
 type ApplyItemResult {
   changed: bool,
   depends_on_id?: string,
@@ -270,7 +263,6 @@ An ordered label edit: `replace` first, then `remove_prefixes`, then `add`, then
 - `replace` — The complete starting label set. An empty array CLEARS every label; omitting the member leaves the current set as the starting point.
 
 ```lumen!
-/// description: An ordered label edit: `replace` first, then `remove_prefixes`, then `add`, then `remove`, so REMOVAL WINS when the same label appears in more than one member. It is the full patch rather than `IssuePatchBody.labels`' complete replacement because a plan edits a set it did not compose: replacing would mean reading the labels back first, and the read this operation exists to avoid is exactly that one. Repetition is free in both directions — a label named twice in one member is applied once, and removing a label the issue does not carry is a no-op. An EMPTY-STRING entry is dropped rather than refused: a label row holding "" renders as nothing and matches nothing, so refusing the whole request for one stray entry would fail an otherwise-good edit.
 type ApplyLabelPatch {
   add?: [ string { maxLength: 255 } ],
   remove?: [ string { maxLength: 255 } ],
@@ -287,7 +279,6 @@ A metadata edit. `replace` is mutually exclusive with the other three; without i
 - `unset` — Top-level keys to remove, applied after every other edit.
 
 ```lumen!
-/// description: A metadata edit. `replace` is mutually exclusive with the other three; without it the edits apply as `merge`, then `set` in key order, then `unset`, so UNSETTING A KEY WINS over setting or merging it. Sending `replace` beside any of the others is a `400`. `replace` replaces the whole document. Present holding `null`, `{}` or an empty value CLEARS metadata — and clearing STORES THE EMPTY JSON DOCUMENT rather than SQL null, so "created with no metadata" and "given metadata and then cleared" are the same stored value; a reader must treat absent, empty and `{}` as one value on the way out. `merge` must be a nonempty JSON OBJECT and is merged into the current document.
 type ApplyMetadataPatch {
   merge?: MetadataValue,
   replace?: MetadataValue,
@@ -314,7 +305,6 @@ The fields an `update` item writes. Every member is optional and PRESENCE is the
 - `waiters` — A WHOLE-VALUE replacement of the gate's waiter list; `[]` clears it. Not nullable. Stored as sent (duplicates kept: deduplicating is the caller's, as `bd gate add-waiter` does). The list's JSON encoding must fit the stored TEXT column (65535 bytes); a larger one is a `400` naming this member. Requires the behavior token `issues.update.gates`.
 
 ```lumen!
-/// description: The fields an `update` item writes. Every member is optional and PRESENCE is the signal: a member present is written, a member absent is untouched. An empty object is a `400` — a write that writes nothing is a client bug. It mirrors `IssuePatchBody` member for member and diverges in exactly two places now that `PATCH /v0/beads/issues/{id}` publishes `status`, `assignee` and the same `metadata` algebra. `owner` is published here and not there, which is an accident of order rather than a decision: nothing has asked for it on the single patch. `labels` is a full patch rather than a complete replacement, and that one is a real difference: a plan has to be able to REMOVE one label without knowing the rest of the set, because it edits a set it did not compose. A caller patching one row it just read already knows the set. `parent_id` is deliberately absent, and its absence is this operation's one-edge-one-spelling rule: a parent is a `dep_add` item of type `parent-child`, so the order of every edge in the request stays total. The single patch has no ordering to express and publishes it directly. `persistence` is absent here — moving a row between planes mid-plan is a different act from writing its fields, and nothing has asked for it here. The single patch publishes it (`IssuePatchBody.persistence`, behind `issues.update.persistence`), where the move is the patch's last step.
 type ApplyPatchBody {
   acceptance_criteria?: string,
   append_notes?: string,
@@ -350,7 +340,6 @@ Patches one existing issue, under `PATCH /v0/beads/issues/{id}`'s rules. The two
 - `force_notes_overwrite` — Bypasses ONLY the refusal on a `patch.notes` that would replace existing non-empty notes with different non-empty content (an explicit clear is not fenced). It requires `patch.notes` — an item setting it without one is a `400` — and, UNLIKE `force_assignee_transfer`, it has no `expected_assignee` exemption: there is no compare-and-set that authorizes a notes overwrite, so combining the two is legal and each answers its own question.
 
 ```lumen!
-/// description: Patches one existing issue, under `PATCH /v0/beads/issues/{id}`'s rules. The two carry the same preconditions and the same force flags; what is this operation's alone is that its guards evaluate AS-MODIFIED — against the row as earlier items of this same request have already changed it — and that a miss takes the whole plan down rather than one write.
 type ApplyUpdateItem {
   expected_assignee?: string { maxLength: 255 },
   expected_status?: string { maxLength: 255 },
@@ -482,8 +471,7 @@ One resolved entry of `BatchGetIssuesResult.issues`: an `Issue` plus its current
 - `timeout` — NANOSECONDS. This is a Go `time.Duration`, which encodes as an int64 nanosecond count — a pre-existing wire fact, not a choice.
 
 ```lumen!
-/// description: One resolved entry of `BatchGetIssuesResult.issues`: an `Issue` plus its current `revision`. Property semantics other than `revision` are documented on `Issue`; the spec repeats the list rather than composing it (see the note at the top of this document).
-/// jsonschema = { x-go-type = "types.BatchGetIssue" }
+---jsonschema: { x-go-type: "types.BatchGetIssue" }
 type BatchGetIssue {
   acceptance_criteria?: string,
   actor?: string,
@@ -554,7 +542,6 @@ Which issues to read, in one snapshot. There is no predicate here — the caller
 - `ids` — The issues to read, exact ids, in either plane. DUPLICATES COLLAPSE: a repeated id is answered once, in the position of its first mention. An EMPTY array is legal and answers with both `issues` and `missing` empty — it is not refused the way `DeleteIssuesRequest.ids` refuses one, because a read that found nothing to read is not a mistake the way a delete that erased nothing usually is. The cap is on the REQUEST, counted before deduplication: a caller sending 1500 mentions of 3 distinct ids still names a request this operation refuses, because the obligation the cap bounds is reading the request apart, not reading the rows it resolves to.
 
 ```lumen!
-/// description: Which issues to read, in one snapshot. There is no predicate here — the caller already knows the ids — which is `DeleteIssuesRequest`'s own reason for carrying none. `additionalProperties: false`, so an unknown member is a `400` naming the member.
 type BatchGetIssuesRequest {
   ids: [ string ] { maxItems: 1000 }
 }
@@ -568,7 +555,6 @@ The issues that resolved, hydrated, plus the ids that did not — both read from
 - `missing` — The requested ids that resolved to no stored row, in the same first-mention order as the request. An id here contributes no entry to `issues`, and the two arrays' lengths always sum to the number of DISTINCT ids the request named. Empty array (never null) when every named id resolved.
 
 ```lumen!
-/// description: The issues that resolved, hydrated, plus the ids that did not — both read from the SAME snapshot. Never a `404`: an id naming no stored row is reported in `missing`, not refused, the same set-read answer `DependencyEdges` and `EdgeCounts` give.
 type BatchGetIssuesResult {
   issues: [ BatchGetIssue ],
   missing: [ string ],
@@ -585,8 +571,7 @@ An `Issue` plus the blockers bd names for it. This is the element type of `/v0/b
 - `comments` — The issue's comment bodies. On a listing they are populated only when the caller opts in (`bd list --include-comments`); absent otherwise, which is what `comment_count` and `comments_omitted` report about.
 
 ```lumen!
-/// description: An `Issue` plus the blockers bd names for it. This is the element type of `/v0/beads/blocked`, matching what `bd blocked --json` emits. Property semantics are documented on `Issue`.
-/// jsonschema = { x-go-type = "types.BlockedIssue" }
+---jsonschema: { x-go-type: "types.BlockedIssue" }
 type BlockedIssue {
   acceptance_criteria?: string,
   actor?: string,
@@ -673,7 +658,6 @@ One live blocker named by a blocked-issue refusal.
 - `type` — The blocking edge's dependency type (`blocks`, `waits-for`, `conditional-blocks`). ABSENT when the refusal did not report it, which is the case for an `external:` blocker.
 
 ```lumen!
-/// description: One live blocker named by a blocked-issue refusal.
 type Blocker {
   id: string,
   kind: string,
@@ -689,7 +673,6 @@ The blocking decoration of the named issues. It is NOT a page: this operation ha
 - `items` — One entry per DISTINCT requested id, in the order the request first named it — so a client can zip this against the ids it sent. Empty array (never null) when the request named none. There is no `missing` beside it, unlike `DependencyEdges`: this operation probes no id's existence, so every requested id has an entry and an id that names nothing is simply bare.
 
 ```lumen!
-/// description: The blocking decoration of the named issues. It is NOT a page: this operation has no limit and no cursor, because the number of issues asked about is what bounds it.
 type BlockingAnnotations {
   items: [ IssueBlocking ],
   ...: any
@@ -701,8 +684,7 @@ type BlockingAnnotations {
 A constituent of a compound molecule.
 
 ```lumen!
-/// description: A constituent of a compound molecule.
-/// jsonschema = { x-go-type = "types.BondRef" }
+---jsonschema: { x-go-type: "types.BondRef" }
 type BondRef {
   bond_point?: string,
   bond_type: string,
@@ -726,7 +708,6 @@ type ClaimNextRequest {
 The outcome of one atomic take of ready work. `claimed` IS ABSENT WHEN NOTHING WAS ELIGIBLE, and its absence is the whole signal — there is no boolean beside it, because a second member carrying the same fact is a second member that can disagree with the first. A polling client branches on presence. IT IS ALSO THE ONLY MEMBER, deliberately. A count of what was scanned, or how many rows a racing agent had already taken, would describe a moment inside a transaction that has committed and is not a fact about the claim. The row is `IssueWithCounts` — the element type `GET /v0/beads/ready` returns and `bd ready --json` emits — hydrated INSIDE the transaction that committed the claim, so its counts describe the state the claim produced rather than a later one. It is not an `Issue` because the listing this replaces answers with counts, and a client swapping the composed pair for this operation should not lose a field doing it.
 
 ```lumen!
-/// description: The outcome of one atomic take of ready work. `claimed` IS ABSENT WHEN NOTHING WAS ELIGIBLE, and its absence is the whole signal — there is no boolean beside it, because a second member carrying the same fact is a second member that can disagree with the first. A polling client branches on presence. IT IS ALSO THE ONLY MEMBER, deliberately. A count of what was scanned, or how many rows a racing agent had already taken, would describe a moment inside a transaction that has committed and is not a fact about the claim. The row is `IssueWithCounts` — the element type `GET /v0/beads/ready` returns and `bd ready --json` emits — hydrated INSIDE the transaction that committed the claim, so its counts describe the state the claim produced rather than a later one. It is not an `Issue` because the listing this replaces answers with counts, and a client swapping the composed pair for this operation should not lose a field doing it.
 type ClaimNextResponse {
   claimed?: IssueWithCounts,
   ...: any
@@ -808,7 +789,6 @@ What happened to ONE requested item. `code` IS THE DISCRIMINATOR. Present means 
 - `open_children` — How many open children the transaction observed for this item. ITS MEANING FOLLOWS `code`, and both readings are the ones the single close already publishes. On a SUCCESSFUL item it is always present and is `CloseIssueResponse.open_children` — the number a forced close bypassed, reported even for an idempotent re-close, and `0` for an unforced close that got that far. On a REFUSED item its PRESENCE is the discriminator between the two `not_closable` refusals, exactly as it is on a problem document: present means open children, absent means a live blocker.
 
 ```lumen!
-/// description: What happened to ONE requested item. `code` IS THE DISCRIMINATOR. Present means the item REFUSED and nothing was written for it; absent means it succeeded, and `issue`, `already_closed` and `open_children` are all present. A client branches on `code` first and reads nothing else until it has.
 type CloseOutcome {
   already_closed?: bool,
   assignee?: string,
@@ -827,7 +807,7 @@ type CloseOutcome {
 ### `Comment`
 
 ```lumen!
-/// jsonschema = { x-go-type = "types.Comment" }
+---jsonschema: { x-go-type: "types.Comment" }
 type Comment {
   author: string,
   created_at: string { format: "date-time" },
@@ -882,7 +862,6 @@ The server's identity handshake. Every member is a deliberate, permanent choice;
 - `wire_revision` — A counter bumped on every release whose wire format changed in a way an unaware client could MISDECODE: an existing member's JSON type or meaning changed, or a member was removed or renamed. Adding a brand-new member to an existing schema, or a brand-new operation, is ADDITIVE and never bumps it — an old client simply never asks for the new member and is unaffected. That promise does not extend to a new REQUIRED request input (a request-body member or a parameter): it misdecodes nothing, so it bumps nothing, but an old client that never sends it is refused. The drift gate below records a new required parameter or body member as an ordinary addition and asks for no bump, so keeping old clients working through one is that change's own review's job. Revision history, and it only ever grows by appending a row: * `0` — every server before 1.3.0. `revision` and `expected_version` were JSON integers, and this field did not exist: an absent `wire_revision` together with a `bd_version` below `1.3.0` IS a `0`. * `1` — 1.3.0 up to, but not including, the release that adds this field. `revision` and `expected_version` moved to DECIMAL-STRING tokens (#6053) under the same `api_version: "v0"`, with nothing in the handshake to tell an integer-expecting client the shape had moved underneath it. That silent gap is the whole reason this field exists. * `2` — the first release whose `ContextResponse` carries `wire_revision` and `min_client_wire_revision` at all. Still current: S4 widened `SweepRequest.tier`'s enum to add `wisps-plane` and added `protect_live_dependents` and `limit` alongside it, and none of the three bumped this counter. `SweepRequest` is a REQUEST-body-only schema — no response ever carries it — so nothing decodes it out of a server reply; the new enum member and the two new fields are each something only an UPDATED CLIENT chooses to send, behind their own behavior tokens (`issues.sweep.wispsPlane`, `issues.sweep.liveDependents`, `issues.sweep.limit`). An old client that never sends any of the three has nothing to misdecode, which is exactly the additive case this field exists to NOT gate. The wireshape drift gate (`internal/httpapi/wireshape`) tracks, per member, whether it is reachable from a request body, a response, or both, and treats an enum WIDENING as additive only on a request-only member — the identical widening on a response-side (or request+response) member still counts as changed and still demands a bump, since an existing client decoding a response must keep recognizing every value the server might send it. PRESENCE, not just value: a generated client whose JSON decoder zero-values a missing integer field cannot tell, by looking at a decoded `0` alone, whether the server SENT `0` or sent nothing. This is never actually ambiguous in practice, because `0` and `1` are PERMANENTLY RETIRED values — they describe servers that predate this field or carried the brief interim string shape, and no server that implements this field (`CurrentWireRevision` starts at `2` and only increases) will ever legitimately send a literal `0` or `1`. A decoded `0` can therefore only mean "this server omitted the field," and a client inferring from `bd_version` per the paragraph below is doing exactly the right thing in that case, never guessing at a value the field could have meant on its own. A client that wants presence as a first-class fact rather than an inference anyway should decode `wire_revision` into a nullable type, or check for the JSON key's presence directly, instead of relying on this retirement guarantee. A client talking to a server that omits this member entirely is talking to a pre-signal server. `bd_version` is a HINT for that case, never proof: compare it as semver WITH PRE-RELEASE identifiers, and treat `>= 1.3.0-rc.1` — not the release cutoff `1.3.0` itself — as a hint toward `1`, anything below as a hint toward `0`. The release cutoff is wrong on its own because a `1.3.0-rc.N` pre-release build already carries the `1` shape and sorts BELOW `1.3.0`. Known exceptions make even that corrected hint unreliable, which is why it is advisory rather than authoritative: * Builds from `main` up to commit `b3ef65c85` report `bd_version: "1.2.2"` — below the `1.3.0-rc.1` hint cutoff — while already sending the string-typed shape (`1`, not `0`). * The bd-enterprise compatibility line at commit `d3ab32773462` reports `bd_version: "1.1.0"` while also sending the string-typed shape. Because builds like these exist, a client MUST NOT trust the inferred revision to pick a decoder. Instead it MUST do ONE of: accept `revision` and `expected_version` as EITHER a JSON string OR a JSON number whenever `wire_revision` is absent, or probe the actual shape directly (for instance by inspecting the JSON type of a `revision` value already in hand). A client MUST NEVER refuse a request solely because the inferred revision is `0` — `0` here means only "this is an unreliable hint," never a confirmed fact to gate decoding on by itself. A client that still cannot cope with either shape after probing must refuse to proceed rather than guess, exactly as it would for a `wire_revision` it read directly and does not understand. This document's own drift gate is `TestWireShapeDigest` (`internal/httpapi/wireshape`): a golden digest of every EXISTING response member AND request body member's (schema, member, type, format, enum, required, nullable), plus the item shape of an array member and the value shape of an `additionalProperties` map, recursing through `$ref` and through a schema's own `allOf` or `oneOf`. The same digest also covers every operation PARAMETER (query, path and header) across every operation, keyed by operationId + location + name rather than by schema, recording its type, item shape (for an array parameter), enum, required, style, explode and default — style and explode as their effective values, OpenAPI's defaults filled in where the document leaves them unset. It fails CI the moment any one of these — member or parameter — changes without this field's Go constant (`CurrentWireRevision`, `internal/httpapi/wire_revision.go`) increasing to match. Regenerate the golden with `go run ./internal/httpapi/wireshape/cmd/gendigest` after a deliberate, revision-bumped change, and commit the result — see that package's doc.go for the exact command. A purely additive member, parameter or operation also changes the golden (it is appended to, never frozen in place) but needs no revision bump to pass; the command itself refuses to write a changed or removed entry at an unbumped revision, refuses any write at a LOWER revision than the golden records, and refuses to create a golden that does not exist yet unless run with `-init`. The digest is a boundary, not the whole wire: value constraints such as `maxLength`, `maximum`, `pattern` or `maxItems` are outside it, on members and parameters alike, and so is a composition keyword on a single member's own value (this document uses none); an object-typed parameter, or one described by `content` rather than `schema`, is recorded only as its container. Narrowing a constraint trips no gate, so such a change must be weighed against this counter in its own review. Every request PARAMETER (query, path or header) and every request BODY MEMBER, added to an EXISTING operation after this document, must carry a capability token in its own description, exactly as `capabilities` members do above — `TestNewParameterOnExistingOperationHasABehaviorToken` enforces it against two frozen baselines (`internal/httpapi/testdata/pretoken_parameters.json` for parameters, `pretoken_request_body_members.json` for body members) of every parameter and body member this document already had the day each rule was written. A member on its baseline is grandfathered and never needs a token; any member not on it — present now or added later, on an operation that already existed when the relevant baseline was frozen — must carry one today. A BRAND-NEW operation (one absent from the third frozen file, `pretoken_operations.json`) is exempt entirely: its own review decides its capability story, not a baseline written before it existed. The token itself must also be one `Capabilities()` actually serves — a backticked string merely shaped like a token proves nothing on its own. All three baselines are written once and never regenerated: only a pre-existing, untokened member or operation ever belongs on them, a newly tokened member satisfies the rule without needing an entry at all, and `TestPretokenBaselinesNeverGrow` pins their sizes so nothing can hand-add a new exemption instead of a token. `issues.list.sort` is the first deliberate use of the parameter rule; it also closes the one gap the rule was written to catch, since `sort` itself shipped (#5666) with no token at all.
 
 ```lumen!
-/// description: The server's identity handshake. Every member is a deliberate, permanent choice; the field set is an allowlist frozen by a test that checks it against BOTH this document and the generated Go struct, so a field cannot arrive here as a side effect of the server's configuration growing one. In particular the workspace's sync remote is EXCLUDED, in this and every future version, because remote URLs routinely embed credentials — as are the database bind host/port (advertising them invites clients to bypass this API and dial the database directly) and the loopback/non-loopback bind mode. TWO MEMBERS ARE OPTIONAL, and they are the only two that describe the SERVER's filesystem rather than the workspace's logical identity: `beads_dir` and `repo_root`. A client must be able to read them as absent. Everything a remote caller identifies a workspace by is elsewhere and stays required — `project_id`, `database`, `backend`, `dolt_mode` — and an absolute host path is not something a remote caller can act on in any case: it cannot open it. `bd serve` publishes both, so a client reading a `bd serve` today sees no change; what the relaxation buys is that a deployment which does not want to disclose its filesystem layout can withhold them and still serve a body that conforms to this document.
 type ContextResponse {
   api_version: string,
   backend: string,
@@ -909,7 +888,6 @@ One edge created with the issue. It carries `reverse` where `BatchCreateDependen
 - `type` — The edge type, from the same OPEN vocabulary `Dependency.type` carries: checked for BEING a storable value, never for membership of a known-types list, so a workspace's own type passes.
 
 ```lumen!
-/// description: One edge created with the issue. It carries `reverse` where `BatchCreateDependency` does not, because that operation's items have no id a target could point back at and this one's issue does.
 type CreateIssueDependency {
   metadata?: MetadataValue,
   reverse?: bool = false,
@@ -947,7 +925,6 @@ One issue, its parent, its explicit edges and its waits-for gate, created as one
 - `waiters` — The addresses woken when the gate clears, stored as sent: duplicates are kept and nothing is trimmed, as a local create stores them. The list's JSON encoding must fit the stored TEXT column (65535 bytes); a larger one is a `400` naming this member. Requires the behavior token `issues.create.gates`.
 
 ```lumen!
-/// description: One issue, its parent, its explicit edges and its waits-for gate, created as one act. It is FLAT rather than nesting the issue's fields under an `issue` member, unlike `UpdateIssueRequest`'s `patch`: a patch has to distinguish a member that is absent from one set to its zero value, and a create has no such distinction to make — an absent member is the workspace default, which is the same answer a nested object would have given. The issue members mirror `ApplyCreateItem` exactly, minus that schema's two plan-only members (`key` and `metadata_refs`, which name items of a request this operation has only one of). What this adds is the edge vocabulary that operation moves into `dep_add` items: `parent_id`, `inherit_labels_from_parent`, `dependencies` and `waits_for`.
 type CreateIssueRequest {
   acceptance_criteria?: string,
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
@@ -990,7 +967,6 @@ A typed `waits-for` edge from the new issue to a spawner whose children gate it.
 - `spawner_id` — The dependency target whose children are observed. It must not duplicate an edge `dependencies` or `parent_id` already spells.
 
 ```lumen!
-/// description: A typed `waits-for` edge from the new issue to a spawner whose children gate it. It records a readiness primitive; it does not define scheduling or execution policy. IT IS A TYPED MEMBER HERE AND A METADATA BLOB ON `POST /v0/beads/issues:batchApply`, and the difference follows the ROLE rather than taste: `CreateRequest.WaitsFor` is a typed field that gets the gate defaulted and the "must not duplicate an explicit edge" check, while that operation's `dep_add` item is one generic edge with no typed field to reach. One spelling per operation, and each is its role's.
 type CreateIssueWaitsFor {
   gate?: string { maxLength: 255 },
   spawner_id: string { maxLength: 255, minLength: 1 }
@@ -1005,8 +981,7 @@ One circular blocking dependency: its members in EDGE ORDER, so `members[i]` blo
 - `partial` — True when at least one member has no `issue`. It is always present, including when false: a consumer must be able to read "this path is complete" from the answer rather than from the absence of a key. `members` is complete either way. This flag says the DESCRIPTIONS beside the ids are not.
 
 ```lumen!
-/// description: One circular blocking dependency: its members in EDGE ORDER, so `members[i]` blocks on `members[i+1]` and the last member blocks on the first. The closing edge is implied and is not repeated as a final member. The rotation is canonical — the lowest id comes first — which is what makes two snapshots of an unchanged workspace comparable.
-/// jsonschema = { x-go-type = "issueops.Cycle" }
+---jsonschema: { x-go-type: "issueops.Cycle" }
 type Cycle {
   members: [ CycleMember ],
   partial: bool,
@@ -1019,8 +994,7 @@ type Cycle {
 One node on a dependency cycle. `id` is always present, and its presence is what proves the node is on the cycle. `issue` is the row behind it, and is ABSENT — never null — when this workspace holds no record for that id: a target in another repository's namespace, an `external:` reference, or a row whose edges outlived it. That absence means the node cannot be DESCRIBED here, never that it is not really on the cycle. `issue` is spelled as a bare `$ref` with no sibling keywords, following the codegen note at the top of this document.
 
 ```lumen!
-/// description: One node on a dependency cycle. `id` is always present, and its presence is what proves the node is on the cycle. `issue` is the row behind it, and is ABSENT — never null — when this workspace holds no record for that id: a target in another repository's namespace, an `external:` reference, or a row whose edges outlived it. That absence means the node cannot be DESCRIBED here, never that it is not really on the cycle. `issue` is spelled as a bare `$ref` with no sibling keywords, following the codegen note at the top of this document.
-/// jsonschema = { x-go-type = "issueops.CycleMember" }
+---jsonschema: { x-go-type: "issueops.CycleMember" }
 type CycleMember {
   id: string,
   issue?: Issue,
@@ -1053,7 +1027,6 @@ Which beads to erase, and what to do about the beads that point at them. There i
 - `ids` — The beads to delete, exact ids, in either plane. DUPLICATES COLLAPSE. An empty array is a `400` rather than a no-op — a caller whose id list came out empty because its own construction broke would read "deleted 0" and conclude the workspace was already clean. The cap is on the REQUEST rather than on what a cascade expands to: the whole delete is one transaction, so the practical bound is the backend's write timeout and no number here can promise it.
 
 ```lumen!
-/// description: Which beads to erase, and what to do about the beads that point at them. There is no predicate here — no status, no cutoff, no glob — and that absence is the reason this operation needs no require-a-filter gate: a caller cannot spell "everything" without typing every id. `additionalProperties: false`, so an unknown member is a `400` naming the member. On this operation a silently ignored member is the difference between orphaning a dependent and deleting it.
 type DeleteIssuesRequest {
   actor?: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
   cascade?: bool = false,
@@ -1078,7 +1051,6 @@ What one delete did. Every number describes the SAME snapshot, because the guard
 - `references_updated` — How many SURVIVING beads had their text rewritten — beads, not occurrences. Always 0 under `dry_run`, because a preview rewrites nothing.
 
 ```lumen!
-/// description: What one delete did. Every number describes the SAME snapshot, because the guard, the deletion and the reference rewrite ran in one transaction. It is NOT `x-go-type`-pinned, for the reason `SweepResult` is not: there is no canonical Go struct whose JSON encoding is this contract. `bd delete --json` publishes these numbers under its own per-shape keys (`deleted_count`, `dependencies_removed`, and a scalar `deleted` on the single-id form), which are a stdout presentation rather than a wire type, so pinning would weld this body to one of them.
 type DeleteIssuesResult {
   deleted: integer,
   deleted_ids?: [ string ],
@@ -1100,8 +1072,7 @@ A dependency edge between two issues.
 - `type` — Edge type. Not a closed vocabulary.
 
 ```lumen!
-/// description: A dependency edge between two issues.
-/// jsonschema = { x-go-type = "types.Dependency" }
+---jsonschema: { x-go-type: "types.Dependency" }
 type Dependency {
   created_at: string { format: "date-time" },
   created_by?: string,
@@ -1124,7 +1095,6 @@ One directed edge, as a REQUEST names it. It is not `Dependency`, which is the s
 - `type` — The edge type, from the same OPEN vocabulary `Dependency.type` carries: checked for being a storable value, never for membership of a known-types list, so a workspace's own type passes.
 
 ```lumen!
-/// description: One directed edge, as a REQUEST names it. It is not `Dependency`, which is the stored row `GET /v0/beads/dependencies` returns and carries the columns storage assigned; this is the three members a caller supplies.
 type DependencyEdge {
   depends_on_id: string { maxLength: 255, minLength: 1 },
   issue_id: string { maxLength: 255, minLength: 1 },
@@ -1140,7 +1110,6 @@ The stored edges of the named issues, plus the ids that named nothing. It is NOT
 - `missing` — The requested `issue_id` values that name neither an issue nor a wisp, in the order they were named. Empty array (never null) when every named issue exists. An id here contributes no `items`, and the absence of an id here is NOT a claim that it has edges — an issue that exists and depends on nothing is in neither list.
 
 ```lumen!
-/// description: The stored edges of the named issues, plus the ids that named nothing. It is NOT a page: this operation has no limit and no cursor, because the number of issues asked about is what bounds it.
 type DependencyEdges {
   items: [ Dependency ],
   missing: [ string ],
@@ -1168,7 +1137,6 @@ Each anchor's edge cardinality — the body of `GET /v0/beads/dependencies:count
 - `anchors` — One entry per DISTINCT requested `issue_id`, in the order the request first named it. Empty array (never null) when the request named no anchors this server accepted — which it cannot, since `issue_id` is required and bounded below at one. A repeated id appears ONCE. The collapse happens before anything is counted, so a caller that summed the entries would not count the same edges twice.
 
 ```lumen!
-/// description: Each anchor's edge cardinality — the body of `GET /v0/beads/dependencies:count`. It is NOT a page and carries no total: the answer is per anchor, and a sum across anchors would double-count every edge whose two ends were both named. It is NOT `x-go-type`-pinned, for `IssueCount`'s reason: there is no canonical Go struct whose JSON encoding is this contract. The role answers with `issueops.EdgeCountResult`, whose members carry no JSON tags at all because nothing marshals it.
 type EdgeCounts {
   anchors: [ AnchorEdgeCount ],
   ...: any
@@ -1189,8 +1157,7 @@ One record of the durable events journal: a single committed issue mutation, as 
 - `ts` — UTC insert time, stamped inside the committing transaction and normalized to RFC 3339. It is NOT monotone in `seq`: two writers against one SQL server, or a clock stepped back by NTP, can commit an earlier `seq` with a later timestamp. Order by `seq`, never by this.
 
 ```lumen!
-/// description: One record of the durable events journal: a single committed issue mutation, as a replaying consumer receives it. THIS IS THE CLI'S RECORD. It is pinned to the same Go struct `bd events tail` and `bd events export` marshal one per line, so the JSONL a consumer reads from stdout and the elements of an `EventsPage.records` array are the same bytes for the same row. A committed golden fixture pins that encoding field by field. `issue` is the full issue state AFTER the mutation and is ALWAYS PRESENT, carrying the literal `null` on a delete — where there is no surviving row to describe. That is the one place this document's general "treat null as absent" rule does not apply to a member's meaning: a consumer must be able to tell a delete from a payload the server failed to record, so the member is emitted rather than omitted. `dep` and `comment` are the opposite: they are ABSENT on the ops that have no such half, because their absence says the op has none, not that one was empty.
-/// jsonschema = { x-go-type = "eventsjournal.Record" }
+---jsonschema: { x-go-type: "eventsjournal.Record" }
 type EventRecord {
   actor?: string,
   comment?: { ...: any },
@@ -1212,7 +1179,6 @@ One page of the journal plus the position of its end. THERE IS NO `has_more`, an
 - `records` — Records with `seq` strictly greater than the requested `since`, in ASCENDING `seq` order and contiguous — a gap in the retained window is a 410, never a quietly shortened list. Empty array (never null) when the caller is caught up.
 
 ```lumen!
-/// description: One page of the journal plus the position of its end. THERE IS NO `has_more`, and that is deliberate rather than an omission. Every other page on this surface reports truncation with a boolean because its ordering is a query's; here the answer is a number the client already needs for its next request. Compare the last record's `seq` with `head`: equal means caught up, lower means keep reading. A full page proves nothing either way, and a `has_more` computed from the limit would be a second, weaker way to ask the same question.
 type EventsPage {
   head: integer { format: "int64" },
   records: [ EventRecord ],
@@ -1279,8 +1245,7 @@ A tracked work item. Property semantics documented here apply to every schema th
 - `timeout` — NANOSECONDS. This is a Go `time.Duration`, which encodes as an int64 nanosecond count — a pre-existing wire fact, not a choice.
 
 ```lumen!
-/// description: A tracked work item. Property semantics documented here apply to every schema that repeats them below.
-/// jsonschema = { x-go-type = "types.Issue" }
+---jsonschema: { x-go-type: "types.Issue" }
 type Issue {
   acceptance_criteria?: string,
   actor?: string,
@@ -1354,8 +1319,7 @@ One issue's derived blocking decoration. `blocked_by` and `blocks` are ASCENDING
 - `parent` — This issue's parent id. AT MOST ONE is reported; where an issue carries several `parent-child` edges, which one appears here is not specified. A client that needs every structural edge reads them from `GET /v0/beads/dependencies`.
 
 ```lumen!
-/// description: One issue's derived blocking decoration. `blocked_by` and `blocks` are ASCENDING BY ID with repeats collapsed, and both are always present — an empty array, never null and never absent, so a client reads "nothing blocks this" from the answer rather than from a missing key. `parent` is absent when the issue has none and when the parent it has is closed.
-/// jsonschema = { x-go-type = "issueops.IssueBlocking" }
+---jsonschema: { x-go-type: "issueops.IssueBlocking" }
 type IssueBlocking {
   blocked_by: [ string ],
   blocks: [ string ],
@@ -1374,7 +1338,6 @@ The size of a matching set, and its buckets when `group_by` asked for them. It c
 - `total` — How many issues match. Never negative; `0` when nothing matches, which is a 200 rather than a 404 — a question about a set has an answer even when the set is empty, and a client polling for work would otherwise have to classify an error to read a zero. Under `group_by` this is still the cardinality of the WHOLE matching set and NOT the sum of `groups`. The two differ for `label`, whose buckets overlap; see the operation description.
 
 ```lumen!
-/// description: The size of a matching set, and its buckets when `group_by` asked for them. It carries no items and no cursor: this is a number about a set, and the operations that return rows are `GET /v0/beads/issues` and `GET /v0/beads/issues:query`. ONE SCHEMA FOR BOTH SHAPES, because the grouped answer is the scalar answer plus one member rather than a different answer. See the operation's own description for why that is one operation and not two. It is NOT `x-go-type`-pinned, for `ReadyCount`'s reason: there is no canonical Go struct whose JSON encoding is this contract.
 type IssueCount {
   groups?: { ...: any },
   total: integer { format: "int64" },
@@ -1397,8 +1360,7 @@ An `Issue` with its labels, dependency edges and cardinalities — the body of `
 - `unresolvable_dependents` — The inbound counterpart of `unresolvable_dependencies`, on the same terms. Present only on a request that set `include_dependents`. Without those rows `dependents` is absent by design, so a difference taken against it would report every dependent the issue has as unresolvable. Note the plane disagreement this creates: `bd show` in text mode reads dependents unconditionally and therefore always discloses the inbound direction on stderr, while a client of this field sees it only when it asked for `include_dependents`.
 
 ```lumen!
-/// description: An `Issue` with its labels, dependency edges and cardinalities — the body of `GET /v0/beads/issues/{id}`. `dependencies` and `dependents` carry FULL issue objects plus the edge type, not bare edges. Property semantics are documented on `Issue`.
-/// jsonschema = { x-go-type = "types.IssueDetails" }
+---jsonschema: { x-go-type: "types.IssueDetails" }
 type IssueDetails {
   acceptance_criteria?: string,
   actor?: string,
@@ -1498,7 +1460,6 @@ The fields to write. Every member is optional and PRESENCE is the signal: a memb
 - `waiters` — A WHOLE-VALUE replacement of the gate's waiter list; `[]` clears it. Not nullable. Stored as sent (duplicates kept: deduplicating is the caller's, as `bd gate add-waiter` does). The list's JSON encoding must fit the stored TEXT column (65535 bytes); a larger one is a `400` naming this member. Requires the behavior token `issues.update.gates`.
 
 ```lumen!
-/// description: The fields to write. Every member is optional and PRESENCE is the signal: a member present is written, a member absent is untouched. An empty object is a `400` — a write that writes nothing is a client bug — except on `updateIssue` beside `claim: true`, where the claim is the write. This is a deliberate SUBSET of the fields an issue carries; the members it does not spell are future surface rather than oversights, and `updateIssue`'s own description says which and why. It now agrees with `ApplyPatchBody` on every member it publishes, and the two differ only in the SHAPE of two of them: `labels` is complete replacement here and an ordered add/remove/replace patch there, because that operation edits a set it did not compose. Everything else — down to the `metadata` algebra and the four nullable members — is one definition, so a caller cannot get a different answer for the same edit depending on which operation it sent.
 type IssuePatchBody {
   acceptance_criteria?: string,
   add_labels?: [ string { maxLength: 255 } ],
@@ -1537,8 +1498,7 @@ An `Issue` plus relationship cardinalities. This is the element type of both `/v
 - `parent` — Parent issue id, computed from the parent-child edge.
 
 ```lumen!
-/// description: An `Issue` plus relationship cardinalities. This is the element type of both `/v0/beads/ready` and `/v0/beads/issues`, matching what `bd ready --json` and `bd list --json` emit. Property semantics are documented on `Issue`.
-/// jsonschema = { x-go-type = "types.IssueWithCounts" }
+---jsonschema: { x-go-type: "types.IssueWithCounts" }
 type IssueWithCounts {
   acceptance_criteria?: string,
   actor?: string,
@@ -1613,8 +1573,7 @@ A full issue plus the type of the dependency edge that led to it. Property seman
 - `dependency_type` — The edge type, e.g. `blocks`, `parent-child`, `related`, `discovered-from`. Not a closed vocabulary.
 
 ```lumen!
-/// description: A full issue plus the type of the dependency edge that led to it. Property semantics are documented on `Issue`.
-/// jsonschema = { x-go-type = "types.IssueWithDependencyMetadata" }
+---jsonschema: { x-go-type: "types.IssueWithDependencyMetadata" }
 type IssueWithDependencyMetadata {
   acceptance_criteria?: string,
   actor?: string,
@@ -1715,7 +1674,6 @@ One entry of the workspace's persistent memory plane. NOT `x-go-type`-PINNED, fo
 - `value` — The stored content, verbatim: newlines, surrounding space and unicode as stored, never truncated and never withheld. Always present. It is the empty string only where a row was written out of band with an empty value — a row `GET /v0/beads/memories/{key}` answers `200` for, and `GET /v0/beads/memories` enumerates, the same as any other memory.
 
 ```lumen!
-/// description: One entry of the workspace's persistent memory plane. NOT `x-go-type`-PINNED, for the reason `Setting` is not: the CLI marshals an ad-hoc map per verb, so there is no canonical Go struct whose JSON encoding is this contract, and minting one to pin to would mean changing what `bd recall --json` prints in order to satisfy a rule about not changing it. IT HAS NO `redacted` MEMBER, and that is the deliberate difference from `Setting`. Redaction there is a decision about the KEY NAME, which works because settings keys are configured names; memory keys are derived from the content, so the same rule would withhold a memory about credentials and serve one containing a credential under an innocuous slug. A configured bearer would not close that either — it admits a client to the whole surface rather than to particular keys — so this schema states the exposure rather than implying a protection it does not have.
 type Memory {
   key: string,
   value: string,
@@ -1728,8 +1686,12 @@ type Memory {
 One metadata value: ANY JSON value — string, number, boolean, null, array or object — because typed values enter through the explicit JSON metadata path and persist in older rows. It is not a string, and a client must not decode it as one. Where a member of this type is OMITTED, the key is absent; where it is present holding `null`, the key exists and holds null. Those are different states and this surface reports both.
 
 ```lumen!
-/// description: One metadata value: ANY JSON value — string, number, boolean, null, array or object — because typed values enter through the explicit JSON metadata path and persist in older rows. It is not a string, and a client must not decode it as one. Where a member of this type is OMITTED, the key is absent; where it is present holding `null`, the key exists and holds null. Those are different states and this surface reports both.
-/// jsonschema = { nullable = true, x-go-type = "json.RawMessage", x-go-type-skip-optional-pointer = true }
+---
+jsonschema:
+  nullable: true
+  x-go-type: json.RawMessage
+  x-go-type-skip-optional-pointer: true
+---
 type MetadataValue = any
 ```
 
@@ -1775,7 +1737,6 @@ RFC 9457 problem detail. This is the only error shape on this surface. The core 
 - `wire_revision` — With `invalid_argument` / `reason: "wire_revision_unsupported"` ONLY: this server's own current `ContextResponse.wire_revision`, alongside `min_wire_revision`, so a client logging the refusal has both ends of the supported range without a second request to `GET /v0/beads/context`. It is set on that refusal and on no other.
 
 ```lumen!
-/// description: RFC 9457 problem detail. This is the only error shape on this surface. The core declares `type`; this server never emits it, so `about:blank` is implied throughout.
 type Problem {
   actual_assignee?: string,
   actual_status?: string,
@@ -1825,7 +1786,6 @@ A page of query results. It is `ReadyPage`'s shape rather than `IssuesPage`'s, a
 - `items` — Empty array (never null) when the expression matched nothing.
 
 ```lumen!
-/// description: A page of query results. It is `ReadyPage`'s shape rather than `IssuesPage`'s, and the missing member is the point: a page of this operation carries no `next_cursor`, because a cursor is a keyset position in a database order and a predicate query's matching set is assembled outside the database.
 type QueryPage {
   has_more: bool,
   items: [ IssueWithCounts ],
@@ -1840,7 +1800,6 @@ The size of a ready set. It carries no items, no `has_more` and no cursor: this 
 - `total` — How many items `GET /v0/beads/ready` would return for these filters with `limit=0`. Never negative; 0 when nothing is ready, which is a 200 rather than a 404 — a question about a set has an answer even when the set is empty.
 
 ```lumen!
-/// description: The size of a ready set. It carries no items, no `has_more` and no cursor: this is a number about a set, and the operation that returns rows is `GET /v0/beads/ready`. It is NOT `x-go-type`-pinned, unlike the seven schemas above, and that is a decision rather than an omission: those seven are pinned because a canonical Go struct's JSON encoding IS the contract and a second wire struct would let the CLI's `--json` drift from these bodies. There is no canonical struct here — the CLI publishes this number inside its own stdout envelope's `pagination` member, which is not a wire type — so pinning would weld this body to a CLI presentation type instead of preventing a drift.
 type ReadyCount {
   total: integer { format: "int64" },
   ...: any
@@ -1875,7 +1834,6 @@ One sweep of stale leases. Every member but `actor` is optional, and every scope
 - `older_than_seconds` — The grace window past a lease's own expiry, in seconds (fractions allowed): only a lease that expired more than this long ago is eligible. Absent means `0`, every currently expired lease. A negative value is refused.
 
 ```lumen!
-/// description: One sweep of stale leases. Every member but `actor` is optional, and every scope member NARROWS the sweep; see the operation. `additionalProperties: false`, so an unknown member is a `400` naming the member — a narrowing term this server silently ignored would widen what is reverted.
 type ReclaimIssuesRequest {
   actor: string,
   any_replica?: bool,
@@ -1897,7 +1855,6 @@ Every row the sweep reverted, in the order the sweep found them; under `dry_run`
 - `reclaimed` — One entry per reverted row (under `dry_run`, per row that would be reverted, each with an empty `revision`). Empty array (never null) when nothing was stale in scope.
 
 ```lumen!
-/// description: Every row the sweep reverted, in the order the sweep found them; under `dry_run`, every row it would revert.
 type ReclaimIssuesResult {
   dry_run: bool,
   reclaimed: [ ReclaimedLease ],
@@ -1914,8 +1871,7 @@ One row a lease sweep reverted.
 - `revision` — The row's NEW revision, minted by the revert: the optimistic-concurrency token a guarded write after the reclaim needs. A decimal string, like every `revision` on this surface. The empty string on a row a `dry_run` previewed: nothing was reverted, so nothing was minted.
 
 ```lumen!
-/// description: One row a lease sweep reverted.
-/// jsonschema = { x-go-type = "types.ReclaimedLease" }
+---jsonschema: { x-go-type: "types.ReclaimedLease" }
 type ReclaimedLease {
   id: string,
   previous_owner: string,
@@ -1932,7 +1888,6 @@ Names ONE issue, either by an id that already exists or by the `key` a create it
 - `key` — The `key` a create item in THIS REQUEST gave itself. It is not an id, it is not stored anywhere, and it is resolved to the id the request minted — which the response's `keys` member reports.
 
 ```lumen!
-/// description: Names ONE issue, either by an id that already exists or by the `key` a create item earlier in the same request gave itself. EXACTLY ONE OF THE TWO IS SET, and both cases the schema cannot express are a `400`: both members set is a caller that cannot say which it meant, and neither set is a reference to nothing. (Spelling that as a schema alternation would need `oneOf`, which this document does not use — see `ApplyItem`.) A KEY REACHES BACKWARD ONLY where the ref ADDRESSES a row — an `update.target`, a `close.target`, either endpoint of a `dep_add`. The one exception is `create.metadata_refs`, whose values may reach forward or name their own item's key; the operation's description says why.
 type Ref {
   id?: string { maxLength: 255, minLength: 1 },
   key?: string { maxLength: 255, minLength: 1 }
@@ -1946,7 +1901,6 @@ One issue's neighbors — the body of `GET /v0/beads/issues/{id}/related`. It is
 - `items` — The neighbors, ascending by id with the edge type breaking a tie. Empty array (never null) when this issue has none in the requested direction, or when the `type` filter rejected every edge. Each element is a full issue plus `dependency_type`, the type of the edge that led to it — the same element `GET /v0/beads/issues/{id}` carries under `dependencies` and `dependents`, so the two surfaces are one compatibility domain. AN EDGE WITH NO FAR END IN THIS DATABASE CONTRIBUTES NOTHING here: an `external:` reference, an id in another repository's namespace and an id whose issue was deleted out from under its edges are all silently absent, with no placeholder row and no error. The length of this array is a NEIGHBOR count, never an edge count.
 
 ```lumen!
-/// description: One issue's neighbors — the body of `GET /v0/beads/issues/{id}/related`. It is NOT a page: this operation has no limit and no cursor, and it names ONE anchor, so there is nothing for a `has_more` to be about. There is no `missing` beside `items`, unlike `DependencyEdges`. That member exists because a batch cannot report an absent anchor any other way without discarding the anchors it did find; here the single absent anchor is a 404. It is NOT `x-go-type`-pinned, for `EdgeCounts`' reason: there is no canonical Go struct whose JSON encoding is this envelope. The role answers with a bare slice of `issueops.RelatedIssue`, and THAT element is pinned — see `IssueWithDependencyMetadata`.
 type RelatedIssues {
   items: [ IssueWithDependencyMetadata ],
   ...: any
@@ -1989,7 +1943,6 @@ What to remember, and optionally under what key.
 - `key` — The key to store under. OMIT IT to have the server derive one from `content`; the response's `key` is then how the caller learns where the memory landed. Supplied, it is used verbatim — no trimming, no slugging, no charset restriction. A key carrying a control character is storable this way and by `bd remember --key`, and is then unreachable through `GET`/`DELETE /v0/beads/memories/{key}`, which refuse one: see those operations.
 
 ```lumen!
-/// description: What to remember, and optionally under what key.
 type RememberRequest {
   content: string,
   key?: string
@@ -2005,7 +1958,6 @@ One stored memory, plus whether storing it overwrote a previous value. It is `Me
 - `value` — The stored content, echoed verbatim. Always present, and never withheld — this plane has no redaction; see the operation description.
 
 ```lumen!
-/// description: One stored memory, plus whether storing it overwrote a previous value. It is `Memory`'s shape with `replaced` added rather than a composition of it, because this document repeats property lists instead of using `allOf` (see the note at the top of the file).
 type RememberedMemory {
   key: string,
   replaced: bool,
@@ -2046,7 +1998,6 @@ The outcome of removing one setting. IT CARRIES THE KEY AND NOTHING ELSE, and th
 - `key` — The key that now holds nothing, echoed verbatim.
 
 ```lumen!
-/// description: The outcome of removing one setting. IT CARRIES THE KEY AND NOTHING ELSE, and the absence is the contract rather than an unfinished shape. There is no `removed` flag because the storage seam discards the affected-row count on every implementation, so the member would be a value one of them had to invent — and no `value`, because reporting what was there would publish, on the one operation that withholds nothing, exactly the credential `GET /v0/beads/config/{key}` redacts.
 type RemovedSetting {
   key: string,
   ...: any
@@ -2088,7 +2039,6 @@ What to store under the key the path names. The key is not a member here: it has
 - `value` — The value to store, VERBATIM. It is not trimmed and not character-filtered: two of the keys this plane holds carry structured configuration a filter would corrupt. IT IS BOUNDED AT 65535 BYTES, which is the storage column, and the refusal is a `400` naming this member rather than the `500` the column would otherwise produce for a request the caller could have fixed. BYTES rather than characters, because that is how the column counts: 40000 multi-byte characters overflow it and 65000 ASCII ones do not. The 1 MiB body cap every operation shares still applies above this and is never the binding limit here. The bound is NOT the one `addComment`'s `text` carries, and the difference is what the two members are for. A comment is a document — a stack trace, a diff, a captured transcript — so its column is `LONGTEXT`. A setting is a value: nothing this plane holds is a megabyte of configuration, so the narrow bound is the honest description rather than a limitation to widen later. The empty string is a legal value and is stored. Read back it is INDISTINGUISHABLE from a key nothing ever set — `Setting.value` is absent for both — which is this plane's shipped conflation rather than something this operation introduces. A caller that means "remove it" sends `DELETE`. What comes back is this value, for every key this plane accepts: the one stored key with a normalization step is `issue_prefix`, which is also the one key this plane refuses, so no write through this door is transformed on its way in. The one thing the response may not repeat is a value the KEY marks credential-bearing; see the operation.
 
 ```lumen!
-/// description: What to store under the key the path names. The key is not a member here: it has one spelling, and a body carrying it too would give one request two anchors and a question about what to do when they disagree. THERE IS NO `actor`, unlike every issue mutation on this surface, and no guard member either. This plane records no history entry to attribute a write on and holds no row version to compare, so both would be members with nothing behind them.
 type SetSettingRequest {
   value: string
 }
@@ -2103,7 +2053,6 @@ One entry of the workspace's stored settings plane. THIS SCHEMA IS DELIBERATELY 
 - `value` — The stored value, verbatim. ABSENT MEANS ONE OF TWO THINGS, and `redacted` says which. With `redacted: false` the workspace stores nothing for this key OR stores the empty string; those are indistinguishable through this surface and through the CLI. With `redacted: true` a value may well be stored and is withheld. It is never emitted as an empty string and never transformed: a value that is not the stored value is omitted rather than masked, so a client can never mistake a placeholder for configuration.
 
 ```lumen!
-/// description: One entry of the workspace's stored settings plane. THIS SCHEMA IS DELIBERATELY NOT `x-go-type`-PINNED, and it is one of the two ROW schemas on this surface that is not — `Memory` is the other. (Envelopes and page wrappers are unpinned as a class, for a different reason: they are new wire surface with no prior implementation. `TestWireTagBijection`'s `pinnedSchemas` is the authority on what is pinned.) The fourteen pinned schemas above are pinned because a canonical Go struct already IS the contract — `types.Issue`'s JSON encoding is what `bd show --json` emits. A setting has no such struct: the CLI marshals an ad-hoc `map[string]string` per verb, so there is nothing to pin TO, and minting a type to pin to would mean changing what `bd config get --json` prints in order to satisfy a rule about not changing it. The two surfaces are still one shape where they overlap — `key` and `value` are spelled as the CLI spells them — and they diverge in exactly one deliberate place, `redacted`, which exists because a bearer on this surface is optional, shared and surface-wide — it cannot decide that one caller may read a credential and another may not — while the CLI requires access to the database anyway.
 type Setting {
   key: string,
   redacted: bool,
@@ -2141,8 +2090,7 @@ Workspace summary counts. Two of them are DEPENDENCY-AWARE and two are structura
 - `total_issues` — Every row in the workspace-wide answer's scan, INCLUDING closed and pinned ones. The status counts below do not sum to it: a row whose status is none of the four falls into no bucket, and `pinned_issues` counts a flag that overlaps all of them.
 
 ```lumen!
-/// description: Workspace summary counts. Two of them are DEPENDENCY-AWARE and two are structurally always zero; both facts are stated on the properties themselves, because every number here is the same JSON type and nothing else on the wire distinguishes them. This is the struct `bd status --json` marshals under `summary`, pinned so the two surfaces are one compatibility domain.
-/// jsonschema = { x-go-type = "types.Statistics" }
+---jsonschema: { x-go-type: "types.Statistics" }
 type Statistics {
   average_lead_time_hours: number,
   blocked_issues: integer | null,
@@ -2167,7 +2115,6 @@ The same envelope `bd status --json` prints, minus one member: the CLI also carr
 - `blocked_count_skipped` — True when the summary came back without the blocked-set scan, which is exactly `summary.blocked_issues == null`. It is DERIVED from the answer rather than echoed from the request: `skip_blocked` is a hint, and a backend with no cheaper path answers with the full numbers and this flag false.
 
 ```lumen!
-/// description: The same envelope `bd status --json` prints, minus one member: the CLI also carries `recent_activity`, which every shipped code path leaves absent, so it is not published here.
 type StatsResponse {
   blocked_count_skipped: bool,
   summary: Statistics,
@@ -2190,7 +2137,6 @@ Which closed beads to clear. The predicate is FIXED at "closed beads of one tier
 - `tier` — Which plane to clear. `ephemeral` is the wisp tier (`bd purge`) and `durable` is the issue tier (`bd prune`). The two are DISJOINT: a sweep of one can never touch a bead of the other. Required, with no default — a caller handed the wrong tier has nothing to notice until the beads are gone. `wisps-plane` is a THIRD, wider tier: it clears the whole wisps table (ephemeral beads) AND any durable bead with no history row, in one pass. Behind the `issues.sweep.wispsPlane` behavior token: an older server answers `invalid_value` for this member, since it predates the token and knows only the first two values.
 
 ```lumen!
-/// description: Which closed beads to clear. The predicate is FIXED at "closed beads of one tier" and the two narrowing members only narrow it: there is no status, no assignee, no label and no free-text query here, because every one of those would be another way to spell a destructive selection that a caller could get subtly wrong. `additionalProperties: false`, so an unknown member is a `400` naming the member — the same posture the query-parameter rule takes, and for the same reason: on this operation a silently ignored narrowing term widens what is erased.
 type SweepRequest {
   actor?: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
   closed_before?: string { format: "date-time" },
@@ -2218,7 +2164,6 @@ What one sweep did. Every number describes the SAME snapshot, because the select
 - `swept` — How many beads were deleted, or under `dry_run` would be.
 
 ```lumen!
-/// description: What one sweep did. Every number describes the SAME snapshot, because the selection and the deletion ran in one transaction. It is NOT `x-go-type`-pinned, for the reason `ReadyCount` is not: there is no canonical Go struct whose JSON encoding is this contract. The CLI publishes these numbers under its own per-command keys (`purged_count`, `pruned_count`), which are a stdout presentation rather than a wire type, so pinning would weld this body to one of them.
 type SweepResult {
   dependencies: integer,
   dry_run: bool,
@@ -2247,7 +2192,6 @@ The candidates a sweep declined to delete, bucketed by WHY. They are separate co
 - `unreadable` — Rows the tier query returned as nothing at all. A defense of the same kind, on a shape rather than a value.
 
 ```lumen!
-/// description: The candidates a sweep declined to delete, bucketed by WHY. They are separate counters rather than one number because they mean different things: `pinned`, `referenced`, `live_dependent` and `retention_required` are PROTECTIONS, and the other four are the sweep declining to trust its own input.
 type SweepSkips {
   closed_at_or_after_cutoff: integer,
   live_dependent?: integer,
@@ -2272,8 +2216,7 @@ One node of a walked dependency tree: a full issue plus where the walk reached i
 - `truncated` — ALWAYS FALSE. No implementation sets it: a node beyond `max_depth` is ABSENT from the answer rather than present and flagged, so a client cannot tell a tree that ended from one that was cut. It is documented rather than removed because it is on the wire today.
 
 ```lumen!
-/// description: One node of a walked dependency tree: a full issue plus where the walk reached it. Property semantics for the issue members are documented on `Issue`. The tree is FLAT. A node's place in it is read from `depth` and `parent_id`, not from nesting, and a subtree is contiguous in `items`.
-/// jsonschema = { x-go-type = "types.TreeNode" }
+---jsonschema: { x-go-type: "types.TreeNode" }
 type TreeNode {
   acceptance_criteria?: string,
   actor?: string,
@@ -2426,7 +2369,7 @@ type WatchEventsFailure = EventsJournalDisabled
 
 ## Operations
 
-One `fn` per operationId. Parameter and request-body descriptions are recovered as prose bullets; the signature carries spec-exact names (a wire name that is not a Lumen identifier is respelled, with the wire name in `/// openapi.params`).
+One `fn` per operationId. Parameter and request-body descriptions are recovered as prose bullets; the signature carries spec-exact names (a wire name that is not a Lumen identifier is respelled, with the wire name in `openapi.params`).
 
 ### `v0/addComment`
 
@@ -2439,7 +2382,31 @@ Appends ONE comment to the thread the issue owns, as one atomic mutation — the
 - `text` — The comment body, stored VERBATIM: newlines, surrounding space and unicode all survive, and nothing trims the value that lands in the row. NO LENGTH BOUND AND NO CHARACTER RULE, unlike `author` beside it, and both absences are the column: this one is `LONGTEXT` rather than a 255-character field, and a comment that is a stack trace or a diff is an ordinary comment. The only cap is the 1 MiB every body on this surface shares. BOTH PLANES AGREE ABOUT THAT, which is worth stating because they did not. `wisp_comments.text` was left `TEXT` — 65535 bytes — when the durable column was widened, so a comment past that limit wrote fine against an issue and failed against a wisp, on an operation that resolves its anchor across both planes deliberately. A caller therefore could not know which side of the bound it was on until the write failed. The ephemeral column is widened to match, so this member's bound is one number rather than two. Blank after trimming is a `400` — a comment of nothing but whitespace carries no information and is almost always a shell quoting accident — and blankness is judged on a TRIMMED COPY while the stored value is untrimmed, so a comment that merely begins with a newline is a comment.
 
 ```lumen!
-/// openapi = { operationId = "addComment", operationPath = "v0/addComment", kind = "command", method = "POST", path = "/v0/beads/issues/{id}/comments", params = { id = { in = "path", name = "id" }, author = { in = "body", name = "author" }, text = { in = "body", name = "text" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: addComment
+  operationPath: v0/addComment
+  kind: command
+  method: POST
+  path: /v0/beads/issues/{id}/comments
+  params:
+    id:
+      in: path
+      name: id
+    author:
+      in: body
+      name: author
+    text:
+      in: body
+      name: text
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    404: []
+    500: []
+    503: []
+---
 fn addComment(
   id: string,
   author: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
@@ -2457,7 +2424,29 @@ Asserts every edge in the request, or none of them. IT IS ALL-OR-NOTHING, and un
 - `edges` — The edges to assert, in the caller's order. An empty array is a `400` rather than a successful no-op: a write request that writes nothing is a client bug, and answering it cheerfully is how a client whose own list filtered to nothing silently stops wiring anything. The 100-edge cap is a bound on how long one request may hold a write transaction, not a statement about batch semantics. Split a larger graph; each request is atomic on its own — but note that splitting it changes what the cycle gate can see, since the gate runs over one request at a time. A per-edge refusal names its offender as `edges[i].member`.
 
 ```lumen!
-/// openapi = { operationId = "addDependencies", operationPath = "v0/addDependencies", kind = "command", method = "POST", path = "/v0/beads/dependencies:add", params = { actor = { in = "body", name = "actor" }, edges = { in = "body", name = "edges" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 409 = ["dependency_cycle", "dependency_exists"], 500 = [], 503 = [] }, failure = "AddDependenciesFailure" }
+---
+openapi:
+  operationId: addDependencies
+  operationPath: v0/addDependencies
+  kind: command
+  method: POST
+  path: /v0/beads/dependencies:add
+  params:
+    actor:
+      in: body
+      name: actor
+    edges:
+      in: body
+      name: edges
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    409: [dependency_cycle, dependency_exists]
+    500: []
+    503: []
+  failure: AddDependenciesFailure
+---
 fn addDependencies(
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
   edges: [ DependencyEdge ] { minItems: 1, maxItems: 100 }
@@ -2475,7 +2464,31 @@ The operation behind `bd close --continue`: after the step this path names close
 - `auto_claim` — Claim the next ready step for `actor`. Without it the operation writes nothing and only names the step.
 
 ```lumen!
-/// openapi = { operationId = "advanceMolecule", operationPath = "v0/advanceMolecule", kind = "command", method = "POST", path = "/v0/beads/issues/{id}:advanceMolecule", params = { id = { in = "path", name = "id" }, actor = { in = "body", name = "actor" }, auto_claim = { in = "body", name = "auto_claim" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: advanceMolecule
+  operationPath: v0/advanceMolecule
+  kind: command
+  method: POST
+  path: /v0/beads/issues/{id}:advanceMolecule
+  params:
+    id:
+      in: path
+      name: id
+    actor:
+      in: body
+      name: actor
+    auto_claim:
+      in: body
+      name: auto_claim
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    404: []
+    500: []
+    503: []
+---
 fn advanceMolecule(
   id: string,
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
@@ -2496,7 +2509,40 @@ Applies an ORDERED list of creates, updates, closes and dependency edges as ONE 
 - `skip_per_edge_cycle_check` — Drops the PER-EDGE cycle probe for a caller wiring a large graph, exactly as it does on `POST /v0/beads/dependencies:add`. IT NEVER DROPS THE END GATE, which runs once after every item and re-validates the whole graph this request built, and it never drops the self-dependency refusal. It trades per-edge attribution for speed, not validation for speed.
 
 ```lumen!
-/// openapi = { operationId = "applyBatch", operationPath = "v0/applyBatch", kind = "command", method = "POST", path = "/v0/beads/issues:batchApply", params = { actor = { in = "body", name = "actor" }, force_id_prefix = { in = "body", name = "force_id_prefix" }, items = { in = "body", name = "items" }, provenance = { in = "body", name = "provenance" }, skip_per_edge_cycle_check = { in = "body", name = "skip_per_edge_cycle_check" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = ["not_found"], 409 = ["already_claimed", "already_exists", "dependency_cycle", "dependency_exists", "issue_pinned", "not_assignee", "not_closable", "notes_overwrite_refused", "precondition_failed", "template_read_only"], 410 = ["idempotency_expired"], 500 = [], 503 = [] }, failure = "ApplyBatchFailure" }
+---
+openapi:
+  operationId: applyBatch
+  operationPath: v0/applyBatch
+  kind: command
+  method: POST
+  path: /v0/beads/issues:batchApply
+  params:
+    actor:
+      in: body
+      name: actor
+    force_id_prefix:
+      in: body
+      name: force_id_prefix
+    items:
+      in: body
+      name: items
+    provenance:
+      in: body
+      name: provenance
+    skip_per_edge_cycle_check:
+      in: body
+      name: skip_per_edge_cycle_check
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    404: [not_found]
+    409: [already_claimed, already_exists, dependency_cycle, dependency_exists, issue_pinned, not_assignee, not_closable, notes_overwrite_refused, precondition_failed, template_read_only]
+    410: [idempotency_expired]
+    500: []
+    503: []
+  failure: ApplyBatchFailure
+---
 fn applyBatch(
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
   force_id_prefix?: bool { default: false },
@@ -2519,7 +2565,36 @@ Closes every item it can and commits them together. It is the write side of `bd 
 - `session` — The working session, recorded against every item that closes, under `CloseIssueRequest.session`'s first-close-wins rule and bounds.
 
 ```lumen!
-/// openapi = { operationId = "batchCloseIssues", operationPath = "v0/batchCloseIssues", kind = "command", method = "POST", path = "/v0/beads/issues:batchClose", params = { actor = { in = "body", name = "actor" }, auto_close_molecule = { in = "body", name = "auto_close_molecule" }, force = { in = "body", name = "force" }, items = { in = "body", name = "items" }, session = { in = "body", name = "session" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: batchCloseIssues
+  operationPath: v0/batchCloseIssues
+  kind: command
+  method: POST
+  path: /v0/beads/issues:batchClose
+  params:
+    actor:
+      in: body
+      name: actor
+    auto_close_molecule:
+      in: body
+      name: auto_close_molecule
+    force:
+      in: body
+      name: force
+    items:
+      in: body
+      name: items
+    session:
+      in: body
+      name: session
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    500: []
+    503: []
+---
 fn batchCloseIssues(
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
   auto_close_molecule?: bool { default: false },
@@ -2539,7 +2614,27 @@ Creates every item in the request, or none of them. There is no partial outcome 
 - `items` — The issues to create, in order. An empty array is a `400` rather than a successful no-op: a write request that writes nothing is a client bug, and answering it with a cheerful empty success is how a client whose own list filtered to nothing silently stops creating anything. The 100-item cap is a bound on how long one request may hold a write transaction, not a statement about batch semantics. Split a larger plan; each request is atomic on its own.
 
 ```lumen!
-/// openapi = { operationId = "batchCreateIssues", operationPath = "v0/batchCreateIssues", kind = "command", method = "POST", path = "/v0/beads/issues:batchCreate", params = { actor = { in = "body", name = "actor" }, items = { in = "body", name = "items" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: batchCreateIssues
+  operationPath: v0/batchCreateIssues
+  kind: command
+  method: POST
+  path: /v0/beads/issues:batchCreate
+  params:
+    actor:
+      in: body
+      name: actor
+    items:
+      in: body
+      name: items
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    500: []
+    503: []
+---
 fn batchCreateIssues(
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
   items: [ BatchCreateItem ] { minItems: 1, maxItems: 100 }
@@ -2555,7 +2650,24 @@ Reads every issue the request NAMES, hydrated, in ONE snapshot. It is the operat
 - `ids` — The issues to read, exact ids, in either plane. DUPLICATES COLLAPSE: a repeated id is answered once, in the position of its first mention. An EMPTY array is legal and answers with both `issues` and `missing` empty — it is not refused the way `DeleteIssuesRequest.ids` refuses one, because a read that found nothing to read is not a mistake the way a delete that erased nothing usually is. The cap is on the REQUEST, counted before deduplication: a caller sending 1500 mentions of 3 distinct ids still names a request this operation refuses, because the obligation the cap bounds is reading the request apart, not reading the rows it resolves to.
 
 ```lumen!
-/// openapi = { operationId = "batchGetIssues", operationPath = "v0/batchGetIssues", kind = "command", method = "POST", path = "/v0/beads/issues:batchGet", params = { ids = { in = "body", name = "ids" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: batchGetIssues
+  operationPath: v0/batchGetIssues
+  kind: command
+  method: POST
+  path: /v0/beads/issues:batchGet
+  params:
+    ids:
+      in: body
+      name: ids
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    500: []
+    503: []
+---
 fn batchGetIssues(
   ids: [ string ] { maxItems: 1000 }
 ) -> BatchGetIssuesResult
@@ -2571,7 +2683,30 @@ Compare-and-set claim. The caller always names the actor: the server never infer
 - `actor` — Who is claiming the issue. The server trims it, then refuses an empty result, anything longer than 256 BYTES (the `maxLength` above counts characters — the byte limit is the binding one), and any control character including newline: Unicode category Cc — C0, DEL and the C1 block — plus the U+2028/U+2029 line separators, which is the set the `pattern` above spells. The value is persisted as the assignee and interpolated into the storage commit message, so an unvalidated newline would forge audit-trail lines. C1 is refused for that same reason and not for tidiness: U+0085 is a line break on a VT-conformant terminal, and U+009B is the one-byte CSI introducer, which would make an actor an escape-sequence payload in anything that prints an assignee.
 
 ```lumen!
-/// openapi = { operationId = "claimIssue", operationPath = "v0/claimIssue", kind = "command", method = "POST", path = "/v0/beads/issues/{id}:claim", params = { id = { in = "path", name = "id" }, actor = { in = "body", name = "actor" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 409 = ["already_claimed", "not_claimable"], 500 = [], 503 = [] }, failure = "ClaimIssueFailure" }
+---
+openapi:
+  operationId: claimIssue
+  operationPath: v0/claimIssue
+  kind: command
+  method: POST
+  path: /v0/beads/issues/{id}:claim
+  params:
+    id:
+      in: path
+      name: id
+    actor:
+      in: body
+      name: actor
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    404: []
+    409: [already_claimed, not_claimable]
+    500: []
+    503: []
+  failure: ClaimIssueFailure
+---
 fn claimIssue(
   id: string,
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" }
@@ -2603,7 +2738,72 @@ Takes ONE ready issue and hands it back claimed, in a single transaction. It is 
 - `actor` — Who is claiming. `ClaimRequest.actor`'s rules exactly: the server trims it, then refuses an empty result, anything longer than 256 BYTES (the `maxLength` above counts characters — the byte limit is the binding one), and any control character including newline. The value is persisted as the assignee and interpolated into the storage commit message, so an unvalidated newline would forge audit-trail lines. IT IS THE ONLY BODY MEMBER, and the FILTER travels in the query string instead. That split is deliberate: the filter vocabulary is `GET /v0/beads/ready`'s and is decoded by the same function, so re-spelling it as a body object would create a second expression of one predicate — and two spellings of one predicate eventually disagree. The actor cannot go the same way: it is provenance that lands in a column, and this surface has always carried that in a body.
 
 ```lumen!
-/// openapi = { operationId = "claimNextIssue", operationPath = "v0/claimNextIssue", kind = "command", method = "POST", path = "/v0/beads/issues:claimNext", params = { assignee = { in = "query", name = "assignee" }, unassigned = { in = "query", name = "unassigned" }, type = { in = "query", name = "type" }, exclude_type = { in = "query", name = "exclude_type" }, label = { in = "query", name = "label" }, label_any = { in = "query", name = "label_any" }, exclude_label = { in = "query", name = "exclude_label" }, label_pattern = { in = "query", name = "label_pattern" }, label_regex = { in = "query", name = "label_regex" }, priority = { in = "query", name = "priority" }, parent = { in = "query", name = "parent" }, metadata_field = { in = "query", name = "metadata_field" }, has_metadata_key = { in = "query", name = "has_metadata_key" }, include_ephemeral = { in = "query", name = "include_ephemeral" }, include_deferred = { in = "query", name = "include_deferred" }, sort = { in = "query", name = "sort" }, actor = { in = "body", name = "actor" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: claimNextIssue
+  operationPath: v0/claimNextIssue
+  kind: command
+  method: POST
+  path: /v0/beads/issues:claimNext
+  params:
+    assignee:
+      in: query
+      name: assignee
+    unassigned:
+      in: query
+      name: unassigned
+    type:
+      in: query
+      name: type
+    exclude_type:
+      in: query
+      name: exclude_type
+    label:
+      in: query
+      name: label
+    label_any:
+      in: query
+      name: label_any
+    exclude_label:
+      in: query
+      name: exclude_label
+    label_pattern:
+      in: query
+      name: label_pattern
+    label_regex:
+      in: query
+      name: label_regex
+    priority:
+      in: query
+      name: priority
+    parent:
+      in: query
+      name: parent
+    metadata_field:
+      in: query
+      name: metadata_field
+    has_metadata_key:
+      in: query
+      name: has_metadata_key
+    include_ephemeral:
+      in: query
+      name: include_ephemeral
+    include_deferred:
+      in: query
+      name: include_deferred
+    sort:
+      in: query
+      name: sort
+    actor:
+      in: body
+      name: actor
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    500: []
+    503: []
+---
 fn claimNextIssue(
   assignee?: string,
   unassigned?: bool,
@@ -2640,7 +2840,45 @@ Closes the issue this path names, moving it to the literal `closed` status inclu
 - `session` — The working session that closed the issue, stored and read back as `closed_by_session`, under the same first-close-wins rule and the same bounds as `reason`.
 
 ```lumen!
-/// openapi = { operationId = "closeIssue", operationPath = "v0/closeIssue", kind = "command", method = "POST", path = "/v0/beads/issues/{id}:close", params = { id = { in = "path", name = "id" }, actor = { in = "body", name = "actor" }, auto_close_molecule = { in = "body", name = "auto_close_molecule" }, expected_version = { in = "body", name = "expected_version" }, force = { in = "body", name = "force" }, reason = { in = "body", name = "reason" }, session = { in = "body", name = "session" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 409 = ["issue_pinned", "not_assignee", "not_closable", "precondition_failed", "template_read_only"], 500 = [], 503 = [] }, failure = "CloseIssueFailure" }
+---
+openapi:
+  operationId: closeIssue
+  operationPath: v0/closeIssue
+  kind: command
+  method: POST
+  path: /v0/beads/issues/{id}:close
+  params:
+    id:
+      in: path
+      name: id
+    actor:
+      in: body
+      name: actor
+    auto_close_molecule:
+      in: body
+      name: auto_close_molecule
+    expected_version:
+      in: body
+      name: expected_version
+    force:
+      in: body
+      name: force
+    reason:
+      in: body
+      name: reason
+    session:
+      in: body
+      name: session
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    404: []
+    409: [issue_pinned, not_assignee, not_closable, precondition_failed, template_read_only]
+    500: []
+    503: []
+  failure: CloseIssueFailure
+---
 fn closeIssue(
   id: string,
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
@@ -2663,7 +2901,37 @@ Sets `metadata[key]` if and only if it currently holds `expected`, and reports w
 - `key` — The single metadata key to read and write. It must match the workspace's metadata-key syntax — a letter or underscore, then letters, digits, underscores, dots and slashes — so a key the query layer could not later spell is refused rather than written. ONE KEY, NOT A PATH: a dotted key like `gc.lease` names a top-level key spelled with a dot, not a nested field. The metadata object's nesting is VALUE structure, and this operation swaps whole values.
 
 ```lumen!
-/// openapi = { operationId = "compareAndSetMetadata", operationPath = "v0/compareAndSetMetadata", kind = "command", method = "POST", path = "/v0/beads/issues/{id}:casMetadata", params = { id = { in = "path", name = "id" }, actor = { in = "body", name = "actor" }, expected = { in = "body", name = "expected" }, key = { in = "body", name = "key" }, value = { in = "body", name = "value" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: compareAndSetMetadata
+  operationPath: v0/compareAndSetMetadata
+  kind: command
+  method: POST
+  path: /v0/beads/issues/{id}:casMetadata
+  params:
+    id:
+      in: path
+      name: id
+    actor:
+      in: body
+      name: actor
+    expected:
+      in: body
+      name: expected
+    key:
+      in: body
+      name: key
+    value:
+      in: body
+      name: value
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    404: []
+    500: []
+    503: []
+---
 fn compareAndSetMetadata(
   id: string,
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
@@ -2685,7 +2953,33 @@ HOW MANY EDGES each named issue has in ONE named direction, after the type and s
 - `status` — Count only edges whose DEPENDENT — the issue at the source end, the one doing the depending — is in this stored status. Empty means every status. IT IS LEGAL ONLY WITH `direction=in`. Sending it beside `direction=out` is a 400 `invalid_argument` with `param: "status"` and `reason: "invalid_value"`, rather than a filter that is quietly ignored. The asymmetry is the substrate's and `issueops.EdgeCountRequest.Status` states why: narrowing by status joins the far end of the edge to the row holding its status, and an OUTBOUND edge's far end may be an `external:` reference or an id belonging to another repository — rows this database does not hold — so the filter would silently drop every dangling edge. It is ONE status, not a comma-separated OR set, and it is NOT validated against the workspace vocabulary: an unrecognized name matches nothing and counts 0 rather than failing, exactly as `GET /v0/beads/issues:count`'s `status` does. A scripted caller counting a status its workspace has since dropped reads 0 and should keep reading 0.
 
 ```lumen!
-/// openapi = { operationId = "countDependencyEdges", operationPath = "v0/countDependencyEdges", kind = "fn", method = "GET", path = "/v0/beads/dependencies:count", params = { issue_id = { in = "query", name = "issue_id" }, direction = { in = "query", name = "direction" }, type = { in = "query", name = "type" }, status = { in = "query", name = "status" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: countDependencyEdges
+  operationPath: v0/countDependencyEdges
+  kind: fn
+  method: GET
+  path: /v0/beads/dependencies:count
+  params:
+    issue_id:
+      in: query
+      name: issue_id
+    direction:
+      in: query
+      name: direction
+    type:
+      in: query
+      name: type
+    status:
+      in: query
+      name: status
+  codeStatus:
+    200: []
+    400: []
+    401: []
+    500: []
+    503: []
+---
 fn countDependencyEdges(
   issue_id: [ string ] { minItems: 1, maxItems: 100 },
   direction: "out" | "in",
@@ -2733,7 +3027,114 @@ How many issues match, and — with `group_by` — how many in each bucket. It i
 - `group_by` — Bucket the count by one dimension and return `groups` beside `total`. Absent, the response carries `total` alone. The set is CLOSED, and a value outside it is a `400` rather than an empty answer: a caller that misspelled a dimension and got zero buckets back has no way to tell that from a workspace with nothing in it. That is the role's own rule, applied at the edge here so the refusal names the parameter. Bucket KEYS are normalized and printed unmodified by every front door, so the normalization is part of this contract: a priority bucket is `P` followed by the number (`P1`); the assignee bucket for unassigned rows is `(unassigned)`, never the empty string, which would be indistinguishable from a stored empty assignee; the label bucket for rows carrying no label at all is `(no labels)`, and it is ABSENT rather than zero when every matching row has one; `status` and `type` buckets are the stored value verbatim.
 
 ```lumen!
-/// openapi = { operationId = "countIssues", operationPath = "v0/countIssues", kind = "fn", method = "GET", path = "/v0/beads/issues:count", params = { status = { in = "query", name = "status" }, type = { in = "query", name = "type" }, assignee = { in = "query", name = "assignee" }, priority = { in = "query", name = "priority" }, priority_min = { in = "query", name = "priority_min" }, priority_max = { in = "query", name = "priority_max" }, label = { in = "query", name = "label" }, label_any = { in = "query", name = "label_any" }, title = { in = "query", name = "title" }, id = { in = "query", name = "id" }, title_contains = { in = "query", name = "title_contains" }, desc_contains = { in = "query", name = "desc_contains" }, notes_contains = { in = "query", name = "notes_contains" }, created_after = { in = "query", name = "created_after" }, created_before = { in = "query", name = "created_before" }, updated_after = { in = "query", name = "updated_after" }, updated_before = { in = "query", name = "updated_before" }, closed_after = { in = "query", name = "closed_after" }, closed_before = { in = "query", name = "closed_before" }, empty_description = { in = "query", name = "empty_description" }, no_assignee = { in = "query", name = "no_assignee" }, no_labels = { in = "query", name = "no_labels" }, metadata_field = { in = "query", name = "metadata_field" }, include_ephemeral = { in = "query", name = "include_ephemeral" }, has_metadata_key = { in = "query", name = "has_metadata_key" }, include_infra = { in = "query", name = "include_infra" }, parent = { in = "query", name = "parent" }, no_parent = { in = "query", name = "no_parent" }, exclude_type = { in = "query", name = "exclude_type" }, exclude_status = { in = "query", name = "exclude_status" }, group_by = { in = "query", name = "group_by" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: countIssues
+  operationPath: v0/countIssues
+  kind: fn
+  method: GET
+  path: /v0/beads/issues:count
+  params:
+    status:
+      in: query
+      name: status
+    type:
+      in: query
+      name: type
+    assignee:
+      in: query
+      name: assignee
+    priority:
+      in: query
+      name: priority
+    priority_min:
+      in: query
+      name: priority_min
+    priority_max:
+      in: query
+      name: priority_max
+    label:
+      in: query
+      name: label
+    label_any:
+      in: query
+      name: label_any
+    title:
+      in: query
+      name: title
+    id:
+      in: query
+      name: id
+    title_contains:
+      in: query
+      name: title_contains
+    desc_contains:
+      in: query
+      name: desc_contains
+    notes_contains:
+      in: query
+      name: notes_contains
+    created_after:
+      in: query
+      name: created_after
+    created_before:
+      in: query
+      name: created_before
+    updated_after:
+      in: query
+      name: updated_after
+    updated_before:
+      in: query
+      name: updated_before
+    closed_after:
+      in: query
+      name: closed_after
+    closed_before:
+      in: query
+      name: closed_before
+    empty_description:
+      in: query
+      name: empty_description
+    no_assignee:
+      in: query
+      name: no_assignee
+    no_labels:
+      in: query
+      name: no_labels
+    metadata_field:
+      in: query
+      name: metadata_field
+    include_ephemeral:
+      in: query
+      name: include_ephemeral
+    has_metadata_key:
+      in: query
+      name: has_metadata_key
+    include_infra:
+      in: query
+      name: include_infra
+    parent:
+      in: query
+      name: parent
+    no_parent:
+      in: query
+      name: no_parent
+    exclude_type:
+      in: query
+      name: exclude_type
+    exclude_status:
+      in: query
+      name: exclude_status
+    group_by:
+      in: query
+      name: group_by
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    500: []
+    503: []
+---
 fn countIssues(
   status?: string,
   type?: string,
@@ -2792,7 +3193,66 @@ How many items `GET /v0/beads/ready` would return for the same filters with `lim
 - `include_deferred` — Include issues whose `defer_until` is still in the future.
 
 ```lumen!
-/// openapi = { operationId = "countReadyWork", operationPath = "v0/countReadyWork", kind = "fn", method = "GET", path = "/v0/beads/ready:count", params = { assignee = { in = "query", name = "assignee" }, unassigned = { in = "query", name = "unassigned" }, type = { in = "query", name = "type" }, exclude_type = { in = "query", name = "exclude_type" }, label = { in = "query", name = "label" }, label_any = { in = "query", name = "label_any" }, exclude_label = { in = "query", name = "exclude_label" }, label_pattern = { in = "query", name = "label_pattern" }, label_regex = { in = "query", name = "label_regex" }, priority = { in = "query", name = "priority" }, parent = { in = "query", name = "parent" }, metadata_field = { in = "query", name = "metadata_field" }, has_metadata_key = { in = "query", name = "has_metadata_key" }, include_ephemeral = { in = "query", name = "include_ephemeral" }, include_deferred = { in = "query", name = "include_deferred" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: countReadyWork
+  operationPath: v0/countReadyWork
+  kind: fn
+  method: GET
+  path: /v0/beads/ready:count
+  params:
+    assignee:
+      in: query
+      name: assignee
+    unassigned:
+      in: query
+      name: unassigned
+    type:
+      in: query
+      name: type
+    exclude_type:
+      in: query
+      name: exclude_type
+    label:
+      in: query
+      name: label
+    label_any:
+      in: query
+      name: label_any
+    exclude_label:
+      in: query
+      name: exclude_label
+    label_pattern:
+      in: query
+      name: label_pattern
+    label_regex:
+      in: query
+      name: label_regex
+    priority:
+      in: query
+      name: priority
+    parent:
+      in: query
+      name: parent
+    metadata_field:
+      in: query
+      name: metadata_field
+    has_metadata_key:
+      in: query
+      name: has_metadata_key
+    include_ephemeral:
+      in: query
+      name: include_ephemeral
+    include_deferred:
+      in: query
+      name: include_deferred
+  codeStatus:
+    200: []
+    400: []
+    401: []
+    500: []
+    503: []
+---
 fn countReadyWork(
   assignee?: string,
   unassigned?: bool,
@@ -2843,7 +3303,114 @@ Creates one issue, with its parent, its explicit edges and its waits-for gate, a
 - `waiters` — The addresses woken when the gate clears, stored as sent: duplicates are kept and nothing is trimmed, as a local create stores them. The list's JSON encoding must fit the stored TEXT column (65535 bytes); a larger one is a `400` naming this member. Requires the behavior token `issues.create.gates`.
 
 ```lumen!
-/// openapi = { operationId = "createIssue", operationPath = "v0/createIssue", kind = "command", method = "POST", path = "/v0/beads/issues", params = { acceptance_criteria = { in = "body", name = "acceptance_criteria" }, actor = { in = "body", name = "actor" }, assignee = { in = "body", name = "assignee" }, await_id = { in = "body", name = "await_id" }, await_type = { in = "body", name = "await_type" }, defer_until = { in = "body", name = "defer_until" }, dependencies = { in = "body", name = "dependencies" }, description = { in = "body", name = "description" }, design = { in = "body", name = "design" }, due_at = { in = "body", name = "due_at" }, ephemeral = { in = "body", name = "ephemeral" }, estimated_minutes = { in = "body", name = "estimated_minutes" }, external_ref = { in = "body", name = "external_ref" }, force_id_prefix = { in = "body", name = "force_id_prefix" }, id = { in = "body", name = "id" }, inherit_labels_from_parent = { in = "body", name = "inherit_labels_from_parent" }, issue_type = { in = "body", name = "issue_type" }, labels = { in = "body", name = "labels" }, metadata = { in = "body", name = "metadata" }, no_history = { in = "body", name = "no_history" }, notes = { in = "body", name = "notes" }, owner = { in = "body", name = "owner" }, parent_id = { in = "body", name = "parent_id" }, priority = { in = "body", name = "priority" }, sender = { in = "body", name = "sender" }, status = { in = "body", name = "status" }, timeout = { in = "body", name = "timeout" }, title = { in = "body", name = "title" }, waiters = { in = "body", name = "waiters" }, waits_for = { in = "body", name = "waits_for" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 409 = ["already_exists", "dependency_cycle"], 410 = ["idempotency_expired"], 500 = [], 503 = [] }, failure = "CreateIssueFailure" }
+---
+openapi:
+  operationId: createIssue
+  operationPath: v0/createIssue
+  kind: command
+  method: POST
+  path: /v0/beads/issues
+  params:
+    acceptance_criteria:
+      in: body
+      name: acceptance_criteria
+    actor:
+      in: body
+      name: actor
+    assignee:
+      in: body
+      name: assignee
+    await_id:
+      in: body
+      name: await_id
+    await_type:
+      in: body
+      name: await_type
+    defer_until:
+      in: body
+      name: defer_until
+    dependencies:
+      in: body
+      name: dependencies
+    description:
+      in: body
+      name: description
+    design:
+      in: body
+      name: design
+    due_at:
+      in: body
+      name: due_at
+    ephemeral:
+      in: body
+      name: ephemeral
+    estimated_minutes:
+      in: body
+      name: estimated_minutes
+    external_ref:
+      in: body
+      name: external_ref
+    force_id_prefix:
+      in: body
+      name: force_id_prefix
+    id:
+      in: body
+      name: id
+    inherit_labels_from_parent:
+      in: body
+      name: inherit_labels_from_parent
+    issue_type:
+      in: body
+      name: issue_type
+    labels:
+      in: body
+      name: labels
+    metadata:
+      in: body
+      name: metadata
+    no_history:
+      in: body
+      name: no_history
+    notes:
+      in: body
+      name: notes
+    owner:
+      in: body
+      name: owner
+    parent_id:
+      in: body
+      name: parent_id
+    priority:
+      in: body
+      name: priority
+    sender:
+      in: body
+      name: sender
+    status:
+      in: body
+      name: status
+    timeout:
+      in: body
+      name: timeout
+    title:
+      in: body
+      name: title
+    waiters:
+      in: body
+      name: waiters
+    waits_for:
+      in: body
+      name: waits_for
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    409: [already_exists, dependency_cycle]
+    410: [idempotency_expired]
+    500: []
+    503: []
+  failure: CreateIssueFailure
+---
 fn createIssue(
   acceptance_criteria?: string,
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
@@ -2892,7 +3459,42 @@ Erases the beads this request NAMES, and — under `cascade` — their parent-ch
 - `ids` — The beads to delete, exact ids, in either plane. DUPLICATES COLLAPSE. An empty array is a `400` rather than a no-op — a caller whose id list came out empty because its own construction broke would read "deleted 0" and conclude the workspace was already clean. The cap is on the REQUEST rather than on what a cascade expands to: the whole delete is one transaction, so the practical bound is the backend's write timeout and no number here can promise it.
 
 ```lumen!
-/// openapi = { operationId = "deleteIssues", operationPath = "v0/deleteIssues", kind = "command", method = "POST", path = "/v0/beads/issues:delete", params = { actor = { in = "body", name = "actor" }, cascade = { in = "body", name = "cascade" }, dry_run = { in = "body", name = "dry_run" }, expected_version = { in = "body", name = "expected_version" }, force = { in = "body", name = "force" }, ids = { in = "body", name = "ids" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = ["not_found"], 409 = ["precondition_failed"], 500 = [], 503 = [] }, failure = "DeleteIssuesFailure" }
+---
+openapi:
+  operationId: deleteIssues
+  operationPath: v0/deleteIssues
+  kind: command
+  method: POST
+  path: /v0/beads/issues:delete
+  params:
+    actor:
+      in: body
+      name: actor
+    cascade:
+      in: body
+      name: cascade
+    dry_run:
+      in: body
+      name: dry_run
+    expected_version:
+      in: body
+      name: expected_version
+    force:
+      in: body
+      name: force
+    ids:
+      in: body
+      name: ids
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    404: [not_found]
+    409: [precondition_failed]
+    500: []
+    503: []
+  failure: DeleteIssuesFailure
+---
 fn deleteIssues(
   actor?: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
   cascade?: bool { default: false },
@@ -2912,7 +3514,25 @@ Removes the memory stored under one key and answers with what it held — the op
 - `key` — Exact memory key, used verbatim. It occupies one path segment and is percent-decoded once. Keys may contain spaces, dots and unicode — the plane stores what `bd remember --key` was given — and a key carrying a CONTROL character is refused here rather than looked up; see the operation description.
 
 ```lumen!
-/// openapi = { operationId = "forgetMemory", operationPath = "v0/forgetMemory", kind = "idempotent command", method = "DELETE", path = "/v0/beads/memories/{key}", params = { key = { in = "path", name = "key" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = ["not_found"], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: forgetMemory
+  operationPath: v0/forgetMemory
+  kind: idempotent command
+  method: DELETE
+  path: /v0/beads/memories/{key}
+  params:
+    key:
+      in: path
+      name: key
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    404: [not_found]
+    500: []
+    503: []
+---
 fn forgetMemory(
   key: string { minLength: 1 }
 ) -> Memory
@@ -2925,7 +3545,18 @@ Workspace and API identity
 A startup snapshot of the served workspace plus the API's own identity. Serves a fixed field allowlist; it does not reflect the server's whole configuration, and in particular never carries a sync remote URL (those routinely embed credentials). v0 answers from the snapshot without touching the database, which is why no 503 is documented here.
 
 ```lumen!
-/// openapi = { operationId = "getContext", operationPath = "v0/getContext", kind = "fn", method = "GET", path = "/v0/beads/context", codeStatus = { 200 = [], 401 = [], 500 = [] } }
+---
+openapi:
+  operationId: getContext
+  operationPath: v0/getContext
+  kind: fn
+  method: GET
+  path: /v0/beads/context
+  codeStatus:
+    200: []
+    401: []
+    500: []
+---
 fn getContext() -> ContextResponse
 ```
 
@@ -2941,7 +3572,34 @@ The dependency graph walked recursively from ONE root — the answer `bd dep tre
 - `status` — Prune the walked tree to the nodes carrying this status AND the ancestor chain of each survivor, so the answer is still a tree. It is a POST-WALK PRUNE, not a filter on the walk, and the difference is observable: a matching node BEHIND a non-matching one is still reached, and the non-matcher is kept as its ancestor. A prune that matches nothing returns NO items at all, root included. The value is not checked against the workspace's status vocabulary; an unrecognized status simply matches nothing.
 
 ```lumen!
-/// openapi = { operationId = "getDependencyTree", operationPath = "v0/getDependencyTree", kind = "fn", method = "GET", path = "/v0/beads/dependencies/tree", params = { root_id = { in = "query", name = "root_id" }, direction = { in = "query", name = "direction" }, max_depth = { in = "query", name = "max_depth" }, status = { in = "query", name = "status" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 404 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: getDependencyTree
+  operationPath: v0/getDependencyTree
+  kind: fn
+  method: GET
+  path: /v0/beads/dependencies/tree
+  params:
+    root_id:
+      in: query
+      name: root_id
+    direction:
+      in: query
+      name: direction
+    max_depth:
+      in: query
+      name: max_depth
+    status:
+      in: query
+      name: status
+  codeStatus:
+    200: []
+    400: []
+    401: []
+    404: []
+    500: []
+    503: []
+---
 fn getDependencyTree(
   root_id: string,
   direction?: string { default: "down" },
@@ -2962,7 +3620,34 @@ Returns a single object, never an array. The id must be the exact canonical issu
 - `brief_deps` — Reduce each row in `dependencies` to its identity-and-shape fields (`id`, `title`, `status`, `issue_type`, `priority`, `dependency_type`), dropping `description`, `design`, `notes` and `acceptance_criteria`. Default false, so the payload is unchanged for a client that does not ask.
 
 ```lumen!
-/// openapi = { operationId = "getIssue", operationPath = "v0/getIssue", kind = "fn", method = "GET", path = "/v0/beads/issues/{id}", params = { id = { in = "path", name = "id" }, include_comments = { in = "query", name = "include_comments" }, include_dependents = { in = "query", name = "include_dependents" }, brief_deps = { in = "query", name = "brief_deps" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 404 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: getIssue
+  operationPath: v0/getIssue
+  kind: fn
+  method: GET
+  path: /v0/beads/issues/{id}
+  params:
+    id:
+      in: path
+      name: id
+    include_comments:
+      in: query
+      name: include_comments
+    include_dependents:
+      in: query
+      name: include_dependents
+    brief_deps:
+      in: query
+      name: brief_deps
+  codeStatus:
+    200: []
+    400: []
+    401: []
+    404: []
+    500: []
+    503: []
+---
 fn getIssue(
   id: string,
   include_comments?: bool { default: false },
@@ -2980,7 +3665,25 @@ The memory stored under one key, used verbatim: no namespace completion, no case
 - `key` — Exact memory key, used verbatim. It occupies one path segment and is percent-decoded once. Keys may contain spaces, dots and unicode — the plane stores what `bd remember --key` was given — and a key carrying a CONTROL character is refused here rather than looked up; see the operation description.
 
 ```lumen!
-/// openapi = { operationId = "getMemory", operationPath = "v0/getMemory", kind = "fn", method = "GET", path = "/v0/beads/memories/{key}", params = { key = { in = "path", name = "key" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = ["not_found"], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: getMemory
+  operationPath: v0/getMemory
+  kind: fn
+  method: GET
+  path: /v0/beads/memories/{key}
+  params:
+    key:
+      in: path
+      name: key
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    404: [not_found]
+    500: []
+    503: []
+---
 fn getMemory(
   key: string { minLength: 1 }
 ) -> Memory
@@ -2995,7 +3698,24 @@ The value stored for one key, used verbatim: there is no namespace completion, n
 - `key` — Exact setting key, used verbatim. Keys routinely contain dots (`status.custom`); they occupy one path segment and are percent-decoded once.
 
 ```lumen!
-/// openapi = { operationId = "getSetting", operationPath = "v0/getSetting", kind = "fn", method = "GET", path = "/v0/beads/config/{key}", params = { key = { in = "path", name = "key" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: getSetting
+  operationPath: v0/getSetting
+  kind: fn
+  method: GET
+  path: /v0/beads/config/{key}
+  params:
+    key:
+      in: path
+      name: key
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    500: []
+    503: []
+---
 fn getSetting(
   key: string { minLength: 1 }
 ) -> Setting
@@ -3011,7 +3731,27 @@ The counts `bd status` prints and its `bd stats` alias reprints: rows by status 
 - `skip_blocked` — Ask for the answer WITHOUT the blocked-set scan, which is the expensive half of this query on a large workspace — the same request `bd status --no-blocked` makes. IT IS A HINT. When it is honored, `blocked_issues` and `ready_issues` are both null and `blocked_count_skipped` is true; when the backend has no cheaper path the full numbers come back and the flag is false. Nothing else in the summary changes either way, so a client that reads neither pointer cannot tell the difference. IGNORED when `assignee` is set: that answer computes both numbers by a route with no fast path, and it is not an error to ask.
 
 ```lumen!
-/// openapi = { operationId = "getStats", operationPath = "v0/getStats", kind = "fn", method = "GET", path = "/v0/beads/stats", params = { assignee = { in = "query", name = "assignee" }, skip_blocked = { in = "query", name = "skip_blocked" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: getStats
+  operationPath: v0/getStats
+  kind: fn
+  method: GET
+  path: /v0/beads/stats
+  params:
+    assignee:
+      in: query
+      name: assignee
+    skip_blocked:
+      in: query
+      name: skip_blocked
+  codeStatus:
+    200: []
+    400: []
+    401: []
+    500: []
+    503: []
+---
 fn getStats(
   assignee?: string,
   skip_blocked?: bool { default: false }
@@ -3025,7 +3765,16 @@ Process liveness
 Liveness only: it answers from the process itself and never touches the database, so it stays green while the database is unreachable. For readiness, probe `GET /v0/beads/ready?limit=1` instead.
 
 ```lumen!
-/// openapi = { operationId = "health", operationPath = "v0/health", kind = "fn", method = "GET", path = "/healthz", codeStatus = { 200 = [] } }
+---
+openapi:
+  operationId: health
+  operationPath: v0/health
+  kind: fn
+  method: GET
+  path: /healthz
+  codeStatus:
+    200: []
+---
 fn health() -> Health
 ```
 
@@ -3039,7 +3788,30 @@ What `bd heartbeat` spells. It pushes the lease forward by the server's lease TT
 - `actor` — The lease holder refreshing its lease, and the fence's subject. `ClaimRequest.actor`'s rules exactly: the server trims it, then refuses an empty result, anything longer than 256 BYTES (or 255 characters, the column's bound), and any control character including newline.
 
 ```lumen!
-/// openapi = { operationId = "heartbeatIssue", operationPath = "v0/heartbeatIssue", kind = "command", method = "POST", path = "/v0/beads/issues/{id}:heartbeat", params = { id = { in = "path", name = "id" }, actor = { in = "body", name = "actor" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 409 = ["already_claimed", "lease_not_held"], 500 = [], 503 = [] }, failure = "HeartbeatIssueFailure" }
+---
+openapi:
+  operationId: heartbeatIssue
+  operationPath: v0/heartbeatIssue
+  kind: command
+  method: POST
+  path: /v0/beads/issues/{id}:heartbeat
+  params:
+    id:
+      in: path
+      name: id
+    actor:
+      in: body
+      name: actor
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    404: []
+    409: [already_claimed, lease_not_held]
+    500: []
+    503: []
+  failure: HeartbeatIssueFailure
+---
 fn heartbeatIssue(
   id: string,
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" }
@@ -3058,7 +3830,33 @@ The blocked issues, each with the blockers bd names for it: what `bd blocked --j
 - `exclude_label` — Labels that must all be absent.
 
 ```lumen!
-/// openapi = { operationId = "listBlockedIssues", operationPath = "v0/listBlockedIssues", kind = "fn", method = "GET", path = "/v0/beads/blocked", params = { parent = { in = "query", name = "parent" }, label = { in = "query", name = "label" }, label_any = { in = "query", name = "label_any" }, exclude_label = { in = "query", name = "exclude_label" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: listBlockedIssues
+  operationPath: v0/listBlockedIssues
+  kind: fn
+  method: GET
+  path: /v0/beads/blocked
+  params:
+    parent:
+      in: query
+      name: parent
+    label:
+      in: query
+      name: label
+    label_any:
+      in: query
+      name: label_any
+    exclude_label:
+      in: query
+      name: exclude_label
+  codeStatus:
+    200: []
+    400: []
+    401: []
+    500: []
+    503: []
+---
 fn listBlockedIssues(
   parent?: string,
   label?: [ string ],
@@ -3077,7 +3875,27 @@ The DERIVED blocking summary `bd list` prints beside each row — `(parent: X, b
 - `is_blocked` — `true` adds each item's `is_blocked`: the issue's stored, TRANSITIVE readiness flag — the column the ready set filters on, which a child inherits from a blocked parent and which `waits-for` and `conditional-blocks` gates set — rather than the two-edge-type, direct `blocked_by` summary. It is the batched readiness projection a client cache needs to answer readiness with the server's own predicate. An id that names no row in either plane gets no `is_blocked` member. Absent or `false` answers exactly as before. Behind the `dependencies.blocking.isBlocked` capability token; a server that predates it answers `400` with `param: "is_blocked"` and `reason: "unknown_parameter"`.
 
 ```lumen!
-/// openapi = { operationId = "listBlockingAnnotations", operationPath = "v0/listBlockingAnnotations", kind = "fn", method = "GET", path = "/v0/beads/dependencies/blocking", params = { issue_id = { in = "query", name = "issue_id" }, is_blocked = { in = "query", name = "is_blocked" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: listBlockingAnnotations
+  operationPath: v0/listBlockingAnnotations
+  kind: fn
+  method: GET
+  path: /v0/beads/dependencies/blocking
+  params:
+    issue_id:
+      in: query
+      name: issue_id
+    is_blocked:
+      in: query
+      name: is_blocked
+  codeStatus:
+    200: []
+    400: []
+    401: []
+    500: []
+    503: []
+---
 fn listBlockingAnnotations(
   issue_id: [ string ] { minItems: 1, maxItems: 100 },
   is_blocked?: bool { default: false }
@@ -3094,7 +3912,27 @@ The STORED EDGE ROWS whose source is each named issue — the answer `bd dep lis
 - `type` — Edge types to include. Repeat the parameter. Empty means every type. The vocabulary is OPEN — a workspace configures its own edge types — so an unrecognized value is not an error here: it simply matches no edge. What IS refused, with a 400 `invalid_argument`, is a value no edge could ever carry: empty, or longer than the column. The filter narrows EDGES, never the named issues. An issue whose every edge the filter rejects is still not in `missing`.
 
 ```lumen!
-/// openapi = { operationId = "listDependencies", operationPath = "v0/listDependencies", kind = "fn", method = "GET", path = "/v0/beads/dependencies", params = { issue_id = { in = "query", name = "issue_id" }, type = { in = "query", name = "type" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: listDependencies
+  operationPath: v0/listDependencies
+  kind: fn
+  method: GET
+  path: /v0/beads/dependencies
+  params:
+    issue_id:
+      in: query
+      name: issue_id
+    type:
+      in: query
+      name: type
+  codeStatus:
+    200: []
+    400: []
+    401: []
+    500: []
+    503: []
+---
 fn listDependencies(
   issue_id: [ string ] { minItems: 1, maxItems: 100 },
   type?: [ string ]
@@ -3108,7 +3946,19 @@ List dependency cycles
 Every circular blocking dependency in the workspace, the same sweep `bd dep cycles` performs. Items are `Cycle` — the element type that command's `--json` emits — so the two surfaces carry one shape. THE ANSWER IS CANONICAL: each cycle's members are rotated so the lowest id comes first, and the cycles are sorted against each other, so two calls against an unchanged workspace return the same bytes. A client may diff two snapshots and read a difference as a real change. EDGES ARE NARROWER THAN THEY ARE AT WRITE TIME. The walk follows `blocks` and `conditional-blocks` only: `waits-for` is gate semantics, so a mutual wait is not a deadlock, and `parent-child` is walked by the refusal a dependency WRITE performs but not by this report. A workspace this operation calls clean can therefore still refuse an edge. Both dependency planes — durable and ephemeral — are one graph here, so a cycle that runs issue → wisp → issue is reported. THERE IS NO `limit` AND NO CURSOR, and `has_more` is therefore always false in v0. Truncating would shrink the count, and the count is the number an operator acts on; the response is bounded by the number of cycles in the workspace, which in a healthy one is zero. `has_more` is present so that adding a bound later is additive rather than a new envelope.
 
 ```lumen!
-/// openapi = { operationId = "listDependencyCycles", operationPath = "v0/listDependencyCycles", kind = "fn", method = "GET", path = "/v0/beads/dependencies/cycles", codeStatus = { 200 = [], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: listDependencyCycles
+  operationPath: v0/listDependencyCycles
+  kind: fn
+  method: GET
+  path: /v0/beads/dependencies/cycles
+  codeStatus:
+    200: []
+    401: []
+    500: []
+    503: []
+---
 fn listDependencyCycles() -> CyclesPage
 ```
 
@@ -3122,7 +3972,30 @@ The workspace's append-only record of every committed issue mutation, paged from
 - `limit` — Maximum number of records to return, from 1 to 10000. A value outside that range — `0` included — is a 400 `invalid_argument`. THERE IS NO UNLIMITED READ HERE, and `0` does NOT mean unlimited as it does on `GET /v0/beads/issues`. A caller resuming from an old checkpoint would otherwise ask one process to buffer the entire retained window — a hundred thousand records under the shipped `events-journal-retain-rows` floor — and encode it into a single response. The ceiling is unconditional and does not depend on the bind mode. The default of 1000 is deliberately much larger than the issue listings' 50: a journal consumer is a machine draining a backlog in order rather than a person reading a page, and the number that matters to it is round trips to catch up. A FULL PAGE DOES NOT MEAN THERE IS MORE, and a short one does not mean there is not. Compare the last record's `seq` against `head`; that is the only correct test, and it is why this envelope carries no `has_more`.
 
 ```lumen!
-/// openapi = { operationId = "listEvents", operationPath = "v0/listEvents", kind = "fn", method = "GET", path = "/v0/beads/events", params = { since = { in = "query", name = "since" }, limit = { in = "query", name = "limit" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 409 = ["events_journal_disabled"], 410 = ["events_journal_truncated"], 500 = [], 503 = [] }, failure = "ListEventsFailure" }
+---
+openapi:
+  operationId: listEvents
+  operationPath: v0/listEvents
+  kind: fn
+  method: GET
+  path: /v0/beads/events
+  params:
+    since:
+      in: query
+      name: since
+    limit:
+      in: query
+      name: limit
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    409: [events_journal_disabled]
+    410: [events_journal_truncated]
+    500: []
+    503: []
+  failure: ListEventsFailure
+---
 fn listEvents(
   since: integer { format: "int64", minimum: 0 },
   limit?: integer { default: 1000, maximum: 10000, minimum: 1 }
@@ -3191,7 +4064,183 @@ Issues under the same default exclusions `bd list` applies (closed and custom do
 - `brief` — Omit the free-form text from every item: `description`, `design`, `acceptance_criteria`, `notes`, `payload` and `waiters` are not selected. Filtering is unaffected, because it selects rows and this selects fields. Default false, so the payload is unchanged for a client that does not ask. The response carries no marker for the omission, so an omitted field is indistinguishable from a genuinely empty one: only the client that sent this parameter knows the rows are partial. Fetch a whole issue with `GET /v0/beads/issues/{id}`.
 
 ```lumen!
-/// openapi = { operationId = "listIssues", operationPath = "v0/listIssues", kind = "fn", method = "GET", path = "/v0/beads/issues", params = { status = { in = "query", name = "status" }, type = { in = "query", name = "type" }, assignee = { in = "query", name = "assignee" }, label = { in = "query", name = "label" }, label_any = { in = "query", name = "label_any" }, exclude_label = { in = "query", name = "exclude_label" }, parent = { in = "query", name = "parent" }, all = { in = "query", name = "all" }, include_templates = { in = "query", name = "include_templates" }, include_gates = { in = "query", name = "include_gates" }, include_infra = { in = "query", name = "include_infra" }, include_ephemeral = { in = "query", name = "include_ephemeral" }, created_before = { in = "query", name = "created_before" }, created_after = { in = "query", name = "created_after" }, metadata_field = { in = "query", name = "metadata_field" }, has_metadata_key = { in = "query", name = "has_metadata_key" }, q = { in = "query", name = "q" }, no_assignee = { in = "query", name = "no_assignee" }, title = { in = "query", name = "title" }, id = { in = "query", name = "id" }, title_contains = { in = "query", name = "title_contains" }, desc_contains = { in = "query", name = "desc_contains" }, notes_contains = { in = "query", name = "notes_contains" }, external_contains = { in = "query", name = "external_contains" }, external_ref = { in = "query", name = "external_ref" }, spec = { in = "query", name = "spec" }, label_pattern = { in = "query", name = "label_pattern" }, label_regex = { in = "query", name = "label_regex" }, updated_after = { in = "query", name = "updated_after" }, updated_before = { in = "query", name = "updated_before" }, closed_after = { in = "query", name = "closed_after" }, closed_before = { in = "query", name = "closed_before" }, defer_after = { in = "query", name = "defer_after" }, defer_before = { in = "query", name = "defer_before" }, due_after = { in = "query", name = "due_after" }, due_before = { in = "query", name = "due_before" }, priority = { in = "query", name = "priority" }, priority_min = { in = "query", name = "priority_min" }, priority_max = { in = "query", name = "priority_max" }, empty_description = { in = "query", name = "empty_description" }, no_labels = { in = "query", name = "no_labels" }, no_parent = { in = "query", name = "no_parent" }, exclude_type = { in = "query", name = "exclude_type" }, exclude_status = { in = "query", name = "exclude_status" }, pinned = { in = "query", name = "pinned" }, no_pinned = { in = "query", name = "no_pinned" }, deferred = { in = "query", name = "deferred" }, overdue = { in = "query", name = "overdue" }, mol_type = { in = "query", name = "mol_type" }, wisp_type = { in = "query", name = "wisp_type" }, sort = { in = "query", name = "sort" }, cursor = { in = "query", name = "cursor" }, limit = { in = "query", name = "limit" }, brief = { in = "query", name = "brief" } }, codeStatus = { 200 = [], 400 = ["invalid_argument", "invalid_cursor"], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: listIssues
+  operationPath: v0/listIssues
+  kind: fn
+  method: GET
+  path: /v0/beads/issues
+  params:
+    status:
+      in: query
+      name: status
+    type:
+      in: query
+      name: type
+    assignee:
+      in: query
+      name: assignee
+    label:
+      in: query
+      name: label
+    label_any:
+      in: query
+      name: label_any
+    exclude_label:
+      in: query
+      name: exclude_label
+    parent:
+      in: query
+      name: parent
+    all:
+      in: query
+      name: all
+    include_templates:
+      in: query
+      name: include_templates
+    include_gates:
+      in: query
+      name: include_gates
+    include_infra:
+      in: query
+      name: include_infra
+    include_ephemeral:
+      in: query
+      name: include_ephemeral
+    created_before:
+      in: query
+      name: created_before
+    created_after:
+      in: query
+      name: created_after
+    metadata_field:
+      in: query
+      name: metadata_field
+    has_metadata_key:
+      in: query
+      name: has_metadata_key
+    q:
+      in: query
+      name: q
+    no_assignee:
+      in: query
+      name: no_assignee
+    title:
+      in: query
+      name: title
+    id:
+      in: query
+      name: id
+    title_contains:
+      in: query
+      name: title_contains
+    desc_contains:
+      in: query
+      name: desc_contains
+    notes_contains:
+      in: query
+      name: notes_contains
+    external_contains:
+      in: query
+      name: external_contains
+    external_ref:
+      in: query
+      name: external_ref
+    spec:
+      in: query
+      name: spec
+    label_pattern:
+      in: query
+      name: label_pattern
+    label_regex:
+      in: query
+      name: label_regex
+    updated_after:
+      in: query
+      name: updated_after
+    updated_before:
+      in: query
+      name: updated_before
+    closed_after:
+      in: query
+      name: closed_after
+    closed_before:
+      in: query
+      name: closed_before
+    defer_after:
+      in: query
+      name: defer_after
+    defer_before:
+      in: query
+      name: defer_before
+    due_after:
+      in: query
+      name: due_after
+    due_before:
+      in: query
+      name: due_before
+    priority:
+      in: query
+      name: priority
+    priority_min:
+      in: query
+      name: priority_min
+    priority_max:
+      in: query
+      name: priority_max
+    empty_description:
+      in: query
+      name: empty_description
+    no_labels:
+      in: query
+      name: no_labels
+    no_parent:
+      in: query
+      name: no_parent
+    exclude_type:
+      in: query
+      name: exclude_type
+    exclude_status:
+      in: query
+      name: exclude_status
+    pinned:
+      in: query
+      name: pinned
+    no_pinned:
+      in: query
+      name: no_pinned
+    deferred:
+      in: query
+      name: deferred
+    overdue:
+      in: query
+      name: overdue
+    mol_type:
+      in: query
+      name: mol_type
+    wisp_type:
+      in: query
+      name: wisp_type
+    sort:
+      in: query
+      name: sort
+    cursor:
+      in: query
+      name: cursor
+    limit:
+      in: query
+      name: limit
+    brief:
+      in: query
+      name: brief
+  codeStatus:
+    200: []
+    400: [invalid_argument, invalid_cursor]
+    401: []
+    500: []
+    503: []
+---
 fn listIssues(
   status?: [ string ],
   type?: string,
@@ -3259,7 +4308,24 @@ Every memory this workspace holds, optionally narrowed by `search`. It is the pl
 - `search` — Narrows the answer to memories that MATCH: a memory matches when the lowercase of its key, or the lowercase of its value, contains the lowercase of this term. Absent or empty means everything, and a term nothing matches is a `200` with an empty `items`. IT IS A SUBSTRING MATCH, NOT THE `issues:query` EXPRESSION LANGUAGE, and it is spelled `search` rather than `q` FOR THAT REASON. On `GET /v0/beads/issues:query`, `q` is a boolean expression over issue fields that is refused when it does not parse; here there is nothing to parse, no vocabulary and no refusal — every string is a legal search term, `status=open` included, and it is matched literally. Two names because two questions: a client that sent this operation the other `q` would otherwise get a literal substring search back instead of an error. The term reaches the role UNFOLDED. Case folding is the role's, so that this surface and `bd memories` cannot come to disagree about what matching means; a client sends what its user typed.
 
 ```lumen!
-/// openapi = { operationId = "listMemories", operationPath = "v0/listMemories", kind = "fn", method = "GET", path = "/v0/beads/memories", params = { search = { in = "query", name = "search" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: listMemories
+  operationPath: v0/listMemories
+  kind: fn
+  method: GET
+  path: /v0/beads/memories
+  params:
+    search:
+      in: query
+      name: search
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    500: []
+    503: []
+---
 fn listMemories(
   search?: string
 ) -> MemoriesPage
@@ -3291,7 +4357,75 @@ Unblocked, open work, ordered by the requested sort policy. Items are `IssueWith
 - `brief` — Omit the free-form text from every item: `description`, `design`, `acceptance_criteria`, `notes`, `payload` and `waiters` are not selected. Filtering is unaffected, because it selects rows and this selects fields. Default false, so the payload is unchanged for a client that does not ask. The response carries no marker for the omission, so an omitted field is indistinguishable from a genuinely empty one: only the client that sent this parameter knows the rows are partial. Fetch a whole issue with `GET /v0/beads/issues/{id}`.
 
 ```lumen!
-/// openapi = { operationId = "listReadyWork", operationPath = "v0/listReadyWork", kind = "fn", method = "GET", path = "/v0/beads/ready", params = { assignee = { in = "query", name = "assignee" }, unassigned = { in = "query", name = "unassigned" }, type = { in = "query", name = "type" }, exclude_type = { in = "query", name = "exclude_type" }, label = { in = "query", name = "label" }, label_any = { in = "query", name = "label_any" }, exclude_label = { in = "query", name = "exclude_label" }, label_pattern = { in = "query", name = "label_pattern" }, label_regex = { in = "query", name = "label_regex" }, priority = { in = "query", name = "priority" }, parent = { in = "query", name = "parent" }, metadata_field = { in = "query", name = "metadata_field" }, has_metadata_key = { in = "query", name = "has_metadata_key" }, include_ephemeral = { in = "query", name = "include_ephemeral" }, include_deferred = { in = "query", name = "include_deferred" }, sort = { in = "query", name = "sort" }, limit = { in = "query", name = "limit" }, brief = { in = "query", name = "brief" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: listReadyWork
+  operationPath: v0/listReadyWork
+  kind: fn
+  method: GET
+  path: /v0/beads/ready
+  params:
+    assignee:
+      in: query
+      name: assignee
+    unassigned:
+      in: query
+      name: unassigned
+    type:
+      in: query
+      name: type
+    exclude_type:
+      in: query
+      name: exclude_type
+    label:
+      in: query
+      name: label
+    label_any:
+      in: query
+      name: label_any
+    exclude_label:
+      in: query
+      name: exclude_label
+    label_pattern:
+      in: query
+      name: label_pattern
+    label_regex:
+      in: query
+      name: label_regex
+    priority:
+      in: query
+      name: priority
+    parent:
+      in: query
+      name: parent
+    metadata_field:
+      in: query
+      name: metadata_field
+    has_metadata_key:
+      in: query
+      name: has_metadata_key
+    include_ephemeral:
+      in: query
+      name: include_ephemeral
+    include_deferred:
+      in: query
+      name: include_deferred
+    sort:
+      in: query
+      name: sort
+    limit:
+      in: query
+      name: limit
+    brief:
+      in: query
+      name: brief
+  codeStatus:
+    200: []
+    400: []
+    401: []
+    500: []
+    503: []
+---
 fn listReadyWork(
   assignee?: string,
   unassigned?: bool,
@@ -3325,7 +4459,31 @@ THE ISSUES ON THE FAR END of this issue's edges, in the direction the request na
 - `type` — Edge types to include. Repeat the parameter. Empty means every type. `GET /v0/beads/dependencies`'s `type` exactly: the vocabulary is OPEN, so an unrecognized value is not an error and simply matches no edge, while a value no edge could ever carry — empty, or longer than the column — is a 400 `invalid_argument` with `param: "type"`. The filter narrows EDGES, never the anchor. An issue whose every edge it rejects is answered with an empty `items` and not with a 404, which is a different fact from an id that names nothing.
 
 ```lumen!
-/// openapi = { operationId = "listRelatedIssues", operationPath = "v0/listRelatedIssues", kind = "fn", method = "GET", path = "/v0/beads/issues/{id}/related", params = { id = { in = "path", name = "id" }, direction = { in = "query", name = "direction" }, type = { in = "query", name = "type" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 404 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: listRelatedIssues
+  operationPath: v0/listRelatedIssues
+  kind: fn
+  method: GET
+  path: /v0/beads/issues/{id}/related
+  params:
+    id:
+      in: path
+      name: id
+    direction:
+      in: query
+      name: direction
+    type:
+      in: query
+      name: type
+  codeStatus:
+    200: []
+    400: []
+    401: []
+    404: []
+    500: []
+    503: []
+---
 fn listRelatedIssues(
   id: string,
   direction: "out" | "in",
@@ -3340,7 +4498,19 @@ List the workspace's stored settings
 The SETTINGS stored in the workspace database, which is the plane `bd config list` reads. It is not the effective configuration: values that reach a running `bd` from `config.yaml`, from environment variables or from git config are absent and cannot be here, because they are files and variables on the CLIENT's machine and this server answers for the database. `bd config show` is the multi-source view and has no HTTP operation for the same reason. IT IS NOT EVERY ROW OF THAT TABLE. Keys under `kv.` are omitted — the generic `bd kv` namespace and the `bd remember` memories nested under it. Those rows are USER DATA that rides in the settings table because there is one table, not because they are settings, and enumerating them here published a workspace's memories, key and value, to anything that could reach this port. `bd config list` omits them too: the exclusion is in the shared role both doors call, so the two cannot drift. `getSetting` still answers a `kv.` key NAMED EXACTLY, and this operation is where it stopped being discoverable. SETTINGS WHOSE KEY MARKS THEM AS CREDENTIAL-BEARING ARE WITHHELD. Their entry is present with `redacted: true` and no `value`, so a client can see that the key is configured without the surface handing a secret to every process that can reach the port. A CONFIGURED BEARER DOES NOT NARROW IT: authentication on this surface is a deployment posture and the credential, where there is one, is a single shared token that names nobody — it decides WHO may call, never what a caller who is let in may read — and there is no TLS either. The rule is the KEY's and is the same for every caller. See `Setting`, and `PUT` on this key's own path for the write half, which withholds the value in its response for the same reason and permits the write. The envelope is the paginated one and `has_more` is always false today: settings are a keyed namespace a workspace holds tens of, not a collection to scan, so the whole plane is returned in one page. The envelope is used anyway because entries are ordered by key, which makes a keyset cursor expressible later without a breaking change.
 
 ```lumen!
-/// openapi = { operationId = "listSettings", operationPath = "v0/listSettings", kind = "fn", method = "GET", path = "/v0/beads/config", codeStatus = { 200 = [], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: listSettings
+  operationPath: v0/listSettings
+  kind: fn
+  method: GET
+  path: /v0/beads/config
+  codeStatus:
+    200: []
+    401: []
+    500: []
+    503: []
+---
 fn listSettings() -> SettingsPage
 ```
 
@@ -3357,7 +4527,36 @@ The `bd query` expression language over HTTP: field comparisons combined with `A
 - `limit` — Maximum number of items to return. `0` means unlimited, exactly as `bd query --limit 0` does — the two surfaces read the same shared default (`workapi.DefaultQueryLimit`, the value `bd query --limit` registers) and the same zero semantics. A negative value is a 400. The same mode-dependent refusal the issue listing carries applies here: under `--allow-non-loopback`, `limit=0` is refused with 400 `invalid_argument`, `param: "limit"`, `reason: "invalid_value"`.
 
 ```lumen!
-/// openapi = { operationId = "queryIssues", operationPath = "v0/queryIssues", kind = "fn", method = "GET", path = "/v0/beads/issues:query", params = { q = { in = "query", name = "q" }, all = { in = "query", name = "all" }, sort = { in = "query", name = "sort" }, reverse = { in = "query", name = "reverse" }, limit = { in = "query", name = "limit" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: queryIssues
+  operationPath: v0/queryIssues
+  kind: fn
+  method: GET
+  path: /v0/beads/issues:query
+  params:
+    q:
+      in: query
+      name: q
+    all:
+      in: query
+      name: all
+    sort:
+      in: query
+      name: sort
+    reverse:
+      in: query
+      name: reverse
+    limit:
+      in: query
+      name: limit
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    500: []
+    503: []
+---
 fn queryIssues(
   q: string,
   all?: bool { default: false },
@@ -3384,7 +4583,48 @@ Reverts every in-progress issue whose LEASE has gone stale back to ready: the le
 - `older_than_seconds` — The grace window past a lease's own expiry, in seconds (fractions allowed): only a lease that expired more than this long ago is eligible. Absent means `0`, every currently expired lease. A negative value is refused.
 
 ```lumen!
-/// openapi = { operationId = "reclaimIssues", operationPath = "v0/reclaimIssues", kind = "command", method = "POST", path = "/v0/beads/issues:reclaim", params = { actor = { in = "body", name = "actor" }, any_replica = { in = "body", name = "any_replica" }, assignees = { in = "body", name = "assignees" }, dry_run = { in = "body", name = "dry_run" }, exclude_labels = { in = "body", name = "exclude_labels" }, ids = { in = "body", name = "ids" }, labels = { in = "body", name = "labels" }, labels_any = { in = "body", name = "labels_any" }, older_than_seconds = { in = "body", name = "older_than_seconds" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: reclaimIssues
+  operationPath: v0/reclaimIssues
+  kind: command
+  method: POST
+  path: /v0/beads/issues:reclaim
+  params:
+    actor:
+      in: body
+      name: actor
+    any_replica:
+      in: body
+      name: any_replica
+    assignees:
+      in: body
+      name: assignees
+    dry_run:
+      in: body
+      name: dry_run
+    exclude_labels:
+      in: body
+      name: exclude_labels
+    ids:
+      in: body
+      name: ids
+    labels:
+      in: body
+      name: labels
+    labels_any:
+      in: body
+      name: labels_any
+    older_than_seconds:
+      in: body
+      name: older_than_seconds
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    500: []
+    503: []
+---
 fn reclaimIssues(
   actor: string,
   any_replica?: bool,
@@ -3410,7 +4650,36 @@ The claim's inverse, and what `bd unclaim` spells. It ends the OWNERSHIP and lea
 - `force` — Bypass the ownership fence, so an actor that is not the holder may release the claim. It is the escape hatch `bd unclaim --force` spells, for an abandoned claim whose holder crashed. IT BYPASSES THE FENCE AND NOTHING ELSE. It does not make an unheld row releasable, it does not make a closed one releasable, and it never bypasses a precondition — sending it beside `expected_assignee` is a 400 rather than a silent win for either.
 
 ```lumen!
-/// openapi = { operationId = "releaseIssue", operationPath = "v0/releaseIssue", kind = "command", method = "POST", path = "/v0/beads/issues/{id}:release", params = { id = { in = "path", name = "id" }, actor = { in = "body", name = "actor" }, expected_assignee = { in = "body", name = "expected_assignee" }, force = { in = "body", name = "force" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 409 = ["already_claimed", "not_releasable", "precondition_failed"], 500 = [], 503 = [] }, failure = "ReleaseIssueFailure" }
+---
+openapi:
+  operationId: releaseIssue
+  operationPath: v0/releaseIssue
+  kind: command
+  method: POST
+  path: /v0/beads/issues/{id}:release
+  params:
+    id:
+      in: path
+      name: id
+    actor:
+      in: body
+      name: actor
+    expected_assignee:
+      in: body
+      name: expected_assignee
+    force:
+      in: body
+      name: force
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    404: []
+    409: [already_claimed, not_releasable, precondition_failed]
+    500: []
+    503: []
+  failure: ReleaseIssueFailure
+---
 fn releaseIssue(
   id: string,
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
@@ -3429,7 +4698,27 @@ Stores one memory in the workspace's persistent memory plane — the operation b
 - `key` — The key to store under. OMIT IT to have the server derive one from `content`; the response's `key` is then how the caller learns where the memory landed. Supplied, it is used verbatim — no trimming, no slugging, no charset restriction. A key carrying a control character is storable this way and by `bd remember --key`, and is then unreachable through `GET`/`DELETE /v0/beads/memories/{key}`, which refuse one: see those operations.
 
 ```lumen!
-/// openapi = { operationId = "rememberMemory", operationPath = "v0/rememberMemory", kind = "command", method = "POST", path = "/v0/beads/memories", params = { content = { in = "body", name = "content" }, key = { in = "body", name = "key" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: rememberMemory
+  operationPath: v0/rememberMemory
+  kind: command
+  method: POST
+  path: /v0/beads/memories
+  params:
+    content:
+      in: body
+      name: content
+    key:
+      in: body
+      name: key
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    500: []
+    503: []
+---
 fn rememberMemory(
   content: string,
   key?: string
@@ -3447,7 +4736,30 @@ Removes exactly the edge the request names — source, target — and at most th
 - `issue_id` — The edge's SOURCE — the issue that depends on the other end. An EXACT canonical id: there is no fuzzy, prefix or substring resolution on this surface.
 
 ```lumen!
-/// openapi = { operationId = "removeDependency", operationPath = "v0/removeDependency", kind = "command", method = "POST", path = "/v0/beads/dependencies:remove", params = { actor = { in = "body", name = "actor" }, depends_on_id = { in = "body", name = "depends_on_id" }, issue_id = { in = "body", name = "issue_id" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: removeDependency
+  operationPath: v0/removeDependency
+  kind: command
+  method: POST
+  path: /v0/beads/dependencies:remove
+  params:
+    actor:
+      in: body
+      name: actor
+    depends_on_id:
+      in: body
+      name: depends_on_id
+    issue_id:
+      in: body
+      name: issue_id
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    500: []
+    503: []
+---
 fn removeDependency(
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
   depends_on_id: string { maxLength: 255, minLength: 1 },
@@ -3467,7 +4779,36 @@ Moves the literal `closed` status and every configured done status back to `open
 - `reason` — Why the issue is being reopened. Recorded on the `reopened` EVENT this move records — not on a field of the issue, and not carried in the response, so a caller that wants it back reads the issue's events. Refused for control characters, and bounded by what the column holds rather than by the number above.
 
 ```lumen!
-/// openapi = { operationId = "reopenIssue", operationPath = "v0/reopenIssue", kind = "command", method = "POST", path = "/v0/beads/issues/{id}:reopen", params = { id = { in = "path", name = "id" }, actor = { in = "body", name = "actor" }, expected_version = { in = "body", name = "expected_version" }, reason = { in = "body", name = "reason" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 409 = ["precondition_failed"], 500 = [], 503 = [] }, failure = "ReopenIssueFailure" }
+---
+openapi:
+  operationId: reopenIssue
+  operationPath: v0/reopenIssue
+  kind: command
+  method: POST
+  path: /v0/beads/issues/{id}:reopen
+  params:
+    id:
+      in: path
+      name: id
+    actor:
+      in: body
+      name: actor
+    expected_version:
+      in: body
+      name: expected_version
+    reason:
+      in: body
+      name: reason
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    404: []
+    409: [precondition_failed]
+    500: []
+    503: []
+  failure: ReopenIssueFailure
+---
 fn reopenIssue(
   id: string,
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
@@ -3486,7 +4827,27 @@ Stores one setting, REPLACING any value already there — the write `bd config s
 - `value` — The value to store, VERBATIM. It is not trimmed and not character-filtered: two of the keys this plane holds carry structured configuration a filter would corrupt. IT IS BOUNDED AT 65535 BYTES, which is the storage column, and the refusal is a `400` naming this member rather than the `500` the column would otherwise produce for a request the caller could have fixed. BYTES rather than characters, because that is how the column counts: 40000 multi-byte characters overflow it and 65000 ASCII ones do not. The 1 MiB body cap every operation shares still applies above this and is never the binding limit here. The bound is NOT the one `addComment`'s `text` carries, and the difference is what the two members are for. A comment is a document — a stack trace, a diff, a captured transcript — so its column is `LONGTEXT`. A setting is a value: nothing this plane holds is a megabyte of configuration, so the narrow bound is the honest description rather than a limitation to widen later. The empty string is a legal value and is stored. Read back it is INDISTINGUISHABLE from a key nothing ever set — `Setting.value` is absent for both — which is this plane's shipped conflation rather than something this operation introduces. A caller that means "remove it" sends `DELETE`. What comes back is this value, for every key this plane accepts: the one stored key with a normalization step is `issue_prefix`, which is also the one key this plane refuses, so no write through this door is transformed on its way in. The one thing the response may not repeat is a value the KEY marks credential-bearing; see the operation.
 
 ```lumen!
-/// openapi = { operationId = "setSetting", operationPath = "v0/setSetting", kind = "idempotent command", method = "PUT", path = "/v0/beads/config/{key}", params = { key = { in = "path", name = "key" }, value = { in = "body", name = "value" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: setSetting
+  operationPath: v0/setSetting
+  kind: idempotent command
+  method: PUT
+  path: /v0/beads/config/{key}
+  params:
+    key:
+      in: path
+      name: key
+    value:
+      in: body
+      name: value
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    500: []
+    503: []
+---
 fn setSetting(
   key: string { minLength: 1 },
   value: string
@@ -3510,7 +4871,48 @@ Bulk clearance of CLOSED beads from ONE tier: the operation behind `bd purge` (`
 - `tier` — Which plane to clear. `ephemeral` is the wisp tier (`bd purge`) and `durable` is the issue tier (`bd prune`). The two are DISJOINT: a sweep of one can never touch a bead of the other. Required, with no default — a caller handed the wrong tier has nothing to notice until the beads are gone. `wisps-plane` is a THIRD, wider tier: it clears the whole wisps table (ephemeral beads) AND any durable bead with no history row, in one pass. Behind the `issues.sweep.wispsPlane` behavior token: an older server answers `invalid_value` for this member, since it predates the token and knows only the first two values.
 
 ```lumen!
-/// openapi = { operationId = "sweepIssues", operationPath = "v0/sweepIssues", kind = "command", method = "POST", path = "/v0/beads/issues:sweep", params = { actor = { in = "body", name = "actor" }, closed_before = { in = "body", name = "closed_before" }, dry_run = { in = "body", name = "dry_run" }, limit = { in = "body", name = "limit" }, pattern = { in = "body", name = "pattern" }, protect_live_dependents = { in = "body", name = "protect_live_dependents" }, protect_referenced = { in = "body", name = "protect_referenced" }, retain_ids = { in = "body", name = "retain_ids" }, tier = { in = "body", name = "tier" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: sweepIssues
+  operationPath: v0/sweepIssues
+  kind: command
+  method: POST
+  path: /v0/beads/issues:sweep
+  params:
+    actor:
+      in: body
+      name: actor
+    closed_before:
+      in: body
+      name: closed_before
+    dry_run:
+      in: body
+      name: dry_run
+    limit:
+      in: body
+      name: limit
+    pattern:
+      in: body
+      name: pattern
+    protect_live_dependents:
+      in: body
+      name: protect_live_dependents
+    protect_referenced:
+      in: body
+      name: protect_referenced
+    retain_ids:
+      in: body
+      name: retain_ids
+    tier:
+      in: body
+      name: tier
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    500: []
+    503: []
+---
 fn sweepIssues(
   actor?: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
   closed_before?: string { format: "date-time" },
@@ -3533,7 +4935,24 @@ Removes the setting stored under one key — the write `bd config unset` spells.
 - `key` — Exact setting key, used verbatim. Keys routinely contain dots (`status.custom`); they occupy one path segment and are percent-decoded once.
 
 ```lumen!
-/// openapi = { operationId = "unsetSetting", operationPath = "v0/unsetSetting", kind = "idempotent command", method = "DELETE", path = "/v0/beads/config/{key}", params = { key = { in = "path", name = "key" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+---
+openapi:
+  operationId: unsetSetting
+  operationPath: v0/unsetSetting
+  kind: idempotent command
+  method: DELETE
+  path: /v0/beads/config/{key}
+  params:
+    key:
+      in: path
+      name: key
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    500: []
+    503: []
+---
 fn unsetSetting(
   key: string { minLength: 1 }
 ) -> RemovedSetting
@@ -3558,7 +4977,60 @@ Partial update of one named issue. A plain `PATCH` rather than a custom method, 
 - `force_notes_overwrite` — Bypasses ONLY the refusal on a `patch.notes` that would replace existing non-empty notes with different non-empty content (an explicit clear is not fenced). It requires `patch.notes` — a request setting it without one is a `400` — and, UNLIKE `force_assignee_transfer`, it has no `expected_assignee` exemption: there is no compare-and-set that authorizes a notes overwrite, so combining the two is legal and each answers its own question.
 
 ```lumen!
-/// openapi = { operationId = "updateIssue", operationPath = "v0/updateIssue", kind = "command", method = "PATCH", path = "/v0/beads/issues/{id}", params = { id = { in = "path", name = "id" }, actor = { in = "body", name = "actor" }, allow_template = { in = "body", name = "allow_template" }, claim = { in = "body", name = "claim" }, expected_assignee = { in = "body", name = "expected_assignee" }, expected_status = { in = "body", name = "expected_status" }, expected_version = { in = "body", name = "expected_version" }, force_assignee_transfer = { in = "body", name = "force_assignee_transfer" }, force_claim_blocked = { in = "body", name = "force_claim_blocked" }, force_close_policy = { in = "body", name = "force_close_policy" }, force_notes_overwrite = { in = "body", name = "force_notes_overwrite" }, patch = { in = "body", name = "patch" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 409 = ["already_claimed", "dependency_cycle", "dependency_exists", "not_claimable", "not_closable", "notes_overwrite_refused", "precondition_failed", "template_read_only"], 500 = [], 503 = [] }, failure = "UpdateIssueFailure" }
+---
+openapi:
+  operationId: updateIssue
+  operationPath: v0/updateIssue
+  kind: command
+  method: PATCH
+  path: /v0/beads/issues/{id}
+  params:
+    id:
+      in: path
+      name: id
+    actor:
+      in: body
+      name: actor
+    allow_template:
+      in: body
+      name: allow_template
+    claim:
+      in: body
+      name: claim
+    expected_assignee:
+      in: body
+      name: expected_assignee
+    expected_status:
+      in: body
+      name: expected_status
+    expected_version:
+      in: body
+      name: expected_version
+    force_assignee_transfer:
+      in: body
+      name: force_assignee_transfer
+    force_claim_blocked:
+      in: body
+      name: force_claim_blocked
+    force_close_policy:
+      in: body
+      name: force_close_policy
+    force_notes_overwrite:
+      in: body
+      name: force_notes_overwrite
+    patch:
+      in: body
+      name: patch
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    404: []
+    409: [already_claimed, dependency_cycle, dependency_exists, not_claimable, not_closable, notes_overwrite_refused, precondition_failed, template_read_only]
+    500: []
+    503: []
+  failure: UpdateIssueFailure
+---
 fn updateIssue(
   id: string,
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
@@ -3585,7 +5057,32 @@ The same journal as `listEvents`, PUSHED: a held-open `text/event-stream` respon
 - `Last_Event_ID` (wire `Last-Event-ID`) — The last `seq` this client processed, as emitted in the `id:` field of a previous event. Present, it REPLACES `since` as the resume point. This is the standard SSE reconnection header and browsers attach it automatically, which is the whole reason it outranks the query parameter: an `EventSource` reconnects to the URL it was built with, so honoring `since` there would re-deliver every record since the consumer started on every reconnect. A NONEMPTY value that is not a non-negative 64-bit integer is a 400 `invalid_argument` naming this header, rather than a silent fallback to `since`: a client that invented its own id has a broken checkpoint, and a stream that quietly started somewhere else would look correct and lose records. An EMPTY value is treated exactly as an absent one — `since` decides — because it says the same thing: no id yet. A client or intermediary that always sets the header sends it empty on the first connect, and refusing that would break the one request this header exists to make work.
 
 ```lumen!
-/// openapi = { operationId = "watchEvents", operationPath = "v0/watchEvents", kind = "fn", method = "GET", path = "/v0/beads/events:watch", streaming = true, callableViaCall = false, params = { since = { in = "query", name = "since" }, Last_Event_ID = { in = "header", name = "Last-Event-ID" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 409 = ["events_journal_disabled"], 410 = ["events_journal_truncated"], 500 = [], 503 = ["busy", "db_unavailable", "events_watch_saturated"] }, failure = "WatchEventsFailure" }
+---
+openapi:
+  operationId: watchEvents
+  operationPath: v0/watchEvents
+  kind: fn
+  method: GET
+  path: /v0/beads/events:watch
+  streaming: true
+  callableViaCall: false
+  params:
+    since:
+      in: query
+      name: since
+    Last_Event_ID:
+      in: header
+      name: Last-Event-ID
+  codeStatus:
+    200: []
+    400: [invalid_argument]
+    401: []
+    409: [events_journal_disabled]
+    410: [events_journal_truncated]
+    500: []
+    503: [busy, db_unavailable, events_watch_saturated]
+  failure: WatchEventsFailure
+---
 fn watchEvents(
   since: integer { format: "int64", minimum: 0 },
   Last_Event_ID?: integer { format: "int64", minimum: 0 }
