@@ -68,7 +68,7 @@ not a hard gate).
 
 - **Global identity = `{ authority, type }`** (a `TypeRef`). `authority` is a **URL** — the Package's
   versioned global identity (for now, the defining spec document's own URL in the bdp repo; `Authority =
-  ResourceRef`, core.lumen:289). It is what a `TypeRef` carries and what every `PackageMember`
+  ResourceRef`, core [`Authority`](../../specs/src/core/core.lumen.md#authority)). It is what a `TypeRef` carries and what every `PackageMember`
   self-describes — resolvable/citeable anywhere, never assuming "this scope." A resource in the wild
   carries `type: { authority: <core.lumen URL>, type }` — it cites the very document that defines it
   ("the specification is the authority", literalized).
@@ -164,7 +164,7 @@ type Channel   is PackageMember { pushSchema?: BeadSchema, pullSchema?: BeadSche
 - **Refinement stays type-only.** `PackageMember` does NOT make ops/channels refinable: `refines` is
   a `TypeRef` naming a **bead type** only; ops/channels never refine. The base is identity + the all-members
   handle, nothing more.
-- **Re-parent:** `Operation` and `Channel` move from `is Bead` (core.lumen:590, 790) to
+- **Re-parent:** `Operation` and `Channel` move from `is Bead` (core [`Operation`](../../specs/src/core/core.lumen.md#operation), [`Channel`](../../specs/src/core/core.lumen.md#channel)) to
   `is PackageMember`, gaining the inherited identity; `BeadType` joins them in core (was headed for
   stdlib in v2).
 
@@ -173,11 +173,11 @@ type Channel   is PackageMember { pushSchema?: BeadSchema, pullSchema?: BeadSche
 ## §1 — BeadSchema: a closed structural AST that projects to a JSON Schema subset
 
 The AST route is right; raw JSON Schema is never an input a *base* implementation must parse. Changes
-from the live arm (core.lumen:547), all ruled:
+from the live arm (core [`BeadSchema`](../../specs/src/core/core.lumen.md#beadschema)), all ruled:
 
 - **DROP `Nominal`.** Its open `refinement?` bag was a non-starter; a schema value is either a
   **structure** (the structural arms) or a **reference** (`Ref`) — no third thing. (Closes the
-  in-source open question at core.lumen:544.)
+  in-source open question on core [`BeadSchema`](../../specs/src/core/core.lumen.md#beadschema).)
 - **ADD `Ref { to?: TypeRef }` — a resource reference (`ref<T>`)** — the spelling that was missing
   entirely (the gap behind Donna's "TypeRef smell"). Naming (Donna's Q): kept **`Ref`** (not
   `ResourceRef` — that collides with core's `Authority = ResourceRef`; and `Ref` matches `ref<T>`).
@@ -359,7 +359,7 @@ locally mounted tree, with a few exact-match escapes:
 - The binding node at `/sys/packages/<binding>` **is** the binding record (`{authority, version}`);
   members are its children. No separate bindings table. (The 0.2.4 `Package` bead, when it lands, slots
   in here non-breaking.)
-- `/sys/` keeps package infra from colliding with user beads (`sys` reserved, core.lumen:284).
+- `/sys/` keeps package infra from colliding with user beads (`sys` reserved, core [`PathString`](../../specs/src/core/core.lumen.md#pathstring)).
   **`packages`** is the bead namespace (where mounted members are parked); **`reflect`** is the CLI
   verb over them — distinct things, deliberately.
 - **Reserved bindings:**
