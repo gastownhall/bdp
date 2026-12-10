@@ -390,7 +390,7 @@ checks per service, both waves together.
 | bdp-rs, branch `shelly/stdlib-list-experiment` (`query`, cut `export`, `import`) | 68 | 12: no `count`, `getMany`, `deleteMany`, `batch` | 2: gap 11 |
 | bdp-rs, in-memory store | 63 | 19: those, and no `query` | 2: gap 11 |
 | bdp-rs, file store | 64 | 19 | `bd versions`: it keeps no revisions |
-| typegraph-bdp, sqlite | 60 | 20: those, and no `matches`, no `import` | 2: gap 11 |
+| typegraph-bdp, sqlite | 60 | 20: those, and no `matches`, no `export` | 2: gap 11 |
 
 - **Every refusal sends nothing, exits 3, and names the operation that is missing.** Nothing
   fails in any other way on any of the five.
