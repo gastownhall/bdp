@@ -1,0 +1,391 @@
+// GENERATED — do not edit. Derived from stdlib.lumen.md by
+// scripts/lumen-md-extract.py (extract of the ```lumen!``` fences).
+
+/// description: Free text — a nominal string.
+type text is string
+
+/// description: Annotation — a rev-neutral resource that points AT a target resource and carries its own payload.
+abstract type Annotation is Bead {
+  /// description: The annotated resource, as a soft reference.
+  target: ref<resource>,
+}
+
+/// description: Comment — free-text commentary on a target resource.
+type Comment is Annotation {
+  /// description: The comment text.
+  body:            text,
+
+  /// description: Computed: the creating actor, projected from the Comment's provenance. It is not a write input.
+  computed author: text,
+
+  /// description: Optional: a soft reference to the parent comment.
+  inReplyTo?:      ref<Comment>,
+}
+
+/// description: Label — a named tag on a target resource.
+type Label is Annotation {
+  /// description: The tag. Together with `target`, it is the natural key, which 0.2.3 enforces with a package-layer upsert guard (§1.2).
+  name: text,
+}
+
+/// description: The full query predicate — the rich form of list's flat [[core.lumen#Filter]].
+type QueryExpr = union {
+  /// description: Conjunction — every sub-expression must hold (an empty `of` is vacuously true).
+  all  { of: [ QueryExpr ] }
+  /// description: Disjunction — at least one sub-expression must hold.
+  any  { of: [ QueryExpr ] }
+  /// description: Negation.
+  not  { expr: QueryExpr }
+  /// description: A leaf — one base field condition ([[core.lumen#listCondition]]).
+  cond { condition: listCondition }
+  /// description: Traverse a relationship and match on the far end.
+  via  { edge: PathString, direction: "out" | "in" = "out", where?: QueryExpr }
+}
+
+/// description: One sort key over the result set; `sort` is an ordered list (the first key is primary).
+type Sort = {
+  /// description: The field to sort on.
+  field: FieldPath,
+
+  /// description: `asc` (the default) or `desc`.
+  order: "asc" | "desc" = "asc"
+}
+
+/// description: The full query — list's rich sibling.
+/// bdp.path: stdlib/query
+fn query(
+    /// description: Where to look.
+    scope: Scope,
+
+    /// description: The predicate.
+    where: QueryExpr,
+
+    /// description: The sort keys, primary first.
+    sort?: [ Sort ],
+
+    /// description: Projects each resource.
+    select?: selector,
+
+    /// description: Core read options ([[core.lumen#ReadRequest]]).
+    request?: ReadRequest
+  ) -> snapshot<Resource>
+
+/// description: How a search matches — `lexical` (substring / full-text, the floor for any `search` service).
+type SearchMode = "lexical" | "semantic" | "hybrid"
+
+/// description: One ranked search result — the matched resource.
+type SearchHit = {
+  /// description: The matched resource.
+  resource: ref<resource>,
+
+  /// description: Its relevance: higher is better. The scale is set by the service and is comparable only within one response.
+  score:    number,
+
+  /// description: An optional highlighted excerpt.
+  snippet?: string
+}
+
+/// description: Ranked text search over resource bodies in `scope` — the matches for `text`, best first.
+/// cli.name: "search"
+/// bdp.path: stdlib/search
+fn search(
+    scope:   Scope,
+
+    /// description: What to search for (positional).
+    /// cli.positional: 0
+    text:    string,
+
+    /// description: Pre-filters the corpus, with the same predicate language as `query`.
+    /// cli.flag: --where
+    where?:  QueryExpr,
+
+    /// description: Lexical (the default), semantic or hybrid.
+    /// cli.flag: --mode
+    mode?:   SearchMode = "lexical",
+
+    /// description: Expands each hit's resource inline.
+    /// cli.flag: --select
+    select?: selector,
+
+    /// description: The most hits to return (`-n`).
+    /// cli.alias: -n
+    limit?:  integer
+  ) -> [ SearchHit ]
+
+/// description: One resource reached by a traversal, with the fewest hops from any root at which it was found.
+type GraphNode = {
+  /// description: The resource.
+  resource: ref<resource>,
+
+  /// description: The fewest hops from any root at which it was found.
+  depth: integer
+}
+
+/// description: One relationship traversed — the edge resource itself and its endpoints.
+type GraphEdge = {
+  /// description: The edge resource.
+  edge:   ref<resource>,
+
+  /// description: Its type path.
+  type:   PathString,
+
+  /// description: Its source endpoint.
+  source: ref<resource>,
+
+  /// description: Its target endpoint.
+  target: ref<resource>
+}
+
+/// description: The result of a `graph` traversal — the reachable nodes and the edges among them.
+type Subgraph = { nodes: [ GraphNode ], edges: [ GraphEdge ] }
+
+/// description: Traverse relationships from one or more roots into a `Subgraph`.
+/// cli.name: "graph"
+/// bdp.path: stdlib/graph
+fn graph(
+    /// description: Where to start (positional).
+    /// cli.positional: 0
+    roots:      [ ref<resource> ],
+
+    /// description: Which `rel<>` types to follow, by type-path prefix. Absent means all.
+    /// cli.flag: --edge-types
+    edgeTypes?: [ PathString ],
+
+    /// description: `out` follows source to target (the default), `in` follows target to source, and `both` follows either.
+    /// cli.flag: --direction
+    direction?: "out" | "in" | "both" = "out",
+
+    /// description: The most hops to take (`-d`). The default is 1.
+    /// cli.alias: -d
+    /// cli.flag: --depth
+    depth?:     integer = 1,
+
+    /// description: Expands each node's resource inline.
+    /// cli.flag: --select
+    select?:    selector
+  ) -> Subgraph
+
+/// description: One invocation inside a `batch` — the op to run and its `arguments`.
+type BatchItem = {
+  /// description: A caller label, echoed on the matching result.
+  id:        string,
+
+  /// description: The op to run: a primitive name like `create`, `patch` or `delete`, or an operation path like `issue/claim`.
+  op:        PathString,
+
+  /// description: Its inputs, in the same name/value shape as [[core.lumen#Request]].
+  arguments: [ { name: string, value: any } ]
+}
+
+/// description: The fate of one `BatchItem`, correlated by `id` — the item's own `Outcome` (success / failure / fault / canceled).
+type BatchResult = {
+  /// description: The item's caller label.
+  id: string,
+
+  /// description: How the item settled.
+  outcome: Outcome<any, any>
+}
+
+/// description: Run many invocations in one request.
+/// bdp.path: stdlib/batch
+command batch(
+    /// description: The invocations.
+    items: [ BatchItem ],
+
+    /// description: `false` (the default) runs the items independently and best-effort.
+    atomic?: bool = false
+  ) -> [ BatchResult ]
+
+/// description: The number of current resources in `scope` matching `where`.
+/// cli.name: "count"
+/// bdp.path: stdlib/count
+fn count(
+    /// description: Where to count.
+    scope:  Scope,
+
+    /// description: The predicate (`--where`).
+    /// cli.flag: --where
+    where?: QueryExpr
+  ) -> integer
+
+/// description: Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot.
+/// cli.name: "get"
+/// bdp.path: stdlib/getMany
+fn getMany(
+    /// description: The refs to resolve.
+    refs:    [ ref<any> ],
+
+    /// description: Projects each hit.
+    select?: selector
+  ) -> GetManyResult
+
+/// description: The result of `getMany` — the hits, each tagged with the ref passed, and the refs that did not resolve.
+type GetManyResult = {
+  /// description: The resolved hits, in request order.
+  found:   [ GetManyHit ],
+
+  /// description: The refs that did not resolve — absent, or retired (unpinned).
+  missing: [ MissingRef ]
+}
+
+/// description: One resolved hit in [[stdlib.lumen#getMany]].
+type GetManyHit = {
+  /// description: The ref the caller passed (an alias name is preserved here, though `resource.id` is the canonical target).
+  ref:      ref<any>,
+
+  /// description: The resolved representation, projected by `select`.
+  resource: Resource
+}
+
+/// description: One ref that did not resolve in [[stdlib.lumen#getMany]].
+type MissingRef = {
+  /// description: The ref that did not resolve.
+  ref:      ref<any>,
+
+  /// description: True when the target is retired (a tombstone, unpinned 410).
+  retired?: bool
+}
+
+/// description: A general-purpose scoped key-value entry.
+type KvEntry is Bead {
+  /// description: The entry's value, opaque text. The key is the resource `id`.
+  value: string,
+}
+
+/// description: Resources not updated within `olderThan` — the "possibly abandoned" view (native `bd stale`).
+/// bdp.path: stdlib/stale
+fn stale(
+    /// description: How long since the last update.
+    olderThan: Duration,
+
+    /// description: Pre-filters the set.
+    where?: QueryExpr,
+
+    /// description: Caps the result.
+    limit?: integer
+  ) -> snapshot<Resource>
+
+/// description: Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical.
+/// bdp.path: stdlib/duplicates
+fn duplicates(
+    /// description: The type to check.
+    type: PathString,
+
+    /// description: The `FieldPath` set that defines "content". A type may declare a default content key as metadata.
+    fields?: [ FieldPath ],
+
+    /// description: Pre-filters the set.
+    where?: QueryExpr
+  ) -> [ DuplicateGroup ]
+
+/// description: A set of resources sharing identical content.
+type DuplicateGroup = {
+  /// description: The duplicates.
+  members: [ ref<resource> ],
+
+  /// description: Optionally, the shared content key.
+  contentKey?: string
+}
+
+/// description: Similar (not identical) resource PAIRS, ranked — the fuzzy counterpart to `duplicates` (native `bd find-duplicates`).
+/// bdp.path: stdlib/similar
+fn similar(
+    /// description: The type to check.
+    type: PathString,
+
+    /// description: The scorer. `lexical` is the default.
+    mode?: string = "lexical",
+
+    /// description: The lowest score to report.
+    threshold?: number,
+
+    /// description: The fields to compare.
+    fields?: [ FieldPath ],
+
+    /// description: Pre-filters the set.
+    where?: QueryExpr,
+
+    /// description: Caps the result.
+    limit?: integer
+  ) -> [ SimilarPair ]
+
+/// description: One scored pair of similar resources.
+type SimilarPair = {
+  /// description: One resource of the pair.
+  a: ref<resource>,
+
+  /// description: The other.
+  b: ref<resource>,
+
+  /// description: How similar they are.
+  score: number,
+
+  /// description: Optionally, why they were judged similar.
+  reason?: string
+}
+
+/// description: Validate resources against their TYPE's declared requirements and report what is missing/ill-formed.
+/// bdp.path: stdlib/lint
+fn lint(
+    /// description: Scopes the set to check.
+    where?: QueryExpr,
+
+    /// description: Caps the result.
+    limit?: integer
+  ) -> [ LintResult ]
+
+/// description: One resource's lint findings — the resource and its list of issues (missing sections, warnings).
+type LintResult = {
+  /// description: The resource checked.
+  resource: ref<resource>,
+
+  /// description: What is wrong, such as missing sections or warnings.
+  findings: [ string ]
+}
+
+/// description: Multi-id retire — the stdlib facade over the core `delete` primitive.
+/// cli.name: "delete"
+/// bdp.path: stdlib/deleteMany
+command deleteMany(
+    refs:          [ unpinned<any> ],
+
+    /// description: Cascade intention, per target: `false`/absent restricts; `true` reaps dependents transitively.
+    cascade?:      bool = false,
+
+    /// description: Compute the full outcome — every tombstone and cascade — without committing.
+    dryRun?:       bool = false,
+
+    /// description: Revision guard; SINGLE-ref only (faults `400` when `len(refs) ≠ 1`).
+    ifRevision?:   Rev,
+
+    /// description: State guard. Retire a target only if it satisfies this Filter; else that target is `blocked`.
+    precondition?: Filter
+  ) -> [ DeleteOutcome ]
+
+/// description: The fate of one requested target in [[stdlib.lumen#deleteMany]].
+type DeleteOutcome = {
+  /// description: The target this outcome is for.
+  ref:      ref<any>,
+
+  /// description: `deleted` (tombstone minted), `would-delete` (a `dryRun` projection of a real retirement).
+  status:   "deleted" | "would-delete" | "skipped" | "not-found" | "blocked",
+
+  /// description: The tombstone revision — minted now on `deleted`.
+  rev?:     Rev,
+
+  /// description: Every id retired for this target — the target itself plus, under `cascade`.
+  retired?: [ ref<any> ],
+
+  /// description: Why, when `blocked`, `skipped`, or `not-found` (e.g. `referential-integrity` for a restricted cascade).
+  reason?:  string
+}
+
+/// description: Enumerate the PackageMembers a scope hosts.
+/// bdp.path: stdlib/reflect
+fn reflect(
+    /// description: Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL).
+    authority?:  Authority,
+
+    /// description: Filter to one refinement — BeadType (`"type"`) / Operation / Channel. Absent ⇒ all three.
+    memberType?: "type" | "operation" | "channel"
+  ) -> [ PackageMember ]

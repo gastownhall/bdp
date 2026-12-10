@@ -12,7 +12,7 @@ const searchableText = (r) =>
       : undefined;
 // The needle `searchCase` queries with. What `search` owes a caller is the prefilter, `limit`,
 // descending scores, case-insensitive matching and the `select` projection
-// (specs/src/packs/stdlib/stdlib.lumen:221-223) — none of which is a claim about how much
+// (specs/src/packages/stdlib/stdlib.lumen.md, the `list` requirements) — none of which is a claim about how much
 // corpus a service will sweep. A fixed 64-character prefix of whichever resource happened to
 // sort first asked for more than that in two ways (gastownhall/bdp#632): the cut could land
 // mid-word, so the needle matched only under SUBSTRING matching while `lexical` is "substring /
