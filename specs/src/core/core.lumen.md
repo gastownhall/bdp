@@ -1459,7 +1459,7 @@ type Ordinal is integer
 
 #### `Cursor`
 
-Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere. Also the point an export is cut at. On `list` and `revisions` the cursor alone is enough to ask for the next page: the request need not repeat the filter, order or projection.
+Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere. Also the point an export is cut at. On `list`, `revisions` and `export` the cursor alone is enough to ask for the next page: the request need not repeat the filter, order or projection.
 
 ```lumen!
 ---: |
@@ -1467,9 +1467,10 @@ Opaque, transport-independent resume token, bound to one stream and the selectio
   refused elsewhere.
 ---requirement:
   - |
-    A CURSOR CARRIES ITS SELECTION. On `list` and `revisions`, a cursor carries the selection of the
-    read it came from: the filter (`where`), the order (`sort`) and the projection (`select`,
-    `include`, `omit`, `expand`). A request that resumes with `after` NEED NOT repeat them; the
+    A CURSOR CARRIES ITS SELECTION. On `list`, `revisions` and `export`, a cursor carries the
+    selection of the read it came from: the filter (`where`), the order (`sort`), the projection
+    (`select`, `include`, `omit`, `expand`) and, on `export`, `revisions`; each where the read takes
+    it. A request that resumes with `after` NEED NOT repeat them; the
     service continues that selection, so `GET /-/list?after=<cursor>` is a whole next-page request.
     A client SHOULD NOT repeat them. A resuming request that does carry selection parameters MUST
     carry the selection the cursor came from; one that differs faults `400` (`invalid-parameter`).
