@@ -189,6 +189,23 @@ def lower_inline_record(body):
     for field in split_fields(body):
         field = field.strip()
         if not field: continue
+        sm = re.match(r'^\.\.\.([A-Za-z_]\w*)$', field)
+        if sm:
+            # `...Name` SPREAD: Name's members, inlined in place. This used to be read as the
+            # open marker alone, so a spread record published only its own members — every
+            # ChangeEnvelope member was missing from the schema while the source declared it.
+            # The record STAYS OPEN, as before: ChangeEvent's arms are records whose `kind`
+            # tag is on the wire but declared nowhere, so closing them would reject every real
+            # event. Closing waits for the arm's `kind` to be generated.
+            target = RECORD_BODIES.get(sm.group(1))
+            if target is None:
+                WARN.append(f"[spread] {field}: not a record declared `type {sm.group(1)} = {{ … }}`")
+                continue
+            inner = lower_inline_record(target)
+            props.update(inner["properties"])
+            required.extend(inner.get("required", []))
+            additional = True
+            continue
         if field.startswith('...'):   # { ...: any }
             additional = True; continue
         f = parse_field(field)
@@ -347,6 +364,13 @@ def lower_du(body):
     return {"oneOf": arms, "discriminator": {"propertyName": "kind"}}
 
 DEF_NAMES.update(d['name'] for d in decls)   # now the lowering can tell refs from nullary tags
+# `type Name = { … }` record bodies, by name, for inlining a `...Name` spread.
+RECORD_BODIES = {}
+for _d in decls:
+    _m = re.match(r'^type\s+([A-Za-z_]\w*)\s*=\s*\{(.*)\}\s*$',
+                  '\n'.join(b.rstrip() for b in _d['body'] if b.strip()), re.S)
+    if _m:
+        RECORD_BODIES[_m.group(1)] = _m.group(2)
 
 # --- declared-open union projection (`/// jsonschema = { open = true }`) ---------
 # A closed union (plain `oneOf`/`enum`) REJECTS an unrecognized arm: an unknown
