@@ -445,6 +445,11 @@ type rep<T> = {
 
 #### `Resource`
 
+/// I now get the disconnect.  We did a better design of this that had ZERO magic.  I'll dig it up later. zero wire impact. 100% notational
+
+
+
+
 ```lumen!
 ---: |
   An untyped representation — `rep<any>`. Used where the body type is unknown or open (a mixed
@@ -1403,8 +1408,20 @@ PATTERNS, each with exactly one wire shape; the fourth leaves the pattern to the
 | `sse<T>` | live | `text/event-stream` | one, held open | the SSE event id (D.7) |
 | `feed<T>` | the caller's pick of the three, with `format` ([[core.lumen#Transport]]) | as picked | as picked | as picked |
 
+/// do we need enumerable<T>?  is that what feed<T> is?
 The four name wire patterns, not schemas: none has a declaration of its own, and the table is
 the whole of each.
+
+BDP defines several primitives that expose a channel:
+- `enumerate`: begin enumerating a finite sequence of values this resource represents
+- `revisions`: begin enumerating a sequence of revisions of this resource
+- `export`: begin enumerating the contents of this scope as ExportRecords
+
+BDP defines exactly one primtive for pulling the entire sequence of values from a channel.
+- `pull`: begin enumerating a sequence of values from a Channel bead
+
+
+
 
 Two primitives return a sequence, and two more open one:
 
