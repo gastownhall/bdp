@@ -401,14 +401,20 @@ type RelationshipType is BeadType {
   reflexive?:            bool
 }
 
-## Ordinal
-/// description: An event's position in its stream; monotone within one Channel.
-type Ordinal is integer
-
-## Cursor
-/// description: Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere.
-/// normative: A CURSOR CARRIES ITS SELECTION. On `list`, `revisions` and `export`, a cursor carries the selection of the read it came from: the filter (`where`), the order (`sort`), the projection (`select`, `include`, `omit`, `expand`) and, on `export`, `revisions`; each where the read takes it. A request that resumes with `after` NEED NOT repeat them; the service continues that selection, so `GET /-/list?after=<cursor>` is a whole next-page request. A client SHOULD NOT repeat them. A resuming request that does carry selection parameters MUST carry the selection the cursor came from; one that differs faults `400` (`invalid-parameter`). Two selections are the same when each parameter is equal as a JSON value once decoded: spacing and the order of an object's members do not count, numbers compare by value (`1` equals `1.0`), the order of conditions and of sort keys does count, and a projection's two encodings ([[core.lumen#selector]]) are one selector. `limit` and `format` MAY change from one page to the next. How the cursor carries the selection (a key to a result the service holds, or the selection itself, encoded) is the service's choice; the cursor stays opaque.
-type Cursor is string
+## pull
+/// bdp = { kind = "primitive", primitive = "pull" }
+/// description: Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream.
+/// normative: Valid on a `source`/`duplex` channel; a `sink`-only channel faults `channel-not-pullable`. Faults `cursor-expired` below the retention floor.
+/// normative: A channel is a resource (`rep<Channel>`, [[core.lumen#Channel]]), so its absence and retirement resolve as `show`'s do: `pull` of an ABSENT channel faults `404` (`resource-not-found`), and `pull` of a RETIRED channel faults `410` (`resource-erased`) — distinct from `cursor-expired`, the other `410` (below the retention floor). Offering `pull` advertises the operation, not a channel inventory; which channels exist is discovered per-channel.
+/// normative: `pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([[core.lumen#PathString]]), consistent with `call`. This disambiguates it from `show`: a bare `GET /{channel}` is a `show` that reads the channel's DESCRIPTOR (`rep<Channel>`), while `GET /{channel}/-/pull` reads the channel's EVENTS (its `feed<T>`). Because a Channel is a `show`-addressable resource, the descriptor read and the event read would otherwise be the same HTTP request; the fence separates them.
+/// normative: THE END OF A FINITE CHANNEL. A read that delivers the last event of a finite channel ([[core.lumen#Channel]]) says so in its pattern's own terms, and nothing follows it. On `page` the `Page` carries NO `cursor`, as any finite sequence's last page does ([[core.lumen#Page]]). On `jsonl` the response carries no `BDP-Cursor` (D.6). On `sse` the service sends a final event named `end`, with no data, and closes the stream; a client that receives it does not reconnect. Until the channel has ended, and always on an infinite channel, a read carries its resume position: the `Page` has a `cursor`, and a `jsonl` response has `BDP-Cursor`.
+/// openapi = { operationId = "pull", method = "GET", pathItem = "channel", tags = ["Core"], params = { after = { in = "query", schema = "Cursor", required = false }, from = { in = "query", schema = "Ordinal", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", name = "format", schema = "Transport", required = false } }, success = { status = 200 }, problem = { status = [400,404,405,410] } }
+fn pull(
+    /// description: The channel to read — the changefeed or a declared stream.
+    channel: unpinned<Channel>,
+    /// description: Where to resume, how much, and the transport (see [[core.lumen#ReadRequest]]).
+    request: ReadRequest
+  ) -> feed<any>
 
 ## Transport
 /// description: The transport encoding a caller selects (the `--format` arm).
@@ -419,7 +425,7 @@ type Cursor is string
 type Transport = "page" | "jsonl" | "sse"
 
 ## ReadRequest
-/// description: The input to a streaming read — where to resume, how much, the transport, and per-item shaping.
+/// description: The input to a primitive that returns a sequence — where to resume, how much, the pattern, and shaping.
 /// normative: Supplying both `after` and `from` is malformed and faults `400`.
 /// normative: `from` (an Ordinal) applies ONLY to `pull` — a position in a monotonic stream. `list`, `revisions` and `export` have no stable ordinals, so each REJECTS `from` with `400` (`invalid-parameter`) and resumes only by `after` (a Cursor). The code is `invalid-parameter`, not `malformed-request`: `from` is in the read's vocabulary TRANSITIVELY — a `ReadRequest` member the read's signature carries — so it is a declared input the op declines, even where the op's own param table omits it.
 /// normative: A service offering a read MUST HONOR the floor controls it accepts — not merely declare them: `after` (resume from the cursor), `limit` (window the result), and `format` (encode in the selected transport) — and MUST fault `400` on a malformed value. Silently ignoring a resume cursor or a transport selector — returning the whole set from the start, or the default encoding, as if the param were absent — is NON-CONFORMANT (the silent-failure class, like a dropped `where`). A declared floor param is a promise to act on it.
@@ -437,6 +443,15 @@ type ReadRequest = {
   /// description: Project each event.
   select?: selector
 }
+
+## Cursor
+/// description: Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere.
+/// normative: A CURSOR CARRIES ITS SELECTION. On `list`, `revisions` and `export`, a cursor carries the selection of the read it came from: the filter (`where`), the order (`sort`), the projection (`select`, `include`, `omit`, `expand`) and, on `export`, `revisions`; each where the read takes it. A request that resumes with `after` NEED NOT repeat them; the service continues that selection, so `GET /-/list?after=<cursor>` is a whole next-page request. A client SHOULD NOT repeat them. A resuming request that does carry selection parameters MUST carry the selection the cursor came from; one that differs faults `400` (`invalid-parameter`). Two selections are the same when each parameter is equal as a JSON value once decoded: spacing and the order of an object's members do not count, numbers compare by value (`1` equals `1.0`), the order of conditions and of sort keys does count, and a projection's two encodings ([[core.lumen#selector]]) are one selector. `limit` and `format` MAY change from one page to the next. How the cursor carries the selection (a key to a result the service holds, or the selection itself, encoded) is the service's choice; the cursor stays opaque.
+type Cursor is string
+
+## Ordinal
+/// description: An event's position in its stream; monotone within one Channel.
+type Ordinal is integer
 
 ## Page
 /// description: One finite page of a stream — the windowed floor every service offers: one request, one page, nothing held open.
@@ -459,21 +474,6 @@ type ResourcePage = {
   /// description: Caught up with an infinite sequence?
   head?:  bool
 }
-
-## pull
-/// bdp = { kind = "primitive", primitive = "pull" }
-/// description: Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream.
-/// normative: Valid on a `source`/`duplex` channel; a `sink`-only channel faults `channel-not-pullable`. Faults `cursor-expired` below the retention floor.
-/// normative: A channel is a resource (`rep<Channel>`, [[core.lumen#Channel]]), so its absence and retirement resolve as `show`'s do: `pull` of an ABSENT channel faults `404` (`resource-not-found`), and `pull` of a RETIRED channel faults `410` (`resource-erased`) — distinct from `cursor-expired`, the other `410` (below the retention floor). Offering `pull` advertises the operation, not a channel inventory; which channels exist is discovered per-channel.
-/// normative: `pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([[core.lumen#PathString]]), consistent with `call`. This disambiguates it from `show`: a bare `GET /{channel}` is a `show` that reads the channel's DESCRIPTOR (`rep<Channel>`), while `GET /{channel}/-/pull` reads the channel's EVENTS (its `feed<T>`). Because a Channel is a `show`-addressable resource, the descriptor read and the event read would otherwise be the same HTTP request; the fence separates them.
-/// normative: THE END OF A FINITE CHANNEL. A read that delivers the last event of a finite channel ([[core.lumen#Channel]]) says so in its pattern's own terms, and nothing follows it. On `page` the `Page` carries NO `cursor`, as any finite sequence's last page does ([[core.lumen#Page]]). On `jsonl` the response carries no `BDP-Cursor` (D.6). On `sse` the service sends a final event named `end`, with no data, and closes the stream; a client that receives it does not reconnect. Until the channel has ended, and always on an infinite channel, a read carries its resume position: the `Page` has a `cursor`, and a `jsonl` response has `BDP-Cursor`.
-/// openapi = { operationId = "pull", method = "GET", pathItem = "channel", tags = ["Core"], params = { after = { in = "query", schema = "Cursor", required = false }, from = { in = "query", schema = "Ordinal", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", name = "format", schema = "Transport", required = false } }, success = { status = 200 }, problem = { status = [400,404,405,410] } }
-fn pull(
-    /// description: The channel to read — the changefeed or a declared stream.
-    channel: unpinned<Channel>,
-    /// description: Where to resume, how much, and the transport (see [[core.lumen#ReadRequest]]).
-    request: ReadRequest
-  ) -> feed<any>
 
 ## push
 /// bdp = { kind = "primitive", primitive = "push" }

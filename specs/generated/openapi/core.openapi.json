@@ -1864,14 +1864,6 @@
         ],
         "additionalProperties": false
       },
-      "Ordinal": {
-        "description": "An event's position in its stream; monotone within one Channel.",
-        "type": "integer"
-      },
-      "Cursor": {
-        "description": "Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere.",
-        "type": "string"
-      },
       "Transport": {
         "description": "The transport encoding a caller selects (the `--format` arm).",
         "enum": [
@@ -1881,7 +1873,7 @@
         ]
       },
       "ReadRequest": {
-        "description": "The input to a streaming read — where to resume, how much, the transport, and per-item shaping.",
+        "description": "The input to a primitive that returns a sequence — where to resume, how much, the pattern, and shaping.",
         "type": "object",
         "properties": {
           "after": {
@@ -1904,6 +1896,14 @@
           }
         },
         "additionalProperties": false
+      },
+      "Cursor": {
+        "description": "Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere.",
+        "type": "string"
+      },
+      "Ordinal": {
+        "description": "An event's position in its stream; monotone within one Channel.",
+        "type": "integer"
       },
       "Page": {
         "description": "One finite page of a stream — the windowed floor every service offers: one request, one page, nothing held open.",
