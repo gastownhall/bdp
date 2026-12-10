@@ -10,6 +10,8 @@
 #   ## Name                      -> $defs.Name
 #   /// description:             -> "description"
 #   /// jsonschema = { k = v }   -> merged keyword (format/pattern/minLength/closed/type)
+#     on a declaration: merged into its schema; on a field or parameter: merged into the
+#     field's schema, with `items = { … }` merged into an array's `items`
 #   type X is string             -> {"type":"string"} (+ refinements)
 #   type X = Y                   -> {"$ref":"#/$defs/Y"}
 #   type X { a: T, b?: U }       -> object + properties + required + additionalProperties:false
@@ -76,7 +78,8 @@ def parse_meta(body):
     for pair in split_top(body, ','):
         pair = pair.strip()
         if not pair: continue
-        m = re.match(r'^([A-Za-z_]\w*)\s*=\s*(.+)$', pair)
+        # `k = v` (core's attribute extract) or `k: v` (the packages' extract)
+        m = re.match(r'^([A-Za-z_]\w*)\s*[=:]\s*(.+)$', pair, re.S)
         if not m: continue
         k, v = m.group(1), m.group(2).strip()
         d[k] = _scalar(v)
@@ -84,6 +87,8 @@ def parse_meta(body):
 
 def _scalar(v):
     v = v.strip()
+    if v.startswith('{') and v.endswith('}'):   # a nested map, e.g. `items = { maxLength = 255 }`
+        return parse_meta(v[1:-1])
     if v.startswith('"') and v.endswith('"'): return v[1:-1]
     if v in ('true', 'false'): return v == 'true'
     if re.match(r'^-?\d+$', v): return int(v)
@@ -238,7 +243,28 @@ def lower_inline_record(body):
 # does not declare is a divergence that no test covers.
 MODIFIERS = ('computed', 'readonly', 'initOnly',
              'unique', 'acyclic', 'abstract')
+# A field-level `/// jsonschema = { … }` line is carried to the field it precedes as this prefix
+# (see pass 1), so the attribute travels with the field through record splitting.
+FIELD_JS = re.compile(r'^@js\{(.*?)\}@\s*', re.S)
+
+def apply_field_js(sch, js):
+    # The attribute's keywords join the field's schema in the order written, as the brace
+    # constraints they replace did (`string { maxLength: 255 }`). `items` applies to the
+    # elements of an array: `[ string ]` with `items = { maxLength = 255 }` bounds each string.
+    sch = dict(sch)
+    for k, v in js.items():
+        if k == 'items' and isinstance(v, dict) and isinstance(sch.get('items'), dict):
+            sch['items'] = {**sch['items'], **v}
+        else:
+            sch[k] = v
+    return sch
+
 def parse_field(field):
+    js = {}
+    jm = FIELD_JS.match(field)
+    if jm:
+        js = parse_meta(jm.group(1))
+        field = field[jm.end():]
     toks = field.split()                          # strip leading access modifiers
     while toks and toks[0] in MODIFIERS:
         toks.pop(0)
@@ -252,6 +278,8 @@ def parse_field(field):
     if len(dparts) == 2:
         typ, default = dparts[0].strip(), _scalar(dparts[1].strip())
     sch = lower_type(typ)
+    if js:
+        sch = apply_field_js(sch, js)
     if default is not None:
         sch = {**sch, "default": default}
     return nm, opt, sch
@@ -268,7 +296,7 @@ desc, js_hint = None, {}
 while i < n:
     l = src[i]; s = l.strip()
     dm = re.match(r'^/// description: ?(.*)$', l)
-    jm = re.match(r'^/// jsonschema\s*=\s*\{(.*)\}\s*$', l)
+    jm = re.match(r'^/// jsonschema\s*[=:]\s*\{(.*)\}\s*$', l)
     if dm:
         desc = dm.group(1).strip(); i += 1; continue
     if jm:
@@ -277,7 +305,7 @@ while i < n:
         i += 1; continue
     dmatch = DECL_RE.match(s)
     if dmatch:
-        name, body, bdepth = dmatch.group(1), [], 0
+        name, body, bdepth, field_js = dmatch.group(1), [], 0, None
         while i < n:
             ln = src[i]; st = ln.strip()
             # once the decl is balanced and non-empty, the next decl / metadata / blank /
@@ -287,9 +315,16 @@ while i < n:
                     or DECL_RE.match(st) or re.match(r'^## ', ln)
                     or re.match(r'^// [#=]{5,}', ln) or re.match(r'^// -{5,}', ln)):
                 break
+            fj = re.match(r'^/// jsonschema\s*[=:]\s*\{(.*)\}\s*$', st)
+            if fj and body:                         # a field's own jsonschema attribute
+                field_js = (field_js + ', ' if field_js else '') + fj.group(1).strip()
+                i += 1; continue
             if st == '' or st.startswith('///') or st.startswith('//'):
                 i += 1; continue                    # interior blank / param-/// / comment (bdepth>0)
             code = re.sub(r'\s+//.*$', '', ln)
+            if field_js is not None:                # carry it to the field it precedes
+                code = re.sub(r'^(\s*)', lambda m: f'{m.group(1)}@js{{ {field_js} }}@ ', code, count=1)
+                field_js = None
             body.append(code)
             bdepth += code.count('{') + code.count('[') - code.count('}') - code.count(']')
             i += 1
