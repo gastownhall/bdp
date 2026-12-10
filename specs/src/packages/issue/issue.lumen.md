@@ -176,7 +176,7 @@ type Issue is Bead {
 
 > **Open** — `labels` and `comments` project refs today. A leaner pass may project label values (`set<text>`) and the product's comment shape instead.
 
-**The lifecycle.** The canonical closed signal is `closedAt` being set, not the free `status` string: an issue is open exactly when `closedAt` is null (and it is not deferred). The lifecycle verbs own the transitions, never a raw patch. `claimIssue` sets `status` and a lease (and `startedAt`); `closeIssue` and `reopenIssue` write the `closedAt` / `closeReason` / `closedBySession` bundle. `createdAt` lives on `Resource`, not here.
+**The lifecycle.** The canonical closed signal is `closedAt` being set, not the free `status` string: an issue is open exactly when `closedAt` is null (and it is not deferred). The lifecycle verbs own the transitions, never a raw patch (a patch that would leave a done status with no `closedAt` is refused — see "A done status requires `closedAt`" below). `claimIssue` sets `status` and a lease (and `startedAt`); `closeIssue` and `reopenIssue` write the `closedAt` / `closeReason` / `closedBySession` bundle. `createdAt` lives on `Resource`, not here.
 
 > **Todo** — route the generic `update` through a `stdlib` `updateResource` facade, so that `bd update --status <done>` delegates to the lifecycle verbs, together with the symmetric `createResource` (tracked for RC4).
 
@@ -219,6 +219,20 @@ applies-to: ["#Issue"]
 #### Labels and comments are annotations, not fields
 
 Labels and comments are rev-neutral annotation resources ([[stdlib.lumen#Annotation]]) that point AT an Issue; they are not fields of it. `labels` surfaces `stdlib` `Label` and `comments` surfaces `stdlib` `Comment`, each a reverse lookup on `target = this issue`.
+
+```yaml
+id: req.issue-done-status-requires-closed-at
+type: requirement
+applies-to: ["#Issue"]
+```
+
+#### A done status requires `closedAt`
+
+An Issue whose `status` is one of the scope's DONE statuses MUST have `closedAt` set. Which status labels are done is the scope's configuration, as `status` itself is (`closed` in the native CLI); `closedAt` remains the canonical closed signal.
+
+A service that hosts `Issue` holds a write to this. For a raw `patch` no new rule is needed: Core already requires a service to validate against the representation the patch would produce, never only the paths it names ([[core.lumen#patch]]). A patch whose result carries a done status and no `closedAt` is refused `validation-failed` (400) — a well-formed body whose values violate a declared constraint (Core Appendix D.8) — and nothing is written. The Problem MAY carry a package extension member naming the operation to use, `closeIssue`.
+
+Every other patch is unchanged: a patch is refused under this requirement only when the service hosts the type and the patch's result breaks it. `closedAt`, `closeReason` and `startedAt` stay settable, so importing a closed issue keeps working. One door stays open in this version: a write that sets a done status and `closedAt` together yields a coherent closed issue without `closeIssue`'s own checks (open children, live blockers) having run.
 
 ### §1.1.1 Issue subtypes: the 13 native issue types
 
