@@ -155,11 +155,11 @@
       "returns": "integer"
     },
     {
-      "path": "stdlib/getMany",
-      "operation": "getMany",
+      "path": "stdlib/showMany",
+      "operation": "showMany",
       "safe": true,
       "idempotent": true,
-      "cli": "get",
+      "cli": "show",
       "summary": "Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot.",
       "parameters": [
         {
@@ -173,7 +173,7 @@
           "required": false
         }
       ],
-      "returns": "GetManyResult"
+      "returns": "ShowManyResult"
     },
     {
       "path": "stdlib/stale",

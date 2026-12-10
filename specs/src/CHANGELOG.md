@@ -18,8 +18,9 @@ Draft changes toward the next release (pre-1.0, status: draft).
   - the OpenAPI `operationId` is `show`;
   - the optional body-form read is `POST /{id}/-/show`.
 
-  A service advertises `show`, and a client reads `core.show`. Package operations and CLI names
-  that contain `get` (stdlib `getMany`, `ops/config/get`, `bd kv get`) are unchanged.
+  A service advertises `show`, and a client reads `core.show`. stdlib `getMany` follows: it is
+  now `showMany`, with CLI name `show` (see the stdlib changelog). Other names that contain `get`
+  (`ops/config/get`, `bd kv get`) are unchanged.
 - **Paging without re-sending the query.** Before this change every next-page request re-sent the
   filter, order and projection, and nothing said what a service did with them; two services
   disagreed (one refused a changed filter, one silently served it). Three parts:
