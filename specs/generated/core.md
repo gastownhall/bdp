@@ -1111,7 +1111,7 @@ How many requests a pull takes follows the pattern:
 
 The end of a finite channel is marked in each pattern's own terms (the table in §2.2).
 
-The transport encoding a caller selects (the `--format` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. Which a primitive accepts is its declared type (above): `pull` takes all three, `list` and `revisions` take `page`, and `export` takes `jsonl`.
+Choosing between `page<T>`, `jsonl<T>` and `sse<T>`. The transport encoding a caller selects (the `--format` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. Which a primitive accepts is its declared type (above): `pull` takes all three, `list` and `revisions` take `page`, and `export` takes `jsonl`.
 
 <a id="Transport"></a>
 
