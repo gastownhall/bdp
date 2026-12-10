@@ -56,7 +56,7 @@ type BdpScope = AbsoluteUri
 
 The decoder ring for every id — the namespace an `id` resolves in, and so how to read the `id`. The one place the three readings are defined; everything that carries an id is read through this.
 
-> **Normative.** A Scope is exactly one of —
+> **Normative.** A Scope is exactly one of — • `null` (equivalently, absent on the wire): the local BDP scope — `id` is a local name in the store you are talking to. • a BdpScope URL: another BDP store — `id` is relative to that URL (the wire URL is the scope URL ⊕ id). • the literal `"uri"`: NOT a BDP scope — `id` is itself an absolute URI, resolved by its scheme.
 
 ```lumen
 type Scope =
@@ -2991,18 +2991,22 @@ A content resource on the wire (`text/plain`) — a bare Resource:
 
 ```
 A declaration's description is the prose under its heading; a member's is a `---: text` line. Every
-other piece of metadata is an attribute line, `--- key: value` (YAML), directly above the
-declaration or member it describes. The key is a backend's namespace — one namespaced record per
-backend, no dotted keys — and a structured value is a YAML flow mapping, e.g.
-`--- bdp: { kind: "primitive", primitive: "get" }`. The backends are the schema bundle, OpenAPI, Go,
-the reference, and the CLI.
+other piece of metadata is an attribute line, `---key: value` (YAML, no space after `---`),
+directly above the declaration or member it describes. The key is a backend's namespace — one
+namespaced record per backend, no dotted keys — and a structured value is a YAML flow mapping, e.g.
+`---bdp: { kind: "primitive", primitive: "get" }`. A long value is written `---key: |` with its
+text on the following lines, indented deeper than the `---`; those lines are one paragraph and fold
+into a single line (no blank lines, no quotes needed). Three or more attributes, or one too long
+for a line, go in a `---` … `---` block instead: one YAML mapping, block style, holding the same
+keys. The backends are the schema bundle, OpenAPI,
+Go, the reference, and the CLI.
 ```
 
 - `bdp` — protocol markers: `{ kind: "primitive", primitive: "get", id: "<uri>" }`.
 - `openapi` — projection control: `{ operationId, method, pathItem, tags, params, paramGroups, request, success, problem, responses, responseHeaders }`.
 - `jsonschema` — base-type refinements `{ format }`, `{ pattern }`, `{ minLength }`, `{ closed }`; and `{ open: true }` on a `union` declaration → OPEN lowering (the `oneOf` admits an unrecognized arm — [IdentityBasis](#IdentityBasis), [Outcome](#Outcome)), consumed by the generator, never emitted.
 - `doc` — reference-rendering mode: `{ style: "http" | "rpc" }`.
-- `normative` — a conformance statement, lowered to a numbered MUST/SHOULD line.
+- `requirement` — a conformance statement, lowered to a numbered MUST/SHOULD line.
 - `referential-integrity` — on a relationship TYPE: `cascade` | `dangle` (default `dangle`), the delete-time disposition of its `source`/`target` edges ([rel](#rel), [delete](#delete)). Inherited through `is`, like the graph modifiers. Authoring metadata — it governs conformance, not a wire field; a `ref<T>` body property is always `dangle` in 0.2.3 (a per-property opt-in is a later profile).
 
 Request and reply context lower to headers: `requestContext` → `BDP-Cause` / `BDP-Provenance` / `BDP-Metadata` request headers; `replyContext` → `BDP-Cause` / `BDP-Transaction` / `BDP-Metadata` reply headers.
@@ -3017,7 +3021,7 @@ The lowering is deterministic and structure-preserving: a Lumen declaration and 
 |---|---|
 | a declaration heading `` #### `Name` `` | a named schema (component; `$id` = `Name`) |
 | the prose under the heading; `---: …` on a member | `"description"` |
-| `--- jsonschema: { k: v }` | merged as keyword `k` (`format` / `pattern` / …) |
+| `---jsonschema: { k: v }` | merged as keyword `k` (`format` / `pattern` / …) |
 | `type X is string` | `{ "type": "string" }` (+ refinements) |
 | `type X is number` | `{ "type": "number" }` |
 | `type X = Y` | `{ "$ref": "#/…/Y" }` (transparent alias) |
@@ -3037,8 +3041,8 @@ The lowering is deterministic and structure-preserving: a Lumen declaration and 
 | `Resource { fields }` | `Resource` with `"body"` = the fields' schema (firewall) |
 
 ```
-**Operations → OpenAPI.** An operation carrying `--- bdp: { kind: "primitive" }` and
-`--- openapi: { … }` lowers to one path item + operation:
+**Operations → OpenAPI.** An operation carrying `---bdp: { kind: "primitive" }` and
+`---openapi: { … }` lowers to one path item + operation:
 ```
 
 | `openapi` key | OpenAPI |
@@ -3069,7 +3073,7 @@ So `call/409` is the ONLY >=400 response in this binding whose body is not a Pro
 
 **Normative & context → prose / headers.**
 
-- `--- normative: …` — one numbered MUST / SHOULD / MAY line in the generated reference, plus an `x-normative` note on the lowered schema/op.
+- `---requirement: …` — one numbered MUST / SHOULD / MAY line in the generated reference, plus an `x-normative` note on the lowered schema/op.
 - BDP-* context — lowers to request/reply headers (Appendix B), never to the URL or body: the body carries the value, the headers the context.
 
 # Appendix D. The HTTP/BDP binding
@@ -3197,7 +3201,7 @@ The body is the value alone; the context rides in the headers.
 
 # Appendix E. Conformance — what a Core service MUST provide
 
-A conformance suite is built from this spec, not from any implementation. Each `/// normative:` line above is a conformance point; the list below gathers the store-wide guarantees (harvested from the prose Core §10).
+A conformance suite is built from this spec, not from any implementation. Each `---requirement:` line above is a conformance point; the list below gathers the store-wide guarantees (harvested from the prose Core §10).
 
 These guarantees are NOT unconditional, and reading them as such is a known trap: a guarantee naming a primitive binds a store only where that primitive is offered, and one naming a revision or a retired id is conditioned by the scope's declared models ([ScopeCapabilities](#ScopeCapabilities)). The conditions are written into the entries below that carry them. A suite that derives an unconditional obligation from this list will fail a conformant store on a guarantee its declared models never promised.
 
@@ -3208,7 +3212,7 @@ A suite CITING any of the six is not thereby testing it — the citation must ca
 ```
 A second axis, distinct from conditionality, is BLACK-BOX OBSERVABILITY: whether a portable
 suite probing only the offered HTTP surface can establish an assertion AT ALL. Along it the
-`/// normative:` points and the guarantees here fall into four classes —
+`---requirement:` points and the guarantees here fall into four classes —
   • STRUCTURAL — establishable from the shape of a single response, wherever the producing op
     is offered;
   • WIRE-BEHAVIORAL — establishable across a sequence of offered calls;
@@ -3221,7 +3225,7 @@ suite probing only the offered HTTP surface can establish an assertion AT ALL. A
 The last class names real provider obligations a portable suite cannot witness; the suite
 DOCUMENTS these as coverage limits. A conformance claim records, per cited assertion, the class
 under which it was established — a citation carrying no establishing observation is a coverage
-gap, not a pass. (Splitting a compound `/// normative:` into its per-clause testable assertions
+gap, not a pass. (Splitting a compound `---requirement:` into its per-clause testable assertions
 is tracked separately, #700.)
 ```
 

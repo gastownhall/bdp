@@ -9,7 +9,7 @@ It also models the five relationships that connect them, and a command surface d
 
 ## How to read this file
 
-This file is the source of truth. The generators read the declarations in the ` ```lumen! ` fences below, extracted in document order by `scripts/lumen-md-extract.py`. Everything outside those fences is prose and is not extracted. Inside the fences, every attribute is a `---` line of YAML (donnabox/lumen#47): `---: text` is a description (Markdown), and `--- key: value` carries keyed metadata such as CLI hints. When it extracts the fences, `scripts/lumen-md-extract.py` lowers them to the one-line `/// key: value` form the generators read. The older `specs/src/packs/memory/memory.lumen` is kept until a removal decision but is no longer a generation source.
+This file is the source of truth. The generators read the declarations in the ` ```lumen! ` fences below, extracted in document order by `scripts/lumen-md-extract.py`. Everything outside those fences is prose and is not extracted. Inside the fences, every attribute is a `---` line of YAML (donnabox/lumen#47): `---: text` is a description (Markdown), and `---key: value` (no space after `---`) carries keyed metadata such as CLI hints. When it extracts the fences, `scripts/lumen-md-extract.py` lowers them to the one-line `/// key: value` form the generators read. The older `specs/src/packs/memory/memory.lumen` is kept until a removal decision but is no longer a generation source.
 
 Each declaration follows one layout: a heading naming it; one or two sentences that are its description; its fence, in which each field, parameter, union option and return clause carries its own `---:` description; then free-form prose. What a conforming service must do is stated separately, in the **requirements** that follow. A requirement is a prose section introduced by a ` ```yaml ` block carrying its `id`, `type: requirement`, and `applies-to` (the declarations it governs). Each one names a single testable constraint.
 
@@ -59,15 +59,15 @@ A unit of arbitrary knowledge.
 ---: Memory — a unit of arbitrary knowledge. Plain memories exist and the Constraint family refines subtypes. `title`/`status` are the named-content labels; `body` is Markdown and MAY be empty.
 type Memory is Bead {
   ---: An optional named-content label (`--title`).
-  --- cli.flag: --title
+  ---cli.flag: --title
   title?:  string { minLength: 1 },
 
   ---: The Markdown content (`--body`). It may be empty.
-  --- cli.flag: --body
+  ---cli.flag: --body
   body:    markdown,
 
   ---: An optional descriptive label (`--status`). It adds no workflow transition.
-  --- cli.flag: --status
+  ---cli.flag: --status
   status?: string { minLength: 1 },
 
   ---: "Computed: the Memory's successor, if it has one (see [[#req.memory-superseded-by-computed]])."
@@ -526,15 +526,15 @@ Creates a References link between a Memory and any resource, with the Memory on 
 
 ```lumen!
 ---: Create a References Link between a Memory and any resource (the Memory on either end; unowned; §1.3.1). Eligible pairs only; a self-Link refuses; no owner guard. `bd memory reference`. (`memory/reference`.)
---- cli.name: "reference"
---- bdp.path: memory/reference
+---cli.name: "reference"
+---bdp.path: memory/reference
 command createReference(
     ---: One end of the link (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     source: ref<resource>,
 
     ---: The other end (positional 1).
-    --- cli.positional: 1
+    ---cli.positional: 1
     referent: ref<resource>
   )
   ---: The created `References` link.
@@ -549,15 +549,15 @@ Records that the old Memory is superseded by the new one, creating the `Supersed
 
 ```lumen!
 ---: Record that OLD is superseded by NEW — creates the ≤1 outgoing, acyclic `SupersededBy` Link owned by OLD (§1.3.2). `bd memory supersede`. (`memory/supersede`.)
---- cli.name: "supersede"
---- bdp.path: memory/supersede
+---cli.name: "supersede"
+---bdp.path: memory/supersede
 command supersedeMemory(
     ---: The Memory being replaced (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     old: ref<Memory>,
 
     ---: Its replacement (positional 1).
-    --- cli.positional: 1
+    ---cli.positional: 1
     new: ref<Memory>
   )
   ---: The created `SupersededBy` link.
@@ -570,15 +570,15 @@ Records that one Constraint requires another, creating the owned `Requires` link
 
 ```lumen!
 ---: Record that one Constraint requires another — creates the owned, cyclic `Requires` Link (§1.3.3). `bd memory requires`. (`memory/requires`.)
---- cli.name: "requires"
---- bdp.path: memory/requires
+---cli.name: "requires"
+---bdp.path: memory/requires
 command createRequires(
     ---: The Constraint that requires (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     dependent: ref<Constraint>,
 
     ---: The Constraint it requires (positional 1).
-    --- cli.positional: 1
+    ---cli.positional: 1
     dependency: ref<Constraint>
   )
   ---: The created `Requires` link.
@@ -591,15 +591,15 @@ Nests one Constraint as a subrequirement of another, creating the owned `Subrequ
 
 ```lumen!
 ---: Nest a Constraint as a subrequirement of another — creates the owned, ≤1-incoming, acyclic `Subrequirement` Link (§1.3.4). `bd memory subrequirement`. (`memory/subrequirement`.)
---- cli.name: "subrequirement"
---- bdp.path: memory/subrequirement
+---cli.name: "subrequirement"
+---bdp.path: memory/subrequirement
 command createSubrequirement(
     ---: The enclosing Constraint (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     parent: ref<Constraint>,
 
     ---: The Constraint nested under it (positional 1).
-    --- cli.positional: 1
+    ---cli.positional: 1
     child: ref<Constraint>
   )
   ---: The created `Subrequirement` link.
@@ -612,15 +612,15 @@ Declares that a Bead is subject to a Constraint, creating the owned `SubjectTo` 
 
 ```lumen!
 ---: Declare that a Bead is subject to a Constraint — creates the owned `SubjectTo` Link (§1.3.5). Source must install ownership support. `bd memory subject-to`. (`memory/subject-to`.)
---- cli.name: "subject-to"
---- bdp.path: memory/subject-to
+---cli.name: "subject-to"
+---bdp.path: memory/subject-to
 command createSubjectTo(
     ---: The governed Bead (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     subject: ref<Bead>,
 
     ---: The Constraint that governs it (positional 1).
-    --- cli.positional: 1
+    ---cli.positional: 1
     constraint: ref<Constraint>
   )
   ---: The created `SubjectTo` link.
@@ -649,15 +649,15 @@ The context of a resource: the resources reached by following References from th
 
 ```lumen!
 ---: The direct-and-onward context of a resource — the resources reached by following References from the root(s), to `depth`. (`memory/references`.)
---- cli.name: "references"
---- bdp.path: memory/references
+---cli.name: "references"
+---bdp.path: memory/references
 fn listReferences(
     ---: Where to start (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     root:   ref<resource>,
 
     ---: How many hops to follow (`--depth`).
-    --- cli.flag: --depth
+    ---cli.flag: --depth
     depth?: integer
   )
   ---: "The resources reached, as full representations: they can be of any type, so there is no lean summary for them."
@@ -670,11 +670,11 @@ The resources that directly reference the root: its incoming References, one hop
 
 ```lumen!
 ---: The resources that directly reference the root — the incoming References (one hop). (`memory/referenced-by`.)
---- cli.name: "referenced-by"
---- bdp.path: memory/referenced-by
+---cli.name: "referenced-by"
+---bdp.path: memory/referenced-by
 fn listReferencedBy(
     ---: The resource whose referrers to list (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     root: ref<resource>
   )
   ---: The referring resources, as full representations.
@@ -687,15 +687,15 @@ A Memory's replacement path: the acyclic chain of successors, followed out to `d
 
 ```lumen!
 ---: The replacement path from a Memory — the acyclic SupersededBy chain of successors, followed to `depth`. (`memory/successor`.)
---- cli.name: "successor"
---- bdp.path: memory/successor
+---cli.name: "successor"
+---bdp.path: memory/successor
 fn getSuccessorChain(
     ---: The Memory to start from (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     root:   ref<Memory>,
 
     ---: How many successors to follow (`--depth`).
-    --- cli.flag: --depth
+    ---cli.flag: --depth
     depth?: integer
   )
   ---: The successors in chain order, as `MemorySummary` rows.
@@ -708,11 +708,11 @@ The Memories the root directly supersedes: its incoming SupersededBy links, one 
 
 ```lumen!
 ---: The Memories directly superseded BY the root — the incoming SupersededBy Links (one hop). (`memory/supersedes`.)
---- cli.name: "supersedes"
---- bdp.path: memory/supersedes
+---cli.name: "supersedes"
+---bdp.path: memory/supersedes
 fn listSupersedes(
     ---: The Memory whose predecessors to list (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     root: ref<Memory>
   )
   ---: The superseded Memories, as `MemorySummary` rows.
@@ -725,15 +725,15 @@ A Constraint's requirements: the Constraints reached by following Requires from 
 
 ```lumen!
 ---: A Constraint's requirements — the Constraints reached by following Requires (Subrequirement included, as a Requires refinement) from the root(s), to `depth`. (`memory/requirements`.)
---- cli.name: "requirements"
---- bdp.path: memory/requirements
+---cli.name: "requirements"
+---bdp.path: memory/requirements
 fn listRequirements(
     ---: The Constraint to start from (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     root:   ref<Constraint>,
 
     ---: How many hops to follow (`--depth`).
-    --- cli.flag: --depth
+    ---cli.flag: --depth
     depth?: integer
   )
   ---: The required Constraints, as `MemorySummary` rows.
@@ -746,11 +746,11 @@ The Constraints that directly require the root: its incoming Requires links, one
 
 ```lumen!
 ---: The Constraints that directly require the root — the incoming Requires Links (one hop). (`memory/required-by`.)
---- cli.name: "required-by"
---- bdp.path: memory/required-by
+---cli.name: "required-by"
+---bdp.path: memory/required-by
 fn listRequiredBy(
     ---: The Constraint whose dependents to list (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     root: ref<Constraint>
   )
   ---: The requiring Constraints, as `MemorySummary` rows.
@@ -763,15 +763,15 @@ A Constraint's subrequirements over the Subrequirement subgraph, out to `depth`.
 
 ```lumen!
 ---: A Constraint's subrequirements — its child subrequirements over the Subrequirement subgraph, to `depth` (nested children shown before other Requires dependencies). (`memory/subrequirements`.)
---- cli.name: "subrequirements"
---- bdp.path: memory/subrequirements
+---cli.name: "subrequirements"
+---bdp.path: memory/subrequirements
 fn getSubrequirements(
     ---: The parent Constraint (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     root:   ref<Constraint>,
 
     ---: How many levels to descend (`--depth`).
-    --- cli.flag: --depth
+    ---cli.flag: --depth
     depth?: integer
   )
   ---: The subrequirements, as `MemorySummary` rows.
@@ -784,11 +784,11 @@ A Constraint's parent: its incoming Subrequirement link, one hop, so zero or one
 
 ```lumen!
 ---: The ≤1 parent of a Constraint — the incoming Subrequirement Link (one hop; 0 or 1). (`memory/parent`.)
---- cli.name: "parent"
---- bdp.path: memory/parent
+---cli.name: "parent"
+---bdp.path: memory/parent
 fn getParent(
     ---: The Constraint whose parent to find (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     root: ref<Constraint>
   )
   ---: The parent as a one-row list, or an empty list when there is none.
@@ -801,11 +801,11 @@ The obligations that explicitly govern a subject: the Constraints it is subject 
 
 ```lumen!
 ---: The obligations explicitly governing a subject — the Constraints reached from the subject over SubjectTo, then those Constraints' Requires (a staged bound, not one generic traversal). (`memory/constraints`.)
---- cli.name: "constraints"
---- bdp.path: memory/constraints
+---cli.name: "constraints"
+---bdp.path: memory/constraints
 fn listConstraints(
     ---: The governed Bead (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     subject: ref<Bead>
   )
   ---: The governing Constraints, as `MemorySummary` rows.
@@ -820,11 +820,11 @@ The subjects directly subject to a Constraint: its incoming SubjectTo links, one
 
 ```lumen!
 ---: The subjects directly subject to a Constraint — the incoming SubjectTo Links (one hop, direct only). (`memory/subjects`.)
---- cli.name: "subjects"
---- bdp.path: memory/subjects
+---cli.name: "subjects"
+---bdp.path: memory/subjects
 fn listSubjects(
     ---: The Constraint whose subjects to list (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     constraint: ref<Constraint>
   )
   ---: The governed Beads, as full representations.
@@ -846,19 +846,19 @@ Creates a Memory, or upserts onto `--key` when one is given: the Memory spelling
 
 ```lumen!
 ---: Remember a Memory — create one, or upsert onto `--key` when given; the Memory spelling of `put`/`create` (§2.A). Returns the stored content (lean `MemoryView`; full envelope via `bd show`). `bd memory remember` / top-level `remember`. (`memory/remember`.)
---- cli.name: "remember"
---- bdp.path: memory/remember
+---cli.name: "remember"
+---bdp.path: memory/remember
 command remember(
     ---: The Memory's title (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     title: string,
 
     ---: Upsert onto this id instead of creating (`--key`).
-    --- cli.flag: --key
+    ---cli.flag: --key
     key?:  Id,
 
     ---: The Markdown content (`--body`).
-    --- cli.flag: --body
+    ---cli.flag: --body
     body?: markdown
   )
   ---: The stored content, as a `MemoryView`; `bd show` gives the full envelope.
@@ -873,11 +873,11 @@ Reads a Memory by id and returns its content (`title`, `status` and `body`), not
 
 ```lumen!
 ---: Recall a Memory by id — returns its content (`title`/`status`/`body`), not the provenance envelope; `bd show`/`get` is the full `rep<Memory>`. `bd memory recall` / top-level `recall`. (`memory/recall`.)
---- cli.name: "recall"
---- bdp.path: memory/recall
+---cli.name: "recall"
+---bdp.path: memory/recall
 fn recall(
     ---: The Memory's id (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     key: Id
   )
   ---: Its content as a `MemoryView`, without the provenance envelope.
@@ -890,11 +890,11 @@ Deletes a Memory by id: the Memory spelling of `delete`. It is idempotent on an 
 
 ```lumen!
 ---: Forget a Memory by id — the Memory spelling of `delete`; returns the tombstone `Rev` ([[core.lumen#delete]]). Idempotent on an existing Memory. `bd memory forget` / top-level `forget`. (`memory/forget`.)
---- cli.name: "forget"
---- bdp.path: memory/forget
+---cli.name: "forget"
+---bdp.path: memory/forget
 idempotent command forget(
     ---: The Memory's id (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     key: Id
   )
   ---: The tombstone `Rev` ([[core.lumen#delete]]).
@@ -909,11 +909,11 @@ Lists Memories, optionally narrowed by `searchText`, as lean `MemorySummary` row
 
 ```lumen!
 ---: List Memories — the Memory spelling of `list`, optionally narrowed by `searchText`; returns lean `MemorySummary` rows (`recall`/`bd show` for a given one). `bd memory memories` / top-level `memories`. (`memory/memories`.)
---- cli.name: "memories"
---- bdp.path: memory/memories
+---cli.name: "memories"
+---bdp.path: memory/memories
 fn memories(
     ---: Narrows the list (positional 0).
-    --- cli.positional: 0
+    ---cli.positional: 0
     searchText?: string
   )
   ---: The matching Memories, as `MemorySummary` rows.
