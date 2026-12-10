@@ -32,9 +32,12 @@ name: conformance
 # a live input without adding it here silently re-opens this hole.
 on:
   pull_request:
-    # `edited` covers a RETARGET: a stacked PR's paths are judged against its own base, so it can
-    # carry a core change with no gate run; retargeting it to main fires `edited`, and the path filter
-    # is then judged against main. Without it the gate never ran on #762 or #792.
+    # `edited` covers a RETARGET. Paths are judged against the PR's base, so after a stacked PR is
+    # retargeted its gate result is the one computed against the OLD base, or there is none if the
+    # gate inputs came from the lower PR. `edited` re-judges the paths and re-runs the gate against
+    # the new base. Side effect: `edited` also fires on any title or body edit, so each one re-runs
+    # the gate on a PR that touches these paths. That is kept on purpose: skipping the job on a
+    # non-retarget edit would post a `skipped` result in place of the real one.
     types: [opened, synchronize, reopened, edited]
     paths:
       - "conformance/**"
