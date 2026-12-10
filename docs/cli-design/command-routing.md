@@ -110,20 +110,25 @@ It leaves out `--help` and bd's global flags. The full table is in the appendix.
 | Command | Flags | P | Q | G | D | R | X |
 |---|---|---|---|---|---|---|---|
 | `bd show` | 15 | 1 | 2 | 2 | 1 | 8 | 1 |
-| `bd list` | 66 | 48 | 6 | 3 | 1 | 7 | 1 |
+| `bd list` | 66 | 46 | 7 | 4 | 1 | 7 | 1 |
 | `bd create` | 45 | 24 | 0 | 4 | 9 | 6 | 2 |
 | `bd update` | 39 | 19 | 0 | 5 | 11 | 4 | 0 |
 | `bd delete` | 5 | 3 | 0 | 0 | 1 | 1 | 0 |
-| all five | 170 | 95 | 8 | 14 | 23 | 26 | 4 |
+| all five | 170 | 93 | 9 | 15 | 23 | 26 | 4 |
 
 Read as reach, per kind of service:
 
 | Service kind | Flags that could work | Today |
 |---|---|---|
-| Read-only Core (`get`, `list`) | 64 of the 81 `show` and `list` flags | 0 |
-| Every primitive, no packages | 121 of 170 (R + P) | 0 |
-| Plus the stdlib routines | 135 of 170 | 0 |
+| Read-only Core (`get`, `list`) | 62 of the 81 `show` and `list` flags | 0 |
+| Every primitive, no packages | 119 of 170 (R + P) | 0 |
+| Plus the stdlib routines | 134 of 170 | 0 |
 | Plus the issue package (its projections and operations) | 166 of 170 | n/a (no such service yet) |
+
+Revised 2026-12-10: building `bd list` moved two of its flags out of P. `--wisp-type` is Q
+(no type in the issue package declares a wisp type) and `--no-pinned` is G (it needs an OR).
+The `list` and "all five" rows and the first three reach rows changed by that much. The new
+`--where` flag is not in the 170: the population is still the flags at `6f73bb989`.
 
 Only 23 flags (14%) are issue behaviour. The three-step rule is right about where the weight
 is: most of what these commands do is one primitive request.
@@ -399,6 +404,63 @@ advertises `graph`. Two of them (both bdp-rs stores) also advertise `selector: f
 a routed `bd show` is rung 3 everywhere: one `get`, and one line that says relationships are
 not shown and why.
 
+#### `list` filters are one general test (added 2026-12-10)
+
+Donna's point: most of `bd list`'s filter flags are a property name with an operator fixed, so
+`list` does not need that many parameters. The build agrees. Of the 66 flags, 32 that bd now
+sends are one test on one property, and 11 of the blocked ones would be too.
+
+So bd has one general filter, and the property flags are shorthand for it:
+
+```text
+bd list --where 'priority<=1' --where 'status in open,blocked'
+bd list --where 'missing assignee' --where '/metadata/team=a'
+```
+
+- **A test is `FIELD OP VALUE`.** `OP` is one of `=` `!=` `<` `<=` `>` `>=` `in` `matches`
+  `contains` `excludes`. `has FIELD` and `missing FIELD` test whether a property is there.
+- **A bare field is a member of the body** (`priority`, or `a/b` for a member of a member). A
+  leading `/` starts at the resource's root (`/type`, `/createdAt`, `/metadata/team`).
+- **A value keeps its JSON type**, since Core compares by it. Text that reads as a number,
+  `true`, `false` or `null` is that value. Anything else is a string. Quotes keep it a string.
+- **`--where` repeats.** Every test must hold, as in Core's flat filter.
+- **bd sends Core's JSON filter.** The spelling is read by bd, so nothing new is asked of a
+  service, and the optional compact `?where=` dialect is not used.
+
+24 flags are shorthand with the field and operator fixed. bd holds them as one table, and
+`bd bdp explain` prints each one's general form:
+
+| Flag | Is `--where` |
+|---|---|
+| `--assignee V`, `--no-assignee` | `assignee=V`, `missing assignee` |
+| `--priority V`, `--priority-min V`, `--priority-max V` | `priority=V`, `priority>=V`, `priority<=V` |
+| `--external-ref V`, `--mol-type V` | `externalRef=V`, `molType=V` |
+| `--pinned`, `--deferred` | `pinned=true`, `has deferUntil` |
+| `--title V`, `--title-contains V`, `--desc-contains V`, `--notes-contains V`, `--external-contains V` | `title matches V`, `description matches V`, `notes matches V`, `externalRef matches V` |
+| `--created-after V`, `--created-before V` | `/createdAt>V`, `/createdAt<V` |
+| `--updated-after V`, `--updated-before V` | `/provenance/committedAt>V`, `/provenance/committedAt<V` |
+| `--closed-*`, `--due-*`, `--defer-*` | `closedAt`, `dueAt`, `deferUntil` with `>` or `<` |
+
+A shorthand flag does one thing `--where` does not: it converts what was typed (`P1` to `1`,
+`tomorrow` to a timestamp). Eight more filter flags are tests that need more than one value or
+more than one condition, and stay as they are: `--status`, `--id`, `--type`, `--exclude-type`,
+`--overdue`, `--spec`, `--has-metadata-key` and `--metadata-field`.
+
+Three things about the general form are worth knowing.
+
+- **A test on `status` or `closedAt` shows closed issues too**, however it is typed. Without
+  that, `--where status=closed` would return nothing, because `bd list` shows open issues by
+  default.
+- **`!=` does not match an issue that lacks the property.** That is Core's rule for every
+  condition on an absent member. It is why "not pinned" cannot be said: it means "false or not
+  there", which is an OR.
+- **A prefix is a range.** `--spec docs/` is `specId>=docs/` and `specId<docs0`. Core orders
+  strings by code point, so this is exact and needs no pattern dialect.
+
+What is not settled: whether the issue-named flags stay in help or fold under `--where`;
+whether a type's own properties should give the conversions (so `--where 'dueAt<tomorrow'`
+works); and whether `bd show`, `update` and `delete` guards take the same spelling.
+
 ### 7. Worked examples
 
 Three service kinds. **Read-only** is Core `get` and `list` and nothing else (chris-bot).
@@ -660,6 +722,18 @@ long on exactly the busiest items. (b) shows less on hubs, says so, and needs th
 count from the issue package's projections. *Recommendation:* (b), 50 per direction. Worth asking Chris whether
 a counted cap still meets his goal.
 
+**D12. What carries each row's relationships on `list`.**
+*Context:* native `bd list` prints a tree by parent, marks blocked issues, and its `--json`
+has labels and three counts. A `list` answer has none of these (see "What the build found").
+The `get` tryout (#783) returns relationships with one resource and says it is `get` only.
+*Alternatives:* (a) the same two clauses on `list`, per row, with a small limit and the true
+total; (b) the issue package's computed projections (`parent`, `labels` as values, counts),
+which only a service hosting the package has; (c) leave `list` flat on a BDP service and say
+so. *Trade-off:* (a) works on any service and makes every row cost a lookup, so it needs a low
+cap. (b) is the cheapest answer and reaches no service today. (c) costs nothing and gives up
+the tree. *Recommendation:* (a) with a limit of about 10 per row and totals, tried on the
+stand-in first as `show` was; (b) later, as the better answer where the package is hosted.
+
 ## Proposed order of work
 
 **Started 2026-12-09.** The flag table, the plan and the carrier choice exist as code on the
@@ -777,6 +851,42 @@ answer as the service gave it. It is still one request.
 
 Outside a BDP workspace the three new flags are refused for now. They have no native meaning yet.
 
+**`bd list`, built out (2026-12-10).** Each of the 65 flags (all but `--watch`) was run alone
+against typegraph-bdp and the bdp-rs file store.
+
+| Result | Flags |
+|---|---|
+| Sent and answered on both | 42 |
+| Sent and answered on bdp-rs only (typegraph-bdp has no `matches`) | 5 |
+| Built, and no service here can answer: `--sort`, `--reverse`, `--deps`, `--include-comments`, `--format` | 5 |
+| Refused: waits on a package projection (labels, parent, wisp type) | 7 |
+| Refused: waits on an operation (`query`, `listReadyWork`) | 5 |
+| Refused: no BDP form (`--offset`) | 1 |
+
+The 42 include six display flags that are accepted and do nothing yet, since the rows are
+still the generic table.
+
+- *Default hiding is partly possible.* A plain `bd list` now leaves out gates and the agent,
+  role and message types, as native does, with a `!=` on `/type` for each. It cannot leave out
+  templates or pinned issues: both mean "false or not there", an OR, and Core's filter is a
+  flat AND. It cannot leave out the ephemeral plane either: `storageClass` is optional on the
+  wire, and a condition on an absent member matches nothing.
+- *`--all` asks for the largest page the service states* (`maxLimit`), since one request is
+  one page. Native `--all` is every row.
+- *Order.* Where a service advertises `sort`, bd asks for native's order (priority, then id)
+  and maps `--sort` and `--reverse`. Neither service sorts, so only unit tests cover this.
+  Core orders titles by code point, where native folds case, and ids by code point, where
+  native compares the number in them.
+- *`--brief` and `--skip-labels`* go as the selector's `omit` where `list` takes a selector,
+  and bd leaves the members out of the answer itself elsewhere.
+- *The JSON is not yet enough to print native's list.* Each row is the whole resource, so
+  every stored property is there. Four things native prints are relationships, not
+  properties: the parent (the default tree), the blockers (the status glyph and "blocked by"),
+  the labels, and the three counts in `--json`. This is `show`'s gap again, on `list` (D12).
+- *Two service differences seen, not yet checked against current builds.* The bdp-rs store
+  matched `!=` on an absent member, where Core says no match. typegraph-bdp matched the string
+  `"1"` against the number `1`, where Core compares type and value.
+
 **Not built yet:** the stdlib routines (move 3), any issue operation (move 4), the check of a
 command's flags against an operation's reflected parameters, and a routed `bd reopen` (it is one
 `patch`: set `status`, remove `closedAt`, precondition "`closedAt` is set").
@@ -804,17 +914,17 @@ Proposed on 2026-12-09 and not in the population above: `--no-relationships` (P,
 
 | needs | flags | why |
 |---|---|---|
+| P | `--where` (new 2026-12-10, not in the 66) | any test on any property; each needs the condition it becomes |
+| P | `--assignee` `--closed-after` `--closed-before` `--created-after` `--created-before` `--defer-after` `--defer-before` `--deferred` `--desc-contains` `--due-after` `--due-before` `--external-contains` `--external-ref` `--mol-type` `--no-assignee` `--notes-contains` `--pinned` `--priority` `--priority-max` `--priority-min` `--title` `--title-contains` `--updated-after` `--updated-before` | shorthand for one `--where` test (section 6): compare, matches, has or missing |
+| P | `--exclude-type` `--has-metadata-key` `--id` `--metadata-field` `--overdue` `--spec` `--status` `--type` | a test that takes more than one value or one condition: a set, a type, a range, a key with its value |
 | P | `--all` `--include-all-types` `--include-ephemeral` `--include-gates` `--include-infra` `--include-templates` `--limit` | limit; lifting default conditions |
-| P | `--assignee` `--deferred` `--exclude-type` `--external-ref` `--id` `--mol-type` `--no-assignee` `--no-pinned` `--overdue` `--pinned` `--priority` `--priority-max` `--priority-min` `--spec` `--status` `--type` `--wisp-type` | compare / has / missing / isType conditions |
-| P | `--brief` `--skip-labels` | a selector omit |
-| P | `--closed-after` `--closed-before` `--created-after` `--created-before` `--defer-after` `--defer-before` `--due-after` `--due-before` `--updated-after` `--updated-before` | compare on a timestamp |
+| P | `--brief` `--skip-labels` | a selector omit, which bd does on the answer where `list` takes no selector |
 | P | `--deps` `--format` `--include-comments` | `expand=dependencies` / `expand=comments` on the one `list` |
-| P | `--desc-contains` `--external-contains` `--notes-contains` `--title` `--title-contains` | matches substring (case rule unspecified) |
-| P | `--has-metadata-key` `--metadata-field` | has / compare on /metadata |
 | P | `--reverse` `--sort` | P where the scope advertises sort on list; else G (query) or a full walk |
 | Q | `--exclude-label` `--label` `--label-any` `--no-labels` | contains / containsAny / excludes / missing, once `labels` projects values instead of references |
 | Q | `--no-parent` `--parent` | compare / missing on a computed `parent` projection, which `Issue` does not declare yet |
-| G | `--empty-description` `--label-pattern` `--label-regex` | OR, or a pattern over each label: query |
+| Q | `--wisp-type` | compare on a wisp type, which no type in the issue package declares |
+| G | `--empty-description` `--label-pattern` `--label-regex` `--no-pinned` | OR, or a pattern over each label: query |
 | D | `--ready` | readiness is the issue package's definition |
 | R | `--flat` `--long` `--max-rows` `--no-pager` `--pretty` `--tree` `--watch` | display and client guards |
 | X | `--offset` | Core pages by cursor only |
