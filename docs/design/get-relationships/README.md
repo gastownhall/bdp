@@ -278,6 +278,9 @@ What bd prints, and where each part comes from:
   | The capability | `relationships: true`, `relationshipsFar: true` | `relationships: { maxItems? }` |
   | The validator | none on an answer that carries relationships | the resource's own, which covers the resource and not the list |
 
+  For the trial, services build against this note's shape (Donna, 2026-12-09). That chooses
+  what to try first. It does not choose Core's shape.
+
   What a trial should settle: whether one cap across both directions is enough when one
   direction is very long (an issue with thousands of dependents and three dependencies), and
   whether a client needs a count for each direction.
