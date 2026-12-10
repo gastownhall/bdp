@@ -27,7 +27,9 @@ import process from "node:process";
 import Ajv2020 from "ajv/dist/2020.js";
 
 const schemaDir = process.argv[2] ?? "specs/generated/schema";
-const files = readdirSync(schemaDir).filter((n) => n.endsWith(".schema.json")).sort();
+const files = readdirSync(schemaDir)
+  .filter((n) => n.endsWith(".schema.json"))
+  .sort();
 const ajv = new Ajv2020({ strict: false, allowUnionTypes: true, validateFormats: false });
 const bundles = new Map();
 for (const name of files) {
@@ -58,7 +60,8 @@ function requiredOf(schema, owner, seen) {
       visit(t, to);
     }
     for (const sub of s.allOf ?? []) visit(sub, o);
-    for (const [k, v] of Object.entries(s.properties ?? {})) if (!props.has(k)) props.set(k, [v, o]);
+    for (const [k, v] of Object.entries(s.properties ?? {}))
+      if (!props.has(k)) props.set(k, [v, o]);
     for (const k of s.required ?? []) required.add(k);
   };
   visit(schema, owner);
@@ -95,7 +98,10 @@ function witness(schema, owner, depth = 0, seen = new Set()) {
     if (schema.pattern) throw new Skip(`pattern ${schema.pattern}`);
     return "x".repeat(Math.max(1, schema.minLength ?? 1));
   }
-  if (type === "integer" || type === "number") return schema.minimum ?? (schema.exclusiveMinimum !== undefined ? schema.exclusiveMinimum + 1 : 0);
+  if (type === "integer" || type === "number")
+    return (
+      schema.minimum ?? (schema.exclusiveMinimum !== undefined ? schema.exclusiveMinimum + 1 : 0)
+    );
   if (type === "boolean") return false;
   if (type === "null") return null;
   if (type === "array") {
@@ -121,9 +127,7 @@ function validates(schema, owner, value) {
 // Rewrite local `#/$defs/…` refs inside an inline schema to the owning bundle's filename, so the
 // fragment compiles standalone against the registered bundles.
 function rebase(schema, owner) {
-  return JSON.parse(
-    JSON.stringify(schema).replaceAll('"$ref":"#/', `"$ref":"${owner}#/`),
-  );
+  return JSON.parse(JSON.stringify(schema).replaceAll('"$ref":"#/', `"$ref":"${owner}#/`));
 }
 
 const failures = [];
@@ -132,7 +136,10 @@ let proved = 0;
 for (const [name, bundle] of bundles) {
   for (const [def, schema] of Object.entries(bundle.$defs ?? {})) {
     const looksObject =
-      schema.type === "object" || schema.properties || schema.allOf || (schema.$ref && !schema.oneOf);
+      schema.type === "object" ||
+      schema.properties ||
+      schema.allOf ||
+      (schema.$ref && !schema.oneOf);
     if (!looksObject) continue;
     let w;
     try {
@@ -156,7 +163,9 @@ for (const [name, bundle] of bundles) {
 }
 
 if (failures.length) {
-  console.error(`${failures.length} def(s) accept no minimal instance (unsatisfiable or over-closed):`);
+  console.error(
+    `${failures.length} def(s) accept no minimal instance (unsatisfiable or over-closed):`,
+  );
   for (const f of failures) console.error(`  ${f}`);
   console.error(`(${proved} proved satisfiable; ${skipped.length} skipped)`);
   process.exit(1);
