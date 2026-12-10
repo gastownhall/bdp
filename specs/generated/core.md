@@ -3400,7 +3400,7 @@ So `call/409` is the ONLY >=400 response in this binding whose body is not a Pro
 
 # Appendix D. The HTTP/BDP binding
 
-BDP is an HTTP protocol; this binding is normative. core.lumen is the home of all normative material, HTTP included (bdp.md is the overview / transclusion shell). The route table in §3 and the per-primitive `openapi` annotations lower to a generated OpenAPI document (`/bdp/openapi`); this appendix states the parts that span operations — the URL space, discovery, write guards, read projection, headers, status codes and Problem codes.
+BDP is an HTTP protocol; this binding is normative. core.lumen is the home of all normative material, HTTP included (bdp.md is the overview / transclusion shell). The route table in §3 and the per-primitive `openapi` annotations lower to a generated OpenAPI document (`/bdp/openapi`); this appendix states the parts that span operations — the URL space, discovery, write guards, read projection, headers, status codes, Problem codes and cross-origin access.
 
 ## D.1 The URL space & the action fence
 
@@ -3520,3 +3520,27 @@ The body is the value alone; the context rides in the headers.
 ## D.9 Problem codes (BDP extension member `code`; stable `type` URIs)
 
 `code`/`retry` are BDP extension members, not RFC 9457 core; each code has a stable problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in the Problem `type` member. The Core register is the eighteen codes of [ProblemCode](#ProblemCode) — Appendix D.9 AS A TYPE, lowered to a JSON `enum`. A consumer derives the register from that schema rather than from any prose catalogue; the set is not transcribed here, so there is no second copy to drift. (Five more codes are NOT Core codes and NOT in `ProblemCode`: the call-dispatch codes `callable-not-found`, `callable-unavailable`, `mode-not-supported` and `mode-refused`, and the Types code `type-not-installed`, which belong to the `call`/`cancel` and Types extensions. Those extensions are NOT YET WRITTEN, so these five are currently registered NOWHERE — a Core+extensions scope MAY emit them (the reference subject emits `mode-refused`), and each gains a declared home when its extension lands its own `ProblemCode`. Until then they are deliberately unregistered, by design, not promised to extensions that exist. `temporarily-unavailable` is likewise NOT a declared code: the 5xx band is off-surface (see D.8 above), a convention shape a scope MAY emit.)
+
+## D.10 Cross-origin browser clients (CORS)
+
+A browser script on another origin reaches a scope only through CORS (the Fetch standard), and a scope that gets it partly right fails ONLY in browsers: every server-side client still works. This section binds a scope that intends to serve such clients. A scope that does not is unaffected, and which origins a scope admits is its own policy, not Core's.
+
+**The preflight.** A CORS preflight (`OPTIONS` carrying `Access-Control-Request-Method`) is not a BDP operation: it binds to no primitive, is in no operation's `problem` set, and is no operation's conformance point. Such a scope MUST answer it BEFORE authentication and authorization — a preflight carries no credentials by construction, so a scope that gates it refuses every cross-origin browser client — and MUST compute the answer from the ROUTE TABLE alone (the methods and headers this binding defines for a URL of that shape; D.1 and §3), NEVER from the state of the resource addressed or from what the eventual caller is permitted. A preflight that answered differently for a present and an absent resource, or a visible and a hidden one, would disclose existence to an unauthenticated origin — which the authorization view forbids even to an authenticated caller (§4, guarantee 13). So `Access-Control-Allow-Methods` MAY name a method the real request is then refused: a preflight is not a permission oracle, and a client MUST NOT read it as one.
+
+**Request headers the scope allows.** `Access-Control-Allow-Headers` MUST admit every request header this binding defines that a browser will not send cross-origin unasked:
+
+| header | why |
+|---|---|
+| `BDP-Cause`, `BDP-Provenance`, `BDP-Metadata` | the request context (D.5) |
+| `Idempotency-Key` | the `create` replay key (D.5), where the scope offers it |
+| `If-Match`, `If-None-Match` | the write guards (D.3) |
+| `Content-Type` | no BDP request media type is CORS-safelisted (D.7); without it a direct `patch`, which is present-or-fault on its media type, cannot be sent at all |
+| `Accept` | content negotiation on a read (D.7); safelisted only within the Fetch standard's limits on its value |
+
+Where the scope authenticates by a request header, it admits that header as well (`Authorization` for an HTTP authentication scheme). Core names no authentication scheme, so it names no such header.
+
+**Response headers the scope exposes.** A script can read only the CORS-safelisted response headers unless the scope names more, so `Access-Control-Expose-Headers` MUST name the reply context (D.6): `ETag`, `BDP-Cause`, `BDP-Transaction`, `BDP-Metadata`, `BDP-Cursor`, `Link`, `Content-Location` and `Location`. These are load-bearing for a script, not decoration: without `ETag` a browser client cannot make a revision-guarded write (it never learns the `Rev` to send in `If-Match`), and without `BDP-Cursor` it cannot resume a chunked `export`. `Vary` is left out — caches read it, scripts do not. `WWW-Authenticate` SHOULD be exposed, and MUST be where the `401` challenge is the only way a client learns the scope's authentication scheme: the Problem body carries `unauthenticated` but never the scheme (D.8).
+
+**Caching.** A response whose `Access-Control-Allow-Origin` echoes the request's `Origin` depends on that request header, so it names `Origin` in `Vary`. That is the existing `Vary` obligation ([Transport](#Transport)) applied, not a new one; a scope that answers `Access-Control-Allow-Origin: *` to every request does not vary by `Origin`.
+
+> **Open** — two things this section does not settle. Whether the discovery floor (D.2) stays > readable without credentials, which decides how much a browser client can learn before it > authenticates. And how a browser `EventSource` on another origin authenticates a live `pull`: it > can set no request header, so a header-borne credential cannot ride it, and whether its > `Last-Event-ID` on reconnect needs admitting above is unverified.
