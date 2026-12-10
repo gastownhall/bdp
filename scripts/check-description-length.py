@@ -29,7 +29,7 @@ SOURCES = {
     'specs/src/packages/stdlib/stdlib.lumen.md': dict(lower=True),
     'specs/src/packages/asbuilt/asbuilt.lumen.md': dict(attrs=True),
 }
-ENFORCED = {'specs/src/packages/asbuilt/asbuilt.lumen.md'}
+ENFORCED = {p for p in SOURCES if '/packages/' in p}
 
 _DESC = re.compile(r'^\s*/// description: (.*)$', re.M)
 

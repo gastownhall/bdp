@@ -6,7 +6,7 @@
       "operation": "health",
       "safe": true,
       "idempotent": false,
-      "summary": "A liveness + latency probe — resolve the scope, open the store, run a trivial read, and report status with per-stage timings",
+      "summary": "A liveness + latency probe — resolve the scope, open the store, run a trivial read.",
       "parameters": [],
       "returns": "HealthReport"
     },
@@ -80,7 +80,7 @@
       "operation": "maintain",
       "safe": false,
       "idempotent": false,
-      "summary": "Reclaim storage and compact internal history/state — the generic maintenance sweep",
+      "summary": "Reclaim storage and compact internal history/state — the generic maintenance sweep.",
       "parameters": [
         {
           "name": "dryRun",
@@ -100,7 +100,7 @@
       "operation": "purge",
       "safe": false,
       "idempotent": false,
-      "summary": "HARD-delete terminal/ephemeral resources (closed + ephemeral storage-class) and their dependent edges/annotations/events, reclaiming space",
+      "summary": "HARD-delete closed and ephemeral resources and their dependent edges, reclaiming space.",
       "parameters": [
         {
           "name": "dryRun",
@@ -130,7 +130,7 @@
       "operation": "recompute",
       "safe": false,
       "idempotent": false,
-      "summary": "Recompute a scope's denormalized / `computed` projections from their source — e.g",
+      "summary": "Recompute a scope's denormalized / `computed` projections from their source.",
       "parameters": [
         {
           "name": "projection",

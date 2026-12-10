@@ -90,10 +90,21 @@ def short_description(text, limit=DESC_LIMIT):
     m = re.match(r'(.+?[.!?])(?=\s+[A-Z(`"\'])', text)
     if m and len(m.group(1)) <= limit:
         return m.group(1)
-    # else the longest leading clause that fits, ended as a sentence
-    head = text[:limit]
+    # else the longest leading clause that fits, ended as a sentence; never cut inside
+    # parentheses, brackets or a code span
+    head, top, depth, tick = text[:limit], [], 0, False
+    for k, c in enumerate(head):
+        if c == '`':
+            tick = not tick
+        elif not tick and c in '([':
+            depth += 1
+        elif not tick and c in ')]':
+            depth -= 1
+        top.append(depth == 0 and not tick)
     for sep in ('; ', ': ', ' — ', ', '):
         k = head.rfind(sep)
+        while k >= 40 and not top[k]:
+            k = head.rfind(sep, 0, k)
         if k >= 40:
             return head[:k].rstrip('.') + '.'
     cut = text[:limit - 1].rsplit(' ', 1)[0].rstrip(' ,;:—-')
