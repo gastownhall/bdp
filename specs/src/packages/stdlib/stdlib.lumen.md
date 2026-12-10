@@ -911,6 +911,23 @@ GET  /{channel}/-/pull?after=…   →  the next page
 
 The filter, sort and projection travel once, in the call. Each page request is a plain `GET` that carries only a position and a size.
 
+The three messages in full. The call carries its arguments in the usual `call` envelope ([[core.lumen#call]]); an argument left out takes its default. The reply is `call`'s usual outcome, and its value is a reference whose `id` is the channel's id. That id, read as a path from the root, is the `pull` address.
+
+```http
+POST /stdlib/list/-/call
+{ "arguments": [
+    { "name": "where", "value": { …a Filter… } },
+    { "name": "sort",  "value": [ { "field": "updatedAt", "direction": "desc" } ] } ] }
+
+200
+{ "outcome": { "kind": "success", "value": { "id": "…the channel's id…" } }, … }
+
+GET /…the channel's id…/-/pull?limit=50
+
+200
+{ "items": [ { …a resource… }, { …a resource… } ], "cursor": "…" }
+```
+
 What the trial is meant to find out:
 
 - what it costs a service to make, fill and retire a channel for each call;
@@ -929,6 +946,26 @@ applies-to: ["#list"]
 A service MAY offer this operation and need not. A service that offers it MUST still offer the core `list` primitive. A client MUST NOT rely on this operation being present, or on its shape staying as written here. The operation carries no `cli.name`: the `bd list` verb stays bound to the core primitive.
 
 ```yaml
+id: req.list-op-arguments
+type: requirement
+applies-to: ["#list"]
+```
+
+#### The arguments are core `list`'s, and they are checked on the call
+
+`scope`, `where`, `sort` and `select` mean what they mean on the core `list` primitive. A `scope` left out is `null`: the store being addressed. The service's `ListCaps` ([[core.lumen#ListCaps]]) govern the operation as they govern the primitive: the condition kinds, sorting and the selector it advertises. An argument the primitive would refuse faults on the **call**, with the Problem the primitive gives, and no channel is made. It never faults later, on a `pull`.
+
+```yaml
+id: req.list-op-safe
+type: requirement
+applies-to: ["#list"]
+```
+
+#### The call is a read and may be retried
+
+The operation reads; the only thing it makes is its own channel. A client MAY send the call again after a lost reply. Each call makes its own channel, and a channel that is never read is the service's to retire.
+
+```yaml
 id: req.list-op-channel
 type: requirement
 applies-to: ["#list"]
@@ -937,6 +974,18 @@ applies-to: ["#list"]
 #### The result is a channel
 
 The operation returns a reference to a `source` channel ([[core.lumen#Channel]]) that the service creates for the call. The channel carries one event for each current resource in `scope` that matches `where`, ordered by `sort` and projected by `select`: the same resources, in the same order and the same projection, as the core `list` primitive returns for the same arguments. The caller reads it with `pull`. The channel's id is the service's to choose and is opaque to the caller.
+
+```yaml
+id: req.list-op-page
+type: requirement
+applies-to: ["#list"]
+```
+
+#### A page of the channel is a page of core `list`
+
+Each event is the resource's representation itself, projected under `select`, with nothing wrapped around it. So the `items` of a `Page` of this channel are what the `items` of a core `list` page are. The `Page` does not carry `head`. A `pull` with neither `after` nor `from` starts at the first event. The scope's `ListCaps.maxLimit` bounds `limit` on this channel as it bounds the primitive's, and a `pull` without `limit` gets the page size the primitive would give.
+
+A cursor of this channel means nothing without the channel's id. A client that hands a cursor to its user to resume with hands over both.
 
 ```yaml
 id: req.list-op-end
@@ -967,6 +1016,8 @@ applies-to: ["#list"]
 #### The channel is transient
 
 The channel is `Ephemeral` ([[core.lumen#StorageClass]]), so it is never exported. The service MAY retire it once it has ended, or when it has gone unread for a time the service chooses. A `pull` of a retired channel faults `resource-erased` (`410`), and the caller invokes the operation again.
+
+The caller that made the channel can read it. Whether any other caller can is the service's choice during the trial; a read it refuses faults `forbidden` (`403`).
 
 #### `list`
 
