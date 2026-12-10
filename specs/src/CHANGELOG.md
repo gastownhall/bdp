@@ -11,6 +11,33 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Each read's declared return type now says which access patterns it accepts. No wire
+  change.** The declared types did not carry the decision: `snapshot<T>` meant `page` only on
+  `list` and `revisions`, `jsonl` only on `export`, and the caller's choice on the stdlib
+  `query`, while `pull` — the one read where the caller picks among all three — declared
+  `Page<any>`. The streaming model now states two levels. A SEQUENCE type leaves the pattern to
+  the caller: `feed<T>` (live; `page`, `jsonl` or `sse`) and `snapshot<T>` (finite; `page` or
+  `jsonl`). A PATTERN type fixes it: `page<T>`, `jsonl<T>`, `sse<T>`, spelled alike in
+  lowercase. Four signatures change to match what each read already accepts: `pull` returns
+  `feed<any>`, `list` and `revisions` return `page<Resource>`, `export` returns
+  `jsonl<ExportRecord>`. The live sequence type is named `feed<T>`, not `source<T>`: `source`
+  already names a channel's direction. No request, response or status changes, and no
+  requirement changes meaning (one requirement on `pull` now spells the type `feed<T>`); a
+  client or service that conformed before conforms now.
+- **One section now defines the sequence types, for reads and for sends. No wire change.**
+  Core §2.2.1 is the single definition of `page<T>`, `jsonl<T>`, `sse<T>`, `snapshot<T>` and
+  `feed<T>`; `pull`, `list`, `revisions`, `export`, `push` and `import` point to it. It also
+  states the send side once: only `jsonl<T>` can be sent, it is the whole request body, other
+  parameters ride in the query string and the request context in the D.5 headers. `push` and
+  `import` now declare what they already take on the wire — `jsonl<PushEvent<T>>` and
+  `jsonl<ExportRecord>`, where they declared JSON arrays. The section spells out a consequence
+  the text already implied: an event pushed without an `ordinal` cannot be recognised on a
+  re-offer, so a pusher that may re-send assigns ordinals.
+- **stdlib: `query` and `stale` declare what they can deliver.** `query` declared
+  `snapshot<Resource>` (`page` or `jsonl`), but it is invoked through `call`, which carries no
+  `jsonl` response; it now declares `page<Resource>`, one `Page` per call. `stale` declared
+  `snapshot<Resource>` with no cursor to resume by; it now declares `[Resource]`, bounded by
+  `limit`.
 - **Aliases are stored data; one answer for a `put` at an alias name; writes under a
   reserved root are refused by default (#589, #504, #635).** Three statements about an
   alias could not all hold: the `Alias` section called it an ordinary bead that a client

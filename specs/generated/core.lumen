@@ -440,7 +440,7 @@ type Cursor is string
 ## Transport
 /// description: The transport encoding a caller selects (the `--format` arm).
 /// normative: `sse` transport is valid ONLY on a live source (pull); a snapshot read (list/query/revisions/export) refuses `format=sse` and faults `400`.
-/// normative: `list` and `revisions` are `page`-only — they refuse `format=jsonl` (and `sse`) and fault `400`; the windowed resource reads return a `Page` ([[core.lumen#Page]]), and `jsonl` serves the bulk reads (`export`, `pull`, stdlib `query`), not them.
+/// normative: `list` and `revisions` are `page`-only — they refuse `format=jsonl` (and `sse`) and fault `400`; the windowed resource reads return a `Page` ([[core.lumen#Page]]), and `jsonl` serves the bulk reads (`export`, `pull`), not them.
 /// normative: A response whose representation depends on a request header MUST name that header in `Vary` — at least `format` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `format=jsonl` refusal). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.
 /// normative: `format` is carried as the request header `format`. A scope MAY ALSO honour it as a `?format=` query parameter; where it does, the header and the query form are ONE parameter — a request supplying both with CONFLICTING values is malformed and faults `400` (`invalid-parameter`). The header is the declared carrier; a client cannot assume the query form is accepted unless it is the one it sent.
 type Transport = "page" | "jsonl" | "sse"
@@ -492,14 +492,14 @@ type ResourcePage = {
 /// description: Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream.
 /// normative: Valid on a `source`/`duplex` channel; a `sink`-only channel faults `channel-not-pullable`. Faults `cursor-expired` below the retention floor.
 /// normative: A channel is a resource (`rep<Channel>`, [[core.lumen#Channel]]), so its absence and retirement resolve as `get`'s do: `pull` of an ABSENT channel faults `404` (`resource-not-found`), and `pull` of a RETIRED channel faults `410` (`resource-erased`) — distinct from `cursor-expired`, the other `410` (below the retention floor). Offering `pull` advertises the operation, not a channel inventory; which channels exist is discovered per-channel.
-/// normative: `pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([[core.lumen#PathString]]), consistent with `call`/`cancel`. This disambiguates it from `get`: a bare `GET /{channel}` is a `get` that reads the channel's DESCRIPTOR (`rep<Channel>`), while `GET /{channel}/-/pull` reads the channel's EVENTS (the `source<T>` feed). Because a Channel is a `get`-addressable resource, the descriptor read and the event read would otherwise be the same HTTP request; the fence separates them.
+/// normative: `pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([[core.lumen#PathString]]), consistent with `call`/`cancel`. This disambiguates it from `get`: a bare `GET /{channel}` is a `get` that reads the channel's DESCRIPTOR (`rep<Channel>`), while `GET /{channel}/-/pull` reads the channel's EVENTS (the `feed<T>`). Because a Channel is a `get`-addressable resource, the descriptor read and the event read would otherwise be the same HTTP request; the fence separates them.
 /// openapi = { operationId = "pull", method = "GET", pathItem = "channel", tags = ["Core"], params = { after = { in = "query", schema = "Cursor", required = false }, from = { in = "query", schema = "Ordinal", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", name = "format", schema = "Transport", required = false } }, success = { status = 200 }, problem = { status = [400,404,405,410] } }
 fn pull(
     /// description: The channel to read — the changefeed or a declared stream.
     channel: unpinned<Channel>,
     /// description: Where to resume, how much, and the transport (see [[core.lumen#ReadRequest]]).
     request: ReadRequest
-  ) -> Page<any>
+  ) -> feed<any>
 
 ## push
 /// bdp = { kind = "primitive", primitive = "push" }
@@ -514,7 +514,7 @@ command push(
     /// description: The channel to append to — must accept writes (`sink`/`duplex`).
     channel: unpinned<Channel>,
     /// description: One or more events to append, in order; each the channel's `pushSchema` type.
-    events:  [PushEvent<any>]
+    events:  jsonl<PushEvent<any>>
   ) -> PushAck
 
 ## PushEvent
@@ -835,7 +835,7 @@ idempotent command delete(
 
 ## list
 /// bdp = { kind = "primitive", primitive = "list" }
-/// description: A collection of current resources in a scope, as a snapshot<Resource> (a FINITE cut).
+/// description: A collection of current resources in a scope — a FINITE cut, read one page<Resource> at a time.
 /// openapi = { operationId = "list", method = "GET", pathItem = "scope", tags = ["Core"], params = { where = { in = "query", schema = "Filter", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false }, sort = { in = "query", schema = "[SortKey]", required = false }, after = { in = "query", schema = "Cursor", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", name = "format", schema = "Transport", required = false } }, success = { status = 200, schema = "ResourcePage" }, problem = { status = [400] } }
 fn list(
     /// description: The scope to list.
@@ -853,7 +853,7 @@ fn list(
     sort?:   [ SortKey ],
     /// description: Streaming controls — resume cursor, limit, transport (`page` only).
     request?: ReadRequest
-  ) -> snapshot<Resource>
+  ) -> page<Resource>
 
 ## revisions
 /// bdp = { kind = "primitive", primitive = "revisions" }
@@ -866,7 +866,7 @@ fn revisions(
     select?:  selector,
     /// description: Streaming controls — resume cursor, limit, transport (`page` only).
     request?: ReadRequest
-  ) -> snapshot<Resource>
+  ) -> page<Resource>
 
 ## selector
 /// description: A read projection over a representation — include/omit subtrees (JSON Pointer) and expand.
@@ -1114,7 +1114,7 @@ fn export(
     revisions?: bool,
     /// description: Streaming controls — resume cursor, limit.
     request?:   ReadRequest
-  ) -> snapshot<ExportRecord>
+  ) -> jsonl<ExportRecord>
 
 ## ImportStrategy
 /// description: How `import` merges — strategy and id remap.
@@ -1204,7 +1204,7 @@ command import(
     /// description: The scope to import into.
     scope:        Scope,
     /// description: The export records to apply — `ExportBegin`, the `Resource`s, `ExportEnd` (see [[core.lumen#ExportRecord]]).
-    records:      [ExportRecord],
+    records:      jsonl<ExportRecord>,
     /// description: How to merge, and whether to remap ids (see [[core.lumen#ImportStrategy]]).
     strategy?:    ImportStrategy,
     /// description: The resumable-import session this batch belongs to — minted by the caller, constant across every request of one import.

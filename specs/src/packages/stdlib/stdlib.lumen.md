@@ -335,7 +335,7 @@ type Sort = {
 
 The current resources in `scope` that match a `QueryExpr`, ordered by `sort` and projected by `select`. `bd query`.
 
-The full query — list's rich sibling. The current resources in `scope` matching a boolean/traversal `QueryExpr`, ordered by `sort`, projected by `select`. The capability form of `list(where: Filter)`; a flat `Filter` is the degenerate case. snapshot<Resource> — a FINITE cut (`--format page|jsonl`; no `sse`). (`stdlib/query`; `cli.name: "query"` → `bd query`.)
+The full query — list's rich sibling. The current resources in `scope` matching a boolean/traversal `QueryExpr`, ordered by `sort`, projected by `select`. The capability form of `list(where: Filter)`; a flat `Filter` is the degenerate case. Declares `page<Resource>` ([[core.lumen#Page]]; core §2.2.1): each call returns one `Page` in its outcome, and the caller resumes by passing that page's `cursor` as `request.after`. `query` rides `call`, which carries no `jsonl` or `sse` response in this version. (`stdlib/query`; `cli.name: "query"` → `bd query`.)
 
 ```lumen!
 ---: The full query — list's rich sibling.
@@ -357,8 +357,8 @@ fn query(
     request?: ReadRequest
   )
   ---: |
-    A `snapshot<Resource>`: a finite cut (`--format page|jsonl`, no `sse`).
-  -> snapshot<Resource>
+    One `Page` of the matching resources per call; resume with `request.after`.
+  -> page<Resource>
 ```
 
 It is the capability form of `list(where: Filter)`, of which a flat `Filter` is the degenerate case.
@@ -491,7 +491,7 @@ applies-to: ["#search"]
 
 #### Search is bounded, not paged
 
-`search` returns a ranked `[SearchHit]` bounded by `limit`. It is NOT a `source<Resource>` sequence and does NOT use the `Page` cursor envelope, because a caller wants the top matches, not a resumable full stream. `graph`'s `Subgraph` is likewise a bounded structure, not a `Page`. The unified `Page` read envelope ([[core.lumen#Page]]) covers only the ordered, resumable reads (`list`, `query`, `pull`, `revisions`, `export`). Cursoring `search` is a possible future extension, not v0.
+`search` returns a ranked `[SearchHit]` bounded by `limit`. It is NOT a sequence type (core §2.2.1) and does NOT use the `Page` cursor envelope, because a caller wants the top matches, not a resumable full stream. `graph`'s `Subgraph` is likewise a bounded structure, not a `Page`. The `Page` read envelope ([[core.lumen#Page]]) covers only the paged reads: `list`, `revisions`, `query`, and `pull` on its `page` pattern. (`export` is a `jsonl` stream, not a `Page`.) Cursoring `search` is a possible future extension, not v0.
 
 ### §2.3 `graph`
 
@@ -976,8 +976,8 @@ fn stale(
     ---: Caps the result.
     limit?: integer
   )
-  ---: A `snapshot<Resource>` of the stale resources.
-  -> snapshot<Resource>
+  ---: The stale resources, at most `limit` of them; bounded, not resumable.
+  -> [Resource]
 ```
 
 It is a named entry point over `query` that builds the `updatedAt`-age predicate, so callers need not write it by hand. It works over any resource that carries an `updatedAt`.

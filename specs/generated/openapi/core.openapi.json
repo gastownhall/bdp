@@ -729,7 +729,7 @@
     "/-/list": {
       "get": {
         "operationId": "list",
-        "summary": "A collection of current resources in a scope, as a snapshot<Resource> (a FINITE cut).",
+        "summary": "A collection of current resources in a scope — a FINITE cut, read one page<Resource> at a time.",
         "tags": [
           "Core"
         ],
