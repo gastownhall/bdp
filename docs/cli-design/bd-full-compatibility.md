@@ -376,6 +376,9 @@ Then, the same day:
   [ref<any>], ...), updateResources(resources: [ref<any>], ...), deleteResources(resources:
   [ref<any>], ...)"
 
+- Asked whether `bd list` and `bd history` should get their own operations or stay on the
+  `enumerate` and `revisions` reads: "Own operations". The primitives stay as bd's fallback.
+
 **Decided (Brianna, holding the package-design pen): one operation per command, for one
 resource or many, named with the plural.** The argument is always `resources`, a list. So
 `bd show A` and `bd show A B` are the same operation with one or two entries, and a command
