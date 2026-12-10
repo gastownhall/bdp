@@ -331,11 +331,68 @@ type Sort = {
 }
 ```
 
+#### `Enumeration`
+
+The result of a read, held as a resource: a finite sequence of `T` the caller walks one page at a time.
+
+A finite sequence of `T`, yielded by an operation and walked with [[stdlib.lumen#getNext]]. It stands for the sequence, not for a place in it: the caller holds the position. It is transient — `Ephemeral` or `Intrinsic` ([[core.lumen#StorageClass]]), never exported. The name is a placeholder.
+
+```lumen!
+---: A finite sequence of `T`, yielded by an operation and walked with `getNext`.
+type Enumeration<T> is Bead {
+  ---: The scope the items are read from.
+  scope:      Scope,
+
+  ---: |
+    True when the items and their order are fixed for the life of this enumeration; false when
+    each page is evaluated against current state.
+  pinned:     bool,
+
+  ---: |
+    The changefeed position the items reflect: nothing after it is included. Present when
+    `pinned` and the scope has a changefeed.
+  asOf?:      Ordinal,
+
+  ---: After this instant the service MAY retire the enumeration.
+  expiresAt?: Timestamp
+}
+```
+
+```yaml
+id: req.enumeration-contract
+type: requirement
+applies-to: ["#Enumeration", "#getNext"]
+```
+
+#### Any operation may yield one
+
+Any operation MAY return a `ref<Enumeration<T>>`. A service that yields one MUST answer [[stdlib.lumen#getNext]] for it until it is retired. That is the whole paging contract: an operation that wants paged results returns the reference and nothing else.
+
+```yaml
+id: req.enumeration-may-be-computed
+type: requirement
+applies-to: ["#Enumeration"]
+```
+
+#### Stored or computed
+
+A service MAY store an enumeration (`Ephemeral`) or compute it (`Intrinsic`), for example by minting an id that encodes the selection. A stored enumeration MAY be retired at `expiresAt`; a computed one need never be. An enumeration is never exported and its creation emits no change event.
+
+```yaml
+id: req.enumeration-pinned
+type: requirement
+applies-to: ["#Enumeration"]
+```
+
+#### Pinned or not
+
+When `pinned` is true the items and their order do not change, whatever is written to the scope meanwhile. When it is false a walk MAY miss or repeat an item that is written during the walk, and the service says so by reporting `pinned: false`; it MUST NOT report `true` for a sequence it cannot hold still.
+
 #### `query`
 
 The current resources in `scope` that match a `QueryExpr`, ordered by `sort` and projected by `select`. `bd query`.
 
-The full query — list's rich sibling. The current resources in `scope` matching a boolean/traversal `QueryExpr`, ordered by `sort`, projected by `select`. The capability form of `list(where: Filter)`; a flat `Filter` is the degenerate case. snapshot<Resource> — a FINITE cut (`--format page|jsonl`; no `sse`). (`stdlib/query`; `cli.name: "query"` → `bd query`.)
+The full query — list's rich sibling. The current resources in `scope` matching a boolean/traversal `QueryExpr`, ordered by `sort`, projected by `select`. The capability form of `list(where: Filter)`; a flat `Filter` is the degenerate case. Returns a reference to an [[stdlib.lumen#Enumeration]] of the matches, not the matches: read them with [[stdlib.lumen#getNext]]. (`stdlib/query`; `cli.name: "query"` → `bd query`.)
 
 ```lumen!
 ---: The full query — list's rich sibling.
@@ -351,14 +408,10 @@ fn query(
     sort?: [ Sort ],
 
     ---: Projects each resource.
-    select?: selector,
-
-    ---: Core read options ([[core.lumen#ReadRequest]]).
-    request?: ReadRequest
+    select?: selector
   )
-  ---: |
-    A `snapshot<Resource>`: a finite cut (`--format page|jsonl`, no `sse`).
-  -> snapshot<Resource>
+  ---: The matching resources, as an enumeration to walk with `getNext`.
+  -> ref<Enumeration<Resource>>
 ```
 
 It is the capability form of `list(where: Filter)`, of which a flat `Filter` is the degenerate case.
@@ -382,6 +435,59 @@ applies-to: ["#query", "#QueryExpr"]
 #### Every combinator is accepted; `via` may be gated
 
 A service advertising `query` MUST accept every boolean combinator (`all`, `any`, `not`, `cond`). `via` traversal MAY be separately capability-gated, and faults `query-capability-unsupported` when the service does not offer it.
+
+#### `getNext`
+
+One page of an [[stdlib.lumen#Enumeration]], starting after a position the caller supplies.
+
+One page of an enumeration. The caller holds the position: `after` is the `cursor` of the page it last read, absent for the first page. The service keeps no "current position", so a repeated request returns the same place in the sequence and never skips a page. (`stdlib/getNext`.)
+
+```lumen!
+---: One page of an enumeration, starting after a position the caller supplies.
+---bdp.path: stdlib/getNext
+fn getNext<T>(
+    ---: The enumeration to read.
+    enumeration: ref<Enumeration<T>>,
+
+    ---: The `cursor` of the page last read; absent for the first page.
+    after?: Cursor,
+
+    ---: The most items to return; the service MAY return fewer.
+    limit?: integer
+  )
+  ---: One window of the sequence; its `cursor` is absent on the last page.
+  -> Page<T>
+```
+
+```yaml
+id: req.getnext-caller-holds-position
+type: requirement
+applies-to: ["#getNext"]
+```
+
+#### The caller holds the position
+
+`getNext` changes nothing: it neither advances nor records a position. A request repeated after a lost reply returns the page at the same position.
+
+```yaml
+id: req.getnext-stable-when-pinned
+type: requirement
+applies-to: ["#getNext", "#Enumeration"]
+```
+
+#### A page of a pinned enumeration never changes
+
+For a `pinned` enumeration, the same `enumeration`, `after` and `limit` return the same page for as long as the enumeration lives. This is what makes a page cacheable. Lumen has no `cacheable` marker yet and `call` is a POST in this version, so nothing on the wire uses it today.
+
+```yaml
+id: req.getnext-retired
+type: requirement
+applies-to: ["#getNext"]
+```
+
+#### A retired enumeration faults
+
+`getNext` on an enumeration the service has retired faults `resource-erased` (`410`). The caller runs the yielding operation again. A cursor from one enumeration is not valid on another.
 
 ### §2.2 `search`
 

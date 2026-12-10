@@ -186,6 +186,29 @@
       ],
       "additionalProperties": false
     },
+    "Enumeration": {
+      "description": "A finite sequence of `T`, yielded by an operation and walked with `getNext`.",
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "core.schema.json#/$defs/Scope"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "asOf": {
+          "$ref": "core.schema.json#/$defs/Ordinal"
+        },
+        "expiresAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "scope",
+        "pinned"
+      ],
+      "additionalProperties": false
+    },
     "SearchMode": {
       "description": "How a search matches — `lexical` (substring / full-text, the floor for any `search` service).",
       "enum": [

@@ -27,14 +27,34 @@
           "name": "select",
           "type": "selector",
           "required": false
+        }
+      ],
+      "returns": "ref<Enumeration<Resource>>"
+    },
+    {
+      "path": "stdlib/getNext",
+      "operation": "getNext",
+      "safe": true,
+      "idempotent": false,
+      "summary": "One page of an enumeration, starting after a position the caller supplies.",
+      "parameters": [
+        {
+          "name": "enumeration",
+          "type": "ref<Enumeration<T>>",
+          "required": true
         },
         {
-          "name": "request",
-          "type": "ReadRequest",
+          "name": "after",
+          "type": "Cursor",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
           "required": false
         }
       ],
-      "returns": "snapshot<Resource>"
+      "returns": "Page<T>"
     },
     {
       "path": "stdlib/search",
