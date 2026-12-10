@@ -264,7 +264,7 @@ each with one sentence saying so. Two point somewhere useful: `bd backup` names
 | `--json`, `--format json` | the native JSON shape for the commands on this page (decision 6) |
 | `--quiet`, `--verbose`, `--no-color` | bd's own, unchanged |
 | `--readonly` | bd refuses every write before sending |
-| `--actor NAME` | not sent. The service decides who the caller is. bd says so once when the flag is given. **Gap 6.** |
+| `--actor NAME` | refused on a writing command when the flag is given: the service decides who the caller is, and a write under a name the service did not record would be a wrong record. **Gap 6.** |
 | `--db`, `--database`, `--global`, `--dolt-auto-commit`, `--sandbox`, `--ignore-schema-skew` | about a local database: refused when given |
 | `-C DIR` | unchanged: it picks the workspace |
 
@@ -374,6 +374,54 @@ to 50 checks per service and judges each by the content of the answer.
 
 The stand-in is mine on both ends: it shows that bd sends what this page says, and nothing
 about a real service. No real service reflects the `kv` or `memory` operations yet.
+
+## Measured: the second wave
+
+Built on the same branch, at bf4361b72: `bd count`, `bd search`, `bd stale`, `bd status`,
+`bd list --sort` sent as `query`, `bd show` and `bd delete` of several ids, `bd update` of
+several ids, `bd batch`, `bd label add` and `remove` of several, `bd import`, `bd events tail`
+and `export`, `bd priority`, `bd q`, `bd edit`, `bd create-form`, the flags every command
+takes, and a class in bd for every one of the 324 command paths. The script now runs up to 86
+checks per service, both waves together.
+
+| Service | Pass | Refused by bd (exit 3) | Not passed |
+|---|---|---|---|
+| a stand-in with `count`, `getMany`, `deleteMany`, `batch`, `query`, `kv`, `memory` | 82 | 2: grouped counts, off by default (gap 1) | 2: gap 11 |
+| bdp-rs, branch `shelly/stdlib-list-experiment` (`query`, cut `export`, `import`) | 68 | 12: no `count`, `getMany`, `deleteMany`, `batch` | 2: gap 11 |
+| bdp-rs, in-memory store | 63 | 19: those, and no `query` | 2: gap 11 |
+| bdp-rs, file store | 64 | 19 | `bd versions`: it keeps no revisions |
+| typegraph-bdp, sqlite | 60 | 20: those, and no `matches`, no `import` | 2: gap 11 |
+
+- **Every refusal sends nothing, exits 3, and names the operation that is missing.** Nothing
+  fails in any other way on any of the five.
+- The eight commands of #807 are 51 of 51 on Shelly's build and on the stand-in.
+- A real import (a whole export, back into the store it came from) ran on the in-memory
+  store and the file store, and changed nothing. On Shelly's build only the dry run was run.
+- `bd stale` has only been seen to return an empty list: every test resource is from today.
+- The stand-in cannot roll back, so "a batch with a failing line changes nothing" passes
+  there because the failing line is checked first. It says nothing about a real `batch`.
+
+What the build settled, and where it left the text of this page:
+
+- **`bd count` has no primitive under it.** No one request counts, so it is refused without
+  `stdlib/count`. The grouped forms and `bd status` are behind the setting
+  `bdp.count-groupby`, because `groupBy` is not in the text (gap 1).
+- **`bd search` needs `query`.** A title or an id is an OR, and Core's `list` has none.
+- **`bd stale` goes as `query`, oldest first**, not as `stdlib/stale`: no service offers it,
+  and its text disagrees with its ruling (gap 9).
+- **`bd events` prints Core's change events**, not bd's journal records. `--since` is refused:
+  it is a number, and a place in the feed is a cursor. `--follow` is refused until bd reads
+  the feed as a stream.
+- **`bd edit` is behind the setting `bdp.edit`** until decision 7 is ruled.
+- **`bd import` and `bd export` are not a round trip by default** (gastownhall/bdp#814): the
+  default export is partial, and Core's import refuses a partial stream. `bd export --all` is.
+- **A batch item names its primitive bare** (`patch`, `create`, `put`, `delete`), with the
+  target as the argument `resource`. The text calls `op` a path and does not say what a
+  primitive's path is. This belongs with gap 10.
+- **`bd where`, `bd info` and `bd context` are unchanged.** They answer about the workspace
+  and touch no store, as natively.
+- Two services answer `pull` in two shapes; bd reads both (gastownhall/bdp#815).
+- The places where output or flags are not the native ones are in gastownhall/bdp#813.
 
 ## Build order
 
