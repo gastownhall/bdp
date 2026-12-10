@@ -1442,7 +1442,7 @@ The nature is the logical sequence; `Page` is its one-request window, the univer
 envelope, so `list` returns a Page, NOT a bare array. `export` is the one
 exception: a bulk BACKUP, it is a `jsonl` stream self-framed by `ExportBegin`/`ExportEnd`,
 not a Page. `cursor`
-resumes AFTER its last item (exclusive, opaque; ABSENT once `head`, never a `null` sentinel). With `limit`
+resumes AFTER its last item (exclusive, opaque; ABSENT at the end of a snapshot or a finite channel, never a `null` sentinel; a live source always carries one, with `head` marking it caught up). With `limit`
 absent a read returns the whole current set in one Page, BOUNDED by the service's
 advertised `maxLimit` — a larger set returns `maxLimit` items + a resume `cursor`, never
 unbounded. A `limit` ABOVE `maxLimit` CLAMPS the same way — `maxLimit` items + a cursor,
