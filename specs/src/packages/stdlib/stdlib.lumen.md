@@ -305,6 +305,10 @@ type QueryExpr = union {
 
 It is the rich form of `list`'s flat [[core.lumen#Filter]]. Because `cond` reuses core's `listCondition` verbatim, every `where: Filter` is a degenerate `all` of `cond`s, so the floor and the capability speak one condition language.
 
+The scope's `ListCaps.conditions` ([[core.lumen#ListCaps]]) bound the leaves: a `cond` whose condition the scope does not advertise for `list` faults as the same condition does in `list`'s `where`.
+
+A condition on a member a resource lacks does not match that resource ([[core.lumen#listCondition]]), and that holds for `ne` too. So `ne` never matches a resource without the member. To ask "is not", counting resources that lack the member, write `not` over `eq`.
+
 ```yaml
 id: req.queryexpr-wire-encoding
 type: requirement
