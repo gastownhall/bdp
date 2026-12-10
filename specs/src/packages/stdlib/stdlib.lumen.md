@@ -933,7 +933,8 @@ What the trial is meant to find out:
 - what it costs a service to make, fill and retire a channel for each call;
 - how a service names such a channel;
 - whether two requests for the first page is acceptable for the most common read;
-- who may read the channel besides the caller that made it.
+- who may read the channel besides the caller that made it;
+- how still the result has to hold: settled at the call, fixed as it is delivered (the rule below), or less.
 
 ```yaml
 id: req.list-op-experimental
@@ -1003,9 +1004,11 @@ type: requirement
 applies-to: ["#list"]
 ```
 
-#### What has been delivered does not change
+#### A delivered position is fixed
 
-An event does not change once it has been delivered, and a position always names the same event. A service MAY fill the channel as the caller reads it. Whether a resource written while the read is in progress appears is not specified, as it is not for the core `list` primitive.
+Once a position has been delivered it is fixed: a later read of that position delivers the same resource, at the same place in the order. Positions not yet delivered are not fixed. So a service has a choice. It MAY settle the whole result at the call (the matching resources and their order) and project each page as it is read. Or it MAY work the result out as the caller reads, keeping only what it has delivered.
+
+Two things are left to the service during the trial. A later read of a delivered position MAY carry the representation first delivered or the resource's current one. And whether a resource written while the read is in progress appears is not specified, as it is not for the core `list` primitive.
 
 ```yaml
 id: req.list-op-transient
