@@ -1,4 +1,4 @@
-# `bd` on a BDP service: create, read, update, delete and history
+# `bd` on a BDP service: create, read, update, delete, history, query and export
 
 **Status: experimental, for trial. Nothing here is ruled unless it says so.**
 Brianna, 2026-12-10. Built on donnabox/beads branch `stage2/command-routing` (draft
@@ -7,7 +7,7 @@ the short form a service author or a tester can work from.
 
 ## What this covers
 
-Six `bd` commands, in a workspace connected to a BDP service:
+Eight `bd` commands, in a workspace connected to a BDP service:
 
 | Command | What it does | The one request |
 |---|---|---|
@@ -17,8 +17,10 @@ Six `bd` commands, in a workspace connected to a BDP service:
 | `bd update ID` | change | `PATCH /{id}` |
 | `bd delete ID` | delete | `DELETE /{id}` |
 | `bd history ID` | read the revisions | `GET /{id}/-/revisions` |
+| `bd query EXPR` | read many, by an expression | `POST /sys/packages/stdlib/query/-/call` |
+| `bd export` | write the store out as a stream | `GET /-/export` |
 
-In any other workspace the six commands run as they always have. Nothing here changes them.
+In any other workspace the eight commands run as they always have. Nothing here changes them.
 
 ## The rules
 
@@ -34,16 +36,16 @@ to be stale (the service answers "not supported"), bd drops it and reads again n
 and what the service would need to offer. It does not fall back to several requests, and it
 does not quietly ignore the flag.
 
-**4. Every flag is one of six kinds.** There are 184 flags across the six commands.
+**4. Every flag is one of six kinds.** There are 205 flags across the eight commands.
 
 | Kind | Count | What it means | Works today |
 |---|---|---|---|
-| primitive | 101 | part of the one request | yes, where the service advertises what the flag needs |
-| client only | 32 | display, or where input text comes from | yes, everywhere |
+| primitive | 108 | part of the one request | yes, where the service advertises what the flag needs |
+| client only | 38 | display, or where input text comes from | yes, everywhere |
 | issue projection | 8 | one request, once the issue type projects one more thing (label names, a parent) | no service yet |
-| stdlib | 15 | needs a standard library operation (`getMany`, `query`, `createResource`, `updateResource`, `graph`) | no service yet |
+| stdlib | 19 | needs a standard library operation (`getMany`, `query`, `createResource`, `updateResource`, `graph`) | `bd query`'s own four, where the service offers `query`; the rest, no service yet |
 | issue | 23 | issue behaviour: a claim, a close, a storage class | no service yet |
-| not portable | 5 | no BDP form (a Dolt commit, a repository route, an offset) | never |
+| not portable | 9 | no BDP form (a Dolt commit, a repository route, an offset) | never |
 
 The appendix lists every flag with its kind. It is generated from bd's routing table, and a
 test in bd fails when the two differ.
@@ -185,6 +187,84 @@ GET /{id}/-/revisions?after=<cursor>&limit=<n>
 - `--limit N` is the page size. `--cursor C` continues.
 - `--events` (the database's audit log) has no BDP form and is refused.
 
+### `bd query EXPR`
+
+```http
+POST /sys/packages/stdlib/query/-/call
+{ "arguments": [ { "name": "where", "value": <QueryExpr> },
+                 { "name": "sort",  "value": [ { "field": [...], "order": "asc" } ] },
+                 { "name": "limit", "value": 50 } ] }
+
+GET /{channel id}/-/pull?after=<cursor>&limit=<n>
+```
+
+The first is `bd query EXPR`. The second is `bd query --cursor C`. This is the standard
+library's `query` as gastownhall/bdp#806 states it: the reply holds the first rows, and names
+a channel only when more remain.
+
+**The expression is bd's own query language, unchanged.** bd parses it and sends the
+predicate the operation takes:
+
+| bd | sent as |
+|---|---|
+| `a AND b`, `a OR b`, `NOT a` | `all`, `any`, `not` |
+| `priority<=1`, `status=open`, `assignee=sam`, `owner=`, `mol_type=`, `metadata.K=V` | one `compare` condition |
+| `title=text`, `description=text`, `notes=text` | `matches`, by substring |
+| `type=bug` | the `is-type` condition |
+| `assignee=none`, `description=none` | `missing` |
+| `has_metadata_key=K` | `has` |
+| `id=bd-*`, `spec=auth*` | `matches`, by glob; with no wildcard, `compare` |
+| `created>7d`, `updated<2026-12-01`, `closed=...`, `started=...` | `compare` on the timestamp; a span is that long ago, and `=` is the whole day |
+| `pinned=true`, `template=true`, `ephemeral=true` | `compare`; `=false` is the negation |
+| `field!=value` | `not` of the equality |
+
+`!=` is sent as the negation of `=` because Core's own `ne` never matches a resource that
+lacks the member, and natively `assignee!=sam` does include unassigned issues.
+
+- **Around the expression** bd puts the same frame as `bd list`: issues only, without the
+  gate and infrastructure types, and open only unless the expression tests `status` or
+  `closed`, or `--all` is given.
+- **Order.** `--sort NAME` and `--reverse` are the call's `sort`. The default is priority,
+  then id. Unlike `bd list`, this needs nothing more from the service: order is part of the
+  operation.
+- **Size.** `--limit N` is the call's `limit`, 50 by default. `--limit 0` sends none, and the
+  service's own page size applies.
+- **More rows.** The printed page has `items` and, only when a channel carries more, one
+  `cursor`. That cursor is bd's: it holds the channel's id and a position, since #806 says a
+  position means nothing without its channel. `bd query --cursor C` is one `pull` of that
+  channel, and its page carries the next cursor until the last page, which has none.
+- **`--cursor` takes no expression, `--sort` or `--all`.** bd refuses them before sending.
+- **A channel the service has let go of** answers 410, and bd says to run the query again.
+- **`label=` and `parent=` are refused** (exit 3). Each is a relationship to another resource,
+  and no test on one resource answers it. They need `via`, and the issue package has yet to
+  name the edges.
+- `--offset` has no BDP form. `--long` and `--parse-only` are bd's own.
+
+### `bd export`
+
+```http
+GET /-/export?where=<filter>&limit=<n>
+GET /-/export?revisions=true
+GET /-/export?after=<cursor>&limit=<n>
+```
+
+- **The answer is written as the service wrote it**: JSON lines, a begin record, one resource
+  a line, an end record with the count. `--output FILE` writes a file; otherwise stdout.
+- **Default set.** Native `bd export` writes issues, without gates and infrastructure. Over
+  BDP the default sends that as `where`, so the stream's begin record says `partial: true`.
+  `--include-infra` keeps the infrastructure types. `--all` sends no `where` at all: every
+  resource, the stream Core calls a true backup.
+- **`--where 'FIELD OP VALUE'`** (repeatable, new) adds a test, as on `bd list`.
+- **`--revisions`** (new) asks for every revision. It needs `export.revisions`, and it takes
+  no `--where`: Core refuses a filter on a history export.
+- **A cut export.** `--limit N` (new) asks for at most N records in one answer. When the
+  service cuts the stream it names a cursor in the `BDP-Cursor` header, and bd prints
+  "Continue with: bd export --cursor C" on stderr. `bd export --cursor C` (new) sends the
+  cursor and, at most, a size. With `--output`, the part is added to the end of the file, so
+  the parts make one whole export.
+- **`--cursor` takes no `--where`, `--all` or `--revisions`.** bd refuses them before sending.
+- `--scrub`, `--exclude-owner` and `--include-memories` have no BDP form and are refused.
+
 ## What a service has to offer
 
 bd reads these members of the capabilities record. A member that is absent means "no", and
@@ -202,8 +282,14 @@ bd refuses the flags that need it.
 | `patch.precondition` | `update --status` where no issue package is hosted |
 | `delete.dryRun` | a bare `bd delete`, `--dry-run` |
 | `delete.cascade` | `--force` also reaps the edges that would block the delete |
+| `call` present, and `query` reflected in the standard library | `bd query` |
+| `pull` present | `bd query --cursor` |
+| `list.conditions` (which kinds) | the tests inside a `bd query` expression and a `bd export --where` |
+| `export` present | `bd export` |
+| `export.revisions` | `bd export --revisions` |
 
-And the cursor rule of #806: `after` alone is a whole request on `list` and `revisions`.
+And the cursor rule of #806: `after` alone is a whole request on `list`, `revisions` and
+`export`, and a `pull` of a query's channel carries a position and a size and nothing else.
 
 ## Decisions taken for the trial
 
@@ -216,16 +302,33 @@ Each is my recommendation in #737, built so it can be tried. None is ruled.
 - **A default that cannot be met is reported, not refused** (D10). Only `bd show`'s
   relationships today. A flag the user typed is still refused.
 
+Three more, new with `bd query` and `bd export`. They are mine, and not yet in #737.
+
+- **`bd query` prints one cursor that holds the channel and the position.** The other way is
+  two values, a channel and a cursor. One value is one thing to paste, and it cannot be
+  mixed up with a `bd list` cursor: bd tells them apart and says so.
+- **`bd export` exports what native `bd export` does by default**, so the default stream is
+  marked `partial`, and a faithful backup is `bd export --all`. The other way is to export
+  everything by default, which makes `--all` mean nothing and differs from native bd.
+- **`bd export` is one request, so a cut export is several commands.** bd does not follow the
+  cursor itself. That keeps rule 1. The other way is for bd to follow the cursor until the
+  end record, which is one command for the user and several requests.
+
 ## Open points
 
-1. `bd history` in `text` mode prints the same columns as `bd list`, so every row looks
-   alike. It should print the revision, when, and who. The JSON has all three.
+1. `bd export` reads the whole answer into memory and refuses one over 32 MiB
+   (gastownhall/bdp#809). `--limit` with `--cursor` works under that today.
 2. `--brief` with `--cursor` on a service with no selector: bd trims page 1 itself and cannot
    know to trim page 2. Today that combination is refused.
 3. `--offset` has no BDP form.
 4. The legacy `--json` shapes (Donna: later).
 5. The eight flags that wait on the issue type's projections, and the 38 that wait on an
    operation, are all refused today, on every service. They are the next work, not this trial.
+6. `label=` and `parent=` in a `bd query` wait on the issue package naming its edges for `via`.
+7. The same sort key is spelled two ways: Core's `list` takes `{field, direction}` and the
+   standard library's `query` takes `{field, order}`. bd sends each what it takes.
+8. #806 does not say which leaf conditions a `query` takes. bd reads `list.conditions` for
+   them, as the operation reuses list's condition.
 
 ## Appendix: every flag
 
@@ -455,3 +558,38 @@ Each is my recommendation in #737, built so it can be tried. None is ruled.
 | `--limit` | primitive |  | the page size of the one revisions read |
 | `--output-mode` | client only |  | how the answer is printed: text, markdown, json or raw |
 | `--events` | not portable |  | the database's own audit events; a BDP service's history is the resource's revisions |
+
+### `bd query`: one `call`
+
+9 flags: 1 primitive, 3 client only, 4 stdlib, 1 not portable.
+
+| Flag | Kind | Needs | What it is |
+|---|---|---|---|
+| `--cursor` | primitive |  | the next page of an earlier query: one pull of its channel, by the channel and the cursor alone |
+| `--long` | client only |  | display, or a check of the expression that sends nothing |
+| `--output-mode` | client only |  | display, or a check of the expression that sends nothing |
+| `--parse-only` | client only |  | display, or a check of the expression that sends nothing |
+| `--all` | stdlib |  | closed issues too: one test fewer in the call's predicate |
+| `--limit` | stdlib |  | the call's own limit: how many rows the reply holds |
+| `--reverse` | stdlib |  | the call's own sort |
+| `--sort` | stdlib |  | the call's own sort |
+| `--offset` | not portable |  | a position in a result is its cursor's; a count of rows to skip is not sent |
+
+### `bd export`: one `export`
+
+12 flags: 6 primitive, 3 client only, 3 not portable.
+
+| Flag | Kind | Needs | What it is |
+|---|---|---|---|
+| `--all` | primitive |  | leaves bd's default type tests off the one export's where: every resource, a true backup |
+| `--cursor` | primitive |  | the next part of an earlier export: the cursor alone, since the filter travels only on the first request |
+| `--include-infra` | primitive |  | leaves the infrastructure types in: fewer tests in the one export's where |
+| `--limit` | primitive |  | export's own limit: how many records one answer holds |
+| `--revisions` | primitive | `export.revisions` | export's own revisions: every revision, not the current state |
+| `--where` | primitive |  | one test in the one export's where, written FIELD OP VALUE |
+| `--no-memories` | client only |  | where the stream is written, or a note about a flag that is not sent |
+| `--output` | client only |  | where the stream is written, or a note about a flag that is not sent |
+| `--verbose` | client only |  | where the stream is written, or a note about a flag that is not sent |
+| `--exclude-owner` | not portable |  | who created an issue is in its provenance, which has no portable test yet |
+| `--include-memories` | not portable |  | bd remember's records are the local store's own; on a service, --all exports whatever it holds |
+| `--scrub` | not portable |  | bd's own heuristic for test records, run over the local store |
