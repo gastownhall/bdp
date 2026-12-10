@@ -98,13 +98,13 @@ Review markers: a line beginning `>DB?` is an open question for the owner;
 
 ## 1. Resources
 
-A BDP store holds versioned resources. A resource has an identity, a type, and
+A BDP scope manages versioned resources. A resource has an identity, a type, and
 a body; you name one with `ref<T>` and fetch it as a `T`. This section builds
 that vocabulary bottom-up: the id decoder ring (scope) and version tokens,
 identity, the reference/representation pair (and `show`), revision pinning, the
 universal Resource shape, the authority/type pair, then metadata and provenance.
 
-### 1.1 Identity — the id decoder ring (scope), revision tokens, ResourceId
+### 1.1 Identity — Scopes, Revision Tokens, and Ids
 
 Read this first. Every resource is named by an id, and `scope` is the decoder
 ring that says how to read that id. The revision tokens and the assembled
@@ -498,6 +498,9 @@ type ProjectedResource = {
 #### `Bead`
 
 A bead is a resource whose body is nominally typed: its type defines the body's schematized properties, and BDP reads, filters and updates those properties one at a time, the same way for every bead. A body type tagged `is Bead` is such a type, and its body is a JSON record authored under an authoritative body. `Bead` adds no members of its own; it lets a signature demand a bead (`ref<Bead>`), and it carries the rule that a bead body is a record under such an authority. It is the implicit ROOT of a bead's type path and contributes NO path segment: `type Issue is Bead` ⇒ type `"issue"`.
+
+/// uhhhh, I'm pretty sure Bead refines Resource
+
 
 ```lumen!
 ---: A bead body — a nominally typed JSON record under an authoritative body, read and updated property by property.
@@ -1361,7 +1364,7 @@ type RelationshipType is BeadType {
 
 - `source` — The source endpoint type F — the owning endpoint that asserts the relationship. Absent ⇒ inherited from the refined relationship type.
 
-### 2.2 Channels — pull and push
+### 2.2 Sequences, Channels, and pull/push
 
 A channel is a sequence of values. The values may be the members of a collection, results
 an operation computes one after another, or events as they happen. `pull` reads values out
@@ -1399,14 +1402,16 @@ PATTERNS, each with exactly one wire shape; the fourth leaves the pattern to the
 returns one `Page` of `T` and the cursor for the next. The four name wire patterns, not
 schemas: none has a declaration of its own, and the table is the whole of each.
 
-What each read declares:
 
-| read | declares | finite or infinite |
+There are several BDP Primitives that implement one or more of these patterns:
+
+| Primitive | Declares | Finite or Infinite |
 |---|---|---|
 | `pull` | `feed<T>`, `T` the channel's `pullSchema` | as the channel declares |
 | `list`, `revisions` | `page<Resource>` | finite |
 | `export` | `jsonl<ExportRecord>` | finite |
 
+/// the term "read" is HIGHLY ambigious. Let's not use it.
 A read's declared type is the whole statement of which patterns it accepts: a `format`
 outside it faults `400`. So `sse` is offered only by `pull`, and `jsonl` only by `pull` and
 `export`. One Cursor spans the three patterns of a `feed<T>`: page in JSON, catch up in
@@ -1424,6 +1429,39 @@ page. A `limit` ABOVE `maxLimit` CLAMPS the same way and is NOT a fault, because
 a page ceiling a read pages past. (Contrast `limit-exceeded` (`400`), kept for a static bound
 a request CANNOT page past, such as `maxBatch` on a write.) The request bundle is
 [[core.lumen#ReadRequest]], one type shared by every read.
+
+
+#### `Transport`: Selecting between jsonl<T>, page<t>, or sse<t>
+
+The transport encoding a caller selects (the `--format` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. Which a read accepts is its declared type (§2.2.1): `pull` takes all three, `list` and `revisions` take `page`, and `export` takes `jsonl`.
+
+```lumen!
+---: The transport encoding a caller selects (the `--format` arm).
+---requirement:
+  - |
+    `sse` transport is valid ONLY on `pull`; `list`, `revisions` and `export` refuse
+    `format=sse` and fault `400`.
+  - |
+    `list` and `revisions` are `page`-only — they refuse `format=jsonl` (and `sse`) and fault `400`;
+    the windowed resource reads return a `Page` ([[core.lumen#Page]]), and `jsonl` serves the bulk
+    reads (`export`, `pull`), not them.
+  - |
+    A response whose representation depends on a request header MUST name that header in `Vary` — at
+    least `format` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope
+    reflects in the representation — so a shared cache keyed on the request URI cannot serve one
+    request's representation (a page) in answer to another (a `format=jsonl` refusal). Omitting
+    `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110
+    §12.5.5.
+  - |
+    `format` is carried as the request header `format`. A scope MAY ALSO honour it as a `?format=`
+    query parameter; where it does, the header and the query form are ONE parameter — a request
+    supplying both with CONFLICTING values is malformed and faults `400` (`invalid-parameter`). The
+    header is the declared carrier; a client cannot assume the query form is accepted unless it is
+    the one it sent.
+type Transport = "page" | "jsonl" | "sse"
+```
+
+
 
 #### `Ordinal`
 
@@ -1459,39 +1497,11 @@ Opaque, transport-independent resume token, bound to one stream and the selectio
 type Cursor is string
 ```
 
-#### `Transport`
-
-The transport encoding a caller selects (the `--format` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. Which a read accepts is its declared type (§2.2.1): `pull` takes all three, `list` and `revisions` take `page`, and `export` takes `jsonl`.
-
-```lumen!
----: The transport encoding a caller selects (the `--format` arm).
----requirement:
-  - |
-    `sse` transport is valid ONLY on `pull`; `list`, `revisions` and `export` refuse
-    `format=sse` and fault `400`.
-  - |
-    `list` and `revisions` are `page`-only — they refuse `format=jsonl` (and `sse`) and fault `400`;
-    the windowed resource reads return a `Page` ([[core.lumen#Page]]), and `jsonl` serves the bulk
-    reads (`export`, `pull`), not them.
-  - |
-    A response whose representation depends on a request header MUST name that header in `Vary` — at
-    least `format` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope
-    reflects in the representation — so a shared cache keyed on the request URI cannot serve one
-    request's representation (a page) in answer to another (a `format=jsonl` refusal). Omitting
-    `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110
-    §12.5.5.
-  - |
-    `format` is carried as the request header `format`. A scope MAY ALSO honour it as a `?format=`
-    query parameter; where it does, the header and the query form are ONE parameter — a request
-    supplying both with CONFLICTING values is malformed and faults `400` (`invalid-parameter`). The
-    header is the declared carrier; a client cannot assume the query form is accepted unless it is
-    the one it sent.
-type Transport = "page" | "jsonl" | "sse"
-```
 
 #### `ReadRequest`
 
 The input to a streaming read — where to resume, how much, the transport, and per-item shaping. ONE request type for every read ([[core.lumen#pull]], [[core.lumen#list]], [[core.lumen#revisions]], [[core.lumen#export]]); the valid `format` set is the read's declared type (§2.2.1). `after` (a cursor) xor `from` (a fresh ordinal) are mutually exclusive. The target is the op's first parameter, not restated here.
+
 
 ```lumen!
 ---: The input to a streaming read — where to resume, how much, the transport, and per-item shaping.
@@ -1571,6 +1581,8 @@ type ResourcePage = {
 
 Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream — as a `feed<T>` of its `pullSchema` values. `--format` picks the pattern (`page` windowed / `jsonl` bulk / `sse` live); one Cursor spans all three. `pull` is the one read that offers `sse`.
 
+/// there's someting a little funky, or perhaps just under specified.  Based on the format/transport argument (unfortunately not matched names), it's not 100% clear that you call this exactly once for jsonl or sse to kick off the values.  And multiple times when you are fetching pages at a time.  That is how it works yes?  Maybe we should have introduced the pull operation imediately after the page<t> et al + the content type corresponence.
+
 ```lumen!
 ---
 bdp:
@@ -1637,6 +1649,11 @@ fn pull(
     request: ReadRequest
   ) -> feed<any>
 ```
+
+#### 2.1.? Sequences and Channels with user-defined operations and `call`
+
+//// TODO:, describe what a user defined operation can and cannot do with this stuff.  At a minimum, speak to how it can return a channel (or the enumerate result shape?). It's not clear how that stuff works.  Also, does `list` and `revision` return the { [results], channel? } shape
+
 
 ### 2.2.2 Writing a channel — push
 
@@ -1738,6 +1755,9 @@ needs no strategy. A multi-writer channel (ordinals not collision-free) would
 reintroduce a fault-vs-skip push strategy — an additive, non-breaking extension,
 out of scope for v0.2.
 
+
+/// see comment about the term event.  This feels like it needs to get renamed (PushElement?)
+
 #### `PushEvent`
 
 One event offered to [[core.lumen#push]]. `body` is the payload (the channel's `pushSchema` type — which MAY be any value, not only a record, so `body: T` is deliberately unconstrained); `ordinal`, when present, is the pusher-assigned position that makes the append idempotent (keyed). Absent, the channel assigns the ordinal.
@@ -1749,7 +1769,7 @@ type PushEvent<T> = {
     The pusher-assigned position, for a keyed (idempotent) append; absent, the channel assigns one.
   ordinal?: Ordinal,
   ---: The event payload — the channel's `pushSchema` type.
-  body:     T
+  body:     T /// I;d call this value.  Body is overloaded due to resources
 }
 ```
 
@@ -1849,6 +1869,10 @@ type Retention = union {
   Compacted { window?: Retention }
 }
 ```
+
+
+
+//// see earlier comment - we never talk about the notion of /-/enumerate adn the { [initial]/channel?} pattern.  This feels llike a real miss.   Maybe that's just an idiom used by operations?  it would sure be nice if we had shortand (even a couple of named types) to make the pattern recognizable
 
 ### 2.3 Operations — call
 
