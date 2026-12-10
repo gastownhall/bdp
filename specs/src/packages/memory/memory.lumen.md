@@ -990,10 +990,10 @@ Available as `bd memory forget` and top-level `forget`.
 
 Lists Memories, optionally narrowed by `searchText`, as lean `MemorySummary` rows. Available as `bd memory memories` and top-level `memories`.
 
-List Memories — the Memory spelling of `list`, optionally narrowed by `searchText`; returns lean `MemorySummary` rows (`recall`/`bd show` for a given one). `bd memory memories` / top-level `memories`. (`memory/memories`.)
+List Memories — the Memory spelling of `enumerate`, optionally narrowed by `searchText`; returns lean `MemorySummary` rows (`recall`/`bd show` for a given one). `bd memory memories` / top-level `memories`. (`memory/memories`.)
 
 ```lumen!
----: List Memories — the Memory spelling of `list`, optionally narrowed by `searchText`.
+---: List Memories — the Memory spelling of `enumerate`, optionally narrowed by `searchText`.
 ---cli.name: "memories"
 ---bdp.path: memory/memories
 fn memories(

@@ -6,7 +6,7 @@
       "operation": "query",
       "safe": true,
       "idempotent": false,
-      "summary": "The full query — list's rich sibling: the first matches in the reply, and a channel for the rest.",
+      "summary": "The full query — `enumerate`'s rich sibling: the first matches in the reply, and a channel for the rest.",
       "parameters": [
         {
           "name": "scope",
@@ -34,7 +34,7 @@
           "required": false
         }
       ],
-      "returns": "QueryResult"
+      "returns": "ResourceEnumeration"
     },
     {
       "path": "stdlib/search",
@@ -320,26 +320,6 @@
         }
       ],
       "returns": "[ DeleteOutcome ]"
-    },
-    {
-      "path": "stdlib/reflect",
-      "operation": "reflect",
-      "safe": true,
-      "idempotent": false,
-      "summary": "Enumerate the PackageMembers a scope hosts.",
-      "parameters": [
-        {
-          "name": "authority",
-          "type": "Authority",
-          "required": false
-        },
-        {
-          "name": "memberType",
-          "type": "\"type\" | \"operation\" | \"channel\"",
-          "required": false
-        }
-      ],
-      "returns": "[ PackageMember ]"
     }
   ]
 }

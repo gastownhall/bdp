@@ -396,7 +396,7 @@ def inv_schemaref(s, where):
 # ------------------------------------------------------------------ an operation
 ROUTES = {
     "show": "/{id}", "create": "/-/create", "put": "/{id}", "patch": "/{id}",
-    "delete": "/{id}", "list": "/-/list", "revisions": "/{id}/-/revisions",
+    "delete": "/{id}", "enumerate": "/{collection}/-/enumerate", "revisions": "/{id}/-/revisions",
     "call": "/{opPath}/-/call", "cancel": "/{asyncResultId}/-/cancel",
     "pull": "/{channel}/-/pull", "push": "/{channel}/-/push",
     "export": "/-/export", "import": "/-/import",

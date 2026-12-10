@@ -3,8 +3,8 @@
 The `stdlib` package holds the shared types and cross-cutting operations that sit above core. It has three parts:
 
 - **§1, the annotation model** — `Annotation`, and its two concrete kinds, `Comment` and `Label`.
-- **§2, the standard operations** — `query`, `search`, `graph`, `batch`, `count` and `getMany`, which extend core's primitive floor (`show` and `list`).
-- **§3, surface-coverage operations** — the generic data and analysis commands of the native `bd serve` surface that are not core or `issue`: `kv`, `stale`, duplicate detection, `lint`, `deleteMany` and `reflect`.
+- **§2, the standard operations** — `query`, `search`, `graph`, `batch`, `count` and `getMany`, which extend core's primitive floor (`show` and `enumerate`).
+- **§3, surface-coverage operations** — the generic data and analysis commands of the native `bd serve` surface that are not core or `issue`: `kv`, `stale`, duplicate detection, `lint` and `deleteMany`.
 
 ## How to read this file
 
@@ -239,11 +239,11 @@ Because the id is not derived from the key, 0.2.3 does NOT get the guarantee tha
 
 ## §2. The standard operations
 
-These are the cross-cutting capabilities that sit **above** core's primitive floor. Core's floor is `show` plus `list(where: Filter)`: a flat conjunction, "the low bar every service supports" ([[core.lumen#list]]). The operations here are optional extras a service **may** advertise on top:
+These are the cross-cutting capabilities that sit **above** core's primitive floor. Core's floor is `show` plus `enumerate(where: Filter)`: a flat conjunction, "the low bar every service supports" ([[core.lumen#list]]). The operations here are optional extras a service **may** advertise on top:
 
 | Op | What it adds |
 |---|---|
-| `query` | The full boolean and traversal filter core defers to "the stdlib": `list`'s flat `Filter` made rich (nested and/or/not plus edge traversal). |
+| `query` | The full boolean and traversal filter core defers to "the stdlib": `enumerate`'s flat `Filter` made rich (nested and/or/not plus edge traversal). |
 | `search` | Ranked text search (lexical, semantic or hybrid) over bodies. |
 | `graph` | Traversal of `rel<>` edges from roots into a subgraph: the generic form of `issue`'s `getDependencyTree`, over any relationship. |
 | `batch` | Many invocations in one request, atomic or best-effort. |
@@ -252,7 +252,7 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 
 `exists` needs no op of its own: it is `count … > 0`. `getMany` does get its own op, because a `batch` of `show`s loses which ids were absent, and native `bd get <id>...` wants one snapshot partitioned by misses.
 
-**How they are reached.** Each is an intrinsic operation (native, no stored implementation), addressed by its well-known path under this package (`stdlib/query`, …) and invoked through core `call` ([[core.lumen#call]]). A service lists the ops it offers in discovery, and one it does not advertise is simply absent. A floor service offers none of them, and `show` and `list` still work.
+**How they are reached.** Each is an intrinsic operation (native, no stored implementation), addressed by its well-known path under this package (`stdlib/query`, …) and invoked through core `call` ([[core.lumen#call]]). A service lists the ops it offers in discovery, and one it does not advertise is simply absent. A floor service offers none of them, and `show` and `enumerate` still work.
 
 **CLI.** The package mounts its commands at the top of the `bd` tree (`cli.mount: "/"`), and each op has a simple `cli.name`. So the catalog renders `bd query`, `bd search`, `bd graph`, `bd batch` and `bd count` directly ([[core.lumen#discovery]]).
 
@@ -277,16 +277,16 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 
 ### §2.1 `query`
 
-`query` is `list`'s rich sibling.
+`query` is `enumerate`'s rich sibling.
 
 #### `QueryExpr`
 
-The full query predicate: a tree of boolean combinators over `list`'s leaf conditions, plus edge traversal.
+The full query predicate: a tree of boolean combinators over `enumerate`'s leaf conditions, plus edge traversal.
 
-The full query predicate — the rich form of list's flat [[core.lumen#Filter]]. A tree of boolean combinators over the same leaf conditions, plus edge traversal. `cond` reuses the base `listCondition` verbatim, so every `where: Filter` is a degenerate `all` of `cond`s — floor and capability speak ONE condition language.
+The full query predicate — the rich form of `enumerate`'s flat [[core.lumen#Filter]]. A tree of boolean combinators over the same leaf conditions, plus edge traversal. `cond` reuses the base `listCondition` verbatim, so every `where: Filter` is a degenerate `all` of `cond`s — floor and capability speak ONE condition language.
 
 ```lumen!
----: The full query predicate — the rich form of list's flat [[core.lumen#Filter]].
+---: The full query predicate — the rich form of `enumerate`'s flat [[core.lumen#Filter]].
 type QueryExpr = union {
   ---: Conjunction — every sub-expression must hold (an empty `of` is vacuously true).
   all  { of: [ QueryExpr ] }
@@ -303,9 +303,9 @@ type QueryExpr = union {
 
 - `via` — Traverse a relationship and match on the far end — holds when a neighbor reached over `edge` (a `rel<>` type-path) in `direction` satisfies `where`. The generic "has a neighbor such that" test.
 
-It is the rich form of `list`'s flat [[core.lumen#Filter]]. Because `cond` reuses core's `listCondition` verbatim, every `where: Filter` is a degenerate `all` of `cond`s, so the floor and the capability speak one condition language.
+It is the rich form of `enumerate`'s flat [[core.lumen#Filter]]. Because `cond` reuses core's `listCondition` verbatim, every `where: Filter` is a degenerate `all` of `cond`s, so the floor and the capability speak one condition language.
 
-The scope's `ListCaps.conditions` ([[core.lumen#ListCaps]]) bound the leaves: a `cond` whose condition the scope does not advertise for `list` faults as the same condition does in `list`'s `where`.
+The scope's `EnumerateCaps.conditions` ([[core.lumen#EnumerateCaps]]) bound the leaves: a `cond` whose condition the scope does not advertise for `enumerate` faults as the same condition does in `enumerate`'s `where`.
 
 A condition on a member a resource lacks does not match that resource ([[core.lumen#listCondition]]), and that holds for `ne` too. So `ne` never matches a resource without the member. To ask "is not", counting resources that lack the member, write `not` over `eq`.
 
@@ -339,10 +339,10 @@ type Sort = {
 
 The current resources in `scope` that match a `QueryExpr`, ordered by `sort` and projected by `select`: the first of them in the reply, and a channel for the rest. `bd query`.
 
-The full query — list's rich sibling. The current resources in `scope` matching a boolean/traversal `QueryExpr`, ordered by `sort`, projected by `select`. The capability form of `list(where: Filter)`; a flat `Filter` is the degenerate case. The reply carries the first matching resources, and a channel that carries the rest when more remain, read with core `pull` ([[core.lumen#pull]]). The query travels once, in the call. (`stdlib/query`; `cli.name: "query"` → `bd query`.)
+The full query — `enumerate`'s rich sibling. The current resources in `scope` matching a boolean/traversal `QueryExpr`, ordered by `sort`, projected by `select`. The capability form of `enumerate(where: Filter)`; a flat `Filter` is the degenerate case. The reply carries the first matching resources, and a channel that carries the rest when more remain, read with core `pull` ([[core.lumen#pull]]). The query travels once, in the call. (`stdlib/query`; `cli.name: "query"` → `bd query`.)
 
 ```lumen!
----: The full query — list's rich sibling: the first matches in the reply, and a channel for the rest.
+---: The full query — `enumerate`'s rich sibling: the first matches in the reply, and a channel for the rest.
 ---bdp.path: stdlib/query
 fn query(
     ---: Where to look.
@@ -361,10 +361,10 @@ fn query(
     limit?: integer
   )
   ---: The first matching resources, and a channel for the rest when more remain.
-  -> QueryResult
+  -> ResourceEnumeration
 ```
 
-It is the capability form of `list(where: Filter)`, of which a flat `Filter` is the degenerate case.
+It is the capability form of `enumerate(where: Filter)`, of which a flat `Filter` is the degenerate case.
 
 ```http
 POST /sys/packages/stdlib/query/-/call  →  the first resources, and a channel if more remain
@@ -374,7 +374,7 @@ GET  /{channel}/-/pull?after=…          →  the page after that
 
 A result that fits in the reply takes one request and makes no channel. Each later page is a plain `GET` that carries only a position and a size; the query is never sent again.
 
-The messages in full. The operation is called at its path from the root, as any installed package member is ([[core.lumen#call]]): `/sys/packages/stdlib/query` where the package is installed under the binding `stdlib`. The reply is `call`'s usual outcome, and its value is a [[#QueryResult]]. The channel's id, read as a path from the root, is the `pull` address.
+The messages in full. The operation is called at its path from the root, as any installed package member is ([[core.lumen#call]]): `/sys/packages/stdlib/query` where the package is installed under the binding `stdlib`. The reply is `call`'s usual outcome, and its value is a [[core.lumen#ResourceEnumeration]], the same shape `enumerate` answers with. The channel's id, read as a path from the root, is the `pull` address.
 
 ```http
 POST /sys/packages/stdlib/query/-/call
@@ -385,28 +385,13 @@ POST /sys/packages/stdlib/query/-/call
 
 200
 { "outcome": { "kind": "success", "value": {
-    "initial": [ { …a resource… }, { …a resource… } ],
+    "items": [ { …a resource… }, { …a resource… } ],
     "channel": { "id": "…the channel's id…" } } }, … }
 
 GET /…the channel's id…/-/pull?limit=50
 
 200
 { "items": [ { …a resource… }, { …a resource… } ], "cursor": "…" }
-```
-
-#### `QueryResult`
-
-The result of [[#query]]: the first matching resources, and a channel that carries the rest.
-
-```lumen!
----: The result of `query` — the first matching resources, and a channel for the rest.
-type QueryResult = {
-  ---: The first matching resources, in order; each a representation projected under `select`.
-  initial:  [ Resource ],
-
-  ---: Carries the resources after `initial`, read with `pull`; absent when `initial` is all of them.
-  channel?: ref<Channel>
-}
 ```
 
 ```yaml
@@ -452,24 +437,24 @@ The operation reads; the only thing it may make is its own channel. A client MAY
 ```yaml
 id: req.query-result
 type: requirement
-applies-to: ["#query", "#QueryResult"]
+applies-to: ["#query"]
 ```
 
 #### The reply carries the first resources, and a channel only when more remain
 
-`initial` holds the first matching resources, in order, at most `limit`. The scope's `ListCaps.maxLimit` ([[core.lumen#ListCaps]]) bounds `limit`, and a call without `limit` gets the page size the core `list` primitive would give. `limit` is at least `1`; a `limit` below `1` faults `invalid-parameter` (`400`) on the call. A caller that wants a position in the whole result counts the resources in `initial`.
+`items` holds the first matching resources, in order, at most `limit`. The scope's `EnumerateCaps.maxLimit` ([[core.lumen#EnumerateCaps]]) bounds `limit`, and a call without `limit` gets the size core `enumerate` would give. `limit` is at least `1`; a `limit` below `1` faults `invalid-parameter` (`400`) on the call. A caller that wants a position in the whole result counts the resources in `items`.
 
-`channel` is present exactly when resources remain after `initial`. An absent `channel` means `initial` is the whole result, and the service makes no channel. A service SHOULD do no work for the channel until it is first read, since a caller that wanted only the first resources never reads it.
+`channel` is present exactly when resources remain after `items`. An absent `channel` means `items` is the whole result, and the service makes no channel. A service SHOULD do no work for the channel until it is first read, since a caller that wanted only the first resources never reads it.
 
 ```yaml
 id: req.query-channel
 type: requirement
-applies-to: ["#query", "#QueryResult"]
+applies-to: ["#query"]
 ```
 
 #### The channel carries the rest, and ends
 
-`channel` refers to a finite `source` channel that the service creates for the call, as Core allows an operation to return one ([[core.lumen#pull]]). It carries one event for each resource after `initial`, in the same order, so its first event is the resource that follows the last one in `initial`. Each event is the resource's representation itself, projected under `select`, with nothing wrapped around it, so the `items` of a `Page` of this channel are what `initial` holds. The `Page` does not carry `head`. A `pull` with neither `after` nor `from` starts at the channel's first event. `ListCaps.maxLimit` bounds `limit` on a `pull` of this channel too.
+`channel` refers to a finite `source` channel that the service creates for the call, as Core allows an operation to return one ([[core.lumen#pull]]). It carries one event for each resource after `items`, in the same order, so its first event is the resource that follows the last one in `items`. Each event is the resource's representation itself, projected under `select`, with nothing wrapped around it, so the `items` of a `Page` of this channel are what the reply's `items` holds. The `Page` does not carry `head`. A `pull` with neither `after` nor `from` starts at the channel's first event. `EnumerateCaps.maxLimit` bounds `limit` on a `pull` of this channel too.
 
 The channel ends after its last event, as Core states for a finite channel ([[core.lumen#pull]]). The channel's id is the service's to choose and is opaque to the caller. A cursor of this channel means nothing without the channel's id: a client that hands a cursor to its user to resume with hands over both.
 
@@ -481,9 +466,9 @@ applies-to: ["#query"]
 
 #### A delivered position is fixed
 
-Once a position has been delivered it is fixed: a later read of that position delivers the same resource, at the same place in the order. The resources in `initial` are delivered, so the channel never repeats one of them. Positions not yet delivered are not fixed. So a service has a choice. It MAY settle the whole result at the call (the matching resources and their order) and project each page as it is read. Or it MAY work the result out as the caller reads, keeping only what it has delivered.
+Once a position has been delivered it is fixed: a later read of that position delivers the same resource, at the same place in the order. The resources in the reply's `items` are delivered, so the channel never repeats one of them. Positions not yet delivered are not fixed. So a service has a choice. It MAY settle the whole result at the call (the matching resources and their order) and project each page as it is read. Or it MAY work the result out as the caller reads, keeping only what it has delivered.
 
-A later read of a delivered position MAY carry the representation first delivered or the resource's current one. Whether a resource written while the read is in progress appears is not specified, as it is not for the core `list` primitive.
+A later read of a delivered position MAY carry the representation first delivered or the resource's current one. Whether a resource written while the read is in progress appears is not specified, as it is not for core `enumerate`.
 
 ```yaml
 id: req.query-transient
@@ -605,7 +590,7 @@ applies-to: ["#search"]
 
 #### Search is bounded, not paged
 
-`search` returns a ranked `[SearchHit]` bounded by `limit`. It is NOT a `source<Resource>` sequence and does NOT use the `Page` cursor envelope, because a caller wants the top matches, not a resumable full stream. `graph`'s `Subgraph` is likewise a bounded structure, not a `Page`. The unified `Page` read envelope ([[core.lumen#Page]]) covers only the ordered, resumable reads (`list`, `query`, `pull`, `revisions`, `export`). Cursoring `search` is a possible future extension, not v0.
+`search` returns a ranked `[SearchHit]` bounded by `limit`. It is NOT a `source<Resource>` sequence and does NOT use the `Page` cursor envelope, because a caller wants the top matches, not a resumable full stream. `graph`'s `Subgraph` is likewise a bounded structure, not a `Page`. The unified `Page` read envelope ([[core.lumen#Page]]) covers only the ordered, resumable reads (`pull`, and the channels `enumerate`, `revisions` and `query` open). Cursoring `search` is a possible future extension, not v0.
 
 ### §2.3 `graph`
 
@@ -856,7 +841,7 @@ In v0.2, items target one scope; cross-scope batching is out of scope.
 
 The number of current resources in `scope` that match `where`, computed by the service with no bodies returned.
 
-The number of current resources in `scope` matching `where` — the aggregate reduction of `query`/`list`, computed service-side (no bodies returned). The op issue.lumen §2.A's `count` verb lowers to. (`stdlib/count`; `cli.name: "count"` → `bd count`.)
+The number of current resources in `scope` matching `where` — the aggregate reduction of `query`/`enumerate`, computed service-side (no bodies returned). The op issue.lumen §2.A's `count` verb lowers to. (`stdlib/count`; `cli.name: "count"` → `bd count`.)
 
 ```lumen!
 ---: The number of current resources in `scope` matching `where`.
@@ -874,7 +859,7 @@ fn count(
   -> integer
 ```
 
-It is the aggregate reduction of `query` and `list`, and the op `issue` §2.A's `count` verb lowers to. `bd count`.
+It is the aggregate reduction of `query` and `enumerate`, and the op `issue` §2.A's `count` verb lowers to. `bd count`.
 
 ```yaml
 id: req.count-predicate
@@ -884,7 +869,7 @@ applies-to: ["#count"]
 
 #### What `count` accepts
 
-`count` reads or faults, with no domain error. `where` is the full `QueryExpr`. A service offering only base `list` MAY accept a flat `Filter` (a degenerate `all` of `cond`s) and fault `query-capability-unsupported` on richer predicates.
+`count` reads or faults, with no domain error. `where` is the full `QueryExpr`. A service offering only base `enumerate` MAY accept a flat `Filter` (a degenerate `all` of `cond`s) and fault `query-capability-unsupported` on richer predicates.
 
 ### §2.6 `getMany`
 
@@ -1027,7 +1012,7 @@ Several of these ops **generalise** an issue-flavoured native command: the gener
 
 A general-purpose, scoped key-value entry: arbitrary string data under a dotted key, outside the domain model (native `bd kv`).
 
-A general-purpose scoped key-value entry — arbitrary string data under a dotted key, outside the domain model (native `bd kv`). Modelled as a RESOURCE: `show`/`put`/`list`/`delete` are the generic primitives, and the CLI sugars `kv get/set/list/clear` (cli.name-mounted) onto them — so no new ops are needed. Distinct from ops `config` (operational settings): kv is user DATA, and the two MUST NOT share keys.
+A general-purpose scoped key-value entry — arbitrary string data under a dotted key, outside the domain model (native `bd kv`). Modelled as a RESOURCE: `show`/`put`/`enumerate`/`delete` are the generic primitives, and the CLI sugars `kv get/set/list/clear` (cli.name-mounted) onto them — so no new ops are needed. Distinct from ops `config` (operational settings): kv is user DATA, and the two MUST NOT share keys.
 
 ```lumen!
 ---: A general-purpose scoped key-value entry.
@@ -1037,7 +1022,7 @@ type KvEntry is Bead {
 }
 ```
 
-It is modelled as a **resource**, so it needs no new ops. `show`, `put`, `list` and `delete` are the generic primitives, and the CLI maps `kv get`, `kv set`, `kv list` and `kv clear` onto them. It is distinct from the `ops` package's `config`, which holds operational settings: `kv` is user data.
+It is modelled as a **resource**, so it needs no new ops. `show`, `put`, `enumerate` and `delete` are the generic primitives, and the CLI maps `kv get`, `kv set`, `kv list` and `kv clear` onto them. It is distinct from the `ops` package's `config`, which holds operational settings: `kv` is user data.
 
 ```yaml
 id: req.kv-config-disjoint
@@ -1457,69 +1442,9 @@ type DeleteOutcome = {
 
 `bd get` and `bd delete` route a **single** id to the core primitive (`show` returns `rep`, `delete` returns `DeleteResult`), and **multiple** ids to these `stdlib` ops (`getMany` returns `GetManyResult`, `deleteMany` returns `[DeleteOutcome]`). The output shape follows the number of ids. A client whose scope does not advertise `stdlib` fans the multi-id form out to one core call per id, and builds the partition or outcome list itself.
 
-### §3.6 `reflect`
+### §3.6 Discovering members (formerly `reflect`)
 
-The member-introspection surface. It is the one new op in this increment. Everything it reads (the `PackageMember` base, its three refinements, and `isType` as membership) landed in core. The Package **bead** (install, `dependsOn`, `lock`) stays deferred to 0.2.4 (`experimental/package.lumen`).
-
-#### `reflect`
-
-Enumerates the `PackageMember`s a scope hosts: its reflected type, operation and channel declarations (native `bd reflect`).
-
-Enumerate the PackageMembers a scope hosts — its reflected type / operation / channel DECLARATIONS (native `bd reflect`). A NAMED entry point over `list` of [[core.lumen#PackageMember]]: `memberType` is an `isType` filter over the three refinements (absent ⇒ all three), and `authority` filters on each member's own `packageAuthority` ([[core.lumen#PackageMember]]) so it is BINDING-INDEPENDENT — it catches every binding of one authoritative body. Pure/safe, rides [[core.lumen#call]] — NO new wire. (`stdlib/reflect`; `cli.name: "reflect"`.)
-
-```lumen!
----: Enumerate the PackageMembers a scope hosts.
----bdp.path: stdlib/reflect
-fn reflect(
-    ---: Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL).
-    authority?:  Authority,
-
-    ---: Filter to one refinement — BeadType (`"type"`) / Operation / Channel. Absent ⇒ all three.
-    memberType?: "type" | "operation" | "channel"
-  )
-  ---: Whole [[core.lumen#PackageMember]] beads.
-  -> [ PackageMember ]
-```
-
-- `authority` — Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL). Absent ⇒ every authority in scope. Binding-independent.
-
-It is a named entry point over `list` of [[core.lumen#PackageMember]]. `memberType` is an `isType` filter over the three refinements, with absent meaning all three. `authority` filters on each member's own `packageAuthority` ([[core.lumen#PackageMember]]), so it does not depend on bindings: it catches every binding of one authoritative body. It is pure and safe, and rides [[core.lumen#call]] with no new wire. `bd reflect`.
-
-```yaml
-id: req.reflect-pure
-type: requirement
-applies-to: ["#reflect"]
-```
-
-#### Reflect only reads
-
-`reflect` reads or faults, and is PURE: it reads member beads only, and writes nothing.
-
-```yaml
-id: req.reflect-filters
-type: requirement
-applies-to: ["#reflect"]
-```
-
-#### How the filters lower
-
-`memberType` selects the refinement: `"type"` is BeadType, `"operation"` is Operation, and `"channel"` is Channel. It lowers to a core `isType { type: <that refinement>, match: "is-a" }` condition ([[core.lumen#listCondition]]); absent returns all PackageMembers. `authority`, when given, is matched against each member's `packageAuthority` (an [[core.lumen#Authority]] URL); absent returns every authority in scope.
-
-```yaml
-id: req.reflect-result
-type: requirement
-applies-to: ["#reflect"]
-```
-
-#### Results are whole member beads
-
-The result carries whole [[core.lumen#PackageMember]] beads. The caller reads `memberName` and, depending on the refinement, `bodySchema`, `signature` or the channel schemas. A `select?` projection rides the generic `list` path and is not re-declared here.
-
-```yaml
-id: req.reflect-addressing
-type: requirement
-applies-to: ["#reflect"]
-```
+The `reflect` operation is retired. A client discovers what a scope has installed with core `enumerate` on the well-known collections ([[core.lumen#Collection]]): `/sys/types` for BeadTypes, `/sys/operations` for Operations and `/sys/channels` for Channels. Each answers with its first members and a channel for the rest, and takes the same filter, projection and sort as any enumeration. Filtering to one authoritative body is a `where` condition on `packageAuthority`. Native `bd reflect` maps onto these three.
 
 #### Where a member is addressed
 

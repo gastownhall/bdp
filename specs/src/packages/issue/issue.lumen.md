@@ -825,10 +825,10 @@ The package *renders* the trained names, and each lowers to the primitive beside
 |---|---|
 | `create` | `create(Issue)` |
 | `show` | `show(ref<Issue>)` |
-| `list` | `list(Issue, where?)` |
+| `list` | `enumerate(/sys/resources, where: is Issue ∧ where?)` |
 | `update` | `patch(ref<Issue>, …)` |
 | `delete` | `delete(ref<Issue>)` |
-| `get-many` | batch `show` / `list` |
+| `get-many` | batch `show` / `enumerate` |
 | `count` | `list(Issue, where?)`, counted |
 | `query` | `list(Issue, where)` |
 

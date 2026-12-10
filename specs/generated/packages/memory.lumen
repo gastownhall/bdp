@@ -282,7 +282,7 @@ idempotent command forget(
     key: Id
   ) -> Rev
 
-/// description: List Memories — the Memory spelling of `list`, optionally narrowed by `searchText`.
+/// description: List Memories — the Memory spelling of `enumerate`, optionally narrowed by `searchText`.
 /// cli.name: "memories"
 /// bdp.path: memory/memories
 fn memories(

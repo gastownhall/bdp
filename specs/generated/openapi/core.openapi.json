@@ -726,10 +726,10 @@
         }
       }
     },
-    "/-/list": {
+    "/{collection}/-/enumerate": {
       "get": {
-        "operationId": "list",
-        "summary": "A collection of current resources in a scope, as a snapshot<Resource> (a FINITE cut).",
+        "operationId": "enumerate",
+        "summary": "Open an enumeration of a collection — its first matching members and a channel for the rest.",
         "tags": [
           "Core"
         ],
@@ -775,27 +775,11 @@
             "schema": {}
           },
           {
-            "name": "after",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/Cursor"
-            }
-          },
-          {
             "name": "limit",
             "in": "query",
             "required": false,
             "schema": {
               "type": "number"
-            }
-          },
-          {
-            "name": "format",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/Transport"
             }
           }
         ],
@@ -805,12 +789,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ResourcePage"
+                  "$ref": "#/components/schemas/ResourceEnumeration"
                 }
               }
             }
           },
           "400": {
+            "description": "problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "problem",
             "content": {
               "application/problem+json": {
@@ -826,7 +820,7 @@
     "/{id}/-/revisions": {
       "get": {
         "operationId": "revisions",
-        "summary": "The history of one resource — id-targeted like `show`, list-shaped like `list`.",
+        "summary": "The history of one resource — its first revisions, and a channel for the rest.",
         "tags": [
           "Core"
         ],
@@ -858,27 +852,11 @@
             }
           },
           {
-            "name": "after",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/Cursor"
-            }
-          },
-          {
             "name": "limit",
             "in": "query",
             "required": false,
             "schema": {
               "type": "number"
-            }
-          },
-          {
-            "name": "format",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/Transport"
             }
           }
         ],
@@ -888,7 +866,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ResourcePage"
+                  "$ref": "#/components/schemas/ResourceEnumeration"
                 }
               }
             }
@@ -2095,7 +2073,7 @@
         "additionalProperties": false
       },
       "ResourcePage": {
-        "description": "The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport.",
+        "description": "One `page` window of a channel that `enumerate` or `revisions` opened.",
         "type": "object",
         "properties": {
           "items": {
@@ -2564,6 +2542,55 @@
         ],
         "additionalProperties": false
       },
+      "Collection": {
+        "description": "A well-known collection a scope offers to `enumerate`.",
+        "type": "object",
+        "properties": {
+          "of": {
+            "$ref": "#/components/schemas/TypeRef"
+          }
+        },
+        "required": [
+          "of"
+        ],
+        "additionalProperties": false
+      },
+      "Enumeration": {
+        "description": "The answer to a channel factory — the first members, and the channel holding the rest.",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {}
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ResourceRef"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "ResourceEnumeration": {
+        "description": "The wire shape of an `enumerate` or `revisions` answer.",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectedResource"
+            }
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ResourceRef"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
       "selector": {
         "description": "A read projection over a representation — include/omit subtrees (JSON Pointer) and expand.",
         "type": "object",
@@ -2877,7 +2904,7 @@
         }
       },
       "SortKey": {
-        "description": "One ordering term for `list` — a field to order by, and the direction.",
+        "description": "One ordering term for `enumerate` — a field to order by, and the direction.",
         "type": "object",
         "properties": {
           "field": {
@@ -3554,8 +3581,8 @@
           "show": {
             "$ref": "#/components/schemas/ShowCaps"
           },
-          "list": {
-            "$ref": "#/components/schemas/ListCaps"
+          "enumerate": {
+            "$ref": "#/components/schemas/EnumerateCaps"
           },
           "pull": {
             "$ref": "#/components/schemas/PullCaps"
@@ -3659,8 +3686,8 @@
         ],
         "additionalProperties": false
       },
-      "ListCaps": {
-        "description": "Limits advertised for `list`.",
+      "EnumerateCaps": {
+        "description": "Limits advertised for `enumerate`.",
         "type": "object",
         "properties": {
           "conditions": {
@@ -3691,7 +3718,7 @@
         "additionalProperties": false
       },
       "ConditionKind": {
-        "description": "One operator in the low-bar `list` filter.",
+        "description": "One operator in the low-bar `enumerate` filter.",
         "enum": [
           "compare",
           "matches",
@@ -3771,7 +3798,7 @@
         "additionalProperties": false
       },
       "PatchCaps": {
-        "description": "Limits advertised for `patch`. The `precondition` operator set is ⊆ [[core.lumen#ListCaps]] `conditions`.",
+        "description": "Limits advertised for `patch`. The `precondition` operator set is ⊆ [[core.lumen#EnumerateCaps]] `conditions`.",
         "type": "object",
         "properties": {
           "ifRevision": {
@@ -3788,7 +3815,7 @@
         "additionalProperties": false
       },
       "DeleteCaps": {
-        "description": "Limits advertised for `delete`. The `precondition` operator set is ⊆ [[core.lumen#ListCaps]] `conditions`.",
+        "description": "Limits advertised for `delete`. The `precondition` operator set is ⊆ [[core.lumen#EnumerateCaps]] `conditions`.",
         "type": "object",
         "properties": {
           "ifRevision": {

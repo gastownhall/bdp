@@ -11,6 +11,23 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **`list` becomes `enumerate`, a channel factory over a collection.** `GET
+  /{collection}/-/enumerate?where=…&sort=…&select=…` (with `POST` to the same address when the
+  parameters outgrow the URL) answers with an `Enumeration`: the first matching members in
+  `items` and, when more remain, a finite, ephemeral `channel` holding the rest, read with
+  `pull`. The selection travels once; a `pull` carries only a position. The answer carries
+  `Cache-Control: no-store`. Four well-known collections: `/sys/resources` (every current
+  resource; where `bd list` maps), `/sys/types`, `/sys/operations` and `/sys/channels`
+  (`Collection`, an `Intrinsic` resource; `show` reads its descriptor). `ListCaps` is now
+  `EnumerateCaps`, advertised as `Capabilities.core.enumerate`. A scope offering `enumerate`
+  offers `pull` on the channels it opens.
+  - **`revisions` is a channel factory too**: `GET /{id}/-/revisions` answers with the first
+    revisions and a channel for the rest; it no longer takes `after`.
+  - **The cursor-carries-selection rule now covers `export` alone**; `enumerate` and `revisions`
+    need no such rule.
+  - **stdlib `query` answers in the same shape** (`ResourceEnumeration`; `items` replaces
+    `initial`), and **stdlib `reflect` is retired**: enumerate `/sys/types`, `/sys/operations` or
+    `/sys/channels` instead.
 - **The `get` primitive is renamed `show`.** "BDP get" and HTTP `GET` were hard to tell apart in
   speech and prose. The primitive is still read by `GET /{id}`; only its name moves. On the wire:
   - the discovery member `Capabilities.core.get` is now `core.show` (its type `GetCaps` is now
