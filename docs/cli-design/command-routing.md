@@ -457,7 +457,9 @@ Three things about the general form are worth knowing.
 - **A prefix is a range.** `--spec docs/` is `specId>=docs/` and `specId<docs0`. Core orders
   strings by code point, so this is exact and needs no pattern dialect.
 
-What is not settled: whether the issue-named flags stay in help or fold under `--where`;
+What is not settled: whether guessing a value's type from its text is right (`title=true`
+sends a boolean unless quoted, the hazard #677 reports for `bdp call --arg`), or whether the
+type's schema should decide; whether the issue-named flags stay in help or fold under `--where`;
 whether a type's own properties should give the conversions (so `--where 'dueAt<tomorrow'`
 works); and whether `bd show`, `update` and `delete` guards take the same spelling.
 
