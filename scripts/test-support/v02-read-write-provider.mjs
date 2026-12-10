@@ -105,7 +105,7 @@ export async function startReference({ variant } = {}) {
       import: v("oneShotPartial")
         ? { historyRestore: true, window: 100 }
         : { historyRestore: true },
-      call: { async: false },
+      call: {},
     },
     scope: {
       storageClasses: ["durable"],

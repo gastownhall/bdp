@@ -270,8 +270,7 @@ const capabilityRecords = {
   export: { revisions: "bool", selector: "bool" }, // core.lumen.md#ExportCaps
   import: { historyRestore: "bool", "window?": "bound" }, // core.lumen.md#ImportCaps
   push: { "maxBatch?": "bound", "window?": "bound" }, // core.lumen.md#PushCaps
-  call: { async: "bool" }, // core.lumen.md#CallCaps
-  cancel: {}, // core.lumen.md#CancelCaps
+  call: {}, // core.lumen.md#CallCaps
 };
 export function capabilities(value) {
   // core.lumen.md#Capabilities: Capabilities is `{ core, scope }`. `packs` is not Core's: it is where the kit reads the
@@ -310,9 +309,6 @@ export function capabilities(value) {
       value.core.delete.referentialIntegrity === true,
       "Delete cascade requires referentialIntegrity",
     );
-  // core.lumen.md#CancelCaps: `cancel` is offered only where `call` advertises `async`.
-  if (value.core.cancel !== undefined)
-    requireThat(value.core.call?.async === true, "Cancel requires asynchronous call");
   // core.lumen.md#ScopeCapabilities: `idModel` is stated outright; `aliases` and `bodyFormSpill` are optional.
   record(
     value.scope,
@@ -504,12 +500,7 @@ export function descriptor(value) {
     for (const k of ["pure", "safe", "idempotent", "atomic"])
       if (body[k] !== undefined) boolean(body[k]);
     requireThat(!(body.pure === true && body.safe === false), "Contradictory pure/safe guarantees");
-    record(body.signature, ["parameters", "success", "failure", "async", "creates"]);
-    if (body.signature.async !== undefined)
-      requireThat(
-        ["no", "optional", "required"].includes(body.signature.async),
-        "Invalid async disposition",
-      );
+    record(body.signature, ["parameters", "success", "failure", "creates"]);
     for (const key of ["success", "failure"])
       if (body.signature[key] !== undefined) beadSchema(body.signature[key]);
     if (body.signature.creates !== undefined) boolean(body.signature.creates);
