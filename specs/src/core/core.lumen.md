@@ -2723,6 +2723,8 @@ requirement:
     ends after its last member, and once ended it reads empty until the service retires it, after
     which a `pull` of it faults `410` (`resource-erased`). When every match fits in `items`, the
     answer names no channel. The service SHOULD do no work for the channel until it is first read.
+    The `channel` reference's `id` is the channel's resource id: the caller reads it at
+    `/{id}/-/pull`.
   - |
     THE SELECTION TRAVELS ONCE. `where`, `sort` and the projection are sent on the `enumerate`
     request and checked there; a fault in any of them is raised by `enumerate`, never by a later
@@ -2811,7 +2813,10 @@ A well-known collection a scope offers to `enumerate`: an `Intrinsic` resource, 
     ([[core.lumen#StorageClass]]): `/sys/resources`, every current resource in the scope (a
     retired resource is not a member); `/sys/types`, the installed [[core.lumen#BeadType]]s;
     `/sys/operations`, the installed [[core.lumen#Operation]]s; and `/sys/channels`, the
-    [[core.lumen#Channel]]s, the changefeed included where the scope offers one. Enumerating
+    [[core.lumen#Channel]]s, the changefeed included where the scope offers one. `/sys/channels`
+    holds a scope's declared channels only: a channel opened for one caller (by `enumerate`,
+    `revisions` or an operation) is not a member, so an enumeration never lists its own channel.
+    Enumerating
     `/sys/types`, `/sys/operations` or `/sys/channels` is how a client discovers what a scope has
     installed.
   - |

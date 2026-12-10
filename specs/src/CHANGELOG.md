@@ -21,6 +21,8 @@ Draft changes toward the next release (pre-1.0, status: draft).
   (`Collection`, an `Intrinsic` resource; `show` reads its descriptor). `ListCaps` is now
   `EnumerateCaps`, advertised as `Capabilities.core.enumerate`. A scope offering `enumerate`
   offers `pull` on the channels it opens.
+  - **A hard cutover, as `get`→`show` was:** `/-/list` and `Capabilities.core.list` are removed,
+    not aliased.
   - **`revisions` is a channel factory too**: `GET /{id}/-/revisions` answers with the first
     revisions and a channel for the rest; it no longer takes `after`.
   - **The cursor-carries-selection rule now covers `export` alone**; `enumerate` and `revisions`
