@@ -1486,19 +1486,6 @@
       ],
       "additionalProperties": false
     },
-    "Collection": {
-      "description": "A well-known collection a scope offers to `enumerate`.",
-      "type": "object",
-      "properties": {
-        "of": {
-          "$ref": "#/$defs/TypeRef"
-        }
-      },
-      "required": [
-        "of"
-      ],
-      "additionalProperties": false
-    },
     "Enumeration": {
       "description": "The answer to a channel factory — the first members, and the channel holding the rest.",
       "type": "object",

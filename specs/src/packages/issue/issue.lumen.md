@@ -825,7 +825,7 @@ The package *renders* the trained names, and each lowers to the primitive beside
 |---|---|
 | `create` | `create(Issue)` |
 | `show` | `show(ref<Issue>)` |
-| `list` | `enumerate(/sys/resources, where: is Issue ∧ where?)` |
+| `list` | `enumerate(where: is Issue ∧ where?)` |
 | `update` | `patch(ref<Issue>, …)` |
 | `delete` | `delete(ref<Issue>)` |
 | `get-many` | batch `show` / `enumerate` |

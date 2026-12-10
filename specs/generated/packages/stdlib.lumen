@@ -379,3 +379,13 @@ type DeleteOutcome = {
   /// description: Why, when `blocked`, `skipped`, or `not-found` (e.g. `referential-integrity` for a restricted cascade).
   reason?:  string
 }
+
+/// description: Enumerate the PackageMembers a scope hosts.
+/// bdp.path: stdlib/reflect
+fn reflect(
+    /// description: Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL).
+    authority?:  Authority,
+
+    /// description: Filter to one refinement — BeadType (`"type"`) / Operation / Channel. Absent ⇒ all three.
+    memberType?: "type" | "operation" | "channel"
+  ) -> [ PackageMember ]

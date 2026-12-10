@@ -531,7 +531,7 @@ A resource's type is a path, fully qualified by the authority that names it.
   - |
     A bare `-` segment is reserved everywhere as the ACTION FENCE: in any path the segment `-`
     separates a (possibly slash-bearing) resource id on its left from a protocol action or
-    projection on its right (`/{id}/-/revisions`, `/sys/resources/-/enumerate`). The fence is matched on the RAW path,
+    projection on its right (`/{id}/-/revisions`, `/-/enumerate`). The fence is matched on the RAW path,
     before percent-decoding, and is the LAST `/-/` in the path; the segment(s) to its right are
     validated against the closed, fence-free set of protocol actions (a right side that is not a
     known action faults `404`). No resource-id segment may be a bare `-`: a literal hyphen-only
@@ -747,7 +747,7 @@ How a Resource is kept — whether it is persisted, not whether it is versioned 
     is NOT a revision: an Intrinsic keeps no `revisions` history and is not pinnable through a
     pinned read. Intrinsic changes are NOT emitted on the changefeed (`/sys/changes` is the
     stored-resource stream); a client POLLS / conditional-`GET`s instead. A scope MAY surface
-    Intrinsic resources in an enumeration of `/sys/resources`, but a client MUST NOT depend on their
+    Intrinsic resources in an enumeration of the scope, but a client MUST NOT depend on their
     presence or absence there.
     (Interim — first-class versioning of Intrinsics stays available if a later need appears.)
   - |
@@ -935,7 +935,7 @@ A named pointer — a second name for a resource. The alias's own id is the name
     a live name), `put` binds or repoints it (a bare `put` is the upsert; under `If-None-Match: *`
     it binds only when the name is free and faults `identity-taken` on a live name — UNIQUENESS
     below; [[core.lumen#put]]), `patch` repoints it, `delete` removes it, `show` reads it, and `enumerate`
-    over `/sys/resources` (filtered to aliases and on `target`) finds the names that point at a resource. An
+    (filtered to aliases and on `target`) finds the names that point at a resource. An
     alias's name is always chosen by the caller: a `create` under `sys/aliases/` with no
     `requestedId`, or with the `prefix` arm, is refused `invalid-parameter` (400). These are the
     only writes sanctioned under the reserved `sys` root ([[core.lumen#PathString]]), and only while
@@ -969,7 +969,7 @@ A named pointer — a second name for a resource. The alias's own id is the name
     (no `3xx`): `GET {name}` is served as `GET {target}` and the reply carries `Content-Location:
     /{target}` naming the target's canonical id (a cache still keys on the request target URI, not
     on this header; an unsafe request invalidates the named URI per RFC 9111 §4.4). The reverse
-    lookup — `enumerate` of `/sys/resources` filtered on `target` — matches `target` against the canonical id
+    lookup — `enumerate` filtered on `target` — matches `target` against the canonical id
     string.
   - |
     UNIQUENESS. A scope-root name is held by AT MOST ONE claimant — a resource OR an alias, never
@@ -1175,7 +1175,7 @@ The immutable, portable, globally-unique identifier for a type — the same two 
     resource's own type is this same pair unbundled into its `authority` + `type` envelope fields.
   - |
     A TypeRef that is DISCOVERED or SERVED — carried in any type descriptor a scope returns through
-    discovery or an enumeration of `/sys/types` (a [[core.lumen#BeadType]], a `Ref { to }`, a `refines` edge, a
+    discovery or `reflect` (a [[core.lumen#BeadType]], a `Ref { to }`, a `refines` edge, a
     denormalized [[core.lumen#ChangeEnvelope]] `type`) — MUST carry its `authority` in that absolute
     form; a scope NORMALISES every served TypeRef to absolute at the discovery boundary. A relative
     or bare-scope authority is portable only within its own document: moving such a descriptor to
@@ -1199,13 +1199,13 @@ Core primitives under one authority. A package consists of exactly three kinds o
 MEMBER — the bead TYPES it defines ([[core.lumen#BeadType]]), the OPERATIONS it
 offers ([[core.lumen#Operation]]), and the event CHANNELS it publishes
 ([[core.lumen#Channel]]). Core defines the SHAPE of each member here; a package
-specification supplies the contents. All three are declaration beads — read with
-`show` and enumerated through the well-known collections `/sys/types`, `/sys/operations` and
-`/sys/channels` ([[core.lumen#Collection]]) — so they share one identity base, [[core.lumen#PackageMember]].
+specification supplies the contents. All three are declaration beads — read,
+enumerated and reflected with the ordinary primitives (the stdlib `reflect` op rides
+`call`) — so they share one identity base, [[core.lumen#PackageMember]].
 
 #### `PackageMember`
 
-The abstract identity base shared by a package's three member kinds — a BeadType, an Operation, or a Channel. It carries the member's own portable identity and nothing else; every member is one of the three. Enumerating `/sys/types`, `/sys/operations` or `/sys/channels` is how a client discovers the members of each kind.
+The abstract identity base shared by a package's three member kinds — a BeadType, an Operation, or a Channel. It carries the member's own portable identity and nothing else; every member is one of the three. An `enumerate` over PackageMember with an `isType` filter is how `reflect` enumerates members by kind.
 
 ```lumen!
 ---: |
@@ -1214,7 +1214,7 @@ The abstract identity base shared by a package's three member kinds — a BeadTy
 ---requirement:
   - |
     PackageMember is ABSTRACT. Its three refinements — [[core.lumen#BeadType]],
-    [[core.lumen#Operation]] and [[core.lumen#Channel]] — are the MEMBER-TYPE axis (what the well-known collections'
+    [[core.lumen#Operation]] and [[core.lumen#Channel]] — are the MEMBER-TYPE axis (what `reflect`'s
     `--member-type` filter and an `isType` query key on); every member is one of the three, and
     types refine further BENEATH each (a relationship type, for one, is a
     [[core.lumen#RelationshipType]] `is BeadType`). Like [[core.lumen#Bead]] it is a VACUOUS marker
@@ -2192,7 +2192,7 @@ space has three parts:
 - **the ACTION FENCE `/-/`** — a bare `-` segment separates a resource id (left) from a protocol
   action or projection (right). The fence (NOT a `:verb` suffix) is what carries actions, because
   an id is a free string: a `:` has URL-reference scheme ambiguity and the fleet's ids already bear
-  colons (timestamp ids). At the scope root the left side is empty, so `/-/create`, `/-/export` are
+  colons (timestamp ids). At the scope root the left side is empty, so `/-/enumerate`, `/-/create` are
   scope actions. The fence is parsed on the RAW path (pre-decode) as the LAST `/-/`; the right side
   is validated against the closed, fence-free action set (else 404), and an id with a literal
   `-`-only segment is percent-encoded (`%2D`) — a write minting an unencoded bare `-` segment is
@@ -2206,7 +2206,7 @@ So `GET /` is free to be the discovery signpost, and nothing collides with an id
 | discovery | `GET` | `/sys/capabilities` | live, per-deployment `Capabilities` (a `show` on a `/sys` bead) |
 | discovery | `GET` | `/bdp/openapi` | the static OpenAPI contract (RFC 8631 `service-desc`) |
 | show | `GET` | `/{id}` | `?include=`/`?omit=`/`?expand=` (or `?select=`) projection; `?revision=` time-travel |
-| enumerate | `GET` | `/{collection}/-/enumerate` | open an enumeration → `Enumeration` (first members + a channel for the rest); e.g. `/sys/resources/-/enumerate` |
+| enumerate | `GET` | `/-/enumerate` | enumerate the scope → `Enumeration` (the first resources + a channel for the rest) |
 | create | `POST` | `/-/create` | body = the rep (`body: any`); fail-if-exists → `identity-taken` |
 | put | `PUT` | `/{id}` | `If-Match` (OCC) · `If-None-Match: *` (create-if-absent) · `?precondition=` (state guard) |
 | patch | `PATCH` | `/{id}` | `json-patch+json` body · `If-Match` · `?precondition=` |
@@ -2220,7 +2220,7 @@ So `GET /` is free to be the discovery signpost, and nothing collides with an id
 | import | `POST` | `/-/import` | bulk load ← JSONL → `ImportAck` (resumable; scope action) |
 
 `push` is NOT the stdlib `batch`: it appends to a Channel. A read whose query string
-overruns the URL budget MAY re-send under the fence as a body-form POST (`/{collection}/-/enumerate`,
+overruns the URL budget MAY re-send under the fence as a body-form POST (`/-/enumerate`,
 `/{id}/-/show`) carrying the `ReadRequest`, and an over-budget write guard MAY spill to
 `POST /{id}/-/{put|patch|delete}` carrying an `Envelope` — body-form spill is OPTIONAL
 and advertised (a minimal scope rejects over-budget with `request-too-large`). See Appendix D.
@@ -2706,14 +2706,14 @@ return (`retired: true`, `body: null`) and is reachable by pinning that `Rev`.
 
 #### `enumerate`
 
-Open an enumeration of a collection: its first matching members, filtered by `where`, ordered by `sort` and projected by `select`, and a channel for the rest. `GET /{collection}/-/enumerate`, with `POST` to the same address when the parameters outgrow the URL. The well-known collections are `/sys/resources` (every current resource in the scope), `/sys/types`, `/sys/operations` and `/sys/channels` ([[core.lumen#Collection]]).
+Enumerate the scope: its first current resources matching `where`, ordered by `sort` and projected by `select`, and a channel for the rest. `GET /-/enumerate`, with `POST` to the same address when the parameters outgrow the URL. Beside `GET /` (discovery), it is the scope's bootstrap read.
 
 ```lumen!
 ---
 bdp:
   kind: primitive
   primitive: enumerate
-about: Open an enumeration of a collection — its first matching members and a channel for the rest.
+about: Enumerate the scope — its first matching resources, and a channel for the rest.
 requirement:
   - |
     A CHANNEL FACTORY. `enumerate` answers with an [[core.lumen#Enumeration]]: the first matching
@@ -2737,10 +2737,15 @@ requirement:
   - |
     A scope that offers `enumerate` offers `pull` on the channels its enumerations open, even where
     it offers no other channel.
+  - |
+    The members are the scope's current resources; a retired resource is not one. Each is a
+    representation ([[core.lumen#ProjectedResource]]) shaped by the request's projection, the full
+    representation when there is none. Absent a `sort`, members come in an order the service
+    chooses and keeps for that enumeration.
 openapi:
   operationId: enumerate
   method: GET
-  pathItem: collection
+  pathItem: scope
   tags: [Core]
   params:
     where:
@@ -2775,11 +2780,11 @@ openapi:
     status: 200
     schema: ResourceEnumeration
   problem:
-    status: [400, 404]
+    status: [400]
 ---
 fn enumerate(
-    ---: The collection to enumerate — `/sys/resources`, `/sys/types`, `/sys/operations` or `/sys/channels`.
-    collection: unpinned<Collection>,
+    ---: The scope to enumerate.
+    scope:   Scope,
     ---: |
       The low-bar filter — a flat conjunction of field conditions ([[core.lumen#Filter]]).
 
@@ -2797,37 +2802,8 @@ fn enumerate(
   ) -> Enumeration<ProjectedResource>
 ```
 
-- `collection` — Which collection to enumerate. Enumerating an absent collection faults `404` (`resource-not-found`).
 - `sort` — Server-side ordering — an ordered list of sort keys, primary first, each next breaking ties (offered iff `EnumerateCaps.sort`); a `sort` on a scope advertising `sort: false` faults `400` (`invalid-parameter`).
 - `limit` — The most members `items` carries, at least 1, and bounded by the advertised `maxLimit`; absent, the service chooses. The channel's own pages are sized by each `pull`'s `limit`.
-
-#### `Collection`
-
-A well-known collection a scope offers to `enumerate`: an `Intrinsic` resource, computed by the service and never stored. `show` on a collection reads this descriptor; `enumerate` on it opens an enumeration of its members.
-
-```lumen!
----: A well-known collection a scope offers to `enumerate`.
----requirement:
-  - |
-    A scope that offers `enumerate` serves four collections, each an `Intrinsic` resource
-    ([[core.lumen#StorageClass]]): `/sys/resources`, every current resource in the scope (a
-    retired resource is not a member); `/sys/types`, the installed [[core.lumen#BeadType]]s;
-    `/sys/operations`, the installed [[core.lumen#Operation]]s; and `/sys/channels`, the
-    [[core.lumen#Channel]]s, the changefeed included where the scope offers one. `/sys/channels`
-    holds a scope's declared channels only: a channel opened for one caller (by `enumerate`,
-    `revisions` or an operation) is not a member, so an enumeration never lists its own channel.
-    Enumerating
-    `/sys/types`, `/sys/operations` or `/sys/channels` is how a client discovers what a scope has
-    installed.
-  - |
-    Members are representations ([[core.lumen#ProjectedResource]]), each shaped by the request's
-    projection; absent a projection, each is the full representation. Absent a `sort`, members come
-    in an order the service chooses and keeps for that enumeration.
-type Collection is Bead {
-  ---: The type every member is, or refines.
-  of: TypeRef
-}
-```
 
 #### `Enumeration`
 
@@ -3740,7 +3716,7 @@ lets a caller NEVER GUESS what a scope offers.
 | primitive | target | defined in |
 |---|---|---|
 | `show` | resource | §1.2 |
-| `enumerate` | collection | §3.1 |
+| `enumerate` | scope | §3.1 |
 | `pull` | channel | §2.2 |
 | `create` | scope | §3.1 |
 | `put` | resource | §3.1 |
@@ -3764,7 +3740,6 @@ names is per-extension.
 Well-known resources (addressed by convention):
 
 - `/sys/changes` — the scope's changefeed Channel (source; `pullSchema` = `ChangeEvent`).
-- `/sys/resources`, `/sys/types`, `/sys/operations`, `/sys/channels` — the well-known collections `enumerate` reads ([[core.lumen#Collection]]), where `enumerate` is offered.
 - `/sys/capabilities` — the scope's discovery resource: `show` it for the scope's `Capabilities`
   (below). With `show` and the `GET /` ServiceDescriptor, it is the floor.
 
@@ -3776,7 +3751,7 @@ The bounded discovery signpost returned by `GET /` (a scope's base URL) — a TH
 ---: The bounded discovery signpost returned by `GET /` (a scope's base URL).
 ---requirement: |
   `GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope's resources are enumerated at
-  `/sys/resources/-/enumerate`. The MANDATORY floor is two ALWAYS-SERVED routes — `GET /` (this descriptor) and `GET
+  `/-/enumerate`. The MANDATORY floor is two ALWAYS-SERVED routes — `GET /` (this descriptor) and `GET
   /sys/capabilities`; every scope answers both. `GET /bdp/openapi` is an OPTIONAL route (advertised
   by `serviceDesc?`; absent ⇒ not offered), NOT part of the mandatory floor. All three are
   nonetheless FIXED well-known PATHS a client MAY hardcode as stable addresses: path STABILITY
@@ -4522,7 +4497,7 @@ params, project onto the query string (the selector lowers to the CLI-matching p
 Filter lowers to URL-encoded JSON, or an advertised compact dialect), giving a projected read its
 own cacheable URL. When the query string overruns the URL budget, the read MAY re-send under the
 fence as a body-form carrying the `ReadRequest`: where `bodyFormSpill` is advertised a service
-answers `POST` (`/{collection}/-/enumerate`, `/{id}/-/show`) and MAY answer the draft HTTP `QUERY` method. A body-form
+answers `POST` (`/-/enumerate`, `/{id}/-/show`) and MAY answer the draft HTTP `QUERY` method. A body-form
 read is SAFE and app-idempotent (it mutates nothing); it is not cached by default, so a client
 prefers the query-string form when it fits. There is NO advertised URL-byte budget: the limit is
 imposed by intermediaries (proxies/CDNs/browsers), not the origin, so a client reacts to

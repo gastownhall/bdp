@@ -104,7 +104,7 @@ the resource, while deleting the bare name deletes the resource.
 
 Two questions therefore need their own answer. To ask whether a name is an alias,
 read it under the alias root; to ask which names point at a resource, enumerate
-`/sys/resources` filtered by target. And because a bare name now has two possible kinds of
+the scope filtered by target. And because a bare name now has two possible kinds of
 claimant, it is held by at most one — a resource or an alias, never both. Creating
 a resource at a name that is already an alias is refused, binding an alias at a
 name that is already a resource is refused, and a server that mints its own id
@@ -353,9 +353,8 @@ user-defined callable. A service advertises which it offers.
   model ([[core.lumen#IdModel]]), not a property of `delete` — never under
   `permanent`, possibly under `reusable` (§1).
 - [[core.lumen#show]], [[core.lumen#enumerate]] and [[core.lumen#revisions]] are the
-  reads — one resource, a collection's members (a scope's current resources at
-  `/sys/resources`, its installed types, operations and channels at `/sys/types`,
-  `/sys/operations` and `/sys/channels`), and one resource's history. `enumerate`
+  reads — one resource, a scope's current resources (`GET /-/enumerate`, beside
+  `GET /` for discovery), and one resource's history. `enumerate`
   and `revisions` are channel factories: they answer with the first members and a
   channel holding the rest, so the selection is sent once and every later page is a
   `pull`.

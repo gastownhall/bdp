@@ -4,7 +4,7 @@ The `stdlib` package holds the shared types and cross-cutting operations that si
 
 - **§1, the annotation model** — `Annotation`, and its two concrete kinds, `Comment` and `Label`.
 - **§2, the standard operations** — `query`, `search`, `graph`, `batch`, `count` and `getMany`, which extend core's primitive floor (`show` and `enumerate`).
-- **§3, surface-coverage operations** — the generic data and analysis commands of the native `bd serve` surface that are not core or `issue`: `kv`, `stale`, duplicate detection, `lint` and `deleteMany`.
+- **§3, surface-coverage operations** — the generic data and analysis commands of the native `bd serve` surface that are not core or `issue`: `kv`, `stale`, duplicate detection, `lint`, `deleteMany` and `reflect`.
 
 ## How to read this file
 
@@ -1442,9 +1442,69 @@ type DeleteOutcome = {
 
 `bd get` and `bd delete` route a **single** id to the core primitive (`show` returns `rep`, `delete` returns `DeleteResult`), and **multiple** ids to these `stdlib` ops (`getMany` returns `GetManyResult`, `deleteMany` returns `[DeleteOutcome]`). The output shape follows the number of ids. A client whose scope does not advertise `stdlib` fans the multi-id form out to one core call per id, and builds the partition or outcome list itself.
 
-### §3.6 Discovering members (formerly `reflect`)
+### §3.6 `reflect`
 
-The `reflect` operation is retired. A client discovers what a scope has installed with core `enumerate` on the well-known collections ([[core.lumen#Collection]]): `/sys/types` for BeadTypes, `/sys/operations` for Operations and `/sys/channels` for Channels. Each answers with its first members and a channel for the rest, and takes the same filter, projection and sort as any enumeration. Filtering to one authoritative body is a `where` condition on `packageAuthority`. Native `bd reflect` maps onto these three.
+The member-introspection surface. It is the one new op in this increment. Everything it reads (the `PackageMember` base, its three refinements, and `isType` as membership) landed in core. The Package **bead** (install, `dependsOn`, `lock`) stays deferred to 0.2.4 (`experimental/package.lumen`).
+
+#### `reflect`
+
+Enumerates the `PackageMember`s a scope hosts: its reflected type, operation and channel declarations (native `bd reflect`).
+
+Enumerate the PackageMembers a scope hosts — its reflected type / operation / channel DECLARATIONS (native `bd reflect`). A NAMED entry point over `enumerate` of [[core.lumen#PackageMember]]: `memberType` is an `isType` filter over the three refinements (absent ⇒ all three), and `authority` filters on each member's own `packageAuthority` ([[core.lumen#PackageMember]]) so it is BINDING-INDEPENDENT — it catches every binding of one authoritative body. Pure/safe, rides [[core.lumen#call]] — NO new wire. (`stdlib/reflect`; `cli.name: "reflect"`.)
+
+```lumen!
+---: Enumerate the PackageMembers a scope hosts.
+---bdp.path: stdlib/reflect
+fn reflect(
+    ---: Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL).
+    authority?:  Authority,
+
+    ---: Filter to one refinement — BeadType (`"type"`) / Operation / Channel. Absent ⇒ all three.
+    memberType?: "type" | "operation" | "channel"
+  )
+  ---: Whole [[core.lumen#PackageMember]] beads.
+  -> [ PackageMember ]
+```
+
+- `authority` — Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL). Absent ⇒ every authority in scope. Binding-independent.
+
+It is a named entry point over `enumerate` of [[core.lumen#PackageMember]]. `memberType` is an `isType` filter over the three refinements, with absent meaning all three. `authority` filters on each member's own `packageAuthority` ([[core.lumen#PackageMember]]), so it does not depend on bindings: it catches every binding of one authoritative body. It is pure and safe, and rides [[core.lumen#call]] with no new wire. `bd reflect`.
+
+```yaml
+id: req.reflect-pure
+type: requirement
+applies-to: ["#reflect"]
+```
+
+#### Reflect only reads
+
+`reflect` reads or faults, and is PURE: it reads member beads only, and writes nothing.
+
+```yaml
+id: req.reflect-filters
+type: requirement
+applies-to: ["#reflect"]
+```
+
+#### How the filters lower
+
+`memberType` selects the refinement: `"type"` is BeadType, `"operation"` is Operation, and `"channel"` is Channel. It lowers to a core `isType { type: <that refinement>, match: "is-a" }` condition ([[core.lumen#listCondition]]); absent returns all PackageMembers. `authority`, when given, is matched against each member's `packageAuthority` (an [[core.lumen#Authority]] URL); absent returns every authority in scope.
+
+```yaml
+id: req.reflect-result
+type: requirement
+applies-to: ["#reflect"]
+```
+
+#### Results are whole member beads
+
+The result carries whole [[core.lumen#PackageMember]] beads. The caller reads `memberName` and, depending on the refinement, `bodySchema`, `signature` or the channel schemas. A `select?` projection rides the generic `enumerate` path and is not re-declared here.
+
+```yaml
+id: req.reflect-addressing
+type: requirement
+applies-to: ["#reflect"]
+```
 
 #### Where a member is addressed
 
