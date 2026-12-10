@@ -861,6 +861,42 @@
       ],
       "additionalProperties": false
     },
+    "Enumeration": {
+      "description": "The answer to a channel factory — the first members, and the channel holding the rest.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {}
+        },
+        "channel": {
+          "$ref": "#/$defs/ResourceRef"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "ResourceEnumeration": {
+      "description": "The wire shape of an `enumerate` or `revisions` answer.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProjectedResource"
+          }
+        },
+        "channel": {
+          "$ref": "#/$defs/ResourceRef"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
     "Transport": {
       "description": "The transport encoding a caller selects (the `--format` arm).",
       "enum": [
@@ -1439,42 +1475,6 @@
       "required": [
         "kind",
         "value"
-      ],
-      "additionalProperties": false
-    },
-    "Enumeration": {
-      "description": "The answer to a channel factory — the first members, and the channel holding the rest.",
-      "type": "object",
-      "properties": {
-        "items": {
-          "type": "array",
-          "items": {}
-        },
-        "channel": {
-          "$ref": "#/$defs/ResourceRef"
-        }
-      },
-      "required": [
-        "items"
-      ],
-      "additionalProperties": false
-    },
-    "ResourceEnumeration": {
-      "description": "The wire shape of an `enumerate` or `revisions` answer.",
-      "type": "object",
-      "properties": {
-        "items": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ProjectedResource"
-          }
-        },
-        "channel": {
-          "$ref": "#/$defs/ResourceRef"
-        }
-      },
-      "required": [
-        "items"
       ],
       "additionalProperties": false
     },

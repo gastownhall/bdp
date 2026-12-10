@@ -401,6 +401,24 @@ type RelationshipType is BeadType {
   reflexive?:            bool
 }
 
+## Enumeration
+/// description: The answer to a channel factory — the first members, and the channel holding the rest.
+type Enumeration<T> = {
+  /// description: The first members, in order.
+  items:    [T],
+  /// description: The rest, read with `pull`; absent when `items` holds every member.
+  channel?: ref<Channel>
+}
+
+## ResourceEnumeration
+/// description: The wire shape of an `enumerate` or `revisions` answer.
+type ResourceEnumeration = {
+  /// description: The first members, each a (possibly projected) representation.
+  items:    [ProjectedResource],
+  /// description: The rest, read with `pull`; absent when `items` holds every member.
+  channel?: ref<Channel>
+}
+
 ## pull
 /// bdp = { kind = "primitive", primitive = "pull" }
 /// description: Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream.
@@ -835,24 +853,6 @@ fn enumerate(
     /// description: The most members `items` carries; at least 1. The rest ride the channel.
     limit?:  integer
   ) -> Enumeration<ProjectedResource>
-
-## Enumeration
-/// description: The answer to a channel factory — the first members, and the channel holding the rest.
-type Enumeration<T> = {
-  /// description: The first members, in order.
-  items:    [T],
-  /// description: The rest, read with `pull`; absent when `items` holds every member.
-  channel?: ref<Channel>
-}
-
-## ResourceEnumeration
-/// description: The wire shape of an `enumerate` or `revisions` answer.
-type ResourceEnumeration = {
-  /// description: The first members, each a (possibly projected) representation.
-  items:    [ProjectedResource],
-  /// description: The rest, read with `pull`; absent when `items` holds every member.
-  channel?: ref<Channel>
-}
 
 ## revisions
 /// bdp = { kind = "primitive", primitive = "revisions" }

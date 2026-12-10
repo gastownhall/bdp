@@ -445,10 +445,8 @@ type rep<T> = {
 
 #### `Resource`
 
-/// I now get the disconnect.  We did a better design of this that had ZERO magic.  I'll dig it up later. zero wire impact. 100% notational
-
-
-
+> **Todo** — restore the earlier notation for `Resource` and `Bead` that needs no special
+> cases. A notational change only: nothing on the wire moves.
 
 ```lumen!
 ---: |
@@ -503,11 +501,6 @@ type ProjectedResource = {
 #### `Bead`
 
 A bead is a resource whose body is nominally typed: its type defines the body's schematized properties, and BDP reads, filters and updates those properties one at a time, the same way for every bead. `Bead` is the type of that body, not of the resource: a body type tagged `is Bead` is such a type, and its body is a JSON record authored under an authoritative body. So `type Issue is Bead` declares an issue's body, and `ref<Issue>` names the resource that holds one. `Bead` adds no members of its own; it lets a signature demand a bead (`ref<Bead>`), and it carries the rule that a bead body is a record under such an authority. It is the implicit ROOT of a bead's type path and contributes NO path segment: `type Issue is Bead` ⇒ type `"issue"`.
-
->DB? As declared, `Bead` is a body type, not a resource type: `ref<Issue>` names a resource whose
-body is an `Issue`, like every `ref<T>`. "A bead" in prose is the resource. Making `Bead` refine
-`Resource` instead would change what `ref<T>` and the type path mean, so I left the declaration
-alone and made the prose above say which is which.
 
 ```lumen!
 ---: A bead body — a nominally typed JSON record under an authoritative body, read and updated property by property.
@@ -1377,14 +1370,15 @@ type RelationshipType is BeadType {
 A channel is a sequence of values. The values may be the members of a collection, results
 an operation computes one after another, or events as they happen. `pull` takes values out
 of a channel, and `push` puts values into one. Most channels can be pulled; few can be
-pushed. §2.2.1 lays out sequences and `pull`, §2.2.2 `push`, §2.2.3 the channel's own
-descriptor, and §2.2.4 how an operation hands back a sequence.
+pushed. §2.2.1 lays out sequences, the channels `enumerate` and `revisions` open, and `pull`;
+§2.2.2 `export`, the one sequence without a channel; §2.2.3 `push`; §2.2.4 the channel's own
+descriptor; and §2.2.5 how an operation hands back a sequence.
 
 **Finite and infinite.** A sequence is FINITE or INFINITE. A finite sequence ends: after its
 last value nothing follows. An infinite sequence never ends: another value may always
 follow. A channel declares which it is (`finite`, [[core.lumen#Channel]]); the sequences
-`export` returns, and the channels `enumerate` and `revisions` open, are always finite. This is the only distinction the
-protocol draws between sequences, and it decides one thing: how a response marks the
+`export` returns, and the channels `enumerate` and `revisions` open, are always finite. This
+is the only distinction the protocol draws between sequences, and it decides one thing: how a response marks the
 position it reached.
 
 | pattern | finite | infinite |
@@ -1398,44 +1392,65 @@ Nothing else turns on it. Which patterns a primitive accepts is fixed by its dec
 
 ### 2.2.1 Sequences and pull
 
-**Sequence types.** Four names declare a sequence of `T` as a primitive's result. Three are
-PATTERNS, each with exactly one wire shape; the fourth leaves the pattern to the caller.
+**Sequence types.** A sequence of `T` travels in one of three PATTERNS, each with exactly one
+wire shape:
 
-| type | pattern | media type | requests | where the position rides |
+| pattern | type | media type | requests | where the position rides |
 |---|---|---|---|---|
-| `page<T>` | windowed | `application/json` | one per window | in the body — the `cursor` of each `Page` ([[core.lumen#Page]]) |
-| `jsonl<T>` | bulk | `application/jsonl` | one per run of values, as `limit` cuts it | the `BDP-Cursor` response header (D.6) |
-| `sse<T>` | live | `text/event-stream` | one, held open | the SSE event id (D.7) |
-| `feed<T>` | the caller's pick of the three, with `format` ([[core.lumen#Transport]]) | as picked | as picked | as picked |
+| windowed | `page<T>` | `application/json` | one per window | in the body — the `cursor` of each `Page` ([[core.lumen#Page]]) |
+| bulk | `jsonl<T>` | `application/jsonl` | one per run of values, as `limit` cuts it | the `BDP-Cursor` response header (D.6) |
+| live | `sse<T>` | `text/event-stream` | one, held open | the SSE event id (D.7) |
 
-/// do we need enumerable<T>?  is that what feed<T> is?
-The four name wire patterns, not schemas: none has a declaration of its own, and the table is
-the whole of each.
+`feed<T>` is the caller's pick of the three, made with `format` ([[core.lumen#Transport]]); it
+is what `pull` returns. These name wire patterns, not schemas: none has a declaration of its
+own, and the table is the whole of each.
 
-BDP defines several primitives that expose a channel:
-- `enumerate`: begin enumerating a finite sequence of values this resource represents
-- `revisions`: begin enumerating a sequence of revisions of this resource
-- `export`: begin enumerating the contents of this scope as ExportRecords
+**Opening a channel.** Two primitives open a channel over a finite sequence:
 
-BDP defines exactly one primtive for pulling the entire sequence of values from a channel.
-- `pull`: begin enumerating a sequence of values from a Channel bead
+- `enumerate` — the current resources in this scope ([[core.lumen#enumerate]]).
+- `revisions` — the kept revisions of one resource ([[core.lumen#revisions]]).
 
+Each answers in JSON with an `Enumeration`: the first values in `items` and, only when more
+remain, a `channel` that holds the rest. A short result takes one request and opens no
+channel.
 
+#### `Enumeration`
 
+The answer to a channel factory: the first members, and the channel holding the rest.
 
-Two primitives return a sequence, and two more open one:
+```lumen!
+---: The answer to a channel factory — the first members, and the channel holding the rest.
+type Enumeration<T> = {
+  ---: The first members, in order.
+  items:    [T],
+  ---: The rest, read with `pull`; absent when `items` holds every member.
+  channel?: ref<Channel>
+}
+```
 
-| primitive | declares | finite or infinite |
-|---|---|---|
-| `pull` | `feed<T>`, `T` the channel's `pullSchema` | as the channel declares |
-| `export` | `jsonl<ExportRecord>` | finite |
-| `enumerate`, `revisions` | an [[core.lumen#Enumeration]]: the first items, and a channel `pull`ed for the rest (§2.2.4) | the channel is finite |
+#### `ResourceEnumeration`
+
+The wire shape of an `enumerate` or `revisions` answer: an `Enumeration` whose items are (possibly projected) representations. Naming it pins the element type in the generated schema, which the generic `Enumeration<T>` leaves open.
+
+```lumen!
+---: The wire shape of an `enumerate` or `revisions` answer.
+type ResourceEnumeration = {
+  ---: The first members, each a (possibly projected) representation.
+  items:    [ProjectedResource],
+  ---: The rest, read with `pull`; absent when `items` holds every member.
+  channel?: ref<Channel>
+}
+```
+
+**Taking values out of a channel.** Exactly one primitive does it:
+
+- `pull` — the values of a channel, from where the caller resumes, in the pattern the caller
+  picks.
 
 A primitive's declared type is the whole statement of which patterns it accepts: a `format`
-outside it faults `400`. So `sse` is offered only by `pull`, and `jsonl` only by `pull` and
-`export`. One Cursor spans the three patterns of a `feed<T>`: page in JSON, catch up in
-JSONL, then hand the same cursor to SSE to follow. `pull` and `export` take the same
-request, [[core.lumen#ReadRequest]].
+outside it faults `400`. `pull` takes all three, and is the only primitive that offers `sse`.
+One Cursor spans the three patterns of a `feed<T>`: page in JSON, catch up in JSONL, then hand
+the same cursor to SSE to follow.
 
 #### `pull`
 
@@ -1521,7 +1536,7 @@ The end of a finite channel is marked in each pattern's own terms (the table in 
 
 #### `Transport`
 
-Choosing between `page<T>`, `jsonl<T>` and `sse<T>`. The transport encoding a caller selects (the `--format` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. Which a primitive accepts is its declared type (above): `pull` takes all three, and `export` takes `jsonl`. `enumerate` and `revisions` answer in JSON; the channels they open are `pull`ed like any other.
+Choosing between `page<T>`, `jsonl<T>` and `sse<T>`. The transport encoding a caller selects (the `--format` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. Which a primitive accepts is its declared type (§2.2.1): `pull` takes all three, and `export` takes `jsonl` (§2.2.2). `enumerate` and `revisions` answer in JSON; the channels they open are `pull`ed like any other.
 
 ```lumen!
 ---: The transport encoding a caller selects (the `--format` arm).
@@ -1672,7 +1687,17 @@ type ResourcePage = {
 
 - `cursor` — Where to resume; opaque, bound to this stream + selection. Present while the sequence continues; ABSENT at the end of a finite sequence ([[core.lumen#pull]]); an infinite sequence always carries one.
 
-### 2.2.2 Writing a channel — push
+### 2.2.2 An aside — `export`, a sequence without a channel
+
+`export` is the one primitive that returns a sequence itself rather than opening a channel. It
+declares `jsonl<ExportRecord>`: a backup of the scope, framed by `ExportBegin` and `ExportEnd`
+([[core.lumen#export]]). It is finite, and it takes only `jsonl`. A caller may take it in one
+response, or in several cut by `limit`: each response but the last carries `BDP-Cursor`, and
+the next request resumes with `after`. It takes the same request as `pull`
+([[core.lumen#ReadRequest]]), and its cursor carries the export's selection
+([[core.lumen#Cursor]]), so a resuming request need not repeat it.
+
+### 2.2.3 Writing a channel — push
 
 **Sending a sequence.** Only `jsonl<T>` can be sent. The other patterns describe a sequence
 the receiver walks, and a service never calls back to its caller, so it cannot walk a
@@ -1829,7 +1854,7 @@ type PushResult = union {
 }
 ```
 
-### 2.2.3 The channel descriptor
+### 2.2.4 The channel descriptor
 
 A channel is itself a resource. `show` on it reads its descriptor (`rep<Channel>`): what
 `pull` delivers and `push` accepts, which of the two it allows, how far back a reader can
@@ -1888,18 +1913,18 @@ type Retention = union {
 }
 ```
 
-### 2.2.4 Sequences from operations
+### 2.2.5 Sequences from operations
 
 An operation (§2.3) answers through `call`, and `call` carries one JSON value each way: the
 arguments in, the outcome out. A sequence type is a wire pattern, not a JSON value, so an
 operation does not declare `page<T>`, `jsonl<T>`, `sse<T>` or `feed<T>`, as its result or as a
-parameter. Those are for primitives.
+parameter: it never returns or receives JSONL, or any other sequence, directly. Those are for
+primitives.
 
-An operation with a sequence to hand back answers with a channel instead: it makes a finite
-channel that holds the sequence, and answers with a `ref<Channel>`. The caller pulls it
-(§2.2.1). The answer usually carries the first values too, so a short result takes one request.
-Stdlib `query` is the model: it answers `{ initial, channel? }`, the first matching resources,
-and the channel that carries the rest only when more remain.
+An operation with a sequence to hand back answers as `enumerate` does: it makes a finite channel
+that holds the sequence, and answers with an [[core.lumen#Enumeration]], the first values and,
+when more remain, the channel (§2.2.1). The caller pulls the rest. An operation that takes a
+sequence in takes a `ref<Channel>` and pulls from it.
 
 So an operation can:
 
@@ -1908,14 +1933,8 @@ So an operation can:
   service's to retire;
 - take a `ref<Channel>` as an argument, and pull from it or push to it.
 
-Two primitives answer the same way: `enumerate` and `revisions` each answer with an
-[[core.lumen#Enumeration]] `{ items, channel? }`.
-
->DB? Two things. (1) The "does not declare a sequence type" rule follows from `call`'s JSON
-envelope, but nothing said it before; confirm it. (2) The named type exists:
-`Enumeration<T> = { items, channel? }`, which `enumerate` and `revisions` answer with. Stdlib
-`query` answers the same shape but calls the field `initial`; moving `query` to `Enumeration`
-renames that field on the wire.
+>DB? Stdlib `query` answers the same shape as `Enumeration` but calls the field `initial`.
+Moving `query` to `Enumeration` renames that field on the wire.
 
 ### 2.3 Operations — call
 
@@ -2868,34 +2887,6 @@ fn enumerate(
 
 - `sort` — Server-side ordering — an ordered list of sort keys, primary first, each next breaking ties (offered iff `EnumerateCaps.sort`); a `sort` on a scope advertising `sort: false` faults `400` (`invalid-parameter`).
 - `limit` — The most members `items` carries, at least 1, and bounded by the advertised `maxLimit`; absent, the service chooses. The channel's own pages are sized by each `pull`'s `limit`.
-
-#### `Enumeration`
-
-The answer to a channel factory: the first members, and the channel holding the rest.
-
-```lumen!
----: The answer to a channel factory — the first members, and the channel holding the rest.
-type Enumeration<T> = {
-  ---: The first members, in order.
-  items:    [T],
-  ---: The rest, read with `pull`; absent when `items` holds every member.
-  channel?: ref<Channel>
-}
-```
-
-#### `ResourceEnumeration`
-
-The wire shape of an `enumerate` or `revisions` answer: an `Enumeration` whose items are (possibly projected) representations. Naming it pins the element type in the generated schema, which the generic `Enumeration<T>` leaves open.
-
-```lumen!
----: The wire shape of an `enumerate` or `revisions` answer.
-type ResourceEnumeration = {
-  ---: The first members, each a (possibly projected) representation.
-  items:    [ProjectedResource],
-  ---: The rest, read with `pull`; absent when `items` holds every member.
-  channel?: ref<Channel>
-}
-```
 
 #### `revisions`
 
