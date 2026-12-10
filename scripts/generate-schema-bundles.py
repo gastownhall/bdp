@@ -19,15 +19,18 @@ sources = [("core", os.path.join(ROOT, "specs/generated/core.lumen"))]
 sources += pack_sources()
 
 os.makedirs(OUT, exist_ok=True)
-bundles = {}
-for name, src in sources:
-    tmp = os.path.join(tempfile.gettempdir(), f"bdp-bundle-{name}.json")
-    # earlier bundles (core first) are the bases a refinement here may build on (#757)
-    bases = [x for n in bundles for x in ('--base', os.path.join(tempfile.gettempdir(), f"bdp-bundle-{n}.json"))]
-    r = subprocess.run([sys.executable, GEN, src, tmp] + bases, capture_output=True, text=True)
-    first = (r.stdout.strip().splitlines() or [r.stderr.strip()])[0]
-    print(f"{name:9} {first}")
-    bundles[name] = json.load(open(tmp, encoding='utf-8'))
+# A private directory per run: fixed names in the shared temp directory let two runs in different
+# worktrees read each other's intermediate bundles as `--base`. Removed on every path, failure included.
+with tempfile.TemporaryDirectory(prefix="bdp-bundles-") as WORK:
+    bundles = {}
+    for name, src in sources:
+        tmp = os.path.join(WORK, f"bdp-bundle-{name}.json")
+        # earlier bundles (core first) are the bases a refinement here may build on (#757)
+        bases = [x for n in bundles for x in ('--base', os.path.join(WORK, f"bdp-bundle-{n}.json"))]
+        r = subprocess.run([sys.executable, GEN, src, tmp] + bases, capture_output=True, text=True)
+        first = (r.stdout.strip().splitlines() or [r.stderr.strip()])[0]
+        print(f"{name:9} {first}")
+        bundles[name] = json.load(open(tmp, encoding='utf-8'))
 
 # global def name -> owning bundle (first declarer wins; core is listed first)
 owner = {}
