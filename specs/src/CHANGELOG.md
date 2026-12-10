@@ -18,6 +18,11 @@ Draft changes toward the next release (pre-1.0, status: draft).
   for the call, carrying the matches in order. The caller reads it with core `pull`, by GET, a
   page at a time, as lines or as a stream. `query` no longer takes a `ReadRequest`. Relies on
   the Core statements that a channel can end and that an operation can return one.
+- **stdlib: `list`, `revisions` and `export` as optional operations that return a channel.** The
+  same three reads core offers as primitives, in the shape `query` now has: one call returns a
+  channel, read with core `pull`. Optional, and beside the core primitives, which are unchanged.
+  They prove the pattern before core moves to it. `revisions` may return the same channel on every
+  call, and that channel may be live.
 - **Aliases are stored data; one answer for a `put` at an alias name; writes under a
   reserved root are refused by default (#589, #504, #635).** Three statements about an
   alias could not all hold: the `Alias` section called it an ordinary bead that a client

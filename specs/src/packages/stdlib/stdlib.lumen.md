@@ -3,7 +3,7 @@
 The `stdlib` package holds the shared types and cross-cutting operations that sit above core. It has three parts:
 
 - **§1, the annotation model** — `Annotation`, and its two concrete kinds, `Comment` and `Label`.
-- **§2, the standard operations** — `query`, `search`, `graph`, `batch`, `count` and `getMany`, which extend core's primitive floor (`get` and `list`).
+- **§2, the standard operations** — `query`, `search`, `graph`, `batch`, `count`, `getMany`, and the operation forms of core's `list`, `revisions` and `export` (§2.7), which extend core's primitive floor (`get` and `list`).
 - **§3, surface-coverage operations** — the generic data and analysis commands of the native `bd serve` surface that are not core or `issue`: `kv`, `stale`, duplicate detection, `lint`, `deleteMany` and `reflect`.
 
 ## How to read this file
@@ -249,6 +249,7 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 | `batch` | Many invocations in one request, atomic or best-effort. |
 | `count` | The aggregate reduction (a number, no bodies) that `issue` §2.A's `count` verb lowers to. |
 | `getMany` | A bulk point-read that reports which ids were missing (§2.6). |
+| `list`, `revisions`, `export` | Core's three sequence reads as operations that return a channel (§2.7). Optional; the core primitives remain. |
 
 `exists` needs no op of its own: it is `count … > 0`. `getMany` does get its own op, because a `batch` of `get`s loses which ids were absent, and native `bd get <id>...` wants one snapshot partitioned by misses.
 
@@ -921,6 +922,136 @@ type MissingRef = {
 ```
 
 - `retired` — True when the target is retired (a tombstone, unpinned 410); absent when the target or pinned revision does not exist (404).
+
+### §2.7 The core reads as operations: `list`, `revisions`, `export`
+
+Core's `list`, `revisions` and `export` each return a sequence. These are the same three reads as operations: each returns a channel, as `query` does (§2.1), and the caller reads it with core `pull` ([[core.lumen#pull]]).
+
+They are **optional** in this version, and they are **in addition to** the core primitives of the same names, which are unchanged. A service MAY offer any of them, all of them or none. They are here to prove the pattern before core moves to it.
+
+None of the three carries a `cli.name`: the `bd` verbs stay bound to the core primitives.
+
+```yaml
+id: req.sequence-ops-optional
+type: requirement
+applies-to: ["#list", "#revisions", "#export"]
+```
+
+#### Optional, and beside the primitives
+
+A service that offers one of these operations MUST still offer the core primitive of the same name wherever it advertises it. For the same arguments the operation's channel carries what the primitive would return: the same resources, the same projection, the same order.
+
+```yaml
+id: req.sequence-ops-result
+type: requirement
+applies-to: ["#list", "#revisions", "#export"]
+```
+
+#### The result is a channel
+
+Each returns a `source` channel the caller reads with `pull`, in any pattern `pull` offers. An event does not change once it has been delivered. Unless the operation says otherwise, the channel is `finite` and `Ephemeral`, and the service MAY retire it once it has ended; `pull` then faults `resource-erased` (`410`) and the caller invokes the operation again.
+
+#### `list`
+
+The current resources in a scope, as a channel.
+
+The operation form of core `list` ([[core.lumen#list]]): the current resources in `scope` matching the flat `where` filter, ordered by `sort`, projected by `select`. It takes no `ReadRequest`: position, size and pattern belong to `pull`. (`stdlib/list`.)
+
+```lumen!
+---: The current resources in a scope, as a channel.
+---bdp.path: stdlib/list
+fn list(
+    ---: Where to look.
+    scope: Scope,
+
+    ---: The flat filter, as on core `list`.
+    where?: Filter,
+
+    ---: The sort keys, primary first.
+    sort?: [ SortKey ],
+
+    ---: Projects each resource.
+    select?: selector
+  )
+  ---: A finite channel that carries the matching resources in order; read it with `pull`.
+  -> ref<Channel>
+```
+
+```yaml
+id: req.list-op-lazy
+type: requirement
+applies-to: ["#list"]
+```
+
+#### The channel may be filled as it is read
+
+A service MAY fill the channel as the caller reads it. Whether a resource written while the read is in progress appears is not specified, as it is not for core `list`. What has been delivered does not change.
+
+#### `revisions`
+
+The history of one resource, as a channel.
+
+The operation form of core `revisions` ([[core.lumen#revisions]]): one event per revision of `resource`, in commit order, projected by `select`. (`stdlib/revisions`.)
+
+```lumen!
+---: The history of one resource, as a channel.
+---bdp.path: stdlib/revisions
+fn revisions(
+    ---: The resource whose history to read.
+    resource: unpinned<any>,
+
+    ---: Projects each revision.
+    select?: selector
+  )
+  ---: A channel that carries the resource's revisions in commit order; read it with `pull`.
+  -> ref<Channel>
+```
+
+```yaml
+id: req.revisions-op-channel
+type: requirement
+applies-to: ["#revisions"]
+```
+
+#### The history channel may be shared, and may be live
+
+A resource's history already holds still, so the service need not make a channel for each call: it MAY return the same channel every time. The channel's `finite` flag says which kind it is. A finite one carries the history as of the call. A live one also delivers each later revision as a new event, and is not retired while the resource exists.
+
+#### `export`
+
+A scope as an export stream, as a channel.
+
+The operation form of core `export` ([[core.lumen#export]]). The channel's events are the export records ([[core.lumen#ExportRecord]]): `ExportBegin`, one record per resource (or per revision, under `revisions`), then `ExportEnd`. Read with `pull` as `jsonl`, the body is a core export, and core `import` accepts it. (`stdlib/export`.)
+
+```lumen!
+---: A scope as an export stream, as a channel.
+---bdp.path: stdlib/export
+fn export(
+    ---: The scope to export.
+    scope: Scope,
+
+    ---: Restricts the export, as on core `export`.
+    where?: Filter,
+
+    ---: Projects each resource, as on core `export`.
+    select?: selector,
+
+    ---: Emit every revision in order instead of current state.
+    revisions?: bool
+  )
+  ---: A finite channel of export records; read it with `pull`.
+  -> ref<Channel>
+```
+
+```yaml
+id: req.export-op-resume
+type: requirement
+applies-to: ["#export"]
+```
+
+#### Resuming is `pull`'s
+
+An interrupted read resumes with `pull`'s cursor, on any pattern. The channel ends after `ExportEnd`. As on core `export`, a `revisions` export refuses `where` and `select`.
 
 ## §3. Surface-coverage operations
 
