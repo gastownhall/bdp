@@ -496,7 +496,7 @@ type ResourcePage = {
 /// description: Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream.
 /// normative: Valid on a `source`/`duplex` channel; a `sink`-only channel faults `channel-not-pullable`. Faults `cursor-expired` below the retention floor.
 /// normative: A channel is a resource (`rep<Channel>`, [[core.lumen#Channel]]), so its absence and retirement resolve as `show`'s do: `pull` of an ABSENT channel faults `404` (`resource-not-found`), and `pull` of a RETIRED channel faults `410` (`resource-erased`) — distinct from `cursor-expired`, the other `410` (below the retention floor). Offering `pull` advertises the operation, not a channel inventory; which channels exist is discovered per-channel.
-/// normative: `pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([[core.lumen#PathString]]), consistent with `call`/`cancel`. This disambiguates it from `show`: a bare `GET /{channel}` is a `show` that reads the channel's DESCRIPTOR (`rep<Channel>`), while `GET /{channel}/-/pull` reads the channel's EVENTS (the `source<T>` feed). Because a Channel is a `show`-addressable resource, the descriptor read and the event read would otherwise be the same HTTP request; the fence separates them.
+/// normative: `pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([[core.lumen#PathString]]), consistent with `call`. This disambiguates it from `show`: a bare `GET /{channel}` is a `show` that reads the channel's DESCRIPTOR (`rep<Channel>`), while `GET /{channel}/-/pull` reads the channel's EVENTS (the `source<T>` feed). Because a Channel is a `show`-addressable resource, the descriptor read and the event read would otherwise be the same HTTP request; the fence separates them.
 /// normative: THE END OF A FINITE CHANNEL. A read that delivers the last event of a finite channel ([[core.lumen#Channel]]) says so in its pattern's own terms, and nothing follows it. On `page` the `Page` carries NO `cursor`, as a snapshot read at its end does ([[core.lumen#Page]]). On `jsonl` the response carries no `BDP-Cursor` (D.6). On `sse` the service sends a final event named `end`, with no data, and closes the stream; a client that receives it does not reconnect. Until the channel has ended, and always on a live channel, a read carries its resume position: the `Page` has a `cursor`, and a `jsonl` response has `BDP-Cursor`.
 /// openapi = { operationId = "pull", method = "GET", pathItem = "channel", tags = ["Core"], params = { after = { in = "query", schema = "Cursor", required = false }, from = { in = "query", schema = "Ordinal", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", name = "format", schema = "Transport", required = false } }, success = { status = 200 }, problem = { status = [400,404,405,410] } }
 fn pull(
@@ -513,7 +513,7 @@ fn pull(
 /// normative: Append is idempotent on `(channel, ordinal)`. A keyed event — one carrying a pusher-assigned `ordinal` — is first-write-wins and immutable: a re-push of that ordinal is a benign no-op success, reported `Deduped`, never a fault. A single logical writer per channel makes pusher-assigned ordinals collision-free. An event with no `ordinal` is appended and the channel assigns one, reported `Accepted`.
 /// normative: Backpressure rides the acknowledgement, not a reverse stream. The channel accepts a prefix of the batch up to its current admission `credit` (advertised as `window` in discovery), marks the remainder `Deferred`, and returns `acceptedThrough` (the high-water ordinal) with `credit` (how many more it will take now) and an optional `retryAfter`. The pusher holds the deferred tail and re-offers from `acceptedThrough + 1` after `retryAfter`; because re-offer is idempotent, the pusher tracks no per-event acknowledgement. The channel initiates nothing — it only annotates each pusher-initiated call.
 /// normative: Backpressure — a `PushAck` carrying `credit: 0` and a deferred tail — is soft and temporal, not an error. It is distinct from `limit-exceeded` (`400`), the hard rejection of a request that exceeds a static capability bound (e.g. `maxBatch`), fixed by shrinking the request.
-/// normative: `push` rides the ACTION FENCE at `POST /{channel}/-/push` ([[core.lumen#PathString]]), consistent with `pull`'s `GET /{channel}/-/pull` and with `call`/`cancel`. A Channel is a `show`-addressable resource, so appending events is an ACTION on that resource, not a write OF it: `put`/`patch` at the bare `/{channel}` replace or amend the channel's own representation, while `POST /{channel}/-/push` appends to its event feed. The fence carries the action and keeps the bare path for the resource's representation.
+/// normative: `push` rides the ACTION FENCE at `POST /{channel}/-/push` ([[core.lumen#PathString]]), consistent with `pull`'s `GET /{channel}/-/pull` and with `call`. A Channel is a `show`-addressable resource, so appending events is an ACTION on that resource, not a write OF it: `put`/`patch` at the bare `/{channel}` replace or amend the channel's own representation, while `POST /{channel}/-/push` appends to its event feed. The fence carries the action and keeps the bare path for the resource's representation.
 /// openapi = { operationId = "push", method = "POST", pathItem = "channel", tags = ["Core"], request = { contentType = "application/jsonl" }, success = { status = 200, schema = "PushAck" }, problem = { status = [400,405,409] } }
 command push(
     /// description: The channel to append to — must accept writes (`sink`/`duplex`).
@@ -581,8 +581,6 @@ type Signature {
   success?:    BeadSchema
   /// description: The declared failure type (E).
   failure?:    BeadSchema
-  /// description: Async disposition — sync-only · caller-picks · async-only.
-  async?:      "no" | "optional" | "required"
   /// description: Whether the operation mints a resource — informational metadata only.
   creates?:    bool
 }
@@ -606,8 +604,6 @@ type IdempotencyKey is string
 type Request = {
   /// description: The positional-by-name arguments, shaped by the Operation's `parameters`.
   arguments:      [ { name: string, value: any } ],
-  /// description: Request async disposition (default sync).
-  async:          bool = false,
   /// description: The cause that triggered this call (correlation).
   causedBy?:      Cause,
   /// description: The parent call — its CallId (correlation, diagnostic-tier).
@@ -650,7 +646,7 @@ type Result<T, E> = union {
 /// description: What happened to an invocation — the domain Result, or a non-domain fate.
 /// normative: The non-domain set (`fault` · `canceled`) is open — a reader MUST tolerate an unrecognized arm, and the GENERATED JSON Schema MUST admit one: a declared-open union lowers to an OPEN schema (its `oneOf` validates an unknown arm — no closed `oneOf`/`enum`, no `unevaluatedProperties` gate), never a closed form. This is the one sanctioned open union: the evolution surface for invocation fates (a closed union cannot gain arms). A domain failure is `Result.failure`; a non-domain failure is `fault`.
 /// normative: A present `outcome` means the invocation is settled, whichever arm it holds; a transient state (running/waiting) is NOT an arm. Each arm is an open record — a reader MUST ignore a member it does not know. Only `success` means the operation went as intended.
-/// normative: Wire encoding — `Result` and `Outcome` lower to an INTERNALLY-TAGGED JSON object with a `kind` discriminator: `{ "kind": "success", "value": T }` · `{ "kind": "failure", "error": E }` · `{ "kind": "fault", "problem": Problem }` · `{ "kind": "canceled", "reason"?: string }`. The HTTP status aligns (200 success · 409 the domain failure · the Problem's own status for a fault · 202 for an async `AsyncResult`), but `kind` is explicit in the body so a reader never infers the arm from the status alone.
+/// normative: Wire encoding — `Result` and `Outcome` lower to an INTERNALLY-TAGGED JSON object with a `kind` discriminator: `{ "kind": "success", "value": T }` · `{ "kind": "failure", "error": E }` · `{ "kind": "fault", "problem": Problem }` · `{ "kind": "canceled", "reason"?: string }`. The HTTP status aligns (200 success · 409 the domain failure · the Problem's own status for a fault), but `kind` is explicit in the body so a reader never infers the arm from the status alone.
 /// jsonschema = { open = true }
 type Outcome<T, E> = union {
   /// description: The domain Result — success | failure.
@@ -689,50 +685,23 @@ type Problem = {
   ...: any
 }
 
-## AsyncResult
-/// description: The async result of one `call` — a handle you show for the record and `cancel` to kill.
-type AsyncResult is Bead {
-  /// description: The operation that was called.
-  operation:    ref<Operation>,
-  /// description: The cause this call ran under (queryable while pending, before `reply`).
-  cause:        Cause,
-  /// description: This call's id (queryable while pending).
-  callId:       CallId,
-  /// description: The original request.
-  request:      Request,
-  /// description: The settlement, once it arrives (absent while pending).
-  reply?:       Reply,
-  /// description: The one-and-done source Channel that fires the Reply on settlement.
-  replyChannel: ref<Channel>
-}
-
 ## call
 /// bdp = { kind = "primitive", primitive = "call" }
 /// description: Invoke an Operation.
-/// normative: Dispatch rule — `call` is a primitive and may fault with a `Problem` like any primitive. A PRE-dispatch failure (unresolvable `operation`, malformed `request`, unauthorized, idempotency-key mismatch) faults as a `Problem` with NO `Outcome`: the operation never ran and nothing is recorded. A POST-dispatch failure rides the `Outcome` (`Result.failure` → 409; `fault { problem }` → the Problem's status; `canceled`). So a bare `Problem` means the call could not run; a `Problem` inside `Outcome.fault` means the operation ran and faulted — the recorded `AsyncResult.reply` is the witness that it dispatched.
+/// normative: Dispatch rule — `call` is a primitive and may fault with a `Problem` like any primitive. A PRE-dispatch failure (unresolvable `operation`, malformed `request`, unauthorized, idempotency-key mismatch) faults as a `Problem` with NO `Outcome`: the operation never ran and nothing is recorded. A POST-dispatch failure rides the `Outcome` (`Result.failure` → 409; `fault { problem }` → the Problem's status; `canceled`). So a bare `Problem` means the call could not run; a `Problem` inside `Outcome.fault` means the operation ran and faulted.
 /// normative: Addressing — `call` targets an Operation by its path-from-root (its resource id); `operation: ref<Operation>` resolves to that path, and the client does NOT materialize an Operation bead first. There is NO special short call form: any resolvable Operation is callable at its own path-from-root — an INSTALLED package member at its `/sys/packages/<binding>/<name…>` address ([[core.lumen#PathString]]), or a stored / transiently-created operation at its own id. A transient operation is callable the same way and by definition sits OUTSIDE `/sys/packages` (it is not installed), so `/sys/packages` is where installed packages live, never a precondition for `call`. (How a stored operation carries its mounted behaviour is deferred — the speculative `implementation` carrier was removed from [[core.lumen#Operation]] this increment, re-addable non-breaking once the stored-operation story is specced.)
-/// normative: SUCCESS STATUS. A synchronous `call` that succeeds returns `200` carrying the `success` `Outcome` — ALWAYS `200`, even when the operation mints a resource. An operation whose [[core.lumen#Operation]] `creates` is true returns the created resource (its `ref` / representation) INSIDE the success `Outcome`, never via a `201` / `Location`; `creates` is descriptive metadata, not a status selector. A client branches on the `Outcome` arm, not on `200`-vs-`201`. `Location` on `call` is reserved for the `202` async accept (the `AsyncResult` URL).
+/// normative: SUCCESS STATUS. A synchronous `call` that succeeds returns `200` carrying the `success` `Outcome` — ALWAYS `200`, even when the operation mints a resource. An operation whose [[core.lumen#Operation]] `creates` is true returns the created resource (its `ref` / representation) INSIDE the success `Outcome`, never via a `201` / `Location`; `creates` is descriptive metadata, not a status selector. A client branches on the `Outcome` arm, not on `200`-vs-`201`. `call` never returns a `Location`.
 /// normative: CALLER CREDENTIAL TERMINATES AT THE SERVICE. `call` does NOT forward the caller's credential to a system the operation fronts: a BDP service authenticates to any upstream under its OWN identity. The caller's identity propagates only as attested [[core.lumen#CallerProvenance]] (the `provenance` part of a [[core.lumen#Request]]), never as a relayed token. Per-caller end-to-end delegation — passing the caller's own credential through to an upstream — is a future capability, deferred to 0.2.4.
 /// normative: AN OPERATION MAY RETURN A CHANNEL. An operation whose result is a sequence MAY deliver all or part of it through a channel the service creates for that call, naming the channel in its result with a `ref<Channel>`; the caller reads it with `pull` ([[core.lumen#pull]]). Such a channel is a `source`, is `finite` ([[core.lumen#Channel]]) and is `Ephemeral` ([[core.lumen#StorageClass]]), so it is never exported. A position it has delivered is fixed: a later read of that position delivers the same item, at the same place in the sequence.
 /// normative: ENDED IS NOT RETIRED. A finite channel that has ended stays readable until the service retires it: a read after the end delivers nothing and carries no resume position (on `page`, an empty `Page` with no `cursor`). The service MAY retire a channel an operation returned once it has ended, or when it has gone unread for a time the service chooses; a `pull` of a retired channel faults `resource-erased` (`410`), and the caller invokes the operation again.
 
-/// openapi = { operationId = "call", method = "POST", pathItem = "operation", tags = ["Core"], params = { mode = { in = "query", schema = "\"sync\" | \"async\"", required = false } }, request = { contentType = "application/json", schema = "Request" }, responses = [ { status = 200, schema = "Reply", description = "sync ok" }, { status = 409, schema = "Reply", description = "declared failure — branch on the arm" }, { status = 202, schema = "rep<AsyncResult>", description = "async — result at Location" } ], problem = { status = [400,404,410] }, responseHeaders = { Location = { schema = "AbsoluteHttpUrl" } } }
+/// openapi = { operationId = "call", method = "POST", pathItem = "operation", tags = ["Core"], request = { contentType = "application/json", schema = "Request" }, responses = [ { status = 200, schema = "Reply", description = "ok" }, { status = 409, schema = "Reply", description = "declared failure — branch on the arm" } ], problem = { status = [400,404,410] } }
 fn call(
     /// description: The operation to invoke (see [[core.lumen#Operation]]).
     operation: ref<Operation>,
     /// description: The call input — arguments, idempotency key, and cause (see [[core.lumen#Request]]).
     request:   Request
   ) -> Reply
-
-## cancel
-/// bdp = { kind = "primitive", primitive = "cancel" }
-/// description: Kill -9 on a running AsyncResult — writes `reply.outcome = canceled`.
-/// normative: `cancel` settles an async result as `canceled` and runs NO compensation; effects already produced stay findable via `causedBy`.
-/// openapi = { operationId = "cancel", method = "POST", pathItem = "asyncResult", tags = ["Core"], success = { status = 200, schema = "ResourceRef" }, problem = { status = [404,409] } }
-command cancel(
-    /// description: The running async handle to stop (see [[core.lumen#AsyncResult]]).
-    asyncResult: unpinned<AsyncResult>
-  ) -> pinned<AsyncResult>
 
 ## RequestedId
 /// description: A caller-proposed identity at `create` ([[core.lumen#CreateCaps]] `clientProposedId`).
@@ -1287,9 +1256,7 @@ type CoreCapabilities = {
   /// description: Present iff `push` is offered. See [[core.lumen#PushCaps]].
   push?:      PushCaps,
   /// description: Present iff `call` is offered — the invoke primitive. See [[core.lumen#CallCaps]].
-  call?:      CallCaps,
-  /// description: Present iff `cancel` is offered — settle a running async result. See [[core.lumen#CancelCaps]].
-  cancel?:    CancelCaps
+  call?:      CallCaps
 }
 
 ## ScopeCapabilities
@@ -1446,14 +1413,7 @@ type PushCaps = {
 
 ## CallCaps
 /// description: Limits advertised for `call` — the invoke primitive.
-type CallCaps = {
-  /// description: Whether asynchronous invocation (`?mode=async` → `202` + an `AsyncResult` at `Location`) is honored.
-  async: bool
-}
-
-## CancelCaps
-/// description: Limits advertised for `cancel` — settle a running async result as `canceled`.
-type CancelCaps = { }
+type CallCaps = { }
 
 /// id: d8-400
 

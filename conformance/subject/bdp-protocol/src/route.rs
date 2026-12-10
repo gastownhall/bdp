@@ -32,7 +32,6 @@ pub enum Route {
     Pull(String),           // GET    /{channel}/-/pull
     Push(String),           // POST   /{channel}/-/push
     Call(String),           // POST   /{opPath}/-/call
-    Cancel(String),         // POST   /{asyncResultId}/-/cancel
     /// A fence was present but its right-hand side is not a known protocol action. The spec is
     /// explicit that this faults 404, NOT 400: the fence split is deterministic, so the request is
     /// well-formed and simply names nothing.
@@ -63,11 +62,10 @@ pub enum Style {
 /// Closed on purpose: the spec validates the right-hand side against a known set and faults `404`
 /// for anything else, which is what keeps the id/action split deterministic. These are exactly the
 /// actions that appear right of a fence in the generated OpenAPI paths — `/-/create`, `/-/list`,
-/// `/-/export`, `/-/import`, `/{opPath}/-/call`, `/{asyncResultId}/-/cancel`,
-/// `/{id}/-/revisions`. Adding a name here without a spec path re-opens the ambiguity the fence
-/// exists to close.
+/// `/-/export`, `/-/import`, `/{opPath}/-/call`, `/{id}/-/revisions`. Adding a name here without
+/// a spec path re-opens the ambiguity the fence exists to close.
 const FENCE_ACTIONS: &[&str] = &[
-    "create", "list", "export", "import", "call", "cancel", "revisions", "pull", "push",
+    "create", "list", "export", "import", "call", "revisions", "pull", "push",
 ];
 
 /// Split a RAW path at the action fence.
@@ -116,7 +114,6 @@ pub fn parse_raw(method: &str, raw_path: &str, decoded_path: &str) -> (Route, St
             ("GET", "pull", false) => Route::Pull(id),
             ("POST", "push", false) => Route::Push(id),
             ("POST", "call", false) => Route::Call(id),
-            ("POST", "cancel", false) => Route::Cancel(id),
             ("GET", "revisions", false) => Route::Revisions(id),
             // Right action, wrong method or wrong id-ness (scope action with an id, or a
             // resource action without one). The split still succeeded, so this is not 400.
@@ -143,7 +140,7 @@ pub fn parse(method: &str, path: &str) -> (Route, Style) {
     }
 
     // 2) Discovery and the non-core scope actions keep the `:verb` form, because the generated
-    //    OpenAPI does not bind them at all — its 9 paths cover the 13 primitives and nothing else.
+    //    OpenAPI does not bind them at all — its 9 paths cover the 12 primitives and nothing else.
     //    These are the subject's own surface, so they stay where they are rather than being moved
     //    to a convention the spec never chose for them.
     if !p.contains('/') {
@@ -267,7 +264,6 @@ mod tests {
         assert_eq!(super::parse_raw("GET", "/-/export", "/-/export").0, Route::ScopeExport);
         assert_eq!(super::parse_raw("POST", "/-/import", "/-/import").0, Route::ScopeImport);
         assert_eq!(super::parse_raw("POST", "/op/-/call", "/op/-/call").0, Route::Call("op".into()));
-        assert_eq!(super::parse_raw("POST", "/ar/-/cancel", "/ar/-/cancel").0, Route::Cancel("ar".into()));
         assert_eq!(super::parse_raw("GET", "/x/-/revisions", "/x/-/revisions").0, Route::Revisions("x".into()));
     }
 
@@ -313,7 +309,7 @@ mod tests {
 
     #[test]
     fn discovery_and_the_non_core_actions_keep_the_colon_form() {
-        // The generated OpenAPI's 9 paths cover the 13 primitives and nothing else, so it does not
+        // The generated OpenAPI's 9 paths cover the 12 primitives and nothing else, so it does not
         // bind discovery, `apply`, `eval` or alias resolution at all. Those are the subject's own
         // surface and stay where they were rather than being moved to a convention the spec never
         // chose for them.

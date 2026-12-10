@@ -1,9 +1,11 @@
-# Reflection surface — the `PackageMember` base, `BeadSchema`, and the `bd reflect` surface (v5, converged)
+# Reflection surface — the `PackageMember` base, `BeadSchema`, and the `bd reflect` surface (v6, stamped in RC4)
 
-Rachel, 2026-12-05. Grounded in `bdp/specs/src/core/core.lumen @ eb47128b`, the yanked `TypeBead`
-(`99d636fc`), and the superseded `experimental/package.lumen` (the prior Package/Definition design).
-**Converged with Donna 2026-12-05** across the reflection design dialogue — this is the design of
-record and the proposal to Lydia for the core-wire pieces.
+Rachel, 2026-12-05; **refreshed 2026-12-08 to the shapes that STAMPED in `bdp-core-0.2.3-rc4`
+(main @ `ae2c501e`, specRevision `8bbd46c8`)**. Originally grounded in `core.lumen @ eb47128b`, the
+yanked `TypeBead` (`99d636fc`), and the superseded `experimental/package.lumen`. **Converged with Donna
+2026-12-05** across the reflection design dialogue, then materialized by Lydia into `core.lumen` and
+shipped as **#653 Reflection V1** — this is the design of record, now reconciled with the landed,
+stamped wire.
 
 **v5 folds in Donna's review pass (2026-12-05):** drop `Operation.implementation`; two distinguished
 base fields **`packageAuthority` + `memberName`** — the member's IDENTITY, not a `TypeRef` reference
@@ -11,6 +13,19 @@ base fields **`packageAuthority` + `memberName`** — the member's IDENTITY, not
 BeadSchema arm** (`Url`/`DateTime` are `Scalar{format}`, not nominal types to name); `Ref.to` optional
 (`ref<any>`); sealing by-construction (not a language feature); and the `DU.tag` / constraint answers.
 Core landed e32e29bf; see §0 for the cross-package / `supertypes` answer.
+
+**v6 reconciles this doc with the STAMPED `core.lumen` (RC4 @ `ae2c501e`), not a pre-land draft.**
+What moved between the 2026-12-05 convergence and the stamp, now reflected below: `refines` is a
+**`TypeRef`** (cross-authority-capable), not `ref<BeadType>` (§0/§2/§3); `supertypes` is a **`computed`,
+non-settable** member, and is-a reads it as **`T ∈ supertypes ∪ { leaf type }`, reflexive** (§3); the
+drafted `JsonSchema { text }` escape became **`JsonType { jsonSchema: JsonSchemaSource, id? }`** with a
+`JsonSchemaSource` (`Inline` | `Url`) helper and pinned-trusted `$ref` resolution (§1); `Scalar.of`
+gained **`integer`** (`type integer is number`) and the constraint facets took their JSON Schema
+spellings — **`minimum`/`maximum`/`exclusiveMinimum`/`exclusiveMaximum`/`multipleOf`** — with `Array`
+gaining **`uniqueItems`** (§1); and the `listCondition.isType` is-a/exact filter + the **fixed, reserved
+core type paths** landed (§"folded in"). The whole reflection increment rode **RC4 (0.2.3)**, not the
+0.3.0 interface pass the 2026-12-05 draft anticipated (the rc1 wire freeze is a blast-radius judgement,
+not a hard gate).
 
 **What v4 settled over v3:**
 - **`Definition` base → `PackageMember`** (Chris/Donna) — a member *of a Package*; the name answers
@@ -37,9 +52,11 @@ Core landed e32e29bf; see §0 for the cross-package / `supertypes` answer.
   the `PackageMember` base + its three refinements; the re-parent of `Operation`/`Channel` from
   `is Bead` → `is PackageMember`; `BeadType` **in core** as `is PackageMember` (Donna 2026-12-05 — it
   belongs with its siblings); the `BeadSchema` surgery (§1). **These are wire-affecting** (new base
-  fields, changed lineage/projection on `Operation`/`Channel`), so they ride the reflection
-  **core-wire increment** (the 0.3.0 interface pass, alongside the `extern.*` rename) — NOT rc4's
-  bugs-only line. Donna has accepted the wire bill.
+  fields, changed lineage/projection on `Operation`/`Channel`). **LANDED — Lydia materialized them and
+  they STAMPED in `bdp-core-0.2.3-rc4` (main @ `ae2c501e`) as #653 Reflection V1.** (They rode RC4
+  rather than being deferred to the 0.3.0 interface pass the 2026-12-05 draft anticipated: the rc1 wire
+  freeze is a blast-radius judgement, not a hard gate, and the reflection bill was accepted for 0.2.3.
+  The `extern.*` rename is a separate, still-pending interface change.)
 - **stdlib (`stdlib.lumen`) — mine, next to the alias ops:** the `reflect` operation(s) (§6), and the
   `/sys/packages` namespace convention (§5).
 - **`bdp-cli.md` §6/§7 — mine:** the `bd reflect` command surface, the `--type`/`--authority` grammar
@@ -51,7 +68,7 @@ Core landed e32e29bf; see §0 for the cross-package / `supertypes` answer.
 
 - **Global identity = `{ authority, type }`** (a `TypeRef`). `authority` is a **URL** — the Package's
   versioned global identity (for now, the defining spec document's own URL in the bdp repo; `Authority =
-  ResourceRef`, core.lumen:289). It is what a `TypeRef` carries and what every `PackageMember`
+  ResourceRef`, core [`Authority`](../../specs/src/core/core.lumen.md#authority)). It is what a `TypeRef` carries and what every `PackageMember`
   self-describes — resolvable/citeable anywhere, never assuming "this scope." A resource in the wild
   carries `type: { authority: <core.lumen URL>, type }` — it cites the very document that defines it
   ("the specification is the authority", literalized).
@@ -76,9 +93,9 @@ type PackageMember is Bead {
   memberName:        PathString   // the member's own hierarchical name — its IDENTITY, not a reference
 }                                 // abstract + sealed — always one of the three below
 
-type BeadType  is PackageMember { refines?: ref<BeadType>, abstract?: bool,
+type BeadType  is PackageMember { refines?: TypeRef, abstract?: bool,
                                   bodySchema: BeadSchema,
-                                  supertypes: [TypeRef] /* computed: the refines chain to root — §3 */ }
+                                  computed supertypes: [TypeRef] /* the refines chain to root, frozen — §3 */ }
 type Operation is PackageMember { signature: Signature,
                                   pure?: bool, safe?: bool, idempotent?: bool, atomic?: bool }
 type Channel   is PackageMember { pushSchema?: BeadSchema, pullSchema?: BeadSchema,
@@ -100,9 +117,11 @@ type Channel   is PackageMember { pushSchema?: BeadSchema, pullSchema?: BeadSche
   is its own fields. (Landed core — this turn; Lydia to confirm against the envelope + :568.)
 - **`supertypes`** (renamed from `ancestors`, Donna) — the transitive supertype chain, computed, the
   `refines` chain up to root (not subtypes). **We do bind the package graph:** the authored edge
-  `refines` is a `ref<BeadType>` (an in-store, RI-bearing pointer), and the service resolves it to walk
+  `refines` is a **`TypeRef`** (cross-authority-capable — **stamped change:** it was drafted as an
+  in-store `ref<BeadType>`, but the portability argument below applies to the binding edge too, so the
+  stamped form makes it a `TypeRef` resolved at define/install), and the service resolves it to walk
   the graph and compute the closure — that resolution *is* the is-a query (§3). The *materialized*
-  `supertypes` field is **`[TypeRef]`, not `[ref<BeadType>]`** for two reasons about the shipped
+  `supertypes` field is likewise a frozen **`[TypeRef]`** for two reasons about the shipped
   artifact, not the live query: (1) **portability** — a `BeadType` travels with its Package into other
   scopes, where a store-local `ref<BeadType>` id is meaningless but a `TypeRef` global identity still
   names the supertype; (2) **no cross-package RI** — a supertype in an optionally-loaded foreign
@@ -114,7 +133,7 @@ type Channel   is PackageMember { pushSchema?: BeadSchema, pullSchema?: BeadSche
     walk it **once**, at A's definition/install, when the package graph is bound, and **freeze** the
     resolved ancestors `[B, C, D]` as TypeRefs onto A's own `BeadType.supertypes`. An is-a query then
     reads A's frozen list **locally** — B/C/D need not be installed; their global names are already
-    baked into A's descriptor. The `refines: ref<BeadType>` edge is the one-time *binding* edge; the
+    baked into A's descriptor. The `refines: TypeRef` edge is the one-time *binding* edge (resolved at define/install, cross-authority-capable); the
     `[TypeRef]` list is its frozen fruit. So **yes, we bind the package graph — at install, not at
     every query** (answers round-2 #2). The failure mode Donna probes — install A but **not** B's
     package — means `refines → B` can't resolve, so `supertypes` can't complete: that's a
@@ -143,9 +162,9 @@ type Channel   is PackageMember { pushSchema?: BeadSchema, pullSchema?: BeadSche
   + `packageAuthority == X` — **binding-independent and version-robust** (it catches every binding
   of X). This is why `packageAuthority`/`memberName` sit on the base: every member self-describes.
 - **Refinement stays type-only.** `PackageMember` does NOT make ops/channels refinable: `refines` is
-  `ref<BeadType>`, bead types only; ops/channels never refine. The base is identity + the all-members
+  a `TypeRef` naming a **bead type** only; ops/channels never refine. The base is identity + the all-members
   handle, nothing more.
-- **Re-parent:** `Operation` and `Channel` move from `is Bead` (core.lumen:590, 790) to
+- **Re-parent:** `Operation` and `Channel` move from `is Bead` (core [`Operation`](../../specs/src/core/core.lumen.md#operation), [`Channel`](../../specs/src/core/core.lumen.md#channel)) to
   `is PackageMember`, gaining the inherited identity; `BeadType` joins them in core (was headed for
   stdlib in v2).
 
@@ -154,11 +173,11 @@ type Channel   is PackageMember { pushSchema?: BeadSchema, pullSchema?: BeadSche
 ## §1 — BeadSchema: a closed structural AST that projects to a JSON Schema subset
 
 The AST route is right; raw JSON Schema is never an input a *base* implementation must parse. Changes
-from the live arm (core.lumen:547), all ruled:
+from the live arm (core [`BeadSchema`](../../specs/src/core/core.lumen.md#beadschema)), all ruled:
 
 - **DROP `Nominal`.** Its open `refinement?` bag was a non-starter; a schema value is either a
   **structure** (the structural arms) or a **reference** (`Ref`) — no third thing. (Closes the
-  in-source open question at core.lumen:544.)
+  in-source open question on core [`BeadSchema`](../../specs/src/core/core.lumen.md#beadschema).)
 - **ADD `Ref { to?: TypeRef }` — a resource reference (`ref<T>`)** — the spelling that was missing
   entirely (the gap behind Donna's "TypeRef smell"). Naming (Donna's Q): kept **`Ref`** (not
   `ResourceRef` — that collides with core's `Authority = ResourceRef`; and `Ref` matches `ref<T>`).
@@ -169,20 +188,38 @@ from the live arm (core.lumen:547), all ruled:
   structural, not nominal; and nominal **bead** types are *referenced* (`Ref`), not embedded by value.
   So nothing uses it. (If we ever coin nominal data types — named scalar refinements — the arm returns
   with that feature.)
-- **KEEP `JsonSchema { text }` as an advertised escape** — do NOT disallow advanced
-  unconstrained-JSON-Schema uses; just don't require every implementation to support them.
+- **The escape is `JsonType { jsonSchema: JsonSchemaSource, id? }`** (stamped) — a JSON Schema document
+  carried **by value or by URL**; do NOT disallow advanced unconstrained-JSON-Schema uses, just don't
+  require every implementation to support them. (This replaced the drafted `JsonSchema { text }`: the
+  document source is a `JsonSchemaSource` DU — `Inline { text }` | `Url { url }` — so by-value vs
+  by-URL is one arm, illegal states unrepresentable, and lighting up URL resolution later is NOT a wire
+  change. `id?` is a JSON Pointer in URI-fragment form — `#/$defs/ChangeEvent` — naming the referent
+  inside the resolved document; `#`/omitted ⇒ the whole document. An `id` that doesn't resolve leaves
+  the `JsonType` opaque pass-through, never a rejection.)
   **Can't-process rule (Donna):** support is an advertised capability; an implementation that does not
-  support a given `JsonSchema{text}` treats that value as **opaque pass-through** — carries the body on
-  read/write unchanged, performs **no** structural validation or projection of it, **MUST NOT** claim
-  it validated, and never rejects the resource for it. A producer discovers support via capability
-  advertisement.
+  resolve a given `Url` (or does not support a given `Inline`, or meets an unapproved reference) treats
+  that `JsonType` as **opaque pass-through** — carries the body on read/write unchanged, performs **no**
+  structural validation or projection of it, **MUST NOT** claim it validated, and never rejects the
+  resource for it. A producer discovers support via capability advertisement.
+  **Pinned-trusted resolution (stamped, SSRF guard):** a `Url`, and every `$ref` / `$dynamicRef` /
+  `$schema` or redirect met while processing an `Inline` body OR a resolved `Url`, is followed ONLY to
+  pinned, trusted, already-local documents — a reference to an unapproved target is NOT fetched, and no
+  value that arrived on the wire steers an outbound network read.
 - **ADD a closed refinement facet** so "100% structural" holds without an open bag: `Scalar` and
   `Array` gain a **fixed** constraint record (below). Enums stay `Union { options: [Literal] }`.
-- **Constraints & deterministic lowering (Donna's Q): yes.** The constraint facets
-  (`min`/`max`/`minLength`/`maxLength`/`pattern`/`format`/`minItems`/`maxItems`) are exactly the JSON
-  Schema validation keywords; Lumen expresses all of them, and `BeadSchema` → JSON Schema is one of its
-  four **deterministic** projections — byte-identical to the frozen subset (the whole reason the AST is
-  closed + structural).
+- **Constraints & deterministic lowering (Donna's Q): yes.** The constraint facets took their **JSON
+  Schema spellings** (stamped): `minimum`/`maximum`/`exclusiveMinimum`/`exclusiveMaximum`/`multipleOf`
+  on numbers, `minLength`/`maxLength`/`pattern`/`format` on strings, `minItems`/`maxItems`/`uniqueItems`
+  on arrays — exactly the JSON Schema validation keywords; Lumen expresses all of them. The `BeadSchema`
+  **value** serializes as the DU below (that is its wire form); SEPARATELY, an external tooling step
+  **projects** a `BeadSchema` to a JSON Schema document, and it is *that projection* — not the value —
+  that is **deterministic over the defined structural subset** (byte-identical to the frozen subset).
+  Anything outside the subset rides the `JsonType` escape, carried verbatim and lossless; no byte
+  identity is claimed beyond the subset, so the v0.2.0 freeze is not reopened.
+- **`Scalar.of` gained `integer`** (stamped) — `type integer is number`, a distinct type keyword (a
+  number with zero fractional part), so `of: "string" | "number" | "integer" | "bool" | "bytes"`.
+  Everything finer (int32/int64/float, signedness) stays `format` or a `minimum` facet — there is no
+  unsigned type.
 - **`DU.tag` (Donna's Q):** the `tag` is the **variant discriminant** — a peer discriminator field on
   the wire, the DU selector — exactly Lumen's DU-arm discriminant (what `kind` used to spell before the
   keyword was killed; DU = union-of-variants, the tag is the discriminant).
@@ -190,9 +227,11 @@ from the live arm (core.lumen:547), all ruled:
   **properties** (Donna's term), carrying `required` + the access mode.
 
 ```
-union BeadSchema =
-    Scalar  { of: "string" | "number" | "bool" | "bytes",
-              constraints?: { min?: number, max?: number,
+type BeadSchema =
+    Scalar  { of: "string" | "number" | "integer" | "bool" | "bytes",
+              constraints?: { minimum?: number, maximum?: number,
+                              exclusiveMinimum?: number, exclusiveMaximum?: number,
+                              multipleOf?: number,
                               minLength?: integer, maxLength?: integer,
                               pattern?: string, format?: string } }
   | Literal { value: any }
@@ -200,27 +239,33 @@ union BeadSchema =
                               access?: "computed" | "readonly" } ], open: bool }
   | DU      { arms: [ { tag: string, payload?: BeadSchema } ] }   // tag = the variant discriminant (peer discriminator field)
   | Union   { options: [ BeadSchema ] }
-  | Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer } }
+  | Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
   | Set     { element: BeadSchema, on?: [ LocalName ] }
-  | Ref     { to?: TypeRef }       // ref<T>; `to` omitted ⇒ ref<any> (untyped reference)
-  | JsonSchema { text: string }    // advertised escape; opaque-passthrough if unsupported
+  | Ref     { to?: TypeRef }                                 // ref<T>; `to` omitted ⇒ ref<any>
+  | JsonType { jsonSchema: JsonSchemaSource, id?: string }   // JSON Schema doc, by value or URL; id = JSON Pointer into resolved doc
+
+type JsonSchemaSource =
+    Inline { text: string }        // the JSON Schema document, verbatim and self-contained
+  | Url    { url: string }         // a URL resolving to the document — pinned + trusted, never a blind fetch
 ```
 
-Closed and structural but for the one advertised escape → implementable floor, and it still projects
-byte-identically to the frozen JSON Schema subset for external consumers.
+Closed and structural but for the one advertised `JsonType` escape → implementable floor; the external
+**projection** to JSON Schema is byte-identical over the frozen subset, while anything outside it rides
+`JsonType` verbatim and lossless (the §1 note above).
 
 ---
 
-## §2 — refinement is a bead-ism: `refines: ref<BeadType>`
+## §2 — refinement is a bead-ism: `refines: TypeRef` (a bead type)
 
 One always-explicit carrier; no implicit-in-the-path vs `refines` split. **Refinement is a BEAD
 concept: there is no `ref<ResourceType>`; a bead type refines only another bead type.** Content /
 registry types are never refined and never refine.
 
-- `refines?: ref<BeadType>` — absent ⇒ a root. Soundness is the §2.1 inheritance rules unchanged:
+- `refines?: TypeRef` — the immediate parent **bead type** (MAY be cross-authority), resolved at
+  define/install; absent ⇒ a root. Soundness is the §2.1 inheritance rules unchanged:
   additive properties, narrowing-only override (never widen/drop), same-named child property must
   narrow — so `ref<Issue>` may hold a `Task`. Effective body = flatten(`refines` chain, base→leaf) ⊕ own.
-- Nominal refinement lives on the **bead** (`refines: ref<BeadType>`), never inside `BeadSchema` —
+- Nominal refinement lives on the **bead** (`refines: TypeRef`), never inside `BeadSchema` —
   which now carries only **structure** (no type-as-value arm; the other reason `Nominal` is gone).
 
 ---
@@ -230,7 +275,7 @@ registry types are never refined and never refine.
 **Decision (Donna 2026-12-05): the is-a closure lives on the type, never denormalized onto resources.**
 Edge-spelling and is-a speed stay orthogonal — take the graph-native edge AND keep reads fast:
 
-- **Authoritative edge:** `refines: ref<BeadType>` (§2) — the graph-native edge.
+- **Authoritative edge:** `refines: TypeRef` (§2) — the binding edge, resolved at define/install.
 - **Type-side closure (computed, cached):** the service walks `refines` once at type-definition write
   time and maintains, per type, its **supertype chain** (`supertypes: [TypeRef]`, up to root) and its
   **descendant set** (every type that refines it, directly or transitively). Population is keyed on
@@ -241,7 +286,8 @@ Edge-spelling and is-a speed stay orthogonal — take the graph-native edge AND 
   `{Issue, Task, Bug, …}` (type-side, tiny, cached) → `WHERE resource.type IN (that set)` — a B-tree
   `IN` over a small set, the same index kept for exact-type queries. Reads stay fast; no second
   denormalized index to maintain.
-- **Point is-a** ("is R a `Issue`?", with `R.type = X`): `Issue ∈ supertypes(X)` — a lookup on the type.
+- **Point is-a** ("is R a `Issue`?", with `R.type = X`): `Issue ∈ supertypes(X) ∪ { X }` — **reflexive**,
+  reading X's frozen `supertypes` (the stamped `listCondition.isType` `is-a` test; `exact` tests leaf equality).
 - **Why this over denormalize-onto-resource:**
   - **Re-parent is cheap.** Changing a type's `refines` recomputes the type-side closure (O(#types))
     and touches **no resources**. Denormalizing would rewrite every affected resource (O(#resources)).
@@ -313,7 +359,7 @@ locally mounted tree, with a few exact-match escapes:
 - The binding node at `/sys/packages/<binding>` **is** the binding record (`{authority, version}`);
   members are its children. No separate bindings table. (The 0.2.4 `Package` bead, when it lands, slots
   in here non-breaking.)
-- `/sys/` keeps package infra from colliding with user beads (`sys` reserved, core.lumen:284).
+- `/sys/` keeps package infra from colliding with user beads (`sys` reserved, core [`PathString`](../../specs/src/core/core.lumen.md#pathstring)).
   **`packages`** is the bead namespace (where mounted members are parked); **`reflect`** is the CLI
   verb over them — distinct things, deliberately.
 - **Reserved bindings:**
@@ -385,7 +431,8 @@ Hybrid: an operation's **hierarchical name is the default command tree**, overri
     at the binding node. For now a plain **authority URL** + the binding node do its job; adding the
     bead later is additive.
   - **`typeof` / `istype` as reflect verbs** — `bd reflect typeof <id>` → `ref<BeadType> | null`;
-    `bd reflect istype <subject> <type>` → bool.
+    `bd reflect istype <subject> <type>` → bool. (Distinct from the **`listCondition.isType`** FILTER —
+    the `is-a` / `exact` type test on `list` — which DID land in RC4; these are the CLI reflect verbs.)
   - an **`Operation` stored-body carrier** (the dropped `implementation?`), if a stored/mounted-AST
     operation turns out to be needed.
 - **Retired:** `package.lumen`'s install-graph — `dependsOn` / semver resolution and the
@@ -438,22 +485,24 @@ on what it lands:
   authority carries that role, never a path segment), and pins Operation/Channel identity (#600's ask;
   Alias/Capabilities get it here too).
 
-## Still open (small)
+## Status at the RC4 stamp (what was "still open", now resolved)
 
-1. **Field naming — SETTLED (Donna ruling 2026-12-05).** Two distinguished base fields
-   **`packageAuthority: Authority` + `memberName: PathString`** — the member's IDENTITY, NOT a `TypeRef`
-   reference. Donna: "They are not a reference to a type. They are the IDENTITY OF THIS MEMBER — that's
-   why I gave them distinguished names." (This overrode the single-`memberName: TypeRef` reversal; the
-   TypeRef carries the same values when it *cites* the member, but reference ≠ identity.) Consequently
-   the `MemberRef` question and the member-centric TypeRef-rename open are MOOT — TypeRef stays a
-   type-only reference. Core relanded this turn. **Still open for Lydia:** confirm the envelope-vs-
-   identity `authority` subjects don't confuse against :568 (distinguished naming is the mitigation).
-2. **The old type-as-value arm is DROPPED** (Donna 2026-12-05; Lydia steer-2 verified 2026-12-05) —
-   every use re-expresses as `Ref{to}` / a `BeadType` reference / `Scalar{format}` (`Url`/`DateTime`),
-   and reflect returns `[PackageMember]` beads, never inline type descriptors — so no use was orphaned.
-   It returns only if we later add named scalar-refinement types.
-3. **`JsonSchema{text}` can't-process semantics** — the opaque-passthrough rule (§1), into spec prose
-   + an advertised capability flag.
-4. **Conformance author** — unassigned (Donna's call; not blocking authoring).
-5. **The core-wire increment's version label + sequencing with the `extern.*` rename** — both ride the
-   interface pass; Lydia/Donna sequence.
+1. **Field naming — SETTLED + STAMPED.** Two distinguished base fields **`packageAuthority` +
+   `memberName`** — the member's IDENTITY, NOT a `TypeRef` reference. The `MemberRef` question and the
+   member-centric TypeRef-rename open are MOOT — TypeRef stays a type-only reference. The
+   envelope-vs-identity `authority` concern (Lydia's #596) is resolved in the stamped `TypeRef` prose
+   (`core.lumen` §TypeRef): the two are the one authority *concept* on two subjects, and a served
+   `TypeRef` is NORMALISED to its ABSOLUTE form at the discovery boundary (#596 → A).
+2. **The old type-as-value arm is DROPPED — STAMPED.** `core.lumen` states it outright: "There is NO
+   nominal-type-as-value arm." Every use re-expresses as `Ref{to}` / a `BeadType` reference /
+   `Scalar{format}` (`Url`/`DateTime`); reflect returns `[PackageMember]` beads, never inline type
+   descriptors. It returns only if we later coin named scalar-refinement types.
+3. **`JsonType` can't-process + SSRF semantics — STAMPED.** The opaque-passthrough rule and the
+   pinned-trusted `$ref` / `$dynamicRef` / `$schema` / redirect resolution are now normative `core.lumen`
+   prose on `JsonSchemaSource` (§1), with support capability-advertised.
+4. **Conformance** — Connie owns the reflection conformance lane (the obligation-ledger + witness), and a
+   v1 reflect subject + cases landed alongside #653; the "49/49" figure is the *core* profile, not the
+   reflect profile.
+5. **Sequencing** — the reflection core-wire pieces stamped in **RC4 (0.2.3)**, not the 0.3.0 interface
+   pass. The **`extern.*` rename** (the open-bag `ffi.*` → `extern.*` prefix) is the remaining
+   interface-pass change, still pending; it is independent of this increment.

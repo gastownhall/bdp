@@ -62,7 +62,8 @@ Memory — a unit of arbitrary knowledge. Plain memories exist and the Constrain
 type Memory is Bead {
   ---: An optional named-content label (`--title`).
   ---cli.flag: --title
-  title?:  string { minLength: 1 },
+  ---jsonschema: { minLength: 1 }
+  title?:  string,
 
   ---: The Markdown content (`--body`). It may be empty.
   ---cli.flag: --body
@@ -70,7 +71,8 @@ type Memory is Bead {
 
   ---: An optional descriptive label (`--status`). It adds no workflow transition.
   ---cli.flag: --status
-  status?: string { minLength: 1 },
+  ---jsonschema: { minLength: 1 }
+  status?: string,
 
   ---: |
     Computed: the Memory's successor, if it has one (see [[#req.memory-superseded-by-computed]]).
