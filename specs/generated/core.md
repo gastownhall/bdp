@@ -1425,7 +1425,7 @@ type Signature {
 | `failure?` | `BeadSchema` | The declared failure type (E). |
 | `creates?` | `bool` | Whether the operation mints a resource — informational metadata only. |
 
-- `creates` — Whether the operation mints a resource — informational metadata only; the created resource is returned in the call's declared `success` `Outcome`, NOT via a `201`/`Location`. A sync `call` success is always `200`.
+- `creates` — Whether the operation mints a resource — informational metadata only; the created resource is returned in the call's declared `success` `Outcome`, NOT via a `201`/`Location`. A `call` success is always `200`.
 
 **The call protocol: correlation, request/reply, result/outcome/problem.**
 
@@ -1623,7 +1623,7 @@ type Problem = {
 - `code` — A stable, machine-readable problem code. This Core schema validates exactly the closed [ProblemCode](#ProblemCode) set (the eighteen Core codes, Appendix D.9) — it never widens to admit an extension code. Where a scope offers extensions, an extension-owned code appears in this member but is declared and validated by that extension's own `ProblemCode`, not Core's, so a Core+extensions scope's Problem validates against whichever register owns its code (Core's or an extension's), never both at once.
 - `...` — RFC 9457 §3.2 extension members. `code` and `retry` are BDP's own; a service MAY add others, so a Problem document is open. Closing it would forbid the extensibility this type's own normative note relies on.
 
-Invoke an Operation. Sync (default) returns the Outcome directly (always 200 on success / 409 on a declared failure / Problem status on `fault`). The only primitive with the rich Outcome.
+Invoke an Operation. Returns the Outcome directly (200 on success / 409 on a declared failure / Problem status on `fault`). The only primitive with the rich Outcome.
 
 <a id="call"></a>
 

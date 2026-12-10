@@ -537,7 +537,7 @@
         },
         "responses": {
           "200": {
-            "description": "sync ok",
+            "description": "ok",
             "content": {
               "application/json": {
                 "schema": {

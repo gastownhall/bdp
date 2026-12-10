@@ -1812,7 +1812,7 @@ type Signature {
 }
 ```
 
-- `creates` — Whether the operation mints a resource — informational metadata only; the created resource is returned in the call's declared `success` `Outcome`, NOT via a `201`/`Location`. A sync `call` success is always `200`.
+- `creates` — Whether the operation mints a resource — informational metadata only; the created resource is returned in the call's declared `success` `Outcome`, NOT via a `201`/`Location`. A `call` success is always `200`.
 
 **The call protocol: correlation, request/reply, result/outcome/problem.**
 
@@ -1994,7 +1994,7 @@ type Problem = {
 
 #### `call`
 
-Invoke an Operation. Sync (default) returns the Outcome directly (always 200 on success / 409 on a declared failure / Problem status on `fault`). The only primitive with the rich Outcome.
+Invoke an Operation. Returns the Outcome directly (200 on success / 409 on a declared failure / Problem status on `fault`). The only primitive with the rich Outcome.
 
 ```lumen!
 ---bdp: { kind: "primitive", primitive: "call" }
@@ -2049,7 +2049,7 @@ openapi:
   request:
     contentType: application/json
     schema: Request
-  responses: [{ status: 200, schema: Reply, description: sync ok }, { status: 409, schema: Reply, description: declared failure — branch on the arm }]
+  responses: [{ status: 200, schema: Reply, description: ok }, { status: 409, schema: Reply, description: declared failure — branch on the arm }]
   problem:
     status: [400, 404, 410]
 ---
