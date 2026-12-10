@@ -29,7 +29,10 @@ Draft changes toward the next release (pre-1.0, status: draft).
   sanctions `create` (exact `requestedId` only), `put`, `patch` and `delete` at
   `sys/aliases/{name}`; nothing is sanctioned under `/sys/packages/` (Core defines no
   install write). An alias NAME is an id and may contain `/` (`sys/aliases/foo/bar` binds
-  the name `foo/bar`); resolution matches the whole id, never a prefix. Wire-behavioral: a scope that accepted writes under `sys/` (or
+  the name `foo/bar`); resolution matches the whole id, never a prefix. Because aliases
+  are now exported, `import` into a scope that does not advertise `aliases` rejects each
+  alias record as `Conflicted` and continues — the names are not restored there.
+  Wire-behavioral: a scope that accepted writes under `sys/` (or
   answered `identity-taken` to a bare `put` at an alias name) changes its answer. No
   shape, schema or status-set change.
 
