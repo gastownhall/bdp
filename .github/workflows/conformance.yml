@@ -32,6 +32,10 @@ name: conformance
 # a live input without adding it here silently re-opens this hole.
 on:
   pull_request:
+    # `edited` covers a RETARGET: a stacked PR's paths are judged against its own base, so it can
+    # carry a core change with no gate run; retargeting it to main fires `edited`, and the path filter
+    # is then judged against main. Without it the gate never ran on #762 or #792.
+    types: [opened, synchronize, reopened, edited]
     paths:
       - "conformance/**"
       - ".github/workflows/conformance.yml"

@@ -441,7 +441,8 @@ def open_union(name, schema, defs):
 # --- pass 2: classify + lower each declaration ----------------------------------
 defs = {}
 REFINED = {}              # X -> [Base, …], for `type X is Base { members }` (flattened below, #757)
-REL_MODIFIERS = {}        # X -> store-enforced relationship modifiers (`unique`, `acyclic`), #760
+REL_MODIFIERS = {}        # X -> store-enforced relationship modifiers (`unique`, `acyclic`, `symmetric`, `reflexive`), #760
+REL_MODIFIER_WORDS = ('unique', 'acyclic', 'symmetric', 'reflexive')
 # `--base <bundle.json>` (repeatable): bundles generated earlier (core first), whose defs a
 # refinement here may build on — `type Issue is Bead { … }` in a package, `Bead` in core.
 BASE_DEFS = {}
@@ -479,14 +480,14 @@ for d in decls:
                 REFINED[d['name']] = [re.sub('<.*>', '', rm.group(1))]
             else:
                 schema = base
-        elif (mm := re.match(r'^((?:(?:unique|acyclic)\s+|[A-Za-z_]\w*(?:<[^>]*>)?\s*,?\s*)+?)\s*(\{.*\})?\s*$', rhs, re.S)):
+        elif (mm := re.match(r'^((?:(?:unique|acyclic|symmetric|reflexive)\s+|[A-Za-z_]\w*(?:<[^>]*>)?\s*,?\s*)+?)\s*(\{.*\})?\s*$', rhs, re.S)):
             # a relationship type (#760): `is [Base,] <modifiers> rel<F, T> { members }`. Every
             # base is a record to flatten; the modifiers are store-enforced (JSON Schema cannot
             # say "unique per pair" or "acyclic") and ride along as a $comment.
             head = re.sub(r'<[^>]*>', '', mm.group(1))
             words = [w for w in re.split(r'[\s,]+', head) if w]
-            mods = [w for w in words if w in ('unique', 'acyclic')]
-            bases = [w for w in words if w not in ('unique', 'acyclic')]
+            mods = [w for w in words if w in REL_MODIFIER_WORDS]
+            bases = [w for w in words if w not in REL_MODIFIER_WORDS]
             own = lower_type('{' + (mm.group(2) or '{}')[1:-1] + '}')
             schema = {"allOf": [{"$ref": f"#/$defs/{b}"} for b in bases] + [own]}
             REFINED[d['name']] = bases

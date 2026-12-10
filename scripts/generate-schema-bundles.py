@@ -6,7 +6,7 @@
 # type that references a def owned by ANOTHER bundle gets a bundle-qualified ref
 # (`<owner>.schema.json#/$defs/Name`); same-bundle refs stay `#/$defs/Name`. This gives
 # the v0.2 core + per-pack schema partition without changing the single-file generator.
-import json, re, subprocess, sys, os, glob, tempfile
+import json, re, subprocess, sys, os, glob, shutil, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -19,15 +19,20 @@ sources = [("core", os.path.join(ROOT, "specs/generated/core.lumen"))]
 sources += pack_sources()
 
 os.makedirs(OUT, exist_ok=True)
+# A private directory per run: fixed names in the shared temp directory let two runs in different
+# worktrees read each other's intermediate bundles as `--base`.
+WORK = tempfile.mkdtemp(prefix="bdp-bundles-")
 bundles = {}
 for name, src in sources:
-    tmp = os.path.join(tempfile.gettempdir(), f"bdp-bundle-{name}.json")
+    tmp = os.path.join(WORK, f"bdp-bundle-{name}.json")
     # earlier bundles (core first) are the bases a refinement here may build on (#757)
-    bases = [x for n in bundles for x in ('--base', os.path.join(tempfile.gettempdir(), f"bdp-bundle-{n}.json"))]
+    bases = [x for n in bundles for x in ('--base', os.path.join(WORK, f"bdp-bundle-{n}.json"))]
     r = subprocess.run([sys.executable, GEN, src, tmp] + bases, capture_output=True, text=True)
     first = (r.stdout.strip().splitlines() or [r.stderr.strip()])[0]
     print(f"{name:9} {first}")
     bundles[name] = json.load(open(tmp, encoding='utf-8'))
+
+shutil.rmtree(WORK)
 
 # global def name -> owning bundle (first declarer wins; core is listed first)
 owner = {}
