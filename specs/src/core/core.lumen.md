@@ -26,22 +26,20 @@ what moved so an implementer tracking the spec in parallel can diff against it.
 
 ### What BDP is
 
-```text
-BDP is a refinement of HTTP (RFC 2616) and REST. The declarations below are a
-convenient surface syntax that lowers deterministically to JSON Schema and
-OpenAPI. A BDP service is a REST service; the forms here add, as OPTIONAL
-convention over REST:
-  - provenance            — who changed a resource, how, and when.
-  - revision history      — every resource is versioned; prior revisions are addressable.
-  - streaming             — one convention for reading a sequence: the three pull forms
-                            (windowed · bulk · live) over a single cursor.
-  - export & change notification — one representation serves both the bulk backup
-                            (export) and the live changefeed.
-  - an overlay system     — types, operations, and channels described as resources,
-                            so any BDP implementation can distribute them.
-  - a collection          — a standard library of useful types, operations, and channels
-                            (a separate spec, layered on core).
-```
+BDP is a refinement of HTTP (RFC 2616) and REST. The declarations below are a convenient surface
+syntax that lowers deterministically to JSON Schema and OpenAPI. A BDP service is a REST service;
+the forms here add, as OPTIONAL convention over REST:
+
+- **provenance** — who changed a resource, how, and when.
+- **revision history** — every resource is versioned; prior revisions are addressable.
+- **streaming** — one convention for reading a sequence: the three pull forms (windowed · bulk ·
+  live) over a single cursor.
+- **export & change notification** — one representation serves both the bulk backup (export) and
+  the live changefeed.
+- **an overlay system** — types, operations, and channels described as resources, so any BDP
+  implementation can distribute them.
+- **a collection** — a standard library of useful types, operations, and channels (a separate
+  spec, layered on core).
 
 ### §0. Design decisions (current — the newer ruling wins)
 
@@ -597,25 +595,6 @@ contract; the derivation itself is supplied by an extension, never by Core.
 > modifiers attach to a field is settled with that modifier family in the
 > Lumen scrub.
 
-## 2. Beads
-
-A bead is a resource whose body consists of schematized properties whose type is
-identified by a type path and optionally defined by an authority. A bead type is
-written as the BODY alone, tagged `is Bead`:
-`type Issue is Bead { title: string, status: string }` — `Issue` IS the body
-record, and its resource is `rep<Issue>` (§1.4). `Bead` is a vacuous type marker
-(intention + static enforcement), the implicit root of the type path, adding no
-path segment. "Content" (`is Content` — a media-type `type`, an opaque `body`)
-is the complement; the marker also carries the authority intention (a defining-document
-ref ⇒ bead; a registry ref like IANA ⇒ content), and `authority` is optional, so
-a bead MAY be duck-typed. The definitional bead types (`Channel`, `Operation`)
-are how BDP describes channels and operations — each is a `Bead` body type whose
-resource is a `rep<…>`, with no separate `…Bead` wrapper type. The type-definition
-bead moves to a stdlib profile in a later RC — it is not a Core concern.
-
-Content is a bare Resource — no narrowing: `type` is a media type named by a
-registry, `body` is raw bytes/text. (See the worked examples at the end.)
-
 ### 1.9 Aliases — a second name that overlays the scope root
 
 An alias is a second name for a resource. It is itself a resource — an `Alias`
@@ -640,6 +619,25 @@ type Alias is Bead {
   target: ref<any>
 }
 ```
+
+## 2. Beads
+
+A bead is a resource whose body consists of schematized properties whose type is
+identified by a type path and optionally defined by an authority. A bead type is
+written as the BODY alone, tagged `is Bead`:
+`type Issue is Bead { title: string, status: string }` — `Issue` IS the body
+record, and its resource is `rep<Issue>` (§1.4). `Bead` is a vacuous type marker
+(intention + static enforcement), the implicit root of the type path, adding no
+path segment. "Content" (`is Content` — a media-type `type`, an opaque `body`)
+is the complement; the marker also carries the authority intention (a defining-document
+ref ⇒ bead; a registry ref like IANA ⇒ content), and `authority` is optional, so
+a bead MAY be duck-typed. The definitional bead types (`Channel`, `Operation`)
+are how BDP describes channels and operations — each is a `Bead` body type whose
+resource is a `rep<…>`, with no separate `…Bead` wrapper type. The type-definition
+bead moves to a stdlib profile in a later RC — it is not a Core concern.
+
+Content is a bare Resource — no narrowing: `type` is a media type named by a
+registry, `body` is raw bytes/text. (See the worked examples at the end.)
 
 ### 2.1 Types — the type-path model & the value-schema
 
@@ -751,7 +749,7 @@ A short identifier token for a view or a well-known name; leading letter.
 type LocalName is string
 ```
 
---- type references (how one type names another, across documents) ---
+**Type references (how one type names another, across documents).**
 
 #### `TypeRef`
 
@@ -886,27 +884,25 @@ type Retention = union {
 }
 ```
 
---- the streaming model: two natures, three encodings, cursors, windows ---
+**The streaming model: two natures, three encodings, cursors, windows.**
+
 A read of an ordered, resumable sequence of `T` has one of two NATURES, and the
 nature — not the reader — decides which transport encodings are valid:
 
-```text
-  • `source<T>`   = a LIVE feed: a changefeed or declared stream, `pull`ed from a
-                    Channel. It has a live edge that keeps growing.
-  • `snapshot<T>` = a FINITE cut: `list` (a scope's current resources), `revisions`
-                    (one resource's history), `export` (a scope backup), and the
-                    stdlib `query`. Taken as of a cursor; nothing follows it.
-```
+- `source<T>` — a LIVE feed: a changefeed or declared stream, `pull`ed from a Channel. It has a
+  live edge that keeps growing.
+- `snapshot<T>` — a FINITE cut: `list` (a scope's current resources), `revisions` (one resource's
+  history), `export` (a scope backup), and the stdlib `query`. Taken as of a cursor; nothing
+  follows it.
 
 A reader consumes either in one of three transport encodings — each a typed
 projection the nature declares support for (the `--format` / Accept arm):
 
-```text
-  | encoding | type       | wire               | valid on          | notes                        |
-  | windowed | page<T>     | application/json   | source · snapshot | one request → one Page<T>    |
-  | bulk     | jsonl<T>    | application/jsonl  | source · snapshot | the whole sequence, T/line   |
-  | live     | sse<T>      | text/event-stream  | source only       | follow the feed as it grows  |
-```
+| encoding | type | wire | valid on | notes |
+|---|---|---|---|---|
+| windowed | `page<T>` | `application/json` | source · snapshot | one request → one `Page<T>` |
+| bulk | `jsonl<T>` | `application/jsonl` | source · snapshot | the whole sequence, one `T` per line |
+| live | `sse<T>` | `text/event-stream` | source only | follow the feed as it grows |
 
 `page<T>` and `jsonl<T>` are PULL/drainable, so they fit either nature. `sse<T>` is
 the only PUSH encoding — it follows a live edge — so it is LIVE-ONLY: a `source` may
@@ -1159,7 +1155,7 @@ type Signature {
 }
 ```
 
---- the call protocol: correlation, request/reply, result/outcome/problem ---
+**The call protocol: correlation, request/reply, result/outcome/problem.**
 
 #### `Cause` · `CallId` · `Transaction` · `IdempotencyKey`
 
@@ -1368,45 +1364,43 @@ primitives live with their models (§1.2 `get`, §2.2 `pull`/`push`, §2.3
 `call`/`cancel`). This section is the uniform write/read surface over any
 resource, then the export & change-notification cluster.
 
-```text
---- the HTTP route table (relative to a scope's base URL) ---
-Each primitive's `openapi.pathItem` (resource / scope / channel / operation /
-asyncResult) resolves to a concrete route below. The URL space has three parts:
-  • an id space — a resource is `/{id}`, where {id} is a free, slash-bearing string;
-  • noun roots — `/sys/*` for in-band system RESOURCES (addressed and read with
-    `get`, e.g. `/sys/changes`, `/sys/capabilities`) and `/bdp/*` for the protocol's
-    own fixed routes & artifacts (`/bdp/openapi` — static artifacts only);
-  • the ACTION FENCE `/-/` — a bare `-` segment separates a resource id (left) from a
-    protocol action or projection (right). The fence (NOT a `:verb` suffix) is what
-    carries actions, because an id is a free string: a `:` has URL-reference scheme
-    ambiguity and the fleet's ids already bear colons (timestamp ids). At the scope
-    root the left side is empty, so `/-/list`, `/-/create` are scope actions.
-    The fence is parsed on the RAW path (pre-decode) as the LAST `/-/`; the right
-    side is validated against the closed, fence-free action set (else 404), and an
-    id with a literal `-`-only segment is percent-encoded (`%2D`) — a write minting
-    an unencoded bare `-` segment is refused — so no `%2D` forges the fence.
-So `GET /` is free to be the discovery signpost, and nothing collides with an id.
-```
+**The HTTP route table** (relative to a scope's base URL). Each primitive's `openapi.pathItem`
+(resource / scope / channel / operation / asyncResult) resolves to a concrete route below. The URL
+space has three parts:
 
-```text
-  primitive   method  route                      notes
-  discovery   GET     /                          → ServiceDescriptor (the signpost; links mirrored in a Link header)
-  discovery   GET     /sys/capabilities          live, per-deployment Capabilities (a `get` on a /sys bead)
-  discovery   GET     /bdp/openapi               the static OpenAPI contract (RFC 8631 service-desc)
-  get         GET     /{id}                      ?include=/?omit=/?expand= (or ?select=) projection; ?relationships= edges; ?revision= time-travel
-  list        GET     /-/list                    scope list → Page (moved off the bare root)
-  create      POST    /-/create                  body = the rep (body: any); fail-if-exists → identity-taken
-  put         PUT     /{id}                      If-Match (OCC) · If-None-Match:* (create-if-absent) · ?precondition= (state guard)
-  patch       PATCH   /{id}                      json-patch+json body · If-Match · ?precondition=
-  delete      DELETE  /{id}                      If-Match · ?precondition=
-  revisions   GET     /{id}/-/revisions          the resource's history → Page
-  call        POST    /{opPath}/-/call           +?mode=async → 202 + AsyncResult Location
-  cancel      POST    /{asyncResultId}/-/cancel  {asyncResultId} = the async Location
-  pull        GET     /{channel}/-/pull          read a Channel's events, e.g. /sys/changes/-/pull (changefeed)
-  push        POST    /{channel}/-/push          append jsonl to a sink/duplex Channel's feed
-  export      GET     /-/export                  bulk scope serialization → JSONL (scope action)
-  import      POST    /-/import                  bulk load ← JSONL → ImportAck (resumable; scope action)
-```
+- **an id space** — a resource is `/{id}`, where `{id}` is a free, slash-bearing string;
+- **noun roots** — `/sys/*` for in-band system RESOURCES (addressed and read with `get`, e.g.
+  `/sys/changes`, `/sys/capabilities`) and `/bdp/*` for the protocol's own fixed routes & artifacts
+  (`/bdp/openapi` — static artifacts only);
+- **the ACTION FENCE `/-/`** — a bare `-` segment separates a resource id (left) from a protocol
+  action or projection (right). The fence (NOT a `:verb` suffix) is what carries actions, because
+  an id is a free string: a `:` has URL-reference scheme ambiguity and the fleet's ids already bear
+  colons (timestamp ids). At the scope root the left side is empty, so `/-/list`, `/-/create` are
+  scope actions. The fence is parsed on the RAW path (pre-decode) as the LAST `/-/`; the right side
+  is validated against the closed, fence-free action set (else 404), and an id with a literal
+  `-`-only segment is percent-encoded (`%2D`) — a write minting an unencoded bare `-` segment is
+  refused — so no `%2D` forges the fence.
+
+So `GET /` is free to be the discovery signpost, and nothing collides with an id.
+
+| primitive | method | route | notes |
+|---|---|---|---|
+| discovery | `GET` | `/` | → `ServiceDescriptor` (the signpost; links mirrored in a `Link` header) |
+| discovery | `GET` | `/sys/capabilities` | live, per-deployment `Capabilities` (a `get` on a `/sys` bead) |
+| discovery | `GET` | `/bdp/openapi` | the static OpenAPI contract (RFC 8631 `service-desc`) |
+| get | `GET` | `/{id}` | `?include=`/`?omit=`/`?expand=` (or `?select=`) projection; `?relationships=` edges; `?revision=` time-travel |
+| list | `GET` | `/-/list` | scope list → `Page` (moved off the bare root) |
+| create | `POST` | `/-/create` | body = the rep (`body: any`); fail-if-exists → `identity-taken` |
+| put | `PUT` | `/{id}` | `If-Match` (OCC) · `If-None-Match: *` (create-if-absent) · `?precondition=` (state guard) |
+| patch | `PATCH` | `/{id}` | `json-patch+json` body · `If-Match` · `?precondition=` |
+| delete | `DELETE` | `/{id}` | `If-Match` · `?precondition=` |
+| revisions | `GET` | `/{id}/-/revisions` | the resource's history → `Page` |
+| call | `POST` | `/{opPath}/-/call` | `+?mode=async` → `202` + `AsyncResult` `Location` |
+| cancel | `POST` | `/{asyncResultId}/-/cancel` | `{asyncResultId}` = the async `Location` |
+| pull | `GET` | `/{channel}/-/pull` | read a Channel's events, e.g. `/sys/changes/-/pull` (changefeed) |
+| push | `POST` | `/{channel}/-/push` | append jsonl to a sink/duplex Channel's feed |
+| export | `GET` | `/-/export` | bulk scope serialization → JSONL (scope action) |
+| import | `POST` | `/-/import` | bulk load ← JSONL → `ImportAck` (resumable; scope action) |
 
 `push` is NOT the stdlib `batch`: it appends to a Channel. A read whose query string
 overruns the URL budget MAY re-send under the fence as a body-form POST (`/-/list`,
@@ -1419,24 +1413,21 @@ carte. The mandatory floor is `get`, the `GET /` ServiceDescriptor, and a readab
 `/sys/capabilities`; every other primitive is present iff advertised. A request for
 an un-offered primitive is refused `capability-not-supported`.
 
-```text
-Discovery is served by well-known TYPED artifacts, composed by the reader — there
-is no separate flat "capabilities document":
-  `GET /`                 -> a `ServiceDescriptor` ([[core.lumen#ServiceDescriptor]]): a thin
-                             signpost (protocol version, the scope's identity/base, typed
-                             `links`); it does NOT embed capabilities.
-  `GET /sys/capabilities` -> the scope's `Capabilities` ([[core.lumen#Capabilities]]) =
-                             `{ core, scope }` — the base (`core`) primitive advertisements
-                             and the scope-wide traits (`scope`). THIS is the live capability
-                             document, and it advertises the CORE surface only.
-  `GET /bdp/openapi`      -> the static OpenAPI contract.
-  The installed nominal TYPE, OPERATION and CHANNEL surface is NOT discovered through Core.
-  Core defines the primitives, the `GET /` signpost and `/sys/capabilities`; a typed catalog
-  of the types, operations and channels a scope installs — and how they come to be installed —
-  is a stdlib profile's concern, published in a later RC, not Core's.
-A primitive is supported iff its capability is present in `Capabilities`; the installed
-type / operation / channel surface is a stdlib-profile concern (above), not Core's.
-```
+Discovery is served by well-known TYPED artifacts, composed by the reader — there is no separate
+flat "capabilities document":
+
+- `GET /` → a `ServiceDescriptor` ([[core.lumen#ServiceDescriptor]]): a thin signpost (protocol
+  version, the scope's identity/base, typed `links`); it does NOT embed capabilities.
+- `GET /sys/capabilities` → the scope's `Capabilities` ([[core.lumen#Capabilities]]) =
+  `{ core, scope }` — the base (`core`) primitive advertisements and the scope-wide traits
+  (`scope`). THIS is the live capability document, and it advertises the CORE surface only.
+- `GET /bdp/openapi` → the static OpenAPI contract.
+
+The installed nominal TYPE, OPERATION and CHANNEL surface is NOT discovered through Core. Core
+defines the primitives, the `GET /` signpost and `/sys/capabilities`; a typed catalog of the types,
+operations and channels a scope installs — and how they come to be installed — is a stdlib
+profile's concern, published in a later RC, not Core's. A primitive is supported iff its capability
+is present in `Capabilities`.
 
 Error model: a data primitive returns its success value and faults with a Problem.
 Writes return a pinned ref; reads a rep; `delete` a tombstone Rev. (Ruling §0.8.)
@@ -1641,7 +1632,7 @@ fn revisions(
   ) -> snapshot<Resource>
 ```
 
---- read-shaping & patch bodies (shared by the reads above) ---
+**Read-shaping & patch bodies (shared by the reads above).**
 
 #### `selector`
 
@@ -1854,7 +1845,8 @@ The live and bulk faces of the same thing: the changefeed streams every commit
 as a ChangeEvent; export serializes the same representations as a backup. Both
 carry a cut Cursor so a consumer resumes the feed from where a backup ends.
 
---- the changefeed: /sys/changes + ChangeEvent ---
+**The changefeed: /sys/changes + ChangeEvent.**
+
 Each Scope has one built-in changefeed Channel (source; pullSchema = ChangeEvent)
 at the well-known id `/sys/changes`. Its events are what create/put/patch/delete
 commit; read it with `pull`.
@@ -1992,7 +1984,8 @@ type ChangeContent = union {
 }
 ```
 
---- the export format (JSON Lines: begin, representations, end) ---
+**The export format (JSON Lines: begin, representations, end).**
+
 A begin record, one Resource record per line (literally the result of `get` — a
 full representation, or every revision under `--revisions`), then an end record.
 A reader refuses a file that ends without the end record.
@@ -2193,42 +2186,38 @@ command import(
 
 ### 3.3 Discovery & capabilities — the primitive set, advertised à la carte
 
-  Each primitive is defined once, at its anchor; this is the index, plus the
-  discovery contract that lets a caller NEVER GUESS what a scope offers.
+Each primitive is defined once, at its anchor; this is the index, plus the discovery contract that
+lets a caller NEVER GUESS what a scope offers.
 
-```text
-  | primitive  | target      | defined in |
-  | get        | resource    | §1.2       |
-  | list       | scope       | §3.1       |
-  | pull       | channel     | §2.2       |
-  | create     | scope       | §3.1       |
-  | put        | resource    | §3.1       |
-  | patch      | resource    | §3.1       |
-  | delete     | resource    | §3.1       |
-  | revisions  | resource    | §3.1       |
-  | call       | operation   | §2.3       |
-  | cancel     | asyncResult | §2.3       |
-  | push       | channel     | §2.2       |
-  | export     | scope       | §3.2       |
-  | import     | scope       | §3.2       |
-```
+| primitive | target | defined in |
+|---|---|---|
+| `get` | resource | §1.2 |
+| `list` | scope | §3.1 |
+| `pull` | channel | §2.2 |
+| `create` | scope | §3.1 |
+| `put` | resource | §3.1 |
+| `patch` | resource | §3.1 |
+| `delete` | resource | §3.1 |
+| `revisions` | resource | §3.1 |
+| `call` | operation | §2.3 |
+| `cancel` | asyncResult | §2.3 |
+| `push` | channel | §2.2 |
+| `export` | scope | §3.2 |
+| `import` | scope | §3.2 |
 
-  NO TIERS. A scope advertises WHICH primitives it offers, à la carte, through a
-  well-known discovery resource. `get` and discovery are the mandatory floor;
-  every other primitive is present iff advertised. A request for an un-offered
-  primitive is refused `capability-not-supported`; an optional feature is never
-  half-present. The stdlib operations (apply = batch, eval = query) are not advertised
-  in core; discovering installed operations is a stdlib-profile concern. call / cancel
-  advertise in core — the invoke / cancel mechanism is Core, only the callable catalog
-  an operation names is per-extension.
+NO TIERS. A scope advertises WHICH primitives it offers, à la carte, through a well-known discovery
+resource. `get` and discovery are the mandatory floor; every other primitive is present iff
+advertised. A request for an un-offered primitive is refused `capability-not-supported`; an
+optional feature is never half-present. The stdlib operations (apply = batch, eval = query) are not
+advertised in core; discovering installed operations is a stdlib-profile concern. `call` / `cancel`
+advertise in core — the invoke / cancel mechanism is Core, only the callable catalog an operation
+names is per-extension.
 
-```text
-  Well-known resources (addressed by convention):
-    /sys/changes       — the scope's changefeed Channel (source; pullSchema = ChangeEvent)
-    /sys/capabilities  — the scope's discovery resource: `get` it for the scope's
-                         `Capabilities` (below). With `get` and the `GET /`
-                         ServiceDescriptor, it is the floor.
-```
+Well-known resources (addressed by convention):
+
+- `/sys/changes` — the scope's changefeed Channel (source; `pullSchema` = `ChangeEvent`).
+- `/sys/capabilities` — the scope's discovery resource: `get` it for the scope's `Capabilities`
+  (below). With `get` and the `GET /` ServiceDescriptor, it is the floor.
 
 #### `ServiceDescriptor`
 
@@ -2558,63 +2547,67 @@ type CancelCaps = { }
 
 ## Appendix A. Worked examples (wire representations)
 
-```text
---- authoring (Lumen) ---
-  type Issue is Bead  { title: string, status: "open" | "closed" }   // → "issue"
-  type Task  is Issue { estimate?: number }                          // → "issue/task"
-  type Bug   is Issue { severity: "low" | "high" }                   // → "issue/bug"
-  type Memory     { statement: string }
-  type Spec       is Memory     { status: "draft" | "accepted" }     // → "memory/spec"
-  type Constraint is Memory     { applies: "always" | "conditional" }// → "memory/constraint"
-  type Policy     is Constraint { enforcement: "advisory" | "block" }// → "memory/constraint/policy"
+Authoring, in Lumen:
+
+```lumen
+type Issue is Bead  { title: string, status: "open" | "closed" }   // → "issue"
+type Task  is Issue { estimate?: number }                          // → "issue/task"
+type Bug   is Issue { severity: "low" | "high" }                   // → "issue/bug"
+type Memory     { statement: string }
+type Spec       is Memory     { status: "draft" | "accepted" }     // → "memory/spec"
+type Constraint is Memory     { applies: "always" | "conditional" }// → "memory/constraint"
+type Policy     is Constraint { enforcement: "advisory" | "block" }// → "memory/constraint/policy"
 ```
 
-```text
---- a bead on the wire (a task) ---
-  { id:        { id: "4821", rev: "r7" },                              // scope absent ⇒ local
-    authority: { scope: "uri", id: "https://pkg.gastownhall.dev/beads", rev: "sha256:9f…" },
-    type:      "issue/task",
-    body:      { title: "Wire the changefeed", status: "open", estimate: 3 },   // firewalled
-    metadata: {}, provenance: { … }, createdAt: "2026-11-16T18:04:12Z",
-    storageClass: Durable }
-  // type (derived) = type.id = "issue/task"
+A bead on the wire (a task). Its type (derived) is `type.id` = `"issue/task"`.
+
+```jsonc
+{ id:        { id: "4821", rev: "r7" },                              // scope absent ⇒ local
+  authority: { scope: "uri", id: "https://pkg.gastownhall.dev/beads", rev: "sha256:9f…" },
+  type:      "issue/task",
+  body:      { title: "Wire the changefeed", status: "open", estimate: 3 },   // firewalled
+  metadata: {}, provenance: { … }, createdAt: "2026-11-16T18:04:12Z",
+  storageClass: Durable }
 ```
 
-```text
---- a content resource on the wire (text/plain) — a bare Resource ---
-  { id:        { id: "assets/readme.txt", rev: "r1" },                 // scope absent ⇒ local
-    authority: { scope: "uri", id: "https://www.iana.org/assignments/media-types" },
-    type:      "text/plain",
-    body:      "Hello, world.\n",                                      // raw, flat — no firewall
-    metadata: {}, provenance: { … }, createdAt: "2026-11-02T09:00:00Z",
-    storageClass: Durable }
+A content resource on the wire (`text/plain`) — a bare Resource:
+
+```jsonc
+{ id:        { id: "assets/readme.txt", rev: "r1" },                 // scope absent ⇒ local
+  authority: { scope: "uri", id: "https://www.iana.org/assignments/media-types" },
+  type:      "text/plain",
+  body:      "Hello, world.\n",                                      // raw, flat — no firewall
+  metadata: {}, provenance: { … }, createdAt: "2026-11-02T09:00:00Z",
+  storageClass: Durable }
 ```
 
-## Appendix B. The `///` backend metadata vocabulary
+## Appendix B. The attribute vocabulary
 
-```text
-One namespaced record per backend; the single top-level key is the namespace —
-no dotted keys. `title:`/`description:` are plain strings consumed by every
-backend. Backends: schema bundle, OpenAPI, Go, reference, CLI.
-  bdp        — protocol markers: { kind = "primitive", primitive = "get", id = "<uri>" }
-  openapi    — projection control: { operationId, method, pathItem, tags, params,
-               paramGroups, request, success, problem, responses, responseHeaders }
-  jsonschema — base-type refinements { format }, { pattern }, { minLength }, { closed };
-               and { open = true } on a `union` decl → OPEN lowering (the `oneOf`
-               admits an unrecognized arm — [[core.lumen#IdentityBasis]],
-               [[core.lumen#Outcome]]), consumed by the generator, never emitted.
-  doc        — reference-rendering mode: { style = "http" | "rpc" }
-  normative  — a conformance statement, lowered to a numbered MUST/SHOULD line.
-  referential-integrity — on a relationship TYPE: `cascade` | `dangle` (default
-               `dangle`), the delete-time disposition of its `source`/`target` edges
-               ([[core.lumen#rel]], [[core.lumen#delete]]). Inherited through `is`, like
-               the graph modifiers. Authoring metadata — it governs conformance, not a
-               wire field; a `ref<T>` body property is always `dangle` in 0.2.3
-               (a per-property opt-in is a later profile).
-```
+A declaration's description is the prose under its heading; a member's is a `---: text` line. Every
+other piece of metadata is an attribute line, `--- key: value` (YAML), directly above the
+declaration or member it describes. The key is a backend's namespace — one namespaced record per
+backend, no dotted keys — and a structured value is a YAML flow mapping, e.g.
+`--- bdp: { kind: "primitive", primitive: "get" }`. The backends are the schema bundle, OpenAPI, Go,
+the reference, and the CLI.
 
-requestContext → BDP-Cause / BDP-Provenance / BDP-Metadata request headers;
-replyContext   → BDP-Cause / BDP-Transaction / BDP-Metadata reply headers.
+- `bdp` — protocol markers: `{ kind: "primitive", primitive: "get", id: "<uri>" }`.
+- `openapi` — projection control: `{ operationId, method, pathItem, tags, params, paramGroups,
+  request, success, problem, responses, responseHeaders }`.
+- `jsonschema` — base-type refinements `{ format }`, `{ pattern }`, `{ minLength }`, `{ closed }`;
+  and `{ open: true }` on a `union` declaration → OPEN lowering (the `oneOf` admits an
+  unrecognized arm — [[core.lumen#IdentityBasis]], [[core.lumen#Outcome]]), consumed by the
+  generator, never emitted.
+- `doc` — reference-rendering mode: `{ style: "http" | "rpc" }`.
+- `normative` — a conformance statement, lowered to a numbered MUST/SHOULD line.
+- `referential-integrity` — on a relationship TYPE: `cascade` | `dangle` (default `dangle`), the
+  delete-time disposition of its `source`/`target` edges ([[core.lumen#rel]],
+  [[core.lumen#delete]]). Inherited through `is`, like the graph modifiers. Authoring metadata — it
+  governs conformance, not a wire field; a `ref<T>` body property is always `dangle` in 0.2.3 (a
+  per-property opt-in is a later profile).
+
+Request and reply context lower to headers: `requestContext` → `BDP-Cause` / `BDP-Provenance` /
+`BDP-Metadata` request headers; `replyContext` → `BDP-Cause` / `BDP-Transaction` / `BDP-Metadata`
+reply headers.
 
 ## Appendix C. Lowering — Lumen → JSON Schema & OpenAPI (the isomorphism)
 
@@ -2625,356 +2618,314 @@ identical in JSON Schema (which is structural). So the map is an isomorphism on
 structure; identity is the quotient it factors out. On the wire a Resource
 carries only `type` (a path), never its Lumen type name.
 
-```text
---- types → JSON Schema ----------------------------------------------------
-  Lumen                             JSON Schema
-  --------------------------------  ---------------------------------------------
-  ## Name                           a named schema (component; $id = Name)
-  /// description: …                "description"
-  /// jsonschema = { k = v }        merged as keyword k (format / pattern / …)
-  type X is string                  { "type": "string" }  (+ refinements)
-  type X is number                  { "type": "number" }
-  type X = Y                        { "$ref": "#/…/Y" }         (transparent alias)
-  type X { a: T, b?: U }            { "type":"object", "properties":{a,b},
-                                      "required":["a"], "additionalProperties":false }
-  b?   (optional field)             omitted from "required"
-  { ...: any }                      { "type":"object", "additionalProperties":true }
-  [ T ]                             { "type":"array", "items": T }
-  "open" | "closed"                 { "enum": ["open","closed"] }
-  A | B            (type union)     { "oneOf": [A, B] }
-  = v              (default)        "default": v
-  type X is Y { … }  (refinement)   { "allOf": [ {$ref Y}, {narrowing} ] }
-                                      — flattened to the narrowed schema by the resolver
-  union { Tag {f} … }  (closed DU)  { "oneOf": [ {tagged arm}, … ],
-                                      "discriminator": { "propertyName": "<tag>" } }
-  union { Ref  Tag {…} }  (mixed)   oneOf of the $ref'd schema + the tagged arms
-  open union (Outcome, IdentityBasis)  same oneOf, no closed/unevaluated gate —
-                                      a reader MUST tolerate an unrecognized arm
-  ref<T>                            { "$ref": "#/…/ResourceRef" }   (T erases)
-  pinned<T> / unpinned<T>           ResourceRef with "rev" required / null
-  Resource { fields }               Resource with "body" = the fields' schema (firewall)
-```
+**Types → JSON Schema.**
 
-```text
---- operations → OpenAPI ---------------------------------------------------
-  A `## op` carrying /// bdp = { kind = "primitive" } + /// openapi = { … }
-  lowers to one path item + operation:
-```
+| Lumen | JSON Schema |
+|---|---|
+| a declaration heading `` #### `Name` `` | a named schema (component; `$id` = `Name`) |
+| the prose under the heading; `---: …` on a member | `"description"` |
+| `--- jsonschema: { k: v }` | merged as keyword `k` (`format` / `pattern` / …) |
+| `type X is string` | `{ "type": "string" }` (+ refinements) |
+| `type X is number` | `{ "type": "number" }` |
+| `type X = Y` | `{ "$ref": "#/…/Y" }` (transparent alias) |
+| `type X { a: T, b?: U }` | `{ "type": "object", "properties": {a, b}, "required": ["a"], "additionalProperties": false }` |
+| `b?` (optional field) | omitted from `"required"` |
+| `{ ...: any }` | `{ "type": "object", "additionalProperties": true }` |
+| `[ T ]` | `{ "type": "array", "items": T }` |
+| `"open" \| "closed"` | `{ "enum": ["open", "closed"] }` |
+| `A \| B` (type union) | `{ "oneOf": [A, B] }` |
+| `= v` (default) | `"default": v` |
+| `type X is Y { … }` (refinement) | `{ "allOf": [ {$ref Y}, {narrowing} ] }` — flattened to the narrowed schema by the resolver |
+| `union { Tag {f} … }` (closed DU) | `{ "oneOf": [ {tagged arm}, … ], "discriminator": { "propertyName": "<tag>" } }` |
+| `union { Ref  Tag {…} }` (mixed) | `oneOf` of the `$ref`'d schema + the tagged arms |
+| open union (`Outcome`, `IdentityBasis`) | the same `oneOf`, no closed/unevaluated gate — a reader MUST tolerate an unrecognized arm |
+| `ref<T>` | `{ "$ref": "#/…/ResourceRef" }` (`T` erases) |
+| `pinned<T>` / `unpinned<T>` | `ResourceRef` with `"rev"` required / null |
+| `Resource { fields }` | `Resource` with `"body"` = the fields' schema (firewall) |
 
-```text
-  /// openapi key         OpenAPI
-  ----------------------  -------------------------------------------------------
-  method                  the HTTP method
-  pathItem                the path (resource / scope / channel / operation / asyncResult)
-  operationId, tags       operationId, tags
-  params { in = query }   a query parameter        (e.g. ?revision=, ?mode=)
-  params { in = header }  a header parameter       (If-Match, Accept)
-  request { contentType } requestBody media type   (json-patch+json, jsonl)
-  success { status }      the 2xx response; body = the op's return type
-  problem { status:[…] }  each 4xx/5xx response; body = Problem (application/problem+json)
-  responses [ … ]         explicit per-status responses (call: 200 / 201 / 409 / 202)
-  responseHeaders         response headers         (Location)
-  fn   (pure / safe)      a safe method (GET-shaped); no state change
-  command                 a mutating method
-```
+**Operations → OpenAPI.** An operation carrying `--- bdp: { kind: "primitive" }` and
+`--- openapi: { … }` lowers to one path item + operation:
 
-  Counting the fault surface — read BOTH response forms. Twelve of the thirteen
-  primitives declare their 4xx/5xx rows through `problem { status = [ … ] }`, and
-  `call` alone uses `responses [ … ]`, because its statuses carry distinct bodies.
-  A counter that reads only the shorthand silently drops `call`'s 409 — its only
-  >=400 row — and undercounts the surface by one (51 where the answer is 52). The
-  explicit form is NOT an inconsistency to normalize away: the shorthand asserts
-  "this status carries a Problem", and `call/409` does not.
+| `openapi` key | OpenAPI |
+|---|---|
+| `method` | the HTTP method |
+| `pathItem` | the path (resource / scope / channel / operation / asyncResult) |
+| `operationId`, `tags` | `operationId`, `tags` |
+| `params { in: query }` | a query parameter (e.g. `?revision=`, `?mode=`) |
+| `params { in: header }` | a header parameter (`If-Match`, `Accept`) |
+| `request { contentType }` | requestBody media type (`json-patch+json`, `jsonl`) |
+| `success { status }` | the 2xx response; body = the op's return type |
+| `problem { status: […] }` | each 4xx/5xx response; body = `Problem` (`application/problem+json`) |
+| `responses [ … ]` | explicit per-status responses (`call`: 200 / 201 / 409 / 202) |
+| `responseHeaders` | response headers (`Location`) |
+| `fn` (pure / safe) | a safe method (GET-shaped); no state change |
+| `command` | a mutating method |
 
-  So `call/409` is the ONLY >=400 response in this binding whose body is not a
-  Problem: it is `application/json` + `Reply`, against `application/problem+json`
-  + `Problem` everywhere else. A conformance case for it asserts a Reply, and the
-  response content type is the discriminator — machine-checkable, no prose needed.
-  A second non-Problem >=400 response would make this a class rather than an
-  exception, and should be ruled on rather than assumed Problem-shaped.
+Counting the fault surface — read BOTH response forms. Twelve of the thirteen primitives declare
+their 4xx/5xx rows through `problem { status: [ … ] }`, and `call` alone uses `responses [ … ]`,
+because its statuses carry distinct bodies. A counter that reads only the shorthand silently drops
+`call`'s 409 — its only >=400 row — and undercounts the surface by one (51 where the answer is 52).
+The explicit form is NOT an inconsistency to normalize away: the shorthand asserts "this status
+carries a Problem", and `call/409` does not.
 
-```text
---- normative & context → prose / headers ----------------------------------
-  /// normative: …        one numbered MUST / SHOULD / MAY line in the generated
-                          reference, plus an x-normative note on the lowered schema/op.
-  BDP-* context           lowers to request/reply headers (Appendix B), never to
-                          the URL or body — the body carries the value, the headers
-                          the context.
-```
+So `call/409` is the ONLY >=400 response in this binding whose body is not a Problem: it is
+`application/json` + `Reply`, against `application/problem+json` + `Problem` everywhere else. A
+conformance case for it asserts a Reply, and the response content type is the discriminator —
+machine-checkable, no prose needed. A second non-Problem >=400 response would make this a class
+rather than an exception, and should be ruled on rather than assumed Problem-shaped.
+
+**Normative & context → prose / headers.**
+
+- `--- normative: …` — one numbered MUST / SHOULD / MAY line in the generated reference, plus an
+  `x-normative` note on the lowered schema/op.
+- BDP-* context — lowers to request/reply headers (Appendix B), never to the URL or body: the body
+  carries the value, the headers the context.
 
 ## Appendix D. The HTTP/BDP binding
 
 BDP is an HTTP protocol; this binding is normative. core.lumen is the home of
 all normative material, HTTP included (bdp.md is the overview / transclusion
-shell). The route table in §13.1 and the per-primitive `openapi` annotations
+shell). The route table in §3 and the per-primitive `openapi` annotations
 lower to a generated OpenAPI document (`/bdp/openapi`); this appendix states
 the parts that span operations — the URL space, discovery, write guards,
 read projection, headers, status codes and Problem codes.
 
-```text
---- D.1 the URL space & the action fence -----------------------------------
-  Three parts (see [[core.lumen#PathString]] and the §13.1 route table):
-    • an ID space — a resource is `/{id}`, {id} a free, slash-bearing string.
-    • noun roots — `/sys/*` in-band system RESOURCES (get-addressable beads:
-      `/sys/changes`, `/sys/capabilities`, `/sys/aliases/*`); `/bdp/*` the
-      protocol's own fixed routes & artifacts (`/bdp/openapi` — static only).
-    • the ACTION FENCE `/-/` — a bare `-` segment separates a resource id
-      (left) from a protocol action or projection (right): `/{id}/-/revisions`,
-      `/{opPath}/-/call`, `/{asyncResultId}/-/cancel`, `/{channel}/-/pull`,
-      `/{channel}/-/push`; at the scope root the
-      left side is empty, so `/-/list`, `/-/create`.
-  The fence, not a `:verb` suffix, carries actions: an id is a free string, a
-  `:` has URL-reference scheme ambiguity, and real-world ids already bear colons.
-  PARSE: match the fence on the RAW path (pre-decode) as the LAST `/-/`; validate
-  the right side against the closed, fence-free action set (else 404). No id segment
-  may be a bare `-`: a literal hyphen-only segment is percent-encoded (`%2D`) and a
-  write minting an unencoded one is refused, so `%2D` never forges the fence.
-  Scope bulk actions `export`/`import` ride the fence too: `GET /-/export`,
-  `POST /-/import`. `/bdp/*` holds static artifacts only.
-```
+### D.1 The URL space & the action fence
 
-```text
---- D.2 discovery (the floor) ----------------------------------------------
-  GET /                → ServiceDescriptor ([[core.lumen#ServiceDescriptor]]) —
-                         a thin signpost: { version, scope?, base?, links }. The
-                         `links` repeat in a `Link` header (RFC 8288).
-  GET /sys/capabilities → the scope's live Capabilities (a `get` on a bead).
-  GET /bdp/openapi     → the static OpenAPI contract.
-  The fixed paths ARE load-bearing: a client MAY hardcode `GET /`,
-  `GET /sys/capabilities`, `GET /bdp/openapi`. Relations are an OPTIONAL convenience
-  mirroring them, in `links` and a `Link` response header (RFC 8288, body authoritative):
-  `service-desc` → `/bdp/openapi` and `service-meta` → `/sys/capabilities` are the
-  RFC 8631 registered relations (the OpenAPI location is advertised the traditional way,
-  `Link: </bdp/openapi>; rel="service-desc"`); `service-doc` → docs; the changefeed uses
-  the BDP extension relation `tag:bdp.dev,2026:rel/changes` → `/sys/changes` (never a bare
-  `changes` token). The mandatory floor is `get`, `GET /`, and a readable `/sys/capabilities`.
-```
+Three parts (see [[core.lumen#PathString]] and the §3 route table):
 
-```text
---- D.3 write guards (PRECONDITIONS — request line, never the body) --------
-  A guard says what must be true to proceed; it is request metadata, carried
-  by a header or the query string, NEVER the payload. So a `put` body is only
-  ever the resource and a `patch` body only ever the JSON Patch. Four guards:
-    create    fail-if-exists is create's nature → `identity-taken` (409).
-    If-Match: "<Rev>"   revision / OCC guard (put/patch/delete) → stale ⇒
-                        `revision-mismatch` (412). `<Rev>` in any header is the
-                        double-quoted strong entity-tag (RFC 9110 §8.8.3).
-    If-None-Match: *    create-if-absent (put) → present ⇒ `identity-taken` (409 —
-                        one id-taken status, shared with create).
-    ?precondition=<Filter>  STATE guard (put/patch/delete) → the current
-                        resource must satisfy the flat-AND [[core.lumen#Filter]]
-                        (the same grammar `list.where` uses, projected onto the
-                        query string) → fails ⇒ `precondition-failed` (412).
-  A `precondition` too large for the URL budget MAY spill to an OPTIONAL, advertised
-  ([[core.lumen#ScopeCapabilities]] `bodyFormSpill`) `query`-tier body-form
-  (`POST /{id}/-/{put|patch|delete}`, media type `application/vnd.bdp.envelope+json`,
-  body = [[core.lumen#Envelope]]: `representation` for put — the FULL rep, never a bare
-  body — `patch` for patch, `precondition?` throughout) — the ONE place a write envelope
-  appears; the `If-Match`/`If-None-Match` guards keep riding their headers. A scope that
-  does not advertise spill refuses an over-budget guard with `request-too-large`.
-  Direct `DELETE` has no body and carries its guard on the request line; an over-budget
-  delete guard MAY still use the advertised POST spill (an `Envelope` with `precondition`
-  only, no body).
-```
+- **an ID space** — a resource is `/{id}`, `{id}` a free, slash-bearing string.
+- **noun roots** — `/sys/*` in-band system RESOURCES (get-addressable beads: `/sys/changes`,
+  `/sys/capabilities`, `/sys/aliases/*`); `/bdp/*` the protocol's own fixed routes & artifacts
+  (`/bdp/openapi` — static only).
+- **the ACTION FENCE `/-/`** — a bare `-` segment separates a resource id (left) from a protocol
+  action or projection (right): `/{id}/-/revisions`, `/{opPath}/-/call`,
+  `/{asyncResultId}/-/cancel`, `/{channel}/-/pull`, `/{channel}/-/push`; at the scope root the left
+  side is empty, so `/-/list`, `/-/create`.
 
-```text
---- D.4 reads: projection & the POST spillover -----------------------------
-  `get` `?include=/?omit=/?expand=` (or the full `?select=`), and `list` `?where=`
-  + the selector params, project onto the query string (the selector lowers to the
-  CLI-matching params; the flat-AND Filter lowers to URL-encoded JSON, or an advertised
-  compact dialect), giving a projected read its own cacheable URL. When the query string
-  overruns the URL budget, the read MAY re-send under the fence as a body-form carrying
-  the `ReadRequest`: where `bodyFormSpill` is advertised a service answers `POST`
-  (`/-/list`, `/{id}/-/get`) and MAY answer the draft HTTP `QUERY` method. A body-form
-  read is SAFE and app-idempotent (it mutates nothing); it is not cached by default, so
-  a client prefers the query-string form when it fits. There is NO advertised URL-byte
-  budget: the limit is imposed by intermediaries (proxies/CDNs/browsers), not the origin,
-  so a client reacts to `414`/`431`/`400`-by-length (and MAY spill proactively above a
-  conservative built-in threshold) regardless of what the origin would accept.
-```
+The fence, not a `:verb` suffix, carries actions: an id is a free string, a `:` has URL-reference
+scheme ambiguity, and real-world ids already bear colons. PARSE: match the fence on the RAW path
+(pre-decode) as the LAST `/-/`; validate the right side against the closed, fence-free action set
+(else 404). No id segment may be a bare `-`: a literal hyphen-only segment is percent-encoded
+(`%2D`) and a write minting an unencoded one is refused, so `%2D` never forges the fence. Scope bulk
+actions `export`/`import` ride the fence too: `GET /-/export`, `POST /-/import`. `/bdp/*` holds
+static artifacts only.
 
-```text
---- D.5 request context (headers — never the URL or body) ------------------
-  BDP-Cause        a bare cause token
-  BDP-Provenance   the caller's provenance part, as JSON (ASCII, escaped)
-  BDP-Metadata     per-request metadata, as JSON
-  Idempotency-Key  opaque client replay key for `create` (iff `CreateCaps.idempotencyKey`)
-  Rules: one header per member; each appears at most once; header names use
-  hyphens, never underscores. The three together have a floor of 4096 bytes a
-  Scope MUST accept; oversize ⇒ `request-too-large`,
-  never truncated. A browser EventStream reader sends no request context —
-  allowed, since every member is optional.
-```
+### D.2 Discovery (the floor)
 
-```text
---- D.6 reply context (response headers) -----------------------------------
-  BDP-Cause        always present
-  BDP-Transaction  present only where the request made exactly one commit
-  BDP-Metadata     per-reply metadata
-  BDP-Cursor       the resume cursor of a jsonl `export` cut across requests ([[core.lumen#export]]):
-                   the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7) —
-                   present on a chunk that is NOT the last (resume the next by `after`), ABSENT on
-                   the final chunk, which carries `ExportEnd` instead ([[core.lumen#Cursor]])
-  Link             discovery relations (RFC 8288), mirroring `links` — on `GET /` and,
-                   for `service-desc`, advertisable on any response
-  ETag             the resource's `Rev` as a STRONG entity-tag, double-quoted
-                   (`ETag: "<Rev>"`), so `If-Match: "<Rev>"` is a conformant ETag check
-  Content-Location the canonical id of the returned representation — on an alias rewrite
-                   (it names the target) and on a body-form (POST-tunneled) read/write.
-                   A cache keys on the REQUEST target URI, not on this header; an unsafe
-                   request invalidates the named URI per RFC 9111 §4.4
-  Location         the new URL on `create` / an async accept
-  Vary             the request headers the representation depends on — at least `format`
-                   and `Accept` on a content-negotiated read — so a shared cache keyed on
-                   the request URI never serves one request's representation to another
-                   (RFC 9110 §12.5.5)
-  The body is the value alone; the context rides in the headers.
-```
+- `GET /` → `ServiceDescriptor` ([[core.lumen#ServiceDescriptor]]) — a thin signpost:
+  `{ version, scope?, base?, links }`. The `links` repeat in a `Link` header (RFC 8288).
+- `GET /sys/capabilities` → the scope's live `Capabilities` (a `get` on a bead).
+- `GET /bdp/openapi` → the static OpenAPI contract.
 
-```text
---- D.7 content types ------------------------------------------------------
-  application/json              a value / one windowed page; a ServiceDescriptor
-  application/jsonl             bulk stream (pull / export; push / import body)
-  text/event-stream            live pull (SSE); the SSE event id is the cursor, so a
-                               reconnect's `Last-Event-ID` resumes exactly as `after`
-  application/json-patch+json  the direct `patch` body (RFC 6902). REQUIRED means
-                               PRESENT-OR-FAULT: a direct `patch` whose `Content-Type` names
-                               another media type, OR OMITS THE HEADER, faults `415`. Absence
-                               is not the lenient case — a requirement that bites only when
-                               you declare something else can be evaded by declaring nothing,
-                               and an omission must never downgrade a guarantee. The
-                               guarantee here is that RFC 7396 merge-patch is never silently
-                               applied; one mistake gets one fault, so a wrong OR missing
-                               media type is `415`.
-  application/vnd.bdp.envelope+json  the OPTIONAL body-form spill body ([[core.lumen#Envelope]]):
-                               a POST `/{id}/-/{put|patch|delete}` carrying an over-budget guard
-  application/problem+json     every failing body (RFC 9457 Problem)
-```
+The fixed paths ARE load-bearing: a client MAY hardcode `GET /`, `GET /sys/capabilities`,
+`GET /bdp/openapi`. Relations are an OPTIONAL convenience mirroring them, in `links` and a `Link`
+response header (RFC 8288, body authoritative): `service-desc` → `/bdp/openapi` and `service-meta` →
+`/sys/capabilities` are the RFC 8631 registered relations (the OpenAPI location is advertised the
+traditional way, `Link: </bdp/openapi>; rel="service-desc"`); `service-doc` → docs; the changefeed
+uses the BDP extension relation `tag:bdp.dev,2026:rel/changes` → `/sys/changes` (never a bare
+`changes` token). The mandatory floor is `get`, `GET /`, and a readable `/sys/capabilities`.
 
-```text
---- D.8 status codes -------------------------------------------------------
-  200  get / put / patch / list / revisions / pull success; call → outcome success
-  201  create success — Location: the new URL
-  202  call ?mode=async — Location: the AsyncResult URL; body: no outcome yet
-```
+### D.3 Write guards (preconditions — request line, never the body)
+
+A guard says what must be true to proceed; it is request metadata, carried by a header or the query
+string, NEVER the payload. So a `put` body is only ever the resource and a `patch` body only ever
+the JSON Patch. Four guards:
+
+| guard | meaning | on failure |
+|---|---|---|
+| `create` | fail-if-exists is create's nature | `identity-taken` (409) |
+| `If-Match: "<Rev>"` | revision / OCC guard (put/patch/delete). `<Rev>` in any header is the double-quoted strong entity-tag (RFC 9110 §8.8.3). | stale ⇒ `revision-mismatch` (412) |
+| `If-None-Match: *` | create-if-absent (put) | present ⇒ `identity-taken` (409 — one id-taken status, shared with create) |
+| `?precondition=<Filter>` | STATE guard (put/patch/delete): the current resource must satisfy the flat-AND [[core.lumen#Filter]] (the same grammar `list.where` uses, projected onto the query string) | fails ⇒ `precondition-failed` (412) |
+
+A `precondition` too large for the URL budget MAY spill to an OPTIONAL, advertised
+([[core.lumen#ScopeCapabilities]] `bodyFormSpill`) `query`-tier body-form
+(`POST /{id}/-/{put|patch|delete}`, media type `application/vnd.bdp.envelope+json`, body =
+[[core.lumen#Envelope]]: `representation` for put — the FULL rep, never a bare body — `patch` for
+patch, `precondition?` throughout) — the ONE place a write envelope appears; the
+`If-Match`/`If-None-Match` guards keep riding their headers. A scope that does not advertise spill
+refuses an over-budget guard with `request-too-large`. Direct `DELETE` has no body and carries its
+guard on the request line; an over-budget delete guard MAY still use the advertised POST spill (an
+`Envelope` with `precondition` only, no body).
+
+### D.4 Reads: projection & the POST spillover
+
+`get` `?include=`/`?omit=`/`?expand=` (or the full `?select=`), and `list` `?where=` + the selector
+params, project onto the query string (the selector lowers to the CLI-matching params; the flat-AND
+Filter lowers to URL-encoded JSON, or an advertised compact dialect), giving a projected read its
+own cacheable URL. When the query string overruns the URL budget, the read MAY re-send under the
+fence as a body-form carrying the `ReadRequest`: where `bodyFormSpill` is advertised a service
+answers `POST` (`/-/list`, `/{id}/-/get`) and MAY answer the draft HTTP `QUERY` method. A body-form
+read is SAFE and app-idempotent (it mutates nothing); it is not cached by default, so a client
+prefers the query-string form when it fits. There is NO advertised URL-byte budget: the limit is
+imposed by intermediaries (proxies/CDNs/browsers), not the origin, so a client reacts to
+`414`/`431`/`400`-by-length (and MAY spill proactively above a conservative built-in threshold)
+regardless of what the origin would accept.
+
+### D.5 Request context (headers — never the URL or body)
+
+| header | carries |
+|---|---|
+| `BDP-Cause` | a bare cause token |
+| `BDP-Provenance` | the caller's provenance part, as JSON (ASCII, escaped) |
+| `BDP-Metadata` | per-request metadata, as JSON |
+| `Idempotency-Key` | opaque client replay key for `create` (iff `CreateCaps.idempotencyKey`) |
+
+Rules: one header per member; each appears at most once; header names use hyphens, never
+underscores. The three together have a floor of 4096 bytes a Scope MUST accept; oversize ⇒
+`request-too-large`, never truncated. A browser EventStream reader sends no request context —
+allowed, since every member is optional.
+
+### D.6 Reply context (response headers)
+
+| header | carries |
+|---|---|
+| `BDP-Cause` | always present |
+| `BDP-Transaction` | present only where the request made exactly one commit |
+| `BDP-Metadata` | per-reply metadata |
+| `BDP-Cursor` | the resume cursor of a jsonl `export` cut across requests ([[core.lumen#export]]): the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7) — present on a chunk that is NOT the last (resume the next by `after`), ABSENT on the final chunk, which carries `ExportEnd` instead ([[core.lumen#Cursor]]) |
+| `Link` | discovery relations (RFC 8288), mirroring `links` — on `GET /` and, for `service-desc`, advertisable on any response |
+| `ETag` | the resource's `Rev` as a STRONG entity-tag, double-quoted (`ETag: "<Rev>"`), so `If-Match: "<Rev>"` is a conformant ETag check |
+| `Content-Location` | the canonical id of the returned representation — on an alias rewrite (it names the target) and on a body-form (POST-tunneled) read/write. A cache keys on the REQUEST target URI, not on this header; an unsafe request invalidates the named URI per RFC 9111 §4.4 |
+| `Location` | the new URL on `create` / an async accept |
+| `Vary` | the request headers the representation depends on — at least `format` and `Accept` on a content-negotiated read — so a shared cache keyed on the request URI never serves one request's representation to another (RFC 9110 §12.5.5) |
+
+The body is the value alone; the context rides in the headers.
+
+### D.7 Content types
+
+| media type | used for |
+|---|---|
+| `application/json` | a value / one windowed page; a ServiceDescriptor |
+| `application/jsonl` | bulk stream (pull / export; push / import body) |
+| `text/event-stream` | live pull (SSE); the SSE event id is the cursor, so a reconnect's `Last-Event-ID` resumes exactly as `after` |
+| `application/json-patch+json` | the direct `patch` body (RFC 6902). REQUIRED means PRESENT-OR-FAULT: a direct `patch` whose `Content-Type` names another media type, OR OMITS THE HEADER, faults `415`. Absence is not the lenient case — a requirement that bites only when you declare something else can be evaded by declaring nothing, and an omission must never downgrade a guarantee. The guarantee here is that RFC 7396 merge-patch is never silently applied; one mistake gets one fault, so a wrong OR missing media type is `415`. |
+| `application/vnd.bdp.envelope+json` | the OPTIONAL body-form spill body ([[core.lumen#Envelope]]): a POST `/{id}/-/{put\|patch\|delete}` carrying an over-budget guard |
+| `application/problem+json` | every failing body (RFC 9457 Problem) |
+
+### D.8 Status codes
+
+- **200** — get / put / patch / list / revisions / pull success; call → outcome success.
+- **201** — create success — `Location`: the new URL.
+- **202** — call `?mode=async` — `Location`: the AsyncResult URL; body: no outcome yet.
 
 ```lumen!
 --- id: d8-400
 ```
 
-  400  `malformed-request` / `invalid-parameter` / `validation-failed` — a malformed or
-       invalid request. Shapes that reach it. A BAD BODY (`malformed-request`): unparseable
-       JSON, a patch that is not a JSON-Patch array, a truncated export. AN INVALID PARAMETER
-       VALUE (`invalid-parameter`) — INCLUDING A DECLARED OPTION THE SCOPE DOES NOT SUPPORT,
-       advertised at no finer granularity: a filter sub-operator (`in` / `glob` / `regex`)
-       under an advertised kind, a `select` on a read whose caps carry no `selector`, a per-op
-       `filter` with no advertisement, an import `idRoot`. BDP deliberately does not advertise
-       support at this sub-capability granularity — a client sends and may be declined rather
-       than discovery carrying every sub-option — so a missing advertisement does not change
-       the fault, only a client's ability to predict it: the option is IN the operation's
-       vocabulary and simply unsupported, so it declines `invalid-parameter`, not malformed.
-       ("Declared" means the operation's SIGNATURE — the normative source for an input; a
-       signature-declared option is subject to this rule even where the op's `openapi`
-       annotation omits it, that omission being a declaration divergence the drift check
-       catches, not a behaviour exemption.)
-       A VALIDATION FAILURE (`validation-failed`): a well-formed body whose values violate a
-       declared constraint, and not an identity conflict (`409`). Or A WRITE GUARD THE OPERATION DOES
-       NOT DEFINE (`malformed-request`) — `If-None-Match: *` on `patch` or `delete`, whose
-       [[core.lumen#PatchCaps]] and [[core.lumen#DeleteCaps]] carry no `ifAbsent` field at all
-       (only [[core.lumen#PutCaps]] does): an out-of-vocabulary guard is not an advertised
-       option carrying a bad value, it is an input the operation does not have. The line is
-       drawn by VOCABULARY, not by whether a caps field advertises the option: an input IN the
-       operation's vocabulary — advertised `false`, OR unsupported with no advertisement at that
-       granularity — is a decline it can state (`invalid-parameter`, or `validation-failed` for
-       a constraint breach); only an input OUTSIDE the vocabulary is `malformed-request`.
+- **400** — `malformed-request` / `invalid-parameter` / `validation-failed` — a malformed or
+  invalid request. Shapes that reach it. A BAD BODY (`malformed-request`): unparseable
+  JSON, a patch that is not a JSON-Patch array, a truncated export. AN INVALID PARAMETER
+  VALUE (`invalid-parameter`) — INCLUDING A DECLARED OPTION THE SCOPE DOES NOT SUPPORT,
+  advertised at no finer granularity: a filter sub-operator (`in` / `glob` / `regex`)
+  under an advertised kind, a `select` on a read whose caps carry no `selector`, a per-op
+  `filter` with no advertisement, an import `idRoot`. BDP deliberately does not advertise
+  support at this sub-capability granularity — a client sends and may be declined rather
+  than discovery carrying every sub-option — so a missing advertisement does not change
+  the fault, only a client's ability to predict it: the option is IN the operation's
+  vocabulary and simply unsupported, so it declines `invalid-parameter`, not malformed.
+  ("Declared" means the operation's SIGNATURE — the normative source for an input; a
+  signature-declared option is subject to this rule even where the op's `openapi`
+  annotation omits it, that omission being a declaration divergence the drift check
+  catches, not a behaviour exemption.)
+  A VALIDATION FAILURE (`validation-failed`): a well-formed body whose values violate a
+  declared constraint, and not an identity conflict (`409`). Or A WRITE GUARD THE OPERATION DOES
+  NOT DEFINE (`malformed-request`) — `If-None-Match: *` on `patch` or `delete`, whose
+  [[core.lumen#PatchCaps]] and [[core.lumen#DeleteCaps]] carry no `ifAbsent` field at all
+  (only [[core.lumen#PutCaps]] does): an out-of-vocabulary guard is not an advertised
+  option carrying a bad value, it is an input the operation does not have. The line is
+  drawn by VOCABULARY, not by whether a caps field advertises the option: an input IN the
+  operation's vocabulary — advertised `false`, OR unsupported with no advertisement at that
+  granularity — is a decline it can state (`invalid-parameter`, or `validation-failed` for
+  a constraint breach); only an input OUTSIDE the vocabulary is `malformed-request`.
 
 ```lumen!
 --- id: d8-422-membership
 ```
 
-       A request exceeding an advertised capability bound (`limit-exceeded` — a batch over
-       `maxBatch`, fixed by shrinking) ALSO resolves here. `malformed-request`,
-       `invalid-parameter`, `validation-failed` and `limit-exceeded` all resolve here.
+*(400, continued.)* A request exceeding an advertised capability bound (`limit-exceeded` — a batch over
+`maxBatch`, fixed by shrinking) ALSO resolves here. `malformed-request`,
+`invalid-parameter`, `validation-failed` and `limit-exceeded` all resolve here.
 
 ```lumen!
 --- id: d8-409
 ```
 
-  409  call → a declared failure (ruled); any id collision — `create` fail-if-exists OR
-       `put` + `If-None-Match: *` (`identity-taken`); also some Problems
-  412  a failed guard on put / patch / delete — a stale `If-Match` (`revision-mismatch`)
-       or a `precondition` the resource does not satisfy (`precondition-failed`). A
-       present `If-None-Match: *` collision is NOT 412: it is `identity-taken` (409).
-  413  CLIENT-REACTIVE, never origin-declared (`request-too-large`): a request refused as too
-       large. NO operation declares it — ruling D undeclared it from `put`/`patch`/`delete` —
-       because the threshold it would fire at is advertised nowhere. The URL-guard budget is
-       undeclared, and D.5 declares no advertised request-context max — only a 4096-byte floor
-       a Scope MUST ACCEPT. A client handles this
-       reactively; no portable conformance case can construct the boundary.
-  414  CLIENT-REACTIVE, never origin-declared: the read's query string exceeds the URL budget —
-       retry as a body-form POST. NO operation declares it — ruling D undeclared it from
-       `get`/`list`/`revisions`/`export` — because the limit is imposed by intermediaries
-       (proxies/CDNs/browsers), not the origin, so the origin is not the conformance point and
-       cannot be made to emit one at any length; intermediaries may instead surface it as `431`
-       or a length-related `400`.
+- **409** — call → a declared failure (ruled); any id collision — `create` fail-if-exists OR
+  `put` + `If-None-Match: *` (`identity-taken`); also some Problems
+- **412** — a failed guard on put / patch / delete — a stale `If-Match` (`revision-mismatch`)
+  or a `precondition` the resource does not satisfy (`precondition-failed`). A
+  present `If-None-Match: *` collision is NOT 412: it is `identity-taken` (409).
+- **413** — CLIENT-REACTIVE, never origin-declared (`request-too-large`): a request refused as too
+  large. NO operation declares it — ruling D undeclared it from `put`/`patch`/`delete` —
+  because the threshold it would fire at is advertised nowhere. The URL-guard budget is
+  undeclared, and D.5 declares no advertised request-context max — only a 4096-byte floor
+  a Scope MUST ACCEPT. A client handles this
+  reactively; no portable conformance case can construct the boundary.
+- **414** — CLIENT-REACTIVE, never origin-declared: the read's query string exceeds the URL budget —
+  retry as a body-form POST. NO operation declares it — ruling D undeclared it from
+  `get`/`list`/`revisions`/`export` — because the limit is imposed by intermediaries
+  (proxies/CDNs/browsers), not the origin, so the origin is not the conformance point and
+  cannot be made to emit one at any length; intermediaries may instead surface it as `431`
+  or a length-related `400`.
 
 ```lumen!
 --- id: d8-415
 ```
 
-  415  a direct `patch` body whose media type is not `application/json-patch+json` (a
-       body-form patch under `application/vnd.bdp.envelope+json` is exempt)
-  404  `resource-not-found` — `get` of an absent resource, or `pull` of an absent channel; an unknown action to the right of the `/-/` fence
+- **415** — a direct `patch` body whose media type is not `application/json-patch+json` (a
+  body-form patch under `application/vnd.bdp.envelope+json` is exempt)
+- **404** — `resource-not-found` — `get` of an absent resource, or `pull` of an absent channel; an unknown action to the right of the `/-/` fence
 
 ```lumen!
 --- id: d8-405
 ```
 
-  405  `channel-not-pullable` / `channel-not-pushable` — pull / push on the wrong channel
-       direction; `capability-not-supported` — patch where a Scope offers no patch, or any
-       un-offered primitive (an un-offered primitive is declined here, never 501)
-  410  `resource-erased` — `get` of an erased resource, or `pull` of a retired channel; `cursor-expired` — `pull` below the retention floor
-  401  `unauthenticated` — a request without valid authentication where the scope requires it.
-       CROSS-CUTTING: any operation may answer it, so it is stated here once rather than in each
-       operation's `problem` set; `WWW-Authenticate` MAY name the scheme.
-  403  `forbidden` — an authenticated principal not permitted the operation on the target.
-       CROSS-CUTTING: any operation may answer it; stated here once, not declared per-op.
-       A scope with NO authentication model emits neither 401 nor 403: declaring these binds only
-       scopes that authenticate, so a binding with no auth model producing neither is conformant,
-       not deficient. (They are declared-but-unemittable for such a scope — the benign mirror of
-       the emitted-but-undeclared orphans this reconciliation closes.)
-  429  `rate-limited` — the client exceeded an allowed request rate; the `retry` member MAY carry
-       when to try again. CROSS-CUTTING: any operation may answer it; stated here once, not per-op.
-  4xx  the declared fault surface: each 4xx row above is a conformance point an operation may be
-       required to emit. The body is the Problem, carried at the Problem's own status.
-  5xx  OFF-SURFACE — not declared per-op and not a conformance point. A scope MAY answer any
-       operation with a 5xx, and the origin is often not even the producer: the HTTP server
-       framework beneath the binding (a panic, a timeout) or an intermediary (proxy, load
-       balancer, CDN → 502/503/504) can emit one the binding never chose. So, as ruling D reasons
-       for 414, no portable conformance case can require or forbid a 5xx — the origin is not the
-       conformance point for it. The body is a Problem BY CONVENTION when the origin emits it (it
-       MAY carry a `code` and a `retry` member) and MAY be absent when an intermediary does; a
-       client MUST treat any 5xx as a generic, possibly-retryable transport/server failure, NEVER
-       a protocol outcome to branch on. `temporarily-unavailable` (503, "up but declining, retry
-       later") is the blessed convention shape for a deliberate backpressure signal, but it is
-       off-surface like the rest of the band — not a declared row and not a registered D.9 code.
+- **405** — `channel-not-pullable` / `channel-not-pushable` — pull / push on the wrong channel
+  direction; `capability-not-supported` — patch where a Scope offers no patch, or any
+  un-offered primitive (an un-offered primitive is declined here, never 501)
+- **410** — `resource-erased` — `get` of an erased resource, or `pull` of a retired channel; `cursor-expired` — `pull` below the retention floor
+- **401** — `unauthenticated` — a request without valid authentication where the scope requires it.
+  CROSS-CUTTING: any operation may answer it, so it is stated here once rather than in each
+  operation's `problem` set; `WWW-Authenticate` MAY name the scheme.
+- **403** — `forbidden` — an authenticated principal not permitted the operation on the target.
+  CROSS-CUTTING: any operation may answer it; stated here once, not declared per-op.
+  A scope with NO authentication model emits neither 401 nor 403: declaring these binds only
+  scopes that authenticate, so a binding with no auth model producing neither is conformant,
+  not deficient. (They are declared-but-unemittable for such a scope — the benign mirror of
+  the emitted-but-undeclared orphans this reconciliation closes.)
+- **429** — `rate-limited` — the client exceeded an allowed request rate; the `retry` member MAY carry
+  when to try again. CROSS-CUTTING: any operation may answer it; stated here once, not per-op.
+- **4xx** — the declared fault surface: each 4xx row above is a conformance point an operation may be
+  required to emit. The body is the Problem, carried at the Problem's own status.
+- **5xx** — OFF-SURFACE — not declared per-op and not a conformance point. A scope MAY answer any
+  operation with a 5xx, and the origin is often not even the producer: the HTTP server
+  framework beneath the binding (a panic, a timeout) or an intermediary (proxy, load
+  balancer, CDN → 502/503/504) can emit one the binding never chose. So, as ruling D reasons
+  for 414, no portable conformance case can require or forbid a 5xx — the origin is not the
+  conformance point for it. The body is a Problem BY CONVENTION when the origin emits it (it
+  MAY carry a `code` and a `retry` member) and MAY be absent when an intermediary does; a
+  client MUST treat any 5xx as a generic, possibly-retryable transport/server failure, NEVER
+  a protocol outcome to branch on. `temporarily-unavailable` (503, "up but declining, retry
+  later") is the blessed convention shape for a deliberate backpressure signal, but it is
+  off-surface like the rest of the band — not a declared row and not a registered D.9 code.
 
-```text
---- D.9 Problem codes (BDP extension member `code`; stable `type` URIs) -----
-  `code`/`retry` are BDP extension members, not RFC 9457 core; each code has a stable
-  problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in the Problem `type` member.
-  The Core register is the eighteen codes of [[core.lumen#ProblemCode]] — Appendix D.9 AS A
-  TYPE, lowered to a JSON `enum`. A consumer derives the register from that schema rather than
-  from any prose catalogue; the set is not transcribed here, so there is no second copy to drift.
-  (Five more codes are NOT Core codes and NOT in `ProblemCode`: the call-dispatch codes
-  `callable-not-found`, `callable-unavailable`, `mode-not-supported` and `mode-refused`, and the
-  Types code `type-not-installed`, which belong to the `call`/`cancel` and Types extensions. Those
-  extensions are NOT YET WRITTEN, so these five are currently registered NOWHERE — a Core+extensions scope
-  MAY emit them (the reference subject emits `mode-refused`), and each gains a declared home when
-  its extension lands its own `ProblemCode`. Until then they are deliberately unregistered, by design,
-  not promised to extensions that exist. `temporarily-unavailable` is likewise NOT a declared code:
-  the 5xx band is off-surface (see D.8 above), a convention shape a scope MAY emit.)
-```
+### D.9 Problem codes (BDP extension member `code`; stable `type` URIs)
+
+`code`/`retry` are BDP extension members, not RFC 9457 core; each code has a stable
+problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in the Problem `type` member.
+The Core register is the eighteen codes of [[core.lumen#ProblemCode]] — Appendix D.9 AS A
+TYPE, lowered to a JSON `enum`. A consumer derives the register from that schema rather than
+from any prose catalogue; the set is not transcribed here, so there is no second copy to drift.
+(Five more codes are NOT Core codes and NOT in `ProblemCode`: the call-dispatch codes
+`callable-not-found`, `callable-unavailable`, `mode-not-supported` and `mode-refused`, and the
+Types code `type-not-installed`, which belong to the `call`/`cancel` and Types extensions. Those
+extensions are NOT YET WRITTEN, so these five are currently registered NOWHERE — a Core+extensions scope
+MAY emit them (the reference subject emits `mode-refused`), and each gains a declared home when
+its extension lands its own `ProblemCode`. Until then they are deliberately unregistered, by design,
+not promised to extensions that exist. `temporarily-unavailable` is likewise NOT a declared code:
+the 5xx band is off-surface (see D.8 above), a convention shape a scope MAY emit.)
 
 ## Appendix E. Conformance — what a Core service MUST provide
 

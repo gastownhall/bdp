@@ -20,6 +20,7 @@ def from_literate(md):
     it), and the file's preface (before the first section heading or block) is the literate file's
     own front matter, not rendered."""
     out, prose, fence, started, in_fence, glued = [], [], [], False, False, False
+    prose_code = text_block = False
     def flush():
         nonlocal glued
         while prose and prose[0] == '': prose.pop(0)
@@ -40,8 +41,18 @@ def from_literate(md):
             fence.clear(); continue
         if l.startswith('```lumen!'):
             started = True; flush(); in_fence = True; continue
-        if l in ('```text', '```'):
-            continue                      # a preformatted prose block: its lines are prose lines
+        # a code fence in the prose (```lumen, ```jsonc, …) stays a fence, open and close, so
+        # render_comment can pass it through; only a ```text block's own fence lines are dropped
+        if prose_code:
+            prose.append(l)
+            if l == '```': prose_code = False
+            continue
+        if l == '```text':
+            text_block = True; continue
+        if l == '```' and text_block:
+            text_block = False; continue
+        if l.startswith('```'):
+            prose.append(l); prose_code = True; continue
         h = re.match(r'^(#{2,4}) (.*)$', l)
         if h: started = True
         if not started: continue
@@ -277,7 +288,9 @@ def render_table(sub):
     for l in sub:
         s = l.strip()
         if not s.startswith('|'): continue
-        rows.append([c.strip() for c in s.strip('|').split('|')])
+        if re.match(r'^\|[\s:|-]+\|$', s): continue       # a Markdown separator row: re-emitted below
+        # split on unescaped pipes only; an escaped `\|` stays in its cell
+        rows.append([c.strip() for c in re.split(r'(?<!\\)\|', s[1:-1] if s.endswith('|') else s[1:])])
     if len(rows) < 2: return None
     w = max(len(r) for r in rows)
     rows = [r + [''] * (w - len(r)) for r in rows]
@@ -303,8 +316,18 @@ def render_sub(sub):
     return [text]
 
 def render_comment(buf):
-    res, sub = [], []
+    res, sub, fence = [], [], False
     for b in buf + ['']:
+        # a fenced code block in the prose (```lumen, ```jsonc, …) passes through verbatim
+        if b.lstrip().startswith('```'):
+            if not fence and sub:
+                res += render_sub(sub) + ['']; sub = []
+            fence = not fence; sub.append(b)
+            if not fence:
+                res += sub + ['']; sub = []
+            continue
+        if fence:
+            sub.append(b); continue
         if b.strip() == '':
             if sub:
                 if not any(re.search(r'>DB\?|>L\b|>>>|TYPES-PASS:', x) for x in sub):
