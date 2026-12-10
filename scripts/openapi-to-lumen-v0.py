@@ -120,6 +120,9 @@ def build_units(doc):
         if not isinstance(s, dict):
             o2l.gap(name, 'schema is not an object'); continue
         dl = list(o2l.emit_def(name, s))
+        # the description is a hover line (Donna 2026-12-10); the full text is the prose below
+        if dl and dl[0].startswith('/// description: '):
+            dl[0] = '/// description: ' + las.short_description(dl[0][len('/// description: '):])
         prose = []
         if s.get('description'):
             prose.append(_md_escape_inline(s['description']))
