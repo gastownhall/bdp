@@ -1087,7 +1087,7 @@ A read of an ordered, resumable sequence of `T` declares one of five return type
 
 Two SEQUENCE types leave the pattern to the caller (the `--format` / Accept arm):
 
-- `source<T>` — a LIVE feed: a changefeed or declared stream, read from a Channel. It has a live edge that keeps growing. The caller picks `page`, `jsonl` or `sse`.
+- `feed<T>` — a LIVE feed: a changefeed or declared stream, read from a Channel. It has a live edge that keeps growing. The caller picks `page`, `jsonl` or `sse`.
 - `snapshot<T>` — a FINITE cut, taken as of a cursor; nothing follows it. The caller picks `page` or `jsonl`.
 
 Three PATTERN types fix it — the read has exactly one wire shape:
@@ -1102,17 +1102,19 @@ What each read declares:
 
 | read | declares | accepts |
 |---|---|---|
-| `pull` | `source<T>` | `page` · `jsonl` · `sse` |
+| `pull` | `feed<T>` | `page` · `jsonl` · `sse` |
 | stdlib `query` | `snapshot<Resource>` | `page` · `jsonl` |
 | `list`, `revisions` | `page<Resource>` | `page` |
 | `export` | `jsonl<ExportRecord>` | `jsonl` |
 
-`page` and `jsonl` are PULL/drainable, so they fit a live feed or a finite cut. `sse` is the only PUSH encoding — it follows a live edge — so only a `source<T>` (or a read declaring `sse<T>`) carries it: a finite cut has nothing to follow, so the invalid cell is unrepresentable in the type, not merely a runtime fault (the `400` survives as the raw-wire guard for a client that hand-forges `?format=sse`). The same holds for `jsonl` on `list` and `revisions`, whose type is `page<Resource>`. The three pattern types are spelled alike, in lowercase. `page<T>` adds no new shape: its body is the existing `Page` window ([Page](#Page)) parameterized on `T`.
+`page` and `jsonl` are PULL/drainable, so they fit a live feed or a finite cut. `sse` is the only PUSH encoding — it follows a live edge — so only a `feed<T>` (or a read declaring `sse<T>`) carries it: a finite cut has nothing to follow, so the invalid cell is unrepresentable in the type, not merely a runtime fault (the `400` survives as the raw-wire guard for a client that hand-forges `?format=sse`). The same holds for `jsonl` on `list` and `revisions`, whose type is `page<Resource>`. The three pattern types are spelled alike, in lowercase. `page<T>` is a sequence walked one window at a time, not a single window: each request returns one `Page` ([Page](#Page)) of `T` and the cursor for the next. It adds no new shape.
+
+`feed<T>` is Core's own name. Elsewhere this text calls a live feed a `source`; as a type name `source` is avoided, because the word also names a channel's direction ([Channel](#Channel)).
 
 The reads of a finite cut — `list`, `revisions`, `export` and the stdlib `query` — are called SNAPSHOT reads throughout, whichever of these types each declares.
 
 ```
-One Cursor spans all three encodings of a `source`: page in json, catch up in jsonl,
+One Cursor spans all three encodings of a `feed<T>`: page in json, catch up in jsonl,
 hand the same cursor to sse to go live.
 The transport enum is `Transport`, the response window is `Page`, and the request
 bundle is `ReadRequest` — ONE request type, shared by every read; its valid `format`
@@ -1254,7 +1256,7 @@ type ResourcePage = {
 
 - `cursor` — Where to resume; opaque, bound to this stream + selection. Present while the stream continues; ABSENT once `head` is reached — a snapshot at head carries no cursor, and a live source always carries one.
 
-Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream — as a `source<T>` (a LIVE feed) of its `pullSchema` events. `--format` picks the transport (`page` windowed / `jsonl` bulk / `sse` live); one Cursor spans all three. `sse` is valid here because `pull` is the one live-feed read.
+Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream — as a `feed<T>` (a LIVE feed) of its `pullSchema` events. `--format` picks the transport (`page` windowed / `jsonl` bulk / `sse` live); one Cursor spans all three. `sse` is valid here because `pull` is the one live-feed read.
 
 <a id="pull"></a>
 
@@ -1266,13 +1268,13 @@ Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stre
 
 > **Normative.** A channel is a resource (`rep<Channel>`, [Channel](#Channel)), so its absence and retirement resolve as `get`'s do: `pull` of an ABSENT channel faults `404` (`resource-not-found`), and `pull` of a RETIRED channel faults `410` (`resource-erased`) — distinct from `cursor-expired`, the other `410` (below the retention floor). Offering `pull` advertises the operation, not a channel inventory; which channels exist is discovered per-channel.
 
-> **Normative.** `pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([PathString](#PathString)), consistent with `call`/`cancel`. This disambiguates it from `get`: a bare `GET /{channel}` is a `get` that reads the channel's DESCRIPTOR (`rep<Channel>`), while `GET /{channel}/-/pull` reads the channel's EVENTS (the `source<T>` feed). Because a Channel is a `get`-addressable resource, the descriptor read and the event read would otherwise be the same HTTP request; the fence separates them.
+> **Normative.** `pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([PathString](#PathString)), consistent with `call`/`cancel`. This disambiguates it from `get`: a bare `GET /{channel}` is a `get` that reads the channel's DESCRIPTOR (`rep<Channel>`), while `GET /{channel}/-/pull` reads the channel's EVENTS (the `feed<T>`). Because a Channel is a `get`-addressable resource, the descriptor read and the event read would otherwise be the same HTTP request; the fence separates them.
 
 ```lumen
 fn pull(
     channel: unpinned<Channel>,
     request: ReadRequest
-  ) -> source<any>
+  ) -> feed<any>
 ```
 
 | Parameter | Type | Description |
@@ -1280,7 +1282,7 @@ fn pull(
 | `channel` | `unpinned<Channel>` | The channel to read — the changefeed or a declared stream. |
 | `request` | `ReadRequest` | Where to resume, how much, and the transport (see [ReadRequest](#ReadRequest)). |
 
-**Returns** `source<any>`
+**Returns** `feed<any>`
 
 Append one or more events to a Channel. The pusher offers a batch and the channel accepts what it can take now — `push` is non-blocking: it accepts a prefix, defers the rest under backpressure, and the pusher re-offers from `acceptedThrough + 1`. The pusher owns the pump. A keyed event (carrying a pusher-assigned `ordinal`) is idempotent — a re-push is a benign no-op. `jsonl` body (bulk).
 
