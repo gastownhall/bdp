@@ -516,6 +516,19 @@ A resource's type is a path, fully qualified by the authority that names it.
     ([[core.lumen#PackageMember]]) — the installed surface a service enumerates by reflection. It
     does not constrain where a non-installed (stored or transient) operation is addressed.
   - |
+    WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT. A `create`, `put`, `patch` or `delete`
+    whose id lies under a reserved first segment (`sys`, `bdp`) is refused `invalid-parameter` (400)
+    unless the resource that owns that path SANCTIONS the verb there; a `create` whose `requestedId`
+    (either arm) lies under a reserved root is covered by the same rule. Core sanctions exactly one
+    family — the alias writes at `sys/aliases/{name}`, and only while the scope advertises `aliases`
+    ([[core.lumen#Alias]]); on a scope that does not, a write under `sys/aliases/` is refused like
+    any other. Nothing under `/sys/packages/` is sanctioned — Core defines no write that installs a
+    package. `import` applies records as writes, so the rule holds PER RECORD: a record whose id
+    lies under a reserved root that nothing sanctions — an alias record offered to a scope that does
+    not advertise `aliases` — is rejected as `Conflicted` and the load continues
+    ([[core.lumen#import]]); the names are not restored there. Reads are unaffected, and `call`,
+    `pull` and `push` are not resource writes — each follows its own declaration.
+  - |
     A bare `-` segment is reserved everywhere as the ACTION FENCE: in any path the segment `-`
     separates a (possibly slash-bearing) resource id on its left from a protocol action or
     projection on its right (`/{id}/-/revisions`, `/-/list`). The fence is matched on the RAW path,
@@ -565,18 +578,20 @@ The reference and/or identifier of the authoritative body that defines and speci
     `operation`, `channel`, `alias`, `capabilities`, `content`. (`Bead` and `PackageMember` are
     abstract roots with NO type — they never name a resource.) The system-resource INSTANCES are
     `Intrinsic` ([[core.lumen#StorageClass]]) and service-managed: `/sys/capabilities` (type
-    `capabilities`), the changefeed at `/sys/changes` (type `channel`), and each
-    `sys/aliases/{name}` (type `alias`). These `(core-authority, type)` identities are RESERVED: a
-    client `create` / `put` that would mint a resource whose resolved `(authority, type)` equals a
-    reserved core system type is refused `invalid-parameter` (400), so an `isType` over a core
-    system type ([[core.lumen#listCondition]]) never mixes in client data. A client's OWN same-named
-    type under its OWN authority is a DISTINCT TypeRef and is allowed; a client DEFINING its own
-    bead types, operations, or channels is likewise unaffected — those carry the client's own
-    `authority`, so ONLY the core authority's own `(authority, type)` identities (and their `/sys/`
-    system-resource instances) are reserved, never the act of authoring a meta-resource. The
-    reservation is on the core authority's paths, which is why the literal path alone (no authority)
-    was ambiguous (`capabilities` vs `core/capabilities`): the `core/` form is wrong, the authority
-    carries that role.
+    `capabilities`) and the changefeed at `/sys/changes` (type `channel`). These `(core-authority,
+    type)` identities are RESERVED: a client `create` / `put` that would mint a resource whose
+    resolved `(authority, type)` equals a reserved core system type is refused `invalid-parameter`
+    (400), so an `isType` over a core system type ([[core.lumen#listCondition]]) never mixes in
+    client data. ONE reserved type is client-written, and only in its own namespace: an `alias` is
+    bound by a client at `sys/aliases/{name}` on a scope that advertises `aliases`
+    ([[core.lumen#Alias]]) and is refused everywhere else, so every resource of type `alias` is a
+    real binding. A client's OWN same-named type under its OWN authority is a DISTINCT TypeRef and
+    is allowed; a client DEFINING its own bead types, operations, or channels is likewise unaffected
+    — those carry the client's own `authority`, so ONLY the core authority's own `(authority, type)`
+    identities (and their `/sys/` system-resource instances) are reserved, never the act of
+    authoring a meta-resource. The reservation is on the core authority's paths, which is why the
+    literal path alone (no authority) was ambiguous (`capabilities` vs `core/capabilities`): the
+    `core/` form is wrong, the authority carries that role.
 type Authority = ResourceRef
 ```
 
@@ -725,15 +740,15 @@ How a Resource is kept — whether it is persisted, not whether it is versioned 
     state that is NEVER included in an export stream; `Intrinsic` is computed by the service, not
     stored.
   - |
-    An `Intrinsic` resource (computed, not stored — e.g. `/sys/capabilities`, the changefeed
-    `/sys/changes`, `sys/aliases/*`) carries a CONTENT-DERIVED validator `rev`, so a conditional
-    `get` / `If-None-Match` on it is meaningful — that is the intended way to detect a change (e.g.
-    a capability change). That `rev` is NOT a revision: an Intrinsic keeps no `revisions` history
-    and is not pinnable through a pinned read. Intrinsic changes are NOT emitted on the changefeed
-    (`/sys/changes` is the stored-resource stream); a client POLLS / conditional-`GET`s instead. A
-    scope MAY surface Intrinsic resources in `list`, but a client MUST NOT depend on their presence
-    or absence there. (Interim — first-class versioning of Intrinsics stays available if a later
-    need appears.)
+    An `Intrinsic` resource (computed, not stored — e.g. `/sys/capabilities` and the changefeed
+    `/sys/changes`; an `Alias` is NOT Intrinsic — it is stored client data, [[core.lumen#Alias]])
+    carries a CONTENT-DERIVED validator `rev`, so a conditional `get` / `If-None-Match` on it is
+    meaningful — that is the intended way to detect a change (e.g. a capability change). That `rev`
+    is NOT a revision: an Intrinsic keeps no `revisions` history and is not pinnable through a
+    pinned read. Intrinsic changes are NOT emitted on the changefeed (`/sys/changes` is the
+    stored-resource stream); a client POLLS / conditional-`GET`s instead. A scope MAY surface
+    Intrinsic resources in `list`, but a client MUST NOT depend on their presence or absence there.
+    (Interim — first-class versioning of Intrinsics stays available if a later need appears.)
   - |
     Whether revisions are kept is a SCOPE-WIDE property, not per-resource: a scope's `revisionModel`
     ([[core.lumen#RevisionModel]], advertised in discovery) is `versioned` (mints revisions; write
@@ -911,27 +926,41 @@ A named pointer — a second name for a resource. The alias's own id is the name
 ---: A named pointer — a second name for a resource.
 ---requirement:
   - |
-    An `Alias` is an ordinary Bead at `sys/aliases/{name}`. It is managed entirely through the
-    existing primitives — `put` binds or repoints it, `delete` removes it, `get` reads it, and
-    `list` over `sys/aliases` (filtered on `target`) enumerates the names that point at a resource.
-    Create-if-absent follows the standard id-rooted mechanism rather than a reserved-root `create`:
-    `put sys/aliases/{name}` under `If-None-Match: *` binds only when the name is free and faults
-    `identity-taken` on a live name (UNIQUENESS below; [[core.lumen#put]]), so a client with
-    create-then-fail habits binds with `put` + `ifAbsent` while a bare `put` is the upsert — no
-    `create`-primitive write under `sys/aliases/` is involved. Repointing mints a revision, so an
-    alias carries its own history. `target` is a SOFT reference: a deleted target is not rewritten,
+    An `Alias` is an ordinary Bead at `sys/aliases/{name}` — STORED client data, never `Intrinsic`
+    ([[core.lumen#StorageClass]]): it is exported, its changes appear on the changefeed, and under
+    `versioned` repointing mints a revision, so an alias carries its own history. It is managed
+    entirely through the existing primitives, addressed directly at `sys/aliases/{name}` — `create`
+    with an EXACT `requestedId` binds a new name (fail-if-exists, as everywhere: `identity-taken` on
+    a live name), `put` binds or repoints it (a bare `put` is the upsert; under `If-None-Match: *`
+    it binds only when the name is free and faults `identity-taken` on a live name — UNIQUENESS
+    below; [[core.lumen#put]]), `patch` repoints it, `delete` removes it, `get` reads it, and `list`
+    over `sys/aliases` (filtered on `target`) enumerates the names that point at a resource. An
+    alias's name is always chosen by the caller: a `create` under `sys/aliases/` with no
+    `requestedId`, or with the `prefix` arm, is refused `invalid-parameter` (400). These are the
+    only writes sanctioned under the reserved `sys` root ([[core.lumen#PathString]]), and only while
+    the scope advertises `aliases`. `target` is a SOFT reference: a deleted target is not rewritten,
     so an unpinned alias then resolves to the target's tombstone and faults `410 Gone`.
+  - |
+    A NAME IS AN ID. `{name}` is everything after `sys/aliases/` and, like any id, MAY contain `/`:
+    the binding at `sys/aliases/foo/bar/quux` makes `foo/bar/quux` a second name, so `GET
+    /foo/bar/quux` resolves through it. Resolution matches the WHOLE id, never a prefix — an alias
+    named `foo` does not capture `foo/bar`, and a resource at `foo/bar` does not block an alias
+    named `foo`. A name whose first segment is reserved (`sys`, `bdp`) cannot be bound: it is
+    refused `invalid-parameter` (400).
   - |
     THE OVERLAY (resolution, not an operation). When the scope advertises `aliases`, id resolution
     gains one step: a bare scope-root id that names an `Alias` resolves THROUGH it to the alias's
     `target` before the operation runs. So `get`, `put`, `patch` and `delete` on an alias name act
     on the TARGET, and a read returns the target's `id`/`rev` — the alias leaves no trace in the
-    result. The primitives are unchanged; only id resolution carries the extra hop. The binding
-    itself is addressed directly at `sys/aliases/{name}`, never through the overlay, so `delete
-    sys/aliases/{name}` removes the name while `delete {name}` deletes the target. Because a
-    dereferenced read never reveals that a name was an alias, the two interrogations are explicit: a
-    `get` on `sys/aliases/{name}` (present ⇒ it is an alias) and the filtered `list` (the names that
-    point at a target).
+    result. A guard follows the same resolution: `If-Match` and `?precondition=` are judged against
+    the TARGET, after the hop. The one exception is `put` under `If-None-Match: *`, which asserts
+    that the NAME is free and is judged BEFORE resolution — a live alias holds the name, so it
+    faults `identity-taken` (UNIQUENESS below). The primitives are unchanged; only id resolution
+    carries the extra hop. The binding itself is addressed directly at `sys/aliases/{name}`, never
+    through the overlay, so `delete sys/aliases/{name}` removes the name while `delete {name}`
+    deletes the target. Because a dereferenced read never reveals that a name was an alias, the two
+    interrogations are explicit: a `get` on `sys/aliases/{name}` (present ⇒ it is an alias) and the
+    filtered `list` (the names that point at a target).
   - |
     SINGLE HOP, SAME SCOPE. `target` names a resource in the alias's own scope and MUST NOT name
     another `Alias` — binding an alias whose target is a live alias is refused `invalid-parameter`
@@ -943,10 +972,13 @@ A named pointer — a second name for a resource. The alias's own id is the name
     string.
   - |
     UNIQUENESS. A scope-root name is held by AT MOST ONE claimant — a resource OR an alias, never
-    both. `create` (or an id-rooted `put`) at a name that is a live alias is refused
-    `identity-taken`; binding an `Alias` whose name is a live resource id is refused likewise; and
-    the id a server mints for an unrequested `create` avoids live alias names exactly as it avoids
-    live ids. The guarantee spans both claim paths at once.
+    both. `create`, or a `put` under `ifAbsent` (`If-None-Match: *`), at a name that is a live alias
+    is refused `identity-taken`; a bare `put` there is NOT a claim — it resolves through the alias
+    and writes the target (THE OVERLAY above), because every `put` is id-rooted and the guard is
+    what discriminates, exactly as for a retired id ([[core.lumen#put]]). Binding an `Alias` whose
+    name is a live resource id is refused likewise; and the id a server mints for an unrequested
+    `create` avoids live alias names exactly as it avoids live ids. The guarantee spans both claim
+    paths at once.
 type Alias is Bead {
   ---: |
     The resource this name stands for — a SOFT, SINGLE-HOP reference to a resource in the SAME
@@ -4130,7 +4162,9 @@ A conformant store keeps:
 
 1. A stable identity per resource — never changed, and under `permanent` ([[core.lumen#IdModel]])
    never reused; opaque local part. Under `reusable` a retired id MAY be minted again, which is what
-   that model declares.
+   that model declares. The id is the scope's public name for the resource. How a store locates
+   the resource — any internal key, and any change to it — is not part of the protocol: it is never
+   written in place of the id, and changing it is not a change to the resource.
 2. A type per resource — the (authority, type) pair, frozen at inception when the authority is
    pinned.
 3. A body and metadata it stores and does NOT interpret.

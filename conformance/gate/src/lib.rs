@@ -2171,7 +2171,7 @@ mod tests {
     /// the right trade. If this ever feels expensive, the question to ask is whether the guarantee's
     /// MEANING moved, not how to make the test quieter.
     const EXPECTED_GUARANTEES: &[(u8, &str)] = &[
-        (1, "A stable identity per resource — never changed, and under `permanent` ([[core.lumen#IdModel]]) never reused; opaque local part. Under `reusable` a retired id MAY be minted again, which is what that model declares."),
+        (1, "A stable identity per resource — never changed, and under `permanent` ([[core.lumen#IdModel]]) never reused; opaque local part. Under `reusable` a retired id MAY be minted again, which is what that model declares. The id is the scope's public name for the resource. How a store locates the resource — any internal key, and any change to it — is not part of the protocol: it is never written in place of the id, and changing it is not a change to the resource."),
         (2, "A type per resource — the (authority, type) pair, frozen at inception when the authority is pinned."),
         (3, "A body and metadata it stores and does NOT interpret."),
         (4, "A storage class per resource — Durable | Ephemeral | Intrinsic; whether revisions are kept is the scope's revisionModel, not a per-resource field."),
@@ -2487,7 +2487,7 @@ mod tests {
         // with #596. The other RC5 edits are rewords that do NOT move the count (#610 listCondition +
         // SortKey, re-registered below; #665 ServiceDescriptor) or non-`/// normative:` text (#679
         // response descriptions, #671 CallCaps, #605 appendix).
-        const OBLIGATIONS: usize = 132;
+        const OBLIGATIONS: usize = 134;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
