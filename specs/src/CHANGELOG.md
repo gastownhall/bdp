@@ -24,6 +24,20 @@ Draft changes toward the next release (pre-1.0, status: draft).
   already names a channel's direction. No request, response or status changes, and no
   requirement changes meaning (one requirement on `pull` now spells the type `feed<T>`); a
   client or service that conformed before conforms now.
+- **One section now defines the sequence types, for reads and for sends. No wire change.**
+  Core §2.2.1 is the single definition of `page<T>`, `jsonl<T>`, `sse<T>`, `snapshot<T>` and
+  `feed<T>`; `pull`, `list`, `revisions`, `export`, `push` and `import` point to it. It also
+  states the send side once: only `jsonl<T>` can be sent, it is the whole request body, other
+  parameters ride in the query string and the request context in the D.5 headers. `push` and
+  `import` now declare what they already take on the wire — `jsonl<PushEvent<T>>` and
+  `jsonl<ExportRecord>`, where they declared JSON arrays. The section spells out a consequence
+  the text already implied: an event pushed without an `ordinal` cannot be recognised on a
+  re-offer, so a pusher that may re-send assigns ordinals.
+- **stdlib: `query` and `stale` declare what they can deliver.** `query` declared
+  `snapshot<Resource>` (`page` or `jsonl`), but it is invoked through `call`, which carries no
+  `jsonl` response; it now declares `page<Resource>`, one `Page` per call. `stale` declared
+  `snapshot<Resource>` with no cursor to resume by; it now declares `[Resource]`, bounded by
+  `limit`.
 - **Aliases are stored data; one answer for a `put` at an alias name; writes under a
   reserved root are refused by default (#589, #504, #635).** Three statements about an
   alias could not all hold: the `Alias` section called it an ordinary bead that a client

@@ -440,7 +440,7 @@ type Cursor is string
 ## Transport
 /// description: The transport encoding a caller selects (the `--format` arm).
 /// normative: `sse` transport is valid ONLY on a live source (pull); a snapshot read (list/query/revisions/export) refuses `format=sse` and faults `400`.
-/// normative: `list` and `revisions` are `page`-only — they refuse `format=jsonl` (and `sse`) and fault `400`; the windowed resource reads return a `Page` ([[core.lumen#Page]]), and `jsonl` serves the bulk reads (`export`, `pull`, stdlib `query`), not them.
+/// normative: `list` and `revisions` are `page`-only — they refuse `format=jsonl` (and `sse`) and fault `400`; the windowed resource reads return a `Page` ([[core.lumen#Page]]), and `jsonl` serves the bulk reads (`export`, `pull`), not them.
 /// normative: A response whose representation depends on a request header MUST name that header in `Vary` — at least `format` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `format=jsonl` refusal). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.
 /// normative: `format` is carried as the request header `format`. A scope MAY ALSO honour it as a `?format=` query parameter; where it does, the header and the query form are ONE parameter — a request supplying both with CONFLICTING values is malformed and faults `400` (`invalid-parameter`). The header is the declared carrier; a client cannot assume the query form is accepted unless it is the one it sent.
 type Transport = "page" | "jsonl" | "sse"
@@ -514,7 +514,7 @@ command push(
     /// description: The channel to append to — must accept writes (`sink`/`duplex`).
     channel: unpinned<Channel>,
     /// description: One or more events to append, in order; each the channel's `pushSchema` type.
-    events:  [PushEvent<any>]
+    events:  jsonl<PushEvent<any>>
   ) -> PushAck
 
 ## PushEvent
@@ -1204,7 +1204,7 @@ command import(
     /// description: The scope to import into.
     scope:        Scope,
     /// description: The export records to apply — `ExportBegin`, the `Resource`s, `ExportEnd` (see [[core.lumen#ExportRecord]]).
-    records:      [ExportRecord],
+    records:      jsonl<ExportRecord>,
     /// description: How to merge, and whether to remap ids (see [[core.lumen#ImportStrategy]]).
     strategy?:    ImportStrategy,
     /// description: The resumable-import session this batch belongs to — minted by the caller, constant across every request of one import.

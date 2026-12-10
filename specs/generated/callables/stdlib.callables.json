@@ -34,7 +34,7 @@
           "required": false
         }
       ],
-      "returns": "snapshot<Resource>"
+      "returns": "page<Resource>"
     },
     {
       "path": "stdlib/search",
@@ -198,7 +198,7 @@
           "required": false
         }
       ],
-      "returns": "snapshot<Resource>"
+      "returns": "[Resource]"
     },
     {
       "path": "stdlib/duplicates",

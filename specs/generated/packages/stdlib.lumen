@@ -68,7 +68,7 @@ fn query(
 
     /// description: Core read options ([[core.lumen#ReadRequest]]).
     request?: ReadRequest
-  ) -> snapshot<Resource>
+  ) -> page<Resource>
 
 /// description: How a search matches — `lexical` (substring / full-text, the floor for any `search` service).
 type SearchMode = "lexical" | "semantic" | "hybrid"
@@ -263,7 +263,7 @@ fn stale(
 
     /// description: Caps the result.
     limit?: integer
-  ) -> snapshot<Resource>
+  ) -> [Resource]
 
 /// description: Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical.
 /// bdp.path: stdlib/duplicates

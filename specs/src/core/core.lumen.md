@@ -1349,8 +1349,8 @@ type RelationshipType is BeadType {
 A channel carries a sequence of events; `pull` reads it and `push` writes it. A
 sequence is one of two natures: a LIVE feed (a channel) or a FINITE cut (a scope
 listing, a resource's history, an export). BDP offers one streaming convention over
-both, and a read's declared return type says which access patterns it accepts (see
-the streaming model below).
+both, and a read's declared return type says which access patterns it accepts
+(§2.2.1).
 
 #### `Channel`
 
@@ -1396,45 +1396,60 @@ type Retention = union {
 }
 ```
 
-**The streaming model: two sequence types, three pattern types, cursors, windows.**
+### 2.2.1 Sequences — reading them and sending them
 
-A read of an ordered, resumable sequence of `T` declares one of five return types. The
+This is the one place the sequence types are defined. `pull`, `list`, `revisions`, `export`,
+`push` and `import` each point here for what their declared type means.
+
+Five names serve as the declared type of a sequence of `T`: `page<T>`, `jsonl<T>`, `sse<T>`,
+`snapshot<T>` and `feed<T>`. They are names this section defines, not declarations: none
+has a schema of its own, and the tables below give the wire shape of each.
+
+**Reading a sequence.**
+
+A read of an ordered, resumable sequence declares one of the five as its return. The
 declared type is the whole statement of which access patterns the read accepts: a
 `format` outside it faults `400`.
 
-Two SEQUENCE types leave the pattern to the caller (the `--format` / Accept arm):
+Three PATTERN types each have exactly one wire shape:
+
+| type | pattern | wire | where the resume position rides |
+|---|---|---|---|
+| `page<T>` | windowed | `application/json` | in the body — the `cursor` of the `Page` ([[core.lumen#Page]]) |
+| `jsonl<T>` | bulk | `application/jsonl` | outside the body — the `BDP-Cursor` response header on `export` (D.6) |
+| `sse<T>` | live | `text/event-stream` | the SSE event id (D.7) |
+
+`page<T>` is a sequence walked one window at a time, not a single window: each request
+returns one `Page` of `T` and the cursor for the next. It adds no new shape. The three are
+spelled alike, in lowercase.
+
+Two SEQUENCE types leave the pattern to the caller, who picks with `format`
+([[core.lumen#Transport]]):
 
 - `feed<T>` — a LIVE feed: a changefeed or declared stream, read from a Channel. It has a
   live edge that keeps growing. The caller picks `page`, `jsonl` or `sse`.
 - `snapshot<T>` — a FINITE cut, taken as of a cursor; nothing follows it. The caller picks
   `page` or `jsonl`.
 
-Three PATTERN types fix it — the read has exactly one wire shape:
-
-| pattern | type | wire | notes |
-|---|---|---|---|
-| windowed | `page<T>` | `application/json` | one request → one `Page` window ([[core.lumen#Page]]) |
-| bulk | `jsonl<T>` | `application/jsonl` | the whole sequence, one `T` per line |
-| live | `sse<T>` | `text/event-stream` | follow the feed as it grows |
-
-What each read declares:
+What each read declares in this version:
 
 | read | declares | accepts |
 |---|---|---|
 | `pull` | `feed<T>` | `page` · `jsonl` · `sse` |
-| stdlib `query` | `snapshot<Resource>` | `page` · `jsonl` |
 | `list`, `revisions` | `page<Resource>` | `page` |
 | `export` | `jsonl<ExportRecord>` | `jsonl` |
+| stdlib `query` | `page<Resource>` | `page` |
+
+No read in Core or the stdlib declares `snapshot<T>` or `sse<T>` in this version. They
+complete the vocabulary: a finite sequence whose caller picks the pattern, and a read that
+only follows.
 
 `page` and `jsonl` are PULL/drainable, so they fit a live feed or a finite cut. `sse` is
 the only PUSH encoding — it follows a live edge — so only a `feed<T>` (or a read
 declaring `sse<T>`) carries it: a finite cut has nothing to follow, so the invalid cell
 is unrepresentable in the type, not merely a runtime fault (the `400` survives as the
 raw-wire guard for a client that hand-forges `?format=sse`). The same holds for `jsonl`
-on `list` and `revisions`, whose type is `page<Resource>`. The three pattern types are
-spelled alike, in lowercase. `page<T>` is a sequence walked one window at a time, not a
-single window: each request returns one `Page` ([[core.lumen#Page]]) of `T` and the cursor
-for the next. It adds no new shape.
+on `list` and `revisions`, whose type is `page<Resource>`.
 
 `feed<T>` is Core's own name. Elsewhere this text calls a live feed a `source`; as a type
 name `source` is avoided, because the word also names a channel's direction
@@ -1462,6 +1477,39 @@ NOT a fault: `maxLimit` is a page ceiling a read pages past. (Contrast `limit-ex
 (`400`), reserved for a static bound a request CANNOT page past, e.g. `maxBatch` on a
 write.) One Cursor spans the page / jsonl / sse transports.
 
+**Sending a sequence.**
+
+Only `jsonl<T>` can be sent. The other four describe a sequence the receiver walks, and a
+service never calls back to its caller, so it cannot walk a sequence the caller holds.
+
+An operation takes at most one `jsonl<T>` parameter, and it is the whole request body:
+`application/jsonl`, one `T` per line, with no enclosing array or object. The target rides
+in the path, every other parameter in the query string, and the request context (cause,
+provenance, metadata) in the request headers of D.5.
+
+`push` and `import` are the two sends, and they follow one pattern:
+
+- The caller drives. It sends a batch; the service accepts a prefix, defers the rest under
+  backpressure, and initiates nothing.
+- The reply is an acknowledgement: `acceptedThrough`, `credit`, an optional `retryAfter`, and
+  one result per item ([[core.lumen#PushAck]], [[core.lumen#ImportAck]]).
+- The caller re-offers from `acceptedThrough + 1`. A re-offered item that has a position is
+  recognised and reported `Deduped`, so re-offering is harmless.
+
+Where the two differ:
+
+| | `push` | `import` |
+|---|---|---|
+| what is sent | `jsonl<PushEvent<T>>` | `jsonl<ExportRecord>` |
+| an item's position | the event's own `ordinal`, when the pusher assigns one | `fromOrdinal` plus the record's index in the batch |
+| what names the upload | the channel (one logical writer) | a caller-minted `importId` |
+| the end | none — a channel has no end | the batch that carries `ExportEnd`; its acknowledgement is `complete` |
+| acknowledgement | `PushAck` | `ImportAck`, which adds `complete`, `tallies` and the `Conflicted` result |
+
+One consequence to know: an event pushed WITHOUT an `ordinal` has no position, so a
+re-offer of it cannot be recognised and it is appended again. A pusher that may re-send —
+after a lost reply, say — assigns ordinals.
+
 #### `Ordinal`
 
 ```lumen!
@@ -1482,7 +1530,7 @@ type Cursor is string
 
 #### `Transport`
 
-The transport encoding a caller selects (the `--format` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. `page` is the windowed encoding; `jsonl` is the bulk encoding, offered by the bulk reads (`export`, `pull`, stdlib `query`) but NOT the windowed resource reads `list`/`revisions` (which are `page`-only); `sse` is valid only on a `source` (a live feed, `pull`), and a `snapshot` (list/query/revisions/export) does not carry it in its support set.
+The transport encoding a caller selects (the `--format` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. `page` is the windowed encoding, `jsonl` the bulk one, `sse` the live one. Which of them a read accepts is fixed by its declared return type (§2.2.1): `pull` accepts all three, `export` only `jsonl`, and `list` and `revisions` only `page`.
 
 ```lumen!
 ---: The transport encoding a caller selects (the `--format` arm).
@@ -1493,7 +1541,7 @@ The transport encoding a caller selects (the `--format` arm): `page` (windowed J
   - |
     `list` and `revisions` are `page`-only — they refuse `format=jsonl` (and `sse`) and fault `400`;
     the windowed resource reads return a `Page` ([[core.lumen#Page]]), and `jsonl` serves the bulk
-    reads (`export`, `pull`, stdlib `query`), not them.
+    reads (`export`, `pull`), not them.
   - |
     A response whose representation depends on a request header MUST name that header in `Vary` — at
     least `format` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope
@@ -1590,7 +1638,7 @@ type ResourcePage = {
 
 #### `pull`
 
-Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream — as a `feed<T>` (a LIVE feed) of its `pullSchema` events. `--format` picks the transport (`page` windowed / `jsonl` bulk / `sse` live); one Cursor spans all three. `sse` is valid here because `pull` is the one live-feed read.
+Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream — as a `feed<T>` (a LIVE feed) of its `pullSchema` events. `--format` picks the transport (`page` windowed / `jsonl` bulk / `sse` live); one Cursor spans all three. `sse` is valid here because `pull` is the one live-feed read (§2.2.1, *Reading a sequence*).
 
 ```lumen!
 ---
@@ -1653,7 +1701,7 @@ fn pull(
 
 #### `push`
 
-Append one or more events to a Channel. The pusher offers a batch and the channel accepts what it can take now — `push` is non-blocking: it accepts a prefix, defers the rest under backpressure, and the pusher re-offers from `acceptedThrough + 1`. The pusher owns the pump. A keyed event (carrying a pusher-assigned `ordinal`) is idempotent — a re-push is a benign no-op. `jsonl` body (bulk).
+Append one or more events to a Channel. The pusher offers a batch and the channel accepts what it can take now — `push` is non-blocking: it accepts a prefix, defers the rest under backpressure, and the pusher re-offers from `acceptedThrough + 1`. The pusher owns the pump. A keyed event (carrying a pusher-assigned `ordinal`) is idempotent — a re-push is a benign no-op. `events` is a `jsonl<PushEvent<T>>` — the whole request body (§2.2.1, *Sending a sequence*).
 
 ```lumen!
 ---
@@ -1707,7 +1755,7 @@ command push(
     ---: The channel to append to — must accept writes (`sink`/`duplex`).
     channel: unpinned<Channel>,
     ---: One or more events to append, in order; each the channel's `pushSchema` type.
-    events:  [PushEvent<any>]
+    events:  jsonl<PushEvent<any>>
   ) -> PushAck
 ```
 
@@ -2683,7 +2731,7 @@ return (`retired: true`, `body: null`) and is reachable by pinning that `Rev`.
 
 #### `list`
 
-A collection of current resources in a scope — a FINITE cut, read one `page<Resource>` at a time. `where` is a Filter (the flat low bar every service supports); the full boolean/traversal `query` is a stdlib capability ([[stdlib.lumen#query]]). Snapshot — `--format page` only; `jsonl` and `sse` fault `400` (a windowed resource read, not a bulk stream).
+A collection of current resources in a scope — a FINITE cut, read one `page<Resource>` at a time. `where` is a Filter (the flat low bar every service supports); the full boolean/traversal `query` is a stdlib capability ([[stdlib.lumen#query]]). Declares `page<Resource>` (§2.2.1): `--format page` only; `jsonl` and `sse` fault `400`.
 
 ```lumen!
 ---
@@ -2765,7 +2813,7 @@ fn list(
 
 #### `revisions`
 
-The history of one resource — id-targeted like `get`, list-shaped like `list`. `select` controls payload (ids-only vs full representations). Snapshot — `--format page` only; `jsonl` and `sse` fault `400`.
+The history of one resource — id-targeted like `get`, list-shaped like `list`. `select` controls payload (ids-only vs full representations). Declares `page<Resource>` (§2.2.1): `--format page` only; `jsonl` and `sse` fault `400`.
 
 ```lumen!
 ---
@@ -3300,7 +3348,7 @@ type ExportEnd = {
 
 #### `export`
 
-Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource line each, `ExportEnd`); `export` is the one read that is not windowed, so `format` other than `jsonl` faults `400`. Current state by default, `--revisions` emits every revision in order (a true backup: createdAt, every committedAt, the previousRevision chain survive). Selection ⊆ Filter. Reads from the authoritative revision store, so it is a backup even when the live changefeed is compacted. Consistent as of a cut Cursor.
+Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource line each, `ExportEnd`); `export` declares `jsonl<ExportRecord>` (§2.2.1) — the one read that is not windowed — so `format` other than `jsonl` faults `400`. Current state by default, `--revisions` emits every revision in order (a true backup: createdAt, every committedAt, the previousRevision chain survive). Selection ⊆ Filter. Reads from the authoritative revision store, so it is a backup even when the live changefeed is compacted. Consistent as of a cut Cursor.
 
 ```lumen!
 ---
@@ -3516,7 +3564,7 @@ type ImportId is string
 
 #### `import`
 
-The bulk write path — put/create under If-Match with id remap; a history file is replayed in commit order to rebuild the chain (history-restore), else it sets current state. Not a filter op. Push-style and resumable: the importer sends the records, the scope accepts a prefix and defers the rest under backpressure, acks `acceptedThrough`, and the importer re-offers the deferred tail from `acceptedThrough + 1`. Resume is an advertised capability ([[core.lumen#ImportCaps]] `window`); a minimal scope keeps one-shot import (one ack, already `complete`).
+The bulk write path — put/create under If-Match with id remap; a history file is replayed in commit order to rebuild the chain (history-restore), else it sets current state. Not a filter op. Push-style and resumable (§2.2.1, *Sending a sequence*): the importer sends the records, the scope accepts a prefix and defers the rest under backpressure, acks `acceptedThrough`, and the importer re-offers the deferred tail from `acceptedThrough + 1`. Resume is an advertised capability ([[core.lumen#ImportCaps]] `window`); a minimal scope keeps one-shot import (one ack, already `complete`).
 
 ```lumen!
 ---
@@ -3624,7 +3672,7 @@ command import(
     ---: |
       The export records to apply — `ExportBegin`, the `Resource`s, `ExportEnd` (see
       [[core.lumen#ExportRecord]]).
-    records:      [ExportRecord],
+    records:      jsonl<ExportRecord>,
     ---: How to merge, and whether to remap ids (see [[core.lumen#ImportStrategy]]).
     strategy?:    ImportStrategy,
     ---: |
