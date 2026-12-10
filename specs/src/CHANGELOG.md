@@ -11,6 +11,26 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Aliases are stored data; one answer for a `put` at an alias name; writes under a
+  reserved root are refused by default (#589, #504, #635).** Three statements about an
+  alias could not all hold: the `Alias` section called it an ordinary bead that a client
+  binds with `put` and that carries its own history, while `StorageClass` and the fixed
+  type paths listed `sys/aliases/*` as `Intrinsic` (computed, no history, never exported)
+  and refused any client `put` of the reserved type `alias`. Now: an alias is STORED
+  client data — exported, on the changefeed, versioned like any bead — and `alias` is the
+  one reserved type a client writes, only at `sys/aliases/{name}` on a scope advertising
+  `aliases`. A `put` at a live alias NAME had two conforming answers (write the target, or
+  `identity-taken`); the guard now decides, as it already does for a retired id: a bare
+  `put` resolves through the alias and writes the target, a `put` under
+  `If-None-Match: *` asserts the name is free and faults `identity-taken`, and `If-Match`
+  / `?precondition=` are judged against the target. New rule on `PathString`: a `create`,
+  `put`, `patch` or `delete` under a reserved first segment (`sys`, `bdp`) is refused
+  `invalid-parameter` (400) unless the owning resource sanctions the verb; the alias
+  sanctions `create` (exact `requestedId` only), `put`, `patch` and `delete` at
+  `sys/aliases/{name}`. Wire-behavioral: a scope that accepted writes under `sys/` (or
+  answered `identity-taken` to a bare `put` at an alias name) changes its answer. No
+  shape, schema or status-set change.
+
 - **Changefeed floor conditioned on `pull`, and Appendix E's observability
   reclassified (#618, #583).** Appendix E stated the `/sys/changes` changefeed as an
   unconditional floor guarantee while `pull` is optional, so a `get`-only scope could
