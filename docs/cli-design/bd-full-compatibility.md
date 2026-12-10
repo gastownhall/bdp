@@ -273,7 +273,11 @@ each with one sentence saying so. Two point somewhere useful: `bd backup` names
 
 Each is built the recommended way so it can be tried. None is ruled.
 
-**1. May bd send the primitive when the service does not offer the operation?**
+**1. May bd send the primitive when the service does not offer the operation?** Ruled
+(Donna, 2026-12-10): the same rule as the eight commands of #807. bd sends the primitive when
+the flags fit it, and the operation when they do not. A primitive "fits" only when its one
+request answers the command line by itself; anything bd would have to filter, join or count
+on its side goes to the operation. The rest of this entry is the record of the question.
 - Context: the 3A ruling says a verb binds to an operation. No service reflects `kv/get`,
   `memory/remember` or the rest today.
 - Alternatives: (a) operation only; (b) the operation first, else the primitive it is a thin
@@ -284,7 +288,13 @@ Each is built the recommended way so it can be tried. None is ruled.
   own (the reserved-key guard) has that rule kept by bd as well.
 - Recommendation: (b), limited to the operations whose text says "a facade over" a primitive.
 
-**2. May a read that natively returns everything follow the cursor?**
+**2. May a read that natively returns everything follow the cursor?** Ruled (Donna,
+2026-12-10): (b). Cursored sequences are being remodeled as channels, so how bd reads to the
+end follows Lydia's remodel. Lydia (2026-12-10): in 0.2.3 `list` and `revisions` stay
+one page and a cursor, and following cursor-only pages to a page with no cursor is right.
+The change feed never ends, so `bd events export` stops at the first page with `head: true`
+(bd does). Her 0.2.4 proposal, not ruled, moves a filtered read to `pull` on
+`/sys/resources`; bd's loop would change only its URL.
 - Context: `bd kv list`, `bd comments ID`, `bd label list`, `bd memories`, `bd versions` and
   `bd events export` print a whole set, and their JSON shapes have no place for a cursor.
 - Alternatives: (a) one request, print the first page, warn; (b) follow the cursor to the
