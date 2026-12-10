@@ -41,7 +41,6 @@ A unit of work. It holds its own work, lifecycle and lease state; its dependency
 ---: |
   Issue — a unit of work. `owner`/`assignee` are native human strings, deliberately NOT BDP refs
   (outside BDP attribution).
-
 type Issue is Bead {
   ---: The issue's one-line title; required, 1–255 characters.
   ---cli.positional: 0
