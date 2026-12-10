@@ -210,6 +210,29 @@ Measured on main `6344d67d`:
 Shelly and Brianna, asked the same day: `bd` uses neither; in bdp-rs `cancel` is not offered and
 the stores carry no async logic.
 
+## 6a. `list` stays a primitive
+
+Later the same day Donna reversed §6 for `list`, for a reason none of the earlier discussion had
+weighed.
+
+**RULED.** "In thinking about it, I would leave it as is for now, for a very different reason: Web
+discoverability. The two main things one wants when spelunking a BDP service from the browser is
+list and get. We don't have a way to author operations via get, so it needs to be either a FULL
+BLOWN primitive or a channel at a well-known location (sys/resources). We can't do it as an
+operation."
+
+So the experimental `stdlib/list` (#804) does not land as written; it is a draft again. The
+measurements it produced stand (Brianna, on #804): first resources in the reply cost nothing
+measurable over the primitive, and a channel was made and abandoned on four of ten commands.
+
+**DONNA.** The open question moves to `query`, which has no history to protect: "If you keep
+resending the query AST on every 'fetch' request, do we expect the service to re-evaluate? If it
+just needs a key, there's got to be a better way."
+
+A fact for that question: the reference service in this repository re-evaluates the whole selection
+on every `list` request (filter over the current resources, then sort, then the cursor as a
+position). Nothing in Core says whether a service must.
+
 ## 7. Open items
 
 1. When the `list`, `revisions` and `export` primitives are removed. Donna: they stay "for a few
