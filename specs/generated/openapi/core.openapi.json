@@ -2965,6 +2965,27 @@
         "description": "What the resource arms (Created / Updated / Deleted) add to [[core.lumen#ChangeEnvelope]].",
         "type": "object",
         "properties": {
+          "ordinal": {
+            "$ref": "#/components/schemas/Ordinal"
+          },
+          "at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/Transaction"
+          },
+          "cause": {
+            "$ref": "#/components/schemas/Cause"
+          },
+          "causedBy": {
+            "$ref": "#/components/schemas/Cause"
+          },
+          "callId": {
+            "$ref": "#/components/schemas/CallId"
+          },
+          "calledBy": {
+            "$ref": "#/components/schemas/CallId"
+          },
           "subject": {
             "$ref": "#/components/schemas/ResourceId"
           },
@@ -2976,6 +2997,9 @@
           }
         },
         "required": [
+          "ordinal",
+          "at",
+          "transaction",
           "subject"
         ],
         "additionalProperties": true
@@ -2984,11 +3008,45 @@
         "description": "A resource admitted. Full post-image; its provenance is the representation's provenance.",
         "type": "object",
         "properties": {
+          "ordinal": {
+            "$ref": "#/components/schemas/Ordinal"
+          },
+          "at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/Transaction"
+          },
+          "cause": {
+            "$ref": "#/components/schemas/Cause"
+          },
+          "causedBy": {
+            "$ref": "#/components/schemas/Cause"
+          },
+          "callId": {
+            "$ref": "#/components/schemas/CallId"
+          },
+          "calledBy": {
+            "$ref": "#/components/schemas/CallId"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/ResourceId"
+          },
+          "subjectType": {
+            "$ref": "#/components/schemas/PathString"
+          },
+          "subjectAuthority": {
+            "$ref": "#/components/schemas/Authority"
+          },
           "representation": {
             "$ref": "#/components/schemas/Resource"
           }
         },
         "required": [
+          "ordinal",
+          "at",
+          "transaction",
+          "subject",
           "representation"
         ],
         "additionalProperties": true
@@ -2997,11 +3055,45 @@
         "description": "A resource changed.",
         "type": "object",
         "properties": {
+          "ordinal": {
+            "$ref": "#/components/schemas/Ordinal"
+          },
+          "at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/Transaction"
+          },
+          "cause": {
+            "$ref": "#/components/schemas/Cause"
+          },
+          "causedBy": {
+            "$ref": "#/components/schemas/Cause"
+          },
+          "callId": {
+            "$ref": "#/components/schemas/CallId"
+          },
+          "calledBy": {
+            "$ref": "#/components/schemas/CallId"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/ResourceId"
+          },
+          "subjectType": {
+            "$ref": "#/components/schemas/PathString"
+          },
+          "subjectAuthority": {
+            "$ref": "#/components/schemas/Authority"
+          },
           "content": {
             "$ref": "#/components/schemas/ChangeContent"
           }
         },
         "required": [
+          "ordinal",
+          "at",
+          "transaction",
+          "subject",
           "content"
         ],
         "additionalProperties": true
@@ -3010,11 +3102,45 @@
         "description": "A resource retired — the tombstone. No post-image, so provenance is explicit; `subject.rev` is the tombstone revision.",
         "type": "object",
         "properties": {
+          "ordinal": {
+            "$ref": "#/components/schemas/Ordinal"
+          },
+          "at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/Transaction"
+          },
+          "cause": {
+            "$ref": "#/components/schemas/Cause"
+          },
+          "causedBy": {
+            "$ref": "#/components/schemas/Cause"
+          },
+          "callId": {
+            "$ref": "#/components/schemas/CallId"
+          },
+          "calledBy": {
+            "$ref": "#/components/schemas/CallId"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/ResourceId"
+          },
+          "subjectType": {
+            "$ref": "#/components/schemas/PathString"
+          },
+          "subjectAuthority": {
+            "$ref": "#/components/schemas/Authority"
+          },
           "provenance": {
             "$ref": "#/components/schemas/Provenance"
           }
         },
         "required": [
+          "ordinal",
+          "at",
+          "transaction",
+          "subject",
           "provenance"
         ],
         "additionalProperties": true
@@ -3023,11 +3149,35 @@
         "description": "An operation frame opened — the open boundary of an unsafe call on the changefeed.",
         "type": "object",
         "properties": {
+          "ordinal": {
+            "$ref": "#/components/schemas/Ordinal"
+          },
+          "at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/Transaction"
+          },
+          "cause": {
+            "$ref": "#/components/schemas/Cause"
+          },
+          "causedBy": {
+            "$ref": "#/components/schemas/Cause"
+          },
+          "callId": {
+            "$ref": "#/components/schemas/CallId"
+          },
+          "calledBy": {
+            "$ref": "#/components/schemas/CallId"
+          },
           "operation": {
             "$ref": "#/components/schemas/ResourceRef"
           }
         },
         "required": [
+          "ordinal",
+          "at",
+          "transaction",
           "operation"
         ],
         "additionalProperties": true
@@ -3036,11 +3186,35 @@
         "description": "An operation frame closed — the close boundary of an unsafe call.",
         "type": "object",
         "properties": {
+          "ordinal": {
+            "$ref": "#/components/schemas/Ordinal"
+          },
+          "at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/Transaction"
+          },
+          "cause": {
+            "$ref": "#/components/schemas/Cause"
+          },
+          "causedBy": {
+            "$ref": "#/components/schemas/Cause"
+          },
+          "callId": {
+            "$ref": "#/components/schemas/CallId"
+          },
+          "calledBy": {
+            "$ref": "#/components/schemas/CallId"
+          },
           "outcome": {
             "$ref": "#/components/schemas/Outcome"
           }
         },
         "required": [
+          "ordinal",
+          "at",
+          "transaction",
           "outcome"
         ],
         "additionalProperties": true

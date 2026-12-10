@@ -1887,6 +1887,27 @@
       "description": "What the resource arms (Created / Updated / Deleted) add to [[core.lumen#ChangeEnvelope]].",
       "type": "object",
       "properties": {
+        "ordinal": {
+          "$ref": "#/$defs/Ordinal"
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "transaction": {
+          "$ref": "#/$defs/Transaction"
+        },
+        "cause": {
+          "$ref": "#/$defs/Cause"
+        },
+        "causedBy": {
+          "$ref": "#/$defs/Cause"
+        },
+        "callId": {
+          "$ref": "#/$defs/CallId"
+        },
+        "calledBy": {
+          "$ref": "#/$defs/CallId"
+        },
         "subject": {
           "$ref": "#/$defs/ResourceId"
         },
@@ -1898,6 +1919,9 @@
         }
       },
       "required": [
+        "ordinal",
+        "at",
+        "transaction",
         "subject"
       ],
       "additionalProperties": true
@@ -1906,11 +1930,45 @@
       "description": "A resource admitted. Full post-image; its provenance is the representation's provenance.",
       "type": "object",
       "properties": {
+        "ordinal": {
+          "$ref": "#/$defs/Ordinal"
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "transaction": {
+          "$ref": "#/$defs/Transaction"
+        },
+        "cause": {
+          "$ref": "#/$defs/Cause"
+        },
+        "causedBy": {
+          "$ref": "#/$defs/Cause"
+        },
+        "callId": {
+          "$ref": "#/$defs/CallId"
+        },
+        "calledBy": {
+          "$ref": "#/$defs/CallId"
+        },
+        "subject": {
+          "$ref": "#/$defs/ResourceId"
+        },
+        "subjectType": {
+          "$ref": "#/$defs/PathString"
+        },
+        "subjectAuthority": {
+          "$ref": "#/$defs/Authority"
+        },
         "representation": {
           "$ref": "#/$defs/Resource"
         }
       },
       "required": [
+        "ordinal",
+        "at",
+        "transaction",
+        "subject",
         "representation"
       ],
       "additionalProperties": true
@@ -1919,11 +1977,45 @@
       "description": "A resource changed.",
       "type": "object",
       "properties": {
+        "ordinal": {
+          "$ref": "#/$defs/Ordinal"
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "transaction": {
+          "$ref": "#/$defs/Transaction"
+        },
+        "cause": {
+          "$ref": "#/$defs/Cause"
+        },
+        "causedBy": {
+          "$ref": "#/$defs/Cause"
+        },
+        "callId": {
+          "$ref": "#/$defs/CallId"
+        },
+        "calledBy": {
+          "$ref": "#/$defs/CallId"
+        },
+        "subject": {
+          "$ref": "#/$defs/ResourceId"
+        },
+        "subjectType": {
+          "$ref": "#/$defs/PathString"
+        },
+        "subjectAuthority": {
+          "$ref": "#/$defs/Authority"
+        },
         "content": {
           "$ref": "#/$defs/ChangeContent"
         }
       },
       "required": [
+        "ordinal",
+        "at",
+        "transaction",
+        "subject",
         "content"
       ],
       "additionalProperties": true
@@ -1932,11 +2024,45 @@
       "description": "A resource retired — the tombstone. No post-image, so provenance is explicit; `subject.rev` is the tombstone revision.",
       "type": "object",
       "properties": {
+        "ordinal": {
+          "$ref": "#/$defs/Ordinal"
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "transaction": {
+          "$ref": "#/$defs/Transaction"
+        },
+        "cause": {
+          "$ref": "#/$defs/Cause"
+        },
+        "causedBy": {
+          "$ref": "#/$defs/Cause"
+        },
+        "callId": {
+          "$ref": "#/$defs/CallId"
+        },
+        "calledBy": {
+          "$ref": "#/$defs/CallId"
+        },
+        "subject": {
+          "$ref": "#/$defs/ResourceId"
+        },
+        "subjectType": {
+          "$ref": "#/$defs/PathString"
+        },
+        "subjectAuthority": {
+          "$ref": "#/$defs/Authority"
+        },
         "provenance": {
           "$ref": "#/$defs/Provenance"
         }
       },
       "required": [
+        "ordinal",
+        "at",
+        "transaction",
+        "subject",
         "provenance"
       ],
       "additionalProperties": true
@@ -1945,11 +2071,35 @@
       "description": "An operation frame opened — the open boundary of an unsafe call on the changefeed.",
       "type": "object",
       "properties": {
+        "ordinal": {
+          "$ref": "#/$defs/Ordinal"
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "transaction": {
+          "$ref": "#/$defs/Transaction"
+        },
+        "cause": {
+          "$ref": "#/$defs/Cause"
+        },
+        "causedBy": {
+          "$ref": "#/$defs/Cause"
+        },
+        "callId": {
+          "$ref": "#/$defs/CallId"
+        },
+        "calledBy": {
+          "$ref": "#/$defs/CallId"
+        },
         "operation": {
           "$ref": "#/$defs/ResourceRef"
         }
       },
       "required": [
+        "ordinal",
+        "at",
+        "transaction",
         "operation"
       ],
       "additionalProperties": true
@@ -1958,11 +2108,35 @@
       "description": "An operation frame closed — the close boundary of an unsafe call.",
       "type": "object",
       "properties": {
+        "ordinal": {
+          "$ref": "#/$defs/Ordinal"
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "transaction": {
+          "$ref": "#/$defs/Transaction"
+        },
+        "cause": {
+          "$ref": "#/$defs/Cause"
+        },
+        "causedBy": {
+          "$ref": "#/$defs/Cause"
+        },
+        "callId": {
+          "$ref": "#/$defs/CallId"
+        },
+        "calledBy": {
+          "$ref": "#/$defs/CallId"
+        },
         "outcome": {
           "$ref": "#/$defs/Outcome"
         }
       },
       "required": [
+        "ordinal",
+        "at",
+        "transaction",
         "outcome"
       ],
       "additionalProperties": true
