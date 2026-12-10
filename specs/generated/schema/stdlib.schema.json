@@ -7,7 +7,7 @@
       "type": "string"
     },
     "Annotation": {
-      "description": "Annotation — a rev-neutral resource that points AT a target resource and carries its own payload. `abstract` — only the concrete annotations below are instantiated.",
+      "description": "Annotation — a rev-neutral resource that points AT a target resource and carries its own payload.",
       "allOf": [
         {
           "$ref": "core.schema.json#/$defs/Bead"
@@ -54,7 +54,7 @@
       ]
     },
     "Label": {
-      "description": "Label — a named tag on a target resource. Its natural key is (`target`, `name`): at most one Label of a given `name` on a given target, and a same-key re-add is an upsert onto the one id.",
+      "description": "Label — a named tag on a target resource.",
       "allOf": [
         {
           "$ref": "#/$defs/Annotation"
@@ -74,7 +74,7 @@
       ]
     },
     "QueryExpr": {
-      "description": "The full query predicate — the rich form of list's flat [[core.lumen#Filter]]. A tree of boolean combinators over the same leaf conditions, plus edge traversal. `cond` reuses the base `listCondition` verbatim, so every `where: Filter` is a degenerate `all` of `cond`s — floor and capability speak ONE condition language.",
+      "description": "The full query predicate — the rich form of list's flat [[core.lumen#Filter]].",
       "oneOf": [
         {
           "type": "object",
@@ -200,7 +200,7 @@
       "additionalProperties": false
     },
     "SearchMode": {
-      "description": "How a search matches — `lexical` (substring / full-text, the floor for any `search` service), `semantic` (embedding similarity), or `hybrid` (both, fused).",
+      "description": "How a search matches — `lexical` (substring / full-text, the floor for any `search` service).",
       "enum": [
         "lexical",
         "semantic",
@@ -208,7 +208,7 @@
       ]
     },
     "SearchHit": {
-      "description": "One ranked search result — the matched resource, its relevance score (higher = better; the scale is service-defined and comparable only WITHIN one response), and an optional highlighted snippet.",
+      "description": "One ranked search result — the matched resource.",
       "type": "object",
       "properties": {
         "resource": {
@@ -245,7 +245,7 @@
       "additionalProperties": false
     },
     "GraphEdge": {
-      "description": "One relationship traversed — the edge resource itself and its endpoints, denormalized so a client renders the graph without re-reading each edge.",
+      "description": "One relationship traversed — the edge resource itself and its endpoints.",
       "type": "object",
       "properties": {
         "edge": {
@@ -270,7 +270,7 @@
       "additionalProperties": false
     },
     "Subgraph": {
-      "description": "The result of a `graph` traversal — the reachable nodes and the edges among them. A node appears ONCE (lowest depth); an edge that closes a cycle is still reported, so the shape is the actual graph, not a spanning tree.",
+      "description": "The result of a `graph` traversal — the reachable nodes and the edges among them.",
       "type": "object",
       "properties": {
         "nodes": {
@@ -293,7 +293,7 @@
       "additionalProperties": false
     },
     "BatchItem": {
-      "description": "One invocation inside a `batch` — the op to run (a primitive name like `create`/`patch`/`delete`, or an operation path like `issue/claim`) and its `arguments` (the same name/value shape as [[core.lumen#Request]]), which carry EVERY input including the subject/target resource as a named value. `id` is a caller label echoed on the matching result.",
+      "description": "One invocation inside a `batch` — the op to run and its `arguments`.",
       "type": "object",
       "properties": {
         "id": {
@@ -345,7 +345,7 @@
       "additionalProperties": false
     },
     "GetManyResult": {
-      "description": "The result of [[stdlib.lumen#getMany]] — the hits (each tagged with the ref the caller passed) and the refs that did not resolve.",
+      "description": "The result of `getMany` — the hits, each tagged with the ref passed, and the refs that did not resolve.",
       "type": "object",
       "properties": {
         "found": {
@@ -368,7 +368,7 @@
       "additionalProperties": false
     },
     "GetManyHit": {
-      "description": "One resolved hit in [[stdlib.lumen#getMany]] — the input ref (so an alias resolves back to its name) and the resolved representation.",
+      "description": "One resolved hit in [[stdlib.lumen#getMany]].",
       "type": "object",
       "properties": {
         "ref": {
@@ -401,7 +401,7 @@
       "additionalProperties": false
     },
     "KvEntry": {
-      "description": "A general-purpose scoped key-value entry — arbitrary string data under a dotted key, outside the domain model (native `bd kv`). Modelled as a RESOURCE: `get`/`put`/`list`/`delete` are the generic primitives, and the CLI sugars `kv get/set/list/clear` (cli.name-mounted) onto them — so no new ops are needed. Distinct from ops `config` (operational settings): kv is user DATA, and the two MUST NOT share keys.",
+      "description": "A general-purpose scoped key-value entry.",
       "allOf": [
         {
           "$ref": "core.schema.json#/$defs/Bead"

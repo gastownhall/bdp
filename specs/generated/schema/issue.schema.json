@@ -7,7 +7,7 @@
       "type": "string"
     },
     "Issue": {
-      "description": "Issue — a unit of work. `owner`/`assignee` are native human strings, deliberately NOT BDP refs (outside BDP attribution).",
+      "description": "Issue — a unit of work.",
       "allOf": [
         {
           "$ref": "core.schema.json#/$defs/Bead"
@@ -272,7 +272,7 @@
       ]
     },
     "Milestone": {
-      "description": "Milestone — marks completion of a set of related issues; holds no work of its own. Its completion is COMPUTED over the issues that target it.",
+      "description": "Milestone — marks completion of a set of related issues; holds no work of its own.",
       "allOf": [
         {
           "$ref": "#/$defs/Issue"
@@ -418,15 +418,15 @@
       "$ref": "core.schema.json#/$defs/ResourceRef"
     },
     "Dependency": {
-      "description": "Dependency — a relationship FROM an Issue, carried as a first-class edge resource. It has its own identity, revision history and provenance; `createdBy`/`threadId` are ordinary body properties, not a second-class metadata bag. `unique` keys the edge by its natural key `(source, target)` — at most ONE Dependency between a given pair, regardless of type; its id derives deterministically from that pair, and `type` is a non-key attribute of that single edge.",
+      "description": "Dependency — a relationship FROM an Issue, carried as a first-class edge resource.",
       "$comment": "UNLOWERED: unique rel<Issue, resource> {\n  computed createdBy: text,\n  threadId?:  text,\n}"
     },
     "ReadyAffecting": {
-      "description": "ReadyAffecting — an edge that affects an issue's ready-work status; both endpoints are Issues. Abstract. NOT acyclic as a whole (`WaitsFor` permits mutual waits — see §1.3).",
+      "description": "ReadyAffecting — an edge that affects an issue's ready-work status; both endpoints are Issues.",
       "$comment": "UNLOWERED: Dependency rel<Issue, Issue> {}"
     },
     "HardBlocking": {
-      "description": "HardBlocking — a hard dependency (⊂ ready-affecting): an open edge where the SOURCE depends on the TARGET — while the target is unclosed the source is blocked (not ready), and the target is the blocker. Abstract. NOT acyclic as a whole — `WaitsFor` is a member and permits mutual waits.",
+      "description": "HardBlocking — a hard dependency (⊂ ready-affecting).",
       "allOf": [
         {
           "$ref": "#/$defs/ReadyAffecting"
@@ -439,7 +439,7 @@
       ]
     },
     "Blocks": {
-      "description": "Blocks — the default hard dependency: the SOURCE depends on the TARGET. `a Blocks b` ⇒ a is blocked, b is the blocker; a is not ready until b closes, and closing b unblocks a. Matches native `bd dep add <source> <target>` — source = the blocked/dependent issue (`issue_id`), target = what it depends on (`depends_on_id`). The default dependency type. ACYCLIC (a cycle is a deadlock).",
+      "description": "Blocks — the default hard dependency: the SOURCE depends on the TARGET.",
       "$comment": "UNLOWERED: HardBlocking, acyclic rel<Issue, Issue> {}"
     },
     "ConditionalBlocks": {
@@ -447,7 +447,7 @@
       "$comment": "UNLOWERED: HardBlocking, acyclic rel<Issue, Issue> {}"
     },
     "WaitsFor": {
-      "description": "WaitsFor — a fanout gate: wait for dynamically-discovered children. NOT acyclic — a mutual wait is legitimate gate semantics, not a deadlock.",
+      "description": "WaitsFor — a fanout gate: wait for dynamically-discovered children.",
       "allOf": [
         {
           "$ref": "#/$defs/HardBlocking"
@@ -460,7 +460,7 @@
       ]
     },
     "ParentChild": {
-      "description": "ParentChild — hierarchy: `source` is the parent of `target`. Ready-affecting and structural, NOT hard-blocking; the hierarchy is ACYCLIC.",
+      "description": "ParentChild — hierarchy: `source` is the parent of `target`.",
       "$comment": "UNLOWERED: ReadyAffecting, acyclic rel<Issue, Issue> {}"
     },
     "Related": {
@@ -687,7 +687,7 @@
       ]
     },
     "CloseError": {
-      "description": "Domain refusals of `closeIssue`. `notClosable` carries the count of open children (or live blockers) that blocked the close when `force` was not set.",
+      "description": "Domain refusals of `closeIssue`.",
       "oneOf": [
         {
           "const": "already-closed"

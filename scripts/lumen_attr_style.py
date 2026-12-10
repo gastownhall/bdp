@@ -78,6 +78,39 @@ def _wrap(text, ind):
                          break_on_hyphens=False, break_long_words=False)
 
 
+# ---------------------------------------------------------------- short descriptions
+DESC_LIMIT = 120     # Donna 2026-12-10: a description is a one-sentence hover line
+
+
+def short_description(text, limit=DESC_LIMIT):
+    """A hover-line summary of `text`: its first sentence when that fits, else a word-boundary cut.
+    The caller keeps the full text in the prose."""
+    if len(text) <= limit:
+        return text
+    m = re.match(r'(.+?[.!?])(?=\s+[A-Z(`"\'])', text)
+    if m and len(m.group(1)) <= limit:
+        return m.group(1)
+    # else the longest leading clause that fits, ended as a sentence; never cut inside
+    # parentheses, brackets or a code span
+    head, top, depth, tick = text[:limit], [], 0, False
+    for k, c in enumerate(head):
+        if c == '`':
+            tick = not tick
+        elif not tick and c in '([':
+            depth += 1
+        elif not tick and c in ')]':
+            depth -= 1
+        top.append(depth == 0 and not tick)
+    for sep in ('; ', ': ', ' — ', ', '):
+        k = head.rfind(sep)
+        while k >= 40 and not top[k]:
+            k = head.rfind(sep, 0, k)
+        if k >= 40:
+            return head[:k].rstrip('.') + '.'
+    cut = text[:limit - 1].rsplit(' ', 1)[0].rstrip(' ,;:—-')
+    return cut + '…'
+
+
 # ------------------------------------------------------------------------ 1. legacy `///`
 def _record_to_flow(v):
     # the Lumen record `{ a = "x", 200 = [] }` -> the YAML flow `{ a: "x", 200: [] }`

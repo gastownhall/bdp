@@ -48,11 +48,10 @@ One probe that answers the operator's first question: is the scope there, and ho
 
 Resolves the scope, opens the store, runs a trivial read, and reports the outcome with per-stage timings.
 
+A liveness + latency probe — resolve the scope, open the store, run a trivial read, and report status with per-stage timings. The operational "are you there, and how fast?" (`ops/health`; `cli.name: "health"`, alias `ping`.)
+
 ```lumen!
----: |
-  A liveness + latency probe — resolve the scope, open the store, run a trivial read, and report
-  status with per-stage timings. The operational "are you there, and how fast?" (`ops/health`;
-  `cli.name: "health"`, alias `ping`.)
+---: A liveness + latency probe — resolve the scope, open the store, run a trivial read.
 ---bdp.path: ops/health
 fn health()
 ---: A `HealthReport`, even when a stage fails (see [[#req.health-status]]).
@@ -85,24 +84,24 @@ applies-to: ["#health", "#HealthReport"]
 
 What `health` returns.
 
+What `health` returns — overall status, optional per-stage timings (resolve / open / query), and an optional human detail.
+
 ```lumen!
----: |
-  What `health` returns — overall status, optional per-stage timings (resolve / open / query), and
-  an optional human detail.
+---: What `health` returns — overall status, optional per-stage timings (resolve / open / query).
 type HealthReport = {
   ---: |
     `ok`, `degraded` or `down` (see [[#req.health-status]]).
   status:   "ok" | "degraded" | "down",
 
-  ---: |
-    Optional milliseconds per stage, keyed by stage name (resolve, open, query). The stage names are
-    open, so a service can report its own stages.
+  ---: Optional milliseconds per stage, keyed by stage name (resolve, open, query).
   timings?: { ...: integer },
 
   ---: Optional human-readable explanation, typically of why the status is not `ok`.
   detail?:  string
 }
 ```
+
+- `timings` — Optional milliseconds per stage, keyed by stage name (resolve, open, query). The stage names are open, so a service can report its own stages.
 
 ## §2. Scope configuration
 
@@ -129,10 +128,10 @@ The `config` and `kv` surfaces MUST NOT overlap keys.
 
 A dotted configuration key, such as `jira.url`, `claim.pools` or `storage-class.wisp`. It is a nominal refinement of `string` (`is`), so a key is its own named type rather than any string.
 
+A configuration key — a dotted namespace (`jira.url`, `claim.pools`, `storage-class.wisp`). Reserved/internal namespaces (`kv.*`, `memory.*`, `sync.*`, …) are refused here.
+
 ```lumen!
----: |
-  A configuration key — a dotted namespace (`jira.url`, `claim.pools`, `storage-class.wisp`).
-  Reserved/internal namespaces (`kv.*`, `memory.*`, `sync.*`, …) are refused here.
+---: A configuration key — a dotted namespace (`jira.url`, `claim.pools`, `storage-class.wisp`).
 type ConfigKey is string
 ```
 
@@ -142,10 +141,10 @@ Reserved and internal namespaces (`kv.*`, `memory.*`, `sync.*` and others) are r
 
 One configuration entry.
 
+One configuration entry — its key, its string value, and where the effective value comes from (the scope, or a client-side override).
+
 ```lumen!
----: |
-  One configuration entry — its key, its string value, and where the effective value comes from (the
-  scope, or a client-side override).
+---: One configuration entry — its key, its string value.
 type ConfigEntry = {
   ---: The entry's `ConfigKey`.
   key:    ConfigKey,
@@ -277,11 +276,10 @@ The outcome is specified; the mechanism is the service's own. It might be Dolt G
 
 Runs the maintenance sweep and reports what moved. The sweep is idempotent and safe to schedule.
 
+Reclaim storage and compact internal history/state — the generic maintenance sweep. The service does its engine-specific work behind it (GC, log compaction, vacuum) and reports what moved. Idempotent; safe to schedule. (`ops/maintain`; `cli.name: "maintain"`, alias `gc`.)
+
 ```lumen!
----: |
-  Reclaim storage and compact internal history/state — the generic maintenance sweep. The service
-  does its engine-specific work behind it (GC, log compaction, vacuum) and reports what moved.
-  Idempotent; safe to schedule. (`ops/maintain`; `cli.name: "maintain"`, alias `gc`.)
+---: Reclaim storage and compact internal history/state — the generic maintenance sweep.
 ---bdp.path: ops/maintain
 command maintain(
     ---: Preview the sweep without changing anything.
@@ -330,10 +328,10 @@ applies-to: ["#maintain"]
 
 What `maintain` reports.
 
+What `maintain` reports — bytes reclaimed (when known), and a per-phase breakdown (each phase names what it did and whether it was skipped).
+
 ```lumen!
----: |
-  What `maintain` reports — bytes reclaimed (when known), and a per-phase breakdown (each phase
-  names what it did and whether it was skipped).
+---: What `maintain` reports — bytes reclaimed (when known).
 type MaintenanceReport = {
   ---: Bytes reclaimed, when the engine can measure it.
   reclaimedBytes?: integer,
@@ -371,12 +369,10 @@ Core `delete` **tombstones** a resource. Its id stays retired, and a later read 
 
 Hard-deletes terminal and ephemeral resources (closed, or in the ephemeral storage class), together with their dependent edges, annotations and events. Pinned resources are skipped and counted.
 
+HARD-delete terminal/ephemeral resources (closed + ephemeral storage-class) and their dependent edges/annotations/events, reclaiming space. The irreversible counterpart to `delete`'s tombstone. Scoped by age, storage-class, and id pattern; pinned resources are skipped. (`ops/purge`; `cli.name: "purge"`.)
+
 ```lumen!
----: |
-  HARD-delete terminal/ephemeral resources (closed + ephemeral storage-class) and their dependent
-  edges/annotations/events, reclaiming space. The irreversible counterpart to `delete`'s tombstone.
-  Scoped by age, storage-class, and id pattern; pinned resources are skipped. (`ops/purge`;
-  `cli.name: "purge"`.)
+---: HARD-delete closed and ephemeral resources and their dependent edges, reclaiming space.
 ---bdp.path: ops/purge
 command purge(
     ---: Report the counts without deleting anything.
@@ -465,11 +461,10 @@ type PurgeReport = {
 
 Rebuilds a scope's denormalized and `computed` projections from their sources. It is idempotent integrity repair, and replaces the native `recompute_blocked`.
 
+Recompute a scope's denormalized / `computed` projections from their source — e.g. repair a stale blocked-flag or child-count after an out-of-band change or a failed merge. Idempotent integrity repair. (`ops/recompute`; `cli.name: "recompute"`.)
+
 ```lumen!
----: |
-  Recompute a scope's denormalized / `computed` projections from their source — e.g. repair a stale
-  blocked-flag or child-count after an out-of-band change or a failed merge. Idempotent integrity
-  repair. (`ops/recompute`; `cli.name: "recompute"`.)
+---: Recompute a scope's denormalized / `computed` projections from their source.
 ---bdp.path: ops/recompute
 command recompute(
     ---: The one projection to rebuild. Omit it to rebuild all of them.

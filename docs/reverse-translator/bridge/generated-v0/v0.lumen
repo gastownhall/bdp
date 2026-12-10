@@ -1,7 +1,7 @@
 // GENERATED — do not edit. Derived from v0.lumen.md by
 // scripts/lumen-md-extract.py (extract of the ```lumen!``` fences).
 
-/// description: One comment to append. The issue is named by the path, so it is not a member here: a body carrying it too would give one request two spellings of one anchor and a question about what to do when they disagree.
+/// description: One comment to append.
 type AddCommentRequest {
   author: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
   text: string
@@ -62,7 +62,7 @@ type ApplyCloseItem {
   target: Ref
 }
 
-/// description: Creates one issue and optionally NAMES it, so later items can reach the row without knowing an id the request has not minted yet. It publishes the whole create vocabulary rather than `POST /v0/beads/issues:batchCreate`'s narrow one, and the additions are the point: `status`, `sender`, `metadata`, `ephemeral` and `no_history` are the members whose absence there makes that operation unusable for a caller composing a real plan. THE EDGES ARE NOT HERE. An issue's dependencies and its parent are `dep_add` ITEMS, so the order of every edge in the request is total and there is exactly one spelling for an edge. An item carrying comments or dependencies on the issue is a `400`. `metadata` is the issue's own metadata document and must be a JSON OBJECT where it is present at all. It is stored as sent; the resolved ids `metadata_refs` splices are written over its top-level keys after every id in the request exists.
+/// description: Creates one issue and optionally NAMES it.
 type ApplyCreateItem {
   acceptance_criteria?: string,
   assignee?: string { maxLength: 255 },
@@ -92,7 +92,7 @@ type ApplyCreateItem {
   waiters?: [ string ]
 }
 
-/// description: Asserts ONE dependency edge, under `POST /v0/beads/dependencies:add`'s rules. An edge from a row to itself is a `400`. A TARGET NEED NOT BE A ROW THIS DATABASE HOLDS: an `external:` reference and an id belonging to another repository are legitimate targets, so only an absence this database can SEE is refused. A SOURCE has no such latitude — an edge follows its source, so a source this database holds no row for has no plane to land in. `metadata` is the edge's type-specific JSON blob, and an OBJECT where it is present at all. Most edge types carry none. A WAITS-FOR EDGE IS NORMALIZED RATHER THAN STORED AS ASKED. An absent, empty or `{}` `metadata` on a `waits-for` edge is STORED as `{"gate":"all-children"}`, because a stored waits-for row must be self-describing: readers predating the gate's introduction do not default a missing one, so an empty gate is a row those readers get wrong. A metadata that names a gate keeps it, along with the spawner and also-blocks members a caller may carry, and a gate that is neither `all-children` nor `any-children` is a `400`. Nothing else about that member is interpreted. THERE IS NO TYPED `waits_for` MEMBER, and that is the shape rather than an omission: every measured caller already carries the gate as metadata, a typed spelling lowers to these same bytes, and the blob carries members a two-field typed member could not express. One spelling, and it is this one. `has_spawner` and `thread_id` require `issues.batchApply.depAddLineage`: a client naming either on a server that has not advertised the token refuses locally before the dial rather than sending bytes an older server would answer with its own `400` for an unknown member.
+/// description: Asserts ONE dependency edge, under `POST /v0/beads/dependencies:add`'s rules.
 type ApplyDepAddItem {
   has_spawner?: bool,
   metadata?: MetadataValue,
@@ -102,7 +102,7 @@ type ApplyDepAddItem {
   type: string { maxLength: 255, minLength: 1 }
 }
 
-/// description: One item of a plan: a `kind` naming what it does, plus exactly one payload member matching it. IT IS A TAGGED SINGLE-SHAPE OBJECT rather than a polymorphic one, and the spelling is deliberate. This document uses no `oneOf`, `anyOf` or `allOf` anywhere: a component carrying a composition keyword alongside the `x-go-type` pins the response schemas depend on silently loses the pin, and the generated result is a second wire struct that drifts from the canonical one. So the union is carried as four OPTIONAL members with a required tag rather than as a schema alternation. WHAT A CLIENT MUST DO, since no validator can enforce it from this schema alone: send `kind`, send the ONE member `kind` names, and send no other. An item carrying no payload does nothing; an item carrying a payload its `kind` does not name has two halves that disagree; an item carrying two payloads cannot say which it meant. All three are a `400` and nothing in the request is written. A generated client's type will make all four members constructible at once — that is the cost of the spelling, and checking it is the client's. READING one is the same rule from the other side: dispatch on `kind` and read only that member. The other three are absent.
+/// description: One item of a plan: a `kind` naming what it does, plus exactly one payload member matching it.
 type ApplyItem {
   close?: ApplyCloseItem,
   create?: ApplyCreateItem,
@@ -111,7 +111,7 @@ type ApplyItem {
   update?: ApplyUpdateItem
 }
 
-/// description: What ONE item did, at the index the item occupied. IT IS LEAN, AND CARRIES NO ISSUE. Every other write on this surface answers with the stored row; this one answers with ids and a revision, and a client that wants the rows reads them back. A hundred hydrated issues with their labels and edges is a response an order of magnitude larger than the request that produced it, and no client needs all of them: the ids are what a plan's next step is composed from. The library contract behind this operation DOES carry a post-item snapshot, because its completion hooks hand a script the row it is being told about — and hooks never fire on this surface at all, which is exactly why the snapshot stops here.
+/// description: What ONE item did, at the index the item occupied.
 type ApplyItemResult {
   changed: bool,
   depends_on_id?: string,
@@ -121,7 +121,7 @@ type ApplyItemResult {
   ...: any
 }
 
-/// description: An ordered label edit: `replace` first, then `remove_prefixes`, then `add`, then `remove`, so REMOVAL WINS when the same label appears in more than one member. It is the full patch rather than `IssuePatchBody.labels`' complete replacement because a plan edits a set it did not compose: replacing would mean reading the labels back first, and the read this operation exists to avoid is exactly that one. Repetition is free in both directions — a label named twice in one member is applied once, and removing a label the issue does not carry is a no-op. An EMPTY-STRING entry is dropped rather than refused: a label row holding "" renders as nothing and matches nothing, so refusing the whole request for one stray entry would fail an otherwise-good edit.
+/// description: An ordered label edit: `replace` first, then `remove_prefixes`, then `add`, then `remove`.
 type ApplyLabelPatch {
   add?: [ string { maxLength: 255 } ],
   remove?: [ string { maxLength: 255 } ],
@@ -129,7 +129,7 @@ type ApplyLabelPatch {
   replace?: [ string { maxLength: 255 } ]
 }
 
-/// description: A metadata edit. `replace` is mutually exclusive with the other three; without it the edits apply as `merge`, then `set` in key order, then `unset`, so UNSETTING A KEY WINS over setting or merging it. Sending `replace` beside any of the others is a `400`. `replace` replaces the whole document. Present holding `null`, `{}` or an empty value CLEARS metadata — and clearing STORES THE EMPTY JSON DOCUMENT rather than SQL null, so "created with no metadata" and "given metadata and then cleared" are the same stored value; a reader must treat absent, empty and `{}` as one value on the way out. `merge` must be a nonempty JSON OBJECT and is merged into the current document.
+/// description: A metadata edit.
 type ApplyMetadataPatch {
   merge?: MetadataValue,
   replace?: MetadataValue,
@@ -137,7 +137,7 @@ type ApplyMetadataPatch {
   unset?: [ string { maxLength: 255 } ]
 }
 
-/// description: The fields an `update` item writes. Every member is optional and PRESENCE is the signal: a member present is written, a member absent is untouched. An empty object is a `400` — a write that writes nothing is a client bug. It mirrors `IssuePatchBody` member for member and diverges in exactly two places now that `PATCH /v0/beads/issues/{id}` publishes `status`, `assignee` and the same `metadata` algebra. `owner` is published here and not there, which is an accident of order rather than a decision: nothing has asked for it on the single patch. `labels` is a full patch rather than a complete replacement, and that one is a real difference: a plan has to be able to REMOVE one label without knowing the rest of the set, because it edits a set it did not compose. A caller patching one row it just read already knows the set. `parent_id` is deliberately absent, and its absence is this operation's one-edge-one-spelling rule: a parent is a `dep_add` item of type `parent-child`, so the order of every edge in the request stays total. The single patch has no ordering to express and publishes it directly. `persistence` is absent here — moving a row between planes mid-plan is a different act from writing its fields, and nothing has asked for it here. The single patch publishes it (`IssuePatchBody.persistence`, behind `issues.update.persistence`), where the move is the patch's last step.
+/// description: The fields an `update` item writes.
 type ApplyPatchBody {
   acceptance_criteria?: string,
   append_notes?: string,
@@ -160,7 +160,7 @@ type ApplyPatchBody {
   waiters?: [ string ]
 }
 
-/// description: Patches one existing issue, under `PATCH /v0/beads/issues/{id}`'s rules. The two carry the same preconditions and the same force flags; what is this operation's alone is that its guards evaluate AS-MODIFIED — against the row as earlier items of this same request have already changed it — and that a miss takes the whole plan down rather than one write.
+/// description: Patches one existing issue, under `PATCH /v0/beads/issues/{id}`'s rules.
 type ApplyUpdateItem {
   expected_assignee?: string { maxLength: 255 },
   expected_status?: string { maxLength: 255 },
@@ -217,7 +217,7 @@ type BatchCreateResponse {
   ...: any
 }
 
-/// description: One resolved entry of `BatchGetIssuesResult.issues`: an `Issue` plus its current `revision`. Property semantics other than `revision` are documented on `Issue`; the spec repeats the list rather than composing it (see the note at the top of this document).
+/// description: One resolved entry of `BatchGetIssuesResult.issues`: an `Issue` plus its current `revision`.
 /// jsonschema = { x-go-type = "types.BatchGetIssue" }
 type BatchGetIssue {
   acceptance_criteria?: string,
@@ -281,19 +281,19 @@ type BatchGetIssue {
   ...: any
 }
 
-/// description: Which issues to read, in one snapshot. There is no predicate here — the caller already knows the ids — which is `DeleteIssuesRequest`'s own reason for carrying none. `additionalProperties: false`, so an unknown member is a `400` naming the member.
+/// description: Which issues to read, in one snapshot.
 type BatchGetIssuesRequest {
   ids: [ string ] { maxItems: 1000 }
 }
 
-/// description: The issues that resolved, hydrated, plus the ids that did not — both read from the SAME snapshot. Never a `404`: an id naming no stored row is reported in `missing`, not refused, the same set-read answer `DependencyEdges` and `EdgeCounts` give.
+/// description: The issues that resolved, hydrated, plus the ids that did not — both read from the SAME snapshot.
 type BatchGetIssuesResult {
   issues: [ BatchGetIssue ],
   missing: [ string ],
   ...: any
 }
 
-/// description: An `Issue` plus the blockers bd names for it. This is the element type of `/v0/beads/blocked`, matching what `bd blocked --json` emits. Property semantics are documented on `Issue`.
+/// description: An `Issue` plus the blockers bd names for it.
 /// jsonschema = { x-go-type = "types.BlockedIssue" }
 type BlockedIssue {
   acceptance_criteria?: string,
@@ -372,7 +372,7 @@ type Blocker {
   ...: any
 }
 
-/// description: The blocking decoration of the named issues. It is NOT a page: this operation has no limit and no cursor, because the number of issues asked about is what bounds it.
+/// description: The blocking decoration of the named issues.
 type BlockingAnnotations {
   items: [ IssueBlocking ],
   ...: any
@@ -391,7 +391,7 @@ type ClaimNextRequest {
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" }
 }
 
-/// description: The outcome of one atomic take of ready work. `claimed` IS ABSENT WHEN NOTHING WAS ELIGIBLE, and its absence is the whole signal — there is no boolean beside it, because a second member carrying the same fact is a second member that can disagree with the first. A polling client branches on presence. IT IS ALSO THE ONLY MEMBER, deliberately. A count of what was scanned, or how many rows a racing agent had already taken, would describe a moment inside a transaction that has committed and is not a fact about the claim. The row is `IssueWithCounts` — the element type `GET /v0/beads/ready` returns and `bd ready --json` emits — hydrated INSIDE the transaction that committed the claim, so its counts describe the state the claim produced rather than a later one. It is not an `Issue` because the listing this replaces answers with counts, and a client swapping the composed pair for this operation should not lose a field doing it.
+/// description: The outcome of one atomic take of ready work.
 type ClaimNextResponse {
   claimed?: IssueWithCounts,
   ...: any
@@ -426,7 +426,7 @@ type CloseIssueResponse {
   ...: any
 }
 
-/// description: What happened to ONE requested item. `code` IS THE DISCRIMINATOR. Present means the item REFUSED and nothing was written for it; absent means it succeeded, and `issue`, `already_closed` and `open_children` are all present. A client branches on `code` first and reads nothing else until it has.
+/// description: What happened to ONE requested item.
 type CloseOutcome {
   already_closed?: bool,
   assignee?: string,
@@ -464,7 +464,7 @@ type CompareAndSetMetadataResponse {
   ...: any
 }
 
-/// description: The server's identity handshake. Every member is a deliberate, permanent choice; the field set is an allowlist frozen by a test that checks it against BOTH this document and the generated Go struct, so a field cannot arrive here as a side effect of the server's configuration growing one. In particular the workspace's sync remote is EXCLUDED, in this and every future version, because remote URLs routinely embed credentials — as are the database bind host/port (advertising them invites clients to bypass this API and dial the database directly) and the loopback/non-loopback bind mode. TWO MEMBERS ARE OPTIONAL, and they are the only two that describe the SERVER's filesystem rather than the workspace's logical identity: `beads_dir` and `repo_root`. A client must be able to read them as absent. Everything a remote caller identifies a workspace by is elsewhere and stays required — `project_id`, `database`, `backend`, `dolt_mode` — and an absolute host path is not something a remote caller can act on in any case: it cannot open it. `bd serve` publishes both, so a client reading a `bd serve` today sees no change; what the relaxation buys is that a deployment which does not want to disclose its filesystem layout can withhold them and still serve a body that conforms to this document.
+/// description: The server's identity handshake.
 type ContextResponse {
   api_version: string,
   backend: string,
@@ -481,7 +481,7 @@ type ContextResponse {
   ...: any
 }
 
-/// description: One edge created with the issue. It carries `reverse` where `BatchCreateDependency` does not, because that operation's items have no id a target could point back at and this one's issue does.
+/// description: One edge created with the issue.
 type CreateIssueDependency {
   metadata?: MetadataValue,
   reverse?: bool = false,
@@ -489,7 +489,7 @@ type CreateIssueDependency {
   type: string { maxLength: 255, minLength: 1 }
 }
 
-/// description: One issue, its parent, its explicit edges and its waits-for gate, created as one act. It is FLAT rather than nesting the issue's fields under an `issue` member, unlike `UpdateIssueRequest`'s `patch`: a patch has to distinguish a member that is absent from one set to its zero value, and a create has no such distinction to make — an absent member is the workspace default, which is the same answer a nested object would have given. The issue members mirror `ApplyCreateItem` exactly, minus that schema's two plan-only members (`key` and `metadata_refs`, which name items of a request this operation has only one of). What this adds is the edge vocabulary that operation moves into `dep_add` items: `parent_id`, `inherit_labels_from_parent`, `dependencies` and `waits_for`.
+/// description: One issue, its parent, its explicit edges and its waits-for gate, created as one act.
 type CreateIssueRequest {
   acceptance_criteria?: string,
   actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
@@ -523,13 +523,13 @@ type CreateIssueRequest {
   waits_for?: CreateIssueWaitsFor
 }
 
-/// description: A typed `waits-for` edge from the new issue to a spawner whose children gate it. It records a readiness primitive; it does not define scheduling or execution policy. IT IS A TYPED MEMBER HERE AND A METADATA BLOB ON `POST /v0/beads/issues:batchApply`, and the difference follows the ROLE rather than taste: `CreateRequest.WaitsFor` is a typed field that gets the gate defaulted and the "must not duplicate an explicit edge" check, while that operation's `dep_add` item is one generic edge with no typed field to reach. One spelling per operation, and each is its role's.
+/// description: A typed `waits-for` edge from the new issue to a spawner whose children gate it.
 type CreateIssueWaitsFor {
   gate?: string { maxLength: 255 },
   spawner_id: string { maxLength: 255, minLength: 1 }
 }
 
-/// description: One circular blocking dependency: its members in EDGE ORDER, so `members[i]` blocks on `members[i+1]` and the last member blocks on the first. The closing edge is implied and is not repeated as a final member. The rotation is canonical — the lowest id comes first — which is what makes two snapshots of an unchanged workspace comparable.
+/// description: One circular blocking dependency: its members in EDGE ORDER.
 /// jsonschema = { x-go-type = "issueops.Cycle" }
 type Cycle {
   members: [ CycleMember ],
@@ -537,7 +537,7 @@ type Cycle {
   ...: any
 }
 
-/// description: One node on a dependency cycle. `id` is always present, and its presence is what proves the node is on the cycle. `issue` is the row behind it, and is ABSENT — never null — when this workspace holds no record for that id: a target in another repository's namespace, an `external:` reference, or a row whose edges outlived it. That absence means the node cannot be DESCRIBED here, never that it is not really on the cycle. `issue` is spelled as a bare `$ref` with no sibling keywords, following the codegen note at the top of this document.
+/// description: One node on a dependency cycle.
 /// jsonschema = { x-go-type = "issueops.CycleMember" }
 type CycleMember {
   id: string,
@@ -551,7 +551,7 @@ type CyclesPage {
   ...: any
 }
 
-/// description: Which beads to erase, and what to do about the beads that point at them. There is no predicate here — no status, no cutoff, no glob — and that absence is the reason this operation needs no require-a-filter gate: a caller cannot spell "everything" without typing every id. `additionalProperties: false`, so an unknown member is a `400` naming the member. On this operation a silently ignored member is the difference between orphaning a dependent and deleting it.
+/// description: Which beads to erase, and what to do about the beads that point at them.
 type DeleteIssuesRequest {
   actor?: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
   cascade?: bool = false,
@@ -561,7 +561,7 @@ type DeleteIssuesRequest {
   ids: [ string ] { minItems: 1, maxItems: 1000 }
 }
 
-/// description: What one delete did. Every number describes the SAME snapshot, because the guard, the deletion and the reference rewrite ran in one transaction. It is NOT `x-go-type`-pinned, for the reason `SweepResult` is not: there is no canonical Go struct whose JSON encoding is this contract. `bd delete --json` publishes these numbers under its own per-shape keys (`deleted_count`, `dependencies_removed`, and a scalar `deleted` on the single-id form), which are a stdout presentation rather than a wire type, so pinning would weld this body to one of them.
+/// description: What one delete did.
 type DeleteIssuesResult {
   deleted: integer,
   deleted_ids?: [ string ],
@@ -588,14 +588,14 @@ type Dependency {
   ...: any
 }
 
-/// description: One directed edge, as a REQUEST names it. It is not `Dependency`, which is the stored row `GET /v0/beads/dependencies` returns and carries the columns storage assigned; this is the three members a caller supplies.
+/// description: One directed edge, as a REQUEST names it.
 type DependencyEdge {
   depends_on_id: string { maxLength: 255, minLength: 1 },
   issue_id: string { maxLength: 255, minLength: 1 },
   type: string { maxLength: 255, minLength: 1 }
 }
 
-/// description: The stored edges of the named issues, plus the ids that named nothing. It is NOT a page: this operation has no limit and no cursor, because the number of issues asked about is what bounds it.
+/// description: The stored edges of the named issues, plus the ids that named nothing.
 type DependencyEdges {
   items: [ Dependency ],
   missing: [ string ],
@@ -608,13 +608,13 @@ type DependencyTreePage {
   ...: any
 }
 
-/// description: Each anchor's edge cardinality — the body of `GET /v0/beads/dependencies:count`. It is NOT a page and carries no total: the answer is per anchor, and a sum across anchors would double-count every edge whose two ends were both named. It is NOT `x-go-type`-pinned, for `IssueCount`'s reason: there is no canonical Go struct whose JSON encoding is this contract. The role answers with `issueops.EdgeCountResult`, whose members carry no JSON tags at all because nothing marshals it.
+/// description: Each anchor's edge cardinality — the body of `GET /v0/beads/dependencies:count`.
 type EdgeCounts {
   anchors: [ AnchorEdgeCount ],
   ...: any
 }
 
-/// description: One record of the durable events journal: a single committed issue mutation, as a replaying consumer receives it. THIS IS THE CLI'S RECORD. It is pinned to the same Go struct `bd events tail` and `bd events export` marshal one per line, so the JSONL a consumer reads from stdout and the elements of an `EventsPage.records` array are the same bytes for the same row. A committed golden fixture pins that encoding field by field. `issue` is the full issue state AFTER the mutation and is ALWAYS PRESENT, carrying the literal `null` on a delete — where there is no surviving row to describe. That is the one place this document's general "treat null as absent" rule does not apply to a member's meaning: a consumer must be able to tell a delete from a payload the server failed to record, so the member is emitted rather than omitted. `dep` and `comment` are the opposite: they are ABSENT on the ops that have no such half, because their absence says the op has none, not that one was empty.
+/// description: One record of the durable events journal: a single committed issue mutation, as a replaying consumer receives it.
 /// jsonschema = { x-go-type = "eventsjournal.Record" }
 type EventRecord {
   actor?: string,
@@ -628,7 +628,7 @@ type EventRecord {
   ...: any
 }
 
-/// description: One page of the journal plus the position of its end. THERE IS NO `has_more`, and that is deliberate rather than an omission. Every other page on this surface reports truncation with a boolean because its ordering is a query's; here the answer is a number the client already needs for its next request. Compare the last record's `seq` with `head`: equal means caught up, lower means keep reading. A full page proves nothing either way, and a `has_more` computed from the limit would be a second, weaker way to ask the same question.
+/// description: One page of the journal plus the position of its end.
 type EventsPage {
   head: integer { format: "int64" },
   records: [ EventRecord ],
@@ -715,7 +715,7 @@ type Issue {
   ...: any
 }
 
-/// description: One issue's derived blocking decoration. `blocked_by` and `blocks` are ASCENDING BY ID with repeats collapsed, and both are always present — an empty array, never null and never absent, so a client reads "nothing blocks this" from the answer rather than from a missing key. `parent` is absent when the issue has none and when the parent it has is closed.
+/// description: One issue's derived blocking decoration.
 /// jsonschema = { x-go-type = "issueops.IssueBlocking" }
 type IssueBlocking {
   blocked_by: [ string ],
@@ -726,14 +726,14 @@ type IssueBlocking {
   ...: any
 }
 
-/// description: The size of a matching set, and its buckets when `group_by` asked for them. It carries no items and no cursor: this is a number about a set, and the operations that return rows are `GET /v0/beads/issues` and `GET /v0/beads/issues:query`. ONE SCHEMA FOR BOTH SHAPES, because the grouped answer is the scalar answer plus one member rather than a different answer. See the operation's own description for why that is one operation and not two. It is NOT `x-go-type`-pinned, for `ReadyCount`'s reason: there is no canonical Go struct whose JSON encoding is this contract.
+/// description: The size of a matching set, and its buckets when `group_by` asked for them.
 type IssueCount {
   groups?: { ...: any },
   total: integer { format: "int64" },
   ...: any
 }
 
-/// description: An `Issue` with its labels, dependency edges and cardinalities — the body of `GET /v0/beads/issues/{id}`. `dependencies` and `dependents` carry FULL issue objects plus the edge type, not bare edges. Property semantics are documented on `Issue`.
+/// description: An `Issue` with its labels, dependency edges and cardinalities — the body of `GET /v0/beads/issues/{id}`.
 /// jsonschema = { x-go-type = "types.IssueDetails" }
 type IssueDetails {
   acceptance_criteria?: string,
@@ -809,7 +809,7 @@ type IssueDetails {
   ...: any
 }
 
-/// description: The fields to write. Every member is optional and PRESENCE is the signal: a member present is written, a member absent is untouched. An empty object is a `400` — a write that writes nothing is a client bug — except on `updateIssue` beside `claim: true`, where the claim is the write. This is a deliberate SUBSET of the fields an issue carries; the members it does not spell are future surface rather than oversights, and `updateIssue`'s own description says which and why. It now agrees with `ApplyPatchBody` on every member it publishes, and the two differ only in the SHAPE of two of them: `labels` is complete replacement here and an ordered add/remove/replace patch there, because that operation edits a set it did not compose. Everything else — down to the `metadata` algebra and the four nullable members — is one definition, so a caller cannot get a different answer for the same edit depending on which operation it sent.
+/// description: The fields to write.
 type IssuePatchBody {
   acceptance_criteria?: string,
   add_labels?: [ string { maxLength: 255 } ],
@@ -836,7 +836,7 @@ type IssuePatchBody {
   waiters?: [ string ]
 }
 
-/// description: An `Issue` plus relationship cardinalities. This is the element type of both `/v0/beads/ready` and `/v0/beads/issues`, matching what `bd ready --json` and `bd list --json` emit. Property semantics are documented on `Issue`.
+/// description: An `Issue` plus relationship cardinalities.
 /// jsonschema = { x-go-type = "types.IssueWithCounts" }
 type IssueWithCounts {
   acceptance_criteria?: string,
@@ -982,18 +982,18 @@ type MemoriesPage {
   ...: any
 }
 
-/// description: One entry of the workspace's persistent memory plane. NOT `x-go-type`-PINNED, for the reason `Setting` is not: the CLI marshals an ad-hoc map per verb, so there is no canonical Go struct whose JSON encoding is this contract, and minting one to pin to would mean changing what `bd recall --json` prints in order to satisfy a rule about not changing it. IT HAS NO `redacted` MEMBER, and that is the deliberate difference from `Setting`. Redaction there is a decision about the KEY NAME, which works because settings keys are configured names; memory keys are derived from the content, so the same rule would withhold a memory about credentials and serve one containing a credential under an innocuous slug. A configured bearer would not close that either — it admits a client to the whole surface rather than to particular keys — so this schema states the exposure rather than implying a protection it does not have.
+/// description: One entry of the workspace's persistent memory plane.
 type Memory {
   key: string,
   value: string,
   ...: any
 }
 
-/// description: One metadata value: ANY JSON value — string, number, boolean, null, array or object — because typed values enter through the explicit JSON metadata path and persist in older rows. It is not a string, and a client must not decode it as one. Where a member of this type is OMITTED, the key is absent; where it is present holding `null`, the key exists and holds null. Those are different states and this surface reports both.
+/// description: One metadata value: ANY JSON value — string, number, boolean, null, array or object.
 /// jsonschema = { nullable = true, x-go-type = "json.RawMessage", x-go-type-skip-optional-pointer = true }
 type MetadataValue = any
 
-/// description: RFC 9457 problem detail. This is the only error shape on this surface. The core declares `type`; this server never emits it, so `about:blank` is implied throughout.
+/// description: RFC 9457 problem detail.
 type Problem {
   actual_assignee?: string,
   actual_status?: string,
@@ -1034,14 +1034,14 @@ type Problem {
   ...: any
 }
 
-/// description: A page of query results. It is `ReadyPage`'s shape rather than `IssuesPage`'s, and the missing member is the point: a page of this operation carries no `next_cursor`, because a cursor is a keyset position in a database order and a predicate query's matching set is assembled outside the database.
+/// description: A page of query results.
 type QueryPage {
   has_more: bool,
   items: [ IssueWithCounts ],
   ...: any
 }
 
-/// description: The size of a ready set. It carries no items, no `has_more` and no cursor: this is a number about a set, and the operation that returns rows is `GET /v0/beads/ready`. It is NOT `x-go-type`-pinned, unlike the seven schemas above, and that is a decision rather than an omission: those seven are pinned because a canonical Go struct's JSON encoding IS the contract and a second wire struct would let the CLI's `--json` drift from these bodies. There is no canonical struct here — the CLI publishes this number inside its own stdout envelope's `pagination` member, which is not a wire type — so pinning would weld this body to a CLI presentation type instead of preventing a drift.
+/// description: The size of a ready set.
 type ReadyCount {
   total: integer { format: "int64" },
   ...: any
@@ -1053,7 +1053,7 @@ type ReadyPage {
   ...: any
 }
 
-/// description: One sweep of stale leases. Every member but `actor` is optional, and every scope member NARROWS the sweep; see the operation. `additionalProperties: false`, so an unknown member is a `400` naming the member — a narrowing term this server silently ignored would widen what is reverted.
+/// description: One sweep of stale leases.
 type ReclaimIssuesRequest {
   actor: string,
   any_replica?: bool,
@@ -1082,13 +1082,13 @@ type ReclaimedLease {
   ...: any
 }
 
-/// description: Names ONE issue, either by an id that already exists or by the `key` a create item earlier in the same request gave itself. EXACTLY ONE OF THE TWO IS SET, and both cases the schema cannot express are a `400`: both members set is a caller that cannot say which it meant, and neither set is a reference to nothing. (Spelling that as a schema alternation would need `oneOf`, which this document does not use — see `ApplyItem`.) A KEY REACHES BACKWARD ONLY where the ref ADDRESSES a row — an `update.target`, a `close.target`, either endpoint of a `dep_add`. The one exception is `create.metadata_refs`, whose values may reach forward or name their own item's key; the operation's description says why.
+/// description: Names ONE issue, either by an id that already exists or by the `key` a create item earlier in the same request gave…
 type Ref {
   id?: string { maxLength: 255, minLength: 1 },
   key?: string { maxLength: 255, minLength: 1 }
 }
 
-/// description: One issue's neighbors — the body of `GET /v0/beads/issues/{id}/related`. It is NOT a page: this operation has no limit and no cursor, and it names ONE anchor, so there is nothing for a `has_more` to be about. There is no `missing` beside `items`, unlike `DependencyEdges`. That member exists because a batch cannot report an absent anchor any other way without discarding the anchors it did find; here the single absent anchor is a 404. It is NOT `x-go-type`-pinned, for `EdgeCounts`' reason: there is no canonical Go struct whose JSON encoding is this envelope. The role answers with a bare slice of `issueops.RelatedIssue`, and THAT element is pinned — see `IssueWithDependencyMetadata`.
+/// description: One issue's neighbors — the body of `GET /v0/beads/issues/{id}/related`.
 type RelatedIssues {
   items: [ IssueWithDependencyMetadata ],
   ...: any
@@ -1113,7 +1113,7 @@ type RememberRequest {
   key?: string
 }
 
-/// description: One stored memory, plus whether storing it overwrote a previous value. It is `Memory`'s shape with `replaced` added rather than a composition of it, because this document repeats property lists instead of using `allOf` (see the note at the top of the file).
+/// description: One stored memory, plus whether storing it overwrote a previous value.
 type RememberedMemory {
   key: string,
   replaced: bool,
@@ -1132,7 +1132,7 @@ type RemoveDependencyResponse {
   ...: any
 }
 
-/// description: The outcome of removing one setting. IT CARRIES THE KEY AND NOTHING ELSE, and the absence is the contract rather than an unfinished shape. There is no `removed` flag because the storage seam discards the affected-row count on every implementation, so the member would be a value one of them had to invent — and no `value`, because reporting what was there would publish, on the one operation that withholds nothing, exactly the credential `GET /v0/beads/config/{key}` redacts.
+/// description: The outcome of removing one setting.
 type RemovedSetting {
   key: string,
   ...: any
@@ -1151,12 +1151,12 @@ type ReopenIssueResponse {
   ...: any
 }
 
-/// description: What to store under the key the path names. The key is not a member here: it has one spelling, and a body carrying it too would give one request two anchors and a question about what to do when they disagree. THERE IS NO `actor`, unlike every issue mutation on this surface, and no guard member either. This plane records no history entry to attribute a write on and holds no row version to compare, so both would be members with nothing behind them.
+/// description: What to store under the key the path names.
 type SetSettingRequest {
   value: string
 }
 
-/// description: One entry of the workspace's stored settings plane. THIS SCHEMA IS DELIBERATELY NOT `x-go-type`-PINNED, and it is one of the two ROW schemas on this surface that is not — `Memory` is the other. (Envelopes and page wrappers are unpinned as a class, for a different reason: they are new wire surface with no prior implementation. `TestWireTagBijection`'s `pinnedSchemas` is the authority on what is pinned.) The fourteen pinned schemas above are pinned because a canonical Go struct already IS the contract — `types.Issue`'s JSON encoding is what `bd show --json` emits. A setting has no such struct: the CLI marshals an ad-hoc `map[string]string` per verb, so there is nothing to pin TO, and minting a type to pin to would mean changing what `bd config get --json` prints in order to satisfy a rule about not changing it. The two surfaces are still one shape where they overlap — `key` and `value` are spelled as the CLI spells them — and they diverge in exactly one deliberate place, `redacted`, which exists because a bearer on this surface is optional, shared and surface-wide — it cannot decide that one caller may read a credential and another may not — while the CLI requires access to the database anyway.
+/// description: One entry of the workspace's stored settings plane.
 type Setting {
   key: string,
   redacted: bool,
@@ -1171,7 +1171,7 @@ type SettingsPage {
   ...: any
 }
 
-/// description: Workspace summary counts. Two of them are DEPENDENCY-AWARE and two are structurally always zero; both facts are stated on the properties themselves, because every number here is the same JSON type and nothing else on the wire distinguishes them. This is the struct `bd status --json` marshals under `summary`, pinned so the two surfaces are one compatibility domain.
+/// description: Workspace summary counts.
 /// jsonschema = { x-go-type = "types.Statistics" }
 type Statistics {
   average_lead_time_hours: number,
@@ -1189,14 +1189,14 @@ type Statistics {
   ...: any
 }
 
-/// description: The same envelope `bd status --json` prints, minus one member: the CLI also carries `recent_activity`, which every shipped code path leaves absent, so it is not published here.
+/// description: The same envelope `bd status --json` prints, minus one member.
 type StatsResponse {
   blocked_count_skipped: bool,
   summary: Statistics,
   ...: any
 }
 
-/// description: Which closed beads to clear. The predicate is FIXED at "closed beads of one tier" and the two narrowing members only narrow it: there is no status, no assignee, no label and no free-text query here, because every one of those would be another way to spell a destructive selection that a caller could get subtly wrong. `additionalProperties: false`, so an unknown member is a `400` naming the member — the same posture the query-parameter rule takes, and for the same reason: on this operation a silently ignored narrowing term widens what is erased.
+/// description: Which closed beads to clear.
 type SweepRequest {
   actor?: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
   closed_before?: string { format: "date-time" },
@@ -1209,7 +1209,7 @@ type SweepRequest {
   tier: "ephemeral" | "durable" | "wisps-plane"
 }
 
-/// description: What one sweep did. Every number describes the SAME snapshot, because the selection and the deletion ran in one transaction. It is NOT `x-go-type`-pinned, for the reason `ReadyCount` is not: there is no canonical Go struct whose JSON encoding is this contract. The CLI publishes these numbers under its own per-command keys (`purged_count`, `pruned_count`), which are a stdout presentation rather than a wire type, so pinning would weld this body to one of them.
+/// description: What one sweep did.
 type SweepResult {
   dependencies: integer,
   dry_run: bool,
@@ -1223,7 +1223,7 @@ type SweepResult {
   ...: any
 }
 
-/// description: The candidates a sweep declined to delete, bucketed by WHY. They are separate counters rather than one number because they mean different things: `pinned`, `referenced`, `live_dependent` and `retention_required` are PROTECTIONS, and the other four are the sweep declining to trust its own input.
+/// description: The candidates a sweep declined to delete, bucketed by WHY.
 type SweepSkips {
   closed_at_or_after_cutoff: integer,
   live_dependent?: integer,
@@ -1236,7 +1236,7 @@ type SweepSkips {
   ...: any
 }
 
-/// description: One node of a walked dependency tree: a full issue plus where the walk reached it. Property semantics for the issue members are documented on `Issue`. The tree is FLAT. A node's place in it is read from `depth` and `parent_id`, not from nesting, and a subtree is contiguous in `items`.
+/// description: One node of a walked dependency tree: a full issue plus where the walk reached it.
 /// jsonschema = { x-go-type = "types.TreeNode" }
 type TreeNode {
   acceptance_criteria?: string,
