@@ -2917,9 +2917,12 @@ One flat field condition. `isType` tests the resource's type — by refinement M
     path (`[]`) names no root and is malformed the same way (`400` `invalid-parameter`) — and a
     scope MUST NOT resolve it against the body (so a filter on `["id"]` names the resource's
     identity, never a body member called `id`). A first segment that IS an envelope field but whose
-    named sub-member is absent on a given resource is a NO-MATCH for that resource, not a fault. The
-    same grammar and roots govern `list`'s `where`, `export`'s `where`, and a write's
-    `precondition`.
+    named sub-member is ABSENT on a given resource is never a fault; what absence decides is
+    OPERATOR-KEYED. `missing` MATCHES — absence is exactly what it tests. Every other field-bearing
+    arm — `has`, `compare` (every `op`, `ne` included), `matches`, `contains`, `containsAny` and
+    `excludes` — is a NO-MATCH for that resource. A member PRESENT with the value `null` is present,
+    not absent: `has` matches it and `missing` does not. The same grammar, roots and absence table
+    govern `list`'s `where`, `export`'s `where`, and a write's `precondition`.
   - |
     Wire encoding — every protocol DU is INTERNALLY-TAGGED with a `kind` discriminator = the arm
     name in kebab-case (the convention of [[core.lumen#Outcome]], [[core.lumen#ChangeEvent]]), NEVER
@@ -2949,9 +2952,9 @@ type listCondition = union {
   compare     { field: FieldPath, op: "eq"|"ne"|"lt"|"le"|"gt"|"ge"|"in", value: any }
   ---: Match a field's text against a pattern (substring, glob, or regex).
   matches     { field: FieldPath, pattern: string, using: "substring"|"glob"|"regex" }
-  ---: The field is present.
+  ---: The field is present (a `null` value counts as present).
   has         { field: FieldPath }
-  ---: The field is absent.
+  ---: The field is absent — the one arm that matches absence.
   missing     { field: FieldPath }
   ---: A list field contains the value.
   contains    { field: FieldPath, value: any }
@@ -2965,6 +2968,7 @@ type listCondition = union {
 }
 ```
 
+- `missing` — The field is absent. It is the one arm an absent field MATCHES; on every other arm an absent field is a no-match, never a fault, and the same holds when the condition is a write's `precondition`.
 - `isType` — Test a resource's type against `type` — by refinement MEMBERSHIP (the "is it an issue?" test: the resource's type IS-A `type`) or by exact equality. IS-A reads the resource type's frozen `supertypes` ([[core.lumen#BeadType]]) — `type ∈ supertypes ∪ { leaf type }` — NOT a type-path prefix scan, so it sees cross-authority refinement a path prefix cannot. `type` is a [[core.lumen#TypeRef]] (authority optional; relative resolves in-scope).
 
 #### `FieldPath`
