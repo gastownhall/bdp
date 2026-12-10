@@ -245,6 +245,10 @@ MODIFIERS = ('computed', 'readonly', 'initOnly',
              'unique', 'acyclic', 'abstract')
 # A field-level `/// jsonschema = { … }` line is carried to the field it precedes as this prefix
 # (see pass 1), so the attribute travels with the field through record splitting.
+# The non-greedy `.*?` stops at the first `}@`. That is the prefix's own end as long as no `}`
+# inside the attribute is directly followed by `@`: true of every map it carries, nested
+# `items = { … }` included, because the carrier always writes ` }@` after the closing brace
+# of the whole map and the attribute values themselves never contain `}@`.
 FIELD_JS = re.compile(r'^@js\{(.*?)\}@\s*', re.S)
 
 def apply_field_js(sch, js):
@@ -323,11 +327,17 @@ while i < n:
                 i += 1; continue                    # interior blank / param-/// / comment (bdepth>0)
             code = re.sub(r'\s+//.*$', '', ln)
             if field_js is not None:                # carry it to the field it precedes
+                if not re.match(r'^\s*(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\??\s*:', code):
+                    sys.exit(f"lumen-to-jsonschema: a `jsonschema` attribute in {name} is "
+                             f"followed by `{code.strip()}`, not a member; it would be dropped")
                 code = re.sub(r'^(\s*)', lambda m: f'{m.group(1)}@js{{ {field_js} }}@ ', code, count=1)
                 field_js = None
             body.append(code)
             bdepth += code.count('{') + code.count('[') - code.count('}') - code.count(']')
             i += 1
+        if field_js is not None:
+            sys.exit(f"lumen-to-jsonschema: a `jsonschema` attribute ends {name} with no member "
+                     f"after it; it would be dropped")
         decls.append({'name': name, 'desc': desc, 'js': js_hint, 'body': body})
         desc, js_hint = None, {}
         continue
