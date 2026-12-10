@@ -5,7 +5,7 @@
       "path": "stdlib/query",
       "operation": "query",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "summary": "The full query — list's rich sibling.",
       "parameters": [
         {
@@ -40,7 +40,7 @@
       "path": "stdlib/search",
       "operation": "search",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "search",
       "summary": "Ranked text search over resource bodies in `scope` — the matches for `text`, best first.",
       "parameters": [
@@ -81,7 +81,7 @@
       "path": "stdlib/graph",
       "operation": "graph",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "graph",
       "summary": "Traverse relationships from one or more roots into a `Subgraph`.",
       "parameters": [
@@ -137,7 +137,7 @@
       "path": "stdlib/count",
       "operation": "count",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "count",
       "summary": "The number of current resources in `scope` matching `where`.",
       "parameters": [
@@ -158,7 +158,7 @@
       "path": "stdlib/getMany",
       "operation": "getMany",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "get",
       "summary": "Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot.",
       "parameters": [
@@ -179,7 +179,7 @@
       "path": "stdlib/stale",
       "operation": "stale",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "summary": "Resources not updated within `olderThan` — the \"possibly abandoned\" view (native `bd stale`).",
       "parameters": [
         {
@@ -204,7 +204,7 @@
       "path": "stdlib/duplicates",
       "operation": "duplicates",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "summary": "Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical.",
       "parameters": [
         {
@@ -229,7 +229,7 @@
       "path": "stdlib/similar",
       "operation": "similar",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "summary": "Similar (not identical) resource PAIRS, ranked — the fuzzy counterpart to `duplicates` (native `bd find-duplicates`).",
       "parameters": [
         {
@@ -269,7 +269,7 @@
       "path": "stdlib/lint",
       "operation": "lint",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "summary": "Validate resources against their TYPE's declared requirements and report what is missing/ill-formed.",
       "parameters": [
         {
@@ -325,7 +325,7 @@
       "path": "stdlib/reflect",
       "operation": "reflect",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "summary": "Enumerate the PackageMembers a scope hosts.",
       "parameters": [
         {

@@ -128,6 +128,10 @@ for op in ops:
         "safe": op['kind'] == 'fn' or (op['markers'] or '').strip() == 'safe',
         "idempotent": (op['markers'] or '').strip() == 'idempotent',
     }
+    # A safe callable is idempotent by definition (RFC 9110 §9.2.2: safe methods are
+    # idempotent): repeating a read changes nothing. Emitting `safe: true, idempotent: false`
+    # told a client it must not retry a read.
+    entry["idempotent"] = entry["idempotent"] or entry["safe"]
     if op.get('cli'):
         entry["cli"] = op['cli']
     if op['desc']:
