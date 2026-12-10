@@ -11,6 +11,16 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Each read's declared return type now says which access patterns it accepts. No wire
+  change.** The declared types did not carry the decision: `snapshot<T>` meant `page` only on
+  `list` and `revisions`, `jsonl` only on `export`, and the caller's choice on the stdlib
+  `query`, while `pull` — the one read where the caller picks among all three — declared
+  `Page<any>`. The streaming model now states two levels. A SEQUENCE type leaves the pattern to
+  the caller: `source<T>` (live; `page`, `jsonl` or `sse`) and `snapshot<T>` (finite; `page` or
+  `jsonl`). A PATTERN type fixes it: `Page<T>`, `jsonl<T>`, `sse<T>`. Four signatures change to
+  match what each read already accepts: `pull` returns `source<any>`, `list` and `revisions`
+  return `Page<Resource>`, `export` returns `jsonl<ExportRecord>`. No request, response, status
+  or requirement changes; a client or service that conformed before conforms now.
 - **Aliases are stored data; one answer for a `put` at an alias name; writes under a
   reserved root are refused by default (#589, #504, #635).** Three statements about an
   alias could not all hold: the `Alias` section called it an ordinary bead that a client

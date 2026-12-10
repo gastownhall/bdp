@@ -1027,7 +1027,7 @@ type RelationshipType is BeadType {
 
 ## 2.2 Channels & the streaming model — pull, push
 
-A channel carries a sequence of events; `pull` reads it and `push` writes it. A read of a sequence is one of two natures: a LIVE feed (`pull` a channel) is a `source<T>`; a FINITE cut (a scope listing, a resource's history, an export) is a `snapshot<T>`. BDP offers one streaming convention over both; the nature decides which transport forms are valid (see the streaming model below).
+A channel carries a sequence of events; `pull` reads it and `push` writes it. A sequence is one of two natures: a LIVE feed (a channel) or a FINITE cut (a scope listing, a resource's history, an export). BDP offers one streaming convention over both, and a read's declared return type says which access patterns it accepts (see the streaming model below).
 
 A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics. Its resource is `rep<Channel>`.
 
@@ -1081,32 +1081,45 @@ type Retention = union {
 | `Window` | `{ by: "time" \| "count" \| "size", amount: integer }` | Resumable within a trailing window, bounded by time, count, or size. |
 | `Compacted` | `{ window?: Retention }` | Compacted to latest-per-key; an optional window bounds the compacted tail. |
 
-**The streaming model: two natures, three encodings, cursors, windows.**
+**The streaming model: two sequence types, three pattern types, cursors, windows.**
 
-A read of an ordered, resumable sequence of `T` has one of two NATURES, and the nature — not the reader — decides which transport encodings are valid:
+A read of an ordered, resumable sequence of `T` declares one of five return types. The declared type is the whole statement of which access patterns the read accepts: a `format` outside it faults `400`.
 
-- `source<T>` — a LIVE feed: a changefeed or declared stream, `pull`ed from a Channel. It has a live edge that keeps growing.
-- `snapshot<T>` — a FINITE cut: `list` (a scope's current resources), `revisions` (one resource's history), `export` (a scope backup), and the stdlib `query`. Taken as of a cursor; nothing follows it.
+Two SEQUENCE types leave the pattern to the caller (the `--format` / Accept arm):
 
-A reader consumes either in one of three transport encodings — each a typed projection the nature declares support for (the `--format` / Accept arm):
+- `source<T>` — a LIVE feed: a changefeed or declared stream, read from a Channel. It has a live edge that keeps growing. The caller picks `page`, `jsonl` or `sse`.
+- `snapshot<T>` — a FINITE cut, taken as of a cursor; nothing follows it. The caller picks `page` or `jsonl`.
 
-| encoding | type | wire | valid on | notes |
-|---|---|---|---|---|
-| windowed | `page<T>` | `application/json` | source · snapshot | one request → one `Page<T>` |
-| bulk | `jsonl<T>` | `application/jsonl` | source · snapshot | the whole sequence, one `T` per line |
-| live | `sse<T>` | `text/event-stream` | source only | follow the feed as it grows |
+Three PATTERN types fix it — the read has exactly one wire shape:
 
-`page<T>` and `jsonl<T>` are PULL/drainable, so they fit either nature. `sse<T>` is the only PUSH encoding — it follows a live edge — so it is LIVE-ONLY: a `source` may select it; a `snapshot` has nothing to follow and the encoding is not in its support set (so the invalid cell is unrepresentable in the type, not merely a runtime fault; the `400` survives only as the raw-wire guard for a client that hand-forges `?format=sse`). `page<T>` is NOT a new type — it is the existing `Page` window ([Page](#Page)) parameterized on `T` (shorthand for `Page<T>`).
+| pattern | type | wire | notes |
+|---|---|---|---|
+| windowed | `Page<T>` | `application/json` | one request → one window ([Page](#Page)) |
+| bulk | `jsonl<T>` | `application/jsonl` | the whole sequence, one `T` per line |
+| live | `sse<T>` | `text/event-stream` | follow the feed as it grows |
+
+What each read declares:
+
+| read | declares | accepts |
+|---|---|---|
+| `pull` | `source<T>` | `page` · `jsonl` · `sse` |
+| stdlib `query` | `snapshot<Resource>` | `page` · `jsonl` |
+| `list`, `revisions` | `Page<Resource>` | `page` |
+| `export` | `jsonl<ExportRecord>` | `jsonl` |
+
+`page` and `jsonl` are PULL/drainable, so they fit a live feed or a finite cut. `sse` is the only PUSH encoding — it follows a live edge — so only a `source<T>` (or a read declaring `sse<T>`) carries it: a finite cut has nothing to follow, so the invalid cell is unrepresentable in the type, not merely a runtime fault (the `400` survives as the raw-wire guard for a client that hand-forges `?format=sse`). The same holds for `jsonl` on `list` and `revisions`, whose type is `Page<Resource>`. `page<T>` names the `page` pattern of a sequence type; it is NOT a new type — it is the existing `Page` window ([Page](#Page)) parameterized on `T` (shorthand for `Page<T>`).
+
+The reads of a finite cut — `list`, `revisions`, `export` and the stdlib `query` — are called SNAPSHOT reads throughout, whichever of these types each declares.
 
 ```
 One Cursor spans all three encodings of a `source`: page in json, catch up in jsonl,
 hand the same cursor to sse to go live.
 The transport enum is `Transport`, the response window is `Page`, and the request
 bundle is `ReadRequest` — ONE request type, shared by every read; its valid `format`
-set is DERIVED from the nature (a `source` admits `sse`, a `snapshot` does not).
-RESOLVED (return unified): the WINDOWED reads — `pull` (source) / `list` · `revisions` ·
-the stdlib `query` (snapshot) — wire-return a `Page` window `{ items, cursor, head? }`.
-The nature is the logical sequence; `Page` is its one-request window, the universal read
+set is DERIVED from the read's declared return type (the table above).
+RESOLVED (return unified): on the `page` pattern every read — `pull` / `list` ·
+`revisions` · the stdlib `query` — wire-returns a `Page` window `{ items, cursor, head? }`.
+The sequence is the logical whole; `Page` is its one-request window, the universal read
 envelope, so `list`/`query` return a Page, NOT a bare array. `export` is the one
 exception: a bulk BACKUP, it is a `jsonl` stream self-framed by `ExportBegin`/`ExportEnd`,
 not a Page. `cursor`
@@ -1259,7 +1272,7 @@ Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stre
 fn pull(
     channel: unpinned<Channel>,
     request: ReadRequest
-  ) -> Page<any>
+  ) -> source<any>
 ```
 
 | Parameter | Type | Description |
@@ -1267,7 +1280,7 @@ fn pull(
 | `channel` | `unpinned<Channel>` | The channel to read — the changefeed or a declared stream. |
 | `request` | `ReadRequest` | Where to resume, how much, and the transport (see [ReadRequest](#ReadRequest)). |
 
-**Returns** `Page<any>` — One finite page of a stream — the windowed floor every service offers: one request, one page, nothing held open.
+**Returns** `source<any>`
 
 Append one or more events to a Channel. The pusher offers a batch and the channel accepts what it can take now — `push` is non-blocking: it accepts a prefix, defers the rest under backpressure, and the pusher re-offers from `acceptedThrough + 1`. The pusher owns the pump. A keyed event (carrying a pusher-assigned `ordinal`) is idempotent — a re-push is a benign no-op. `jsonl` body (bulk).
 
@@ -1957,13 +1970,13 @@ return (`retired: true`, `body: null`) and is reachable by pinning that `Rev`.
 
 > **Open** — the CLIENT side of the recycled-id retry. A `reusable` scope must now > advertise a guard on `delete` ([IdModel](#IdModel)), so the mechanism is always > there; what is not yet stated is whether a client retrying a `delete` under `reusable` > MUST use it. Offering a guard does not oblige anyone to reach for it, and an unguarded > retry stays unsafe: A deletes X, the response is lost, B legitimately takes the freed > id, and A's retry destroys B's resource — reporting success, so A cannot learn it from > the result. `delete`'s idempotency makes the STATUS stable, never the effect. The > obligation would sit beside the reference rule in [IdModel](#IdModel). Note that on a > `reusable` scope the guard is the ONLY such instrument: the parallel safety net for a > reference, a pinned revision, does not exist there, because `reusable` requires > `unversioned` ([ScopeCapabilities](#ScopeCapabilities)). That makes the question sharper, not > softer — there is nothing else for a careful client to reach for.
 
-A collection of current resources in a scope, as a snapshot<Resource> (a FINITE cut). `where` is a Filter (the flat low bar every service supports); the full boolean/traversal `query` is a stdlib capability (query). Snapshot — `--format page` only; `jsonl` and `sse` fault `400` (a windowed resource read, not a bulk stream).
+A collection of current resources in a scope — a FINITE cut, read one `Page<Resource>` at a time. `where` is a Filter (the flat low bar every service supports); the full boolean/traversal `query` is a stdlib capability (query). Snapshot — `--format page` only; `jsonl` and `sse` fault `400` (a windowed resource read, not a bulk stream).
 
 <a id="list"></a>
 
 ### `list`
 
-A collection of current resources in a scope, as a snapshot<Resource> (a FINITE cut).
+A collection of current resources in a scope — a FINITE cut, read one Page<Resource> at a time.
 
 ```lumen
 fn list(
@@ -1991,7 +2004,7 @@ fn revisions(
     resource: unpinned<any>,
     select?:  selector,
     request?: ReadRequest
-  ) -> snapshot<Resource>
+  ) -> Page<Resource>
 ```
 
 | Parameter | Type | Description |
@@ -2000,7 +2013,7 @@ fn revisions(
 | `select?` | `selector` | Projection per revision — ids-only vs full representations. |
 | `request?` | `ReadRequest` | Streaming controls — resume cursor, limit, transport (`page` only). |
 
-**Returns** `snapshot<Resource>` — An untyped representation — `rep<any>`. Used where the body type is unknown or open (a mixed listing, a generic read).
+**Returns** `Page<Resource>` — One finite page of a stream — the windowed floor every service offers: one request, one page, nothing held open.
 
 **Read-shaping & patch bodies (shared by the reads above).**
 
@@ -2531,7 +2544,7 @@ fn export(
     select?:    selector,
     revisions?: bool,
     request?:   ReadRequest
-  ) -> snapshot<ExportRecord>
+  ) -> jsonl<ExportRecord>
 ```
 
 | Parameter | Type | Description |
@@ -2542,7 +2555,7 @@ fn export(
 | `revisions?` | `bool` | Emit every revision in order (a true backup) instead of current state. |
 | `request?` | `ReadRequest` | Streaming controls — resume cursor, limit. |
 
-**Returns** `snapshot<ExportRecord>` — One line of an export.
+**Returns** `jsonl<ExportRecord>` — One line of an export.
 
 - `where` — Restrict the export to matching resources — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `partial` (see [Filter](#Filter), [ExportBegin](#ExportBegin)).
 - `select` — Project each exported resource — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `partial` ([ExportBegin](#ExportBegin)). Honored iff the scope advertises [ExportCaps](#ExportCaps) `selector`; a scope advertising `selector: false` faults `400`.

@@ -499,7 +499,7 @@ fn pull(
     channel: unpinned<Channel>,
     /// description: Where to resume, how much, and the transport (see [[core.lumen#ReadRequest]]).
     request: ReadRequest
-  ) -> Page<any>
+  ) -> source<any>
 
 ## push
 /// bdp = { kind = "primitive", primitive = "push" }
@@ -835,7 +835,7 @@ idempotent command delete(
 
 ## list
 /// bdp = { kind = "primitive", primitive = "list" }
-/// description: A collection of current resources in a scope, as a snapshot<Resource> (a FINITE cut).
+/// description: A collection of current resources in a scope — a FINITE cut, read one Page<Resource> at a time.
 /// openapi = { operationId = "list", method = "GET", pathItem = "scope", tags = ["Core"], params = { where = { in = "query", schema = "Filter", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false }, sort = { in = "query", schema = "[SortKey]", required = false }, after = { in = "query", schema = "Cursor", required = false }, limit = { in = "query", schema = "number", required = false }, format = { in = "header", name = "format", schema = "Transport", required = false } }, success = { status = 200, schema = "ResourcePage" }, problem = { status = [400] } }
 fn list(
     /// description: The scope to list.
@@ -853,7 +853,7 @@ fn list(
     sort?:   [ SortKey ],
     /// description: Streaming controls — resume cursor, limit, transport (`page` only).
     request?: ReadRequest
-  ) -> snapshot<Resource>
+  ) -> Page<Resource>
 
 ## revisions
 /// bdp = { kind = "primitive", primitive = "revisions" }
@@ -866,7 +866,7 @@ fn revisions(
     select?:  selector,
     /// description: Streaming controls — resume cursor, limit, transport (`page` only).
     request?: ReadRequest
-  ) -> snapshot<Resource>
+  ) -> Page<Resource>
 
 ## selector
 /// description: A read projection over a representation — include/omit subtrees (JSON Pointer) and expand.
@@ -1114,7 +1114,7 @@ fn export(
     revisions?: bool,
     /// description: Streaming controls — resume cursor, limit.
     request?:   ReadRequest
-  ) -> snapshot<ExportRecord>
+  ) -> jsonl<ExportRecord>
 
 ## ImportStrategy
 /// description: How `import` merges — strategy and id remap.
