@@ -1456,12 +1456,16 @@ type DeleteOutcome = {
 
 #### One operation per command, for one resource or many
 
+Every CLI command has exactly one BDP operation, and the command sends it. Where a core
+primitive does the same work, the client uses the primitive ONLY when the scope does not offer
+the operation; otherwise it refuses. Two things follow. A service applies its own policy by how
+it implements the operation. And the CLI does not move when a primitive does.
+
 `bd show` and `bd delete` send one operation whether they name one id or many: `showResources`
-and `deleteResources` take a list. The answer has one shape however many ids were named. A
-client whose scope does not offer the operation falls back to the core primitive for a single
-id ([[core.lumen#show]], [[core.lumen#delete]]) and refuses several ids; it does not fan out one
-request per id. §3.7 to §3.9 add the same kind of operation for `bd update`, `bd list` and
-`bd history`.
+and `deleteResources` take a list, and the answer has one shape however many ids were named.
+Without the operation, a client falls back to the core primitive for a single id
+([[core.lumen#show]], [[core.lumen#delete]]) and refuses several ids; it does not fan out one
+request per id. §3.7 to §3.9 add the operations for `bd update`, `bd list` and `bd history`.
 
 ### §3.6 `reflect`
 
