@@ -261,6 +261,26 @@ What bd prints, and where each part comes from:
   is arguably a read and not a traversal. The other homes are the issue package (which can
   project both directions as computed members, for issues only) and the standard library's
   `graph` (for traversal). See [#770](https://github.com/gastownhall/bdp/issues/770).
+- **Which shape.** There are two, and neither is ruled. The other is draft
+  [#772](https://github.com/gastownhall/bdp/pull/772), which is written as Core text. They
+  agree on what counts as a relationship, on `get` only at the current revision, on a true
+  `total`, and on answering beside the envelope. They differ here:
+
+  | | This note | #772 (at `bc52a7af`) |
+  |---|---|---|
+  | The request | two clauses, `outbound` and `inbound`, each an object | one clause, `relationships: ["outbound", "inbound"]`, also `?relationships=` |
+  | The answer | two members, each `{ total, items }` | one member, `relationships: { total, items }`, each item carrying its `direction` |
+  | `total` | one for each direction | one across the directions asked for |
+  | The cap | the client's `limit`, in each direction | the service's advertised `maxItems`, across both |
+  | A filter by type | `types` | none |
+  | The far end | `far`, a reference, and `rep` when `far` is asked for | `opposite`, a reference only |
+  | A far end the caller cannot read | the item stays, with no `rep` | the relationship is left out and not counted |
+  | The capability | `relationships: true`, `relationshipsFar: true` | `relationships: { maxItems? }` |
+  | The validator | none on an answer that carries relationships | the resource's own, which covers the resource and not the list |
+
+  What a trial should settle: whether one cap across both directions is enough when one
+  direction is very long (an issue with thousands of dependents and three dependencies), and
+  whether a client needs a count for each direction.
 - **Whether `far` is in.** The narrow form is type, id and reference only. It is smaller, and
   a client then prints ids with no titles. Both forms run here: start the stand-in with and
   without `--no-far` and compare.
