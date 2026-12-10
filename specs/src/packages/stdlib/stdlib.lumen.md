@@ -340,20 +340,19 @@ A finite sequence of `T`, yielded by an operation and walked with [[stdlib.lumen
 ```lumen!
 ---: A finite sequence of `T`, yielded by an operation and walked with `enumerate`.
 type Enumeration<T> is Bead {
-  ---: |
-    True when the items and their order are fixed for the life of this enumeration; false when
-    each page is evaluated against current state.
+  ---: True when the items and their order are fixed for the life of this enumeration.
   pinned:     bool,
 
-  ---: |
-    The position in the changefeed of the enumeration's own scope that the items reflect: nothing
-    after it is included. Present only when `pinned` and the items are that scope's resources.
+  ---: The changefeed position the items reflect; nothing after it is included.
   asOf?:      Ordinal,
 
   ---: After this instant the service MAY retire the enumeration.
   expiresAt?: Timestamp
 }
 ```
+
+- `pinned` — when false, each page is evaluated against current state.
+- `asOf` — a position in the changefeed of the enumeration's own scope. Present only when `pinned` and the items are that scope's resources.
 
 ```yaml
 id: req.enumeration-contract

@@ -53,10 +53,10 @@ type Sort = {
 
 /// description: A finite sequence of `T`, yielded by an operation and walked with `enumerate`.
 type Enumeration<T> is Bead {
-  /// description: True when the items and their order are fixed for the life of this enumeration; false when each page is evaluated against current state.
+  /// description: True when the items and their order are fixed for the life of this enumeration.
   pinned:     bool,
 
-  /// description: The position in the changefeed of the enumeration's own scope that the items reflect: nothing after it is included. Present only when `pinned` and the items are that scope's resources.
+  /// description: The changefeed position the items reflect; nothing after it is included.
   asOf?:      Ordinal,
 
   /// description: After this instant the service MAY retire the enumeration.
