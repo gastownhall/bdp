@@ -113,9 +113,9 @@ def build_units(doc):
 
     # §1 types
     units.append(Unit(heading='Types', level=2, prose=[
-        'One Lumen type per component schema (names verbatim). The paragraph under each '
-        "heading is the type's description; field-level descriptions are recovered as "
-        'prose bullets.']))
+        'One Lumen type per component schema (names verbatim). Each type carries its '
+        'description as an explicit `---:` attribute; field-level descriptions are recovered '
+        'as prose bullets.']))
     for name, s in schemas.items():
         if not isinstance(s, dict):
             o2l.gap(name, 'schema is not an object'); continue
@@ -123,10 +123,6 @@ def build_units(doc):
         prose = []
         if s.get('description'):
             prose.append(_md_escape_inline(s['description']))
-            # the paragraph under the heading IS the declaration's description (donnabox/lumen#47):
-            # the extractor lifts it back, so the fence does not repeat it
-            if dl and dl[0] == '/// description: ' + prose[0]:
-                dl = dl[1:]
         decl = las.style('\n'.join(dl), 'v0.lumen.md')
         fb = _field_docs_md(s)
         if fb:

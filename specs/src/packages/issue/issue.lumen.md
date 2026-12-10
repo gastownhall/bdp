@@ -6,7 +6,7 @@ The `issue` package models a unit of work (an **Issue**) and the dependency grap
 
 This file is the source of truth. The generators read the declarations in the ` ```lumen! ` fences below, extracted in document order by `scripts/lumen-md-extract.py`. Everything outside those fences is prose and is not extracted. Inside the fences, every attribute is a `---` line of YAML (donnabox/lumen#47): `---: text` is a description (Markdown), and `---key: value` (no space after `---`) carries keyed metadata such as CLI hints. When it extracts the fences, `scripts/lumen-md-extract.py` lowers them to the one-line `/// key: value` form the generators read. The older `specs/src/packs/issue/issue.lumen` is kept until a removal decision but is no longer a generation source.
 
-Each declaration follows one layout: a heading naming it; one or two sentences that are its description; its fence, in which each field, parameter, union option and return clause carries its own `---:` description; then free-form prose. What a conforming service must do is stated separately, in the **requirements** that follow. A requirement is a prose section introduced by a ` ```yaml ` block carrying its `id`, `type: requirement`, and `applies-to` (the declarations it governs). Each one names a single testable constraint.
+Each declaration follows one layout: a heading naming it; a sentence or two of prose introducing it; its fence, which opens with the declaration's own short `---:` description and in which each field, parameter, union option and return clause carries its own `---:` description; then free-form prose. What a conforming service must do is stated separately, in the **requirements** that follow. A requirement is a prose section introduced by a ` ```yaml ` block carrying its `id`, `type: requirement`, and `applies-to` (the declarations it governs). Each one names a single testable constraint.
 
 ## Design principles
 
@@ -41,7 +41,6 @@ A unit of work. It holds its own work, lifecycle and lease state; its dependency
 ---: |
   Issue — a unit of work. `owner`/`assignee` are native human strings, deliberately NOT BDP refs
   (outside BDP attribution).
-
 type Issue is Bead {
   ---: The issue's one-line title; required, 1–255 characters.
   ---cli.positional: 0
