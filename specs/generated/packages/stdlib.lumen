@@ -246,6 +246,22 @@ type MissingRef = {
   retired?: bool
 }
 
+/// description: Experimental: the current resources in a scope, as a channel.
+/// bdp.path: stdlib/list
+fn list(
+    /// description: Where to look.
+    scope: Scope,
+
+    /// description: The flat filter, as on core `list`.
+    where?: Filter,
+
+    /// description: The sort keys, primary first.
+    sort?: [ SortKey ],
+
+    /// description: Projects each resource.
+    select?: selector
+  ) -> ref<Channel>
+
 /// description: A general-purpose scoped key-value entry.
 type KvEntry is Bead {
   /// description: The entry's value, opaque text. The key is the resource `id`.

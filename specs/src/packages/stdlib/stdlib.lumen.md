@@ -3,7 +3,7 @@
 The `stdlib` package holds the shared types and cross-cutting operations that sit above core. It has three parts:
 
 - **§1, the annotation model** — `Annotation`, and its two concrete kinds, `Comment` and `Label`.
-- **§2, the standard operations** — `query`, `search`, `graph`, `batch`, `count` and `getMany`, which extend core's primitive floor (`get` and `list`).
+- **§2, the standard operations** — `query`, `search`, `graph`, `batch`, `count`, `getMany`, and the experimental operation form of core's `list` (§2.7), which extend core's primitive floor (`get` and `list`).
 - **§3, surface-coverage operations** — the generic data and analysis commands of the native `bd serve` surface that are not core or `issue`: `kv`, `stale`, duplicate detection, `lint`, `deleteMany` and `reflect`.
 
 ## How to read this file
@@ -249,6 +249,7 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 | `batch` | Many invocations in one request, atomic or best-effort. |
 | `count` | The aggregate reduction (a number, no bodies) that `issue` §2.A's `count` verb lowers to. |
 | `getMany` | A bulk point-read that reports which ids were missing (§2.6). |
+| `list` | **Experimental.** Core's `list` as an operation that returns a channel, read with core `pull` (§2.7). The core primitive is unchanged. |
 
 `exists` needs no op of its own: it is `count … > 0`. `getMany` does get its own op, because a `batch` of `get`s loses which ids were absent, and native `bd get <id>...` wants one snapshot partitioned by misses.
 
@@ -895,6 +896,103 @@ type MissingRef = {
 ```
 
 - `retired` — True when the target is retired (a tombstone, unpinned 410); absent when the target or pinned revision does not exist (404).
+
+### §2.7 Experimental: `list` as an operation
+
+**Experimental.** This section is a trial of a design, published so that it can be implemented and judged. It may change or be withdrawn in any revision. Nothing else in this specification depends on it.
+
+The design under trial: an operation whose result is a sequence returns a **channel**, and the caller reads the channel with core `pull` ([[core.lumen#pull]]). `list` is the first operation written this way. It does the same read as the core `list` primitive ([[core.lumen#list]]), which is unchanged and remains the read every service offers.
+
+```http
+POST /stdlib/list/-/call         →  a reference to a channel
+GET  /{channel}/-/pull?limit=50  →  the first page
+GET  /{channel}/-/pull?after=…   →  the next page
+```
+
+The filter, sort and projection travel once, in the call. Each page request is a plain `GET` that carries only a position and a size.
+
+What the trial is meant to find out:
+
+- what it costs a service to make, fill and retire a channel for each call;
+- how a service names such a channel;
+- whether two requests for the first page is acceptable for the most common read;
+- who may read the channel besides the caller that made it.
+
+```yaml
+id: req.list-op-experimental
+type: requirement
+applies-to: ["#list"]
+```
+
+#### Experimental and optional
+
+A service MAY offer this operation and need not. A service that offers it MUST still offer the core `list` primitive. A client MUST NOT rely on this operation being present, or on its shape staying as written here. The operation carries no `cli.name`: the `bd list` verb stays bound to the core primitive.
+
+```yaml
+id: req.list-op-channel
+type: requirement
+applies-to: ["#list"]
+```
+
+#### The result is a channel
+
+The operation returns a reference to a `source` channel ([[core.lumen#Channel]]) that the service creates for the call. The channel carries one event for each current resource in `scope` that matches `where`, ordered by `sort` and projected by `select`: the same resources, in the same order and the same projection, as the core `list` primitive returns for the same arguments. The caller reads it with `pull`. The channel's id is the service's to choose and is opaque to the caller.
+
+```yaml
+id: req.list-op-end
+type: requirement
+applies-to: ["#list"]
+```
+
+#### The channel ends
+
+After its last event the channel has ended: nothing further is ever delivered. On a `page` read, the `Page` that delivers the last event carries no `cursor`, and a `Page` read after the end is empty and carries no `cursor`. Core does not yet say how a channel ends; this is the rule for this channel until it does. Only the `page` pattern is part of the trial: a service MAY refuse `jsonl` and `sse` reads of this channel.
+
+```yaml
+id: req.list-op-fixed
+type: requirement
+applies-to: ["#list"]
+```
+
+#### What has been delivered does not change
+
+An event does not change once it has been delivered, and a position always names the same event. A service MAY fill the channel as the caller reads it. Whether a resource written while the read is in progress appears is not specified, as it is not for the core `list` primitive.
+
+```yaml
+id: req.list-op-transient
+type: requirement
+applies-to: ["#list"]
+```
+
+#### The channel is transient
+
+The channel is `Ephemeral` ([[core.lumen#StorageClass]]), so it is never exported. The service MAY retire it once it has ended, or when it has gone unread for a time the service chooses. A `pull` of a retired channel faults `resource-erased` (`410`), and the caller invokes the operation again.
+
+#### `list`
+
+Experimental: the current resources in a scope, as a channel.
+
+The operation form of core `list`. It takes the same `scope`, `where`, `sort` and `select`. It takes no `ReadRequest`: position, size and pattern belong to `pull`. (`stdlib/list`.)
+
+```lumen!
+---: Experimental: the current resources in a scope, as a channel.
+---bdp.path: stdlib/list
+fn list(
+    ---: Where to look.
+    scope: Scope,
+
+    ---: The flat filter, as on core `list`.
+    where?: Filter,
+
+    ---: The sort keys, primary first.
+    sort?: [ SortKey ],
+
+    ---: Projects each resource.
+    select?: selector
+  )
+  ---: A channel that carries the matching resources in order and then ends; read it with `pull`.
+  -> ref<Channel>
+```
 
 ## §3. Surface-coverage operations
 

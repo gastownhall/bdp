@@ -11,6 +11,13 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **stdlib: an EXPERIMENTAL `list` operation that returns a channel.** A trial of the design
+  in which an operation whose result is a sequence returns a channel, and the caller reads it
+  with core `pull`. `stdlib/list` does the same read as the core `list` primitive: one call
+  carries the filter, sort and projection, and each page is then a plain `GET`. Optional, and
+  beside the core primitive, which is unchanged. The section states how this channel ends on a
+  `page` read, because core does not yet say how a channel ends. It may change or be
+  withdrawn in any revision. No core text, schema or requirement moves.
 - **Aliases are stored data; one answer for a `put` at an alias name; writes under a
   reserved root are refused by default (#589, #504, #635).** Three statements about an
   alias could not all hold: the `Alias` section called it an ordinary bead that a client

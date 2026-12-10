@@ -176,6 +176,36 @@
       "returns": "GetManyResult"
     },
     {
+      "path": "stdlib/list",
+      "operation": "list",
+      "safe": true,
+      "idempotent": false,
+      "summary": "Experimental: the current resources in a scope, as a channel.",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "where",
+          "type": "Filter",
+          "required": false
+        },
+        {
+          "name": "sort",
+          "type": "[ SortKey ]",
+          "required": false
+        },
+        {
+          "name": "select",
+          "type": "selector",
+          "required": false
+        }
+      ],
+      "returns": "ref<Channel>"
+    },
+    {
       "path": "stdlib/stale",
       "operation": "stale",
       "safe": true,
