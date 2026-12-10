@@ -1201,14 +1201,12 @@ type ServiceDescriptor = {
 }
 
 ## SupportedVersion
-/// description: One BDP version a service can speak, pinned to the spec text that version means.
+/// description: One BDP version a service can speak, and where its specification text is published.
 type SupportedVersion = {
   /// description: The BDP version — a full SemVer (`major.minor.patch`, optional pre-release suffix).
-  version:  SemVer,
-  /// description: The spec revision that pins which spec text `version` means. Same axis as the descriptor's `revision`.
-  revision: Rev,
-  /// description: Where that version's specification text is published.
-  spec?:    AbsoluteHttpUrl
+  version: SemVer,
+  /// description: Where that version's specification text is published; may name a commit or a release tag.
+  spec:    AbsoluteHttpUrl
 }
 
 ## ServiceLinks

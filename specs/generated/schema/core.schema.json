@@ -2393,14 +2393,11 @@
       "additionalProperties": false
     },
     "SupportedVersion": {
-      "description": "One BDP version a service can speak, pinned to the spec text that version means.",
+      "description": "One BDP version a service can speak, and where its specification text is published.",
       "type": "object",
       "properties": {
         "version": {
           "$ref": "#/$defs/SemVer"
-        },
-        "revision": {
-          "$ref": "#/$defs/Rev"
         },
         "spec": {
           "$ref": "#/$defs/AbsoluteHttpUrl"
@@ -2408,7 +2405,7 @@
       },
       "required": [
         "version",
-        "revision"
+        "spec"
       ],
       "additionalProperties": false
     },

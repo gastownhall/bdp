@@ -2741,27 +2741,25 @@ type ServiceDescriptor = {
 
 > **Open** — how a client asks for one of the `supportedVersions` (a request header) is not yet specified.
 
-One BDP version a service can speak, pinned to the specification text it means. `revision` is required because a SemVer alone does not say which commit of a development line is meant. `spec`, when present, says where that version's specification text is published.
+One BDP version a service can speak, and where its specification text is published. A SemVer alone does not say which commit of a development line is meant, so `spec` pins it: the URL may name a commit or a release tag, as a repository's links do, and then it names exactly one text.
 
 <a id="SupportedVersion"></a>
 
 ### `SupportedVersion`
 
-One BDP version a service can speak, pinned to the spec text that version means.
+One BDP version a service can speak, and where its specification text is published.
 
 ```lumen
 type SupportedVersion = {
-  version:  SemVer,
-  revision: Rev,
-  spec?:    AbsoluteHttpUrl
+  version: SemVer,
+  spec:    AbsoluteHttpUrl
 }
 ```
 
 | Member | Type | Description |
 |---|---|---|
 | `version` | `SemVer` | The BDP version — a full SemVer (`major.minor.patch`, optional pre-release suffix). |
-| `revision` | `Rev` | The spec revision that pins which spec text `version` means. Same axis as the descriptor's `revision`. |
-| `spec?` | `AbsoluteHttpUrl` | Where that version's specification text is published. |
+| `spec` | `AbsoluteHttpUrl` | Where that version's specification text is published; may name a commit or a release tag. |
 
 The discovery link set — RFC 8631 web-service link relations to the service's other resources. A relation's absence means the service does not offer it. Mirrored in the `Link` header.
 
