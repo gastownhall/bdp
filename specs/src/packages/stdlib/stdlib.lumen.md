@@ -361,7 +361,7 @@ fn query(
     limit?: integer
   )
   ---: The first matching resources, and a channel for the rest when more remain.
-  -> ResourceEnumeration
+  -> ResourcePage
 ```
 
 It is the capability form of `enumerate(where: Filter)`, of which a flat `Filter` is the degenerate case.

@@ -401,22 +401,30 @@ type RelationshipType is BeadType {
   reflexive?:            bool
 }
 
-## Enumeration
-/// description: The answer to a channel factory — the first members, and the channel holding the rest.
-type Enumeration<T> = {
-  /// description: The first members, in order.
+## Page
+/// description: One window of a sequence — some values, and how to get the rest.
+type Page<T> = {
+  /// description: The values in this window, in order (`ChangeEvent` for the changefeed).
   items:    [T],
-  /// description: The rest, read with `pull`; absent when `items` holds every member.
-  channel?: ref<Channel>
+  /// description: Where the next `pull` resumes (its `after`); opaque. Never with `channel`.
+  cursor?:  Cursor,
+  /// description: The channel holding the rest, read with `pull`; on a first answer only. Never with `cursor`.
+  channel?: ref<Channel>,
+  /// description: Caught up with an infinite sequence?
+  head?:    bool
 }
 
-## ResourceEnumeration
-/// description: The wire shape of an `enumerate` or `revisions` answer.
-type ResourceEnumeration = {
-  /// description: The first members, each a (possibly projected) representation.
+## ResourcePage
+/// description: A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.
+type ResourcePage = {
+  /// description: The resources in this window, each a (possibly projected) representation ([[core.lumen#ProjectedResource]]).
   items:    [ProjectedResource],
-  /// description: The rest, read with `pull`; absent when `items` holds every member.
-  channel?: ref<Channel>
+  /// description: Where the next `pull` resumes (its `after`); opaque. Never with `channel`.
+  cursor?:  Cursor,
+  /// description: The channel holding the rest, read with `pull`; on a first answer only. Never with `cursor`.
+  channel?: ref<Channel>,
+  /// description: Caught up with an infinite sequence?
+  head?:    bool
 }
 
 ## pull
@@ -437,7 +445,7 @@ fn pull(
 ## Transport
 /// description: The transport encoding a caller selects (the `--format` arm).
 /// normative: `sse` transport is valid ONLY on `pull`; `enumerate`, `revisions` and `export` refuse `format=sse` and fault `400`.
-/// normative: The first answer of `enumerate` and `revisions` is JSON only — they refuse `format=jsonl` (and `sse`) and fault `400`; they answer with an [[core.lumen#Enumeration]], and the `pull` of the channel they open takes any pattern `pull` offers.
+/// normative: The first answer of `enumerate` and `revisions` is JSON only — they refuse `format=jsonl` (and `sse`) and fault `400`; they answer with a `Page` ([[core.lumen#Page]]), and the `pull` of the channel they open takes any pattern `pull` offers.
 /// normative: A response whose representation depends on a request header MUST name that header in `Vary` — at least `format` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `format=jsonl` refusal). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.
 /// normative: `format` is carried as the request header `format`. A scope MAY ALSO honour it as a `?format=` query parameter; where it does, the header and the query form are ONE parameter — a request supplying both with CONFLICTING values is malformed and faults `400` (`invalid-parameter`). The header is the declared carrier; a client cannot assume the query form is accepted unless it is the one it sent.
 type Transport = "page" | "jsonl" | "sse"
@@ -470,28 +478,6 @@ type Cursor is string
 ## Ordinal
 /// description: An event's position in its stream; monotone within one Channel.
 type Ordinal is integer
-
-## Page
-/// description: One finite page of a stream — the windowed floor every service offers: one request, one page, nothing held open.
-type Page<T> = {
-  /// description: The items in this window — the sequence's element type `T` (`ChangeEvent` for the changefeed).
-  items:  [T],
-  /// description: Where to resume; opaque, bound to this stream + selection.
-  cursor?: Cursor,
-  /// description: Caught up with an infinite sequence?
-  head?:  bool
-}
-
-## ResourcePage
-/// description: One `page` window of a channel that `enumerate` or `revisions` opened.
-type ResourcePage = {
-  /// description: The resources in this window, each a (possibly projected) representation ([[core.lumen#ProjectedResource]]).
-  items:  [ProjectedResource],
-  /// description: Where to resume; opaque, bound to this stream + selection.
-  cursor?: Cursor,
-  /// description: Caught up with an infinite sequence?
-  head?:  bool
-}
 
 ## push
 /// bdp = { kind = "primitive", primitive = "push" }
@@ -830,12 +816,12 @@ idempotent command delete(
 ## enumerate
 /// bdp = { kind = "primitive", primitive = "enumerate" }
 /// description: Enumerate the scope — its first matching resources, and a channel for the rest.
-/// normative: A CHANNEL FACTORY. `enumerate` answers with an [[core.lumen#Enumeration]]: the first matching members in `items` and, when more remain, a `channel` holding the rest, read with `pull` ([[core.lumen#pull]]). The channel is a `source`, is `finite` and is `Ephemeral`, as an operation's result channel is ([[core.lumen#call]]): a position it has delivered is fixed, it ends after its last member, and once ended it reads empty until the service retires it, after which a `pull` of it faults `410` (`resource-erased`). When every match fits in `items`, the answer names no channel. The service SHOULD do no work for the channel until it is first read. The `channel` reference's `id` is the channel's resource id: the caller reads it at `/{id}/-/pull`.
+/// normative: A CHANNEL FACTORY. `enumerate` answers with a [[core.lumen#Page]]: the first matching members in `items` and, when more remain, a `channel` holding the rest, read with `pull` ([[core.lumen#pull]]). The channel is a `source`, is `finite` and is `Ephemeral`, as an operation's result channel is ([[core.lumen#call]]): a position it has delivered is fixed, it ends after its last member, and once ended it reads empty until the service retires it, after which a `pull` of it faults `410` (`resource-erased`). When every match fits in `items`, the answer names no channel. The service SHOULD do no work for the channel until it is first read. The `channel` reference's `id` is the channel's resource id: the caller reads it at `/{id}/-/pull`.
 /// normative: THE SELECTION TRAVELS ONCE. `where`, `sort` and the projection are sent on the `enumerate` request and checked there; a fault in any of them is raised by `enumerate`, never by a later `pull`. Every member the channel delivers matches that `where`, follows that order and carries that projection. A `pull` carries only a position and a window size.
 /// normative: An `enumerate` answer MUST carry `Cache-Control: no-store`: each request opens its own channel, so a cached answer would name a channel opened for another caller. `enumerate` changes no resource, so it is safe and is served by `GET`.
 /// normative: A scope that offers `enumerate` offers `pull` on the channels its enumerations open, even where it offers no other channel.
 /// normative: The members are the scope's current resources; a retired resource is not one. Each is a representation ([[core.lumen#ProjectedResource]]) shaped by the request's projection, the full representation when there is none. Absent a `sort`, members come in an order the service chooses and keeps for that enumeration.
-/// openapi = { operationId = "enumerate", method = "GET", pathItem = "scope", tags = ["Core"], params = { where = { in = "query", schema = "Filter", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false }, sort = { in = "query", schema = "[SortKey]", required = false }, limit = { in = "query", schema = "number", required = false } }, success = { status = 200, schema = "ResourceEnumeration" }, problem = { status = [400] } }
+/// openapi = { operationId = "enumerate", method = "GET", pathItem = "scope", tags = ["Core"], params = { where = { in = "query", schema = "Filter", required = false }, include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false }, sort = { in = "query", schema = "[SortKey]", required = false }, limit = { in = "query", schema = "number", required = false } }, success = { status = 200, schema = "ResourcePage" }, problem = { status = [400] } }
 fn enumerate(
     /// description: The scope to enumerate.
     scope:   Scope,
@@ -852,13 +838,13 @@ fn enumerate(
     sort?:   [ SortKey ],
     /// description: The most members `items` carries; at least 1. The rest ride the channel.
     limit?:  integer
-  ) -> Enumeration<ProjectedResource>
+  ) -> Page<ProjectedResource>
 
 ## revisions
 /// bdp = { kind = "primitive", primitive = "revisions" }
 /// description: The history of one resource — its first revisions, and a channel for the rest.
-/// normative: `revisions` is a channel factory, as `enumerate` is ([[core.lumen#enumerate]]): it answers with a [[core.lumen#ResourceEnumeration]], the first revisions in `items` and, when more remain, a finite, `Ephemeral` channel holding the rest, read with `pull`. The projection travels once, on the `revisions` request; a `pull` carries only a position and a window size. The answer MUST carry `Cache-Control: no-store`.
-/// openapi = { operationId = "revisions", method = "GET", pathItem = "resource", tags = ["Core"], params = { include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false }, limit = { in = "query", schema = "number", required = false } }, success = { status = 200, schema = "ResourceEnumeration" }, problem = { status = [400,404] } }
+/// normative: `revisions` is a channel factory, as `enumerate` is ([[core.lumen#enumerate]]): it answers with a [[core.lumen#ResourcePage]], the first revisions in `items` and, when more remain, a finite, `Ephemeral` channel holding the rest, read with `pull`. The projection travels once, on the `revisions` request; a `pull` carries only a position and a window size. The answer MUST carry `Cache-Control: no-store`.
+/// openapi = { operationId = "revisions", method = "GET", pathItem = "resource", tags = ["Core"], params = { include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false }, limit = { in = "query", schema = "number", required = false } }, success = { status = 200, schema = "ResourcePage" }, problem = { status = [400,404] } }
 fn revisions(
     /// description: The resource whose history to read.
     resource: unpinned<any>,
@@ -866,7 +852,7 @@ fn revisions(
     select?:  selector,
     /// description: The most revisions `items` carries; at least 1. The rest ride the channel.
     limit?:   integer
-  ) -> Enumeration<ProjectedResource>
+  ) -> Page<ProjectedResource>
 
 ## selector
 /// description: A read projection over a representation — include/omit subtrees (JSON Pointer) and expand.

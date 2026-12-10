@@ -861,16 +861,22 @@
       ],
       "additionalProperties": false
     },
-    "Enumeration": {
-      "description": "The answer to a channel factory — the first members, and the channel holding the rest.",
+    "Page": {
+      "description": "One window of a sequence — some values, and how to get the rest.",
       "type": "object",
       "properties": {
         "items": {
           "type": "array",
           "items": {}
         },
+        "cursor": {
+          "$ref": "#/$defs/Cursor"
+        },
         "channel": {
           "$ref": "#/$defs/ResourceRef"
+        },
+        "head": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -878,8 +884,8 @@
       ],
       "additionalProperties": false
     },
-    "ResourceEnumeration": {
-      "description": "The wire shape of an `enumerate` or `revisions` answer.",
+    "ResourcePage": {
+      "description": "A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.",
       "type": "object",
       "properties": {
         "items": {
@@ -888,8 +894,14 @@
             "$ref": "#/$defs/ProjectedResource"
           }
         },
+        "cursor": {
+          "$ref": "#/$defs/Cursor"
+        },
         "channel": {
           "$ref": "#/$defs/ResourceRef"
+        },
+        "head": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -937,48 +949,6 @@
     "Ordinal": {
       "description": "An event's position in its stream; monotone within one Channel.",
       "type": "integer"
-    },
-    "Page": {
-      "description": "One finite page of a stream — the windowed floor every service offers: one request, one page, nothing held open.",
-      "type": "object",
-      "properties": {
-        "items": {
-          "type": "array",
-          "items": {}
-        },
-        "cursor": {
-          "$ref": "#/$defs/Cursor"
-        },
-        "head": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "items"
-      ],
-      "additionalProperties": false
-    },
-    "ResourcePage": {
-      "description": "One `page` window of a channel that `enumerate` or `revisions` opened.",
-      "type": "object",
-      "properties": {
-        "items": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ProjectedResource"
-          }
-        },
-        "cursor": {
-          "$ref": "#/$defs/Cursor"
-        },
-        "head": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "items"
-      ],
-      "additionalProperties": false
     },
     "PushEvent": {
       "description": "One event offered to [[core.lumen#push]].",

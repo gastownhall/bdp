@@ -68,7 +68,7 @@ fn query(
 
     /// description: The most resources to return in the reply itself; at least `1`.
     limit?: integer
-  ) -> ResourceEnumeration
+  ) -> ResourcePage
 
 /// description: How a search matches — `lexical` (substring / full-text, the floor for any `search` service).
 type SearchMode = "lexical" | "semantic" | "hybrid"

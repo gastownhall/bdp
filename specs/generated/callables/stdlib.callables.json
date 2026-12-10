@@ -34,7 +34,7 @@
           "required": false
         }
       ],
-      "returns": "ResourceEnumeration"
+      "returns": "ResourcePage"
     },
     {
       "path": "stdlib/search",

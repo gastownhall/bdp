@@ -1370,9 +1370,9 @@ type RelationshipType is BeadType {
 A channel is a sequence of values. The values may be the members of a collection, results
 an operation computes one after another, or events as they happen. `pull` takes values out
 of a channel, and `push` puts values into one. Most channels can be pulled; few can be
-pushed. §2.2.1 lays out sequences, the channels `enumerate` and `revisions` open, and `pull`;
-§2.2.2 `export`, the one sequence without a channel; §2.2.3 `push`; §2.2.4 the channel's own
-descriptor; and §2.2.5 how an operation hands back a sequence.
+pushed. §2.2.1 lays out the channels `enumerate` and `revisions` open, the `Page` they answer
+with, and `pull`; §2.2.2 `export`, the one sequence without a channel; §2.2.3 `push`; §2.2.4 the
+channel's own descriptor; and §2.2.5 how an operation hands back a sequence.
 
 **Finite and infinite.** A channel holds either a FINITE or an INFINITE sequence. A finite
 sequence ends: after its last value nothing follows. An infinite sequence never ends: another
@@ -1380,53 +1380,73 @@ value may always follow. A channel declares which it is (`finite`, [[core.lumen#
 The channels `enumerate` and `revisions` open are always finite, and so is what `export`
 returns (§2.2.2).
 
+### 2.2.1 Opening and pulling a channel
+
 **Opening a channel.** Two primitives open a channel over a finite sequence:
 
 - `enumerate` — the current resources in this scope ([[core.lumen#enumerate]]).
 - `revisions` — the kept revisions of one resource ([[core.lumen#revisions]]).
 
-Each answers in JSON with an `Enumeration`: the first values in `items` and, only when more
-remain, a `channel` that holds the rest. The first values come back in the first response, so
-the caller can begin processing after one round trip, and a short result needs no more.
+Each answers in JSON with a `Page`: the first values in `items` and, only when more remain, a
+`channel` that holds the rest. The first values come back in the first response, so the caller
+can begin processing after one round trip, and a short result needs no more.
 
-An `Enumeration` can carry values of any type, not only resources: an operation that hands back
-a sequence of values it computes answers with one too (§2.2.5). In 0.2.3 both primitives that
-open a channel enumerate resources, so they answer with its resource form,
-`ResourceEnumeration`.
+#### `Page`
 
-#### `Enumeration`
+One window of a sequence: some values, and how to get the rest. It is the one answer shape for
+values handed back a window at a time, by a primitive or by an operation (§2.2.5):
 
-The answer to a request that enumerates values or resources: the first values, and the channel
-holding the rest.
+- **From `enumerate`, `revisions` or an operation,** a `Page` carries `channel` when more values
+  remain. The caller `pull`s that channel for the rest, starting just after `items`.
+- **From `pull`,** a `Page` carries `cursor` while the channel continues: the next `pull` sends
+  it as `after`. On an infinite channel it also carries `head: true` once caught up.
+
+A `Page` never carries both `cursor` and `channel`. With neither, nothing more follows. Its
+items may be values of any type; in 0.2.3 the primitives that open a channel answer with
+resources (`ResourcePage`).
 
 ```lumen!
----: The answer to a channel factory — the first members, and the channel holding the rest.
-type Enumeration<T> = {
-  ---: The first members, in order.
+---: One window of a sequence — some values, and how to get the rest.
+type Page<T> = {
+  ---: The values in this window, in order (`ChangeEvent` for the changefeed).
   items:    [T],
-  ---: The rest, read with `pull`; absent when `items` holds every member.
-  channel?: ref<Channel>
+  ---: Where the next `pull` resumes (its `after`); opaque. Never with `channel`.
+  cursor?:  Cursor,
+  ---: The channel holding the rest, read with `pull`; on a first answer only. Never with `cursor`.
+  channel?: ref<Channel>,
+  ---: Caught up with an infinite sequence?
+  head?:    bool
 }
 ```
 
-#### `ResourceEnumeration`
+- `cursor` — Where the next `pull` resumes; opaque, bound to this stream and selection. Present while the sequence continues; ABSENT at the end of a finite sequence ([[core.lumen#pull]]); an infinite sequence always carries one.
+- `channel` — Present on the first answer of `enumerate`, `revisions` or an operation when values remain beyond `items`; absent when `items` holds them all.
 
-The answer of `enumerate` and `revisions`: an `Enumeration` whose items are (possibly
-projected) representations. It means `Enumeration<ProjectedResource>`, spelled out, because the
+#### `ResourcePage`
+
+A `Page` whose items are (possibly projected) representations ([[core.lumen#ProjectedResource]]),
+each shaped by the projection the opening request carried (`select`/`include`/`omit`/`expand`;
+absent ⇒ the full representation). It is the answer of `enumerate` and `revisions`, and each
+window of the channels they open. It means `Page<ProjectedResource>`, spelled out, because the
 schema generator does not yet carry a generic type's argument into the schema: written as
-`Enumeration<ProjectedResource>`, its `items` would accept any value. `ResourcePage` spells out
-`Page<ProjectedResource>` for the same reason.
+`Page<ProjectedResource>`, its `items` would accept any value.
 
-> **Todo** — once the generator expands a generic type's argument, declare `ResourceEnumeration`
-> and `ResourcePage` as `Enumeration<ProjectedResource>` and `Page<ProjectedResource>`.
+> **Todo** — once the generator expands a generic type's argument, declare `ResourcePage` as
+> `Page<ProjectedResource>`.
 
 ```lumen!
----: The wire shape of an `enumerate` or `revisions` answer.
-type ResourceEnumeration = {
-  ---: The first members, each a (possibly projected) representation.
+---: A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.
+type ResourcePage = {
+  ---: |
+    The resources in this window, each a (possibly projected) representation
+    ([[core.lumen#ProjectedResource]]).
   items:    [ProjectedResource],
-  ---: The rest, read with `pull`; absent when `items` holds every member.
-  channel?: ref<Channel>
+  ---: Where the next `pull` resumes (its `after`); opaque. Never with `channel`.
+  cursor?:  Cursor,
+  ---: The channel holding the rest, read with `pull`; on a first answer only. Never with `cursor`.
+  channel?: ref<Channel>,
+  ---: Caught up with an infinite sequence?
+  head?:    bool
 }
 ```
 
@@ -1552,7 +1572,7 @@ Choosing between `page<T>`, `jsonl<T>` and `sse<T>`. The transport encoding a ca
     `format=sse` and fault `400`.
   - |
     The first answer of `enumerate` and `revisions` is JSON only — they refuse `format=jsonl` (and
-    `sse`) and fault `400`; they answer with an [[core.lumen#Enumeration]], and the `pull` of the
+    `sse`) and fault `400`; they answer with a `Page` ([[core.lumen#Page]]), and the `pull` of the
     channel they open takes any pattern `pull` offers.
   - |
     A response whose representation depends on a request header MUST name that header in `Vary` — at
@@ -1641,11 +1661,11 @@ type Cursor is string
 type Ordinal is integer
 ```
 
-**Windows.** On the `page` pattern every response is a `Page` window `{ items, cursor, head? }`:
+**Windows.** On the `page` pattern every response is a `Page` window `{ items, cursor?, channel?, head? }`:
 the sequence is the logical whole, and `Page` is its one-request window, so `pull` returns a
-Page, never a bare array. `enumerate` and `revisions` answer first with an
-[[core.lumen#Enumeration]], and the later windows of the channel they open are `pull`ed as
-Pages, so every sequence after its first answer is read one way. `export` is the exception: a bulk backup, it is a `jsonl` stream
+Page, never a bare array. `enumerate` and `revisions` answer with a
+[[core.lumen#Page]] too, whose `channel` names the rest, and the later windows of that
+channel are `pull`ed as Pages, so every window has one shape. `export` is the exception: a bulk backup, it is a `jsonl` stream
 framed by `ExportBegin` and `ExportEnd`. A `cursor` resumes AFTER the window's last item
 (exclusive and opaque); it is ABSENT at the end of a finite sequence, never a `null` sentinel,
 and an infinite one always carries it. With `limit` absent a request returns the whole current
@@ -1654,44 +1674,6 @@ items and a resume `cursor`, never an unbounded page. A `limit` ABOVE `maxLimit`
 way and is NOT a fault, because `maxLimit` is a page ceiling the caller pages past. (Contrast
 `limit-exceeded` (`400`), kept for a static bound a request CANNOT page past, such as `maxBatch`
 on a write.)
-
-#### `Page`
-
-```lumen!
----: |
-  One finite page of a stream — the windowed floor every service offers: one request, one page,
-  nothing held open.
-type Page<T> = {
-  ---: The items in this window — the sequence's element type `T` (`ChangeEvent` for the changefeed).
-  items:  [T],
-  ---: Where to resume; opaque, bound to this stream + selection.
-  cursor?: Cursor,
-  ---: Caught up with an infinite sequence?
-  head?:  bool
-}
-```
-
-- `cursor` — Where to resume; opaque, bound to this stream + selection. Present while the sequence continues; ABSENT at the end of a finite sequence ([[core.lumen#pull]]); an infinite sequence always carries one.
-
-#### `ResourcePage`
-
-The wire shape of one window of a channel that `enumerate` or `revisions` opened, `pull`ed on the `page` transport — a `Page` whose items are (possibly projected) representations ([[core.lumen#ProjectedResource]]), each shaped by the projection the opening request carried (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). The concrete `Page<ProjectedResource>` such a channel realizes as; naming it pins the element type in the generated schema, which the generic `Page<T>` leaves open.
-
-```lumen!
----: One `page` window of a channel that `enumerate` or `revisions` opened.
-type ResourcePage = {
-  ---: |
-    The resources in this window, each a (possibly projected) representation
-    ([[core.lumen#ProjectedResource]]).
-  items:  [ProjectedResource],
-  ---: Where to resume; opaque, bound to this stream + selection.
-  cursor?: Cursor,
-  ---: Caught up with an infinite sequence?
-  head?:  bool
-}
-```
-
-- `cursor` — Where to resume; opaque, bound to this stream + selection. Present while the sequence continues; ABSENT at the end of a finite sequence ([[core.lumen#pull]]); an infinite sequence always carries one.
 
 ### 2.2.2 An aside — `export`, a sequence without a channel
 
@@ -1928,7 +1910,7 @@ parameter: it never returns or receives JSONL, or any other sequence, directly. 
 primitives.
 
 An operation with a sequence to hand back answers as `enumerate` does: it makes a finite channel
-that holds the sequence, and answers with an [[core.lumen#Enumeration]], the first values and,
+that holds the sequence, and answers with a [[core.lumen#Page]]: the first values and,
 when more remain, the channel (§2.2.1). The caller pulls the rest. An operation that takes a
 sequence in takes a `ref<Channel>` and pulls from it.
 
@@ -1938,9 +1920,6 @@ So an operation can:
 - make the channel it answers with, one per call; a channel that is never pulled is the
   service's to retire;
 - take a `ref<Channel>` as an argument, and pull from it or push to it.
-
->DB? Stdlib `query` answers the same shape as `Enumeration` but calls the field `initial`.
-Moving `query` to `Enumeration` renames that field on the wire.
 
 ### 2.3 Operations — call
 
@@ -2296,7 +2275,7 @@ So `GET /` is free to be the discovery signpost, and nothing collides with an id
 | discovery | `GET` | `/sys/capabilities` | live, per-deployment `Capabilities` (a `show` on a `/sys` bead) |
 | discovery | `GET` | `/bdp/openapi` | the static OpenAPI contract (RFC 8631 `service-desc`) |
 | show | `GET` | `/{id}` | `?include=`/`?omit=`/`?expand=` (or `?select=`) projection; `?revision=` time-travel |
-| enumerate | `GET` | `/-/enumerate` | enumerate the scope → `Enumeration` (the first resources + a channel for the rest) |
+| enumerate | `GET` | `/-/enumerate` | enumerate the scope → a `Page` (the first resources + a channel for the rest) |
 | create | `POST` | `/-/create` | body = the rep (`body: any`); fail-if-exists → `identity-taken` |
 | put | `PUT` | `/{id}` | `If-Match` (OCC) · `If-None-Match: *` (create-if-absent) · `?precondition=` (state guard) |
 | patch | `PATCH` | `/{id}` | `json-patch+json` body · `If-Match` · `?precondition=` |
@@ -2805,7 +2784,7 @@ bdp:
 about: Enumerate the scope — its first matching resources, and a channel for the rest.
 requirement:
   - |
-    A CHANNEL FACTORY. `enumerate` answers with an [[core.lumen#Enumeration]]: the first matching
+    A CHANNEL FACTORY. `enumerate` answers with a [[core.lumen#Page]]: the first matching
     members in `items` and, when more remain, a `channel` holding the rest, read with `pull`
     ([[core.lumen#pull]]). The channel is a `source`, is `finite` and is `Ephemeral`, as an
     operation's result channel is ([[core.lumen#call]]): a position it has delivered is fixed, it
@@ -2867,7 +2846,7 @@ openapi:
       required: false
   success:
     status: 200
-    schema: ResourceEnumeration
+    schema: ResourcePage
   problem:
     status: [400]
 ---
@@ -2888,7 +2867,7 @@ fn enumerate(
     sort?:   [ SortKey ],
     ---: The most members `items` carries; at least 1. The rest ride the channel.
     limit?:  integer
-  ) -> Enumeration<ProjectedResource>
+  ) -> Page<ProjectedResource>
 ```
 
 - `sort` — Server-side ordering — an ordered list of sort keys, primary first, each next breaking ties (offered iff `EnumerateCaps.sort`); a `sort` on a scope advertising `sort: false` faults `400` (`invalid-parameter`).
@@ -2907,7 +2886,7 @@ about: The history of one resource — its first revisions, and a channel for th
 requirement:
   - |
     `revisions` is a channel factory, as `enumerate` is ([[core.lumen#enumerate]]): it answers with
-    a [[core.lumen#ResourceEnumeration]], the first revisions in `items` and, when more remain, a
+    a [[core.lumen#ResourcePage]], the first revisions in `items` and, when more remain, a
     finite, `Ephemeral` channel holding the rest, read with `pull`. The projection travels once, on
     the `revisions` request; a `pull` carries only a position and a window size. The answer MUST
     carry `Cache-Control: no-store`.
@@ -2939,7 +2918,7 @@ openapi:
       required: false
   success:
     status: 200
-    schema: ResourceEnumeration
+    schema: ResourcePage
   problem:
     status: [400, 404]
 ---
@@ -2950,7 +2929,7 @@ fn revisions(
     select?:  selector,
     ---: The most revisions `items` carries; at least 1. The rest ride the channel.
     limit?:   integer
-  ) -> Enumeration<ProjectedResource>
+  ) -> Page<ProjectedResource>
 ```
 
 **Read-shaping & patch bodies (shared by the reads above).**
