@@ -171,8 +171,8 @@ only carrier, and **gap 2** is the missing operation family.
 |---|---|---|---|
 | `bd comments ID` | `GET /-/list`: type `stdlib/Comment`, `target` is ID | `list` with `compare` | yes |
 | `bd comment ID TEXT`, `bd comments add ID TEXT` | `POST /-/create` of a `stdlib/Comment` | `create` | yes |
-| `bd label add ID NAME`, `bd tag ID NAME` | `PUT /labels/{id}/{name}` of a `stdlib/Label` | `put` | yes |
-| `bd label remove ID NAME` | `DELETE /labels/{id}/{name}` | `delete` | yes |
+| `bd label add ID NAME`, `bd tag ID NAME` | `PUT /labels/{target}/{name}` of a `stdlib/Label` | `put` | yes |
+| `bd label remove ID NAME` | `DELETE /labels/{target}/{name}` | `delete` | yes |
 | `bd label list ID` | `GET /-/list`: type `stdlib/Label`, `target` is ID | `list` with `compare` | yes |
 | `bd label list-all` | `call stdlib/count`, grouped by name; else `list` of every Label | gap 1; else `list` | yes, by `list` |
 | `bd label rename OLD NEW` | a new operation: **gap 3** | | no |
@@ -289,12 +289,18 @@ Each is built the recommended way so it can be tried. None is ruled.
   entry" a cheap read by prefix, and costs three characters in `bd show kv/KEY`.
 - Recommendation: (b). The same question exists for `bd remember --key`; there a Memory is a
   bead in its own right and its key is its id, as the memory package says. I left that alone.
+- One thing (b) does not do by itself (Lydia's Core read): a client can still create some other
+  resource with an id under `kv/`. So the kv text should also say that `kv/set` refuses an id
+  held by another type, or that `kv/` holds kv entries only.
 
 **4. How is a label's id made?**
 - Context: a Label's key is (target, name). Core cannot derive an id from a key before 0.2.4,
   so the text asks the service to guard it, and admits two replicas can make two labels.
 - Alternatives: (a) `create`, and trust the service's guard; (b) `put` at an id made from the
-  key, `labels/{target id}/{name}`, with `/`, `%` and a bare `-` in the name percent-encoded.
+  key: `labels/`, the target's id, `/`, the name. The id is always three segments: in both the
+  target's id and the name, `%` and `/` are percent-encoded, and so is a value that is only
+  `-`. (An id may hold `/`, so without that, target `a/b` with name `c` and target `a` with
+  name `b/c` would be one id. Lydia's Core read caught this.)
 - Trade-offs: (a) needs a lookup before every remove, and gives duplicates on a store with no
   guard. (b) makes add, re-add and remove one request each on any store, and gives the
   replica guarantee now: the same key is the same id everywhere. Its cost is that the rule
@@ -333,6 +339,7 @@ Each is built the recommended way so it can be tried. None is ruled.
 | 7 | `stdlib/kv` is not on main (lost with #572); decision 3 changes its ids. | Shelly is bringing it back |
 | 8 | `KvEntry` and `Memory` ids can collide with any other resource. | standard library, memory package |
 | 9 | `stale` in the standard library still takes a duration and reads `updatedAt`. The ruled fix (`days`, the last commit time) was lost with #572. | Shelly is bringing it back |
+| 10 | `BatchItem` does not say what a primitive's arguments are called inside a batch. Core's answer (Lydia): the parameter names of its declaration, so a patch item is `resource` and `patch`. One sentence in the `BatchItem` text. | standard library |
 
 ## Build order
 
