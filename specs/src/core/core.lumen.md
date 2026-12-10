@@ -1475,8 +1475,9 @@ Opaque, transport-independent resume token, bound to one stream and the selectio
     A client SHOULD NOT repeat them. A resuming request that does carry selection parameters MUST
     carry the selection the cursor came from; one that differs faults `400` (`invalid-parameter`).
     Two selections are the same when each parameter is equal as a JSON value once decoded: spacing
-    and the order of an object's members do not count, the order of conditions and of sort keys
-    does, and a projection's two encodings ([[core.lumen#selector]]) are one selector. `limit` and
+    and the order of an object's members do not count, numbers compare by value (`1` equals `1.0`),
+    the order of conditions and of sort keys does count, and a projection's two encodings
+    ([[core.lumen#selector]]) are one selector. `limit` and
     `format` MAY change from one page to the next. How the cursor carries the selection (a key to a
     result the service holds, or the selection itself, encoded) is the service's choice; the cursor
     stays opaque.
