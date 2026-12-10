@@ -11,6 +11,10 @@ code — and "Wave N" names the delivery waves that follow. Both numbering
 schemes appear throughout these historical design records; the items and
 waves are internal sequencing labels, not protocol concepts.
 
+- [`get` with relationships](get-relationships/README.md) is a proposal to
+  prototype against, not part of the specification: two selector clauses that
+  let one `get` return a resource's relationships, with a stand-in service and
+  a script that checks a service against it.
 - [Requirements](requirements.md) records product, protocol, quality, and
   operational requirements with stable identifiers.
 - [Architecture](architecture.md) defines the modules, interfaces, seams, and
