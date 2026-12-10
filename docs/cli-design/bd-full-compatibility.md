@@ -112,8 +112,8 @@ any service I can reach can carry it.
 |---|---|---|---|
 | `bd import FILE` | `POST /-/import` | `import` | yes (Shelly's) |
 | `bd batch` | `call stdlib/batch {items, atomic: true}` | `batch` reflected | stand-in only |
-| `bd show A B` | `call stdlib/showMany {refs}` | `showMany` reflected (renamed from `getMany`, Donna 2026-12-10) | stand-in only |
-| `bd delete A B` | `call stdlib/deleteMany {refs}` | `deleteMany` reflected | stand-in only |
+| `bd show A B` | `call stdlib/showResources {resources}` | `showResources` reflected (proposed name for `getMany`) | stand-in only |
+| `bd delete A B` | `call stdlib/deleteResources {resources}` | `deleteResources` reflected (proposed name for `deleteMany`) | stand-in only |
 | `bd update A B ...` | `call stdlib/batch` of one `patch` each | `batch` reflected | stand-in only |
 | `bd edit ID` | `GET /{id}`, the editor, then `PATCH /{id}` guarded by the revision read | `get`, `patch.ifRevision` | yes: decision 7 |
 | `bd q TITLE`, `bd create-form` | as `bd create` | `create` | yes |
@@ -187,7 +187,7 @@ only carrier, and **gap 2** is the missing operation family.
 | `bd label list ID` | `GET /-/list`: type `stdlib/Label`, `target` is ID | `list` with `compare` | yes |
 | `bd label list-all` | `call stdlib/count`, grouped by name; else `list` of every Label | gap 1; else `list` | yes, by `list` |
 | `bd label rename OLD NEW` | a new operation: **gap 3** | | no |
-| `bd label remove ID --prefix P` | `call stdlib/deleteMany {where}` | `deleteMany` with a filter | no |
+| `bd label remove ID --prefix P` | a filter form of `stdlib/deleteResources` | not proposed yet | no |
 | several ids, or several labels, in one command | `call stdlib/batch` | `batch` reflected | stand-in only |
 
 - **Comments print in the native shape**: id, target, author, text, time. The author is the
@@ -233,7 +233,7 @@ until a service offers the operation.
 | `bd config set-many` | `stdlib/batch` of `ops/config/set` |
 | `bd gc`, `bd compact`, `bd flatten`, `bd admin compact` | `ops/maintain` |
 | `bd purge` | `ops/purge` |
-| `bd prune`, `bd admin cleanup` | `stdlib/deleteMany` with a filter on type, status and age |
+| `bd prune`, `bd admin cleanup` | a filter form of `stdlib/deleteResources` (type, status and age); not proposed yet |
 | `bd recompute-blocked` | `ops/recompute` |
 | `bd events prune` | none: **gap 5** |
 
@@ -368,29 +368,37 @@ unique. For everything else, I think we default to an operation that was specifi
 to work well with the current CLI. And for completeness, we already have "showMany" and
 "deleteMany" - we can do the same for list, revisions, et al."
 
-**Draft for review, not ruled.** What I read into it:
+Then, the same day:
+- "the same for list, revisions" means **CLI-shaped operations** over them.
+- "I would not bother at this point to do patchMany/putMany. I think updateMany is sufficient
+  given that we don't have put/patch CLI surface to worry about."
+- "I'll defer to you if you want to use a single name for many|one. Like: showResources(resources:
+  [ref<any>], ...), updateResources(resources: [ref<any>], ...), deleteResources(resources:
+  [ref<any>], ...)"
 
-- **`show` and `list` are where the primitives are strongest.** `GET /{id}` reads one
-  resource, and `list` (`enumerate` from 0.2.3's cut of gastownhall/bdp#819) is the fallback
-  for `bd list`. `bd list` and `bd history` still get operations of their own, shaped for the
-  command (Donna, 2026-12-10: "CLI-shaped operations"), and bd sends those first.
-- **Every other command has one operation, shaped for the command.** Its arguments are the
-  command's flags. Its answer carries what the command prints, so the one request is enough.
-  This is the fix for the reads in gastownhall/bdp#813 whose answers are references only and
-  leave the title, status and priority columns with no source.
-- **The primitive stays as the fallback** (decision 1), so a service with no standard library
-  still runs what it can.
-- **`*Many` forms** where the command takes several ids: `showMany` and `deleteMany` exist;
-  the same pattern gives the rest.
+**Decided (Brianna, holding the package-design pen): one operation per command, for one
+resource or many, named with the plural.** The argument is always `resources`, a list. So
+`bd show A` and `bd show A B` are the same operation with one or two entries, and a command
+binds to exactly one operation, as the 3A rule wants. The rest of this section is a proposal
+for the standard library, not ruled text.
+
+- **Each operation is shaped for its command.** Its arguments are the command's flags. Its
+  answer carries what the command prints, so the one request is enough. That is also the fix
+  for the reads in gastownhall/bdp#813 whose answers are references only.
+- **The primitive stays as the fallback** (decision 1): bd sends the operation if the service
+  offers it, else the primitive under it, else it refuses. `show` and `list` are the
+  primitives that matter most here: they are what a service with no standard library still
+  answers.
+- **No `put` or `patch` forms.** The CLI has no `put` or `patch` commands; `bd update` is the
+  one write.
 
 | Command | Operation | State |
 |---|---|---|
-| `bd show ID` | Core `show` | a primitive |
-| `bd list` | `stdlib/list`, below; else Core `list` (`enumerate`) | new |
-| `bd show A B` | `stdlib/showMany` | in the text as `getMany`; rename with #806 |
-| `bd delete A B` | `stdlib/deleteMany` | in the text |
-| `bd update A B ...` | `stdlib/patchMany` | new (gap 3); `batch` today |
-| `bd history ID`, `bd versions ID` | `stdlib/history`, below; else Core `revisions` | new |
+| `bd show ID...` | `stdlib/showResources`; else Core `show` for one id | renames `getMany` |
+| `bd list` | `stdlib/listResources`; else Core `list` (`enumerate`) | new |
+| `bd update ID... [flags]` | `stdlib/updateResources`; else Core `patch` for one id | new; `batch` today for several |
+| `bd delete ID...` | `stdlib/deleteResources`; else Core `delete` for one id | renames `deleteMany` |
+| `bd history ID`, `bd versions ID` | `stdlib/showHistory`; else Core `revisions` | new |
 | `bd count`, `bd status`, `bd label list-all` | `stdlib/count` with `groupBy` | `count` in the text; `groupBy` is gap 1 |
 | `bd search`, `bd stale` | `stdlib/query`, `stdlib/stale` | in the text (`stale` is gap 9) |
 | `bd kv get/set/clear/list` | `stdlib/kv/...` | being brought back (gap 7); kv deferred |
@@ -402,77 +410,140 @@ to work well with the current CLI. And for completeness, we already have "showMa
 | `bd import`, `bd export`, `bd events` | Core `import`, `export`, the change feed | unchanged: they speak BDP's own format |
 | `bd config`, `gc`, `purge` and the rest | the operations package | specified, not built |
 
-Ruled (Donna, 2026-12-10): "the same for list, revisions" means CLI-shaped operations over
-them, not `*Many` forms. Each new row goes to Lydia as a standard-library proposal once the set
-is agreed. The first two follow.
+While services move, bd reads the old names too (`getMany`, `showMany`, `deleteMany`); the new
+name wins when a service offers both.
 
-### Proposed: `stdlib/list`
+### Proposed: `stdlib/showResources`
+
+`getMany` renamed, with `refs` renamed `resources`. Nothing else changes: one consistent
+snapshot, answered as `found` (each hit tagged with the ref the caller passed) and `missing`.
+
+```lumen
+---: Resolves one or more refs within one scope against a single consistent snapshot.
+---cli.name: "show"
+---bdp.path: stdlib/showResources
+fn showResources(
+    ---: The refs to resolve.
+    resources: [ ref<any> ],
+
+    ---: Projects each hit.
+    select?:   selector
+  )
+  ---: The hits, each tagged with the ref the caller passed, and the refs that did not resolve.
+  -> ShowResourcesResult
+```
+
+`ShowResourcesResult` is today's `GetManyResult`, renamed.
+
+### Proposed: `stdlib/listResources`
 
 `bd list` in one request, answered with what it prints.
 
 ```lumen
 ---: The current resources in `scope` that match `where`, up to `limit`, in one answer.
 ---cli.name: "list"
----bdp.path: stdlib/list
-fn list(
+---bdp.path: stdlib/listResources
+fn listResources(
     ---: Where to look.
-    scope: Scope,
+    scope:   Scope,
 
     ---: The command's filter flags, lowered as `bd query` lowers them.
-    where?: QueryExpr,
+    where?:  QueryExpr,
 
     ---: The sort keys, primary first (`--sort`, `--reverse`).
-    sort?: [ Sort ],
+    sort?:   [ Sort ],
 
     ---: The most to return (`--limit`). 0 means all of them.
-    limit?: integer = 50,
+    limit?:  integer = 50,
 
     ---: Projects each resource.
     select?: selector
   )
   ---: The resources, and whether `limit` cut the answer short.
-  -> ListResult
+  -> ListResourcesResult
 ```
 
-`ListResult` is `{ items: [Resource], truncated: bool }`.
+`ListResourcesResult` is `{ items: [Resource], truncated: bool }`.
 
 - **Why not `query`?** `query` answers with a page and a way to read on. `bd list` prints one
   set and, natively, a note when `--limit` cut it short ("use --limit 0 for all"). With no
   cross-command resume in 0.2.3, the note is all bd needs.
 - **The 50 default** is native bd's. A service may cap `limit`; if it does, `truncated` says
   so.
-- **On a service without it**, bd sends Core `list` (`enumerate`), as #807 does today.
 
-### Proposed: `stdlib/history`
+### Proposed: `stdlib/updateResources`
+
+`bd update` in one request, for one resource or many.
+
+```lumen
+---: Applies one change to one or more resources, settling each target as its own outcome.
+---cli.name: "update"
+---bdp.path: stdlib/updateResources
+command updateResources(
+    ---: The targets.
+    resources:     [ unpinned<any> ],
+
+    ---: The change, as Core `patch` takes it: the command's field flags, lowered as today.
+    patch:         Patch,
+
+    ---: Compute every outcome without committing.
+    dryRun?:       bool = false,
+
+    ---: Revision guard; one target only (faults `400` when `len(resources) ≠ 1`).
+    ifRevision?:   Rev,
+
+    ---: State guard (`--if-status` and the like). A target that fails it is `blocked`.
+    precondition?: Filter
+  )
+  ---: One outcome per target, in request order.
+  -> [ UpdateOutcome ]
+```
+
+- **Its guards are `deleteResources`' guards,** and each target settles as its own outcome,
+  as `deleteResources` does. The change itself is exactly Core `patch`'s; the operation adds
+  arity, not new update semantics.
+- **Not atomic.** Native `bd update A B` updates each issue and reports each. A caller that
+  needs all or nothing uses `batch` with `atomic: true`.
+- `UpdateOutcome` follows `DeleteOutcome`: updated (with the new revision), blocked, missing,
+  or a fault.
+
+### Proposed: `stdlib/deleteResources`
+
+`deleteMany` renamed, with `refs` renamed `resources`. `cascade`, `dryRun`, `ifRevision` and
+`precondition` are unchanged, and so is the `[ DeleteOutcome ]` answer.
+
+### Proposed: `stdlib/showHistory`
 
 `bd history ID` and `bd versions ID` in one request.
 
 ```lumen
----: The kept revisions of one resource, in one answer.
+---: The kept revisions of one resource, newest first, in one answer.
 ---cli.name: "history"
----bdp.path: stdlib/history
-fn history(
+---bdp.path: stdlib/showHistory
+fn showHistory(
     ---: The resource.
     resource: ref<any>,
 
-    ---: The most to return (`--limit`). 0 means all of them.
-    limit?: integer = 0,
+    ---: The most to return, the newest kept (`--limit`). 0 means all of them.
+    limit?:   integer = 0,
 
     ---: Projects each revision.
-    select?: selector
+    select?:  selector
   )
   ---: The revisions, whether the service records them, and whether `limit` cut them short.
-  -> HistoryResult
+  -> ShowHistoryResult
 ```
 
-`HistoryResult` is `{ revisions: [Resource], recording: bool, truncated: bool }`.
+`ShowHistoryResult` is `{ revisions: [Resource], recording: bool, truncated: bool }`.
 
+- **Newest first**, as native bd prints both commands. Measured 2026-12-10 in a throwaway native
+  workspace: three edits of one issue; `bd history` and `bd versions` both list the newest
+  first, and `bd history --limit 1` keeps the newest.
 - **`recording`** is the field native `bd versions --json` prints. It is `false` on a service
   whose `revisionModel` is `unversioned`, which answers with no revisions instead of a fault.
-- **On a service without it**, bd sends Core `revisions` and follows it to the end (decision 2).
+  bd then prints what native prints when recording is off.
+- **One resource, not a list.** Native `bd history` and `bd versions` take one id.
 - `bd history --events` (database audit events) stays refused: it is about bd's own store.
-- **Not settled yet:** the order. It should be the order native `bd history` prints; I have not
-  measured that, and will before this goes to Lydia.
 
 ## What the specs need
 
@@ -480,7 +551,7 @@ fn history(
 |---|---|---|
 | 1 | `stdlib/count` has no `groupBy`. `bd count --by-*`, `bd status` and `bd label list-all` each need grouped counts in one request. | standard library (mine to propose) |
 | 2 | No operation family for comments and labels, where the 3A rule wants one. | standard library |
-| 3 | No way to change many resources by a filter: `bd label rename`. A `patchMany`, beside `deleteMany`. | standard library |
+| 3 | No way to change many resources in one request: `bd update A B`, and by a filter, `bd label rename`. `updateResources` (proposed above) covers the first; the second waits on gastownhall/bdp#817. | standard library |
 | 4 | Whether creating an annotation whose target never existed is refused. The text says a target may be retired; it is silent on never existing. | standard library |
 | 5 | No operation for trimming the change feed. | operations package |
 | 6 | No way for a trusted caller to name the actor (`--actor`, `comments add --author`). | Core, with the authn guidance (#732) |
@@ -519,8 +590,8 @@ checks per service, both waves together.
 
 | Service | Pass | Refused by bd (exit 3) | Not passed |
 |---|---|---|---|
-| a stand-in with `count`, `getMany` (now `showMany`), `deleteMany`, `batch`, `query`, `kv`, `memory` | 82 | 2: grouped counts, off by default (gap 1) | 2: gap 11 |
-| bdp-rs, branch `shelly/stdlib-list-experiment` (`query`, cut `export`, `import`) | 68 | 12: no `count`, `getMany` (now `showMany`), `deleteMany`, `batch` | 2: gap 11 |
+| a stand-in with `count`, `getMany` (proposed `showResources`), `deleteMany`, `batch`, `query`, `kv`, `memory` | 82 | 2: grouped counts, off by default (gap 1) | 2: gap 11 |
+| bdp-rs, branch `shelly/stdlib-list-experiment` (`query`, cut `export`, `import`) | 68 | 12: no `count`, `getMany` (proposed `showResources`), `deleteMany`, `batch` | 2: gap 11 |
 | bdp-rs, in-memory store | 63 | 19: those, and no `query` | 2: gap 11 |
 | bdp-rs, file store | 64 | 19 | `bd versions`: it keeps no revisions |
 | typegraph-bdp, sqlite | 60 | 20: those, and no `matches`, no `export` | 2: gap 11 |
@@ -570,7 +641,7 @@ What the build settled, and where it left the text of this page:
    `bd priority`, `bd q`: primitives only, so they run on real services now.
 2. `bd count`, `bd search`, `bd stale`, `bd import`, `bd events`: need `query`, `count`,
    `import` or `pull`.
-3. `bd batch` and the several-ids forms: need `batch`, `showMany`, `deleteMany`.
+3. `bd batch` and the several-ids forms: need `batch`, `showResources`, `updateResources`, `deleteResources`.
 4. Refusals with reasons for the backend's own commands, the operations package's commands
    and the four with no form.
 
@@ -657,7 +728,7 @@ when a command is added without a class.
 | Command | Flags of its own | Carried by |
 |---|---|---|
 | `bd admin` | 0 | group |
-| `bd admin cleanup` | 5 | stdlib `deleteMany` |
+| `bd admin cleanup` | 5 | stdlib `deleteResources`, filter form |
 | `bd admin compact` | 15 | `ops/maintain` |
 | `bd compact` | 3 | `ops/maintain` |
 | `bd config` | 0 | group |
@@ -670,7 +741,7 @@ when a command is added without a class.
 | `bd events prune` | 1 | no operation yet |
 | `bd flatten` | 2 | `ops/maintain` |
 | `bd gc` | 6 | `ops/maintain` |
-| `bd prune` | 6 | stdlib `deleteMany` |
+| `bd prune` | 6 | stdlib `deleteResources`, filter form |
 | `bd purge` | 7 | `ops/purge` |
 | `bd recompute-blocked` | 0 | `ops/recompute` |
 
