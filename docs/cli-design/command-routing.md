@@ -747,6 +747,36 @@ The table is reproducible: `~/lumen-bdp/playtest/rc4/interop.sh`.
    them silently: nothing says that relationships are missing. Under the 2026-12-09 default
    that silence is the defect (D10).
 
+**The `show` default, tried (2026-12-09).** Donna asked to build it and see how it feels. On
+the Stage 2 branch a bare `bd show` on a BDP service now asks for every relationship in both
+directions and prints each as the line native `bd show` prints: direction, status, id, title,
+priority, under the same headings (`DEPENDS ON`, `BLOCKS`, `PARENT`, `CHILDREN`, `RELATED`).
+`--no-relationships`, `--no-inbound` and `--no-outbound` leave them out. `--json` prints the
+answer as the service gave it. It is still one request.
+
+- *No service can answer it*, so the playtest has a stand-in: a small proxy in front of
+  typegraph-bdp that takes the two selector clauses sketched on #770 and finds the edges with
+  the upstream's own `list`. The clause names, the answer shape and the two capability names bd
+  looks for (`get.relationships`, `get.relationshipsFar`) are that sketch. None of it is Core,
+  and D9 is still open.
+- *Both forms of D9's Core route are runnable.* One stand-in returns a short summary of the far
+  end (title, status, priority), which gives native's line. The other returns only the edge's
+  type, its id and a reference to the far end, which is the narrow form. There bd prints the
+  heading and the bare id (`→ imp-parse`), with no title and no status.
+- *D10 as recommended:* where the service advertises neither, bd still sends the one `get`
+  and prints a `RELATIONSHIPS` section with one line saying they are not shown and why. Under
+  `--json` that line goes to stderr. `--include-dependents`, typed, is refused with exit 3.
+- *D11 as recommended:* bd asks for at most 50 per direction, and the answer carries the true
+  total. An issue with 60 inbound edges prints 50 and the line `inbound: 50 of 60 shown`.
+- *A pinned read* (`ID@REV`) shows no relationships and says so: an edge never touches its
+  ends' revisions, so an old revision has none of its own.
+- *Edges exist today as plain resources.* typegraph-bdp and bdp-rs both store a resource whose
+  body holds `source` and `target`, and both `list` it by `body.source.id` or
+  `body.target.id`. So the far-end id is two `list` requests away on a real service now. What
+  no service has is the one request that returns them with the resource.
+
+Outside a BDP workspace the three new flags are refused for now. They have no native meaning yet.
+
 **Not built yet:** the stdlib routines (move 3), any issue operation (move 4), the check of a
 command's flags against an operation's reflected parameters, and a routed `bd reopen` (it is one
 `patch`: set `status`, remove `closedAt`, precondition "`closedAt` is set").
