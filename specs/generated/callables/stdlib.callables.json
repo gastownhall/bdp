@@ -198,7 +198,7 @@
           "required": false
         }
       ],
-      "returns": "snapshot<Resource>"
+      "returns": "[ Resource ]"
     },
     {
       "path": "stdlib/duplicates",

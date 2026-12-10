@@ -272,7 +272,7 @@ fn stale(
 
     /// description: Caps the result.
     limit?: integer
-  ) -> snapshot<Resource>
+  ) -> [ Resource ]
 
 /// description: Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical.
 /// bdp.path: stdlib/duplicates

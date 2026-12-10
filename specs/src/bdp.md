@@ -265,17 +265,15 @@ Some resources are read as a sequence rather than a single value. A
 schema, a direction, and delivery characteristics. The changefeed is the
 built-in example.
 
-A reader consumes a sequence by its NATURE — a `source` (a live feed, `pull`ed
-from a channel) or a `snapshot` (a finite cut: `list`, `revisions`, `export`) —
-in one of three transport forms, chosen by `--format`. Windowed JSON returns one
-page at a time and is the floor every service offers. Bulk JSONL returns the whole
-sequence, one item per line. Live SSE follows the sequence as it grows. SSE is
-live-only, so a `source` supports all three while a `snapshot` has no live edge to
-follow and never carries SSE. Among the snapshots the form then depends on the
-read: the windowed resource reads, `list` and `revisions`, are JSON-page only and
-refuse JSONL, while the bulk backup path, `export`, is JSONL. One
-[[core.lumen#Cursor]] spans a source's three forms: page through in JSON, catch up
-in JSONL, then hand the same cursor to SSE to go live.
+A sequence is finite or infinite: a finite one ends, and an infinite one can always
+grow. A channel declares which it is; `list`, `revisions` and `export` are always
+finite. A reader consumes a sequence in one of three patterns, and each read's
+declared type says which it accepts. Windowed JSON returns one page at a time and is
+the floor every service offers. Bulk JSONL returns the whole sequence, one item per
+line. Live SSE follows the sequence as it grows. `pull` accepts all three; `list`
+and `revisions` are JSON-page only, and the bulk backup path, `export`, is JSONL.
+One [[core.lumen#Cursor]] spans a channel's three patterns: page through in JSON,
+catch up in JSONL, then hand the same cursor to SSE to follow.
 
 [[core.lumen#pull]] reads a channel. [[core.lumen#push]] writes one — the dual of
 pull, and the channel's version of bulk import. How far back a cursor can resume

@@ -605,7 +605,7 @@ applies-to: ["#search"]
 
 #### Search is bounded, not paged
 
-`search` returns a ranked `[SearchHit]` bounded by `limit`. It is NOT a `source<Resource>` sequence and does NOT use the `Page` cursor envelope, because a caller wants the top matches, not a resumable full stream. `graph`'s `Subgraph` is likewise a bounded structure, not a `Page`. The unified `Page` read envelope ([[core.lumen#Page]]) covers only the ordered, resumable reads (`list`, `query`, `pull`, `revisions`, `export`). Cursoring `search` is a possible future extension, not v0.
+`search` returns a ranked `[SearchHit]` bounded by `limit`. It is NOT a `feed<Resource>` sequence and does NOT use the `Page` cursor envelope, because a caller wants the top matches, not a resumable full stream. `graph`'s `Subgraph` is likewise a bounded structure, not a `Page`. The unified `Page` read envelope ([[core.lumen#Page]]) covers only the ordered, resumable reads (`list`, `query`, `pull`, `revisions`, `export`). Cursoring `search` is a possible future extension, not v0.
 
 ### §2.3 `graph`
 
@@ -1090,8 +1090,8 @@ fn stale(
     ---: Caps the result.
     limit?: integer
   )
-  ---: A `snapshot<Resource>` of the stale resources.
-  -> snapshot<Resource>
+  ---: The stale resources, at most `limit` of them.
+  -> [ Resource ]
 ```
 
 It is a named entry point over `query` that builds the `updatedAt`-age predicate, so callers need not write it by hand. It works over any resource that carries an `updatedAt`.

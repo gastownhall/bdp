@@ -654,7 +654,7 @@
     "/-/list": {
       "get": {
         "operationId": "list",
-        "summary": "A collection of current resources in a scope, as a snapshot<Resource> (a FINITE cut).",
+        "summary": "A collection of current resources in a scope, as a finite `page<Resource>`.",
         "tags": [
           "Core"
         ],
@@ -1196,7 +1196,7 @@
         "additionalProperties": false
       },
       "Bead": {
-        "description": "A vacuous type marker — a body type tagged `is Bead` is a record authored under an authoritative body.",
+        "description": "A bead body — a nominally typed JSON record under an authoritative body, read and updated property by property.",
         "type": "object",
         "properties": {},
         "additionalProperties": false
@@ -1864,100 +1864,6 @@
         ],
         "additionalProperties": false
       },
-      "Channel": {
-        "description": "A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics.",
-        "type": "object",
-        "properties": {
-          "packageAuthority": {
-            "$ref": "#/components/schemas/Authority"
-          },
-          "memberName": {
-            "$ref": "#/components/schemas/PathString"
-          },
-          "pushSchema": {
-            "$ref": "#/components/schemas/BeadSchema"
-          },
-          "pullSchema": {
-            "$ref": "#/components/schemas/BeadSchema"
-          },
-          "direction": {
-            "enum": [
-              "source",
-              "sink",
-              "duplex"
-            ]
-          },
-          "retention": {
-            "$ref": "#/components/schemas/Retention"
-          },
-          "cardinality": {
-            "enum": [
-              "single",
-              "broadcast"
-            ]
-          },
-          "finite": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "memberName",
-          "direction",
-          "retention",
-          "cardinality"
-        ],
-        "additionalProperties": false
-      },
-      "Retention": {
-        "description": "How far back a cursor can resume; below the floor a cursor faults `cursor-expired`.",
-        "oneOf": [
-          {
-            "const": "forever"
-          },
-          {
-            "type": "object",
-            "properties": {
-              "by": {
-                "enum": [
-                  "time",
-                  "count",
-                  "size"
-                ]
-              },
-              "amount": {
-                "type": "integer"
-              },
-              "kind": {
-                "const": "window"
-              }
-            },
-            "required": [
-              "kind",
-              "by",
-              "amount"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "window": {
-                "$ref": "#/components/schemas/Retention"
-              },
-              "kind": {
-                "const": "compacted"
-              }
-            },
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ]
-          }
-        ],
-        "discriminator": {
-          "propertyName": "kind"
-        }
-      },
       "Ordinal": {
         "description": "An event's position in its stream; monotone within one Channel.",
         "type": "integer"
@@ -2119,6 +2025,100 @@
           },
           {
             "const": "deferred"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind"
+        }
+      },
+      "Channel": {
+        "description": "A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics.",
+        "type": "object",
+        "properties": {
+          "packageAuthority": {
+            "$ref": "#/components/schemas/Authority"
+          },
+          "memberName": {
+            "$ref": "#/components/schemas/PathString"
+          },
+          "pushSchema": {
+            "$ref": "#/components/schemas/BeadSchema"
+          },
+          "pullSchema": {
+            "$ref": "#/components/schemas/BeadSchema"
+          },
+          "direction": {
+            "enum": [
+              "source",
+              "sink",
+              "duplex"
+            ]
+          },
+          "retention": {
+            "$ref": "#/components/schemas/Retention"
+          },
+          "cardinality": {
+            "enum": [
+              "single",
+              "broadcast"
+            ]
+          },
+          "finite": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "memberName",
+          "direction",
+          "retention",
+          "cardinality"
+        ],
+        "additionalProperties": false
+      },
+      "Retention": {
+        "description": "How far back a cursor can resume; below the floor a cursor faults `cursor-expired`.",
+        "oneOf": [
+          {
+            "const": "forever"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "by": {
+                "enum": [
+                  "time",
+                  "count",
+                  "size"
+                ]
+              },
+              "amount": {
+                "type": "integer"
+              },
+              "kind": {
+                "const": "window"
+              }
+            },
+            "required": [
+              "kind",
+              "by",
+              "amount"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "window": {
+                "$ref": "#/components/schemas/Retention"
+              },
+              "kind": {
+                "const": "compacted"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ]
           }
         ],
         "discriminator": {
