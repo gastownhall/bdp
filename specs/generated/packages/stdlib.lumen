@@ -66,7 +66,7 @@ fn query(
     /// description: Projects each resource.
     select?: selector,
 
-    /// description: The most resources to return in the reply itself; `0` puts the whole result on the channel.
+    /// description: The most resources to return in the reply itself; at least `1`.
     limit?: integer
   ) -> QueryResult
 

@@ -353,7 +353,7 @@ fn query(
     ---: Projects each resource.
     select?: selector,
 
-    ---: The most resources to return in the reply itself; `0` puts the whole result on the channel.
+    ---: The most resources to return in the reply itself; at least `1`.
     limit?: integer
   )
   ---: The first matching resources, and a channel for the rest when more remain.
@@ -376,7 +376,7 @@ The messages in full. The operation is called at its path from the root, as any 
 POST /sys/packages/stdlib/query/-/call
 { "arguments": [
     { "name": "where", "value": { …a QueryExpr… } },
-    { "name": "sort",  "value": [ { "field": "updatedAt", "direction": "desc" } ] },
+    { "name": "sort",  "value": [ { "field": ["updatedAt"], "order": "desc" } ] },
     { "name": "limit", "value": 50 } ] }
 
 200
@@ -453,7 +453,7 @@ applies-to: ["#query", "#QueryResult"]
 
 #### The reply carries the first resources, and a channel only when more remain
 
-`initial` holds the first matching resources, in order, at most `limit`. The scope's `ListCaps.maxLimit` ([[core.lumen#ListCaps]]) bounds `limit`, and a call without `limit` gets the page size the core `list` primitive would give. A `limit` of `0` asks for none, so the whole result is on the channel.
+`initial` holds the first matching resources, in order, at most `limit`. The scope's `ListCaps.maxLimit` ([[core.lumen#ListCaps]]) bounds `limit`, and a call without `limit` gets the page size the core `list` primitive would give. `limit` is at least `1`; a `limit` below `1` faults `invalid-parameter` (`400`) on the call. A caller that wants a position in the whole result counts the resources in `initial`.
 
 `channel` is present exactly when resources remain after `initial`. An absent `channel` means `initial` is the whole result, and the service makes no channel. A service SHOULD do no work for the channel until it is first read, since a caller that wanted only the first resources never reads it.
 
