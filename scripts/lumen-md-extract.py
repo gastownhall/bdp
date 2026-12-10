@@ -65,6 +65,8 @@ def lower_doc_comments(text, where='source'):
                 while j < n and (lines[j].strip() == '' or
                                  len(lines[j]) - len(lines[j].lstrip()) > len(indent)):
                     body.append(lines[j]); j += 1
+                while body and not body[-1].strip():     # trailing blanks are not the value's
+                    body.pop(); j -= 1
                 body = [b for b in body if b.strip()]
                 if not body:
                     fail(i, 'empty | value')
@@ -184,7 +186,7 @@ def _rejoin_unprojected(out, where):
 # to that form before extraction; it is a pure function of the text, so the extract is exactly
 # what the legacy source produced.
 _ATTR_RE = re.compile(r'^(\s*)---(?:: (.*)|([A-Za-z][\w.-]*):(?: (.*))?)$')
-_HEAD_RE = re.compile(r'^#### `([A-Za-z_]\w*)`$')
+_HEAD_RE = re.compile(r'^#{3,4} `([A-Za-z_]\w*)`$')
 
 
 def _unscalar(v):
@@ -271,7 +273,7 @@ def _yflow_at(s, i, where):
             if s[i] == close:
                 return (('seq', items) if close == ']' else ('map', items)), i + 1
             if close == '}':
-                m = re.match(r'([A-Za-z_][\w.-]*): ', s[i:])
+                m = re.match(r'([A-Za-z0-9_][\w.-]*): ', s[i:])
                 if not m:
                     raise LoweringError(f'{where}: bad flow mapping key at {s[i:i+20]!r}')
                 i += m.end()
@@ -298,7 +300,7 @@ def _yblock(lines, where):
         l = lines[k]
         if not l.strip():
             k += 1; continue
-        m = re.match(r'^([A-Za-z_][\w.-]*):(?: (.*))?$', l)
+        m = re.match(r'^([A-Za-z0-9_][\w.-]*):(?: (.*))?$', l)
         if not m or _ind(l):
             raise LoweringError(f'{where}: not a YAML mapping entry: {l.strip()!r}')
         key, rest = m.group(1), (m.group(2) or '').strip()
@@ -367,8 +369,12 @@ def _yrec(v):
     kind, items = v
     if kind == 'map':
         return '{ ' + ', '.join(f'{k} = {_yrec(x)}' for k, x in items) + ' }' if items else '{ }'
-    if all(not isinstance(x, tuple) for x in items):
+    # the two legacy record writers spell lists differently; reproduce both: numbers `[1,2]`,
+    # other scalars `["a", "b"]`, records `[ { … }, { … } ]`
+    if all(isinstance(x, int) and not isinstance(x, bool) for x in items):
         return '[' + ','.join(_yrec(x) for x in items) + ']'
+    if all(not isinstance(x, tuple) for x in items):
+        return '[' + ', '.join(_yrec(x) for x in items) + ']'
     return '[ ' + ', '.join(_yrec(x) for x in items) + ' ]'
 
 
@@ -510,7 +516,7 @@ def lower_literate(md_text, where='source'):
         while k < len(lines):
             h = _HEAD_RE.match(lines[k])
             if h and k + 3 < len(lines) and lines[k + 1] == '' and lines[k + 2].strip() \
-                    and lines[k + 3] == '' and not lines[k + 2].startswith(('#', '```', '--- ')):
+                    and lines[k + 3] == '' and not lines[k + 2].startswith(('#', '```', '---', '- ')):
                 pending[h.group(1)] = lines[k + 2]
                 del lines[k + 2:k + 4]
             k += 1

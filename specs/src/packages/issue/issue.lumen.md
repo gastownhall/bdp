@@ -38,14 +38,18 @@ type text is string
 A unit of work. It holds its own work, lifecycle and lease state; its dependency edges, labels and comments are separate resources that it surfaces through computed projections.
 
 ```lumen!
----: Issue — a unit of work. `owner`/`assignee` are native human strings, deliberately NOT BDP refs (outside BDP attribution).
+---: |
+  Issue — a unit of work. `owner`/`assignee` are native human strings, deliberately NOT BDP refs
+  (outside BDP attribution).
 
 type Issue is Bead {
   ---: The issue's one-line title; required, 1–255 characters.
   ---cli.positional: 0
   title:    string { minLength: 1, maxLength: 255 },
 
-  ---: A free, provider-configured status label such as `open` or `in_progress`. It is not the canonical open/closed signal; `closedAt` is.
+  ---: |
+    A free, provider-configured status label such as `open` or `in_progress`. It is not the
+    canonical open/closed signal; `closedAt` is.
   ---cli.alias: -s
   ---cli.default: open
   status:   string { minLength: 1 },
@@ -112,43 +116,59 @@ type Issue is Bead {
   ---: Marks a persistent context marker rather than a work item.
   pinned?: bool,
 
-  ---: "Computed: the issue is the source of an open hard-blocking edge whose target (the blocker) is unclosed."
+  ---: |
+    Computed: the issue is the source of an open hard-blocking edge whose target (the blocker) is
+    unclosed.
   computed isBlocked:      bool,
 
-  ---: "Computed: how many such blockers there are."
+  ---: |
+    Computed: how many such blockers there are.
   computed blockedByCount: integer,
 
-  ---: "Computed: the `Label` annotations whose `target` is this issue."
+  ---: |
+    Computed: the `Label` annotations whose `target` is this issue.
   computed labels:       set<ref<Label>>,
 
-  ---: "Computed: the `Comment` annotations whose `target` is this issue, ordered by `(createdAt, id)`."
+  ---: |
+    Computed: the `Comment` annotations whose `target` is this issue, ordered by `(createdAt, id)`.
   computed comments:     [ ref<Comment> ],
 
-  ---: "Computed: the `Dependency` edges whose source is this issue."
+  ---: |
+    Computed: the `Dependency` edges whose source is this issue.
   computed dependencies: [ ref<Dependency> ],
 
-  ---: "Computed: the create actor, projected from provenance (the sibling of `updatedAt`) for wire-shape parity with native `created_by`; never authored."
+  ---: |
+    Computed: the create actor, projected from provenance (the sibling of `updatedAt`) for
+    wire-shape parity with native `created_by`; never authored.
   computed createdBy: text,
 
-  ---: "Read-only: the session that closed the issue."
+  ---: |
+    Read-only: the session that closed the issue.
   readonly closedBySession:  text,
 
-  ---: "Read-only: the commit-ordered create sequence, for ephemeral-plane rows."
+  ---: |
+    Read-only: the commit-ordered create sequence, for ephemeral-plane rows.
   readonly arrivalSeq:       integer,
 
-  ---: "Read-only: when the current claim lease expires; absent when unclaimed. Lease and heartbeat state is ephemeral and node-local."
+  ---: |
+    Read-only: when the current claim lease expires; absent when unclaimed. Lease and heartbeat
+    state is ephemeral and node-local.
   readonly leaseExpiresAt:   Timestamp,
 
-  ---: "Read-only: the last heartbeat on the current claim."
+  ---: |
+    Read-only: the last heartbeat on the current claim.
   readonly heartbeatAt:      Timestamp,
 
-  ---: "Read-only: the node that granted the current lease."
+  ---: |
+    Read-only: the node that granted the current lease.
   readonly leaseGrantedNode: text,
 
-  ---: "Read-only: how many times the issue has been compacted."
+  ---: |
+    Read-only: how many times the issue has been compacted.
   readonly compactionLevel:  integer,
 
-  ---: "Read-only: when the issue was last compacted."
+  ---: |
+    Read-only: when the issue was last compacted.
   readonly compactedAt:      Timestamp,
 }
 ```
@@ -264,7 +284,8 @@ type Spike is Issue {}
 A user story: a feature from the user's perspective.
 
 ```lumen!
----: "Story — a user story: a feature from the user's perspective."
+---: |
+  Story — a user story: a feature from the user's perspective.
 type Story is Issue {}
 ```
 
@@ -273,15 +294,20 @@ type Story is Issue {}
 A parent that aggregates child issues. Its rollups are computed over the `ParentChild` edges, not stored columns.
 
 ```lumen!
----: Epic — a parent that aggregates child issues. Its rollups are COMPUTED over the `ParentChild` edges, not stored columns.
+---: |
+  Epic — a parent that aggregates child issues. Its rollups are COMPUTED over the `ParentChild`
+  edges, not stored columns.
 type Epic is Issue {
-  ---: "Computed: how many children the epic has."
+  ---: |
+    Computed: how many children the epic has.
   computed totalChildren:  integer,
 
-  ---: "Computed: how many of them are closed."
+  ---: |
+    Computed: how many of them are closed.
   computed closedChildren: integer,
 
-  ---: "Computed: every child is closed."
+  ---: |
+    Computed: every child is closed.
   computed closeable:      bool,
 }
 ```
@@ -291,9 +317,12 @@ type Epic is Issue {
 Marks the completion of a set of related issues and holds no work of its own. Its completion is computed over the issues that target it.
 
 ```lumen!
----: Milestone — marks completion of a set of related issues; holds no work of its own. Its completion is COMPUTED over the issues that target it.
+---: |
+  Milestone — marks completion of a set of related issues; holds no work of its own. Its completion
+  is COMPUTED over the issues that target it.
 type Milestone is Issue {
-  ---: "Computed: every issue that targets the milestone is closed."
+  ---: |
+    Computed: every issue that targets the milestone is closed.
   computed closeable: bool,
 }
 ```
@@ -303,7 +332,9 @@ type Milestone is Issue {
 An inter-agent message. It carries a sender and lives on the ephemeral (wisp) plane (§1.1.2).
 
 ```lumen!
----: Message — an inter-agent message. Carries a sender; lives on the ephemeral (wisp) plane (see §1.1.2).
+---: |
+  Message — an inter-agent message. Carries a sender; lives on the ephemeral (wisp) plane (see
+  §1.1.2).
 ---bdp.storageClass: ephemeral
 ---bdp.cutCandidate: true
 type Message is Issue {
@@ -322,16 +353,19 @@ A swarm, patrol or work coordination unit; `advanceMolecule` (§2.B) steps it.
 ---: Molecule — a swarm/patrol/work coordination unit; `advanceMolecule` (§2.B) steps it.
 ---bdp.cutCandidate: true
 type Molecule is Issue {
-  ---: "The coordination kind: `swarm`, `patrol` or `work` (empty means `work`)."
+  ---: |
+    The coordination kind: `swarm`, `patrol` or `work` (empty means `work`).
   molType?:    MolType,
 
-  ---: "The assignment model: `mutex` or `open_competition` (empty means `mutex`)."
+  ---: |
+    The assignment model: `mutex` or `open_competition` (empty means `mutex`).
   workType?:   WorkType,
 
   ---: Marks a read-only template molecule.
   isTemplate?: bool,
 
-  ---: "The compound lineage: the constituent protos."
+  ---: |
+    The compound lineage: the constituent protos.
   bondedFrom?: [ BondRef ],
 }
 ```
@@ -343,10 +377,12 @@ type Molecule is Issue {
 An asynchronous coordination primitive: it waits on a condition and then clears.
 
 ```lumen!
----: "Gate — an async coordination primitive: it waits on a condition and clears."
+---: |
+  Gate — an async coordination primitive: it waits on a condition and clears.
 ---bdp.cutCandidate: [sourceFormula, sourceLocation, waiters]
 type Gate is Issue {
-  ---: "The condition type: `gh:run`, `gh:pr`, `timer`, `human` or `mail`."
+  ---: |
+    The condition type: `gh:run`, `gh:pr`, `timer`, `human` or `mail`.
   awaitType?:      text,
 
   ---: The condition's identifier, such as a run id or a PR number.
@@ -449,9 +485,15 @@ Both stay rev-neutral to the issue: writing one never advances the issue's revis
 A relationship from an Issue, carried as a first-class edge resource with its own identity, revision history and provenance. It is abstract: only the concrete subtypes below are instantiated.
 
 ```lumen!
----: Dependency — a relationship FROM an Issue, carried as a first-class edge resource. It has its own identity, revision history and provenance; `createdBy`/`threadId` are ordinary body properties, not a second-class metadata bag. `unique` keys the edge by its natural key `(source, target)` — at most ONE Dependency between a given pair, regardless of type; its id derives deterministically from that pair, and `type` is a non-key attribute of that single edge.
+---: |
+  Dependency — a relationship FROM an Issue, carried as a first-class edge resource. It has its own
+  identity, revision history and provenance; `createdBy`/`threadId` are ordinary body properties,
+  not a second-class metadata bag. `unique` keys the edge by its natural key `(source, target)` — at
+  most ONE Dependency between a given pair, regardless of type; its id derives deterministically
+  from that pair, and `type` is a non-key attribute of that single edge.
 abstract type Dependency is unique rel<Issue, resource> {
-  ---: "Computed: the create actor, projected from provenance (as `Issue.createdBy`); never authored."
+  ---: |
+    Computed: the create actor, projected from provenance (as `Issue.createdBy`); never authored.
   computed createdBy: text,
 
   ---: The conversation grouping carried from the native row (authored).
@@ -514,7 +556,9 @@ So `acyclic` sits on neither `ReadyAffecting` nor `HardBlocking`; it is stated p
 An edge that affects an issue's ready-work status; both endpoints are Issues. It is abstract, and not acyclic as a whole, because `WaitsFor` permits mutual waits.
 
 ```lumen!
----: ReadyAffecting — an edge that affects an issue's ready-work status; both endpoints are Issues. Abstract. NOT acyclic as a whole (`WaitsFor` permits mutual waits — see §1.3).
+---: |
+  ReadyAffecting — an edge that affects an issue's ready-work status; both endpoints are Issues.
+  Abstract. NOT acyclic as a whole (`WaitsFor` permits mutual waits — see §1.3).
 ---referential-integrity: cascade
 abstract type ReadyAffecting is Dependency rel<Issue, Issue> {}
 ```
@@ -558,7 +602,10 @@ applies-to: ["#ReadyAffecting"]
 A hard dependency (⊂ ready-affecting): while the target is unclosed, the source is blocked (not ready) and the target is its blocker. It is abstract, and not acyclic as a whole, because its member `WaitsFor` permits mutual waits.
 
 ```lumen!
----: "HardBlocking — a hard dependency (⊂ ready-affecting): an open edge where the SOURCE depends on the TARGET — while the target is unclosed the source is blocked (not ready), and the target is the blocker. Abstract. NOT acyclic as a whole — `WaitsFor` is a member and permits mutual waits."
+---: |
+  HardBlocking — a hard dependency (⊂ ready-affecting): an open edge where the SOURCE depends on the
+  TARGET — while the target is unclosed the source is blocked (not ready), and the target is the
+  blocker. Abstract. NOT acyclic as a whole — `WaitsFor` is a member and permits mutual waits.
 abstract type HardBlocking is ReadyAffecting {}
 ```
 
@@ -567,7 +614,11 @@ abstract type HardBlocking is ReadyAffecting {}
 The default hard dependency: the source depends on the target. `a Blocks b` means a is blocked and b is the blocker; a is not ready until b closes.
 
 ```lumen!
----: "Blocks — the default hard dependency: the SOURCE depends on the TARGET. `a Blocks b` ⇒ a is blocked, b is the blocker; a is not ready until b closes, and closing b unblocks a. Matches native `bd dep add <source> <target>` — source = the blocked/dependent issue (`issue_id`), target = what it depends on (`depends_on_id`). The default dependency type. ACYCLIC (a cycle is a deadlock)."
+---: |
+  Blocks — the default hard dependency: the SOURCE depends on the TARGET. `a Blocks b` ⇒ a is
+  blocked, b is the blocker; a is not ready until b closes, and closing b unblocks a. Matches native
+  `bd dep add <source> <target>` — source = the blocked/dependent issue (`issue_id`), target = what
+  it depends on (`depends_on_id`). The default dependency type. ACYCLIC (a cycle is a deadlock).
 type Blocks is HardBlocking, acyclic rel<Issue, Issue> {}
 ```
 
@@ -597,7 +648,9 @@ type ConditionalBlocks is HardBlocking, acyclic rel<Issue, Issue> {}
 A fanout gate: wait for dynamically discovered children. It is not acyclic, because a mutual wait is legitimate gate semantics, not a deadlock.
 
 ```lumen!
----: "WaitsFor — a fanout gate: wait for dynamically-discovered children. NOT acyclic — a mutual wait is legitimate gate semantics, not a deadlock."
+---: |
+  WaitsFor — a fanout gate: wait for dynamically-discovered children. NOT acyclic — a mutual wait is
+  legitimate gate semantics, not a deadlock.
 type WaitsFor is HardBlocking {}
 ```
 
@@ -606,7 +659,9 @@ type WaitsFor is HardBlocking {}
 Hierarchy: `source` is the parent of `target`. It is ready-affecting and structural but not hard-blocking, and the hierarchy is acyclic.
 
 ```lumen!
----: "ParentChild — hierarchy: `source` is the parent of `target`. Ready-affecting and structural, NOT hard-blocking; the hierarchy is ACYCLIC."
+---: |
+  ParentChild — hierarchy: `source` is the parent of `target`. Ready-affecting and structural, NOT
+  hard-blocking; the hierarchy is ACYCLIC.
 type ParentChild is ReadyAffecting, acyclic rel<Issue, Issue> {}
 ```
 
@@ -647,7 +702,8 @@ type DiscoveredFrom is Dependency {}
 Conversation threading: a reply to the target.
 
 ```lumen!
----: "RepliesTo — conversation threading: a reply to the target."
+---: |
+  RepliesTo — conversation threading: a reply to the target.
 type RepliesTo is Dependency {}
 ```
 
@@ -665,7 +721,8 @@ type RelatesTo is Dependency {}
 A deduplication link: this issue duplicates the target.
 
 ```lumen!
----: "Duplicates — a deduplication link: this issue duplicates the target."
+---: |
+  Duplicates — a deduplication link: this issue duplicates the target.
 type Duplicates is Dependency {}
 ```
 
@@ -674,7 +731,8 @@ type Duplicates is Dependency {}
 A replacement link: the target is superseded by this issue. It is not a version relation.
 
 ```lumen!
----: "Supersedes — a replacement link: the target is superseded by this issue. NOT a version relation."
+---: |
+  Supersedes — a replacement link: the target is superseded by this issue. NOT a version relation.
 type Supersedes is Dependency {}
 ```
 
@@ -851,11 +909,15 @@ type HeartbeatError = union {
 The domain refusals of `closeIssue`.
 
 ```lumen!
----: Domain refusals of `closeIssue`. `notClosable` carries the count of open children (or live blockers) that blocked the close when `force` was not set.
+---: |
+  Domain refusals of `closeIssue`. `notClosable` carries the count of open children (or live
+  blockers) that blocked the close when `force` was not set.
 type CloseError = union {
   ---: The issue is already closed.
   alreadyClosed
-  ---: The issue has open children or a live blocker and `force` was not set; `openChildren` is how many blocked the close.
+  ---: |
+    The issue has open children or a live blocker and `force` was not set; `openChildren` is how
+    many blocked the close.
   notClosable { openChildren: integer }
 }
 ```
@@ -909,9 +971,15 @@ The domain refusals of `addDependency`.
 ```lumen!
 ---: Domain refusals of `addDependency`.
 type DepAddError = union {
-  ---: The edge would create a cycle in an acyclic graph. Carries the thin cycle context — the dependent, the blocker, and whether the blocker is already an ancestor; full cycle PATHS are a separate read ([[issue.lumen#listDependencyCycles]]).
+  ---: |
+    The edge would create a cycle in an acyclic graph. Carries the thin cycle context — the
+    dependent, the blocker, and whether the blocker is already an ancestor; full cycle PATHS are a
+    separate read ([[issue.lumen#listDependencyCycles]]).
   wouldCycle    { source: ref<Issue>, blocker: ref<Issue>, blockerIsAncestor: bool }
-  ---: A Dependency already exists between this pair — one edge per pair (`unique` on `(source, target)`, [[issue.lumen#Dependency]]). Carries the existing and requested concrete types; change a type by remove + re-add.
+  ---: |
+    A Dependency already exists between this pair — one edge per pair (`unique` on `(source,
+    target)`, [[issue.lumen#Dependency]]). Carries the existing and requested concrete types; change
+    a type by remove + re-add.
   alreadyExists { existingType: PathString, requestedType: PathString }
 }
 ```
@@ -929,7 +997,10 @@ Each operation carries a structured `cli.name` (its command). Where a parameter 
 The claimable frontier: issues that are open (`closedAt` null), unblocked, not deferred, and not already claimed or in progress. `bd ready`.
 
 ```lumen!
----: "Ready work — the CLAIMABLE FRONTIER: issues that are open (closedAt null), unblocked, not deferred, AND not already claimed / in_progress. (Native excludes active claims — ready means claimable.) (`issue/ready`.)"
+---: |
+  Ready work — the CLAIMABLE FRONTIER: issues that are open (closedAt null), unblocked, not
+  deferred, AND not already claimed / in_progress. (Native excludes active claims — ready means
+  claimable.) (`issue/ready`.)
 ---cli.name: "ready"
 ---bdp.path: issue/ready
 fn listReadyWork(
@@ -1000,7 +1071,8 @@ fn listBlockedIssues(
 Work-shaping context for an actor: the standard "what should I do" projection. `bd context`.
 
 ```lumen!
----: Work-shaping context for an actor — the standard "what should I do" projection. (`issue/context`.)
+---: |
+  Work-shaping context for an actor — the standard "what should I do" projection. (`issue/context`.)
 ---cli.name: "context"
 ---bdp.path: issue/context
 fn getContext(
@@ -1030,7 +1102,9 @@ fn getStats()
 Claims an issue for the acting principal. `bd claim`.
 
 ```lumen!
----: Claim an issue for the acting principal (the actor rides in provenance, never a parameter). (`issue/claim`.)
+---: |
+  Claim an issue for the acting principal (the actor rides in provenance, never a parameter).
+  (`issue/claim`.)
 ---cli.name: "claim"
 ---bdp.path: issue/claim
 command claimIssue(
@@ -1117,7 +1191,9 @@ command closeIssue(
     ---cli.flag: --reason
     closeReason?: text,
     ---cli.flag: --force
-    ---: Close even when the issue has open children or live blockers — the policy override; without it such a close refuses `not-closable`.
+    ---: |
+      Close even when the issue has open children or live blockers — the policy override; without it
+      such a close refuses `not-closable`.
     force?:       bool = false
   )
   ---: The closed issue.
@@ -1168,7 +1244,9 @@ command advanceMolecule(
 Defers an issue out of ready work until a time, or indefinitely. `bd defer <id>`.
 
 ```lumen!
----: Defer an issue out of ready work until a time (or indefinitely) — a lifecycle verb that sets `deferUntil`; `bd defer <id>`. (`issue/defer`.)
+---: |
+  Defer an issue out of ready work until a time (or indefinitely) — a lifecycle verb that sets
+  `deferUntil`; `bd defer <id>`. (`issue/defer`.)
 ---cli.name: "defer"
 ---bdp.path: issue/defer
 command deferIssue(
@@ -1207,7 +1285,10 @@ command reclaimIssues(
 Adds a comment: writes a `stdlib` `Comment` annotation ([[stdlib.lumen#Comment]]) targeting the issue, rev-neutrally. `bd comment <id> <text>`.
 
 ```lumen!
----: Add a comment — writes a stdlib `Comment` annotation ([[stdlib.lumen#Comment]]) targeting the issue (rev-neutral); `author` is projected from provenance, not a parameter. `bd comment <id> <text>` (or read the text from `-f FILE`). (`issue/comment`.)
+---: |
+  Add a comment — writes a stdlib `Comment` annotation ([[stdlib.lumen#Comment]]) targeting the
+  issue (rev-neutral); `author` is projected from provenance, not a parameter. `bd comment <id>
+  <text>` (or read the text from `-f FILE`). (`issue/comment`.)
 ---cli.name: "comment"
 ---bdp.path: issue/comment
 command addComment(
@@ -1232,7 +1313,8 @@ command addComment(
 Sets a metadata value only if it still holds the expected value (optimistic concurrency). `bd metadata compare-and-set`.
 
 ```lumen!
----: Compare-and-set a metadata value under optimistic concurrency. (`issue/metadata/compare-and-set`.)
+---: |
+  Compare-and-set a metadata value under optimistic concurrency. (`issue/metadata/compare-and-set`.)
 ---cli.name: "metadata compare-and-set"
 ---bdp.path: issue/metadata/compare-and-set
 command compareAndSetMetadata(
@@ -1257,7 +1339,9 @@ command compareAndSetMetadata(
 Sweeps closed or stale issues: the purge and prune batch, which differ only in tier defaults. `bd purge` (alias `prune`).
 
 ```lumen!
----: Sweep closed/stale issues — the prune/purge batch (differs only in tier defaults). (`issue/purge`, `issue/prune`.)
+---: |
+  Sweep closed/stale issues — the prune/purge batch (differs only in tier defaults). (`issue/purge`,
+  `issue/prune`.)
 ---
 cli.name: "purge"
 cli.alias: prune
@@ -1281,7 +1365,13 @@ command sweepIssues(
 Adds a dependency edge: creates a `Dependency` resource (by default a `Blocks`) with fail-if-exists semantics. `bd dep add <source> <target>`.
 
 ```lumen!
----: Add a dependency edge — CREATES a Dependency resource (default concrete type `Blocks`) with create-semantics (fail-if-exists). `source` = the dependent/blocked issue, `target` = what it depends on (the blocker); `bd dep add <source> <target>`. A re-add of an EXISTING pair REFUSES — one edge per pair ([[issue.lumen#Dependency]]) — faulting `DepAddError.alreadyExists` (409) with the existing and requested types; it is NOT an upsert. Change an edge's type by remove + re-add (native `bd`'s flow). (`issue/dep/add`.)
+---: |
+  Add a dependency edge — CREATES a Dependency resource (default concrete type `Blocks`) with
+  create-semantics (fail-if-exists). `source` = the dependent/blocked issue, `target` = what it
+  depends on (the blocker); `bd dep add <source> <target>`. A re-add of an EXISTING pair REFUSES —
+  one edge per pair ([[issue.lumen#Dependency]]) — faulting `DepAddError.alreadyExists` (409) with
+  the existing and requested types; it is NOT an upsert. Change an edge's type by remove + re-add
+  (native `bd`'s flow). (`issue/dep/add`.)
 ---cli.name: "dep add"
 ---bdp.path: issue/dep/add
 command addDependency(
@@ -1289,7 +1379,8 @@ command addDependency(
     ---cli.positional: 0
     source:     ref<Issue>,
 
-    ---: "What it depends on: the blocker."
+    ---: |
+      What it depends on: the blocker.
     ---cli.positional: 1
     target:     ref<resource>,
 
@@ -1298,7 +1389,9 @@ command addDependency(
     ---cli.flag: --type
     type?:      PathString,
 
-    ---: "The conversation grouping. Hidden on the CLI: native `dep add` has no flag for it, so it is reachable through the generic `--set-property`."
+    ---: |
+      The conversation grouping. Hidden on the CLI: native `dep add` has no flag for it, so it is
+      reachable through the generic `--set-property`.
     ---cli.hidden: true
     threadId?:  text
   )
@@ -1313,7 +1406,10 @@ Re-adding an existing pair refuses; it is not an upsert. Change an edge's type b
 Removes a dependency edge: deletes (tombstones) the `Dependency` identified by its `(source, target)` pair. `bd dep remove <source> <target>`.
 
 ```lumen!
----: Remove a dependency edge — DELETES (tombstones) the Dependency resource, identified by its `(source, target)` pair — one edge per pair, so no type is needed (native `bd dep remove <source> <target>`), symmetric with `dep add`. (`issue/dep/remove`.)
+---: |
+  Remove a dependency edge — DELETES (tombstones) the Dependency resource, identified by its
+  `(source, target)` pair — one edge per pair, so no type is needed (native `bd dep remove <source>
+  <target>`), symmetric with `dep add`. (`issue/dep/remove`.)
 ---cli.name: "dep remove"
 ---bdp.path: issue/dep/remove
 command removeDependency(
@@ -1377,7 +1473,9 @@ fn countDependencyEdges(
 The issues reached from a source across the dependency relations. `bd dep list`.
 
 ```lumen!
----: Related issues — the targets reached from a source across the dependency relations. (`issue/dep/list`.)
+---: |
+  Related issues — the targets reached from a source across the dependency relations.
+  (`issue/dep/list`.)
 ---cli.name: "dep list"
 ---bdp.path: issue/dep/list
 fn listRelatedIssues(
@@ -1399,7 +1497,9 @@ fn listRelatedIssues(
 The dependency tree from a root: the transitive closure over the hard-blocking subgraph. `bd dep tree`.
 
 ```lumen!
----: The dependency tree from a root — the transitive closure over the hard-blocking subgraph. Lowers to the traversal `root -> HardBlocking+`. (`issue/dep/tree`.)
+---: |
+  The dependency tree from a root — the transitive closure over the hard-blocking subgraph. Lowers
+  to the traversal `root -> HardBlocking+`. (`issue/dep/tree`.)
 ---cli.name: "dep tree"
 ---bdp.path: issue/dep/tree
 fn getDependencyTree(
@@ -1423,7 +1523,9 @@ It lowers to the traversal `root -> HardBlocking+`.
 The blocking cycles over `Blocks` and `ConditionalBlocks`. `bd dep cycles`.
 
 ```lumen!
----: Dependency cycles — the reported blocking cycles, over `Blocks` + `ConditionalBlocks` (`WaitsFor`'s mutual waits are legitimate and excluded). (`issue/dep/cycles`.)
+---: |
+  Dependency cycles — the reported blocking cycles, over `Blocks` + `ConditionalBlocks`
+  (`WaitsFor`'s mutual waits are legitimate and excluded). (`issue/dep/cycles`.)
 ---cli.name: "dep cycles"
 ---bdp.path: issue/dep/cycles
 fn listDependencyCycles()
@@ -1438,7 +1540,8 @@ fn listDependencyCycles()
 The open blockers that make issues blocked. `bd blocking-annotations`.
 
 ```lumen!
----: Blocking annotations — the open blockers that make issues blocked. (`issue/blocking-annotations`.)
+---: |
+  Blocking annotations — the open blockers that make issues blocked. (`issue/blocking-annotations`.)
 ---cli.name: "blocking-annotations"
 ---bdp.path: issue/blocking-annotations
 fn listBlockingAnnotations(
