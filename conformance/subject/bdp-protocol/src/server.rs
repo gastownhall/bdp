@@ -1,8 +1,8 @@
 //! The SERVER: wraps any `impl BdpScope` and exposes its primitives over HTTP per the pinned
 //! wire mapping (inline `/// openapi` markers in `bdp.lumen` @ b555931c).
 //!
-//! Mapped: get / create / put / patch / delete / list / export / revisions / call (sync and
-//! `?mode=async`) / cancel / apply / discovery. Still answering `501`: pull, push, eval, import.
+//! Mapped: get / create / put / patch / delete / list / export / revisions / call / apply /
+//! discovery. Still answering `501`: pull, push, eval, import.
 //!
 //! Generic over `S: BdpScope` (not `dyn`): the trait's `async fn`s are not dyn-safe without
 //! boxing, and a spike needs no runtime polymorphism.
@@ -90,7 +90,6 @@ impl<S: BdpScope> Server<S> {
                 problem_body(400, "bad-request", "a resource-id segment may not be a bare `-`"),
             ),
             Route::Call(op_path) => self.do_call(&req, &op_path).await,
-            Route::Cancel(id) => self.do_cancel(&id).await,
             Route::Unroutable => {
                 HttpResponse::json(400, problem_body(400, "bad-request", "Unroutable request"))
             }
@@ -981,29 +980,6 @@ impl<S: BdpScope> Server<S> {
             .capabilities()
             .iter()
             .any(|c| matches!(c, p::PrimitiveCapabilities::Call(c) if c.async_supported))
-    }
-
-    /// `POST /{asyncResultId}/-/cancel`.
-    ///
-    /// The route carries AN ID AND NOTHING ELSE, which is the whole wire surface `cancel` declares:
-    /// `command cancel(asyncResult: unpinned<AsyncResult>)` takes no guard, no mode and no
-    /// projection, and D.3 gives the three write guards to `put`/`patch`/`delete` only. So there is
-    /// no header or query parameter to read here — and no `If-Match` is read deliberately rather
-    /// than by omission: reading one would accept a precondition that `cancel`, alone among the
-    /// writes, declares no `412` to report failing.
-    ///
-    /// Success is `200` carrying the bare pinned ref, the same body shape `put`/`patch`/`delete`
-    /// return — `-> pinned<AsyncResult>` is a ref type, so there is no representation to send.
-    async fn do_cancel(&self, id_seg: &str) -> HttpResponse {
-        let target = resource_id_from(id_seg, None);
-        match self.scope.cancel(target).await {
-            Ok(res) if res.not_implemented => unmapped("cancel not implemented by this scope"),
-            Ok(res) => {
-                let (wire, _loc) = write_result_wire(&res);
-                attach(HttpResponse::json(200, serde_json::to_vec(&wire).unwrap()), &res.protocol)
-            }
-            Err(e) => problem_response(&e),
-        }
     }
 
     async fn do_put(&self, req: &HttpRequest, id_seg: &str) -> HttpResponse {

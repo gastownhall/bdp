@@ -196,13 +196,11 @@ fn remote_forwards(cap: &p::PrimitiveCapabilities) -> bool {
             // wrong -- discovery is meant to say which primitives are offered. Nothing in the gate
             // caught it, because every case invokes the trait method directly and no row depends
             // on advertisement: a subject could advertise nothing and still claim every row.
+            // The checklist for binding a primitive is: trait method, subject impl, server
+            // dispatch, client method, THIS function, and `capabilities()`. (`Cancel` was listed
+            // here while Core declared `cancel`; the client method and this entry left together
+            // when Core removed it.)
             | C::Call(_)
-            // `Cancel` is listed HERE in the same change that added the client method below. The
-            // `Call` entry above was missing for two PRs after `call` was bound, and nothing in
-            // the gate could catch it, because every case invokes the trait method directly and no
-            // row depends on advertisement. The checklist for binding a primitive is: trait method,
-            // subject impl, server dispatch, client method, THIS function, and `capabilities()`.
-            | C::Cancel(_)
     )
 }
 
@@ -952,40 +950,6 @@ impl BdpScope for RemoteScope {
                 Ok(res)
             }
             _ => Err(error_from(resp.status, &resp.body, operation)),
-        }
-    }
-
-    /// `POST /{asyncResultId}/-/cancel`.
-    ///
-    /// A PINNED HANDLE IS REFUSED HERE rather than sent with its revision dropped. The declared
-    /// parameter is `unpinned<AsyncResult>` and `cancel` declares no `412`, while every primitive
-    /// that does carry a revision guard declares one — so there is no pin channel on this route to
-    /// put a revision on, and sending the id alone would let a caller who asked for
-    /// "cancel only if still at this revision" believe the condition was checked.
-    ///
-    /// This is the same refusal `list` makes for a filter this binding cannot encode, in the same
-    /// place and for the same reason: *"an optional feature is never half-present"*. The difference
-    /// worth noting is that a pin is not an optional feature of `cancel` at all — it is an argument
-    /// the declared type forbids — so there is no capability to narrow in `narrow_to_binding`,
-    /// and `CancelCaps` stays empty.
-    async fn cancel(&self, async_result: p::ResourceId)
-        -> Result<p::BdpResult<p::ResourceId>, p::BdpError> {
-        if async_result.rev.is_some() {
-            return Err(p::BdpError::Unprocessable(
-                "cancel takes `unpinned<AsyncResult>`; this route carries no revision guard and \
-                 `cancel` declares no 412, so a pinned handle is refused rather than silently \
-                 cancelled at whatever revision is current"
-                    .into(),
-            ));
-        }
-        let target = format!("/{}/-/cancel", pct_encode(&async_result.id.0));
-        let resp = self.request("POST", &target, vec![], vec![]).await?;
-        match resp.status {
-            501 => Ok(p::BdpResult::not_implemented()),
-            // `-> pinned<AsyncResult>` is a ref type, so the body is the bare pinned ref — the
-            // same shape `put`/`patch`/`delete` return, hence the same decoder.
-            200 => write_result(&resp),
-            _ => Err(error_from(resp.status, &resp.body, &async_result)),
         }
     }
 }

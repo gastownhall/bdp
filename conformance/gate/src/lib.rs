@@ -148,7 +148,7 @@ impl DeclaredRoute {
     /// CONCRETE request path can be compared.
     ///
     /// The parameter NAME is not part of the route: the catalog spells the same resource slot
-    /// `{id}`, `{channel}`, `{opPath}` and `{asyncResultId}` depending on the operation, and a
+    /// `{id}`, `{channel}` and `{opPath}` depending on the operation, and a
     /// comparison that kept the names would call `GET /{id}` and `GET /{channel}` different routes
     /// when they are the same shape. What the subject's router can actually distinguish is the
     /// shape, so that is what is compared.
@@ -281,7 +281,7 @@ pub fn denominator() -> BTreeSet<SurfaceId> {
 /// (`the_subject_route_register_names_only_live_subject_routes`). So inventing a route turns the
 /// gate red until it is registered, and retiring one turns it red until the entry goes.
 ///
-/// WHY THESE ARE ACCEPTED RATHER THAN DEFECTS. The catalog's paths bind the 13 primitives and
+/// WHY THESE ARE ACCEPTED RATHER THAN DEFECTS. The catalog's paths bind the 12 primitives and
 /// nothing else, so discovery and the stdlib packs have no declared path to conform to: `GET /` is
 /// the discovery signpost (core.lumen#ServiceDescriptor), `/sys/capabilities` is the discovery
 /// document, and `apply`/`eval`/alias resolution are pack or capability surface the Core catalog
@@ -306,9 +306,9 @@ pub const SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE: &[(&str, &str, &str)] = &
 /// could drift apart.
 pub const PATH_WITNESS_ID: &str = "path-witness-id";
 
-/// The 13 core primitives, for sanity-checking the denominator against the spec surface.
-pub const CORE_PRIMITIVES: [&str; 13] = [
-    "get", "pull", "push", "call", "cancel", "create", "put", "patch", "delete", "list",
+/// The 12 core primitives, for sanity-checking the denominator against the spec surface.
+pub const CORE_PRIMITIVES: [&str; 12] = [
+    "get", "pull", "push", "call", "create", "put", "patch", "delete", "list",
     "revisions", "export", "import",
 ];
 
@@ -385,7 +385,7 @@ fn statuses(span: &str) -> Vec<u16> {
 ///
 /// TWO ACCEPTED ANNOTATION SHAPES, and anything counting this surface must read both:
 /// - `problem = { status = [...] }` — the shorthand for "each of these statuses returns a `Problem`".
-///   12 of the 13 primitives use it.
+///   11 of the 12 primitives use it.
 /// - `responses = [ { status = ..., schema = ... }, ... ]` — the explicit, per-status form. `call`
 ///   alone uses it, and that is LOAD-BEARING, not an inconsistency: its statuses carry distinct
 ///   schemas, and its `409` returns a `Reply` (a declared domain failure, branch on the arm), NOT a
@@ -665,11 +665,6 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         // gastownhall/bdp#432 declares `after` on list/revisions/export; re-add those two rows in
         // the same unit that lands it, not before.
         evidence: "op/pull/fault/400",
-    },
-    Registration {
-        text: "`cancel` settles an async result as `canceled` and runs NO compensation; effects already produced stay findable via `causedBy`.",
-        disposition: Disposition::Waived,
-        evidence: "gastownhall/bdp#430 item 6",
     },
     Registration {
         text: "`put` replaces resource state wholesale (a full-state write), NOT a merge.",
@@ -973,7 +968,7 @@ pub fn names_a_structured_tracking_issue(evidence: &str) -> bool {
 /// generated OpenAPI can actually CARRY.
 ///
 /// THE DENOMINATOR ABOVE CANNOT SEE THIS, which is the whole reason this exists. [`denominator`]
-/// counts ops and their declared `>=400` statuses, and both are present and correct for all 13
+/// counts ops and their declared `>=400` statuses, and both are present and correct for all 12
 /// primitives. So the contract can be complete in every row this gate counts and still not say how
 /// to INVOKE the operation — no request body, no parameter, nowhere for a declared input to ride.
 ///
@@ -1599,7 +1594,7 @@ pub fn orphan_codes() -> Vec<String> {
 // gained a cross-cutting 429 row, `temporarily-unavailable` left Core's D.9 because the 5xx band is
 // off-surface (D.8, ruling B′: a 5xx is not a conformance point — the framework or an intermediary
 // emits it), and `type-not-installed` + `callable-{not-found,unavailable}` +
-// `mode-{not-supported,refused}` left Core's D.9 for their packs (`call`/`cancel` and the Types
+// `mode-{not-supported,refused}` left Core's D.9 for their packs (`call` and the Types
 // profile advertise under their own packages). A NEW orphan
 // now fails `every_problem_code_has_a_wire_home` until it is given a home or registered here.
 pub const CODES_WITHOUT_A_WIRE_HOME: &[(&str, &str)] = &[];
@@ -1612,11 +1607,12 @@ pub const CODES_WITHOUT_A_WIRE_HOME: &[(&str, &str)] = &[];
 /// advertised in `core`, tells a client something the spec's capability model does not define, and
 /// a primitive whose key cannot appear there cannot be discovered at all.
 ///
-/// `call` and `cancel` ARE core fields (the §3.3 ruling carried in #487): the invoke/cancel
-/// MECHANISM is Core and advertises in the `core` record, and only the CALLABLE catalog an
-/// operation names is per-package. The stdlib packs (`apply` = batch, `eval` = query) advertise
-/// under their own packages, not core. So the set is thirteen fields for thirteen primitives —
-/// `apply` alone of the neighbouring names stays out, because it is a pack, not a Core primitive.
+/// `call` IS a core field (the §3.3 ruling carried in #487): the invoke MECHANISM is Core and
+/// advertises in the `core` record, and only the CALLABLE catalog an operation names is
+/// per-package. The stdlib packs (`apply` = batch, `eval` = query) advertise under their own
+/// packages, not core. So the set is twelve fields for twelve primitives (`cancel` left with
+/// asynchronous invocation) — `apply` alone of the neighbouring names stays out, because it is a
+/// pack, not a Core primitive.
 pub fn core_capability_fields() -> Vec<String> {
     let start = CORE_LUMEN
         .find("## CoreCapabilities")
@@ -1872,7 +1868,7 @@ mod tests {
         assert_eq!(
             lowering.len(),
             CORE_PRIMITIVES.len(),
-            "input lowering must cover all 13 primitives; got {}",
+            "input lowering must cover all 12 primitives; got {}",
             lowering.len()
         );
 
@@ -1974,7 +1970,7 @@ mod tests {
     }
 
     #[test]
-    fn denominator_has_13_ops_and_matches_core_primitives() {
+    fn denominator_has_12_ops_and_matches_core_primitives() {
         let d = denominator();
         let ops: BTreeSet<&str> = d
             .iter()
@@ -1984,7 +1980,7 @@ mod tests {
             })
             .collect();
         let expected: BTreeSet<&str> = CORE_PRIMITIVES.iter().copied().collect();
-        assert_eq!(ops, expected, "OpenAPI ops must equal the 13 core primitives");
+        assert_eq!(ops, expected, "OpenAPI ops must equal the 12 core primitives");
     }
 
     /// The v0.2.3 tier-1 surface, written out ROW BY ROW: each primitive and its declared `>=400`
@@ -2079,7 +2075,6 @@ mod tests {
         // idempotency-mismatch pre-dispatch faults are named in core.lumen but NOT yet declared
         // (no authorization surface / no assigned status), so they are off the surface for now.
         ("call", &[400, 404, 409, 410]),
-        ("cancel", &[404, 409]),
         ("create", &[400, 409]),
         // 400: `If-None-Match` on an op whose `DeleteCaps` carries no `ifAbsent` field — an
         // out-of-vocabulary guard, so malformed rather than a capability decline.
@@ -2149,7 +2144,7 @@ mod tests {
                 if removed.is_empty() { "(none)".into() } else { removed.join(", ") },
             );
         }
-        assert_eq!(actual.len(), 49, "the v0.2.3 surface is 49 rows (13 ops + 36 faults)");
+        assert_eq!(actual.len(), 46, "the v0.2.3 surface is 46 rows (12 ops + 34 faults)");
     }
 
     /// The STANDING GENERATOR WITNESS: the surface derived from the normative `core.lumen` source must
@@ -2487,7 +2482,15 @@ mod tests {
         // with #596. The other RC5 edits are rewords that do NOT move the count (#610 listCondition +
         // SortKey, re-registered below; #665 ServiceDescriptor) or non-`/// normative:` text (#679
         // response descriptions, #671 CallCaps, #605 appendix).
-        const OBLIGATIONS: usize = 134;
+        //
+        // 134 -> 133: asynchronous invocation and `cancel` are removed from Core. `cancel`'s ONE
+        // `/// normative:` line leaves with the primitive (its registration, waived against #430
+        // item 6, leaves the ledger with it), and five lines are reworded to drop the async case
+        // (`pull` and `push`'s fence lines, `Outcome`'s wire-encoding line, `call`'s dispatch
+        // rule and success-status line) — rewords, so they do not move the count, and none of
+        // the five was registered. The denominator DOES move with this one: 49 rows -> 46
+        // (`op/cancel`, `op/cancel/fault/404`, `op/cancel/fault/409` leave; 13 ops -> 12).
+        const OBLIGATIONS: usize = 133;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
@@ -3031,13 +3034,13 @@ mod tests {
         let fields = core_capability_fields();
         assert_eq!(
             fields.len(),
-            13,
-            "CoreCapabilities parsed to {} fields, not the thirteen core.lumen declares (the eleven \
-             rc2 primitives plus `call`/`cancel`, made core in #487) — the parse has drifted and \
+            12,
+            "CoreCapabilities parsed to {} fields, not the twelve core.lumen declares (the eleven \
+             rc2 primitives plus `call`, made core in #487) — the parse has drifted and \
              the wire-side check built on it is measuring the wrong set: {fields:?}",
             fields.len()
         );
-        for want in ["get", "list", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push", "call", "cancel"] {
+        for want in ["get", "list", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push", "call"] {
             assert!(
                 fields.iter().any(|f| f == want),
                 "{want:?} is missing from the parsed CoreCapabilities fields, so a conformant \
@@ -3046,7 +3049,7 @@ mod tests {
         }
         // And the one that must NOT be here. `apply` is a stdlib pack (batch), not a Core
         // primitive, so it advertises under its own package; a parse that picked it up would bless
-        // advertising it in `core`. `call`/`cancel` ARE core now (#487) and moved to `want` above.
+        // advertising it in `core`. `call` IS core now (#487) and moved to `want` above.
         for never in ["apply"] {
             assert!(
                 !fields.iter().any(|f| f == never),
@@ -3287,9 +3290,9 @@ mod tests {
     #[test]
     fn the_capability_key_scan_is_not_vacuous() {
         let keys = capability_keys_the_wire_can_emit();
-        // The thirteen core primitives are the fields of `WireCoreCapabilities` (#487 put call and
-        // cancel in core, and the rework added push and revisions).
-        const WIRE_KEYS: usize = 13;
+        // The twelve core primitives are the fields of `WireCoreCapabilities` (#487 put call in
+        // core, and the rework added push and revisions; `cancel` left with async invocation).
+        const WIRE_KEYS: usize = 12;
         assert!(
             keys.len() == WIRE_KEYS,
             "scanned {} `WireCoreCapabilities` fields, expected {WIRE_KEYS}. {} The emittable check is \
@@ -3640,7 +3643,6 @@ mod tests {
             Route::Pull(id) => Serving::Primitive("pull", Some(id)),
             Route::Push(id) => Serving::Primitive("push", Some(id)),
             Route::Call(id) => Serving::Primitive("call", Some(id)),
-            Route::Cancel(id) => Serving::Primitive("cancel", Some(id)),
             Route::Revisions(id) => Serving::Primitive("revisions", Some(id)),
             Route::Get(id) => Serving::Primitive("get", Some(id)),
             Route::Put(id) => Serving::Primitive("put", Some(id)),
@@ -3903,7 +3905,7 @@ mod tests {
     /// THE CANDIDATE SPACE MUST NOT BE VACUOUS. `undeclared_servings` is clean if the space it
     /// walks reaches nothing — a check that passes because it matched nothing is the failure mode
     /// this crate keeps re-learning. So the space is asserted to REACH the whole routing table: all
-    /// thirteen primitives and every one of the subject's own routes.
+    /// twelve primitives and every one of the subject's own routes.
     #[test]
     fn the_candidate_request_space_reaches_the_whole_routing_table() {
         let declared = declared_routes();
@@ -3928,7 +3930,7 @@ mod tests {
         let want: BTreeSet<&str> = CORE_PRIMITIVES.into_iter().collect();
         assert_eq!(
             reached, want,
-            "the candidate space reaches {} of the 13 primitives. A primitive the space never \
+            "the candidate space reaches {} of the 12 primitives. A primitive the space never \
              routes to is a primitive whose path this check does not measure at all",
             reached.len()
         );
