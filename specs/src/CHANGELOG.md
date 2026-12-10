@@ -11,6 +11,30 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **A filter's treatment of an absent field is operator-keyed (#594).** `listCondition`
+  said an absent sub-member is a no-match for every condition, while the `missing` arm is
+  defined to match absence — both could not hold. Now: `missing` MATCHES an absent field;
+  every other field-bearing arm (`has`, `compare` with every `op`, `matches`, `contains`,
+  `containsAny`, `excludes`) no-matches; a member present with `null` is present. A write
+  `precondition` inherits the same table. Wire-behavioral: a scope that answered `missing`
+  with no-match on absence now matches. No shape, schema or status change.
+
+- **`Duration` is an ISO 8601 duration (#573).** The wire form was left open ("ISO-8601
+  duration vs native span"). It is now a requirement — the RFC 3339 Appendix A grammar,
+  uppercase designators (`P30D`, `PT15M`) — and the schema carries `format: "duration"`,
+  as `Timestamp` carries `date-time`. Wire-affecting for values: a scope or client that
+  sent a native span must send the ISO form. One new requirement line.
+
+- **Appendix D.10 — cross-origin browser clients (#603).** Core named no CORS behaviour, so
+  a scope could work for every server-side client and fail only in browsers. D.10 binds a
+  scope that intends to serve browser clients on another origin: the preflight is answered
+  before authentication and from the route table, never from resource state; the request
+  headers it allows; the reply-context headers it exposes (`ETag`, `BDP-Cause`,
+  `BDP-Transaction`, `BDP-Metadata`, `BDP-Cursor`, `Link`, `Content-Location`, `Location`,
+  and `WWW-Authenticate` where the challenge is how the scheme is learned); `Vary: Origin`
+  under the existing `Vary` rule. New obligations, conditional on serving such clients; no
+  shape, schema or status change, and a scope that serves none is unaffected.
+
 - **Changefeed floor conditioned on `pull`, and Appendix E's observability
   reclassified (#618, #583).** Appendix E stated the `/sys/changes` changefeed as an
   unconditional floor guarantee while `pull` is optional, so a `get`-only scope could
