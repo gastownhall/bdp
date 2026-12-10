@@ -32,8 +32,8 @@
       "returns": "ref<Enumeration<Resource>>"
     },
     {
-      "path": "stdlib/getNext",
-      "operation": "getNext",
+      "path": "stdlib/enumerate",
+      "operation": "enumerate",
       "safe": true,
       "idempotent": false,
       "summary": "One page of an enumeration, starting after a position the caller supplies.",

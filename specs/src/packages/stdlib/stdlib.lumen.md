@@ -335,22 +335,19 @@ type Sort = {
 
 The result of a read, held as a resource: a finite sequence of `T` the caller walks one page at a time.
 
-A finite sequence of `T`, yielded by an operation and walked with [[stdlib.lumen#getNext]]. It stands for the sequence, not for a place in it: the caller holds the position. It is transient — `Ephemeral` or `Intrinsic` ([[core.lumen#StorageClass]]), never exported. The name is a placeholder.
+A finite sequence of `T`, yielded by an operation and walked with [[stdlib.lumen#enumerate]]. It stands for the sequence, not for a place in it: the caller holds the position. It is transient — `Ephemeral` or `Intrinsic` ([[core.lumen#StorageClass]]), never exported. It says nothing about where its items come from: each item carries its own identity. The name is a placeholder.
 
 ```lumen!
----: A finite sequence of `T`, yielded by an operation and walked with `getNext`.
+---: A finite sequence of `T`, yielded by an operation and walked with `enumerate`.
 type Enumeration<T> is Bead {
-  ---: The scope the items are read from.
-  scope:      Scope,
-
   ---: |
     True when the items and their order are fixed for the life of this enumeration; false when
     each page is evaluated against current state.
   pinned:     bool,
 
   ---: |
-    The changefeed position the items reflect: nothing after it is included. Present when
-    `pinned` and the scope has a changefeed.
+    The position in the changefeed of the enumeration's own scope that the items reflect: nothing
+    after it is included. Present only when `pinned` and the items are that scope's resources.
   asOf?:      Ordinal,
 
   ---: After this instant the service MAY retire the enumeration.
@@ -361,12 +358,12 @@ type Enumeration<T> is Bead {
 ```yaml
 id: req.enumeration-contract
 type: requirement
-applies-to: ["#Enumeration", "#getNext"]
+applies-to: ["#Enumeration", "#enumerate"]
 ```
 
 #### Any operation may yield one
 
-Any operation MAY return a `ref<Enumeration<T>>`. A service that yields one MUST answer [[stdlib.lumen#getNext]] for it until it is retired. That is the whole paging contract: an operation that wants paged results returns the reference and nothing else.
+Any operation MAY return a `ref<Enumeration<T>>`. A service that yields one MUST answer [[stdlib.lumen#enumerate]] for it until it is retired. That is the whole paging contract: an operation that wants paged results returns the reference and nothing else.
 
 ```yaml
 id: req.enumeration-may-be-computed
@@ -392,7 +389,7 @@ When `pinned` is true the items and their order do not change, whatever is writt
 
 The current resources in `scope` that match a `QueryExpr`, ordered by `sort` and projected by `select`. `bd query`.
 
-The full query — list's rich sibling. The current resources in `scope` matching a boolean/traversal `QueryExpr`, ordered by `sort`, projected by `select`. The capability form of `list(where: Filter)`; a flat `Filter` is the degenerate case. Returns a reference to an [[stdlib.lumen#Enumeration]] of the matches, not the matches: read them with [[stdlib.lumen#getNext]]. (`stdlib/query`; `cli.name: "query"` → `bd query`.)
+The full query — list's rich sibling. The current resources in `scope` matching a boolean/traversal `QueryExpr`, ordered by `sort`, projected by `select`. The capability form of `list(where: Filter)`; a flat `Filter` is the degenerate case. Returns a reference to an [[stdlib.lumen#Enumeration]] of the matches, not the matches: read them with [[stdlib.lumen#enumerate]]. (`stdlib/query`; `cli.name: "query"` → `bd query`.)
 
 ```lumen!
 ---: The full query — list's rich sibling.
@@ -410,7 +407,7 @@ fn query(
     ---: Projects each resource.
     select?: selector
   )
-  ---: The matching resources, as an enumeration to walk with `getNext`.
+  ---: The matching resources, as an enumeration to walk with `enumerate`.
   -> ref<Enumeration<Resource>>
 ```
 
@@ -436,16 +433,16 @@ applies-to: ["#query", "#QueryExpr"]
 
 A service advertising `query` MUST accept every boolean combinator (`all`, `any`, `not`, `cond`). `via` traversal MAY be separately capability-gated, and faults `query-capability-unsupported` when the service does not offer it.
 
-#### `getNext`
+#### `enumerate`
 
 One page of an [[stdlib.lumen#Enumeration]], starting after a position the caller supplies.
 
-One page of an enumeration. The caller holds the position: `after` is the `cursor` of the page it last read, absent for the first page. The service keeps no "current position", so a repeated request returns the same place in the sequence and never skips a page. (`stdlib/getNext`.)
+One page of an enumeration. The caller holds the position: `after` is the `cursor` of the page it last read, absent for the first page. The service keeps no "current position", so a repeated request returns the same place in the sequence and never skips a page. (`stdlib/enumerate`.)
 
 ```lumen!
 ---: One page of an enumeration, starting after a position the caller supplies.
----bdp.path: stdlib/getNext
-fn getNext<T>(
+---bdp.path: stdlib/enumerate
+fn enumerate<T>(
     ---: The enumeration to read.
     enumeration: ref<Enumeration<T>>,
 
@@ -460,19 +457,19 @@ fn getNext<T>(
 ```
 
 ```yaml
-id: req.getnext-caller-holds-position
+id: req.enumerate-caller-holds-position
 type: requirement
-applies-to: ["#getNext"]
+applies-to: ["#enumerate"]
 ```
 
 #### The caller holds the position
 
-`getNext` changes nothing: it neither advances nor records a position. A request repeated after a lost reply returns the page at the same position.
+`enumerate` changes nothing: it neither advances nor records a position. A request repeated after a lost reply returns the page at the same position.
 
 ```yaml
-id: req.getnext-stable-when-pinned
+id: req.enumerate-stable-when-pinned
 type: requirement
-applies-to: ["#getNext", "#Enumeration"]
+applies-to: ["#enumerate", "#Enumeration"]
 ```
 
 #### A page of a pinned enumeration never changes
@@ -480,14 +477,14 @@ applies-to: ["#getNext", "#Enumeration"]
 For a `pinned` enumeration, the same `enumeration`, `after` and `limit` return the same page for as long as the enumeration lives. This is what makes a page cacheable. Lumen has no `cacheable` marker yet and `call` is a POST in this version, so nothing on the wire uses it today.
 
 ```yaml
-id: req.getnext-retired
+id: req.enumerate-retired
 type: requirement
-applies-to: ["#getNext"]
+applies-to: ["#enumerate"]
 ```
 
 #### A retired enumeration faults
 
-`getNext` on an enumeration the service has retired faults `resource-erased` (`410`). The caller runs the yielding operation again. A cursor from one enumeration is not valid on another.
+`enumerate` on an enumeration the service has retired faults `resource-erased` (`410`). The caller runs the yielding operation again. A cursor from one enumeration is not valid on another.
 
 ### §2.2 `search`
 

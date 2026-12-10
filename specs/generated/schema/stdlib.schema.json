@@ -187,12 +187,9 @@
       "additionalProperties": false
     },
     "Enumeration": {
-      "description": "A finite sequence of `T`, yielded by an operation and walked with `getNext`.",
+      "description": "A finite sequence of `T`, yielded by an operation and walked with `enumerate`.",
       "type": "object",
       "properties": {
-        "scope": {
-          "$ref": "core.schema.json#/$defs/Scope"
-        },
         "pinned": {
           "type": "boolean"
         },
@@ -204,7 +201,6 @@
         }
       },
       "required": [
-        "scope",
         "pinned"
       ],
       "additionalProperties": false

@@ -11,11 +11,11 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
-- **stdlib: `query` yields an enumeration; `getNext` reads its pages.** `query` returned
+- **stdlib: `query` yields an enumeration; `enumerate` reads its pages.** `query` returned
   `snapshot<Resource>` and claimed `page` or `jsonl`, but it is invoked through `call`, which
   could carry neither a line stream nor a resumable walk without re-sending the whole query for
   every page. It now returns `ref<Enumeration<Resource>>`: a transient resource standing for the
-  finite sequence of matches. The new `stdlib/getNext` reads one `Page` of any enumeration from
+  finite sequence of matches. The new `stdlib/enumerate` reads one `Page` of any enumeration from
   a position the caller supplies. `query` no longer takes a `ReadRequest`. Any operation may
   yield an `Enumeration<T>`; that is the paging contract for operations. No Core change.
 - **Aliases are stored data; one answer for a `put` at an alias name; writes under a

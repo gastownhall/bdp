@@ -51,15 +51,12 @@ type Sort = {
   order: "asc" | "desc" = "asc"
 }
 
-/// description: A finite sequence of `T`, yielded by an operation and walked with `getNext`.
+/// description: A finite sequence of `T`, yielded by an operation and walked with `enumerate`.
 type Enumeration<T> is Bead {
-  /// description: The scope the items are read from.
-  scope:      Scope,
-
   /// description: True when the items and their order are fixed for the life of this enumeration; false when each page is evaluated against current state.
   pinned:     bool,
 
-  /// description: The changefeed position the items reflect: nothing after it is included. Present when `pinned` and the scope has a changefeed.
+  /// description: The position in the changefeed of the enumeration's own scope that the items reflect: nothing after it is included. Present only when `pinned` and the items are that scope's resources.
   asOf?:      Ordinal,
 
   /// description: After this instant the service MAY retire the enumeration.
@@ -83,8 +80,8 @@ fn query(
   ) -> ref<Enumeration<Resource>>
 
 /// description: One page of an enumeration, starting after a position the caller supplies.
-/// bdp.path: stdlib/getNext
-fn getNext<T>(
+/// bdp.path: stdlib/enumerate
+fn enumerate<T>(
     /// description: The enumeration to read.
     enumeration: ref<Enumeration<T>>,
 
