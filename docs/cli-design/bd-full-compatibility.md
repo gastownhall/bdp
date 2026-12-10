@@ -44,7 +44,7 @@ For a command in scope, in a workspace connected to a BDP service:
    reason. No flag is silently dropped.
 2. **The same thing is printed.** Text output and `--json` output have the native shape. bd
    turns the service's answer into the value the native command prints, and calls the native
-   printer. `--output-mode raw` prints the service's own answer instead.
+   printer. `--output-mode json` prints the service's own answer instead (decision 6).
 3. **The same exit code**, with one addition: 3 when bd refuses before sending (rule 6 of #807).
 4. **The same effect**, as a later read shows it.
 5. **One command is one request.** (Donna, 2026-12-09.) Two exceptions are asked for below, in
@@ -262,6 +262,7 @@ each with one sentence saying so. Two point somewhere useful: `bd backup` names
 | Flag | On a BDP service |
 |---|---|
 | `--json`, `--format json` | the native JSON shape for the commands on this page (decision 6) |
+| `--output-mode json` | the service's answer to the one request sent, on every routed and generic command (decision 6) |
 | `--quiet`, `--verbose`, `--no-color` | bd's own, unchanged |
 | `--readonly` | bd refuses every write before sending |
 | `--actor NAME` | refused on a writing command when the flag is given: the service decides who the caller is, and a write under a name the service did not record would be a wrong record. **Gap 6.** |
@@ -328,12 +329,16 @@ Each is built the recommended way so it can be tried. None is ruled.
   issue package's mapping run backwards over every field, comment, label and dependency.
 - Recommendation: (a) now. (b) is real work and belongs with the issue commands.
 
-**6. What does `--json` print?**
-- Context: for the eight commands of #807 you said `--output-mode` now and the old `--json`
-  shapes later. The commands here have small native shapes (`{"count": 3}`, a key and a
-  value), and scripts read them.
-- Recommendation: native shapes for the commands on this page, through the native printers,
-  so they cannot drift. `--output-mode raw` for the service's answer.
+**6. What does `--json` print?** Ruled in part (Donna, 2026-12-10).
+- Ruled: `--json` stays as it is today, so CI keeps passing: the eight commands of #807
+  print BDP resources, the commands on this page print native shapes. The BDP json, the
+  service's answer to the one request sent, is printed under `--output-mode json` on every
+  routed and generic command.
+- Open: what `--json` prints in the end. Chris rules on that.
+- Context: the commands here have small native shapes (`{"count": 3}`, a key and a value),
+  and scripts read them.
+- Recommendation for the final ruling: native shapes under `--json` everywhere, through the
+  native printers, so they cannot drift.
 
 **7. May `bd edit` read and then write?**
 - Context: the command is a read, a person in an editor, then a write. The rule against
