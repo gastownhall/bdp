@@ -3,8 +3,8 @@
 The `stdlib` package holds the shared types and cross-cutting operations that sit above core. It has three parts:
 
 - **§1, the annotation model** — `Annotation`, and its two concrete kinds, `Comment` and `Label`.
-- **§2, the standard operations** — `query`, `search`, `graph`, `batch`, `count` and `showMany`, which extend core's primitive floor (`show` and `list`).
-- **§3, surface-coverage operations** — the generic data and analysis commands of the native `bd serve` surface that are not core or `issue`: `kv`, `stale`, duplicate detection, `lint`, `deleteMany` and `reflect`.
+- **§2, the standard operations** — `query`, `search`, `graph`, `batch`, `count` and `showResources`, which extend core's primitive floor (`show` and `list`).
+- **§3, surface-coverage operations** — the generic data and analysis commands of the native `bd serve` surface that are not core or `issue`: `kv`, `stale`, duplicate detection, `lint`, `deleteResources` and `reflect`, and the CLI-shaped operations `updateResources`, `listResources` and `showHistory`.
 
 ## How to read this file
 
@@ -248,9 +248,9 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 | `graph` | Traversal of `rel<>` edges from roots into a subgraph: the generic form of `issue`'s `getDependencyTree`, over any relationship. |
 | `batch` | Many invocations in one request, atomic or best-effort. |
 | `count` | The aggregate reduction (a number, no bodies) that `issue` §2.A's `count` verb lowers to. |
-| `showMany` | A bulk point-read that reports which ids were missing (§2.6). |
+| `showResources` | A point-read of one resource or many that reports which ids were missing (§2.6). |
 
-`exists` needs no op of its own: it is `count … > 0`. `showMany` has its own op, because a `batch` of `show`s loses which ids were absent, and native `bd show <id>...` wants one snapshot partitioned by misses.
+`exists` needs no op of its own: it is `count … > 0`. `showResources` has its own op, because a `batch` of `show`s loses which ids were absent, and native `bd show <id>...` wants one snapshot partitioned by misses.
 
 **How they are reached.** Each is an intrinsic operation (native, no stored implementation), addressed by its well-known path under this package (`stdlib/query`, …) and invoked through core `call` ([[core.lumen#call]]). A service lists the ops it offers in discovery, and one it does not advertise is simply absent. A floor service offers none of them, and `show` and `list` still work.
 
@@ -271,7 +271,7 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 | `limit-exceeded` | A batch past `maxBatch`. This is core's existing 422 static-bound code, not a new `batch-*` code. |
 | `nested-batch-unsupported` | A batch item whose op is `stdlib/batch`. |
 | `atomic-unsupported` | An atomic batch before the atomic lowering lands. |
-| `capability-not-supported` | A `deleteMany` with `cascade: true` against a scope that does not advertise `cascade` ([[core.lumen#DeleteCaps]]). |
+| `capability-not-supported` | A `deleteResources` with `cascade: true` against a scope that does not advertise `cascade` ([[core.lumen#DeleteCaps]]). |
 
 `referential-integrity` is not a package code. It is a core `delete` fault ([[core.lumen#ProblemCode]]), surfaced here per target as a `blocked` `DeleteOutcome` carrying that `reason`.
 
@@ -886,43 +886,43 @@ applies-to: ["#count"]
 
 `count` reads or faults, with no domain error. `where` is the full `QueryExpr`. A service offering only base `list` MAY accept a flat `Filter` (a degenerate `all` of `cond`s) and fault `query-capability-unsupported` on richer predicates.
 
-### §2.6 `showMany`
+### §2.6 `showResources`
 
-The bulk point-read that reports misses.
+The point-read of one resource or many that reports misses.
 
-#### `showMany`
+#### `showResources`
 
-Resolves many refs within one scope against a single consistent snapshot, and returns them split into `found` and `missing`.
+Resolves one or more refs within one scope against a single consistent snapshot, and returns them split into `found` and `missing`.
 
-Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot, returned as `found` + `missing`. A plain batch of `show`s loses which ids were absent and the alias→target correlation; `showMany` returns the miss set explicitly and tags each hit with the ref the caller passed. Each ref resolves exactly as [[core.lumen#show]] (the alias overlay, a pinned `rev`), and `select` projects each hit. (`stdlib/showMany`; `cli.name: "show"` → `bd show <id>...`.)
+Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot, returned as `found` + `missing`. A plain batch of `show`s loses which ids were absent and the alias→target correlation; `showResources` returns the miss set explicitly and tags each hit with the ref the caller passed. Each ref resolves exactly as [[core.lumen#show]] (the alias overlay, a pinned `rev`), and `select` projects each hit. (`stdlib/showResources`; `cli.name: "show"` → `bd show <id>...`.)
 
 ```lumen!
 ---: |
   Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent
   snapshot.
 ---cli.name: "show"
----bdp.path: stdlib/showMany
-fn showMany(
-    ---: The refs to resolve.
-    refs:    [ ref<any> ],
+---bdp.path: stdlib/showResources
+fn showResources(
+    ---: The resources to resolve, one or many.
+    resources: [ ref<any> ],
 
     ---: Projects each hit.
-    select?: selector
+    select?:   selector
   )
   ---: |
-    A `ShowManyResult`: the hits, each tagged with the ref the caller passed, and the refs that did
+    A `ShowResourcesResult`: the hits, each tagged with the ref the caller passed, and the refs that did
     not resolve.
-  -> ShowManyResult
+  -> ShowResourcesResult
 ```
 
-A plain batch of `show`s loses which ids were absent, and loses which alias resolved to which target. `showMany` returns the misses explicitly and tags each hit with the ref the caller passed. Each ref resolves exactly as [[core.lumen#show]] does (the alias overlay, a pinned `rev`), and `select` projects each hit.
+A plain batch of `show`s loses which ids were absent, and loses which alias resolved to which target. `showResources` returns the misses explicitly and tags each hit with the ref the caller passed. Each ref resolves exactly as [[core.lumen#show]] does (the alias overlay, a pinned `rev`), and `select` projects each hit.
 
 Its CLI name is `show`, so `bd show <id>...` with several ids lands here.
 
 ```yaml
-id: req.getmany-partition
+id: req.showresources-partition
 type: requirement
-applies-to: ["#showMany", "#MissingRef"]
+applies-to: ["#showResources", "#MissingRef"]
 ```
 
 #### How a ref is partitioned
@@ -936,53 +936,53 @@ A ref is partitioned by how it resolves, as [[core.lumen#show]] resolves it:
 On a `reusable` or `unversioned` scope, retired and never-existed collapse, so `retired` is unreachable there, exactly as core `show`'s 410 is.
 
 ```yaml
-id: req.getmany-whole-request-fault
+id: req.showresources-whole-request-fault
 type: requirement
-applies-to: ["#showMany"]
+applies-to: ["#showResources"]
 ```
 
 #### Only whole-request errors fault
 
-`showMany` raises a `Problem` only for a whole-request error: malformed input, past `maxBatch` (`limit-exceeded`), or a ref naming a scope other than the call's (`showMany` is single-scope). An absent or retired ref is NEVER a whole-request fault.
+`showResources` raises a `Problem` only for a whole-request error: malformed input, past `maxBatch` (`limit-exceeded`), or a ref naming a scope other than the call's (`showResources` is single-scope). An absent or retired ref is NEVER a whole-request fault.
 
 ```yaml
-id: req.getmany-order-and-snapshot
+id: req.showresources-order-and-snapshot
 type: requirement
-applies-to: ["#showMany", "#ShowManyResult"]
+applies-to: ["#showResources", "#ShowResourcesResult"]
 ```
 
 #### Order, duplicates and one snapshot
 
 `found` and `missing` preserve request order, and a duplicate ref resolves once and appears once. Every hit is read against one consistent snapshot. The read is not resumable, and it is bounded by `maxBatch`.
 
-#### `ShowManyResult`
+#### `ShowResourcesResult`
 
-The result of [[#showMany]]: the hits, each tagged with the ref the caller passed, and the refs that did not resolve.
+The result of [[#showResources]]: the hits, each tagged with the ref the caller passed, and the refs that did not resolve.
 
-The result of [[stdlib.lumen#showMany]] — the hits (each tagged with the ref the caller passed) and the refs that did not resolve.
+The result of [[stdlib.lumen#showResources]] — the hits (each tagged with the ref the caller passed) and the refs that did not resolve.
 
 ```lumen!
 ---: |
-  The result of `showMany` — the hits, each tagged with the ref passed, and the refs that did not
+  The result of `showResources` — the hits, each tagged with the ref passed, and the refs that did not
   resolve.
-type ShowManyResult = {
+type ShowResourcesResult = {
   ---: The resolved hits, in request order.
-  found:   [ ShowManyHit ],
+  found:   [ ShowResourcesHit ],
 
   ---: The refs that did not resolve — absent, or retired (unpinned).
   missing: [ MissingRef ]
 }
 ```
 
-#### `ShowManyHit`
+#### `ShowResourcesHit`
 
-One resolved hit in [[#showMany]]: the input ref (so an alias resolves back to its name) and the resolved representation.
+One resolved hit in [[#showResources]]: the input ref (so an alias resolves back to its name) and the resolved representation.
 
-One resolved hit in [[stdlib.lumen#showMany]] — the input ref (so an alias resolves back to its name) and the resolved representation.
+One resolved hit in [[stdlib.lumen#showResources]] — the input ref (so an alias resolves back to its name) and the resolved representation.
 
 ```lumen!
----: One resolved hit in [[stdlib.lumen#showMany]].
-type ShowManyHit = {
+---: One resolved hit in [[stdlib.lumen#showResources]].
+type ShowResourcesHit = {
   ---: |
     The ref the caller passed (an alias name is preserved here, though `resource.id` is the
     canonical target).
@@ -995,10 +995,10 @@ type ShowManyHit = {
 
 #### `MissingRef`
 
-One ref that did not resolve in [[#showMany]].
+One ref that did not resolve in [[#showResources]].
 
 ```lumen!
----: One ref that did not resolve in [[stdlib.lumen#showMany]].
+---: One ref that did not resolve in [[stdlib.lumen#showResources]].
 type MissingRef = {
   ---: The ref that did not resolve.
   ref:      ref<any>,
@@ -1318,22 +1318,23 @@ type LintResult = {
 }
 ```
 
-### §3.5 `deleteMany`
+### §3.5 `deleteResources`
 
 The multi-id delete, with cascade and dry run.
 
-#### `deleteMany`
+#### `deleteResources`
 
 Retires many resources: the `stdlib` facade over core's [[core.lumen#delete]] primitive, with a per-batch `cascade` and `dryRun`.
 
-Multi-id retire — the stdlib facade over the core [[core.lumen#delete]] primitive (the generic form of native `bd delete <id>...`, and of v0's issue-flavoured bulk delete). `delete` retires ONE resource; `deleteMany` adds the array request shape and a per-batch `cascade` / `dryRun`, settling each target as its own outcome. The cascade disposition and the guards are exactly `delete`'s ([[core.lumen#delete]]) — the facade adds ARITY, not new delete semantics; it rides as call ARGUMENTS (it is a callable, not an HTTP method), not conditional headers. (`stdlib/deleteMany`; `cli.name: "delete"` → `bd delete`.)
+Multi-id retire — the stdlib facade over the core [[core.lumen#delete]] primitive (the generic form of native `bd delete <id>...`, and of v0's issue-flavoured bulk delete). `delete` retires ONE resource; `deleteResources` adds the array request shape and a per-batch `cascade` / `dryRun`, settling each target as its own outcome. The cascade disposition and the guards are exactly `delete`'s ([[core.lumen#delete]]) — the facade adds ARITY, not new delete semantics; it rides as call ARGUMENTS (it is a callable, not an HTTP method), not conditional headers. (`stdlib/deleteResources`; `cli.name: "delete"` → `bd delete`.)
 
 ```lumen!
 ---: Multi-id retire — the stdlib facade over the core `delete` primitive.
 ---cli.name: "delete"
----bdp.path: stdlib/deleteMany
-command deleteMany(
-    refs:          [ unpinned<any> ],
+---bdp.path: stdlib/deleteResources
+command deleteResources(
+    ---: The targets, one or many.
+    resources:     [ unpinned<any> ],
 
     ---: |
       Cascade intention, per target: `false`/absent restricts; `true` reaps dependents transitively.
@@ -1342,7 +1343,7 @@ command deleteMany(
     ---: Compute the full outcome — every tombstone and cascade — without committing.
     dryRun?:       bool = false,
 
-    ---: Revision guard; SINGLE-ref only (faults `400` when `len(refs) ≠ 1`).
+    ---: Revision guard; one target only (faults `400` when `len(resources) ≠ 1`).
     ifRevision?:   Rev,
 
     ---: |
@@ -1354,18 +1355,18 @@ command deleteMany(
 ```
 
 - `cascade` — Cascade intention, applied per target — `false`/absent RESTRICTS (a target with a `cascade`-typed dependent settles `blocked`), `true` REAPS them transitively (listed per target in `DeleteOutcome.retired`). Exactly `delete`'s `cascade` ([[core.lumen#delete]]).
-- `ifRevision` — Revision guard; SINGLE-ref only (faults `400` when `len(refs) ≠ 1`). Retire only if the one target still matches this revision; else that target is `blocked`.
+- `ifRevision` — Revision guard; one target only (faults `400` when `len(resources) ≠ 1`). Retire only if the one target still matches this revision; else that target is `blocked`.
 
-It is the generic form of native `bd delete <id>...`, and of v0's issue-flavoured bulk delete. `delete` retires one resource; `deleteMany` adds the array request and settles each target as its own outcome. Its CLI name is `delete`, so `bd delete` with several ids lands here.
+It is the generic form of native `bd delete <id>...`, and of v0's issue-flavoured bulk delete. `delete` retires one resource; `deleteResources` adds the array request and settles each target as its own outcome. Its CLI name is `delete`, so `bd delete` with several ids lands here.
 
 The cascade behaviour and the guards are exactly `delete`'s ([[core.lumen#delete]]). The facade adds arity, not new delete semantics, and its options are call arguments (it is a callable, not an HTTP method), not conditional headers.
 
-`refs` names the targets; the other parameters are described in the declaration.
+`resources` names the targets; the other parameters are described in the declaration.
 
 ```yaml
-id: req.deletemany-per-target-delete
+id: req.deleteresources-per-target-delete
 type: requirement
-applies-to: ["#deleteMany"]
+applies-to: ["#deleteResources"]
 ```
 
 #### Each target is retired as by `delete`
@@ -1373,9 +1374,9 @@ applies-to: ["#deleteMany"]
 Each target is retired as by [[core.lumen#delete]]: a tombstone revision (`retired: true`, `body: null`), idempotent, with the same `cascade` semantics applied per target ([[core.lumen#rel]], [[core.lumen#delete]]).
 
 ```yaml
-id: req.deletemany-cascade
+id: req.deleteresources-cascade
 type: requirement
-applies-to: ["#deleteMany", "#DeleteOutcome"]
+applies-to: ["#deleteResources", "#DeleteOutcome"]
 ```
 
 #### Restrict by default; cascade reaps
@@ -1383,19 +1384,19 @@ applies-to: ["#deleteMany", "#DeleteOutcome"]
 With `cascade` false or absent, each target is RESTRICTED: a target with a `cascade`-typed structural dependent settles `blocked` (reason `referential-integrity`), and does NOT abort its siblings. `cascade: true` reaps those dependents transitively, listed per target in `retired`. A `dangle`-typed reference is unaffected. There is NO soft-reference disposition: a `ref<T>` body property always dangles in 0.2.3 ([[core.lumen#rel]]).
 
 ```yaml
-id: req.deletemany-guards
+id: req.deleteresources-guards
 type: requirement
-applies-to: ["#deleteMany"]
+applies-to: ["#deleteResources"]
 ```
 
-#### Guards apply to the requested refs only
+#### Guards apply to the requested resources only
 
-The guards match the `delete` primitive, and apply to the explicitly requested `refs`, not to cascaded dependents. `precondition` filters each target. `ifRevision` is single-ref only: supplied with `len(refs) ≠ 1`, it faults `400` (malformed). A target failing `precondition` or `ifRevision` settles `blocked`; that is not a whole-request fault.
+The guards match the `delete` primitive, and apply to the explicitly requested `resources`, not to cascaded dependents. `precondition` filters each target. `ifRevision` is for one target only: supplied with `len(resources) ≠ 1`, it faults `400` (malformed). A target failing `precondition` or `ifRevision` settles `blocked`; that is not a whole-request fault.
 
 ```yaml
-id: req.deletemany-best-effort
+id: req.deleteresources-best-effort
 type: requirement
-applies-to: ["#deleteMany", "#DeleteOutcome"]
+applies-to: ["#deleteResources", "#DeleteOutcome"]
 ```
 
 #### One outcome per target, best-effort
@@ -1403,9 +1404,9 @@ applies-to: ["#deleteMany", "#DeleteOutcome"]
 The call settles each ref as a `DeleteOutcome` (`200`, one per requested target, in request order). It is best-effort: a `blocked` or `not-found` target does not abort its siblings, so partial commit is normal; read each outcome's `status`. That is unlike its sibling [[#batch]], whose `atomic` form is all-or-nothing. `DeleteOutcome` is a deliberate per-ref lifecycle shape, not an `Outcome`.
 
 ```yaml
-id: req.deletemany-dry-run
+id: req.deleteresources-dry-run
 type: requirement
-applies-to: ["#deleteMany", "#DeleteOutcome"]
+applies-to: ["#deleteResources", "#DeleteOutcome"]
 ```
 
 #### A dry run computes everything and commits nothing
@@ -1413,9 +1414,9 @@ applies-to: ["#deleteMany", "#DeleteOutcome"]
 `dryRun: true` computes the full outcome WITHOUT committing. A target that would be retired reports `would-delete`, with the set it would reap in `retired`. Others report `blocked`, `skipped` or `not-found`.
 
 ```yaml
-id: req.deletemany-not-found
+id: req.deleteresources-not-found
 type: requirement
-applies-to: ["#deleteMany", "#DeleteOutcome"]
+applies-to: ["#deleteResources", "#DeleteOutcome"]
 ```
 
 #### A never-existed target is `not-found`
@@ -1424,10 +1425,10 @@ A target that never existed settles `not-found`. On a `reusable` or `unversioned
 
 #### `DeleteOutcome`
 
-The fate of one requested target in [[#deleteMany]].
+The fate of one requested target in [[#deleteResources]].
 
 ```lumen!
----: The fate of one requested target in [[stdlib.lumen#deleteMany]].
+---: The fate of one requested target in [[stdlib.lumen#deleteResources]].
 type DeleteOutcome = {
   ---: The target this outcome is for.
   ref:      ref<any>,
@@ -1453,9 +1454,14 @@ type DeleteOutcome = {
 - `rev` — The tombstone revision — minted now on `deleted`, or the existing one on `skipped` (matching `delete`'s idempotent return).
 - `retired` — Every id retired for this target — the target itself plus, under `cascade`, its transitive `cascade`-typed structural dependents; in a `dryRun`, what WOULD be retired (unpinned refs, since no rev is minted).
 
-#### Single id or many: how the CLI chooses
+#### One operation per command, for one resource or many
 
-`bd show` and `bd delete` route a **single** id to the core primitive (`show` returns `rep`, `delete` returns `DeleteResult`), and **multiple** ids to these `stdlib` ops (`showMany` returns `ShowManyResult`, `deleteMany` returns `[DeleteOutcome]`). The output shape follows the number of ids. A client whose scope does not advertise `stdlib` fans the multi-id form out to one core call per id, and builds the partition or outcome list itself.
+`bd show` and `bd delete` send one operation whether they name one id or many: `showResources`
+and `deleteResources` take a list. The answer has one shape however many ids were named. A
+client whose scope does not offer the operation falls back to the core primitive for a single
+id ([[core.lumen#show]], [[core.lumen#delete]]) and refuses several ids; it does not fan out one
+request per id. §3.7 to §3.9 add the same kind of operation for `bd update`, `bd list` and
+`bd history`.
 
 ### §3.6 `reflect`
 
@@ -1526,3 +1532,242 @@ applies-to: ["#reflect"]
 A reflected member is addressed at `/sys/packages/<binding>/<name…>`. `<binding>` is a local, rebindable alias for an authoritative body; it is NOT identity, since a member's identity is its `memberName`. `<name…>` is the hierarchical `memberName`. Two bindings are RESERVED: `-` (the local, ad-hoc authority, for unbound in-scope declarations) and `content` (IANA media types, exact match).
 
 **Deferred to 0.2.4** (`experimental/package.lumen`): the binding node carrying `{ authority, version }`, resolution from binding to authority, and the full Package bead (install, `dependsOn`, `lock`). Until then, `<binding>` resolves on the client, and this op's `authority` filter takes the authority URL directly. The `typeof` and `istype` reflect verbs are likewise parked for 0.2.4.
+
+### §3.7 `updateResources`
+
+`bd update` in one request, for one resource or many.
+
+#### `updateResources`
+
+Applies one JSON Patch to one or more resources, settling each target as its own outcome. `bd update`.
+
+The `bd update` operation: one change applied to one or more resources, each settled as its own outcome. The change itself is exactly core [[core.lumen#patch]]'s, and the guards are `deleteResources`' ([[#deleteResources]]); the operation adds arity, not new update semantics. It is not atomic: native `bd update A B` updates each and reports each, and a caller that needs all or nothing uses [[#batch]] with `atomic: true`. (`stdlib/updateResources`; `cli.name: "update"` → `bd update`.)
+
+```lumen!
+---: Applies one JSON Patch to one or more resources, settling each target as its own outcome.
+---cli.name: "update"
+---bdp.path: stdlib/updateResources
+command updateResources(
+    ---: The targets, one or many.
+    resources:     [ unpinned<any> ],
+
+    ---: The change, as core `patch` takes it; the command's field flags lower to it.
+    patch:         JsonPatch,
+
+    ---: Compute every outcome without committing.
+    dryRun?:       bool = false,
+
+    ---: Revision guard; one target only (faults `400` when `len(resources) ≠ 1`).
+    ifRevision?:   Rev,
+
+    ---: State guard. Update a target only if it satisfies this Filter; else that target is `blocked`.
+    precondition?: Filter
+  )
+  ---: One `UpdateOutcome` per requested target, in request order.
+  -> [ UpdateOutcome ]
+```
+
+```yaml
+id: req.updateresources-per-target-patch
+type: requirement
+applies-to: ["#updateResources", "#UpdateOutcome"]
+```
+
+#### Each target is patched as by `patch`
+
+Each target is changed as by [[core.lumen#patch]]: the same JSON Patch, the same validation, and the same rule that a change leaving the state unchanged mints no new revision. A fault core `patch` would raise for one target (for example `validation-failed`) settles that target `failed`, carrying the `Problem`; it does not abort its siblings.
+
+```yaml
+id: req.updateresources-guards
+type: requirement
+applies-to: ["#updateResources"]
+```
+
+#### Guards apply to each requested target
+
+`precondition` filters each target, and a target that fails it settles `blocked`. `ifRevision` is for one target only: supplied with `len(resources) ≠ 1`, it faults `400` (malformed). A target whose revision no longer matches settles `blocked`. Neither is a whole-request fault.
+
+```yaml
+id: req.updateresources-best-effort
+type: requirement
+applies-to: ["#updateResources", "#UpdateOutcome"]
+```
+
+#### One outcome per target, best-effort
+
+The call settles each target as an `UpdateOutcome`, one per requested target, in request order. It is best-effort: partial commit is normal, so read each outcome's `status`. The call itself faults only for a whole-request error: malformed input, past `maxBatch` (`limit-exceeded`), or a target in a scope other than the call's.
+
+```yaml
+id: req.updateresources-dry-run
+type: requirement
+applies-to: ["#updateResources", "#UpdateOutcome"]
+```
+
+#### A dry run computes everything and commits nothing
+
+`dryRun: true` computes every outcome WITHOUT committing. A target that would change reports `would-update`; the others report what they would settle as.
+
+#### `UpdateOutcome`
+
+The fate of one requested target in [[#updateResources]].
+
+```lumen!
+---: The fate of one requested target in [[stdlib.lumen#updateResources]].
+type UpdateOutcome = {
+  ---: The target this outcome is for.
+  ref:      ref<any>,
+
+  ---: What happened to the target.
+  status:   "updated" | "would-update" | "missing" | "blocked" | "failed",
+
+  ---: The revision the target is at after the change, on `updated`.
+  rev?:     Rev,
+
+  ---: True when a `missing` target is retired (a tombstone).
+  retired?: bool,
+
+  ---: Why, when `blocked` (for example `precondition-failed`).
+  reason?:  string,
+
+  ---: The fault core `patch` raised for this target, when `failed`.
+  problem?: Problem
+}
+```
+
+- `status` — `updated` (the change is applied, or it left the state unchanged and minted no revision), `would-update` (a `dryRun` projection), `missing` (the target never existed, or is retired), `blocked` (a guard refused it), or `failed` (core `patch` would fault for this target).
+- `rev` — On `updated`, the target's revision after the change: a new one, or the current one when the change left the state unchanged.
+
+### §3.8 `listResources`
+
+`bd list` in one request, answered with what it prints.
+
+#### `listResources`
+
+The current resources in `scope` that match `where`, up to `limit`, in one answer. `bd list`.
+
+The `bd list` operation: one answer, with a flag saying whether `limit` cut it short. Native `bd list` prints one set and, when `--limit` cut it, a note; with no resume across commands, that is all the command needs. A caller that wants to read on uses [[#query]], which answers with a channel for the rest. (`stdlib/listResources`; `cli.name: "list"` → `bd list`.)
+
+```lumen!
+---: The current resources in `scope` that match `where`, up to `limit`, in one answer.
+---cli.name: "list"
+---bdp.path: stdlib/listResources
+fn listResources(
+    ---: Where to look.
+    scope:   Scope,
+
+    ---: The predicate; the command's filter flags lower to it as `bd query`'s do.
+    where?:  QueryExpr,
+
+    ---: The sort keys, primary first.
+    sort?:   [ Sort ],
+
+    ---: The most to return; `0` means as many as the scope's `maxLimit` allows.
+    limit?:  integer = 50,
+
+    ---: Projects each resource.
+    select?: selector
+  )
+  ---: The resources, and whether `limit` cut the answer short.
+  -> ListResourcesResult
+```
+
+```yaml
+id: req.listresources-bounded
+type: requirement
+applies-to: ["#listResources", "#ListResourcesResult"]
+```
+
+#### One bounded answer
+
+`items` holds the matching resources, in order, at most `limit` of them. `limit: 0` asks for as many as the scope's `ListCaps.maxLimit` ([[core.lumen#ListCaps]]) allows, and a `limit` above `maxLimit` is clamped to it, as every core read is; a `limit` below `0` faults `invalid-parameter` (`400`). `truncated` is `true` exactly when more resources matched than `items` holds. The answer is not resumable and makes no channel.
+
+```yaml
+id: req.listresources-predicate
+type: requirement
+applies-to: ["#listResources"]
+```
+
+#### The predicate and order are `query`'s
+
+`where` and `sort` mean what they mean on [[#query]]: a malformed predicate faults `malformed-query`, `via` traversal may fault `query-capability-unsupported`, and a `cond` the scope does not advertise faults as it does on `query`. With `where` absent, every current resource matches. A `scope` left out is the store being addressed.
+
+#### `ListResourcesResult`
+
+The answer of [[#listResources]].
+
+```lumen!
+---: The answer of [[stdlib.lumen#listResources]] — the resources, and whether `limit` cut them short.
+type ListResourcesResult = {
+  ---: The matching resources, in order; each a representation projected under `select`.
+  items:     [ Resource ],
+
+  ---: True when more resources matched than `items` holds.
+  truncated: bool
+}
+```
+
+### §3.9 `showHistory`
+
+`bd history` and `bd versions` in one request.
+
+#### `showHistory`
+
+The kept revisions of one resource, newest first, in one answer. `bd history`.
+
+The `bd history` operation, also used by `bd versions`: one resource's revisions, newest first, as native bd prints both commands. It answers on a scope that keeps no revisions too, saying so instead of faulting. A caller that wants to page through a long history uses core [[core.lumen#revisions]]. (`stdlib/showHistory`; `cli.name: "history"` → `bd history`.)
+
+```lumen!
+---: The kept revisions of one resource, newest first, in one answer.
+---cli.name: "history"
+---bdp.path: stdlib/showHistory
+fn showHistory(
+    ---: The resource.
+    resource: ref<any>,
+
+    ---: The most to return, newest kept; `0` means as many as the scope's `maxLimit` allows.
+    limit?:   integer = 0,
+
+    ---: Projects each revision.
+    select?:  selector
+  )
+  ---: The revisions, whether the scope keeps them, and whether `limit` cut them short.
+  -> ShowHistoryResult
+```
+
+```yaml
+id: req.showhistory-newest-first
+type: requirement
+applies-to: ["#showHistory", "#ShowHistoryResult"]
+```
+
+#### Newest first, bounded
+
+`revisions` holds the resource's kept revisions, newest first, at most `limit` of them; when `limit` cuts the list, the newest are kept. `limit: 0` asks for as many as the scope's `ListCaps.maxLimit` ([[core.lumen#ListCaps]]) allows, and a larger `limit` is clamped to it; a `limit` below `0` faults `invalid-parameter` (`400`). `truncated` is `true` exactly when older kept revisions were left out. A retired resource's history includes its tombstone, newest.
+
+```yaml
+id: req.showhistory-recording
+type: requirement
+applies-to: ["#showHistory", "#ShowHistoryResult"]
+```
+
+#### A scope that keeps no revisions says so
+
+On a scope whose `revisionModel` is `unversioned` ([[core.lumen#RevisionModel]]), `recording` is `false` and `revisions` is empty; it is not a fault. On a `versioned` scope `recording` is `true`. A resource that never existed faults `404` (`resource-not-found`), as core `revisions` does.
+
+#### `ShowHistoryResult`
+
+The answer of [[#showHistory]].
+
+```lumen!
+---: The answer of [[stdlib.lumen#showHistory]] — the revisions, newest first.
+type ShowHistoryResult = {
+  ---: The kept revisions, newest first; each a representation projected under `select`.
+  revisions: [ Resource ],
+
+  ---: False when the scope keeps no revisions (`revisionModel: unversioned`).
+  recording: bool,
+
+  ---: True when older kept revisions were left out.
+  truncated: bool
+}
+```

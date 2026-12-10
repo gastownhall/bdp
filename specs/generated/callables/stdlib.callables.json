@@ -155,15 +155,15 @@
       "returns": "integer"
     },
     {
-      "path": "stdlib/showMany",
-      "operation": "showMany",
+      "path": "stdlib/showResources",
+      "operation": "showResources",
       "safe": true,
       "idempotent": true,
       "cli": "show",
       "summary": "Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot.",
       "parameters": [
         {
-          "name": "refs",
+          "name": "resources",
           "type": "[ ref<any> ]",
           "required": true
         },
@@ -173,7 +173,7 @@
           "required": false
         }
       ],
-      "returns": "ShowManyResult"
+      "returns": "ShowResourcesResult"
     },
     {
       "path": "stdlib/stale",
@@ -286,15 +286,15 @@
       "returns": "[ LintResult ]"
     },
     {
-      "path": "stdlib/deleteMany",
-      "operation": "deleteMany",
+      "path": "stdlib/deleteResources",
+      "operation": "deleteResources",
       "safe": false,
       "idempotent": false,
       "cli": "delete",
       "summary": "Multi-id retire — the stdlib facade over the core `delete` primitive.",
       "parameters": [
         {
-          "name": "refs",
+          "name": "resources",
           "type": "[ unpinned<any> ]",
           "required": true
         },
@@ -340,6 +340,104 @@
         }
       ],
       "returns": "[ PackageMember ]"
+    },
+    {
+      "path": "stdlib/updateResources",
+      "operation": "updateResources",
+      "safe": false,
+      "idempotent": false,
+      "cli": "update",
+      "summary": "Applies one JSON Patch to one or more resources, settling each target as its own outcome.",
+      "parameters": [
+        {
+          "name": "resources",
+          "type": "[ unpinned<any> ]",
+          "required": true
+        },
+        {
+          "name": "patch",
+          "type": "JsonPatch",
+          "required": true
+        },
+        {
+          "name": "dryRun",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "ifRevision",
+          "type": "Rev",
+          "required": false
+        },
+        {
+          "name": "precondition",
+          "type": "Filter",
+          "required": false
+        }
+      ],
+      "returns": "[ UpdateOutcome ]"
+    },
+    {
+      "path": "stdlib/listResources",
+      "operation": "listResources",
+      "safe": true,
+      "idempotent": true,
+      "cli": "list",
+      "summary": "The current resources in `scope` that match `where`, up to `limit`, in one answer.",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        },
+        {
+          "name": "sort",
+          "type": "[ Sort ]",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "select",
+          "type": "selector",
+          "required": false
+        }
+      ],
+      "returns": "ListResourcesResult"
+    },
+    {
+      "path": "stdlib/showHistory",
+      "operation": "showHistory",
+      "safe": true,
+      "idempotent": true,
+      "cli": "history",
+      "summary": "The kept revisions of one resource, newest first, in one answer.",
+      "parameters": [
+        {
+          "name": "resource",
+          "type": "ref<any>",
+          "required": true
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "select",
+          "type": "selector",
+          "required": false
+        }
+      ],
+      "returns": "ShowHistoryResult"
     }
   ]
 }

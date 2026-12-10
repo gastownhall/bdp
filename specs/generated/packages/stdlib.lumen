@@ -219,26 +219,26 @@ fn count(
 
 /// description: Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot.
 /// cli.name: "show"
-/// bdp.path: stdlib/showMany
-fn showMany(
-    /// description: The refs to resolve.
-    refs:    [ ref<any> ],
+/// bdp.path: stdlib/showResources
+fn showResources(
+    /// description: The resources to resolve, one or many.
+    resources: [ ref<any> ],
 
     /// description: Projects each hit.
-    select?: selector
-  ) -> ShowManyResult
+    select?:   selector
+  ) -> ShowResourcesResult
 
-/// description: The result of `showMany` — the hits, each tagged with the ref passed, and the refs that did not resolve.
-type ShowManyResult = {
+/// description: The result of `showResources` — the hits, each tagged with the ref passed, and the refs that did not resolve.
+type ShowResourcesResult = {
   /// description: The resolved hits, in request order.
-  found:   [ ShowManyHit ],
+  found:   [ ShowResourcesHit ],
 
   /// description: The refs that did not resolve — absent, or retired (unpinned).
   missing: [ MissingRef ]
 }
 
-/// description: One resolved hit in [[stdlib.lumen#showMany]].
-type ShowManyHit = {
+/// description: One resolved hit in [[stdlib.lumen#showResources]].
+type ShowResourcesHit = {
   /// description: The ref the caller passed (an alias name is preserved here, though `resource.id` is the canonical target).
   ref:      ref<any>,
 
@@ -246,7 +246,7 @@ type ShowManyHit = {
   resource: Resource
 }
 
-/// description: One ref that did not resolve in [[stdlib.lumen#showMany]].
+/// description: One ref that did not resolve in [[stdlib.lumen#showResources]].
 type MissingRef = {
   /// description: The ref that did not resolve.
   ref:      ref<any>,
@@ -354,9 +354,10 @@ type LintResult = {
 
 /// description: Multi-id retire — the stdlib facade over the core `delete` primitive.
 /// cli.name: "delete"
-/// bdp.path: stdlib/deleteMany
-command deleteMany(
-    refs:          [ unpinned<any> ],
+/// bdp.path: stdlib/deleteResources
+command deleteResources(
+    /// description: The targets, one or many.
+    resources:     [ unpinned<any> ],
 
     /// description: Cascade intention, per target: `false`/absent restricts; `true` reaps dependents transitively.
     cascade?:      bool = false,
@@ -364,14 +365,14 @@ command deleteMany(
     /// description: Compute the full outcome — every tombstone and cascade — without committing.
     dryRun?:       bool = false,
 
-    /// description: Revision guard; SINGLE-ref only (faults `400` when `len(refs) ≠ 1`).
+    /// description: Revision guard; one target only (faults `400` when `len(resources) ≠ 1`).
     ifRevision?:   Rev,
 
     /// description: State guard. Retire a target only if it satisfies this Filter; else that target is `blocked`.
     precondition?: Filter
   ) -> [ DeleteOutcome ]
 
-/// description: The fate of one requested target in [[stdlib.lumen#deleteMany]].
+/// description: The fate of one requested target in [[stdlib.lumen#deleteResources]].
 type DeleteOutcome = {
   /// description: The target this outcome is for.
   ref:      ref<any>,
@@ -398,3 +399,99 @@ fn reflect(
     /// description: Filter to one refinement — BeadType (`"type"`) / Operation / Channel. Absent ⇒ all three.
     memberType?: "type" | "operation" | "channel"
   ) -> [ PackageMember ]
+
+/// description: Applies one JSON Patch to one or more resources, settling each target as its own outcome.
+/// cli.name: "update"
+/// bdp.path: stdlib/updateResources
+command updateResources(
+    /// description: The targets, one or many.
+    resources:     [ unpinned<any> ],
+
+    /// description: The change, as core `patch` takes it; the command's field flags lower to it.
+    patch:         JsonPatch,
+
+    /// description: Compute every outcome without committing.
+    dryRun?:       bool = false,
+
+    /// description: Revision guard; one target only (faults `400` when `len(resources) ≠ 1`).
+    ifRevision?:   Rev,
+
+    /// description: State guard. Update a target only if it satisfies this Filter; else that target is `blocked`.
+    precondition?: Filter
+  ) -> [ UpdateOutcome ]
+
+/// description: The fate of one requested target in [[stdlib.lumen#updateResources]].
+type UpdateOutcome = {
+  /// description: The target this outcome is for.
+  ref:      ref<any>,
+
+  /// description: What happened to the target.
+  status:   "updated" | "would-update" | "missing" | "blocked" | "failed",
+
+  /// description: The revision the target is at after the change, on `updated`.
+  rev?:     Rev,
+
+  /// description: True when a `missing` target is retired (a tombstone).
+  retired?: bool,
+
+  /// description: Why, when `blocked` (for example `precondition-failed`).
+  reason?:  string,
+
+  /// description: The fault core `patch` raised for this target, when `failed`.
+  problem?: Problem
+}
+
+/// description: The current resources in `scope` that match `where`, up to `limit`, in one answer.
+/// cli.name: "list"
+/// bdp.path: stdlib/listResources
+fn listResources(
+    /// description: Where to look.
+    scope:   Scope,
+
+    /// description: The predicate; the command's filter flags lower to it as `bd query`'s do.
+    where?:  QueryExpr,
+
+    /// description: The sort keys, primary first.
+    sort?:   [ Sort ],
+
+    /// description: The most to return; `0` means as many as the scope's `maxLimit` allows.
+    limit?:  integer = 50,
+
+    /// description: Projects each resource.
+    select?: selector
+  ) -> ListResourcesResult
+
+/// description: The answer of [[stdlib.lumen#listResources]] — the resources, and whether `limit` cut them short.
+type ListResourcesResult = {
+  /// description: The matching resources, in order; each a representation projected under `select`.
+  items:     [ Resource ],
+
+  /// description: True when more resources matched than `items` holds.
+  truncated: bool
+}
+
+/// description: The kept revisions of one resource, newest first, in one answer.
+/// cli.name: "history"
+/// bdp.path: stdlib/showHistory
+fn showHistory(
+    /// description: The resource.
+    resource: ref<any>,
+
+    /// description: The most to return, newest kept; `0` means as many as the scope's `maxLimit` allows.
+    limit?:   integer = 0,
+
+    /// description: Projects each revision.
+    select?:  selector
+  ) -> ShowHistoryResult
+
+/// description: The answer of [[stdlib.lumen#showHistory]] — the revisions, newest first.
+type ShowHistoryResult = {
+  /// description: The kept revisions, newest first; each a representation projected under `select`.
+  revisions: [ Resource ],
+
+  /// description: False when the scope keeps no revisions (`revisionModel: unversioned`).
+  recording: bool,
+
+  /// description: True when older kept revisions were left out.
+  truncated: bool
+}

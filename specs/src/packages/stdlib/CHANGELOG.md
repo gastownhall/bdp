@@ -12,10 +12,22 @@ earlier history.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
-- **`getMany` is renamed `showMany`, with CLI name `show`** (Donna, 2026-12-10), following core's
-  `get` → `show`. The path is `stdlib/showMany`; `GetManyResult` and `GetManyHit` are now
-  `ShowManyResult` and `ShowManyHit`, same members. `bd show <id>...` with several ids lands
-  here; one id goes to core `show`. The entries below keep the old names.
+- **One operation per CLI command, for one resource or many** (Donna, 2026-12-10; names by
+  Brianna, who holds the package-design pen). Each takes its targets as `resources`, a list, and
+  is the command's one request; the core primitive is the fallback for a single id. The entries
+  below keep the old names.
+  - **`getMany` is renamed `showResources`** (`stdlib/showResources`, CLI `show`), with `refs`
+    renamed `resources`. `GetManyResult` and `GetManyHit` are now `ShowResourcesResult` and
+    `ShowResourcesHit`, same members.
+  - **`deleteMany` is renamed `deleteResources`** (`stdlib/deleteResources`, CLI `delete`), with
+    `refs` renamed `resources`. Nothing else changes.
+  - **New: `updateResources`** (§3.7, CLI `update`): one JSON Patch applied to one or more
+    resources, each settled as its own `UpdateOutcome`; `deleteResources`' guards; not atomic.
+  - **New: `listResources`** (§3.8, CLI `list`): one bounded answer, `{ items, truncated }`;
+    `limit` defaults to 50, and `0` means up to `maxLimit`.
+  - **New: `showHistory`** (§3.9, CLI `history`, also used by `bd versions`): one resource's
+    revisions, newest first, `{ revisions, recording, truncated }`; `recording` is false on an
+    `unversioned` scope instead of a fault.
 - **`getMany` (§2.6) — miss-partitioned bulk point-read (new op).** Resolves many
   `ref<any>` within ONE scope against a single consistent snapshot, returned as
   `found: [GetManyHit]` + `missing: [MissingRef]`. A ref is partitioned by how it

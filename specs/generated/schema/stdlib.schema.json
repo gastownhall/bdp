@@ -350,14 +350,14 @@
       ],
       "additionalProperties": false
     },
-    "ShowManyResult": {
-      "description": "The result of `showMany` — the hits, each tagged with the ref passed, and the refs that did not resolve.",
+    "ShowResourcesResult": {
+      "description": "The result of `showResources` — the hits, each tagged with the ref passed, and the refs that did not resolve.",
       "type": "object",
       "properties": {
         "found": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/ShowManyHit"
+            "$ref": "#/$defs/ShowResourcesHit"
           }
         },
         "missing": {
@@ -373,8 +373,8 @@
       ],
       "additionalProperties": false
     },
-    "ShowManyHit": {
-      "description": "One resolved hit in [[stdlib.lumen#showMany]].",
+    "ShowResourcesHit": {
+      "description": "One resolved hit in [[stdlib.lumen#showResources]].",
       "type": "object",
       "properties": {
         "ref": {
@@ -391,7 +391,7 @@
       "additionalProperties": false
     },
     "MissingRef": {
-      "description": "One ref that did not resolve in [[stdlib.lumen#showMany]].",
+      "description": "One ref that did not resolve in [[stdlib.lumen#showResources]].",
       "type": "object",
       "properties": {
         "ref": {
@@ -483,7 +483,7 @@
       "additionalProperties": false
     },
     "DeleteOutcome": {
-      "description": "The fate of one requested target in [[stdlib.lumen#deleteMany]].",
+      "description": "The fate of one requested target in [[stdlib.lumen#deleteResources]].",
       "type": "object",
       "properties": {
         "ref": {
@@ -514,6 +514,85 @@
       "required": [
         "ref",
         "status"
+      ],
+      "additionalProperties": false
+    },
+    "UpdateOutcome": {
+      "description": "The fate of one requested target in [[stdlib.lumen#updateResources]].",
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "status": {
+          "enum": [
+            "updated",
+            "would-update",
+            "missing",
+            "blocked",
+            "failed"
+          ]
+        },
+        "rev": {
+          "$ref": "core.schema.json#/$defs/Rev"
+        },
+        "retired": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "problem": {
+          "$ref": "core.schema.json#/$defs/Problem"
+        }
+      },
+      "required": [
+        "ref",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "ListResourcesResult": {
+      "description": "The answer of [[stdlib.lumen#listResources]] — the resources, and whether `limit` cut them short.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/Resource"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "truncated"
+      ],
+      "additionalProperties": false
+    },
+    "ShowHistoryResult": {
+      "description": "The answer of [[stdlib.lumen#showHistory]] — the revisions, newest first.",
+      "type": "object",
+      "properties": {
+        "revisions": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/Resource"
+          }
+        },
+        "recording": {
+          "type": "boolean"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "revisions",
+        "recording",
+        "truncated"
       ],
       "additionalProperties": false
     }
