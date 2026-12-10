@@ -6,7 +6,7 @@
       "operation": "query",
       "safe": true,
       "idempotent": false,
-      "summary": "The full query — list's rich sibling.",
+      "summary": "The full query — list's rich sibling: the first matches in the reply, and a channel for the rest.",
       "parameters": [
         {
           "name": "scope",
@@ -29,12 +29,12 @@
           "required": false
         },
         {
-          "name": "request",
-          "type": "ReadRequest",
+          "name": "limit",
+          "type": "integer",
           "required": false
         }
       ],
-      "returns": "snapshot<Resource>"
+      "returns": "QueryResult"
     },
     {
       "path": "stdlib/search",

@@ -186,6 +186,25 @@
       ],
       "additionalProperties": false
     },
+    "QueryResult": {
+      "description": "The result of `query` — the first matching resources, and a channel for the rest.",
+      "type": "object",
+      "properties": {
+        "initial": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/Resource"
+          }
+        },
+        "channel": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        }
+      },
+      "required": [
+        "initial"
+      ],
+      "additionalProperties": false
+    },
     "SearchMode": {
       "description": "How a search matches — `lexical` (substring / full-text, the floor for any `search` service).",
       "enum": [

@@ -51,7 +51,7 @@ type Sort = {
   order: "asc" | "desc" = "asc"
 }
 
-/// description: The full query — list's rich sibling.
+/// description: The full query — list's rich sibling: the first matches in the reply, and a channel for the rest.
 /// bdp.path: stdlib/query
 fn query(
     /// description: Where to look.
@@ -66,9 +66,18 @@ fn query(
     /// description: Projects each resource.
     select?: selector,
 
-    /// description: Core read options ([[core.lumen#ReadRequest]]).
-    request?: ReadRequest
-  ) -> snapshot<Resource>
+    /// description: The most resources to return in the reply itself; `0` puts the whole result on the channel.
+    limit?: integer
+  ) -> QueryResult
+
+/// description: The result of `query` — the first matching resources, and a channel for the rest.
+type QueryResult = {
+  /// description: The first matching resources, in order; each a representation projected under `select`.
+  initial:  [ Resource ],
+
+  /// description: Carries the resources after `initial`, read with `pull`; absent when `initial` is all of them.
+  channel?: ref<Channel>
+}
 
 /// description: How a search matches — `lexical` (substring / full-text, the floor for any `search` service).
 type SearchMode = "lexical" | "semantic" | "hybrid"
