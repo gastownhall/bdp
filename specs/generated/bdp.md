@@ -276,7 +276,7 @@ is the channel's [Retention](core.md#Retention); below the floor, a stale cursor
 and the reader resyncs. The request bundle for any streaming read is a
 [ReadRequest](core.md#ReadRequest), and a windowed response is a [Page](core.md#Page).
 
-## 7. Operations — call, cancel, and the reply model
+## 7. Operations — call and the reply model
 
 Most of BDP is data: you read and write resources, and a data operation returns
 its value directly or faults with a Problem. One operation is different.
@@ -297,10 +297,6 @@ read returns a representation, a write returns a pinned reference, a delete retu
 a tombstone revision. Keeping the rich result in one place keeps the other
 operations simple.
 
-A call can run asynchronously. Then it returns at once with an
-[AsyncResult](core.md#AsyncResult) — a resource you poll or watch until it settles.
-[cancel](core.md#cancel) stops a running one.
-
 Three tokens tie an effect back to the work that set it off, and they are three
 orthogonal axes rather than one. The **call** ([CallId](core.md#CallId)) is the call
 tree: each call has an id, and `calledBy` points at its caller — control flow, who
@@ -319,8 +315,7 @@ caller's transaction, starts its own, or runs in none, by a declared disposition
 The default is *Required*: enlist in the caller's transaction if there is one, else
 start a fresh one. *RequiresNew* always starts its own, keeping the cause but
 beginning a new transaction. A **detach** is the full boundary — a new cause and a
-new transaction both — and it is a propagation boundary in its own right,
-independent of whether the call is asynchronous.
+new transaction both — and it is a propagation boundary in its own right.
 
 Crossing a scope forces a transaction boundary. The base protocol has no
 distributed commit, so a call into another store commits there on its own. The

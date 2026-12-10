@@ -80,7 +80,7 @@ model closed 2026-11-16; where an older dated ruling conflicts, this list wins
     input; a Request's `provenance` is the caller's part only.
 
 open / parked (not in this file): the scheduler (deadline, timeout, graceful
-cancel + compensation); the `/sys/` scheme beyond `/sys/changes`; capability
+cancel + compensation), and asynchronous invocation with it; the `/sys/` scheme beyond `/sys/changes`; capability
 discovery; full filter / query / search / count / graph (corelib capabilities,
 advertised, not base); Transfer; the `canceled` HTTP status;
 the deferred types pass (BeadSchema ⇄ TypeRef).
@@ -1591,7 +1591,7 @@ requirement:
     channel inventory; which channels exist is discovered per-channel.
   - |
     `pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([[core.lumen#PathString]]), consistent
-    with `call`/`cancel`. This disambiguates it from `get`: a bare `GET /{channel}` is a `get` that
+    with `call`. This disambiguates it from `get`: a bare `GET /{channel}` is a `get` that
     reads the channel's DESCRIPTOR (`rep<Channel>`), while `GET /{channel}/-/pull` reads the
     channel's EVENTS (the `source<T>` feed). Because a Channel is a `get`-addressable resource, the
     descriptor read and the event read would otherwise be the same HTTP request; the fence separates
@@ -1666,7 +1666,7 @@ requirement:
     exceeds a static capability bound (e.g. `maxBatch`), fixed by shrinking the request.
   - |
     `push` rides the ACTION FENCE at `POST /{channel}/-/push` ([[core.lumen#PathString]]),
-    consistent with `pull`'s `GET /{channel}/-/pull` and with `call`/`cancel`. A Channel is a
+    consistent with `pull`'s `GET /{channel}/-/pull` and with `call`. A Channel is a
     `get`-addressable resource, so appending events is an ACTION on that resource, not a write OF
     it: `put`/`patch` at the bare `/{channel}` replace or amend the channel's own representation,
     while `POST /{channel}/-/push` appends to its event feed. The fence carries the action and keeps
@@ -1753,9 +1753,9 @@ type PushResult = union {
 }
 ```
 
-### 2.3 Operations — call, cancel
+### 2.3 Operations — call
 
-An operation is a declared callable. `call` invokes it (sync or async); it is the
+An operation is a declared callable. `call` invokes it; it is the
 only primitive with the rich Outcome (a user Operation has a declared
 success/failure in its signature; the data primitives do not).
 
@@ -1807,8 +1807,6 @@ type Signature {
   success?:    BeadSchema
   ---: The declared failure type (E).
   failure?:    BeadSchema
-  ---: Async disposition — sync-only · caller-picks · async-only.
-  async?:      "no" | "optional" | "required"
   ---: Whether the operation mints a resource — informational metadata only.
   creates?:    bool
 }
@@ -1849,8 +1847,6 @@ type IdempotencyKey is string
 type Request = {
   ---: The positional-by-name arguments, shaped by the Operation's `parameters`.
   arguments:      [ { name: string, value: any } ],
-  ---: Request async disposition (default sync).
-  async:          bool = false,
   ---: The cause that triggered this call (correlation).
   causedBy?:      Cause,
   ---: The parent call — its CallId (correlation, diagnostic-tier).
@@ -1922,8 +1918,8 @@ type Result<T, E> = union {
     Wire encoding — `Result` and `Outcome` lower to an INTERNALLY-TAGGED JSON object with a `kind`
     discriminator: `{ "kind": "success", "value": T }` · `{ "kind": "failure", "error": E }` · `{
     "kind": "fault", "problem": Problem }` · `{ "kind": "canceled", "reason"?: string }`. The HTTP
-    status aligns (200 success · 409 the domain failure · the Problem's own status for a fault · 202
-    for an async `AsyncResult`), but `kind` is explicit in the body so a reader never infers the arm
+    status aligns (200 success · 409 the domain failure · the Problem's own status for a fault),
+    but `kind` is explicit in the body so a reader never infers the arm
     from the status alone.
 ---jsonschema: { open: true }
 type Outcome<T, E> = union {
@@ -1996,35 +1992,9 @@ type Problem = {
 - `code` — A stable, machine-readable problem code. This Core schema validates exactly the closed [[core.lumen#ProblemCode]] set (the eighteen Core codes, Appendix D.9) — it never widens to admit an extension code. Where a scope offers extensions, an extension-owned code appears in this member but is declared and validated by that extension's own `ProblemCode`, not Core's, so a Core+extensions scope's Problem validates against whichever register owns its code (Core's or an extension's), never both at once.
 - `...` — RFC 9457 §3.2 extension members. `code` and `retry` are BDP's own; a service MAY add others, so a Problem document is open. Closing it would forbid the extensibility this type's own normative note relies on.
 
-#### `AsyncResult`
-
-The async result of one `call` — a handle you show for the record and `cancel` to kill. References a one-and-done source Channel that fires the Reply on settlement.
-
-```lumen!
----: The async result of one `call` — a handle you show for the record and `cancel` to kill.
-type AsyncResult is Bead {
-  ---: The operation that was called.
-  operation:    ref<Operation>,
-  ---: The cause this call ran under (queryable while pending, before `reply`).
-  cause:        Cause,
-  ---: This call's id (queryable while pending).
-  callId:       CallId,
-  ---: The original request.
-  request:      Request,
-  ---: The settlement, once it arrives (absent while pending).
-  reply?:       Reply,
-  ---: The one-and-done source Channel that fires the Reply on settlement.
-  replyChannel: ref<Channel>
-}
-```
-
-Note (resolved): as a bead (below) this inherits provenance/createdAt/metadata from the
-envelope. `cause`/`callId` are kept at top-level (queryable while `reply` is absent),
-per your "would you query it while pending?" note.
-
 #### `call`
 
-Invoke an Operation. Sync (default) returns the Outcome directly (always 200 on success / 409 on a declared failure / Problem status on `fault`). `?mode=async` returns 202 + the AsyncResult at Location; settle later. The only primitive with the rich Outcome.
+Invoke an Operation. Sync (default) returns the Outcome directly (always 200 on success / 409 on a declared failure / Problem status on `fault`). The only primitive with the rich Outcome.
 
 ```lumen!
 ---bdp: { kind: "primitive", primitive: "call" }
@@ -2036,8 +2006,7 @@ Invoke an Operation. Sync (default) returns the Outcome directly (always 200 on 
     idempotency-key mismatch) faults as a `Problem` with NO `Outcome`: the operation never ran and
     nothing is recorded. A POST-dispatch failure rides the `Outcome` (`Result.failure` → 409; `fault
     { problem }` → the Problem's status; `canceled`). So a bare `Problem` means the call could not
-    run; a `Problem` inside `Outcome.fault` means the operation ran and faulted — the recorded
-    `AsyncResult.reply` is the witness that it dispatched.
+    run; a `Problem` inside `Outcome.fault` means the operation ran and faulted.
   - |
     Addressing — `call` targets an Operation by its path-from-root (its resource id); `operation:
     ref<Operation>` resolves to that path, and the client does NOT materialize an Operation bead
@@ -2055,8 +2024,7 @@ Invoke an Operation. Sync (default) returns the Outcome directly (always 200 on 
     [[core.lumen#Operation]] `creates` is true returns the created resource (its `ref` /
     representation) INSIDE the success `Outcome`, never via a `201` / `Location`; `creates` is
     descriptive metadata, not a status selector. A client branches on the `Outcome` arm, not on
-    `200`-vs-`201`. `Location` on `call` is reserved for the `202` async accept (the `AsyncResult`
-    URL).
+    `200`-vs-`201`. `call` never returns a `Location`.
   - |
     CALLER CREDENTIAL TERMINATES AT THE SERVICE. `call` does NOT forward the caller's credential to
     a system the operation fronts: a BDP service authenticates to any upstream under its OWN
@@ -2078,20 +2046,12 @@ openapi:
   method: POST
   pathItem: operation
   tags: [Core]
-  params:
-    mode:
-      in: query
-      schema: "\"sync\" | \"async\""
-      required: false
   request:
     contentType: application/json
     schema: Request
-  responses: [{ status: 200, schema: Reply, description: sync ok }, { status: 409, schema: Reply, description: declared failure — branch on the arm }, { status: 202, schema: rep<AsyncResult>, description: async — result at Location }]
+  responses: [{ status: 200, schema: Reply, description: sync ok }, { status: 409, schema: Reply, description: declared failure — branch on the arm }]
   problem:
     status: [400, 404, 410]
-  responseHeaders:
-    Location:
-      schema: AbsoluteHttpUrl
 ---
 fn call(
     ---: The operation to invoke (see [[core.lumen#Operation]]).
@@ -2101,46 +2061,16 @@ fn call(
   ) -> Reply
 ```
 
-#### `cancel`
-
-Kill -9 on a running AsyncResult — writes `reply.outcome = canceled`. Runs no compensation (that is the scheduler's graceful path); its effects stay findable via `causedBy`.
-
-```lumen!
----
-bdp:
-  kind: primitive
-  primitive: cancel
-about: Kill -9 on a running AsyncResult — writes `reply.outcome = canceled`.
-requirement: |
-  `cancel` settles an async result as `canceled` and runs NO compensation; effects already produced
-  stay findable via `causedBy`.
-openapi:
-  operationId: cancel
-  method: POST
-  pathItem: asyncResult
-  tags: [Core]
-  success:
-    status: 200
-    schema: ResourceRef
-  problem:
-    status: [404, 409]
----
-command cancel(
-    ---: The running async handle to stop (see [[core.lumen#AsyncResult]]).
-    asyncResult: unpinned<AsyncResult>
-  ) -> pinned<AsyncResult>
-```
-
 ## 3. Primitives — the uniform set
 
 Dispatch is implicit: a request routes to the target resource. Beads take client
 CRUD (create/put/patch/delete/list/revisions); the three model-specific
 primitives live with their models (§1.2 `get`, §2.2 `pull`/`push`, §2.3
-`call`/`cancel`). This section is the uniform write/read surface over any
+`call`). This section is the uniform write/read surface over any
 resource, then the export & change-notification cluster.
 
 **The HTTP route table** (relative to a scope's base URL). Each primitive's `openapi.pathItem`
-(resource / scope / channel / operation / asyncResult) resolves to a concrete route below. The URL
+(resource / scope / channel / operation) resolves to a concrete route below. The URL
 space has three parts:
 
 - **an id space** — a resource is `/{id}`, where `{id}` is a free, slash-bearing string;
@@ -2170,8 +2100,7 @@ So `GET /` is free to be the discovery signpost, and nothing collides with an id
 | patch | `PATCH` | `/{id}` | `json-patch+json` body · `If-Match` · `?precondition=` |
 | delete | `DELETE` | `/{id}` | `If-Match` · `?precondition=` |
 | revisions | `GET` | `/{id}/-/revisions` | the resource's history → `Page` |
-| call | `POST` | `/{opPath}/-/call` | `+?mode=async` → `202` + `AsyncResult` `Location` |
-| cancel | `POST` | `/{asyncResultId}/-/cancel` | `{asyncResultId}` = the async `Location` |
+| call | `POST` | `/{opPath}/-/call` | invoke an operation → its `Reply` |
 | pull | `GET` | `/{channel}/-/pull` | read a Channel's events, e.g. `/sys/changes/-/pull` (changefeed) |
 | push | `POST` | `/{channel}/-/push` | append jsonl to a sink/duplex Channel's feed |
 | export | `GET` | `/-/export` | bulk scope serialization → JSONL (scope action) |
@@ -3637,7 +3566,6 @@ lets a caller NEVER GUESS what a scope offers.
 | `delete` | resource | §3.1 |
 | `revisions` | resource | §3.1 |
 | `call` | operation | §2.3 |
-| `cancel` | asyncResult | §2.3 |
 | `push` | channel | §2.2 |
 | `export` | scope | §3.2 |
 | `import` | scope | §3.2 |
@@ -3646,8 +3574,8 @@ NO TIERS. A scope advertises WHICH primitives it offers, à la carte, through a 
 resource. `get` and discovery are the mandatory floor; every other primitive is present iff
 advertised. A request for an un-offered primitive is refused `capability-not-supported`; an
 optional feature is never half-present. The stdlib operations (apply = batch, eval = query) are not
-advertised in core; discovering installed operations is a stdlib-profile concern. `call` / `cancel`
-advertise in core — the invoke / cancel mechanism is Core, only the callable catalog an operation
+advertised in core; discovering installed operations is a stdlib-profile concern. `call`
+advertises in core — the invoke mechanism is Core, only the callable catalog an operation
 names is per-extension.
 
 Well-known resources (addressed by convention):
@@ -3742,7 +3670,7 @@ type Capabilities is Bead {
 
 #### `CoreCapabilities`
 
-The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. (The read page ceiling `maxLimit` is the exception — an over-`maxLimit` `limit` CLAMPS to `maxLimit` items + a resume cursor rather than declining: a ceiling a read pages past, not a bound it faults on.) These are the core primitives that advertise in the core record, `call` and `cancel` among them: the invoke/cancel MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are not advertised here; discovering which operations a scope installs is a stdlib-profile concern.
+The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. (The read page ceiling `maxLimit` is the exception — an over-`maxLimit` `limit` CLAMPS to `maxLimit` items + a resume cursor rather than declining: a ceiling a read pages past, not a bound it faults on.) These are the core primitives that advertise in the core record, `call` among them: the invoke MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are not advertised here; discovering which operations a scope installs is a stdlib-profile concern.
 
 ```lumen!
 ---: The `core` primitive capabilities, à la carte.
@@ -3779,10 +3707,7 @@ type CoreCapabilities = {
   ---: Present iff `push` is offered. See [[core.lumen#PushCaps]].
   push?:      PushCaps,
   ---: Present iff `call` is offered — the invoke primitive. See [[core.lumen#CallCaps]].
-  call?:      CallCaps,
-  ---: |
-    Present iff `cancel` is offered — settle a running async result. See [[core.lumen#CancelCaps]].
-  cancel?:    CancelCaps
+  call?:      CallCaps
 }
 ```
 
@@ -4089,123 +4014,11 @@ type PushCaps = {
 
 #### `CallCaps`
 
-Limits advertised for `call` — the invoke primitive. Presence here in [[core.lumen#CoreCapabilities]] advertises that `call` is offered as a Core primitive (never a packaged operation); its fields carry the invocation limits.
+Limits advertised for `call` — the invoke primitive. Presence here in [[core.lumen#CoreCapabilities]] advertises that `call` is offered as a Core primitive (never a packaged operation). It carries no limits, so the record is empty.
 
 ```lumen!
 ---: Limits advertised for `call` — the invoke primitive.
-type CallCaps = {
-  ---: |
-    Whether asynchronous invocation (`?mode=async` → `202` + an `AsyncResult` at `Location`) is
-    honored.
-  async: bool
-}
-```
-
-- `async` — Whether asynchronous invocation (`?mode=async` → `202` + an `AsyncResult` at `Location`) is honored. A scope advertising `async: false` is sync-only and faults an `?mode=async` request `400` (`invalid-parameter`); `cancel` is meaningful only where `async` is honored.
-
-#### `CancelCaps`
-
-Limits advertised for `cancel` — settle a running async result as `canceled`. Presence advertises that `cancel` is offered; it carries no further limits, so the record is empty. Offered only where `call` advertises `async`.
-
-```lumen!
----: Limits advertised for `cancel` — settle a running async result as `canceled`.
-type CancelCaps = { }
-```
-
-## 4. Conformance — what a Core service MUST provide
-
-A conformance suite is built from this spec, not from any implementation. Each `---requirement:`
-line above is a conformance point; the list below gathers the store-wide guarantees (harvested from
-the prose Core §10).
-
-These guarantees are NOT unconditional, and reading them as such is a known trap: a
-guarantee naming a primitive binds a store only where that primitive is offered, and one
-naming a revision or a retired id is conditioned by the scope's declared models
-([[core.lumen#ScopeCapabilities]]). The conditions are written into the entries below that
-carry them. A suite that derives an unconditional obligation from this list will fail a
-conformant store on a guarantee its declared models never promised.
-
-So the count of this list is not its shape. Fourteen entries, and SIX of them are
-conditional: 1, 5 and 14 bind only under a model the scope declares, while 6, 11, 12 and 14
-bind only where the primitive is offered (14 carries both gates; 11 binds only where `pull`
-offers a changefeed). The remaining eight bind every store. Do not partition this list as
-"eleven unconditional and three gated" — that count is only reachable by reading
-"unconditional" as "not model-conditioned", which silently drops the offering gate on 6, 11
-and 12.
-
-A suite CITING any of the six is not thereby testing it — the citation must carry the GATE
-the entry names, or the case asserts against scopes the guarantee was never addressed to. A
-case whose precondition is that one of these guarantees is false is testing the relaxation,
-which is sound, and is not evidence about the guarantee.
-
-A second axis, distinct from conditionality, is BLACK-BOX OBSERVABILITY: whether a portable
-suite probing only the offered HTTP surface can establish an assertion AT ALL. Along it the
-`---requirement:` points and the guarantees here fall into four classes:
-
-- STRUCTURAL — establishable from the shape of a single response, wherever the producing op
-  is offered;
-- WIRE-BEHAVIORAL — establishable across a sequence of offered calls;
-- CAPABILITY-GATED — observable only where the gating primitive/model is offered (e.g. the
-  changefeed guarantee 11 only under `pull`), unobservable rather than false otherwise;
-- CRASH-TEST / UNOBSERVABLE-BY-CONSTRUCTION — not establishable from the offered wire surface
-  at all: `Rev` "never parsed or inspected" (internal opacity), "provenance is never invented"
-  (a negative no probe can close), and a durable change record kept by a scope that offers no
-  changefeed or `export` to read it back.
-
-The last class names real provider obligations a portable suite cannot witness; the suite
-DOCUMENTS these as coverage limits. A conformance claim records, per cited assertion, the class
-under which it was established — a citation carrying no establishing observation is a coverage
-gap, not a pass. (Splitting a compound `---requirement:` into its per-clause testable assertions
-is tracked separately, #700.)
-
-A conformant store keeps:
-
-1. A stable identity per resource — never changed, and under `permanent` ([[core.lumen#IdModel]])
-   never reused; opaque local part. Under `reusable` a retired id MAY be minted again, which is what
-   that model declares. The id is the scope's public name for the resource. How a store locates
-   the resource — any internal key, and any change to it — is not part of the protocol: it is never
-   written in place of the id, and changing it is not a change to the resource.
-2. A type per resource — the (authority, type) pair, frozen at inception when the authority is
-   pinned.
-3. A body and metadata it stores and does NOT interpret.
-4. A storage class per resource — Durable | Ephemeral | Intrinsic; whether revisions are kept is the
-   scope's revisionModel, not a per-resource field.
-5. Under `versioned` ([[core.lumen#RevisionModel]]), a revision per resource that changes exactly
-   when its state changes. Under `unversioned` no revision is minted and `rev` is absent everywhere,
-   so this guarantee is vacuous rather than violated.
-6. History where offered — prior revisions addressable; offered or not, discoverable.
-7. A transaction marker shared by everything committed together.
-8. A cause minted once per incoming request, stamped on every effect it sets off.
-9. A durable change record per resource per commit — none for a failed or no-change request.
-10. Provenance saved with the change, immutable, never invented.
-11. Where `pull` is offered, a changefeed at /sys/changes carrying every commit (replication
-    included); where `pull` is not offered there is no changefeed, though the commit record (9) and
-    its provenance (10) are still kept.
-12. Where `export` is offered, an export consistent with itself, with the cursor that matches it.
-13. An authorization view — a hidden resource reads exactly as a missing one.
-14. Where `delete` is offered, deletion that does not erase — under `permanent` the id stays
-    accounted for, and where the scope is also `versioned` the tombstone revision is kept. A
-    `reusable` scope retains neither record ([[core.lumen#delete]]); that is the declared model, not
-    a breach of this guarantee.
-
-Discovery advertises, per scope: the primitives offered; whether history / patch /
-push are offered; which storage classes `create` accepts; which invocation modes are
-refused; the max request-context size; and where the changefeed is. A request that
-needs an un-offered primitive is refused `capability-not-supported`; an optional
-feature is never half-present (an advertised-false option is declined at 400, not here).
-
-## Appendix A. Worked examples (wire representations)
-
-Authoring, in Lumen:
-
-```lumen
-type Issue is Bead  { title: string, status: "open" | "closed" }   // → "issue"
-type Task  is Issue { estimate?: number }                          // → "issue/task"
-type Bug   is Issue { severity: "low" | "high" }                   // → "issue/bug"
-type Memory     { statement: string }
-type Spec       is Memory     { status: "draft" | "accepted" }     // → "memory/spec"
-type Constraint is Memory     { applies: "always" | "conditional" }// → "memory/constraint"
-type Policy     is Constraint { enforcement: "advisory" | "block" }// → "memory/constraint/policy"
+type CallCaps = { }
 ```
 
 A bead on the wire (a task). Its type (derived) is `type.id` = `"issue/task"`.
@@ -4303,22 +4116,22 @@ carries only `type` (a path), never its Lumen type name.
 | `openapi` key | OpenAPI |
 |---|---|
 | `method` | the HTTP method |
-| `pathItem` | the path (resource / scope / channel / operation / asyncResult) |
+| `pathItem` | the path (resource / scope / channel / operation) |
 | `operationId`, `tags` | `operationId`, `tags` |
 | `params { in: query }` | a query parameter (e.g. `?revision=`, `?mode=`) |
 | `params { in: header }` | a header parameter (`If-Match`, `Accept`) |
 | `request { contentType }` | requestBody media type (`json-patch+json`, `jsonl`) |
 | `success { status }` | the 2xx response; body = the op's return type |
 | `problem { status: […] }` | each 4xx/5xx response; body = `Problem` (`application/problem+json`) |
-| `responses [ … ]` | explicit per-status responses (`call`: 200 / 201 / 409 / 202) |
+| `responses [ … ]` | explicit per-status responses (`call`: 200 / 409) |
 | `responseHeaders` | response headers (`Location`) |
 | `fn` (pure / safe) | a safe method (GET-shaped); no state change |
 | `command` | a mutating method |
 
-Counting the fault surface — read BOTH response forms. Twelve of the thirteen primitives declare
+Counting the fault surface — read BOTH response forms. Eleven of the twelve primitives declare
 their 4xx/5xx rows through `problem { status: [ … ] }`, and `call` alone uses `responses [ … ]`,
 because its statuses carry distinct bodies. A counter that reads only the shorthand silently drops
-`call`'s 409 — its only >=400 row — and undercounts the surface by one (51 where the answer is 52).
+`call`'s 409 — its only >=400 row — and undercounts the surface by one (49 where the answer is 50).
 The explicit form is NOT an inconsistency to normalize away: the shorthand asserts "this status
 carries a Problem", and `call/409` does not.
 
@@ -4354,7 +4167,7 @@ Three parts (see [[core.lumen#PathString]] and the §3 route table):
   (`/bdp/openapi` — static only).
 - **the ACTION FENCE `/-/`** — a bare `-` segment separates a resource id (left) from a protocol
   action or projection (right): `/{id}/-/revisions`, `/{opPath}/-/call`,
-  `/{asyncResultId}/-/cancel`, `/{channel}/-/pull`, `/{channel}/-/push`; at the scope root the left
+  `/{channel}/-/pull`, `/{channel}/-/push`; at the scope root the left
   side is empty, so `/-/list`, `/-/create`.
 
 The fence, not a `:verb` suffix, carries actions: an id is a free string, a `:` has URL-reference
@@ -4442,7 +4255,7 @@ allowed, since every member is optional.
 | `Link` | discovery relations (RFC 8288), mirroring `links` — on `GET /` and, for `service-desc`, advertisable on any response |
 | `ETag` | the resource's `Rev` as a STRONG entity-tag, double-quoted (`ETag: "<Rev>"`), so `If-Match: "<Rev>"` is a conformant ETag check |
 | `Content-Location` | the canonical id of the returned representation — on an alias rewrite (it names the target) and on a body-form (POST-tunneled) read/write. A cache keys on the REQUEST target URI, not on this header; an unsafe request invalidates the named URI per RFC 9111 §4.4 |
-| `Location` | the new URL on `create` / an async accept |
+| `Location` | the new URL on `create` |
 | `Vary` | the request headers the representation depends on — at least `format` and `Accept` on a content-negotiated read — so a shared cache keyed on the request URI never serves one request's representation to another (RFC 9110 §12.5.5) |
 
 The body is the value alone; the context rides in the headers.
@@ -4462,7 +4275,6 @@ The body is the value alone; the context rides in the headers.
 
 - **200** — get / put / patch / list / revisions / pull success; call → outcome success.
 - **201** — create success — `Location`: the new URL.
-- **202** — call `?mode=async` — `Location`: the AsyncResult URL; body: no outcome yet.
 
 ```lumen!
 ---id: d8-400
@@ -4574,7 +4386,7 @@ TYPE, lowered to a JSON `enum`. A consumer derives the register from that schema
 from any prose catalogue; the set is not transcribed here, so there is no second copy to drift.
 (Five more codes are NOT Core codes and NOT in `ProblemCode`: the call-dispatch codes
 `callable-not-found`, `callable-unavailable`, `mode-not-supported` and `mode-refused`, and the
-Types code `type-not-installed`, which belong to the `call`/`cancel` and Types extensions. Those
+Types code `type-not-installed`, which belong to the `call` and Types extensions. Those
 extensions are NOT YET WRITTEN, so these five are currently registered NOWHERE — a Core+extensions scope
 MAY emit them (the reference subject emits `mode-refused`), and each gains a declared home when
 its extension lands its own `ProblemCode`. Until then they are deliberately unregistered, by design,
