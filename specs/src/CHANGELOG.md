@@ -11,15 +11,27 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
-- **A channel can end, and an operation can return one.** Core always meant a channel to be
-  able to end; the text never said so, and the async result's "one-and-done" reply channel had
-  no stated way to finish. `Channel` gains an optional `finite` flag (absent or false: live). A
-  read that delivers the last event of a finite channel says so: on `page` the `Page` has no
-  `cursor`; on `jsonl` the response has no `BDP-Cursor`; on `sse` a final event named `end`
-  precedes the close. `BDP-Cursor` is now stated for a jsonl `pull` as well as `export`. An
-  operation whose result is a sequence may return a `ref<Channel>` to a finite, ephemeral
-  channel the service creates for that call, read with `pull`. Additive: a live channel and
-  every existing read behave as before. Three new requirements (134 → 137).
+- **Paging without re-sending the query.** Before this change every next-page request re-sent the
+  filter, order and projection, and nothing said what a service did with them; two services
+  disagreed (one refused a changed filter, one silently served it). Three parts:
+  - **A cursor carries its selection** on `list` and `revisions`. A request that resumes with
+    `after` need not repeat `where`, `sort` or the projection, so `GET /-/list?after=<cursor>` is a
+    whole next-page request. One that repeats them must repeat them unchanged, or it faults `400`
+    (`invalid-parameter`). `limit` and `format` may change between pages. `list` stays a
+    primitive, readable by `GET` from a browser.
+  - **A channel can end, and an operation can return one.** `Channel` gains an optional `finite`
+    flag (absent or false: live). A read that delivers the last event of a finite channel says
+    so: on `page` the `Page` has no `cursor`; on `jsonl` the response has no `BDP-Cursor`; on `sse`
+    a final event named `end` precedes the close. `BDP-Cursor` is now stated for a jsonl `pull` as
+    well as `export`. An operation whose result is a sequence may deliver it through a finite,
+    ephemeral channel it creates for the call; a position it has delivered is fixed. An ended
+    channel stays readable (empty, no cursor) until the service retires it; a retired one faults
+    `410`.
+  - **stdlib `query` returns its first matches and a channel for the rest** (`QueryResult`:
+    `initial`, and `channel` only when more remain). The query travels once, in the call; later
+    pages are `pull` reads of the channel. `query` takes a `limit` and no longer takes a
+    `ReadRequest`.
+  Five new Core requirements (134 → 139).
 - **Aliases are stored data; one answer for a `put` at an alias name; writes under a
   reserved root are refused by default (#589, #504, #635).** Three statements about an
   alias could not all hold: the `Alias` section called it an ordinary bead that a client

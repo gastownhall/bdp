@@ -2487,7 +2487,10 @@ mod tests {
         // with #596. The other RC5 edits are rewords that do NOT move the count (#610 listCondition +
         // SortKey, re-registered below; #665 ServiceDescriptor) or non-`/// normative:` text (#679
         // response descriptions, #671 CallCaps, #605 appendix).
-        const OBLIGATIONS: usize = 137;
+        // Paging without re-sending the query: +5 (a channel is live or finite; how a finite
+        // channel ends; an operation may return a channel; ended is not retired; a cursor carries
+        // its selection). Counted, not yet registered with evidence.
+        const OBLIGATIONS: usize = 139;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

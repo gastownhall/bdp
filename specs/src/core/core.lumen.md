@@ -1411,7 +1411,7 @@ nature — not the reader — decides which transport encodings are valid:
 - `source<T>` — a LIVE feed: a changefeed or declared stream, `pull`ed from a Channel. It has a
   live edge that keeps growing.
 - `snapshot<T>` — a FINITE cut: `list` (a scope's current resources), `revisions` (one resource's
-  history), `export` (a scope backup), and the stdlib `query`. Taken as of a cursor; nothing
+  history) and `export` (a scope backup). Taken as of a cursor; nothing
   follows it.
 
 A reader consumes either in one of three transport encodings — each a typed
@@ -1436,10 +1436,10 @@ hand the same cursor to sse to go live.
 The transport enum is `Transport`, the response window is `Page`, and the request
 bundle is `ReadRequest` — ONE request type, shared by every read; its valid `format`
 set is DERIVED from the nature (a `source` admits `sse`, a `snapshot` does not).
-RESOLVED (return unified): the WINDOWED reads — `pull` (source) / `list` · `revisions` ·
-the stdlib `query` (snapshot) — wire-return a `Page` window `{ items, cursor, head? }`.
+RESOLVED (return unified): the WINDOWED reads — `pull` (source) / `list` · `revisions`
+(snapshot) — wire-return a `Page` window `{ items, cursor, head? }`.
 The nature is the logical sequence; `Page` is its one-request window, the universal read
-envelope, so `list`/`query` return a Page, NOT a bare array. `export` is the one
+envelope, so `list` returns a Page, NOT a bare array. `export` is the one
 exception: a bulk BACKUP, it is a `jsonl` stream self-framed by `ExportBegin`/`ExportEnd`,
 not a Page. `cursor`
 resumes AFTER its last item (exclusive, opaque; ABSENT once `head`, never a `null` sentinel). With `limit`
@@ -1459,29 +1459,39 @@ type Ordinal is integer
 
 #### `Cursor`
 
-Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere. Also the point an export is cut at.
+Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere. Also the point an export is cut at. On `list` and `revisions` the cursor alone is enough to ask for the next page: the request need not repeat the filter, order or projection.
 
 ```lumen!
 ---: |
   Opaque, transport-independent resume token, bound to one stream and the selection it came from;
   refused elsewhere.
+---requirement:
+  - |
+    A CURSOR CARRIES ITS SELECTION. On `list` and `revisions`, a cursor carries the selection of the
+    read it came from: the filter (`where`), the order (`sort`) and the projection (`select`,
+    `include`, `omit`, `expand`). A request that resumes with `after` NEED NOT repeat them; the
+    service continues that selection, so `GET /-/list?after=<cursor>` is a whole next-page request.
+    A resuming request that does carry selection parameters MUST carry the selection the cursor came
+    from; one that differs faults `400` (`invalid-parameter`). `limit` and `format` MAY change from
+    one page to the next. How the cursor carries the selection (a key to a result the service
+    holds, or the selection itself, encoded) is the service's choice; the cursor stays opaque.
 type Cursor is string
 ```
 
 #### `Transport`
 
-The transport encoding a caller selects (the `--format` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. `page` is the windowed encoding; `jsonl` is the bulk encoding, offered by the bulk reads (`export`, `pull`, stdlib `query`) but NOT the windowed resource reads `list`/`revisions` (which are `page`-only); `sse` is valid only on a `source` (a live feed, `pull`), and a `snapshot` (list/query/revisions/export) does not carry it in its support set.
+The transport encoding a caller selects (the `--format` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. `page` is the windowed encoding; `jsonl` is the bulk encoding, offered by the bulk reads (`export`, `pull`) but NOT the windowed resource reads `list`/`revisions` (which are `page`-only); `sse` is valid only on a `source` (a live feed, `pull`), and a `snapshot` (list/revisions/export) does not carry it in its support set.
 
 ```lumen!
 ---: The transport encoding a caller selects (the `--format` arm).
 ---requirement:
   - |
     `sse` transport is valid ONLY on a live source (pull); a snapshot read
-    (list/query/revisions/export) refuses `format=sse` and faults `400`.
+    (list/revisions/export) refuses `format=sse` and faults `400`.
   - |
     `list` and `revisions` are `page`-only — they refuse `format=jsonl` (and `sse`) and fault `400`;
     the windowed resource reads return a `Page` ([[core.lumen#Page]]), and `jsonl` serves the bulk
-    reads (`export`, `pull`, stdlib `query`), not them.
+    reads (`export`, `pull`), not them.
   - |
     A response whose representation depends on a request header MUST name that header in `Vary` — at
     least `format` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope
@@ -1500,7 +1510,7 @@ type Transport = "page" | "jsonl" | "sse"
 
 #### `ReadRequest`
 
-The input to a streaming read — where to resume, how much, the transport, and per-item shaping. ONE request type for every read, `source` ([[core.lumen#pull]]) and `snapshot` ([[core.lumen#list]] / [[core.lumen#revisions]] / [[core.lumen#export]] / stdlib `query`) alike; the valid `format` set is DERIVED from the read's nature (a `source` admits `sse`, a `snapshot` does not). `after` (a cursor) xor `from` (a fresh ordinal) are mutually exclusive. The target is the op's first parameter, not restated here.
+The input to a streaming read — where to resume, how much, the transport, and per-item shaping. ONE request type for every read, `source` ([[core.lumen#pull]]) and `snapshot` ([[core.lumen#list]] / [[core.lumen#revisions]] / [[core.lumen#export]]) alike; the valid `format` set is DERIVED from the read's nature (a `source` admits `sse`, a `snapshot` does not). `after` (a cursor) xor `from` (a fresh ordinal) are mutually exclusive. The target is the op's first parameter, not restated here.
 
 ```lumen!
 ---: The input to a streaming read — where to resume, how much, the transport, and per-item shaping.
@@ -1508,7 +1518,7 @@ The input to a streaming read — where to resume, how much, the transport, and 
   - Supplying both `after` and `from` is malformed and faults `400`.
   - |
     `from` (an Ordinal) applies ONLY to a changefeed (`pull`) — a position in a monotonic stream. A
-    SNAPSHOT read (`list` / `revisions` / `export` / stdlib `query`) has no stable ordinals, so it
+    SNAPSHOT read (`list` / `revisions` / `export`) has no stable ordinals, so it
     REJECTS `from` with `400` (`invalid-parameter`) and resumes only by `after` (a Cursor). The code
     is `invalid-parameter`, not `malformed-request`: `from` is in the read's vocabulary TRANSITIVELY
     — a `ReadRequest` member the snapshot read's signature carries — so it is a declared input the
@@ -2080,14 +2090,18 @@ Invoke an Operation. Sync (default) returns the Outcome directly (always 200 on 
     delegation — passing the caller's own credential through to an upstream — is a future
     capability, deferred to 0.2.4.
   - |
-    AN OPERATION MAY RETURN A CHANNEL. An operation whose result is a sequence MAY return a
-    `ref<Channel>` naming a channel the service creates for that call; the caller reads the result
-    with `pull` ([[core.lumen#pull]]). Such a channel is a `source`, is `finite`
-    ([[core.lumen#Channel]]) and is `Ephemeral` ([[core.lumen#StorageClass]]), so it is never
-    exported. Its events do not change once delivered. The service MAY retire it after it has
-    ended; `pull` then faults `410` as for any retired channel, and the caller invokes the
-    operation again. An `AsyncResult`'s `replyChannel` is this same thing with exactly one event,
-    the `Reply`.
+    AN OPERATION MAY RETURN A CHANNEL. An operation whose result is a sequence MAY deliver all or
+    part of it through a channel the service creates for that call, naming the channel in its
+    result with a `ref<Channel>`; the caller reads it with `pull` ([[core.lumen#pull]]). Such a
+    channel is a `source`, is `finite` ([[core.lumen#Channel]]) and is `Ephemeral`
+    ([[core.lumen#StorageClass]]), so it is never exported. A position it has delivered is fixed:
+    a later read of that position delivers the same item, at the same place in the sequence.
+  - |
+    ENDED IS NOT RETIRED. A finite channel that has ended stays readable until the service retires
+    it: a read after the end delivers nothing and carries no resume position (on `page`, an empty
+    `Page` with no `cursor`). The service MAY retire a channel an operation returned once it has
+    ended, or when it has gone unread for a time the service chooses; a `pull` of a retired channel
+    faults `resource-erased` (`410`), and the caller invokes the operation again.
 ```
 
 Declared Problem statuses cover the pre-dispatch faults a reference service produces today:

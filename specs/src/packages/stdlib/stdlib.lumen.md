@@ -333,12 +333,12 @@ type Sort = {
 
 #### `query`
 
-The current resources in `scope` that match a `QueryExpr`, ordered by `sort` and projected by `select`. `bd query`.
+The current resources in `scope` that match a `QueryExpr`, ordered by `sort` and projected by `select`: the first of them in the reply, and a channel for the rest. `bd query`.
 
-The full query — list's rich sibling. The current resources in `scope` matching a boolean/traversal `QueryExpr`, ordered by `sort`, projected by `select`. The capability form of `list(where: Filter)`; a flat `Filter` is the degenerate case. snapshot<Resource> — a FINITE cut (`--format page|jsonl`; no `sse`). (`stdlib/query`; `cli.name: "query"` → `bd query`.)
+The full query — list's rich sibling. The current resources in `scope` matching a boolean/traversal `QueryExpr`, ordered by `sort`, projected by `select`. The capability form of `list(where: Filter)`; a flat `Filter` is the degenerate case. The reply carries the first matching resources, and a channel that carries the rest when more remain, read with core `pull` ([[core.lumen#pull]]). The query travels once, in the call. (`stdlib/query`; `cli.name: "query"` → `bd query`.)
 
 ```lumen!
----: The full query — list's rich sibling.
+---: The full query — list's rich sibling: the first matches in the reply, and a channel for the rest.
 ---bdp.path: stdlib/query
 fn query(
     ---: Where to look.
@@ -353,15 +353,57 @@ fn query(
     ---: Projects each resource.
     select?: selector,
 
-    ---: Core read options ([[core.lumen#ReadRequest]]).
-    request?: ReadRequest
+    ---: The most resources to return in the reply itself; `0` puts the whole result on the channel.
+    limit?: integer
   )
-  ---: |
-    A `snapshot<Resource>`: a finite cut (`--format page|jsonl`, no `sse`).
-  -> snapshot<Resource>
+  ---: The first matching resources, and a channel for the rest when more remain.
+  -> QueryResult
 ```
 
 It is the capability form of `list(where: Filter)`, of which a flat `Filter` is the degenerate case.
+
+```http
+POST /sys/packages/stdlib/query/-/call  →  the first resources, and a channel if more remain
+GET  /{channel}/-/pull?limit=50         →  the next page
+GET  /{channel}/-/pull?after=…          →  the page after that
+```
+
+A result that fits in the reply takes one request and makes no channel. Each later page is a plain `GET` that carries only a position and a size; the query is never sent again.
+
+The messages in full. The operation is called at its path from the root, as any installed package member is ([[core.lumen#call]]): `/sys/packages/stdlib/query` where the package is installed under the binding `stdlib`. The reply is `call`'s usual outcome, and its value is a [[#QueryResult]]. The channel's id, read as a path from the root, is the `pull` address.
+
+```http
+POST /sys/packages/stdlib/query/-/call
+{ "arguments": [
+    { "name": "where", "value": { …a QueryExpr… } },
+    { "name": "sort",  "value": [ { "field": "updatedAt", "direction": "desc" } ] },
+    { "name": "limit", "value": 50 } ] }
+
+200
+{ "outcome": { "kind": "success", "value": {
+    "initial": [ { …a resource… }, { …a resource… } ],
+    "channel": { "id": "…the channel's id…" } } }, … }
+
+GET /…the channel's id…/-/pull?limit=50
+
+200
+{ "items": [ { …a resource… }, { …a resource… } ], "cursor": "…" }
+```
+
+#### `QueryResult`
+
+The result of [[#query]]: the first matching resources, and a channel that carries the rest.
+
+```lumen!
+---: The result of `query` — the first matching resources, and a channel for the rest.
+type QueryResult = {
+  ---: The first matching resources, in order; each a representation projected under `select`.
+  initial:  [ Resource ],
+
+  ---: Carries the resources after `initial`, read with `pull`; absent when `initial` is all of them.
+  channel?: ref<Channel>
+}
+```
 
 ```yaml
 id: req.query-malformed
@@ -382,6 +424,74 @@ applies-to: ["#query", "#QueryExpr"]
 #### Every combinator is accepted; `via` may be gated
 
 A service advertising `query` MUST accept every boolean combinator (`all`, `any`, `not`, `cond`). `via` traversal MAY be separately capability-gated, and faults `query-capability-unsupported` when the service does not offer it.
+
+```yaml
+id: req.query-checked-on-call
+type: requirement
+applies-to: ["#query"]
+```
+
+#### Arguments are checked on the call
+
+A malformed or unsupported argument faults on the **call**, and no channel is made. It never faults later, on a `pull`. A `scope` left out is `null`: the store being addressed.
+
+```yaml
+id: req.query-safe
+type: requirement
+applies-to: ["#query"]
+```
+
+#### The call is a read and may be retried
+
+The operation reads; the only thing it may make is its own channel. A client MAY send the call again after a lost reply. Each call makes its own channel, and a channel that is never read is the service's to retire.
+
+```yaml
+id: req.query-result
+type: requirement
+applies-to: ["#query", "#QueryResult"]
+```
+
+#### The reply carries the first resources, and a channel only when more remain
+
+`initial` holds the first matching resources, in order, at most `limit`. The scope's `ListCaps.maxLimit` ([[core.lumen#ListCaps]]) bounds `limit`, and a call without `limit` gets the page size the core `list` primitive would give. A `limit` of `0` asks for none, so the whole result is on the channel.
+
+`channel` is present exactly when resources remain after `initial`. An absent `channel` means `initial` is the whole result, and the service makes no channel. A service SHOULD do no work for the channel until it is first read, since a caller that wanted only the first resources never reads it.
+
+```yaml
+id: req.query-channel
+type: requirement
+applies-to: ["#query", "#QueryResult"]
+```
+
+#### The channel carries the rest, and ends
+
+`channel` refers to a finite `source` channel that the service creates for the call, as Core allows an operation to return one ([[core.lumen#pull]]). It carries one event for each resource after `initial`, in the same order, so its first event is the resource that follows the last one in `initial`. Each event is the resource's representation itself, projected under `select`, with nothing wrapped around it, so the `items` of a `Page` of this channel are what `initial` holds. The `Page` does not carry `head`. A `pull` with neither `after` nor `from` starts at the channel's first event. `ListCaps.maxLimit` bounds `limit` on a `pull` of this channel too.
+
+The channel ends after its last event, as Core states for a finite channel ([[core.lumen#pull]]). The channel's id is the service's to choose and is opaque to the caller. A cursor of this channel means nothing without the channel's id: a client that hands a cursor to its user to resume with hands over both.
+
+```yaml
+id: req.query-fixed
+type: requirement
+applies-to: ["#query"]
+```
+
+#### A delivered position is fixed
+
+Once a position has been delivered it is fixed: a later read of that position delivers the same resource, at the same place in the order. The resources in `initial` are delivered, so the channel never repeats one of them. Positions not yet delivered are not fixed. So a service has a choice. It MAY settle the whole result at the call (the matching resources and their order) and project each page as it is read. Or it MAY work the result out as the caller reads, keeping only what it has delivered.
+
+A later read of a delivered position MAY carry the representation first delivered or the resource's current one. Whether a resource written while the read is in progress appears is not specified, as it is not for the core `list` primitive.
+
+```yaml
+id: req.query-transient
+type: requirement
+applies-to: ["#query"]
+```
+
+#### The channel is transient
+
+The channel is `Ephemeral` ([[core.lumen#StorageClass]]), so it is never exported. An ended channel stays readable until the service retires it; the service MAY retire it once it has ended, or when it has gone unread for a time the service chooses. A `pull` of a retired channel faults `resource-erased` (`410`), and the caller invokes the operation again.
+
+The caller that made the channel can read it. Whether any other caller can is the service's choice; a read it refuses faults `forbidden` (`403`).
 
 ### §2.2 `search`
 
