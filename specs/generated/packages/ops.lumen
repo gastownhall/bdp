@@ -1,0 +1,145 @@
+// GENERATED — do not edit. Derived from ops.lumen.md by
+// scripts/lumen-md-extract.py (extract of the ```lumen!``` fences).
+
+/// description: A liveness + latency probe — resolve the scope, open the store, run a trivial read.
+/// bdp.path: ops/health
+fn health() -> HealthReport
+
+/// description: What `health` returns — overall status, optional per-stage timings (resolve / open / query).
+type HealthReport = {
+  /// description: `ok`, `degraded` or `down` (see [[#req.health-status]]).
+  status:   "ok" | "degraded" | "down",
+
+  /// description: Optional milliseconds per stage, keyed by stage name (resolve, open, query).
+  timings?: { ...: integer },
+
+  /// description: Optional human-readable explanation, typically of why the status is not `ok`.
+  detail?:  string
+}
+
+/// description: A configuration key — a dotted namespace (`jira.url`, `claim.pools`, `storage-class.wisp`).
+type ConfigKey is string
+
+/// description: One configuration entry — its key, its string value.
+type ConfigEntry = {
+  /// description: The entry's `ConfigKey`.
+  key:    ConfigKey,
+
+  /// description: The value, always a string.
+  value:  string,
+
+  /// description: Where the effective value comes from: the scope itself (the default), or a client-side override.
+  source: "scope" | "client" = "scope"
+}
+
+/// description: Read one configuration value. (`ops/config/get`; `cli.name: "config get"`.)
+/// bdp.path: ops/config/get
+fn getConfig(
+    /// description: The key to read.
+    key: ConfigKey
+  ) -> ConfigEntry?
+
+/// description: List configuration entries, optionally under a key prefix. (`ops/config/list`; `cli.name: "config list"`.)
+/// bdp.path: ops/config/list
+fn listConfig(
+    /// description: Only list keys under this prefix, such as `jira.`. Omit it to list everything.
+    prefix?: string
+  ) -> [ ConfigEntry ]
+
+/// description: Set a configuration value. (`ops/config/set`; `cli.name: "config set"`.)
+/// bdp.path: ops/config/set
+command setConfig(
+    /// description: The key to set.
+    key: ConfigKey,
+
+    /// description: The value to store.
+    value: string
+  ) -> ConfigEntry
+
+/// description: Remove a configuration value. (`ops/config/unset`; `cli.name: "config unset"`.)
+/// bdp.path: ops/config/unset
+command unsetConfig(
+    /// description: The key to remove.
+    key: ConfigKey
+  ) -> Rev
+
+/// description: Reclaim storage and compact internal history/state — the generic maintenance sweep.
+/// bdp.path: ops/maintain
+command maintain(
+    /// description: Preview the sweep without changing anything.
+    dryRun?: bool = false,
+
+    /// description: Limit the sweep to state older than this duration.
+    olderThan?: Duration
+  ) -> MaintenanceReport
+
+/// description: What `maintain` reports — bytes reclaimed (when known).
+type MaintenanceReport = {
+  /// description: Bytes reclaimed, when the engine can measure it.
+  reclaimedBytes?: integer,
+
+  /// description: One entry per phase of the sweep. Each phase names what it did and whether it was skipped.
+  phases:          [ MaintenancePhase ]
+}
+
+/// description: One maintenance phase's outcome.
+type MaintenancePhase = {
+  /// description: The phase, in the engine's own terms (for example a GC pass or a log compaction).
+  name:    string,
+
+  /// description: True when the phase was skipped.
+  skipped: bool = false,
+
+  /// description: Optional human-readable account of what the phase did.
+  detail?: string
+}
+
+/// description: HARD-delete closed and ephemeral resources and their dependent edges, reclaiming space.
+/// bdp.path: ops/purge
+command purge(
+    /// description: Report the counts without deleting anything.
+    dryRun?: bool = false,
+
+    /// description: Only purge resources older than this duration.
+    olderThan?: Duration,
+
+    /// description: Only purge resources in this storage class.
+    storageClass?: StorageClass,
+
+    /// description: Only purge resources whose id matches this pattern.
+    pattern?: string
+  ) -> PurgeReport
+
+/// description: What `purge` removed — the primary count plus cascaded dependent counts.
+type PurgeReport = {
+  /// description: Resources removed.
+  purged:        integer,
+
+  /// description: Dependency edges removed with them.
+  dependencies?: integer,
+
+  /// description: Annotations removed with them.
+  annotations?:  integer,
+
+  /// description: Events removed with them.
+  events?:       integer,
+
+  /// description: Resources that matched but were pinned, and so were kept.
+  pinnedSkipped?: integer
+}
+
+/// description: Recompute a scope's denormalized / `computed` projections from their source.
+/// bdp.path: ops/recompute
+command recompute(
+    /// description: The one projection to rebuild. Omit it to rebuild all of them.
+    projection?: string,
+
+    /// description: Report how many rows *would* be corrected, without changing them.
+    dryRun?: bool = false
+  ) -> RecomputeReport
+
+/// description: How many projection rows were corrected (or would be, under `dryRun`).
+type RecomputeReport = {
+  /// description: How many projection rows were corrected, or would be under `dryRun`.
+  corrected: integer
+}

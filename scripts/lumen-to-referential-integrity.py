@@ -56,7 +56,7 @@ def parse_sources(root: str) -> dict:
     # Packages are sourced from specs/src/packages/*/*.lumen.md (extracted to .lumen by
     # pack_sources); the generated-provenance banner is a `//` comment the scan ignores,
     # so the disposition index is byte-identical across the cutover. The old
-    # specs/src/packs/ tree is retained but no longer a generation source.
+    # specs/src/packs/ tree was retired 2026-12-10.
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
     from pack_sources import pack_sources
     files = sorted(glob.glob(os.path.join(root, "specs/src/core/*.lumen"))) \

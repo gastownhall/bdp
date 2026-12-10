@@ -71,8 +71,11 @@ use std::collections::BTreeSet;
 pub const STDLIB_CALLABLES: &str =
     include_str!("../../../specs/generated/callables/stdlib.callables.json");
 
-/// The authored stdlib spec — the LEDGER source (`/// normative:` obligation prose).
-pub const STDLIB_LUMEN: &str = include_str!("../../../specs/src/packs/stdlib/stdlib.lumen");
+/// The LEDGER source (`/// normative:` obligation prose): a FROZEN copy of stdlib as it stood on
+/// 2026-12-07, the last plain-`.lumen` authoring. The literate stdlib since states its requirements
+/// as id'd prose sections (`req.reflect-*`), not `/// normative:` lines, so this lane keys on the
+/// frozen text until it is re-keyed to requirement ids (gastownhall/bdp#785).
+pub const STDLIB_LUMEN: &str = include_str!("fixtures/stdlib.frozen-2026-12-07.lumen");
 
 /// `reflect`'s `:457` obligation (filter / read-or-fault / whole-beads), frozen from source. The
 /// fixture is a COPY, not the source — a source reword leaves it stale and reds the anchor.

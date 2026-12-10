@@ -1,0 +1,1826 @@
+// GENERATED — do not edit. Derived from asbuilt.lumen.md by
+// scripts/lumen-md-extract.py (extract of the ```lumen!``` fences).
+
+/// description: One comment to append.
+type AddCommentRequest {
+  author: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  text: string
+}
+
+type AddDependenciesRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  edges: [ DependencyEdge ] { minItems: 1, maxItems: 100 }
+}
+
+type AddDependenciesResponse {
+  added: [ DependencyEdge ],
+  ...: any
+}
+
+type AdvanceMoleculeRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  auto_claim?: bool = false
+}
+
+type AdvanceMoleculeResponse {
+  claimed: bool,
+  closed_step: Issue,
+  complete: bool,
+  molecule_id?: string,
+  next_step?: Issue,
+  ...: any
+}
+
+/// description: One anchor's edge cardinality, or the report that it is not there.
+type AnchorEdgeCount {
+  count: integer { format: "int64" },
+  id: string,
+  missing: bool,
+  ...: any
+}
+
+type ApplyBatchRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  force_id_prefix?: bool = false,
+  items: [ ApplyItem ] { minItems: 1, maxItems: 1000 },
+  provenance?: string { maxLength: 255 },
+  skip_per_edge_cycle_check?: bool = false
+}
+
+type ApplyBatchResponse {
+  items: [ ApplyItemResult ],
+  keys: { ...: any },
+  ...: any
+}
+
+/// description: Closes one existing issue, under `POST /v0/beads/issues/{id}:close`'s rules including first-close-wins.
+type ApplyCloseItem {
+  expected_version?: string,
+  force?: bool = false,
+  reason?: string { maxLength: 255 },
+  session?: string { maxLength: 255 },
+  target: Ref
+}
+
+/// description: Creates one issue and optionally NAMES it.
+type ApplyCreateItem {
+  acceptance_criteria?: string,
+  assignee?: string { maxLength: 255 },
+  await_id?: string { maxLength: 255 },
+  await_type?: string { maxLength: 32 },
+  defer_until?: string { format: "date-time" },
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool = false,
+  estimated_minutes?: integer,
+  external_ref?: string { maxLength: 255 },
+  id?: string { maxLength: 255, minLength: 1 },
+  issue_type?: string { maxLength: 255 },
+  key?: string { maxLength: 255, minLength: 1 },
+  labels?: [ string { maxLength: 255 } ],
+  metadata?: MetadataValue,
+  metadata_refs?: { ...: any },
+  no_history?: bool = false,
+  notes?: string,
+  owner?: string { maxLength: 255 },
+  priority?: integer { maximum: 4, minimum: 0 },
+  sender?: string { maxLength: 255 },
+  status?: string { maxLength: 255 },
+  timeout?: integer { format: "int64", minimum: 0 },
+  title: string { maxLength: 255, minLength: 1 },
+  waiters?: [ string ]
+}
+
+/// description: Asserts ONE dependency edge, under `POST /v0/beads/dependencies:add`'s rules.
+type ApplyDepAddItem {
+  has_spawner?: bool,
+  metadata?: MetadataValue,
+  source: Ref,
+  target: Ref,
+  thread_id?: string { maxLength: 255, minLength: 1 },
+  type: string { maxLength: 255, minLength: 1 }
+}
+
+/// description: One item of a plan: a `kind` naming what it does, plus exactly one payload member matching it.
+type ApplyItem {
+  close?: ApplyCloseItem,
+  create?: ApplyCreateItem,
+  dep_add?: ApplyDepAddItem,
+  kind: "create" | "update" | "close" | "dep_add",
+  update?: ApplyUpdateItem
+}
+
+/// description: What ONE item did, at the index the item occupied.
+type ApplyItemResult {
+  changed: bool,
+  depends_on_id?: string,
+  issue_id: string,
+  kind: "create" | "update" | "close" | "dep_add",
+  revision: string,
+  ...: any
+}
+
+/// description: An ordered label edit: `replace` first, then `remove_prefixes`, then `add`, then `remove`.
+type ApplyLabelPatch {
+  add?: [ string { maxLength: 255 } ],
+  remove?: [ string { maxLength: 255 } ],
+  remove_prefixes?: [ string { maxLength: 255 } ],
+  replace?: [ string { maxLength: 255 } ]
+}
+
+/// description: A metadata edit.
+type ApplyMetadataPatch {
+  merge?: MetadataValue,
+  replace?: MetadataValue,
+  set?: { ...: any },
+  unset?: [ string { maxLength: 255 } ]
+}
+
+/// description: The fields an `update` item writes.
+type ApplyPatchBody {
+  acceptance_criteria?: string,
+  append_notes?: string,
+  assignee?: string { maxLength: 255 },
+  await_id?: string { maxLength: 255 },
+  defer_until?: string { format: "date-time" },
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  estimated_minutes?: integer | null,
+  external_ref?: string { maxLength: 255 },
+  issue_type?: string { maxLength: 255 },
+  labels?: ApplyLabelPatch,
+  metadata?: ApplyMetadataPatch,
+  notes?: string,
+  owner?: string { maxLength: 255 },
+  priority?: integer { maximum: 4, minimum: 0 },
+  status?: string { maxLength: 255 },
+  title?: string { maxLength: 255, minLength: 1 },
+  waiters?: [ string ]
+}
+
+/// description: Patches one existing issue, under `PATCH /v0/beads/issues/{id}`'s rules.
+type ApplyUpdateItem {
+  expected_assignee?: string { maxLength: 255 },
+  expected_status?: string { maxLength: 255 },
+  expected_version?: string,
+  force_assignee_transfer?: bool = false,
+  force_close_policy?: bool = false,
+  force_notes_overwrite?: bool = false,
+  patch: ApplyPatchBody,
+  target: Ref
+}
+
+type BatchCloseItem {
+  id: string { maxLength: 255, minLength: 1 },
+  reason?: string { maxLength: 255 }
+}
+
+type BatchCloseRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  auto_close_molecule?: bool = false,
+  force?: bool = false,
+  items: [ BatchCloseItem ] { minItems: 1, maxItems: 100 },
+  session?: string { maxLength: 255 }
+}
+
+type BatchCloseResponse {
+  outcomes: [ CloseOutcome ],
+  ...: any
+}
+
+type BatchCreateDependency {
+  target_id: string { maxLength: 255, minLength: 1 },
+  type: string { maxLength: 255, minLength: 1 }
+}
+
+type BatchCreateItem {
+  acceptance_criteria?: string,
+  assignee?: string { maxLength: 255 },
+  dependencies?: [ BatchCreateDependency ] { maxItems: 100 },
+  description?: string,
+  design?: string,
+  issue_type?: string,
+  labels?: [ string { maxLength: 255 } ],
+  priority?: integer { maximum: 4, minimum: 0 },
+  title: string { maxLength: 255, minLength: 1 }
+}
+
+type BatchCreateRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  items: [ BatchCreateItem ] { minItems: 1, maxItems: 100 }
+}
+
+type BatchCreateResponse {
+  items: [ Issue ],
+  ...: any
+}
+
+/// description: One resolved entry of `BatchGetIssuesResult.issues`: an `Issue` plus its current `revision`.
+/// jsonschema = { x-go-type = "types.BatchGetIssue" }
+type BatchGetIssue {
+  acceptance_criteria?: string,
+  actor?: string,
+  arrival_seq?: integer { format: "int64" },
+  assignee?: string,
+  await_id?: string,
+  await_type?: string,
+  bonded_from?: [ BondRef ],
+  close_reason?: string,
+  closed_at?: string { format: "date-time" },
+  closed_by_session?: string,
+  comments?: [ Comment ],
+  compacted_at?: string { format: "date-time" },
+  compacted_at_commit?: string,
+  compaction_level?: integer,
+  created_at: string { format: "date-time" },
+  created_by?: string,
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ Dependency ],
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool,
+  estimated_minutes?: integer,
+  event_kind?: string,
+  external_ref?: string,
+  heartbeat_at?: string { format: "date-time" },
+  id: string,
+  is_blocked?: bool,
+  is_template?: bool,
+  issue_type?: string,
+  labels?: [ string ],
+  lease_expires_at?: string { format: "date-time" },
+  lease_granted_node?: string,
+  metadata?: { ...: any },
+  mol_type?: string,
+  no_history?: bool,
+  notes?: string,
+  original_size?: integer,
+  owner?: string,
+  payload?: string,
+  pinned?: bool,
+  priority: integer,
+  revision: string,
+  sender?: string,
+  source_formula?: string,
+  source_location?: string,
+  source_system?: string,
+  spec_id?: string,
+  started_at?: string { format: "date-time" },
+  status?: string,
+  storage_class?: string,
+  target?: string,
+  timeout?: integer { format: "int64" },
+  title: string,
+  updated_at: string { format: "date-time" },
+  waiters?: [ string ],
+  wisp_type?: string,
+  work_type?: string,
+  ...: any
+}
+
+/// description: Which issues to read, in one snapshot.
+type BatchGetIssuesRequest {
+  ids: [ string ] { maxItems: 1000 }
+}
+
+/// description: The issues that resolved, hydrated, plus the ids that did not — both read from the SAME snapshot.
+type BatchGetIssuesResult {
+  issues: [ BatchGetIssue ],
+  missing: [ string ],
+  ...: any
+}
+
+/// description: An `Issue` plus the blockers bd names for it.
+/// jsonschema = { x-go-type = "types.BlockedIssue" }
+type BlockedIssue {
+  acceptance_criteria?: string,
+  actor?: string,
+  arrival_seq?: integer { format: "int64" },
+  assignee?: string,
+  await_id?: string,
+  await_type?: string,
+  blocked_by: [ string ],
+  blocked_by_count: integer,
+  bonded_from?: [ BondRef ],
+  close_reason?: string,
+  closed_at?: string { format: "date-time" },
+  closed_by_session?: string,
+  comments?: [ Comment ],
+  compacted_at?: string { format: "date-time" },
+  compacted_at_commit?: string,
+  compaction_level?: integer,
+  created_at: string { format: "date-time" },
+  created_by?: string,
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ Dependency ],
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool,
+  estimated_minutes?: integer,
+  event_kind?: string,
+  external_ref?: string,
+  heartbeat_at?: string { format: "date-time" },
+  id: string,
+  is_blocked?: bool,
+  is_template?: bool,
+  issue_type?: string,
+  labels?: [ string ],
+  lease_expires_at?: string { format: "date-time" },
+  lease_granted_node?: string,
+  metadata?: { ...: any },
+  mol_type?: string,
+  no_history?: bool,
+  notes?: string,
+  original_size?: integer,
+  owner?: string,
+  payload?: string,
+  pinned?: bool,
+  priority: integer,
+  sender?: string,
+  source_formula?: string,
+  source_location?: string,
+  source_system?: string,
+  spec_id?: string,
+  started_at?: string { format: "date-time" },
+  status?: string,
+  storage_class?: string,
+  target?: string,
+  timeout?: integer { format: "int64" },
+  title: string,
+  updated_at: string { format: "date-time" },
+  waiters?: [ string ],
+  wisp_type?: string,
+  work_type?: string,
+  ...: any
+}
+
+type BlockedPage {
+  has_more: bool,
+  items: [ BlockedIssue ],
+  ...: any
+}
+
+/// description: One live blocker named by a blocked-issue refusal.
+type Blocker {
+  id: string,
+  kind: string,
+  type?: string,
+  ...: any
+}
+
+/// description: The blocking decoration of the named issues.
+type BlockingAnnotations {
+  items: [ IssueBlocking ],
+  ...: any
+}
+
+/// description: A constituent of a compound molecule.
+/// jsonschema = { x-go-type = "types.BondRef" }
+type BondRef {
+  bond_point?: string,
+  bond_type: string,
+  source_id: string,
+  ...: any
+}
+
+type ClaimNextRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" }
+}
+
+/// description: The outcome of one atomic take of ready work.
+type ClaimNextResponse {
+  claimed?: IssueWithCounts,
+  ...: any
+}
+
+type ClaimRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" }
+}
+
+type ClaimResponse {
+  already_claimed: bool,
+  issue: Issue,
+  ...: any
+}
+
+type CloseIssueRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  auto_close_molecule?: bool = false,
+  expected_version?: string,
+  force?: bool = false,
+  reason?: string { maxLength: 255 },
+  session?: string { maxLength: 255 }
+}
+
+type CloseIssueResponse {
+  already_closed: bool,
+  auto_closed_molecule?: Issue,
+  issue: Issue,
+  molecule_auto_close_refusal?: string,
+  open_children: integer,
+  revision: string,
+  ...: any
+}
+
+/// description: What happened to ONE requested item.
+type CloseOutcome {
+  already_closed?: bool,
+  assignee?: string,
+  auto_closed_molecule?: Issue,
+  blockers?: [ Blocker ],
+  code?: string,
+  detail?: string,
+  issue?: Issue,
+  issue_id: string,
+  molecule_auto_close_refusal?: string,
+  open_children?: integer,
+  ...: any
+}
+
+/// jsonschema = { x-go-type = "types.Comment" }
+type Comment {
+  author: string,
+  created_at: string { format: "date-time" },
+  id: string,
+  issue_id: string,
+  text: string,
+  ...: any
+}
+
+type CompareAndSetMetadataRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  expected?: MetadataValue,
+  key: string { maxLength: 255, minLength: 1 },
+  value?: MetadataValue
+}
+
+type CompareAndSetMetadataResponse {
+  current?: MetadataValue,
+  swapped: bool,
+  ...: any
+}
+
+/// description: The server's identity handshake.
+type ContextResponse {
+  api_version: string,
+  backend: string,
+  bd_version: string,
+  beads_dir?: string,
+  capabilities: [ string ],
+  database: string,
+  dolt_mode: string,
+  min_client_wire_revision: integer,
+  project_id: string,
+  repo_root?: string,
+  schema_version: integer,
+  wire_revision: integer,
+  ...: any
+}
+
+/// description: One edge created with the issue.
+type CreateIssueDependency {
+  metadata?: MetadataValue,
+  reverse?: bool = false,
+  target_id: string { maxLength: 255, minLength: 1 },
+  type: string { maxLength: 255, minLength: 1 }
+}
+
+/// description: One issue, its parent, its explicit edges and its waits-for gate, created as one act.
+type CreateIssueRequest {
+  acceptance_criteria?: string,
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  assignee?: string { maxLength: 255 },
+  await_id?: string { maxLength: 255 },
+  await_type?: string { maxLength: 32 },
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ CreateIssueDependency ] { maxItems: 100 },
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool = false,
+  estimated_minutes?: integer,
+  external_ref?: string { maxLength: 255 },
+  force_id_prefix?: bool = false,
+  id?: string { maxLength: 255, minLength: 1 },
+  inherit_labels_from_parent?: bool = false,
+  issue_type?: string { maxLength: 255 },
+  labels?: [ string { maxLength: 255 } ],
+  metadata?: MetadataValue,
+  no_history?: bool = false,
+  notes?: string,
+  owner?: string { maxLength: 255 },
+  parent_id?: string { maxLength: 255 },
+  priority?: integer { maximum: 4, minimum: 0 },
+  sender?: string { maxLength: 255 },
+  status?: string { maxLength: 255 },
+  timeout?: integer { format: "int64", minimum: 0 },
+  title: string { maxLength: 255, minLength: 1 },
+  waiters?: [ string ],
+  waits_for?: CreateIssueWaitsFor
+}
+
+/// description: A typed `waits-for` edge from the new issue to a spawner whose children gate it.
+type CreateIssueWaitsFor {
+  gate?: string { maxLength: 255 },
+  spawner_id: string { maxLength: 255, minLength: 1 }
+}
+
+/// description: One circular blocking dependency: its members in EDGE ORDER.
+/// jsonschema = { x-go-type = "issueops.Cycle" }
+type Cycle {
+  members: [ CycleMember ],
+  partial: bool,
+  ...: any
+}
+
+/// description: One node on a dependency cycle.
+/// jsonschema = { x-go-type = "issueops.CycleMember" }
+type CycleMember {
+  id: string,
+  issue?: Issue,
+  ...: any
+}
+
+type CyclesPage {
+  has_more: bool,
+  items: [ Cycle ],
+  ...: any
+}
+
+/// description: Which beads to erase, and what to do about the beads that point at them.
+type DeleteIssuesRequest {
+  actor?: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  cascade?: bool = false,
+  dry_run?: bool = false,
+  expected_version?: string,
+  force?: bool = false,
+  ids: [ string ] { minItems: 1, maxItems: 1000 }
+}
+
+/// description: What one delete did.
+type DeleteIssuesResult {
+  deleted: integer,
+  deleted_ids?: [ string ],
+  dependencies: integer,
+  dry_run: bool,
+  events: integer,
+  labels: integer,
+  orphaned?: [ string ],
+  references_updated: integer,
+  ...: any
+}
+
+/// description: A dependency edge between two issues.
+/// jsonschema = { x-go-type = "types.Dependency" }
+type Dependency {
+  created_at: string { format: "date-time" },
+  created_by?: string,
+  depends_on_id: string,
+  id?: string,
+  issue_id: string,
+  metadata?: string,
+  thread_id?: string,
+  type: string,
+  ...: any
+}
+
+/// description: One directed edge, as a REQUEST names it.
+type DependencyEdge {
+  depends_on_id: string { maxLength: 255, minLength: 1 },
+  issue_id: string { maxLength: 255, minLength: 1 },
+  type: string { maxLength: 255, minLength: 1 }
+}
+
+/// description: The stored edges of the named issues, plus the ids that named nothing.
+type DependencyEdges {
+  items: [ Dependency ],
+  missing: [ string ],
+  ...: any
+}
+
+type DependencyTreePage {
+  has_more: bool,
+  items: [ TreeNode ],
+  ...: any
+}
+
+/// description: Each anchor's edge cardinality — the body of `GET /v0/beads/dependencies:count`.
+type EdgeCounts {
+  anchors: [ AnchorEdgeCount ],
+  ...: any
+}
+
+/// description: One record of the durable events journal: a single committed issue mutation, as a replaying consumer receives it.
+/// jsonschema = { x-go-type = "eventsjournal.Record" }
+type EventRecord {
+  actor?: string,
+  comment?: { ...: any },
+  dep?: { ...: any },
+  issue: { ...: any } | null,
+  issue_id: string,
+  op: string,
+  seq: integer { format: "int64" },
+  ts: string,
+  ...: any
+}
+
+/// description: One page of the journal plus the position of its end.
+type EventsPage {
+  head: integer { format: "int64" },
+  records: [ EventRecord ],
+  ...: any
+}
+
+type Health {
+  status: "ok",
+  ...: any
+}
+
+type HeartbeatIssueRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" }
+}
+
+type HeartbeatIssueResponse {
+  heartbeat_at: string { format: "date-time" },
+  holder: string,
+  id: string,
+  lease_expires_at: string { format: "date-time" },
+  rearmed: bool
+}
+
+/// description: A tracked work item. Property semantics documented here apply to every schema that repeats them below.
+/// jsonschema = { x-go-type = "types.Issue" }
+type Issue {
+  acceptance_criteria?: string,
+  actor?: string,
+  arrival_seq?: integer { format: "int64" },
+  assignee?: string,
+  await_id?: string,
+  await_type?: string,
+  bonded_from?: [ BondRef ],
+  close_reason?: string,
+  closed_at?: string { format: "date-time" },
+  closed_by_session?: string,
+  comments?: [ Comment ],
+  compacted_at?: string { format: "date-time" },
+  compacted_at_commit?: string,
+  compaction_level?: integer,
+  created_at: string { format: "date-time" },
+  created_by?: string,
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ Dependency ],
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool,
+  estimated_minutes?: integer,
+  event_kind?: string,
+  external_ref?: string,
+  heartbeat_at?: string { format: "date-time" },
+  id: string,
+  is_blocked?: bool,
+  is_template?: bool,
+  issue_type?: string,
+  labels?: [ string ],
+  lease_expires_at?: string { format: "date-time" },
+  lease_granted_node?: string,
+  metadata?: { ...: any },
+  mol_type?: string,
+  no_history?: bool,
+  notes?: string,
+  original_size?: integer,
+  owner?: string,
+  payload?: string,
+  pinned?: bool,
+  priority: integer,
+  sender?: string,
+  source_formula?: string,
+  source_location?: string,
+  source_system?: string,
+  spec_id?: string,
+  started_at?: string { format: "date-time" },
+  status?: string,
+  storage_class?: string,
+  target?: string,
+  timeout?: integer { format: "int64" },
+  title: string,
+  updated_at: string { format: "date-time" },
+  waiters?: [ string ],
+  wisp_type?: string,
+  work_type?: string,
+  ...: any
+}
+
+/// description: One issue's derived blocking decoration.
+/// jsonschema = { x-go-type = "issueops.IssueBlocking" }
+type IssueBlocking {
+  blocked_by: [ string ],
+  blocks: [ string ],
+  id: string,
+  is_blocked?: bool,
+  parent?: string,
+  ...: any
+}
+
+/// description: The size of a matching set, and its buckets when `group_by` asked for them.
+type IssueCount {
+  groups?: { ...: any },
+  total: integer { format: "int64" },
+  ...: any
+}
+
+/// description: An `Issue` with its labels, dependency edges and cardinalities — the body of `GET /v0/beads/issues/{id}`.
+/// jsonschema = { x-go-type = "types.IssueDetails" }
+type IssueDetails {
+  acceptance_criteria?: string,
+  actor?: string,
+  arrival_seq?: integer { format: "int64" },
+  assignee?: string,
+  await_id?: string,
+  await_type?: string,
+  bonded_from?: [ BondRef ],
+  close_reason?: string,
+  closed_at?: string { format: "date-time" },
+  closed_by_session?: string,
+  comment_count?: integer { format: "int64" },
+  comments?: [ Comment ],
+  comments_omitted?: bool,
+  compacted_at?: string { format: "date-time" },
+  compacted_at_commit?: string,
+  compaction_level?: integer,
+  created_at: string { format: "date-time" },
+  created_by?: string,
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ IssueWithDependencyMetadata ],
+  dependency_count?: integer { format: "int64" },
+  dependent_count?: integer { format: "int64" },
+  dependents?: [ IssueWithDependencyMetadata ],
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool,
+  epic_closeable?: bool,
+  epic_closed_children?: integer,
+  epic_total_children?: integer,
+  estimated_minutes?: integer,
+  event_kind?: string,
+  external_ref?: string,
+  gated_by?: [ { id?: string, reason?: string, type?: string, ...: any } ],
+  heartbeat_at?: string { format: "date-time" },
+  id: string,
+  is_blocked?: bool,
+  is_template?: bool,
+  issue_type?: string,
+  labels?: [ string ],
+  lease_expires_at?: string { format: "date-time" },
+  lease_granted_node?: string,
+  metadata?: { ...: any },
+  mol_type?: string,
+  no_history?: bool,
+  notes?: string,
+  original_size?: integer,
+  owner?: string,
+  parent?: string,
+  payload?: string,
+  pinned?: bool,
+  priority: integer,
+  revision: string,
+  sender?: string,
+  source_formula?: string,
+  source_location?: string,
+  source_system?: string,
+  spec_id?: string,
+  started_at?: string { format: "date-time" },
+  status?: string,
+  storage_class?: string,
+  target?: string,
+  timeout?: integer { format: "int64" },
+  title: string,
+  unresolvable_dependencies?: integer { format: "int64" },
+  unresolvable_dependents?: integer { format: "int64" },
+  updated_at: string { format: "date-time" },
+  waiters?: [ string ],
+  wisp_type?: string,
+  work_type?: string,
+  ...: any
+}
+
+/// description: The fields to write.
+type IssuePatchBody {
+  acceptance_criteria?: string,
+  add_labels?: [ string { maxLength: 255 } ],
+  append_notes?: string,
+  assignee?: string { maxLength: 255 },
+  await_id?: string { maxLength: 255 },
+  defer_until?: string { format: "date-time" },
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  estimated_minutes?: integer | null,
+  external_ref?: string { maxLength: 255 },
+  issue_type?: string { maxLength: 255 },
+  labels?: [ string { maxLength: 255 } ],
+  metadata?: ApplyMetadataPatch,
+  notes?: string,
+  parent_id?: string { maxLength: 255 },
+  persistence?: string { maxLength: 255 },
+  priority?: integer { maximum: 4, minimum: 0 },
+  remove_label_prefixes?: [ string { maxLength: 255 } ],
+  remove_labels?: [ string { maxLength: 255 } ],
+  status?: string { maxLength: 255 },
+  title?: string { maxLength: 255, minLength: 1 },
+  waiters?: [ string ]
+}
+
+/// description: An `Issue` plus relationship cardinalities.
+/// jsonschema = { x-go-type = "types.IssueWithCounts" }
+type IssueWithCounts {
+  acceptance_criteria?: string,
+  actor?: string,
+  arrival_seq?: integer { format: "int64" },
+  assignee?: string,
+  await_id?: string,
+  await_type?: string,
+  bonded_from?: [ BondRef ],
+  close_reason?: string,
+  closed_at?: string { format: "date-time" },
+  closed_by_session?: string,
+  comment_count: integer,
+  comments?: [ Comment ],
+  comments_omitted?: bool,
+  compacted_at?: string { format: "date-time" },
+  compacted_at_commit?: string,
+  compaction_level?: integer,
+  created_at: string { format: "date-time" },
+  created_by?: string,
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ Dependency ],
+  dependency_count: integer,
+  dependent_count: integer,
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool,
+  estimated_minutes?: integer,
+  event_kind?: string,
+  external_ref?: string,
+  heartbeat_at?: string { format: "date-time" },
+  id: string,
+  is_blocked?: bool,
+  is_template?: bool,
+  issue_type?: string,
+  labels?: [ string ],
+  lease_expires_at?: string { format: "date-time" },
+  lease_granted_node?: string,
+  metadata?: { ...: any },
+  mol_type?: string,
+  no_history?: bool,
+  notes?: string,
+  original_size?: integer,
+  owner?: string,
+  parent?: string,
+  payload?: string,
+  pinned?: bool,
+  priority: integer,
+  sender?: string,
+  source_formula?: string,
+  source_location?: string,
+  source_system?: string,
+  spec_id?: string,
+  started_at?: string { format: "date-time" },
+  status?: string,
+  storage_class?: string,
+  target?: string,
+  timeout?: integer { format: "int64" },
+  title: string,
+  updated_at: string { format: "date-time" },
+  waiters?: [ string ],
+  wisp_type?: string,
+  work_type?: string,
+  ...: any
+}
+
+/// description: A full issue plus the type of the dependency edge that led to it. Property semantics are documented on `Issue`.
+/// jsonschema = { x-go-type = "types.IssueWithDependencyMetadata" }
+type IssueWithDependencyMetadata {
+  acceptance_criteria?: string,
+  actor?: string,
+  arrival_seq?: integer { format: "int64" },
+  assignee?: string,
+  await_id?: string,
+  await_type?: string,
+  bonded_from?: [ BondRef ],
+  close_reason?: string,
+  closed_at?: string { format: "date-time" },
+  closed_by_session?: string,
+  comments?: [ Comment ],
+  compacted_at?: string { format: "date-time" },
+  compacted_at_commit?: string,
+  compaction_level?: integer,
+  created_at: string { format: "date-time" },
+  created_by?: string,
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ Dependency ],
+  dependency_type: string,
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool,
+  estimated_minutes?: integer,
+  event_kind?: string,
+  external_ref?: string,
+  heartbeat_at?: string { format: "date-time" },
+  id: string,
+  is_blocked?: bool,
+  is_template?: bool,
+  issue_type?: string,
+  labels?: [ string ],
+  lease_expires_at?: string { format: "date-time" },
+  lease_granted_node?: string,
+  metadata?: { ...: any },
+  mol_type?: string,
+  no_history?: bool,
+  notes?: string,
+  original_size?: integer,
+  owner?: string,
+  payload?: string,
+  pinned?: bool,
+  priority: integer,
+  sender?: string,
+  source_formula?: string,
+  source_location?: string,
+  source_system?: string,
+  spec_id?: string,
+  started_at?: string { format: "date-time" },
+  status?: string,
+  storage_class?: string,
+  target?: string,
+  timeout?: integer { format: "int64" },
+  title: string,
+  updated_at: string { format: "date-time" },
+  waiters?: [ string ],
+  wisp_type?: string,
+  work_type?: string,
+  ...: any
+}
+
+type IssuesPage {
+  has_more: bool,
+  items: [ IssueWithCounts ],
+  next_cursor?: string,
+  ...: any
+}
+
+type MemoriesPage {
+  has_more: bool,
+  items: [ Memory ],
+  next_cursor?: string,
+  ...: any
+}
+
+/// description: One entry of the workspace's persistent memory plane.
+type Memory {
+  key: string,
+  value: string,
+  ...: any
+}
+
+/// description: One metadata value: ANY JSON value — string, number, boolean, null, array or object.
+/// jsonschema = { nullable = true, x-go-type = "json.RawMessage", x-go-type-skip-optional-pointer = true }
+type MetadataValue = any
+
+/// description: RFC 9457 problem detail.
+type Problem {
+  actual_assignee?: string,
+  actual_status?: string,
+  actual_version?: string,
+  assignee?: string,
+  bd_version?: string,
+  blocker_id?: string,
+  blocker_is_ancestor?: bool,
+  blockers?: [ Blocker ],
+  closed_at?: string { format: "date-time" },
+  code: string,
+  declared_later?: bool,
+  detail?: string,
+  existing_type?: string,
+  expected_assignee?: string,
+  expected_status?: string,
+  expected_version?: string,
+  floor?: integer { format: "int64" },
+  head?: integer { format: "int64" },
+  issue_id?: string,
+  issue_status?: string,
+  item_index?: integer,
+  item_issue_id?: string,
+  item_key?: string,
+  item_kind?: string,
+  min_wire_revision?: integer,
+  open_children?: integer,
+  param?: string,
+  reason?: string,
+  request_id: string,
+  requested_type?: string,
+  server_project_id?: string,
+  since?: integer { format: "int64" },
+  status: integer,
+  title: string,
+  type?: string { format: "uri" },
+  wire_revision?: integer,
+  ...: any
+}
+
+/// description: A page of query results.
+type QueryPage {
+  has_more: bool,
+  items: [ IssueWithCounts ],
+  ...: any
+}
+
+/// description: The size of a ready set.
+type ReadyCount {
+  total: integer { format: "int64" },
+  ...: any
+}
+
+type ReadyPage {
+  has_more: bool,
+  items: [ IssueWithCounts ],
+  ...: any
+}
+
+/// description: One sweep of stale leases.
+type ReclaimIssuesRequest {
+  actor: string,
+  any_replica?: bool,
+  assignees?: [ string ],
+  dry_run?: bool = false,
+  exclude_labels?: [ string ],
+  ids?: [ string ] { maxItems: 1000 },
+  labels?: [ string ],
+  labels_any?: [ string ],
+  older_than_seconds?: number { format: "double", minimum: 0 }
+}
+
+/// description: Every row the sweep reverted, in the order the sweep found them; under `dry_run`, every row it would revert.
+type ReclaimIssuesResult {
+  dry_run: bool,
+  reclaimed: [ ReclaimedLease ],
+  ...: any
+}
+
+/// description: One row a lease sweep reverted.
+/// jsonschema = { x-go-type = "types.ReclaimedLease" }
+type ReclaimedLease {
+  id: string,
+  previous_owner: string,
+  revision: string,
+  ...: any
+}
+
+/// description: Names ONE issue, either by an id that already exists or by the `key` a create item earlier in the same request gave…
+type Ref {
+  id?: string { maxLength: 255, minLength: 1 },
+  key?: string { maxLength: 255, minLength: 1 }
+}
+
+/// description: One issue's neighbors — the body of `GET /v0/beads/issues/{id}/related`.
+type RelatedIssues {
+  items: [ IssueWithDependencyMetadata ],
+  ...: any
+}
+
+type ReleaseIssueRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  expected_assignee?: string,
+  force?: bool = false
+}
+
+type ReleaseIssueResponse {
+  changed: bool,
+  issue: Issue,
+  revision: string,
+  ...: any
+}
+
+/// description: What to remember, and optionally under what key.
+type RememberRequest {
+  content: string,
+  key?: string
+}
+
+/// description: One stored memory, plus whether storing it overwrote a previous value.
+type RememberedMemory {
+  key: string,
+  replaced: bool,
+  value: string,
+  ...: any
+}
+
+type RemoveDependencyRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  depends_on_id: string { maxLength: 255, minLength: 1 },
+  issue_id: string { maxLength: 255, minLength: 1 }
+}
+
+type RemoveDependencyResponse {
+  removed: bool,
+  ...: any
+}
+
+/// description: The outcome of removing one setting.
+type RemovedSetting {
+  key: string,
+  ...: any
+}
+
+type ReopenIssueRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  expected_version?: string,
+  reason?: string { maxLength: 255 }
+}
+
+type ReopenIssueResponse {
+  already_open: bool,
+  issue: Issue,
+  revision: string,
+  ...: any
+}
+
+/// description: What to store under the key the path names.
+type SetSettingRequest {
+  value: string
+}
+
+/// description: One entry of the workspace's stored settings plane.
+type Setting {
+  key: string,
+  redacted: bool,
+  value?: string,
+  ...: any
+}
+
+type SettingsPage {
+  has_more: bool,
+  items: [ Setting ],
+  next_cursor?: string,
+  ...: any
+}
+
+/// description: Workspace summary counts.
+/// jsonschema = { x-go-type = "types.Statistics" }
+type Statistics {
+  average_lead_time_hours: number,
+  blocked_issues: integer | null,
+  closed_issues: integer,
+  deferred_issues: integer,
+  epics_eligible_for_closure: integer,
+  gate_issues?: integer,
+  in_progress_issues: integer,
+  open_issues: integer,
+  pinned_issues: integer,
+  ready_issues: integer | null,
+  template_issues?: integer,
+  total_issues: integer,
+  ...: any
+}
+
+/// description: The same envelope `bd status --json` prints, minus one member.
+type StatsResponse {
+  blocked_count_skipped: bool,
+  summary: Statistics,
+  ...: any
+}
+
+/// description: Which closed beads to clear.
+type SweepRequest {
+  actor?: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  closed_before?: string { format: "date-time" },
+  dry_run?: bool = false,
+  limit?: integer { format: "int64" },
+  pattern?: string,
+  protect_live_dependents?: bool = false,
+  protect_referenced?: bool = true,
+  retain_ids?: bool = false,
+  tier: "ephemeral" | "durable" | "wisps-plane"
+}
+
+/// description: What one sweep did.
+type SweepResult {
+  dependencies: integer,
+  dry_run: bool,
+  events: integer,
+  labels: integer,
+  referenced_ids?: [ string ],
+  remaining?: integer { format: "int64" },
+  retain_ids?: bool,
+  skipped: SweepSkips,
+  swept: integer,
+  ...: any
+}
+
+/// description: The candidates a sweep declined to delete, bucketed by WHY.
+type SweepSkips {
+  closed_at_or_after_cutoff: integer,
+  live_dependent?: integer,
+  not_closed: integer,
+  pinned: integer,
+  referenced: integer,
+  retention_required?: integer,
+  unknown_closed_at: integer,
+  unreadable: integer,
+  ...: any
+}
+
+/// description: One node of a walked dependency tree: a full issue plus where the walk reached it.
+/// jsonschema = { x-go-type = "types.TreeNode" }
+type TreeNode {
+  acceptance_criteria?: string,
+  actor?: string,
+  arrival_seq?: integer { format: "int64" },
+  assignee?: string,
+  await_id?: string,
+  await_type?: string,
+  bonded_from?: [ BondRef ],
+  close_reason?: string,
+  closed_at?: string { format: "date-time" },
+  closed_by_session?: string,
+  comments?: [ Comment ],
+  compacted_at?: string { format: "date-time" },
+  compacted_at_commit?: string,
+  compaction_level?: integer,
+  created_at: string { format: "date-time" },
+  created_by?: string,
+  deduped?: bool,
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ Dependency ],
+  depth: integer,
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  edge_from_parent?: string,
+  ephemeral?: bool,
+  estimated_minutes?: integer,
+  event_kind?: string,
+  external_ref?: string,
+  heartbeat_at?: string { format: "date-time" },
+  id: string,
+  is_blocked?: bool,
+  is_template?: bool,
+  issue_type?: string,
+  labels?: [ string ],
+  lease_expires_at?: string { format: "date-time" },
+  lease_granted_node?: string,
+  metadata?: { ...: any },
+  mol_type?: string,
+  no_history?: bool,
+  notes?: string,
+  original_size?: integer,
+  owner?: string,
+  parent_id: string,
+  payload?: string,
+  pinned?: bool,
+  priority: integer,
+  sender?: string,
+  source_formula?: string,
+  source_location?: string,
+  source_system?: string,
+  spec_id?: string,
+  started_at?: string { format: "date-time" },
+  status?: string,
+  storage_class?: string,
+  target?: string,
+  timeout?: integer { format: "int64" },
+  title: string,
+  truncated: bool,
+  updated_at: string { format: "date-time" },
+  waiters?: [ string ],
+  wisp_type?: string,
+  work_type?: string,
+  ...: any
+}
+
+type UpdateIssueRequest {
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  allow_template?: bool = false,
+  claim?: bool = false,
+  expected_assignee?: string { maxLength: 255 },
+  expected_status?: string { maxLength: 255 },
+  expected_version?: string,
+  force_assignee_transfer?: bool = false,
+  force_claim_blocked?: bool = false,
+  force_close_policy?: bool = false,
+  force_notes_overwrite?: bool = false,
+  patch: IssuePatchBody
+}
+
+type UpdateIssueResponse {
+  changed: bool,
+  issue: Issue,
+  revision: string,
+  ...: any
+}
+
+type AlreadyClaimed = "already_claimed"
+type AlreadyExists = "already_exists"
+type DependencyCycle = "dependency_cycle"
+type DependencyExists = "dependency_exists"
+type EventsJournalDisabled = "events_journal_disabled"
+type IssuePinned = "issue_pinned"
+type LeaseNotHeld = "lease_not_held"
+type NotAssignee = "not_assignee"
+type NotClaimable = "not_claimable"
+type NotClosable = "not_closable"
+type NotReleasable = "not_releasable"
+type NotesOverwriteRefused = "notes_overwrite_refused"
+type PreconditionFailed = "precondition_failed"
+type TemplateReadOnly = "template_read_only"
+
+type AddDependenciesFailure = DependencyCycle | DependencyExists
+type ApplyBatchFailure = AlreadyClaimed | AlreadyExists | DependencyCycle | DependencyExists | IssuePinned | NotAssignee | NotClosable | NotesOverwriteRefused | PreconditionFailed | TemplateReadOnly
+type ClaimIssueFailure = AlreadyClaimed | NotClaimable
+type CloseIssueFailure = IssuePinned | NotAssignee | NotClosable | PreconditionFailed | TemplateReadOnly
+type CreateIssueFailure = AlreadyExists | DependencyCycle
+type DeleteIssuesFailure = PreconditionFailed
+type HeartbeatIssueFailure = AlreadyClaimed | LeaseNotHeld
+type ListEventsFailure = EventsJournalDisabled
+type ReleaseIssueFailure = AlreadyClaimed | NotReleasable | PreconditionFailed
+type ReopenIssueFailure = PreconditionFailed
+type UpdateIssueFailure = AlreadyClaimed | DependencyCycle | DependencyExists | NotClaimable | NotClosable | NotesOverwriteRefused | PreconditionFailed | TemplateReadOnly
+type WatchEventsFailure = EventsJournalDisabled
+
+/// openapi = { operationId = "addComment", operationPath = "v0/addComment", kind = "command", method = "POST", path = "/v0/beads/issues/{id}/comments", params = { id = { in = "path", name = "id" }, author = { in = "body", name = "author" }, text = { in = "body", name = "text" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 500 = [], 503 = [] } }
+fn addComment(
+  id: string,
+  author: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  text: string
+) -> Comment
+
+/// openapi = { operationId = "addDependencies", operationPath = "v0/addDependencies", kind = "command", method = "POST", path = "/v0/beads/dependencies:add", params = { actor = { in = "body", name = "actor" }, edges = { in = "body", name = "edges" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 409 = ["dependency_cycle", "dependency_exists"], 500 = [], 503 = [] }, failure = "AddDependenciesFailure" }
+fn addDependencies(
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  edges: [ DependencyEdge ] { minItems: 1, maxItems: 100 }
+) -> AddDependenciesResponse
+
+/// openapi = { operationId = "advanceMolecule", operationPath = "v0/advanceMolecule", kind = "command", method = "POST", path = "/v0/beads/issues/{id}:advanceMolecule", params = { id = { in = "path", name = "id" }, actor = { in = "body", name = "actor" }, auto_claim = { in = "body", name = "auto_claim" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 500 = [], 503 = [] } }
+fn advanceMolecule(
+  id: string,
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  auto_claim?: bool { default: false }
+) -> AdvanceMoleculeResponse
+
+/// openapi = { operationId = "applyBatch", operationPath = "v0/applyBatch", kind = "command", method = "POST", path = "/v0/beads/issues:batchApply", params = { actor = { in = "body", name = "actor" }, force_id_prefix = { in = "body", name = "force_id_prefix" }, items = { in = "body", name = "items" }, provenance = { in = "body", name = "provenance" }, skip_per_edge_cycle_check = { in = "body", name = "skip_per_edge_cycle_check" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = ["not_found"], 409 = ["already_claimed", "already_exists", "dependency_cycle", "dependency_exists", "issue_pinned", "not_assignee", "not_closable", "notes_overwrite_refused", "precondition_failed", "template_read_only"], 410 = ["idempotency_expired"], 500 = [], 503 = [] }, failure = "ApplyBatchFailure" }
+fn applyBatch(
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  force_id_prefix?: bool { default: false },
+  items: [ ApplyItem ] { minItems: 1, maxItems: 1000 },
+  provenance?: string { maxLength: 255 },
+  skip_per_edge_cycle_check?: bool { default: false }
+) -> ApplyBatchResponse
+
+/// openapi = { operationId = "batchCloseIssues", operationPath = "v0/batchCloseIssues", kind = "command", method = "POST", path = "/v0/beads/issues:batchClose", params = { actor = { in = "body", name = "actor" }, auto_close_molecule = { in = "body", name = "auto_close_molecule" }, force = { in = "body", name = "force" }, items = { in = "body", name = "items" }, session = { in = "body", name = "session" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+fn batchCloseIssues(
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  auto_close_molecule?: bool { default: false },
+  force?: bool { default: false },
+  items: [ BatchCloseItem ] { minItems: 1, maxItems: 100 },
+  session?: string { maxLength: 255 }
+) -> BatchCloseResponse
+
+/// openapi = { operationId = "batchCreateIssues", operationPath = "v0/batchCreateIssues", kind = "command", method = "POST", path = "/v0/beads/issues:batchCreate", params = { actor = { in = "body", name = "actor" }, items = { in = "body", name = "items" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+fn batchCreateIssues(
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  items: [ BatchCreateItem ] { minItems: 1, maxItems: 100 }
+) -> BatchCreateResponse
+
+/// openapi = { operationId = "batchGetIssues", operationPath = "v0/batchGetIssues", kind = "command", method = "POST", path = "/v0/beads/issues:batchGet", params = { ids = { in = "body", name = "ids" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+fn batchGetIssues(
+  ids: [ string ] { maxItems: 1000 }
+) -> BatchGetIssuesResult
+
+/// openapi = { operationId = "claimIssue", operationPath = "v0/claimIssue", kind = "command", method = "POST", path = "/v0/beads/issues/{id}:claim", params = { id = { in = "path", name = "id" }, actor = { in = "body", name = "actor" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 409 = ["already_claimed", "not_claimable"], 500 = [], 503 = [] }, failure = "ClaimIssueFailure" }
+fn claimIssue(
+  id: string,
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" }
+) -> ClaimResponse
+
+/// openapi = { operationId = "claimNextIssue", operationPath = "v0/claimNextIssue", kind = "command", method = "POST", path = "/v0/beads/issues:claimNext", params = { assignee = { in = "query", name = "assignee" }, unassigned = { in = "query", name = "unassigned" }, type = { in = "query", name = "type" }, exclude_type = { in = "query", name = "exclude_type" }, label = { in = "query", name = "label" }, label_any = { in = "query", name = "label_any" }, exclude_label = { in = "query", name = "exclude_label" }, label_pattern = { in = "query", name = "label_pattern" }, label_regex = { in = "query", name = "label_regex" }, priority = { in = "query", name = "priority" }, parent = { in = "query", name = "parent" }, metadata_field = { in = "query", name = "metadata_field" }, has_metadata_key = { in = "query", name = "has_metadata_key" }, include_ephemeral = { in = "query", name = "include_ephemeral" }, include_deferred = { in = "query", name = "include_deferred" }, sort = { in = "query", name = "sort" }, actor = { in = "body", name = "actor" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+fn claimNextIssue(
+  assignee?: string,
+  unassigned?: bool,
+  type?: string,
+  exclude_type?: [ string ],
+  label?: [ string ],
+  label_any?: [ string ],
+  exclude_label?: [ string ],
+  label_pattern?: string,
+  label_regex?: string,
+  priority?: integer,
+  parent?: string,
+  metadata_field?: [ string ],
+  has_metadata_key?: string,
+  include_ephemeral?: bool { default: false },
+  include_deferred?: bool { default: false },
+  sort?: string { default: "priority" },
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" }
+) -> ClaimNextResponse
+
+/// openapi = { operationId = "closeIssue", operationPath = "v0/closeIssue", kind = "command", method = "POST", path = "/v0/beads/issues/{id}:close", params = { id = { in = "path", name = "id" }, actor = { in = "body", name = "actor" }, auto_close_molecule = { in = "body", name = "auto_close_molecule" }, expected_version = { in = "body", name = "expected_version" }, force = { in = "body", name = "force" }, reason = { in = "body", name = "reason" }, session = { in = "body", name = "session" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 409 = ["issue_pinned", "not_assignee", "not_closable", "precondition_failed", "template_read_only"], 500 = [], 503 = [] }, failure = "CloseIssueFailure" }
+fn closeIssue(
+  id: string,
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  auto_close_molecule?: bool { default: false },
+  expected_version?: string,
+  force?: bool { default: false },
+  reason?: string { maxLength: 255 },
+  session?: string { maxLength: 255 }
+) -> CloseIssueResponse
+
+/// openapi = { operationId = "compareAndSetMetadata", operationPath = "v0/compareAndSetMetadata", kind = "command", method = "POST", path = "/v0/beads/issues/{id}:casMetadata", params = { id = { in = "path", name = "id" }, actor = { in = "body", name = "actor" }, expected = { in = "body", name = "expected" }, key = { in = "body", name = "key" }, value = { in = "body", name = "value" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 500 = [], 503 = [] } }
+fn compareAndSetMetadata(
+  id: string,
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  expected?: MetadataValue,
+  key: string { maxLength: 255, minLength: 1 },
+  value?: MetadataValue
+) -> CompareAndSetMetadataResponse
+
+/// openapi = { operationId = "countDependencyEdges", operationPath = "v0/countDependencyEdges", kind = "fn", method = "GET", path = "/v0/beads/dependencies:count", params = { issue_id = { in = "query", name = "issue_id" }, direction = { in = "query", name = "direction" }, type = { in = "query", name = "type" }, status = { in = "query", name = "status" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
+fn countDependencyEdges(
+  issue_id: [ string ] { minItems: 1, maxItems: 100 },
+  direction: "out" | "in",
+  type?: [ string ],
+  status?: string
+) -> EdgeCounts
+
+/// openapi = { operationId = "countIssues", operationPath = "v0/countIssues", kind = "fn", method = "GET", path = "/v0/beads/issues:count", params = { status = { in = "query", name = "status" }, type = { in = "query", name = "type" }, assignee = { in = "query", name = "assignee" }, priority = { in = "query", name = "priority" }, priority_min = { in = "query", name = "priority_min" }, priority_max = { in = "query", name = "priority_max" }, label = { in = "query", name = "label" }, label_any = { in = "query", name = "label_any" }, title = { in = "query", name = "title" }, id = { in = "query", name = "id" }, title_contains = { in = "query", name = "title_contains" }, desc_contains = { in = "query", name = "desc_contains" }, notes_contains = { in = "query", name = "notes_contains" }, created_after = { in = "query", name = "created_after" }, created_before = { in = "query", name = "created_before" }, updated_after = { in = "query", name = "updated_after" }, updated_before = { in = "query", name = "updated_before" }, closed_after = { in = "query", name = "closed_after" }, closed_before = { in = "query", name = "closed_before" }, empty_description = { in = "query", name = "empty_description" }, no_assignee = { in = "query", name = "no_assignee" }, no_labels = { in = "query", name = "no_labels" }, metadata_field = { in = "query", name = "metadata_field" }, include_ephemeral = { in = "query", name = "include_ephemeral" }, has_metadata_key = { in = "query", name = "has_metadata_key" }, include_infra = { in = "query", name = "include_infra" }, parent = { in = "query", name = "parent" }, no_parent = { in = "query", name = "no_parent" }, exclude_type = { in = "query", name = "exclude_type" }, exclude_status = { in = "query", name = "exclude_status" }, group_by = { in = "query", name = "group_by" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+fn countIssues(
+  status?: string,
+  type?: string,
+  assignee?: string,
+  priority?: integer,
+  priority_min?: integer,
+  priority_max?: integer,
+  label?: [ string ],
+  label_any?: [ string ],
+  title?: string,
+  id?: string,
+  title_contains?: string,
+  desc_contains?: string,
+  notes_contains?: string,
+  created_after?: string { format: "date-time" },
+  created_before?: string { format: "date-time" },
+  updated_after?: string { format: "date-time" },
+  updated_before?: string { format: "date-time" },
+  closed_after?: string { format: "date-time" },
+  closed_before?: string { format: "date-time" },
+  empty_description?: bool { default: false },
+  no_assignee?: bool { default: false },
+  no_labels?: bool { default: false },
+  metadata_field?: [ string ],
+  include_ephemeral?: bool { default: false },
+  has_metadata_key?: string,
+  include_infra?: bool { default: false },
+  parent?: string,
+  no_parent?: bool { default: false },
+  exclude_type?: [ string ],
+  exclude_status?: [ string ],
+  group_by?: "status" | "priority" | "type" | "assignee" | "label"
+) -> IssueCount
+
+/// openapi = { operationId = "countReadyWork", operationPath = "v0/countReadyWork", kind = "fn", method = "GET", path = "/v0/beads/ready:count", params = { assignee = { in = "query", name = "assignee" }, unassigned = { in = "query", name = "unassigned" }, type = { in = "query", name = "type" }, exclude_type = { in = "query", name = "exclude_type" }, label = { in = "query", name = "label" }, label_any = { in = "query", name = "label_any" }, exclude_label = { in = "query", name = "exclude_label" }, label_pattern = { in = "query", name = "label_pattern" }, label_regex = { in = "query", name = "label_regex" }, priority = { in = "query", name = "priority" }, parent = { in = "query", name = "parent" }, metadata_field = { in = "query", name = "metadata_field" }, has_metadata_key = { in = "query", name = "has_metadata_key" }, include_ephemeral = { in = "query", name = "include_ephemeral" }, include_deferred = { in = "query", name = "include_deferred" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
+fn countReadyWork(
+  assignee?: string,
+  unassigned?: bool,
+  type?: string,
+  exclude_type?: [ string ],
+  label?: [ string ],
+  label_any?: [ string ],
+  exclude_label?: [ string ],
+  label_pattern?: string,
+  label_regex?: string,
+  priority?: integer,
+  parent?: string,
+  metadata_field?: [ string ],
+  has_metadata_key?: string,
+  include_ephemeral?: bool { default: false },
+  include_deferred?: bool { default: false }
+) -> ReadyCount
+
+/// openapi = { operationId = "createIssue", operationPath = "v0/createIssue", kind = "command", method = "POST", path = "/v0/beads/issues", params = { acceptance_criteria = { in = "body", name = "acceptance_criteria" }, actor = { in = "body", name = "actor" }, assignee = { in = "body", name = "assignee" }, await_id = { in = "body", name = "await_id" }, await_type = { in = "body", name = "await_type" }, defer_until = { in = "body", name = "defer_until" }, dependencies = { in = "body", name = "dependencies" }, description = { in = "body", name = "description" }, design = { in = "body", name = "design" }, due_at = { in = "body", name = "due_at" }, ephemeral = { in = "body", name = "ephemeral" }, estimated_minutes = { in = "body", name = "estimated_minutes" }, external_ref = { in = "body", name = "external_ref" }, force_id_prefix = { in = "body", name = "force_id_prefix" }, id = { in = "body", name = "id" }, inherit_labels_from_parent = { in = "body", name = "inherit_labels_from_parent" }, issue_type = { in = "body", name = "issue_type" }, labels = { in = "body", name = "labels" }, metadata = { in = "body", name = "metadata" }, no_history = { in = "body", name = "no_history" }, notes = { in = "body", name = "notes" }, owner = { in = "body", name = "owner" }, parent_id = { in = "body", name = "parent_id" }, priority = { in = "body", name = "priority" }, sender = { in = "body", name = "sender" }, status = { in = "body", name = "status" }, timeout = { in = "body", name = "timeout" }, title = { in = "body", name = "title" }, waiters = { in = "body", name = "waiters" }, waits_for = { in = "body", name = "waits_for" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 409 = ["already_exists", "dependency_cycle"], 410 = ["idempotency_expired"], 500 = [], 503 = [] }, failure = "CreateIssueFailure" }
+fn createIssue(
+  acceptance_criteria?: string,
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  assignee?: string { maxLength: 255 },
+  await_id?: string { maxLength: 255 },
+  await_type?: string { maxLength: 32 },
+  defer_until?: string { format: "date-time" },
+  dependencies?: [ CreateIssueDependency ] { maxItems: 100 },
+  description?: string,
+  design?: string,
+  due_at?: string { format: "date-time" },
+  ephemeral?: bool { default: false },
+  estimated_minutes?: integer,
+  external_ref?: string { maxLength: 255 },
+  force_id_prefix?: bool { default: false },
+  id?: string { maxLength: 255, minLength: 1 },
+  inherit_labels_from_parent?: bool { default: false },
+  issue_type?: string { maxLength: 255 },
+  labels?: [ string { maxLength: 255 } ],
+  metadata?: MetadataValue,
+  no_history?: bool { default: false },
+  notes?: string,
+  owner?: string { maxLength: 255 },
+  parent_id?: string { maxLength: 255 },
+  priority?: integer { maximum: 4, minimum: 0 },
+  sender?: string { maxLength: 255 },
+  status?: string { maxLength: 255 },
+  timeout?: integer { format: "int64", minimum: 0 },
+  title: string { maxLength: 255, minLength: 1 },
+  waiters?: [ string ],
+  waits_for?: CreateIssueWaitsFor
+) -> Issue
+
+/// openapi = { operationId = "deleteIssues", operationPath = "v0/deleteIssues", kind = "command", method = "POST", path = "/v0/beads/issues:delete", params = { actor = { in = "body", name = "actor" }, cascade = { in = "body", name = "cascade" }, dry_run = { in = "body", name = "dry_run" }, expected_version = { in = "body", name = "expected_version" }, force = { in = "body", name = "force" }, ids = { in = "body", name = "ids" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = ["not_found"], 409 = ["precondition_failed"], 500 = [], 503 = [] }, failure = "DeleteIssuesFailure" }
+fn deleteIssues(
+  actor?: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  cascade?: bool { default: false },
+  dry_run?: bool { default: false },
+  expected_version?: string,
+  force?: bool { default: false },
+  ids: [ string ] { minItems: 1, maxItems: 1000 }
+) -> DeleteIssuesResult
+
+/// openapi = { operationId = "forgetMemory", operationPath = "v0/forgetMemory", kind = "idempotent command", method = "DELETE", path = "/v0/beads/memories/{key}", params = { key = { in = "path", name = "key" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = ["not_found"], 500 = [], 503 = [] } }
+fn forgetMemory(
+  key: string { minLength: 1 }
+) -> Memory
+
+/// openapi = { operationId = "getContext", operationPath = "v0/getContext", kind = "fn", method = "GET", path = "/v0/beads/context", codeStatus = { 200 = [], 401 = [], 500 = [] } }
+fn getContext() -> ContextResponse
+
+/// openapi = { operationId = "getDependencyTree", operationPath = "v0/getDependencyTree", kind = "fn", method = "GET", path = "/v0/beads/dependencies/tree", params = { root_id = { in = "query", name = "root_id" }, direction = { in = "query", name = "direction" }, max_depth = { in = "query", name = "max_depth" }, status = { in = "query", name = "status" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 404 = [], 500 = [], 503 = [] } }
+fn getDependencyTree(
+  root_id: string,
+  direction?: string { default: "down" },
+  max_depth?: integer { default: 50, minimum: 1 },
+  status?: string
+) -> DependencyTreePage
+
+/// openapi = { operationId = "getIssue", operationPath = "v0/getIssue", kind = "fn", method = "GET", path = "/v0/beads/issues/{id}", params = { id = { in = "path", name = "id" }, include_comments = { in = "query", name = "include_comments" }, include_dependents = { in = "query", name = "include_dependents" }, brief_deps = { in = "query", name = "brief_deps" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 404 = [], 500 = [], 503 = [] } }
+fn getIssue(
+  id: string,
+  include_comments?: bool { default: false },
+  include_dependents?: bool { default: false },
+  brief_deps?: bool { default: false }
+) -> IssueDetails
+
+/// openapi = { operationId = "getMemory", operationPath = "v0/getMemory", kind = "fn", method = "GET", path = "/v0/beads/memories/{key}", params = { key = { in = "path", name = "key" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = ["not_found"], 500 = [], 503 = [] } }
+fn getMemory(
+  key: string { minLength: 1 }
+) -> Memory
+
+/// openapi = { operationId = "getSetting", operationPath = "v0/getSetting", kind = "fn", method = "GET", path = "/v0/beads/config/{key}", params = { key = { in = "path", name = "key" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+fn getSetting(
+  key: string { minLength: 1 }
+) -> Setting
+
+/// openapi = { operationId = "getStats", operationPath = "v0/getStats", kind = "fn", method = "GET", path = "/v0/beads/stats", params = { assignee = { in = "query", name = "assignee" }, skip_blocked = { in = "query", name = "skip_blocked" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
+fn getStats(
+  assignee?: string,
+  skip_blocked?: bool { default: false }
+) -> StatsResponse
+
+/// openapi = { operationId = "health", operationPath = "v0/health", kind = "fn", method = "GET", path = "/healthz", codeStatus = { 200 = [] } }
+fn health() -> Health
+
+/// openapi = { operationId = "heartbeatIssue", operationPath = "v0/heartbeatIssue", kind = "command", method = "POST", path = "/v0/beads/issues/{id}:heartbeat", params = { id = { in = "path", name = "id" }, actor = { in = "body", name = "actor" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 409 = ["already_claimed", "lease_not_held"], 500 = [], 503 = [] }, failure = "HeartbeatIssueFailure" }
+fn heartbeatIssue(
+  id: string,
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" }
+) -> HeartbeatIssueResponse
+
+/// openapi = { operationId = "listBlockedIssues", operationPath = "v0/listBlockedIssues", kind = "fn", method = "GET", path = "/v0/beads/blocked", params = { parent = { in = "query", name = "parent" }, label = { in = "query", name = "label" }, label_any = { in = "query", name = "label_any" }, exclude_label = { in = "query", name = "exclude_label" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
+fn listBlockedIssues(
+  parent?: string,
+  label?: [ string ],
+  label_any?: [ string ],
+  exclude_label?: [ string ]
+) -> BlockedPage
+
+/// openapi = { operationId = "listBlockingAnnotations", operationPath = "v0/listBlockingAnnotations", kind = "fn", method = "GET", path = "/v0/beads/dependencies/blocking", params = { issue_id = { in = "query", name = "issue_id" }, is_blocked = { in = "query", name = "is_blocked" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
+fn listBlockingAnnotations(
+  issue_id: [ string ] { minItems: 1, maxItems: 100 },
+  is_blocked?: bool { default: false }
+) -> BlockingAnnotations
+
+/// openapi = { operationId = "listDependencies", operationPath = "v0/listDependencies", kind = "fn", method = "GET", path = "/v0/beads/dependencies", params = { issue_id = { in = "query", name = "issue_id" }, type = { in = "query", name = "type" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
+fn listDependencies(
+  issue_id: [ string ] { minItems: 1, maxItems: 100 },
+  type?: [ string ]
+) -> DependencyEdges
+
+/// openapi = { operationId = "listDependencyCycles", operationPath = "v0/listDependencyCycles", kind = "fn", method = "GET", path = "/v0/beads/dependencies/cycles", codeStatus = { 200 = [], 401 = [], 500 = [], 503 = [] } }
+fn listDependencyCycles() -> CyclesPage
+
+/// openapi = { operationId = "listEvents", operationPath = "v0/listEvents", kind = "fn", method = "GET", path = "/v0/beads/events", params = { since = { in = "query", name = "since" }, limit = { in = "query", name = "limit" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 409 = ["events_journal_disabled"], 410 = ["events_journal_truncated"], 500 = [], 503 = [] }, failure = "ListEventsFailure" }
+fn listEvents(
+  since: integer { format: "int64", minimum: 0 },
+  limit?: integer { default: 1000, maximum: 10000, minimum: 1 }
+) -> EventsPage
+
+/// openapi = { operationId = "listIssues", operationPath = "v0/listIssues", kind = "fn", method = "GET", path = "/v0/beads/issues", params = { status = { in = "query", name = "status" }, type = { in = "query", name = "type" }, assignee = { in = "query", name = "assignee" }, label = { in = "query", name = "label" }, label_any = { in = "query", name = "label_any" }, exclude_label = { in = "query", name = "exclude_label" }, parent = { in = "query", name = "parent" }, all = { in = "query", name = "all" }, include_templates = { in = "query", name = "include_templates" }, include_gates = { in = "query", name = "include_gates" }, include_infra = { in = "query", name = "include_infra" }, include_ephemeral = { in = "query", name = "include_ephemeral" }, created_before = { in = "query", name = "created_before" }, created_after = { in = "query", name = "created_after" }, metadata_field = { in = "query", name = "metadata_field" }, has_metadata_key = { in = "query", name = "has_metadata_key" }, q = { in = "query", name = "q" }, no_assignee = { in = "query", name = "no_assignee" }, title = { in = "query", name = "title" }, id = { in = "query", name = "id" }, title_contains = { in = "query", name = "title_contains" }, desc_contains = { in = "query", name = "desc_contains" }, notes_contains = { in = "query", name = "notes_contains" }, external_contains = { in = "query", name = "external_contains" }, external_ref = { in = "query", name = "external_ref" }, spec = { in = "query", name = "spec" }, label_pattern = { in = "query", name = "label_pattern" }, label_regex = { in = "query", name = "label_regex" }, updated_after = { in = "query", name = "updated_after" }, updated_before = { in = "query", name = "updated_before" }, closed_after = { in = "query", name = "closed_after" }, closed_before = { in = "query", name = "closed_before" }, defer_after = { in = "query", name = "defer_after" }, defer_before = { in = "query", name = "defer_before" }, due_after = { in = "query", name = "due_after" }, due_before = { in = "query", name = "due_before" }, priority = { in = "query", name = "priority" }, priority_min = { in = "query", name = "priority_min" }, priority_max = { in = "query", name = "priority_max" }, empty_description = { in = "query", name = "empty_description" }, no_labels = { in = "query", name = "no_labels" }, no_parent = { in = "query", name = "no_parent" }, exclude_type = { in = "query", name = "exclude_type" }, exclude_status = { in = "query", name = "exclude_status" }, pinned = { in = "query", name = "pinned" }, no_pinned = { in = "query", name = "no_pinned" }, deferred = { in = "query", name = "deferred" }, overdue = { in = "query", name = "overdue" }, mol_type = { in = "query", name = "mol_type" }, wisp_type = { in = "query", name = "wisp_type" }, sort = { in = "query", name = "sort" }, cursor = { in = "query", name = "cursor" }, limit = { in = "query", name = "limit" }, brief = { in = "query", name = "brief" } }, codeStatus = { 200 = [], 400 = ["invalid_argument", "invalid_cursor"], 401 = [], 500 = [], 503 = [] } }
+fn listIssues(
+  status?: [ string ],
+  type?: string,
+  assignee?: string,
+  label?: [ string ],
+  label_any?: [ string ],
+  exclude_label?: [ string ],
+  parent?: string,
+  all?: bool { default: false },
+  include_templates?: bool { default: false },
+  include_gates?: bool { default: false },
+  include_infra?: bool { default: false },
+  include_ephemeral?: bool { default: false },
+  created_before?: string { format: "date-time" },
+  created_after?: string { format: "date-time" },
+  metadata_field?: [ string ],
+  has_metadata_key?: string,
+  q?: string,
+  no_assignee?: bool { default: false },
+  title?: string,
+  id?: [ string ] { maxItems: 200 },
+  title_contains?: string,
+  desc_contains?: string,
+  notes_contains?: string,
+  external_contains?: string,
+  external_ref?: string,
+  spec?: string,
+  label_pattern?: string,
+  label_regex?: string,
+  updated_after?: string { format: "date-time" },
+  updated_before?: string { format: "date-time" },
+  closed_after?: string { format: "date-time" },
+  closed_before?: string { format: "date-time" },
+  defer_after?: string { format: "date-time" },
+  defer_before?: string { format: "date-time" },
+  due_after?: string { format: "date-time" },
+  due_before?: string { format: "date-time" },
+  priority?: integer,
+  priority_min?: integer,
+  priority_max?: integer,
+  empty_description?: bool { default: false },
+  no_labels?: bool { default: false },
+  no_parent?: bool { default: false },
+  exclude_type?: [ string ],
+  exclude_status?: [ string ],
+  pinned?: bool { default: false },
+  no_pinned?: bool { default: false },
+  deferred?: bool { default: false },
+  overdue?: bool { default: false },
+  mol_type?: "swarm" | "patrol" | "work",
+  wisp_type?: "heartbeat" | "ping" | "patrol" | "gc_report" | "recovery" | "error" | "escalation",
+  sort?: string { default: "created" },
+  cursor?: string,
+  limit?: integer { default: 50, minimum: 0 },
+  brief?: bool { default: false }
+) -> IssuesPage
+
+/// openapi = { operationId = "listMemories", operationPath = "v0/listMemories", kind = "fn", method = "GET", path = "/v0/beads/memories", params = { search = { in = "query", name = "search" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+fn listMemories(
+  search?: string
+) -> MemoriesPage
+
+/// openapi = { operationId = "listReadyWork", operationPath = "v0/listReadyWork", kind = "fn", method = "GET", path = "/v0/beads/ready", params = { assignee = { in = "query", name = "assignee" }, unassigned = { in = "query", name = "unassigned" }, type = { in = "query", name = "type" }, exclude_type = { in = "query", name = "exclude_type" }, label = { in = "query", name = "label" }, label_any = { in = "query", name = "label_any" }, exclude_label = { in = "query", name = "exclude_label" }, label_pattern = { in = "query", name = "label_pattern" }, label_regex = { in = "query", name = "label_regex" }, priority = { in = "query", name = "priority" }, parent = { in = "query", name = "parent" }, metadata_field = { in = "query", name = "metadata_field" }, has_metadata_key = { in = "query", name = "has_metadata_key" }, include_ephemeral = { in = "query", name = "include_ephemeral" }, include_deferred = { in = "query", name = "include_deferred" }, sort = { in = "query", name = "sort" }, limit = { in = "query", name = "limit" }, brief = { in = "query", name = "brief" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 500 = [], 503 = [] } }
+fn listReadyWork(
+  assignee?: string,
+  unassigned?: bool,
+  type?: string,
+  exclude_type?: [ string ],
+  label?: [ string ],
+  label_any?: [ string ],
+  exclude_label?: [ string ],
+  label_pattern?: string,
+  label_regex?: string,
+  priority?: integer,
+  parent?: string,
+  metadata_field?: [ string ],
+  has_metadata_key?: string,
+  include_ephemeral?: bool { default: false },
+  include_deferred?: bool { default: false },
+  sort?: string { default: "priority" },
+  limit?: integer { default: 100, minimum: 0 },
+  brief?: bool { default: false }
+) -> ReadyPage
+
+/// openapi = { operationId = "listRelatedIssues", operationPath = "v0/listRelatedIssues", kind = "fn", method = "GET", path = "/v0/beads/issues/{id}/related", params = { id = { in = "path", name = "id" }, direction = { in = "query", name = "direction" }, type = { in = "query", name = "type" } }, codeStatus = { 200 = [], 400 = [], 401 = [], 404 = [], 500 = [], 503 = [] } }
+fn listRelatedIssues(
+  id: string,
+  direction: "out" | "in",
+  type?: [ string ]
+) -> RelatedIssues
+
+/// openapi = { operationId = "listSettings", operationPath = "v0/listSettings", kind = "fn", method = "GET", path = "/v0/beads/config", codeStatus = { 200 = [], 401 = [], 500 = [], 503 = [] } }
+fn listSettings() -> SettingsPage
+
+/// openapi = { operationId = "queryIssues", operationPath = "v0/queryIssues", kind = "fn", method = "GET", path = "/v0/beads/issues:query", params = { q = { in = "query", name = "q" }, all = { in = "query", name = "all" }, sort = { in = "query", name = "sort" }, reverse = { in = "query", name = "reverse" }, limit = { in = "query", name = "limit" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+fn queryIssues(
+  q: string,
+  all?: bool { default: false },
+  sort?: "priority" | "created" | "updated" | "closed" | "status" | "id" | "title" | "type" | "assignee",
+  reverse?: bool { default: false },
+  limit?: integer { default: 50, minimum: 0 }
+) -> QueryPage
+
+/// openapi = { operationId = "reclaimIssues", operationPath = "v0/reclaimIssues", kind = "command", method = "POST", path = "/v0/beads/issues:reclaim", params = { actor = { in = "body", name = "actor" }, any_replica = { in = "body", name = "any_replica" }, assignees = { in = "body", name = "assignees" }, dry_run = { in = "body", name = "dry_run" }, exclude_labels = { in = "body", name = "exclude_labels" }, ids = { in = "body", name = "ids" }, labels = { in = "body", name = "labels" }, labels_any = { in = "body", name = "labels_any" }, older_than_seconds = { in = "body", name = "older_than_seconds" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+fn reclaimIssues(
+  actor: string,
+  any_replica?: bool,
+  assignees?: [ string ],
+  dry_run?: bool { default: false },
+  exclude_labels?: [ string ],
+  ids?: [ string ] { maxItems: 1000 },
+  labels?: [ string ],
+  labels_any?: [ string ],
+  older_than_seconds?: number { format: "double", minimum: 0 }
+) -> ReclaimIssuesResult
+
+/// openapi = { operationId = "releaseIssue", operationPath = "v0/releaseIssue", kind = "command", method = "POST", path = "/v0/beads/issues/{id}:release", params = { id = { in = "path", name = "id" }, actor = { in = "body", name = "actor" }, expected_assignee = { in = "body", name = "expected_assignee" }, force = { in = "body", name = "force" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 409 = ["already_claimed", "not_releasable", "precondition_failed"], 500 = [], 503 = [] }, failure = "ReleaseIssueFailure" }
+fn releaseIssue(
+  id: string,
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  expected_assignee?: string,
+  force?: bool { default: false }
+) -> ReleaseIssueResponse
+
+/// openapi = { operationId = "rememberMemory", operationPath = "v0/rememberMemory", kind = "command", method = "POST", path = "/v0/beads/memories", params = { content = { in = "body", name = "content" }, key = { in = "body", name = "key" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+fn rememberMemory(
+  content: string,
+  key?: string
+) -> RememberedMemory
+
+/// openapi = { operationId = "removeDependency", operationPath = "v0/removeDependency", kind = "command", method = "POST", path = "/v0/beads/dependencies:remove", params = { actor = { in = "body", name = "actor" }, depends_on_id = { in = "body", name = "depends_on_id" }, issue_id = { in = "body", name = "issue_id" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+fn removeDependency(
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  depends_on_id: string { maxLength: 255, minLength: 1 },
+  issue_id: string { maxLength: 255, minLength: 1 }
+) -> RemoveDependencyResponse
+
+/// openapi = { operationId = "reopenIssue", operationPath = "v0/reopenIssue", kind = "command", method = "POST", path = "/v0/beads/issues/{id}:reopen", params = { id = { in = "path", name = "id" }, actor = { in = "body", name = "actor" }, expected_version = { in = "body", name = "expected_version" }, reason = { in = "body", name = "reason" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 409 = ["precondition_failed"], 500 = [], 503 = [] }, failure = "ReopenIssueFailure" }
+fn reopenIssue(
+  id: string,
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  expected_version?: string,
+  reason?: string { maxLength: 255 }
+) -> ReopenIssueResponse
+
+/// openapi = { operationId = "setSetting", operationPath = "v0/setSetting", kind = "idempotent command", method = "PUT", path = "/v0/beads/config/{key}", params = { key = { in = "path", name = "key" }, value = { in = "body", name = "value" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+fn setSetting(
+  key: string { minLength: 1 },
+  value: string
+) -> Setting
+
+/// openapi = { operationId = "sweepIssues", operationPath = "v0/sweepIssues", kind = "command", method = "POST", path = "/v0/beads/issues:sweep", params = { actor = { in = "body", name = "actor" }, closed_before = { in = "body", name = "closed_before" }, dry_run = { in = "body", name = "dry_run" }, limit = { in = "body", name = "limit" }, pattern = { in = "body", name = "pattern" }, protect_live_dependents = { in = "body", name = "protect_live_dependents" }, protect_referenced = { in = "body", name = "protect_referenced" }, retain_ids = { in = "body", name = "retain_ids" }, tier = { in = "body", name = "tier" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+fn sweepIssues(
+  actor?: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  closed_before?: string { format: "date-time" },
+  dry_run?: bool { default: false },
+  limit?: integer { format: "int64" },
+  pattern?: string,
+  protect_live_dependents?: bool { default: false },
+  protect_referenced?: bool { default: true },
+  retain_ids?: bool { default: false },
+  tier: "ephemeral" | "durable" | "wisps-plane"
+) -> SweepResult
+
+/// openapi = { operationId = "unsetSetting", operationPath = "v0/unsetSetting", kind = "idempotent command", method = "DELETE", path = "/v0/beads/config/{key}", params = { key = { in = "path", name = "key" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 500 = [], 503 = [] } }
+fn unsetSetting(
+  key: string { minLength: 1 }
+) -> RemovedSetting
+
+/// openapi = { operationId = "updateIssue", operationPath = "v0/updateIssue", kind = "command", method = "PATCH", path = "/v0/beads/issues/{id}", params = { id = { in = "path", name = "id" }, actor = { in = "body", name = "actor" }, allow_template = { in = "body", name = "allow_template" }, claim = { in = "body", name = "claim" }, expected_assignee = { in = "body", name = "expected_assignee" }, expected_status = { in = "body", name = "expected_status" }, expected_version = { in = "body", name = "expected_version" }, force_assignee_transfer = { in = "body", name = "force_assignee_transfer" }, force_claim_blocked = { in = "body", name = "force_claim_blocked" }, force_close_policy = { in = "body", name = "force_close_policy" }, force_notes_overwrite = { in = "body", name = "force_notes_overwrite" }, patch = { in = "body", name = "patch" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 409 = ["already_claimed", "dependency_cycle", "dependency_exists", "not_claimable", "not_closable", "notes_overwrite_refused", "precondition_failed", "template_read_only"], 500 = [], 503 = [] }, failure = "UpdateIssueFailure" }
+fn updateIssue(
+  id: string,
+  actor: string { maxLength: 256, minLength: 1, pattern: "^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]+$" },
+  allow_template?: bool { default: false },
+  claim?: bool { default: false },
+  expected_assignee?: string { maxLength: 255 },
+  expected_status?: string { maxLength: 255 },
+  expected_version?: string,
+  force_assignee_transfer?: bool { default: false },
+  force_claim_blocked?: bool { default: false },
+  force_close_policy?: bool { default: false },
+  force_notes_overwrite?: bool { default: false },
+  patch: IssuePatchBody
+) -> UpdateIssueResponse
+
+/// openapi = { operationId = "watchEvents", operationPath = "v0/watchEvents", kind = "fn", method = "GET", path = "/v0/beads/events:watch", streaming = true, callableViaCall = false, params = { since = { in = "query", name = "since" }, Last_Event_ID = { in = "header", name = "Last-Event-ID" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 409 = ["events_journal_disabled"], 410 = ["events_journal_truncated"], 500 = [], 503 = ["busy", "db_unavailable", "events_watch_saturated"] }, failure = "WatchEventsFailure" }
+fn watchEvents(
+  since: integer { format: "int64", minimum: 0 },
+  Last_Event_ID?: integer { format: "int64", minimum: 0 }
+) -> source<EventRecord>

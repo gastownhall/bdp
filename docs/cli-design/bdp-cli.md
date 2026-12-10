@@ -10,8 +10,8 @@ The `bdp` CLI is a **generic, discovery-driven `rep<T>` client**. Two layers:
   because the connected scope advertises the Issue pack.
 
 This document is the **universal surface**: the primitives and the projection rules. The
-typed surface is specified by each pack ([issue.lumen](../../specs/src/packs/issue/issue.lumen),
-[stdlib.lumen](../../specs/src/packs/stdlib/stdlib.lumen)); §"Typed commands" pins how the
+typed surface is specified by each pack ([issue.lumen.md](../../specs/src/packages/issue/issue.lumen.md),
+[stdlib.lumen.md](../../specs/src/packages/stdlib/stdlib.lumen.md)); §"Typed commands" pins how the
 CLI renders it. The pre-v0.2 beads CLI (Links, History, Transfer, …) is archived in
 [legacy-beads-cli.md](legacy-beads-cli.md) and is NOT part of v0.2.3.
 
