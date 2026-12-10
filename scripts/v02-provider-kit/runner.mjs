@@ -402,7 +402,7 @@ export async function runV02Provider(target, options = {}) {
     },
     "core.projection": async () => {
       requiredValue(caps, "discovery");
-      if (!caps.core.get.selector) {
+      if (!caps.core.show.selector) {
         await fault(
           `sys/capabilities?select=${encodeURIComponent('{"include":["/type"]}')}`,
           [422, 405],

@@ -172,7 +172,7 @@ impl<S: BdpScope> Server<S> {
     }
 
     /// THE FOUR SELECTOR PARAMS ARE NOW CARRIED. `get` declares five query params
-    /// (core.lumen#get — `revision`, `include`, `omit`, `expand`, `select`) and this binding read
+    /// (core.lumen#show — `revision`, `include`, `omit`, `expand`, `select`) and this binding read
     /// only the first, passing `None` for the selector. A client projecting a read got `200` and a
     /// full representation: the silent-failure class, and four of this binding's dropped inputs at
     /// one site.

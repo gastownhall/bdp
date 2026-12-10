@@ -308,7 +308,7 @@ pub const PATH_WITNESS_ID: &str = "path-witness-id";
 
 /// The 13 core primitives, for sanity-checking the denominator against the spec surface.
 pub const CORE_PRIMITIVES: [&str; 13] = [
-    "get", "pull", "push", "call", "cancel", "create", "put", "patch", "delete", "list",
+    "show", "pull", "push", "call", "cancel", "create", "put", "patch", "delete", "list",
     "revisions", "export", "import",
 ];
 
@@ -1010,7 +1010,7 @@ pub struct InputLowering {
 /// here — and reading one as the other is how this check would acquire a false positive and then be
 /// widened to silence it.
 pub const LOWERED_UNDER_ANOTHER_NAME: &[(&str, &str, &str)] = &[(
-    "get",
+    "show",
     "selector",
     "lowered as the `select` query param. `get`'s annotation also carries `revision`, `include`, \
      `omit` and `expand`, none of which has a signature counterpart at all — so this annotation is \
@@ -1943,10 +1943,10 @@ mod tests {
                  parser cannot read makes the lowering checks pass by measuring nothing."
             );
         }
-        // And it must find the three declaration forms, not just one: `get` is `fn get<T>(`,
+        // And it must find the three declaration forms, not just one: `show` is `fn show<T>(`,
         // `push` is `command push(`, `put` is `idempotent command put(`. If a future rewrite
         // collapses them this still holds; if the parser regresses to one form, it fails.
-        assert!(signature_params("get").iter().any(|(n, _)| n == "resource"));
+        assert!(signature_params("show").iter().any(|(n, _)| n == "resource"));
         assert!(signature_params("push").iter().any(|(n, _)| n == "events"));
         assert!(signature_params("put").iter().any(|(n, _)| n == "body"));
     }
@@ -2088,7 +2088,7 @@ mod tests {
         // `referentialIntegrity`). Scope-DEPENDENT, so NOT in tests/gate.rs SCOPE_INDEPENDENT_ROWS.
         ("delete", &[400, 404, 409, 412]),
         ("export", &[400]),
-        ("get", &[400, 404, 410]),
+        ("show", &[400, 404, 410]),
         ("import", &[400]),
         ("list", &[400]),
         // 415 pins the request media type to application/json-patch+json, so any other type faults.
@@ -2321,7 +2321,7 @@ mod tests {
         // genuinely first in some op's `problem` list, and asserting a row that no longer exists
         // would make it fail forever while testing nothing. `get`'s list is now [404, 410, 414].
         assert!(
-            surface.contains(&SurfaceId::Fault("get".into(), 404)),
+            surface.contains(&SurfaceId::Fault("show".into(), 404)),
             "get/404 is the FIRST entry of get's `problem` status list — the off-by-one canary"
         );
     }
@@ -3040,7 +3040,7 @@ mod tests {
              the wire-side check built on it is measuring the wrong set: {fields:?}",
             fields.len()
         );
-        for want in ["get", "list", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push", "call", "cancel"] {
+        for want in ["show", "list", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push", "call", "cancel"] {
             assert!(
                 fields.iter().any(|f| f == want),
                 "{want:?} is missing from the parsed CoreCapabilities fields, so a conformant \
@@ -3306,7 +3306,7 @@ mod tests {
                  before updating WIRE_KEYS."
             }
         );
-        for want in ["get", "list", "pull", "create", "put", "patch", "delete", "export", "import"] {
+        for want in ["show", "list", "pull", "create", "put", "patch", "delete", "export", "import"] {
             assert!(
                 keys.iter().any(|k| k == want),
                 "{want:?} is a CoreCapabilities field the wire plainly does emit, but the scan \
@@ -3645,7 +3645,7 @@ mod tests {
             Route::Call(id) => Serving::Primitive("call", Some(id)),
             Route::Cancel(id) => Serving::Primitive("cancel", Some(id)),
             Route::Revisions(id) => Serving::Primitive("revisions", Some(id)),
-            Route::Get(id) => Serving::Primitive("get", Some(id)),
+            Route::Get(id) => Serving::Primitive("show", Some(id)),
             Route::Put(id) => Serving::Primitive("put", Some(id)),
             Route::Patch(id) => Serving::Primitive("patch", Some(id)),
             Route::Delete(id) => Serving::Primitive("delete", Some(id)),
@@ -3894,7 +3894,7 @@ mod tests {
                 .map(|(_, m, s)| format!("{m} {s}"))
                 .unwrap_or_default()
         };
-        assert_eq!(shape_of("get"), "GET /{}", "the bare parameterised resource family");
+        assert_eq!(shape_of("show"), "GET /{}", "the bare parameterised resource family");
         assert_eq!(shape_of("create"), "POST /-/create", "the fenced scope family, no parameter");
         assert_eq!(shape_of("pull"), "GET /{}/-/pull", "the fenced resource family, parameterised");
         // `render` must put the id in the slot rather than returning the template.

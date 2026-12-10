@@ -3,7 +3,7 @@
 The `stdlib` package holds the shared types and cross-cutting operations that sit above core. It has three parts:
 
 - **§1, the annotation model** — `Annotation`, and its two concrete kinds, `Comment` and `Label`.
-- **§2, the standard operations** — `query`, `search`, `graph`, `batch`, `count` and `getMany`, which extend core's primitive floor (`get` and `list`).
+- **§2, the standard operations** — `query`, `search`, `graph`, `batch`, `count` and `getMany`, which extend core's primitive floor (`show` and `list`).
 - **§3, surface-coverage operations** — the generic data and analysis commands of the native `bd serve` surface that are not core or `issue`: `kv`, `stale`, duplicate detection, `lint`, `deleteMany` and `reflect`.
 
 ## How to read this file
@@ -239,7 +239,7 @@ Because the id is not derived from the key, 0.2.3 does NOT get the guarantee tha
 
 ## §2. The standard operations
 
-These are the cross-cutting capabilities that sit **above** core's primitive floor. Core's floor is `get` plus `list(where: Filter)`: a flat conjunction, "the low bar every service supports" ([[core.lumen#list]]). The operations here are optional extras a service **may** advertise on top:
+These are the cross-cutting capabilities that sit **above** core's primitive floor. Core's floor is `show` plus `list(where: Filter)`: a flat conjunction, "the low bar every service supports" ([[core.lumen#list]]). The operations here are optional extras a service **may** advertise on top:
 
 | Op | What it adds |
 |---|---|
@@ -250,9 +250,9 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 | `count` | The aggregate reduction (a number, no bodies) that `issue` §2.A's `count` verb lowers to. |
 | `getMany` | A bulk point-read that reports which ids were missing (§2.6). |
 
-`exists` needs no op of its own: it is `count … > 0`. `getMany` does get its own op, because a `batch` of `get`s loses which ids were absent, and native `bd get <id>...` wants one snapshot partitioned by misses.
+`exists` needs no op of its own: it is `count … > 0`. `getMany` does get its own op, because a `batch` of `show`s loses which ids were absent, and native `bd get <id>...` wants one snapshot partitioned by misses.
 
-**How they are reached.** Each is an intrinsic operation (native, no stored implementation), addressed by its well-known path under this package (`stdlib/query`, …) and invoked through core `call` ([[core.lumen#call]]). A service lists the ops it offers in discovery, and one it does not advertise is simply absent. A floor service offers none of them, and `get` and `list` still work.
+**How they are reached.** Each is an intrinsic operation (native, no stored implementation), addressed by its well-known path under this package (`stdlib/query`, …) and invoked through core `call` ([[core.lumen#call]]). A service lists the ops it offers in discovery, and one it does not advertise is simply absent. A floor service offers none of them, and `show` and `list` still work.
 
 **CLI.** The package mounts its commands at the top of the `bd` tree (`cli.mount: "/"`), and each op has a simple `cli.name`. So the catalog renders `bd query`, `bd search`, `bd graph`, `bd batch` and `bd count` directly ([[core.lumen#discovery]]).
 
@@ -894,7 +894,7 @@ The bulk point-read that reports misses.
 
 Resolves many refs within one scope against a single consistent snapshot, and returns them split into `found` and `missing`.
 
-Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot, returned as `found` + `missing`. A plain batch of `get`s loses which ids were absent and the alias→target correlation; `getMany` returns the miss set explicitly and tags each hit with the ref the caller passed. Each ref resolves exactly as [[core.lumen#get]] (the alias overlay, a pinned `rev`), and `select` projects each hit. (`stdlib/getMany`; `cli.name: "get"` → `bd get <id>...`.)
+Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot, returned as `found` + `missing`. A plain batch of `show`s loses which ids were absent and the alias→target correlation; `getMany` returns the miss set explicitly and tags each hit with the ref the caller passed. Each ref resolves exactly as [[core.lumen#show]] (the alias overlay, a pinned `rev`), and `select` projects each hit. (`stdlib/getMany`; `cli.name: "get"` → `bd get <id>...`.)
 
 ```lumen!
 ---: |
@@ -915,7 +915,7 @@ fn getMany(
   -> GetManyResult
 ```
 
-A plain batch of `get`s loses which ids were absent, and loses which alias resolved to which target. `getMany` returns the misses explicitly and tags each hit with the ref the caller passed. Each ref resolves exactly as [[core.lumen#get]] does (the alias overlay, a pinned `rev`), and `select` projects each hit.
+A plain batch of `show`s loses which ids were absent, and loses which alias resolved to which target. `getMany` returns the misses explicitly and tags each hit with the ref the caller passed. Each ref resolves exactly as [[core.lumen#show]] does (the alias overlay, a pinned `rev`), and `select` projects each hit.
 
 Its CLI name is `get`, so `bd get <id>...` with several ids lands here.
 
@@ -927,13 +927,13 @@ applies-to: ["#getMany", "#MissingRef"]
 
 #### How a ref is partitioned
 
-A ref is partitioned by how it resolves, as [[core.lumen#get]] resolves it:
+A ref is partitioned by how it resolves, as [[core.lumen#show]] resolves it:
 
 - A ref that resolves is a `found` hit. That includes a pinned `rev` naming a tombstone revision, or a pinned earlier live revision.
 - An unpinned ref whose target is retired is `missing` with `retired: true` (the 410 case).
 - A ref that does not resolve (never existed, or a pinned `rev` that does not exist) is `missing` without `retired` (the 404 case).
 
-On a `reusable` or `unversioned` scope, retired and never-existed collapse, so `retired` is unreachable there, exactly as core `get`'s 410 is.
+On a `reusable` or `unversioned` scope, retired and never-existed collapse, so `retired` is unreachable there, exactly as core `show`'s 410 is.
 
 ```yaml
 id: req.getmany-whole-request-fault
@@ -1027,7 +1027,7 @@ Several of these ops **generalise** an issue-flavoured native command: the gener
 
 A general-purpose, scoped key-value entry: arbitrary string data under a dotted key, outside the domain model (native `bd kv`).
 
-A general-purpose scoped key-value entry — arbitrary string data under a dotted key, outside the domain model (native `bd kv`). Modelled as a RESOURCE: `get`/`put`/`list`/`delete` are the generic primitives, and the CLI sugars `kv get/set/list/clear` (cli.name-mounted) onto them — so no new ops are needed. Distinct from ops `config` (operational settings): kv is user DATA, and the two MUST NOT share keys.
+A general-purpose scoped key-value entry — arbitrary string data under a dotted key, outside the domain model (native `bd kv`). Modelled as a RESOURCE: `show`/`put`/`list`/`delete` are the generic primitives, and the CLI sugars `kv get/set/list/clear` (cli.name-mounted) onto them — so no new ops are needed. Distinct from ops `config` (operational settings): kv is user DATA, and the two MUST NOT share keys.
 
 ```lumen!
 ---: A general-purpose scoped key-value entry.
@@ -1037,7 +1037,7 @@ type KvEntry is Bead {
 }
 ```
 
-It is modelled as a **resource**, so it needs no new ops. `get`, `put`, `list` and `delete` are the generic primitives, and the CLI maps `kv get`, `kv set`, `kv list` and `kv clear` onto them. It is distinct from the `ops` package's `config`, which holds operational settings: `kv` is user data.
+It is modelled as a **resource**, so it needs no new ops. `show`, `put`, `list` and `delete` are the generic primitives, and the CLI maps `kv get`, `kv set`, `kv list` and `kv clear` onto them. It is distinct from the `ops` package's `config`, which holds operational settings: `kv` is user data.
 
 ```yaml
 id: req.kv-config-disjoint
@@ -1455,7 +1455,7 @@ type DeleteOutcome = {
 
 #### Single id or many: how the CLI chooses
 
-`bd get` and `bd delete` route a **single** id to the core primitive (`get` returns `rep`, `delete` returns `DeleteResult`), and **multiple** ids to these `stdlib` ops (`getMany` returns `GetManyResult`, `deleteMany` returns `[DeleteOutcome]`). The output shape follows the number of ids. A client whose scope does not advertise `stdlib` fans the multi-id form out to one core call per id, and builds the partition or outcome list itself.
+`bd get` and `bd delete` route a **single** id to the core primitive (`show` returns `rep`, `delete` returns `DeleteResult`), and **multiple** ids to these `stdlib` ops (`getMany` returns `GetManyResult`, `deleteMany` returns `[DeleteOutcome]`). The output shape follows the number of ids. A client whose scope does not advertise `stdlib` fans the multi-id form out to one core call per id, and builds the partition or outcome list itself.
 
 ### §3.6 `reflect`
 

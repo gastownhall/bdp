@@ -11,6 +11,15 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **The `get` primitive is renamed `show`.** "BDP get" and HTTP `GET` were hard to tell apart in
+  speech and prose. The primitive is still read by `GET /{id}`; only its name moves. On the wire:
+  - the discovery member `Capabilities.core.get` is now `core.show` (its type `GetCaps` is now
+    `ShowCaps`, same members);
+  - the OpenAPI `operationId` is `show`;
+  - the optional body-form read is `POST /{id}/-/show`.
+
+  A service advertises `show`, and a client reads `core.show`. Package operations and CLI names
+  that contain `get` (stdlib `getMany`, `ops/config/get`, `bd kv get`) are unchanged.
 - **Paging without re-sending the query.** Before this change every next-page request re-sent the
   filter, order and projection, and nothing said what a service did with them; two services
   disagreed (one refused a changed filter, one silently served it). Three parts:

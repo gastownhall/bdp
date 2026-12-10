@@ -2,7 +2,7 @@
 
 Versions of the BDP **stdlib** pack (`packs/stdlib/stdlib.lumen`) — the shared
 types and cross-cutting operations that sit above the core primitive floor
-(`get` + `list`). This is pre-1.0 and `status: draft`: each entry marks what moved
+(`show` + `list`). This is pre-1.0 and `status: draft`: each entry marks what moved
 so an implementer tracking the pack in parallel can diff against it. The pack is
 tagged independently as `bdp-stdlib-*` (a monorepo stopgap until the package
 system is real); this log opens with the 0.2.3 line and does not reconstruct

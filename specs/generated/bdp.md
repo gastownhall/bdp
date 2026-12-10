@@ -157,7 +157,7 @@ is the representation, [rep](core.md#rep) — the protocol envelope around a
 `body: T`. So `ref<T>` is the by-reference form and `rep<T>` is the by-value form,
 and [Resource](core.md#Resource) is the untyped representation, `rep<any>`.
 
-[get](core.md#get) resolves a `ref<T>` to a `rep<T>`. It is safe — it never changes
+[show](core.md#show) resolves a `ref<T>` to a `rep<T>`. It is safe — it never changes
 anything — and it has no declared failure: it returns the representation or it
 faults with a [Problem](core.md#Problem). A read can carry a selector that keeps only
 part of the representation, and a projected read gets its own cacheable identity.
@@ -344,7 +344,7 @@ user-defined callable. A service advertises which it offers.
   provenance. Whether a retired id may be minted again is the scope's declared id
   model ([IdModel](core.md#IdModel)), not a property of `delete` — never under
   `permanent`, possibly under `reusable` (§1).
-- [get](core.md#get), [list](core.md#list) and [revisions](core.md#revisions) are the
+- [show](core.md#show), [list](core.md#list) and [revisions](core.md#revisions) are the
   reads — one resource, a scope's current resources, and one resource's history.
 
 The write operations take guards, and every guard rides the request line — a
@@ -358,7 +358,7 @@ the write applies only if nothing is there, and a collision faults
 one id-taken handler. `precondition` (`?precondition=`) is a state guard: the
 write applies only if the current resource satisfies a flat-AND filter, and a miss
 faults `precondition-failed` (412). There is no revision-keyed read cursor; a
-specific revision is read with `get` under `?revision=`.
+specific revision is read with `show` under `?revision=`.
 
 ## 9. Change events and the changefeed
 
@@ -447,7 +447,7 @@ as a missing one — are gathered in the reference's conformance checklist. Id
 permanence is not among them: whether a retired id is ever reused is a scope-wide
 trait (the id model, §1), held under `permanent` and not under `reusable`.
 
-There are no fixed tiers. The floor is `get` and a readable `/sys/capabilities`;
+There are no fixed tiers. The floor is `show` and a readable `/sys/capabilities`;
 everything else — list, the writes, pull and push, the operation calls, and export
 and import — is offered à la carte. A service advertises exactly what it offers
 through discovery (its [Capabilities](core.md#Capabilities)): a primitive is supported if and

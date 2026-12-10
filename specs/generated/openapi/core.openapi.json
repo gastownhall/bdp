@@ -9,7 +9,7 @@
   "paths": {
     "/{id}": {
       "get": {
-        "operationId": "get",
+        "operationId": "show",
         "summary": "Safe point read — resolve a `ref<T>` to the current representation `rep<T>`.",
         "tags": [
           "Core"
@@ -826,7 +826,7 @@
     "/{id}/-/revisions": {
       "get": {
         "operationId": "revisions",
-        "summary": "The history of one resource — id-targeted like `get`, list-shaped like `list`.",
+        "summary": "The history of one resource — id-targeted like `show`, list-shaped like `list`.",
         "tags": [
           "Core"
         ],
@@ -3531,7 +3531,7 @@
         "additionalProperties": false
       },
       "Capabilities": {
-        "description": "What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource.",
+        "description": "What a scope advertises through discovery — read it by `show` on the well-known `/sys/capabilities` resource.",
         "type": "object",
         "properties": {
           "core": {
@@ -3551,8 +3551,8 @@
         "description": "The `core` primitive capabilities, à la carte.",
         "type": "object",
         "properties": {
-          "get": {
-            "$ref": "#/components/schemas/GetCaps"
+          "show": {
+            "$ref": "#/components/schemas/ShowCaps"
           },
           "list": {
             "$ref": "#/components/schemas/ListCaps"
@@ -3592,7 +3592,7 @@
           }
         },
         "required": [
-          "get"
+          "show"
         ],
         "additionalProperties": false
       },
@@ -3646,8 +3646,8 @@
           "reusable"
         ]
       },
-      "GetCaps": {
-        "description": "Limits advertised for `get`.",
+      "ShowCaps": {
+        "description": "Limits advertised for `show`.",
         "type": "object",
         "properties": {
           "selector": {

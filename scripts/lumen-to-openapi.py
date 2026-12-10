@@ -17,7 +17,7 @@ out_path = sys.argv[2] if len(sys.argv) > 2 else None
 
 # route table (Appendix D §13.1): operationId -> literal path template
 ROUTES = {
-    "get": "/{id}", "create": "/-/create", "put": "/{id}", "patch": "/{id}",
+    "show": "/{id}", "create": "/-/create", "put": "/{id}", "patch": "/{id}",
     "delete": "/{id}", "list": "/-/list", "revisions": "/{id}/-/revisions",
     "call": "/{opPath}/-/call", "cancel": "/{asyncResultId}/-/cancel",
     "pull": "/{channel}/-/pull", "push": "/{channel}/-/push", "export": "/-/export", "import": "/-/import",
