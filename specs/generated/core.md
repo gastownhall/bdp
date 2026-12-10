@@ -1094,7 +1094,7 @@ Three PATTERN types fix it — the read has exactly one wire shape:
 
 | pattern | type | wire | notes |
 |---|---|---|---|
-| windowed | `Page<T>` | `application/json` | one request → one window ([Page](#Page)) |
+| windowed | `page<T>` | `application/json` | one request → one `Page` window ([Page](#Page)) |
 | bulk | `jsonl<T>` | `application/jsonl` | the whole sequence, one `T` per line |
 | live | `sse<T>` | `text/event-stream` | follow the feed as it grows |
 
@@ -1104,10 +1104,10 @@ What each read declares:
 |---|---|---|
 | `pull` | `source<T>` | `page` · `jsonl` · `sse` |
 | stdlib `query` | `snapshot<Resource>` | `page` · `jsonl` |
-| `list`, `revisions` | `Page<Resource>` | `page` |
+| `list`, `revisions` | `page<Resource>` | `page` |
 | `export` | `jsonl<ExportRecord>` | `jsonl` |
 
-`page` and `jsonl` are PULL/drainable, so they fit a live feed or a finite cut. `sse` is the only PUSH encoding — it follows a live edge — so only a `source<T>` (or a read declaring `sse<T>`) carries it: a finite cut has nothing to follow, so the invalid cell is unrepresentable in the type, not merely a runtime fault (the `400` survives as the raw-wire guard for a client that hand-forges `?format=sse`). The same holds for `jsonl` on `list` and `revisions`, whose type is `Page<Resource>`. `page<T>` names the `page` pattern of a sequence type; it is NOT a new type — it is the existing `Page` window ([Page](#Page)) parameterized on `T` (shorthand for `Page<T>`).
+`page` and `jsonl` are PULL/drainable, so they fit a live feed or a finite cut. `sse` is the only PUSH encoding — it follows a live edge — so only a `source<T>` (or a read declaring `sse<T>`) carries it: a finite cut has nothing to follow, so the invalid cell is unrepresentable in the type, not merely a runtime fault (the `400` survives as the raw-wire guard for a client that hand-forges `?format=sse`). The same holds for `jsonl` on `list` and `revisions`, whose type is `page<Resource>`. The three pattern types are spelled alike, in lowercase. `page<T>` adds no new shape: its body is the existing `Page` window ([Page](#Page)) parameterized on `T`.
 
 The reads of a finite cut — `list`, `revisions`, `export` and the stdlib `query` — are called SNAPSHOT reads throughout, whichever of these types each declares.
 
@@ -1970,13 +1970,13 @@ return (`retired: true`, `body: null`) and is reachable by pinning that `Rev`.
 
 > **Open** — the CLIENT side of the recycled-id retry. A `reusable` scope must now > advertise a guard on `delete` ([IdModel](#IdModel)), so the mechanism is always > there; what is not yet stated is whether a client retrying a `delete` under `reusable` > MUST use it. Offering a guard does not oblige anyone to reach for it, and an unguarded > retry stays unsafe: A deletes X, the response is lost, B legitimately takes the freed > id, and A's retry destroys B's resource — reporting success, so A cannot learn it from > the result. `delete`'s idempotency makes the STATUS stable, never the effect. The > obligation would sit beside the reference rule in [IdModel](#IdModel). Note that on a > `reusable` scope the guard is the ONLY such instrument: the parallel safety net for a > reference, a pinned revision, does not exist there, because `reusable` requires > `unversioned` ([ScopeCapabilities](#ScopeCapabilities)). That makes the question sharper, not > softer — there is nothing else for a careful client to reach for.
 
-A collection of current resources in a scope — a FINITE cut, read one `Page<Resource>` at a time. `where` is a Filter (the flat low bar every service supports); the full boolean/traversal `query` is a stdlib capability (query). Snapshot — `--format page` only; `jsonl` and `sse` fault `400` (a windowed resource read, not a bulk stream).
+A collection of current resources in a scope — a FINITE cut, read one `page<Resource>` at a time. `where` is a Filter (the flat low bar every service supports); the full boolean/traversal `query` is a stdlib capability (query). Snapshot — `--format page` only; `jsonl` and `sse` fault `400` (a windowed resource read, not a bulk stream).
 
 <a id="list"></a>
 
 ### `list`
 
-A collection of current resources in a scope — a FINITE cut, read one Page<Resource> at a time.
+A collection of current resources in a scope — a FINITE cut, read one page<Resource> at a time.
 
 ```lumen
 fn list(
@@ -2004,7 +2004,7 @@ fn revisions(
     resource: unpinned<any>,
     select?:  selector,
     request?: ReadRequest
-  ) -> Page<Resource>
+  ) -> page<Resource>
 ```
 
 | Parameter | Type | Description |
@@ -2013,7 +2013,7 @@ fn revisions(
 | `select?` | `selector` | Projection per revision — ids-only vs full representations. |
 | `request?` | `ReadRequest` | Streaming controls — resume cursor, limit, transport (`page` only). |
 
-**Returns** `Page<Resource>` — One finite page of a stream — the windowed floor every service offers: one request, one page, nothing held open.
+**Returns** `page<Resource>` — An untyped representation — `rep<any>`. Used where the body type is unknown or open (a mixed listing, a generic read).
 
 **Read-shaping & patch bodies (shared by the reads above).**
 

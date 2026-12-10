@@ -1413,7 +1413,7 @@ Three PATTERN types fix it — the read has exactly one wire shape:
 
 | pattern | type | wire | notes |
 |---|---|---|---|
-| windowed | `Page<T>` | `application/json` | one request → one window ([[core.lumen#Page]]) |
+| windowed | `page<T>` | `application/json` | one request → one `Page` window ([[core.lumen#Page]]) |
 | bulk | `jsonl<T>` | `application/jsonl` | the whole sequence, one `T` per line |
 | live | `sse<T>` | `text/event-stream` | follow the feed as it grows |
 
@@ -1423,7 +1423,7 @@ What each read declares:
 |---|---|---|
 | `pull` | `source<T>` | `page` · `jsonl` · `sse` |
 | stdlib `query` | `snapshot<Resource>` | `page` · `jsonl` |
-| `list`, `revisions` | `Page<Resource>` | `page` |
+| `list`, `revisions` | `page<Resource>` | `page` |
 | `export` | `jsonl<ExportRecord>` | `jsonl` |
 
 `page` and `jsonl` are PULL/drainable, so they fit a live feed or a finite cut. `sse` is
@@ -1431,9 +1431,9 @@ the only PUSH encoding — it follows a live edge — so only a `source<T>` (or 
 declaring `sse<T>`) carries it: a finite cut has nothing to follow, so the invalid cell
 is unrepresentable in the type, not merely a runtime fault (the `400` survives as the
 raw-wire guard for a client that hand-forges `?format=sse`). The same holds for `jsonl`
-on `list` and `revisions`, whose type is `Page<Resource>`. `page<T>` names the `page`
-pattern of a sequence type; it is NOT a new type — it is the existing `Page` window
-([[core.lumen#Page]]) parameterized on `T` (shorthand for `Page<T>`).
+on `list` and `revisions`, whose type is `page<Resource>`. The three pattern types are
+spelled alike, in lowercase. `page<T>` adds no new shape: its body is the existing `Page`
+window ([[core.lumen#Page]]) parameterized on `T`.
 
 The reads of a finite cut — `list`, `revisions`, `export` and the stdlib `query` — are
 called SNAPSHOT reads throughout, whichever of these types each declares.
@@ -2678,14 +2678,14 @@ return (`retired: true`, `body: null`) and is reachable by pinning that `Rev`.
 
 #### `list`
 
-A collection of current resources in a scope — a FINITE cut, read one `Page<Resource>` at a time. `where` is a Filter (the flat low bar every service supports); the full boolean/traversal `query` is a stdlib capability ([[stdlib.lumen#query]]). Snapshot — `--format page` only; `jsonl` and `sse` fault `400` (a windowed resource read, not a bulk stream).
+A collection of current resources in a scope — a FINITE cut, read one `page<Resource>` at a time. `where` is a Filter (the flat low bar every service supports); the full boolean/traversal `query` is a stdlib capability ([[stdlib.lumen#query]]). Snapshot — `--format page` only; `jsonl` and `sse` fault `400` (a windowed resource read, not a bulk stream).
 
 ```lumen!
 ---
 bdp:
   kind: primitive
   primitive: list
-about: A collection of current resources in a scope — a FINITE cut, read one Page<Resource> at a time.
+about: A collection of current resources in a scope — a FINITE cut, read one page<Resource> at a time.
 openapi:
   operationId: list
   method: GET
@@ -2753,7 +2753,7 @@ fn list(
     sort?:   [ SortKey ],
     ---: Streaming controls — resume cursor, limit, transport (`page` only).
     request?: ReadRequest
-  ) -> Page<Resource>
+  ) -> page<Resource>
 ```
 
 - `sort` — Server-side ordering — an ordered list of sort keys, primary first, each next breaking ties (offered iff `ListCaps.sort`); a `sort` on a scope advertising `sort: false` faults `400` (`invalid-parameter`).
@@ -2816,7 +2816,7 @@ fn revisions(
     select?:  selector,
     ---: Streaming controls — resume cursor, limit, transport (`page` only).
     request?: ReadRequest
-  ) -> Page<Resource>
+  ) -> page<Resource>
 ```
 
 **Read-shaping & patch bodies (shared by the reads above).**
