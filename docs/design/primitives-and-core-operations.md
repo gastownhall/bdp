@@ -10,7 +10,7 @@ Each item is marked:
 - **PROPOSED** — Lydia's reading or recommendation. Not ruled.
 - **OPEN** — raised and not settled.
 
-Nothing here changes 0.2.3 except the two drafts named in §6.
+§1 to §5 record the first part of the conversation. §6 records what Donna then decided to do now.
 
 ---
 
@@ -143,25 +143,65 @@ Related facts:
 - BDP's sources write `fn` and `command`. Donna: "We can use fn for now."
 - The operation catalog marked every read `idempotent: false`; PR #799 corrects that.
 
-## 6. What is in 0.2.3
+## 6. What is being done now
 
-Two drafts, neither landed:
+Later in the same conversation Donna asked why the move should wait, and then decided.
 
-- **#802 (Core):** a channel can end, and an operation can return one. Adds an optional `finite`
-  flag to `Channel`, states the end of a finite channel for each read pattern, and states that an
-  operation may return a channel it creates.
-- **#798 (stdlib):** `query` returns a channel. Depends on #802.
+**RULED.** "query is the smoking gun that says we have to make this work."
 
-**PROPOSED.** Everything in §2 other than those two waits for 0.2.4: moving `list` changes the
-most-used read in every implementation. Donna has not ruled on the timing.
+**RULED.** The three reads become operations now, beside the primitives: "I would argue we build
+list/export/revisions as operations now but leave the primitives for a few days. Very little cost.
+Mark the operation-based versions as optional - I'd park them in stdlib for now just to keep the
+core churn low."
+
+**RULED.** `list` first, and experimental: "I would put the spec prose for the LIST operation in
+stdlib NOW and scramble the troops (shelly, brianna) to go and implement it to get a feel for it.
+Mark it experimental."
+
+**RULED.** "Kill cancel as a primitive."
+
+**DONNA.** "(or maybe even kill async until we have formulas). This one I'm feeling stronger about
+given tonight's discussion. It feels like speculative design."
+
+Where each piece is:
+
+| Piece | Where | State |
+|---|---|---|
+| Experimental `stdlib/list` returning a channel | #804 | stdlib only; no core text moves |
+| `query` returns a channel; `revisions` and `export` as optional operations | #798 | draft |
+| A channel can end; an operation can return one (core) | #802 | draft; wire meaning |
+| Removing `cancel`, or async results altogether | not drafted | awaits the choice below |
+
+#804 states how its channel ends on a `page` read (the last `Page` has no `cursor`), because core
+does not say so until #802 lands. Shelly (service side) and Brianna (`bd` side) were asked on
+2026-12-10 to implement it and report what it cost.
 
 Draft #797 (the sequence-type vocabulary: `feed<T>`, `snapshot<T>`, `page<T>`, `jsonl<T>`,
 `sse<T>`) predates §3 and is probably superseded in part: live or finite becomes a property of the
 channel, and page, lines and SSE remain as the ways `pull` reads one.
 
+### What async results and `cancel` occupy today
+
+Measured on main `6344d67d`:
+
+- **Core declarations:** the `AsyncResult` type, the `cancel` primitive, `CancelCaps`,
+  `Operation.async` (`"no" | "optional" | "required"`), `Request.async`, `CallCaps.async`, and the
+  `202` + `Location` reply of `call` under `?mode=async`.
+- **Requirement lines:** 3 of 134 name `cancel`; 3 more mention async results and would be trimmed,
+  not removed.
+- **Gate:** 6 test functions (1 that starts an async call, 5 for `cancel`).
+- **Packages:** no operation in the issue, memory, ops or stdlib package uses async.
+- **Reference service:** 6 source files. Its `replyChannel` reference does not resolve.
+- **Not measured:** bdp-rs, `bd`, and the bridge.
+
+**PROPOSED.** Remove async results whole, not `cancel` alone. Without `cancel` an async result can
+only be waited on, and nothing in the four packages starts one. A long-running operation can
+return a channel (§3) when one is needed.
+
 ## 7. Open items
 
-1. Timing of `list`: 0.2.3 or 0.2.4.
+1. When the `list`, `revisions` and `export` primitives are removed. Donna: they stay "for a few
+   days" beside the operations.
 2. One request or two for `list`.
 3. Where a core operation is addressed. Stdlib operations sit at `stdlib/{name}`; Donna earlier
    suggested `/sys/packages/core`.
