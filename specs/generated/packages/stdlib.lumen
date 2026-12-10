@@ -246,7 +246,7 @@ type MissingRef = {
   retired?: bool
 }
 
-/// description: Experimental: the current resources in a scope, as a channel.
+/// description: Experimental: the current resources in a scope — the first of them, and a channel for the rest.
 /// bdp.path: stdlib/list
 fn list(
     /// description: Where to look.
@@ -259,8 +259,20 @@ fn list(
     sort?: [ SortKey ],
 
     /// description: Projects each resource.
-    select?: selector
-  ) -> ref<Channel>
+    select?: selector,
+
+    /// description: The most resources to return in the reply itself; `0` puts the whole result on the channel.
+    limit?: integer
+  ) -> ListResult
+
+/// description: Experimental: the result of `list` — the first matching resources, and a channel for the rest.
+type ListResult = {
+  /// description: The first matching resources, in order; each a representation projected under `select`.
+  initial:  [ Resource ],
+
+  /// description: Carries the resources after `initial`, read with `pull`; absent when `initial` is all of them.
+  channel?: ref<Channel>
+}
 
 /// description: A general-purpose scoped key-value entry.
 type KvEntry is Bead {

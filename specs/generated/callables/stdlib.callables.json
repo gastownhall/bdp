@@ -180,7 +180,7 @@
       "operation": "list",
       "safe": true,
       "idempotent": false,
-      "summary": "Experimental: the current resources in a scope, as a channel.",
+      "summary": "Experimental: the current resources in a scope — the first of them, and a channel for the rest.",
       "parameters": [
         {
           "name": "scope",
@@ -201,9 +201,14 @@
           "name": "select",
           "type": "selector",
           "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
         }
       ],
-      "returns": "ref<Channel>"
+      "returns": "ListResult"
     },
     {
       "path": "stdlib/stale",

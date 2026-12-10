@@ -387,6 +387,25 @@
       ],
       "additionalProperties": false
     },
+    "ListResult": {
+      "description": "Experimental: the result of `list` — the first matching resources, and a channel for the rest.",
+      "type": "object",
+      "properties": {
+        "initial": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/Resource"
+          }
+        },
+        "channel": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        }
+      },
+      "required": [
+        "initial"
+      ],
+      "additionalProperties": false
+    },
     "KvEntry": {
       "description": "A general-purpose scoped key-value entry.",
       "type": "object",

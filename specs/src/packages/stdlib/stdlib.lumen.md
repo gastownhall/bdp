@@ -249,7 +249,7 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 | `batch` | Many invocations in one request, atomic or best-effort. |
 | `count` | The aggregate reduction (a number, no bodies) that `issue` §2.A's `count` verb lowers to. |
 | `getMany` | A bulk point-read that reports which ids were missing (§2.6). |
-| `list` | **Experimental.** Core's `list` as an operation that returns a channel, read with core `pull` (§2.7). The core primitive is unchanged. |
+| `list` | **Experimental.** Core's `list` as an operation: the reply carries the first resources, and a channel, read with core `pull`, carries the rest (§2.7). The core primitive is unchanged. |
 
 `exists` needs no op of its own: it is `count … > 0`. `getMany` does get its own op, because a `batch` of `get`s loses which ids were absent, and native `bd get <id>...` wants one snapshot partitioned by misses.
 
@@ -901,26 +901,31 @@ type MissingRef = {
 
 **Experimental.** This section is a trial of a design, published so that it can be implemented and judged. It may change or be withdrawn in any revision. Nothing else in this specification depends on it.
 
-The design under trial: an operation whose result is a sequence returns a **channel**, and the caller reads the channel with core `pull` ([[core.lumen#pull]]). `list` is the first operation written this way. It does the same read as the core `list` primitive ([[core.lumen#list]]), which is unchanged and remains the read every service offers.
+The design under trial: an operation whose result is a sequence answers with the **first part of the sequence**, and with a **channel** for the rest when there is more. The caller reads the channel with core `pull` ([[core.lumen#pull]]). `list` is the first operation written this way. It does the same read as the core `list` primitive ([[core.lumen#list]]), which is unchanged and remains the read every service offers.
 
 ```http
-POST /stdlib/list/-/call         →  a reference to a channel
-GET  /{channel}/-/pull?limit=50  →  the first page
-GET  /{channel}/-/pull?after=…   →  the next page
+POST /stdlib/list/-/call         →  the first resources, and a channel if more remain
+GET  /{channel}/-/pull?limit=50  →  the next page
+GET  /{channel}/-/pull?after=…   →  the page after that
 ```
 
-The filter, sort and projection travel once, in the call. Each page request is a plain `GET` that carries only a position and a size.
+A result that fits in the reply takes one request and makes no channel. The filter, sort and projection travel once, in the call. Each later page is a plain `GET` that carries only a position and a size.
 
-The three messages in full. The call carries its arguments in the usual `call` envelope ([[core.lumen#call]]); an argument left out takes its default. The reply is `call`'s usual outcome, and its value is a reference whose `id` is the channel's id. That id, read as a path from the root, is the `pull` address.
+The operation has only the `call` form, a `POST`. It has no `GET` form.
+
+The messages in full. The call carries its arguments in the usual `call` envelope ([[core.lumen#call]]); an argument left out takes its default. The reply is `call`'s usual outcome, and its value is a [[#ListResult]]. The channel's id, read as a path from the root, is the `pull` address.
 
 ```http
 POST /stdlib/list/-/call
 { "arguments": [
     { "name": "where", "value": { …a Filter… } },
-    { "name": "sort",  "value": [ { "field": "updatedAt", "direction": "desc" } ] } ] }
+    { "name": "sort",  "value": [ { "field": "updatedAt", "direction": "desc" } ] },
+    { "name": "limit", "value": 50 } ] }
 
 200
-{ "outcome": { "kind": "success", "value": { "id": "…the channel's id…" } }, … }
+{ "outcome": { "kind": "success", "value": {
+    "initial": [ { …a resource… }, { …a resource… } ],
+    "channel": { "id": "…the channel's id…" } } }, … }
 
 GET /…the channel's id…/-/pull?limit=50
 
@@ -930,9 +935,8 @@ GET /…the channel's id…/-/pull?limit=50
 
 What the trial is meant to find out:
 
-- what it costs a service to make, fill and retire a channel for each call;
+- how often a channel is made at all, and what it costs a service to make, fill and retire one;
 - how a service names such a channel;
-- whether two requests for the first page is acceptable for the most common read;
 - who may read the channel besides the caller that made it;
 - how still the result has to hold: settled at the call, fixed as it is delivered (the rule below), or less.
 
@@ -964,17 +968,31 @@ applies-to: ["#list"]
 
 #### The call is a read and may be retried
 
-The operation reads; the only thing it makes is its own channel. A client MAY send the call again after a lost reply. Each call makes its own channel, and a channel that is never read is the service's to retire.
+The operation reads; the only thing it may make is its own channel. A client MAY send the call again after a lost reply. Each call makes its own channel, and a channel that is never read is the service's to retire.
+
+```yaml
+id: req.list-op-result
+type: requirement
+applies-to: ["#list", "#ListResult"]
+```
+
+#### The reply carries the first resources, and a channel only when more remain
+
+The result is the current resources in `scope` that match `where`, ordered by `sort` and projected by `select`: the same resources, in the same order and the same projection, as the core `list` primitive returns for the same arguments.
+
+`initial` holds the first of them, at most `limit`. The scope's `ListCaps.maxLimit` bounds `limit` as it bounds the primitive's, and a call without `limit` gets the page size the primitive would give. A `limit` of `0` asks for none, so the whole result is on the channel.
+
+`channel` is present exactly when resources remain after `initial`. An absent `channel` means `initial` is the whole result, and the service makes no channel.
 
 ```yaml
 id: req.list-op-channel
 type: requirement
-applies-to: ["#list"]
+applies-to: ["#list", "#ListResult"]
 ```
 
-#### The result is a channel
+#### The channel carries the rest
 
-The operation returns a reference to a `source` channel ([[core.lumen#Channel]]) that the service creates for the call. The channel carries one event for each current resource in `scope` that matches `where`, ordered by `sort` and projected by `select`: the same resources, in the same order and the same projection, as the core `list` primitive returns for the same arguments. The caller reads it with `pull`. The channel's id is the service's to choose and is opaque to the caller.
+`channel` refers to a `source` channel ([[core.lumen#Channel]]) that the service creates for the call. It carries one event for each resource after `initial`, in the same order, so its first event is the resource that follows the last one in `initial`. The caller reads it with `pull`. The channel's id is the service's to choose and is opaque to the caller.
 
 ```yaml
 id: req.list-op-page
@@ -984,7 +1002,7 @@ applies-to: ["#list"]
 
 #### A page of the channel is a page of core `list`
 
-Each event is the resource's representation itself, projected under `select`, with nothing wrapped around it. So the `items` of a `Page` of this channel are what the `items` of a core `list` page are. The `Page` does not carry `head`. A `pull` with neither `after` nor `from` starts at the first event. The scope's `ListCaps.maxLimit` bounds `limit` on this channel as it bounds the primitive's, and a `pull` without `limit` gets the page size the primitive would give.
+Each event is the resource's representation itself, projected under `select`, with nothing wrapped around it. So the `items` of a `Page` of this channel are what `initial` holds, and what the `items` of a core `list` page are. The `Page` does not carry `head`. A `pull` with neither `after` nor `from` starts at the channel's first event. `ListCaps.maxLimit` bounds `limit` on a `pull` of this channel too, and a `pull` without `limit` gets the page size the primitive would give.
 
 A cursor of this channel means nothing without the channel's id. A client that hands a cursor to its user to resume with hands over both.
 
@@ -1006,7 +1024,7 @@ applies-to: ["#list"]
 
 #### A delivered position is fixed
 
-Once a position has been delivered it is fixed: a later read of that position delivers the same resource, at the same place in the order. Positions not yet delivered are not fixed. So a service has a choice. It MAY settle the whole result at the call (the matching resources and their order) and project each page as it is read. Or it MAY work the result out as the caller reads, keeping only what it has delivered.
+Once a position has been delivered it is fixed: a later read of that position delivers the same resource, at the same place in the order. The resources in `initial` are delivered, so the channel never repeats one of them. Positions not yet delivered are not fixed. So a service has a choice. It MAY settle the whole result at the call (the matching resources and their order) and project each page as it is read. Or it MAY work the result out as the caller reads, keeping only what it has delivered.
 
 Two things are left to the service during the trial. A later read of a delivered position MAY carry the representation first delivered or the resource's current one. And whether a resource written while the read is in progress appears is not specified, as it is not for the core `list` primitive.
 
@@ -1024,12 +1042,12 @@ The caller that made the channel can read it. Whether any other caller can is th
 
 #### `list`
 
-Experimental: the current resources in a scope, as a channel.
+Experimental: the current resources in a scope — the first of them, and a channel for the rest.
 
-The operation form of core `list`. It takes the same `scope`, `where`, `sort` and `select`. It takes no `ReadRequest`: position, size and pattern belong to `pull`. (`stdlib/list`.)
+The operation form of core `list`. It takes the same `scope`, `where`, `sort` and `select`, and a `limit` for the first resources. It takes no `ReadRequest`: position and pattern belong to `pull`. (`stdlib/list`.)
 
 ```lumen!
----: Experimental: the current resources in a scope, as a channel.
+---: Experimental: the current resources in a scope — the first of them, and a channel for the rest.
 ---bdp.path: stdlib/list
 fn list(
     ---: Where to look.
@@ -1042,10 +1060,30 @@ fn list(
     sort?: [ SortKey ],
 
     ---: Projects each resource.
-    select?: selector
+    select?: selector,
+
+    ---: The most resources to return in the reply itself; `0` puts the whole result on the channel.
+    limit?: integer
   )
-  ---: A channel that carries the matching resources in order and then ends; read it with `pull`.
-  -> ref<Channel>
+  ---: The first matching resources, and a channel for the rest when more remain.
+  -> ListResult
+```
+
+#### `ListResult`
+
+Experimental: the result of [[#list]] — the first matching resources, and a channel that carries the rest.
+
+The shape under trial for any operation whose result is a sequence: the start of the sequence in the reply, and a channel only when the reply could not hold it all.
+
+```lumen!
+---: Experimental: the result of `list` — the first matching resources, and a channel for the rest.
+type ListResult = {
+  ---: The first matching resources, in order; each a representation projected under `select`.
+  initial:  [ Resource ],
+
+  ---: Carries the resources after `initial`, read with `pull`; absent when `initial` is all of them.
+  channel?: ref<Channel>
+}
 ```
 
 ## §3. Surface-coverage operations
