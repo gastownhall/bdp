@@ -1041,6 +1041,8 @@ A channel-descriptor bead body — its two event schemas, direction, and deliver
 
 > **Normative.** A Channel bead's revision does NOT change when events arrive — the bead is not the stream. Appended events ride the channel's own stream, never the changefeed.
 
+> **Normative.** A channel is LIVE or FINITE, fixed when it is created. A LIVE channel has no end: another event may always follow. A FINITE channel (`finite: true`) ENDS: after its last event nothing follows, and a reader that has read through it has read the whole sequence. A finite channel that has not yet ended reads as a live one does until it ends ([pull](#pull)).
+
 ```lumen
 type Channel is PackageMember {
   pushSchema?: BeadSchema
@@ -1048,6 +1050,7 @@ type Channel is PackageMember {
   direction:   "source" | "sink" | "duplex"
   retention:   Retention
   cardinality: "single" | "broadcast"
+  finite?:     bool
 }
 ```
 
@@ -1058,6 +1061,7 @@ type Channel is PackageMember {
 | `direction` | `"source" \| "sink" \| "duplex"` | The advertised facet — source · sink · duplex. |
 | `retention` | `Retention` | How far back a cursor can resume. |
 | `cardinality` | `"single" \| "broadcast"` | Delivery cardinality — single or broadcast. |
+| `finite?` | `bool` | True when the channel ends after a last event; absent or false, it is live. |
 
 How far back a cursor can resume; below the floor a cursor faults `cursor-expired` and the reader resyncs (list-bootstrap + follow from head).
 
@@ -1215,7 +1219,7 @@ type Page<T> = {
 | `cursor?` | `Cursor` | Where to resume; opaque, bound to this stream + selection. |
 | `head?` | `bool` | Caught up to the live edge? |
 
-- `cursor` — Where to resume; opaque, bound to this stream + selection. Present while the stream continues; ABSENT once `head` is reached — a snapshot at head carries no cursor, and a live source always carries one.
+- `cursor` — Where to resume; opaque, bound to this stream + selection. Present while the stream continues; ABSENT at the END — a snapshot read at its end and a finite channel at its end carry no cursor ([pull](#pull)) — and a live source always carries one.
 
 The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport — a `Page` whose items are (possibly projected) representations ([ProjectedResource](#ProjectedResource)), each shaped by the request's selection parameters (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). The concrete `Page<ProjectedResource>` the reads' `snapshot` nature realizes as; naming it pins the element type in the generated schema, which the generic `Page<T>` leaves open.
 
@@ -1239,7 +1243,7 @@ type ResourcePage = {
 | `cursor?` | `Cursor` | Where to resume; opaque, bound to this stream + selection. |
 | `head?` | `bool` | Caught up to the live edge? |
 
-- `cursor` — Where to resume; opaque, bound to this stream + selection. Present while the stream continues; ABSENT once `head` is reached — a snapshot at head carries no cursor, and a live source always carries one.
+- `cursor` — Where to resume; opaque, bound to this stream + selection. Present while the stream continues; ABSENT at the END — a snapshot read at its end and a finite channel at its end carry no cursor ([pull](#pull)) — and a live source always carries one.
 
 Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream — as a `source<T>` (a LIVE feed) of its `pullSchema` events. `--format` picks the transport (`page` windowed / `jsonl` bulk / `sse` live); one Cursor spans all three. `sse` is valid here because `pull` is the one live-feed read.
 
@@ -1254,6 +1258,8 @@ Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stre
 > **Normative.** A channel is a resource (`rep<Channel>`, [Channel](#Channel)), so its absence and retirement resolve as `get`'s do: `pull` of an ABSENT channel faults `404` (`resource-not-found`), and `pull` of a RETIRED channel faults `410` (`resource-erased`) — distinct from `cursor-expired`, the other `410` (below the retention floor). Offering `pull` advertises the operation, not a channel inventory; which channels exist is discovered per-channel.
 
 > **Normative.** `pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([PathString](#PathString)), consistent with `call`/`cancel`. This disambiguates it from `get`: a bare `GET /{channel}` is a `get` that reads the channel's DESCRIPTOR (`rep<Channel>`), while `GET /{channel}/-/pull` reads the channel's EVENTS (the `source<T>` feed). Because a Channel is a `get`-addressable resource, the descriptor read and the event read would otherwise be the same HTTP request; the fence separates them.
+
+> **Normative.** THE END OF A FINITE CHANNEL. A read that delivers the last event of a finite channel ([Channel](#Channel)) says so in its pattern's own terms, and nothing follows it. On `page` the `Page` carries NO `cursor`, as a snapshot read at its end does ([Page](#Page)). On `jsonl` the response carries no `BDP-Cursor` (D.6). On `sse` the service sends a final event named `end`, with no data, and closes the stream; a client that receives it does not reconnect. Until the channel has ended, and always on a live channel, a read carries its resume position: the `Page` has a `cursor`, and a `jsonl` response has `BDP-Cursor`.
 
 ```lumen
 fn pull(
@@ -1672,6 +1678,8 @@ Invoke an Operation.
 > **Normative.** SUCCESS STATUS. A synchronous `call` that succeeds returns `200` carrying the `success` `Outcome` — ALWAYS `200`, even when the operation mints a resource. An operation whose [Operation](#Operation) `creates` is true returns the created resource (its `ref` / representation) INSIDE the success `Outcome`, never via a `201` / `Location`; `creates` is descriptive metadata, not a status selector. A client branches on the `Outcome` arm, not on `200`-vs-`201`. `Location` on `call` is reserved for the `202` async accept (the `AsyncResult` URL).
 
 > **Normative.** CALLER CREDENTIAL TERMINATES AT THE SERVICE. `call` does NOT forward the caller's credential to a system the operation fronts: a BDP service authenticates to any upstream under its OWN identity. The caller's identity propagates only as attested [CallerProvenance](#CallerProvenance) (the `provenance` part of a [Request](#Request)), never as a relayed token. Per-caller end-to-end delegation — passing the caller's own credential through to an upstream — is a future capability, deferred to 0.2.4.
+
+> **Normative.** AN OPERATION MAY RETURN A CHANNEL. An operation whose result is a sequence MAY return a `ref<Channel>` naming a channel the service creates for that call; the caller reads the result with `pull` ([pull](#pull)). Such a channel is a `source`, is `finite` ([Channel](#Channel)) and is `Ephemeral` ([StorageClass](#StorageClass)), so it is never exported. Its events do not change once delivered. The service MAY retire it after it has ended; `pull` then faults `410` as for any retired channel, and the caller invokes the operation again. An `AsyncResult`'s `replyChannel` is this same thing with exactly one event, the `Reply`.
 
 ```lumen
 fn call(
@@ -3478,7 +3486,7 @@ Rules: one header per member; each appears at most once; header names use hyphen
 | `BDP-Cause` | always present |
 | `BDP-Transaction` | present only where the request made exactly one commit |
 | `BDP-Metadata` | per-reply metadata |
-| `BDP-Cursor` | the resume cursor of a jsonl `export` cut across requests ([export](#export)): the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7) — present on a chunk that is NOT the last (resume the next by `after`), ABSENT on the final chunk, which carries `ExportEnd` instead ([Cursor](#Cursor)) |
+| `BDP-Cursor` | the resume cursor of a jsonl read — an `export` cut across requests ([export](#export)) or a jsonl `pull` ([pull](#pull)): the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7). On `export` it is present on a chunk that is NOT the last (resume the next by `after`) and ABSENT on the final chunk, which carries `ExportEnd` instead. On `pull` it is present while the channel continues and ABSENT on the read that delivers the last event of a finite channel ([Cursor](#Cursor)) |
 | `Link` | discovery relations (RFC 8288), mirroring `links` — on `GET /` and, for `service-desc`, advertisable on any response |
 | `ETag` | the resource's `Rev` as a STRONG entity-tag, double-quoted (`ETag: "<Rev>"`), so `If-Match: "<Rev>"` is a conformant ETag check |
 | `Content-Location` | the canonical id of the returned representation — on an alias rewrite (it names the target) and on a body-form (POST-tunneled) read/write. A cache keys on the REQUEST target URI, not on this header; an unsafe request invalidates the named URI per RFC 9111 §4.4 |
@@ -3493,7 +3501,7 @@ The body is the value alone; the context rides in the headers.
 |---|---|
 | `application/json` | a value / one windowed page; a ServiceDescriptor |
 | `application/jsonl` | bulk stream (pull / export; push / import body) |
-| `text/event-stream` | live pull (SSE); the SSE event id is the cursor, so a reconnect's `Last-Event-ID` resumes exactly as `after` |
+| `text/event-stream` | live pull (SSE); the SSE event id is the cursor, so a reconnect's `Last-Event-ID` resumes exactly as `after`. A finite channel ends with an event named `end` ([pull](#pull)) |
 | `application/json-patch+json` | the direct `patch` body (RFC 6902). REQUIRED means PRESENT-OR-FAULT: a direct `patch` whose `Content-Type` names another media type, OR OMITS THE HEADER, faults `415`. Absence is not the lenient case — a requirement that bites only when you declare something else can be evaded by declaring nothing, and an omission must never downgrade a guarantee. The guarantee here is that RFC 7396 merge-patch is never silently applied; one mistake gets one fault, so a wrong OR missing media type is `415`. |
 | `application/vnd.bdp.envelope+json` | the OPTIONAL body-form spill body ([Envelope](#Envelope)): a POST `/{id}/-/{put\|patch\|delete}` carrying an over-budget guard |
 | `application/problem+json` | every failing body (RFC 9457 Problem) |

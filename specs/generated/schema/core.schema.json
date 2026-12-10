@@ -892,6 +892,9 @@
             "single",
             "broadcast"
           ]
+        },
+        "finite": {
+          "type": "boolean"
         }
       },
       "required": [
