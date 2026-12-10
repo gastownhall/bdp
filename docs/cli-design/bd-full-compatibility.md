@@ -136,13 +136,17 @@ any service I can reach can carry it.
 | `bd kv get KEY` | `stdlib/kv/get` | `GET /kv/{key}` | yes |
 | `bd kv set KEY VALUE` | `stdlib/kv/set` | `PUT /kv/{key}` | yes |
 | `bd kv list [--prefix P]` | `stdlib/kv/list` | `GET /-/list`, type `stdlib/KvEntry` | yes |
-| `bd kv clear KEY` | `stdlib/kv/clear` | `DELETE /kv/{key}` | yes |
+| `bd kv clear KEY` | `stdlib/kv/clear` | `PUT /kv/{key}` with the empty value | yes |
 
 - The operation family is the one ruled on 2026-12-03 (lost with gastownhall/bdp#572, being
   brought back by Shelly). It returns the lean `{key, value}`.
 - Reserved keys (`memory.`, `sync.`, `config.` and the rest) are refused by bd before
   sending, as natively, and by `kv/set` on the service.
 - A key that is not set: `bd kv get` prints "(not set)" and exits 1, as natively.
+- **Clear writes the empty value; it does not delete.** A service that keeps revisions never
+  reuses the id of a removed resource, so a deleted key could never be set again (measured on
+  three services, gastownhall/bdp#811). Native bd already reads an empty value as "not set",
+  so bd does the same here, and `bd kv list` leaves such keys out.
 - **Where a key lives is decision 3.** The text says the key is the resource's id. Built here
   as `kv/` and then the key.
 
@@ -159,7 +163,13 @@ any service I can reach can carry it.
   `put`.
 - `bd memories SEARCH` adds a `matches` test on the title and the body.
 - `--force` is about a local size budget (`memories.budget-chars`). It needs a count of what
-  is stored, which is a second request. Refused for now; bd writes without the budget check.
+  is stored, which is a second request. bd writes without the budget check and says so.
+- **A forgotten key cannot be remembered again on a service that keeps revisions**, on the
+  primitive carrier: the delete spends the id. bd refuses with a hint that says why.
+  **Gap 11.**
+- `bd forget` on the primitive carrier needs `delete.precondition`. A memory key is a bare
+  id, so bd guards the delete with "is a memory"; without the guard it could remove some
+  other resource, and bd refuses.
 
 ### Comments and labels
 
@@ -186,6 +196,11 @@ only carrier, and **gap 2** is the missing operation family.
   itself.
 - **A label's id is made from its key** (decision 4). That is what makes add, remove and
   "add it twice" each one request with no lookup.
+- **A removed label cannot be added again on a service that keeps revisions**, for the same
+  reason as a forgotten memory. **Gap 11.**
+- Comments made in the same second have no order to recover on a service that stamps to the
+  second (gastownhall/bdp#812). The other places where the output is not yet the native one
+  are listed in gastownhall/bdp#813.
 - `bd comments ID` natively fails when ID does not exist. One `list` cannot tell "no such
   issue" from "no comments". On a BDP service bd prints an empty list. **Gap 4.**
 
@@ -340,6 +355,25 @@ Each is built the recommended way so it can be tried. None is ruled.
 | 8 | `KvEntry` and `Memory` ids can collide with any other resource. | standard library, memory package |
 | 9 | `stale` in the standard library still takes a duration and reads `updatedAt`. The ruled fix (`days`, the last commit time) was lost with #572. | Shelly is bringing it back |
 | 10 | `BatchItem` does not say what a primitive's arguments are called inside a batch. Core's answer (Lydia): the parameter names of its declaration, so a patch item is `resource` and `patch`. One sentence in the `BatchItem` text. | standard library |
+| 11 | A resource whose id is made from its key cannot be written again after it is removed, on a service that keeps revisions (`permanent` ids). Measured: gastownhall/bdp#811, with four alternatives. `bd kv clear` avoids it; labels and memories cannot. | standard library, memory package; Donna to rule |
+
+## Measured: the first wave
+
+`bd kv`, `bd remember` and its three, `bd comment` and `bd comments`, `bd label` and `bd tag`,
+`bd versions` and `bd ping` are built (donnabox/beads#390, at ac3c4cd86). One script runs up
+to 50 checks per service and judges each by the content of the answer.
+
+| Service | Carrier | Pass | Not passed |
+|---|---|---|---|
+| bdp-rs, branch `shelly/stdlib-list-experiment` | primitives | 47 | 2: add again after remove (gap 11) |
+| bdp-rs, in-memory store | primitives | 47 | 2: the same |
+| bdp-rs, file store (keeps no revisions) | primitives | 48 | `bd versions` is refused, saying the service keeps no revisions |
+| typegraph-bdp, sqlite | primitives | 47 | 2: the same as the first row |
+| a stand-in that adds the `kv` and `memory` operations | operations | 47 | 2: the same |
+| chris-bot (read only) | primitives | 1 (`bd ping`) | 3 lists refused: its is-type test has another spelling (gastownhall/bdp#747) |
+
+The stand-in is mine on both ends: it shows that bd sends what this page says, and nothing
+about a real service. No real service reflects the `kv` or `memory` operations yet.
 
 ## Build order
 
