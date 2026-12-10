@@ -1171,23 +1171,23 @@
       },
       "pinned": {
         "description": "A reference pinned to one exact revision (`rev` present).",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/ref"
+        "type": "object",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
           },
-          {
-            "type": "object",
-            "properties": {
-              "rev": {
-                "$ref": "#/components/schemas/Rev"
-              }
-            },
-            "required": [
-              "rev"
-            ],
-            "additionalProperties": false
+          "id": {
+            "type": "string"
+          },
+          "rev": {
+            "$ref": "#/components/schemas/Rev"
           }
-        ]
+        },
+        "required": [
+          "id",
+          "rev"
+        ],
+        "additionalProperties": false
       },
       "unpinned": {
         "description": "An unpinned reference (`rev` absent) — floats to the current revision.",
@@ -1464,47 +1464,33 @@
       },
       "rel": {
         "description": "The relationship construct and its declaration form.",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/Bead"
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/ResourceRef"
           },
-          {
-            "type": "object",
-            "properties": {
-              "source": {
-                "$ref": "#/components/schemas/ResourceRef"
-              },
-              "target": {
-                "$ref": "#/components/schemas/ResourceRef"
-              }
-            },
-            "required": [
-              "source",
-              "target"
-            ],
-            "additionalProperties": true
+          "target": {
+            "$ref": "#/components/schemas/ResourceRef"
           }
-        ]
+        },
+        "required": [
+          "source",
+          "target"
+        ],
+        "additionalProperties": true
       },
       "Alias": {
         "description": "A named pointer — a second name for a resource.",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/Bead"
-          },
-          {
-            "type": "object",
-            "properties": {
-              "target": {
-                "$ref": "#/components/schemas/ResourceRef"
-              }
-            },
-            "required": [
-              "target"
-            ],
-            "additionalProperties": false
+        "type": "object",
+        "properties": {
+          "target": {
+            "$ref": "#/components/schemas/ResourceRef"
           }
-        ]
+        },
+        "required": [
+          "target"
+        ],
+        "additionalProperties": false
       },
       "ParameterDeclaration": {
         "description": "One parameter of an operation — its name, its type, and whether it is required.",
@@ -1849,138 +1835,150 @@
       },
       "PackageMember": {
         "description": "The abstract identity base shared by a package's three member kinds — a BeadType, an Operation, or a Channel.",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/Bead"
+        "type": "object",
+        "properties": {
+          "packageAuthority": {
+            "$ref": "#/components/schemas/Authority"
           },
-          {
-            "type": "object",
-            "properties": {
-              "packageAuthority": {
-                "$ref": "#/components/schemas/Authority"
-              },
-              "memberName": {
-                "$ref": "#/components/schemas/PathString"
-              }
-            },
-            "required": [
-              "memberName"
-            ],
-            "additionalProperties": false
+          "memberName": {
+            "$ref": "#/components/schemas/PathString"
           }
-        ]
+        },
+        "required": [
+          "memberName"
+        ],
+        "additionalProperties": false
       },
       "BeadType": {
         "description": "A type DEFINITION, reflected as a bead — a definition in the classical sense.",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/PackageMember"
+        "type": "object",
+        "properties": {
+          "packageAuthority": {
+            "$ref": "#/components/schemas/Authority"
           },
-          {
-            "type": "object",
-            "properties": {
-              "refines": {
-                "$ref": "#/components/schemas/TypeRef"
-              },
-              "abstract": {
-                "type": "boolean"
-              },
-              "bodySchema": {
-                "$ref": "#/components/schemas/BeadSchema"
-              },
-              "supertypes": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/TypeRef"
-                }
-              }
-            },
-            "required": [
-              "bodySchema",
-              "supertypes"
-            ],
-            "additionalProperties": false
+          "memberName": {
+            "$ref": "#/components/schemas/PathString"
+          },
+          "refines": {
+            "$ref": "#/components/schemas/TypeRef"
+          },
+          "abstract": {
+            "type": "boolean"
+          },
+          "bodySchema": {
+            "$ref": "#/components/schemas/BeadSchema"
+          },
+          "supertypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TypeRef"
+            }
           }
-        ]
+        },
+        "required": [
+          "memberName",
+          "bodySchema",
+          "supertypes"
+        ],
+        "additionalProperties": false
       },
       "RelationshipType": {
         "description": "A relationship-type DEFINITION — the BeadType refinement that describes a `rel<F, T>` type.",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/BeadType"
+        "type": "object",
+        "properties": {
+          "packageAuthority": {
+            "$ref": "#/components/schemas/Authority"
           },
-          {
-            "type": "object",
-            "properties": {
-              "source": {
-                "$ref": "#/components/schemas/TypeRef"
-              },
-              "target": {
-                "$ref": "#/components/schemas/TypeRef"
-              },
-              "referentialIntegrity": {
-                "enum": [
-                  "cascade",
-                  "dangle"
-                ]
-              },
-              "unique": {
-                "type": "boolean"
-              },
-              "acyclic": {
-                "type": "boolean"
-              },
-              "symmetric": {
-                "type": "boolean"
-              },
-              "reflexive": {
-                "type": "boolean"
-              }
-            },
-            "additionalProperties": false
+          "memberName": {
+            "$ref": "#/components/schemas/PathString"
+          },
+          "refines": {
+            "$ref": "#/components/schemas/TypeRef"
+          },
+          "abstract": {
+            "type": "boolean"
+          },
+          "bodySchema": {
+            "$ref": "#/components/schemas/BeadSchema"
+          },
+          "supertypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TypeRef"
+            }
+          },
+          "source": {
+            "$ref": "#/components/schemas/TypeRef"
+          },
+          "target": {
+            "$ref": "#/components/schemas/TypeRef"
+          },
+          "referentialIntegrity": {
+            "enum": [
+              "cascade",
+              "dangle"
+            ]
+          },
+          "unique": {
+            "type": "boolean"
+          },
+          "acyclic": {
+            "type": "boolean"
+          },
+          "symmetric": {
+            "type": "boolean"
+          },
+          "reflexive": {
+            "type": "boolean"
           }
-        ]
+        },
+        "required": [
+          "memberName",
+          "bodySchema",
+          "supertypes"
+        ],
+        "additionalProperties": false
       },
       "Channel": {
         "description": "A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics.",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/PackageMember"
+        "type": "object",
+        "properties": {
+          "packageAuthority": {
+            "$ref": "#/components/schemas/Authority"
           },
-          {
-            "type": "object",
-            "properties": {
-              "pushSchema": {
-                "$ref": "#/components/schemas/BeadSchema"
-              },
-              "pullSchema": {
-                "$ref": "#/components/schemas/BeadSchema"
-              },
-              "direction": {
-                "enum": [
-                  "source",
-                  "sink",
-                  "duplex"
-                ]
-              },
-              "retention": {
-                "$ref": "#/components/schemas/Retention"
-              },
-              "cardinality": {
-                "enum": [
-                  "single",
-                  "broadcast"
-                ]
-              }
-            },
-            "required": [
-              "direction",
-              "retention",
-              "cardinality"
-            ],
-            "additionalProperties": false
+          "memberName": {
+            "$ref": "#/components/schemas/PathString"
+          },
+          "pushSchema": {
+            "$ref": "#/components/schemas/BeadSchema"
+          },
+          "pullSchema": {
+            "$ref": "#/components/schemas/BeadSchema"
+          },
+          "direction": {
+            "enum": [
+              "source",
+              "sink",
+              "duplex"
+            ]
+          },
+          "retention": {
+            "$ref": "#/components/schemas/Retention"
+          },
+          "cardinality": {
+            "enum": [
+              "single",
+              "broadcast"
+            ]
           }
-        ]
+        },
+        "required": [
+          "memberName",
+          "direction",
+          "retention",
+          "cardinality"
+        ],
+        "additionalProperties": false
       },
       "Retention": {
         "description": "How far back a cursor can resume; below the floor a cursor faults `cursor-expired`.",
@@ -2201,35 +2199,35 @@
       },
       "Operation": {
         "description": "An operation-descriptor bead body — the call contract and the behavioural guarantees. Its resource is `rep<Operation>`.",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/PackageMember"
+        "type": "object",
+        "properties": {
+          "packageAuthority": {
+            "$ref": "#/components/schemas/Authority"
           },
-          {
-            "type": "object",
-            "properties": {
-              "signature": {
-                "$ref": "#/components/schemas/Signature"
-              },
-              "pure": {
-                "type": "boolean"
-              },
-              "safe": {
-                "type": "boolean"
-              },
-              "idempotent": {
-                "type": "boolean"
-              },
-              "atomic": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "signature"
-            ],
-            "additionalProperties": false
+          "memberName": {
+            "$ref": "#/components/schemas/PathString"
+          },
+          "signature": {
+            "$ref": "#/components/schemas/Signature"
+          },
+          "pure": {
+            "type": "boolean"
+          },
+          "safe": {
+            "type": "boolean"
+          },
+          "idempotent": {
+            "type": "boolean"
+          },
+          "atomic": {
+            "type": "boolean"
           }
-        ]
+        },
+        "required": [
+          "memberName",
+          "signature"
+        ],
+        "additionalProperties": false
       },
       "Signature": {
         "description": "An operation's call contract — its interface, kept separate from the implementation and the effect markers.",
@@ -2513,42 +2511,35 @@
       },
       "AsyncResult": {
         "description": "The async result of one `call` — a handle you show for the record and `cancel` to kill.",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/Bead"
+        "type": "object",
+        "properties": {
+          "operation": {
+            "$ref": "#/components/schemas/ResourceRef"
           },
-          {
-            "type": "object",
-            "properties": {
-              "operation": {
-                "$ref": "#/components/schemas/ResourceRef"
-              },
-              "cause": {
-                "$ref": "#/components/schemas/Cause"
-              },
-              "callId": {
-                "$ref": "#/components/schemas/CallId"
-              },
-              "request": {
-                "$ref": "#/components/schemas/Request"
-              },
-              "reply": {
-                "$ref": "#/components/schemas/Reply"
-              },
-              "replyChannel": {
-                "$ref": "#/components/schemas/ResourceRef"
-              }
-            },
-            "required": [
-              "operation",
-              "cause",
-              "callId",
-              "request",
-              "replyChannel"
-            ],
-            "additionalProperties": false
+          "cause": {
+            "$ref": "#/components/schemas/Cause"
+          },
+          "callId": {
+            "$ref": "#/components/schemas/CallId"
+          },
+          "request": {
+            "$ref": "#/components/schemas/Request"
+          },
+          "reply": {
+            "$ref": "#/components/schemas/Reply"
+          },
+          "replyChannel": {
+            "$ref": "#/components/schemas/ResourceRef"
           }
-        ]
+        },
+        "required": [
+          "operation",
+          "cause",
+          "callId",
+          "request",
+          "replyChannel"
+        ],
+        "additionalProperties": false
       },
       "RequestedId": {
         "description": "A caller-proposed identity at `create` ([[core.lumen#CreateCaps]] `clientProposedId`).",
@@ -3538,27 +3529,20 @@
       },
       "Capabilities": {
         "description": "What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource.",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/Bead"
+        "type": "object",
+        "properties": {
+          "core": {
+            "$ref": "#/components/schemas/CoreCapabilities"
           },
-          {
-            "type": "object",
-            "properties": {
-              "core": {
-                "$ref": "#/components/schemas/CoreCapabilities"
-              },
-              "scope": {
-                "$ref": "#/components/schemas/ScopeCapabilities"
-              }
-            },
-            "required": [
-              "core",
-              "scope"
-            ],
-            "additionalProperties": false
+          "scope": {
+            "$ref": "#/components/schemas/ScopeCapabilities"
           }
-        ]
+        },
+        "required": [
+          "core",
+          "scope"
+        ],
+        "additionalProperties": false
       },
       "CoreCapabilities": {
         "description": "The `core` primitive capabilities, à la carte.",

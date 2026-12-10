@@ -8,120 +8,190 @@
     },
     "Memory": {
       "description": "Memory — a unit of arbitrary knowledge.",
-      "allOf": [
-        {
-          "$ref": "core.schema.json#/$defs/Bead"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
         },
-        {
-          "type": "object",
-          "properties": {
-            "title": {
-              "type": "string",
-              "minLength": 1
-            },
-            "body": {
-              "$ref": "#/$defs/markdown"
-            },
-            "status": {
-              "type": "string",
-              "minLength": 1
-            },
-            "supersededBy": {
-              "$ref": "core.schema.json#/$defs/ResourceRef"
-            }
-          },
-          "required": [
-            "body",
-            "supersededBy"
-          ],
-          "additionalProperties": false
+        "body": {
+          "$ref": "#/$defs/markdown"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "supersededBy": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
         }
-      ]
+      },
+      "required": [
+        "body",
+        "supersededBy"
+      ],
+      "additionalProperties": false
     },
     "Constraint": {
       "description": "Constraint — an obligation expressed as a Memory.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Memory"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
         },
-        {
-          "type": "object",
-          "properties": {
-            "subrequirementOf": {
-              "$ref": "core.schema.json#/$defs/ResourceRef"
-            }
-          },
-          "required": [
-            "subrequirementOf"
-          ],
-          "additionalProperties": false
+        "body": {
+          "$ref": "#/$defs/markdown"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "supersededBy": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "subrequirementOf": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
         }
-      ]
+      },
+      "required": [
+        "body",
+        "supersededBy",
+        "subrequirementOf"
+      ],
+      "additionalProperties": false
     },
     "Policy": {
       "description": "Policy — an independently maintained rule (e.g. a data-handling policy).",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Constraint"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
         },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
+        "body": {
+          "$ref": "#/$defs/markdown"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "supersededBy": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "subrequirementOf": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
         }
-      ]
+      },
+      "required": [
+        "body",
+        "supersededBy",
+        "subrequirementOf"
+      ],
+      "additionalProperties": false
     },
     "Requirement": {
       "description": "Requirement — a necessary condition, often a subrequirement of a Specification.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Constraint"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
         },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
+        "body": {
+          "$ref": "#/$defs/markdown"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "supersededBy": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "subrequirementOf": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
         }
-      ]
+      },
+      "required": [
+        "body",
+        "supersededBy",
+        "subrequirementOf"
+      ],
+      "additionalProperties": false
     },
     "Scenario": {
       "description": "Scenario — an expected-behaviour case, often a subrequirement of a Specification.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Constraint"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
         },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
+        "body": {
+          "$ref": "#/$defs/markdown"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "supersededBy": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "subrequirementOf": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
         }
-      ]
+      },
+      "required": [
+        "body",
+        "supersededBy",
+        "subrequirementOf"
+      ],
+      "additionalProperties": false
     },
     "Specification": {
       "description": "Specification — a composite Constraint decomposed into Requirement and Scenario subrequirements.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/Constraint"
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
         },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
+        "body": {
+          "$ref": "#/$defs/markdown"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "supersededBy": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "subrequirementOf": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
         }
-      ]
+      },
+      "required": [
+        "body",
+        "supersededBy",
+        "subrequirementOf"
+      ],
+      "additionalProperties": false
     },
     "References": {
       "description": "References — a context pointer linking a Memory and any resource, the Memory on EITHER end.",
-      "allOf": [
-        {
-          "$ref": "core.schema.json#/$defs/rel"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
         },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
         }
-      ]
+      },
+      "required": [
+        "source",
+        "target"
+      ],
+      "additionalProperties": true
     },
     "SupersededBy": {
       "description": "SupersededBy — normative succession: OLD (source) has been replaced by NEW (target).",
@@ -129,16 +199,20 @@
     },
     "Requires": {
       "description": "Requires — a necessary-dependency Link between two Constraints.",
-      "allOf": [
-        {
-          "$ref": "core.schema.json#/$defs/rel"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
         },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
         }
-      ]
+      },
+      "required": [
+        "source",
+        "target"
+      ],
+      "additionalProperties": true
     },
     "Subrequirement": {
       "description": "Subrequirement — CHILD (target) is a subrequirement of PARENT (source), nested arbitrarily deep.",
@@ -146,16 +220,20 @@
     },
     "SubjectTo": {
       "description": "SubjectTo — a declaration that SUBJECT (source) is governed by CONSTRAINT (target).",
-      "allOf": [
-        {
-          "$ref": "core.schema.json#/$defs/rel"
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
         },
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
         }
-      ]
+      },
+      "required": [
+        "source",
+        "target"
+      ],
+      "additionalProperties": true
     },
     "MemorySummary": {
       "description": "MemorySummary — the lean row view of a Memory for lists and traversals.",
