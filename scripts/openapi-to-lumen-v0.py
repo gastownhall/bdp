@@ -43,6 +43,7 @@ def _load(mod, fname):
 
 o2l = _load('o2l', 'openapi-to-lumen.py')     # verified type inverter + helpers
 v0x = _load('v0x', 'v0_extract.py')            # OpenAPI -> op/type model
+las = _load('las', 'lumen_attr_style.py')      # house-style attribute lines (donnabox/lumen#47)
 
 IDENT = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 FENCE = 'lumen!'                                # the fenced-block info-string
@@ -106,22 +107,27 @@ def build_units(doc):
         '(`scripts/lumen-md-extract.py`); never hand-edit `v0.lumen`.',
         'Declarations inside the fences are current **Lumen 0.2.3**. Each callable is a '
         '`fn` in the `v0` namespace (BDP op path `v0/<operationId>`) with its HTTP binding '
-        'in a `/// openapi` metadata block; the method-derived kind is `/// openapi.kind`.',
+        'in its `openapi` attribute (a `---` block); the method-derived kind is `openapi.kind`.',
     ])
     units.append(intro)
 
     # §1 types
     units.append(Unit(heading='Types', level=2, prose=[
-        'One Lumen type per component schema (names verbatim). Field-level '
-        'descriptions — which 0.2.3 attributes cannot carry — are recovered here as '
+        'One Lumen type per component schema (names verbatim). The paragraph under each '
+        "heading is the type's description; field-level descriptions are recovered as "
         'prose bullets.']))
     for name, s in schemas.items():
         if not isinstance(s, dict):
             o2l.gap(name, 'schema is not an object'); continue
-        decl = '\n'.join(o2l.emit_def(name, s))
+        dl = list(o2l.emit_def(name, s))
         prose = []
         if s.get('description'):
             prose.append(_md_escape_inline(s['description']))
+            # the paragraph under the heading IS the declaration's description (donnabox/lumen#47):
+            # the extractor lifts it back, so the fence does not repeat it
+            if dl and dl[0] == '/// description: ' + prose[0]:
+                dl = dl[1:]
+        decl = las.style('\n'.join(dl), 'v0.lumen.md')
         fb = _field_docs_md(s)
         if fb:
             prose.append('\n'.join(fb))
@@ -154,9 +160,10 @@ def build_units(doc):
         'One `fn` per operationId. Parameter and request-body descriptions are '
         'recovered as prose bullets; the signature carries spec-exact names (a wire '
         'name that is not a Lumen identifier is respelled, with the wire name in '
-        '`/// openapi.params`).']))
+        '`openapi.params`).']))
     for o in ops:
         decl, prose = emit_callable(o, schemas, op_failure)
+        decl = las.style(decl, 'v0.lumen.md')
         units.append(Unit(heading=f'`v0/{o["operationId"]}`', level=3, prose=prose, decl=decl))
 
     return units, sorted(set(o2l.GAPS))
