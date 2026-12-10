@@ -528,16 +528,13 @@
           "enum": [
             "updated",
             "would-update",
-            "missing",
+            "not-found",
             "blocked",
             "failed"
           ]
         },
         "rev": {
           "$ref": "core.schema.json#/$defs/Rev"
-        },
-        "retired": {
-          "type": "boolean"
         },
         "reason": {
           "type": "string"

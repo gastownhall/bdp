@@ -426,15 +426,12 @@ type UpdateOutcome = {
   ref:      ref<any>,
 
   /// description: What happened to the target.
-  status:   "updated" | "would-update" | "missing" | "blocked" | "failed",
+  status:   "updated" | "would-update" | "not-found" | "blocked" | "failed",
 
   /// description: The revision the target is at after the change, on `updated`.
   rev?:     Rev,
 
-  /// description: True when a `missing` target is retired (a tombstone).
-  retired?: bool,
-
-  /// description: Why, when `blocked` (for example `precondition-failed`).
+  /// description: Why, when `blocked` (for example `precondition-failed`) or `not-found` (`retired` for a tombstone).
   reason?:  string,
 
   /// description: The fault core `patch` raised for this target, when `failed`.

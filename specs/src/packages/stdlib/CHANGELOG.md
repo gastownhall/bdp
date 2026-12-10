@@ -22,7 +22,8 @@ Draft changes toward the next release (pre-1.0, status: draft).
   - **`deleteMany` is renamed `deleteResources`** (`stdlib/deleteResources`, CLI `delete`), with
     `refs` renamed `resources`. Nothing else changes.
   - **New: `updateResources`** (§3.7, CLI `update`): one JSON Patch applied to one or more
-    resources, each settled as its own `UpdateOutcome`; `deleteResources`' guards; not atomic.
+    resources, each settled as its own `UpdateOutcome` (statuses spelled as `DeleteOutcome`'s:
+    `not-found` for an absent or retired target); `deleteResources`' guards; not atomic.
   - **New: `listResources`** (§3.8, CLI `list`): one bounded answer, `{ items, truncated }`;
     `limit` defaults to 50, and `0` means up to `maxLimit`.
   - **New: `showHistory`** (§3.9, CLI `history`, also used by `bd versions`): one resource's

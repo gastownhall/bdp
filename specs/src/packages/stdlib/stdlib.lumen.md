@@ -1622,15 +1622,12 @@ type UpdateOutcome = {
   ref:      ref<any>,
 
   ---: What happened to the target.
-  status:   "updated" | "would-update" | "missing" | "blocked" | "failed",
+  status:   "updated" | "would-update" | "not-found" | "blocked" | "failed",
 
   ---: The revision the target is at after the change, on `updated`.
   rev?:     Rev,
 
-  ---: True when a `missing` target is retired (a tombstone).
-  retired?: bool,
-
-  ---: Why, when `blocked` (for example `precondition-failed`).
+  ---: Why, when `blocked` (for example `precondition-failed`) or `not-found` (`retired` for a tombstone).
   reason?:  string,
 
   ---: The fault core `patch` raised for this target, when `failed`.
@@ -1638,7 +1635,7 @@ type UpdateOutcome = {
 }
 ```
 
-- `status` — `updated` (the change is applied, or it left the state unchanged and minted no revision), `would-update` (a `dryRun` projection), `missing` (the target never existed, or is retired), `blocked` (a guard refused it), or `failed` (core `patch` would fault for this target).
+- `status` — `updated` (the change is applied, or it left the state unchanged and minted no revision), `would-update` (a `dryRun` projection), `not-found` (the target never existed, or is retired, with `reason: "retired"`; the same spelling as [[#DeleteOutcome]]), `blocked` (a guard refused it), or `failed` (core `patch` would fault for this target).
 - `rev` — On `updated`, the target's revision after the change: a new one, or the current one when the change left the state unchanged.
 
 ### §3.8 `listResources`
