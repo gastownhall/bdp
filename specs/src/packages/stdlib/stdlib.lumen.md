@@ -904,19 +904,19 @@ type MissingRef = {
 The design under trial: an operation whose result is a sequence answers with the **first part of the sequence**, and with a **channel** for the rest when there is more. The caller reads the channel with core `pull` ([[core.lumen#pull]]). `list` is the first operation written this way. It does the same read as the core `list` primitive ([[core.lumen#list]]), which is unchanged and remains the read every service offers.
 
 ```http
-POST /stdlib/list/-/call         →  the first resources, and a channel if more remain
-GET  /{channel}/-/pull?limit=50  →  the next page
-GET  /{channel}/-/pull?after=…   →  the page after that
+POST /sys/packages/stdlib/list/-/call  →  the first resources, and a channel if more remain
+GET  /{channel}/-/pull?limit=50        →  the next page
+GET  /{channel}/-/pull?after=…         →  the page after that
 ```
 
 A result that fits in the reply takes one request and makes no channel. The filter, sort and projection travel once, in the call. Each later page is a plain `GET` that carries only a position and a size.
 
 The operation has only the `call` form, a `POST`. It has no `GET` form.
 
-The messages in full. The call carries its arguments in the usual `call` envelope ([[core.lumen#call]]); an argument left out takes its default. The reply is `call`'s usual outcome, and its value is a [[#ListResult]]. The channel's id, read as a path from the root, is the `pull` address.
+The messages in full. The operation is called at its path from the root, as any installed package member is ([[core.lumen#call]]): `/sys/packages/stdlib/list` where the package is installed under the binding `stdlib`. The call carries its arguments in the usual `call` envelope ([[core.lumen#call]]); an argument left out takes its default. The reply is `call`'s usual outcome, and its value is a [[#ListResult]]. The channel's id, read as a path from the root, is the `pull` address.
 
 ```http
-POST /stdlib/list/-/call
+POST /sys/packages/stdlib/list/-/call
 { "arguments": [
     { "name": "where", "value": { …a Filter… } },
     { "name": "sort",  "value": [ { "field": "updatedAt", "direction": "desc" } ] },
