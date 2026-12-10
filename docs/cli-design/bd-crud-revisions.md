@@ -327,8 +327,8 @@ Three more, new with `bd query` and `bd export`. They are mine, and not yet in #
 6. `label=` and `parent=` in a `bd query` wait on the issue package naming its edges for `via`.
 7. The same sort key is spelled two ways: Core's `list` takes `{field, direction}` and the
    standard library's `query` takes `{field, order}`. bd sends each what it takes.
-8. #806 does not say which leaf conditions a `query` takes. bd reads `list.conditions` for
-   them, as the operation reuses list's condition.
+8. Which leaf conditions a `query` takes: settled in #806 (at `daa6c895`): "The scope's
+   ListCaps.conditions bound the leaves". bd reads `list.conditions` for them.
 
 ## Appendix: every flag
 
