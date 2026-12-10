@@ -66,6 +66,10 @@ jobs:
         run: python3 -B scripts/check-generated.py
       - name: Check every description fits a hover line
         run: python3 -B scripts/check-description-length.py
+      - name: Check every member the source declares is in its generated schema
+        run: python3 -B scripts/check-schema-members.py
+      - name: Check every generated object schema accepts a minimal instance
+        run: node scripts/check-schema-satisfiable.mjs
 
   implementation:
     needs: changes
