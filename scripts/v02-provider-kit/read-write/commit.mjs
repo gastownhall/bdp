@@ -44,7 +44,7 @@ export const commitObligations = [
       "core.lumen.md#import import (importId names a resumable session; a one-shot import omits it)",
       "core.lumen.md#import import (limit-exceeded 400 is the hard refusal of a request over a static bound, fixed by shrinking; backpressure is not an error)",
       "core.lumen.md#ImportCaps ImportCaps.window",
-      "core.lumen.md#Appendix E Appendix E.9 (no change record for a failed request)",
+      "core.lumen.md#§4 guarantee 9 (no change record for a failed request)",
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.core.import !== undefined, "import is not advertised");
@@ -292,7 +292,7 @@ export const commitObligations = [
     title:
       "Everything one write commits shares its transaction: a write that also binds an alias puts both on the changefeed under one transaction",
     cites: [
-      "core.lumen.md#Appendix E Appendix E.7 (a transaction marker shared by everything committed together)",
+      "core.lumen.md#§4 guarantee 7 (a transaction marker shared by everything committed together)",
       "core.lumen.md#Transaction Transaction (shared by every change that commits together)",
       "core.lumen.md#D.6 BDP-Transaction",
     ],
@@ -329,7 +329,7 @@ export const commitObligations = [
     title: "Every reply says its cause (BDP-Cause); a write's changefeed events carry that cause",
     cites: [
       "core.lumen.md#D.6 (BDP-Cause always present)",
-      "core.lumen.md#Appendix E Appendix E.8 (a cause minted once per incoming request, stamped on every effect it sets off)",
+      "core.lumen.md#§4 guarantee 8 (a cause minted once per incoming request, stamped on every effect it sets off)",
       "core.lumen.md#ChangeEnvelope ChangeEnvelope.cause",
     ],
     run: async (ctx) => {

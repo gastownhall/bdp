@@ -4,12 +4,18 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-// The canonical-protocol source in the v0.2.3 layout: the normative Core, as the
-// extract of its literate source (specs/generated/core.lumen, so a prose-only edit to
-// core.lumen.md leaves specRevision unchanged) and the authored protocol narrative (bdp.md). The pre-consolidation
-// per-profile sources have been retired to docs/history/ and no longer define the protocol
-// the reference server stamps.
-const canonicalSources = ["specs/generated/core.lumen", "specs/src/bdp.md"];
+// The canonical-protocol source in the v0.2.3 layout: the normative Core — its literate
+// source (core.lumen.md, whose prose is normative: §4's store-wide guarantees are counted
+// conformance points that live only there, so a prose edit MUST move specRevision) and its
+// extract (specs/generated/core.lumen, from which the schema bundles and the OpenAPI catalog
+// are generated and drift-checked) — and the authored protocol narrative (bdp.md). Donna
+// 2026-12-10. The pre-consolidation per-profile sources have been retired to docs/history/ and
+// no longer define the protocol the reference server stamps.
+const canonicalSources = [
+  "specs/src/core/core.lumen.md",
+  "specs/generated/core.lumen",
+  "specs/src/bdp.md",
+];
 export function canonicalSpecRevision(repositoryRoot = root) {
   const dirty = execFileSync("git", ["status", "--porcelain", "--", ...canonicalSources], {
     cwd: repositoryRoot,
