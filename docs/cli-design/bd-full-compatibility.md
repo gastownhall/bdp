@@ -1,0 +1,481 @@
+# `bd` on a BDP service: every command that is not about issues
+
+**Status: a design for review, with a trial build. Nothing here is ruled unless it says so.**
+Brianna, 2026-12-10. Asked for by Donna: "the detailed design to get 100% compatibility with
+the BD CLI for everything that is NOT issue-specific", built and tested on as many services as
+can be reached. The build is on donnabox/beads branch `stage2/command-routing` (draft
+donnabox/beads#390). The eight commands already done are in gastownhall/bdp#807, and the
+reasoning for how a flag is routed is in gastownhall/bdp#737. This page does not repeat them.
+
+## The answer in short
+
+`bd` has 324 command paths and 994 flags. Sorted by what each needs from a BDP service:
+
+| | Paths | What happens on a BDP service |
+|---|---|---|
+| Already on a BDP service (#807) | 8 | one request each |
+| Already speaks BDP (`bd bdp ...`, `bd call`, `bd connect`) | 17 | nothing to do |
+| No store involved (`bd help`, `bd setup`, `bd completion`) | 50 | works today, unchanged |
+| **This design: builds on Core and the standard library** | **41** | one request each; below |
+| **This design: waits on the operations package** | **17** | named, and refused until that package is built |
+| **This design: no BDP form yet** | **4** | each is a gap with a recommendation |
+| Issue-specific | 122 | out of scope here: they need the issue package |
+| The backend's own (`bd dolt`, `bd vc`, `bd sync`, `bd init`) | 65 | refused, with the reason and what to use instead |
+
+So 62 command paths are the work of this page. Today every one of them that touches the store
+fails in a BDP workspace with "the service does not offer bd's v0 operations". The appendix
+lists all 324.
+
+## What "not issue-specific" means
+
+A command, or a flag, is **issue-specific** when it needs something only the issue package
+defines: a rule (a claim, a close, a lease), a relationship (a dependency, a parent), or a
+computed view (ready, blocked). Everything else is not.
+
+This is the same line #737 draws for flags. A plain test or write on a field bd knows by name
+is not issue behaviour, even when the field is `priority`. So `bd count --status open` is in
+scope, and `bd close` is not.
+
+## What "100% compatible" means
+
+For a command in scope, in a workspace connected to a BDP service:
+
+1. **The same command line is accepted.** Every flag is carried, or refused by name with the
+   reason. No flag is silently dropped.
+2. **The same thing is printed.** Text output and `--json` output have the native shape. bd
+   turns the service's answer into the value the native command prints, and calls the native
+   printer. `--output-mode raw` prints the service's own answer instead.
+3. **The same exit code**, with one addition: 3 when bd refuses before sending (rule 6 of #807).
+4. **The same effect**, as a later read shows it.
+5. **One command is one request.** (Donna, 2026-12-09.) Two exceptions are asked for below, in
+   decisions 2 and 7.
+
+## How a command finds its request
+
+**A command binds to an operation.** (Donna, 2026-12-03: a CLI verb binds only through a
+declared operation; a bare type gets a thin family of operations.) So each command here has
+one operation it stands for: `bd kv get` is `stdlib/kv/get`, `bd remember` is
+`memory/remember`, `bd count` is `stdlib/count`.
+
+**bd picks the carrier from what the service offers**, in this order:
+
+1. The operation, when the service reflects it. One `call`.
+2. Otherwise the one primitive the operation's own text says it is a thin face of, when that
+   is one request with the same result. `stdlib/kv/get` says it is `get` of a `KvEntry`, so on
+   a service with no kv family bd sends that `get`.
+3. Otherwise bd refuses (exit 3), and names the operation the service would need.
+
+Step 2 is decision 1 below. It is what lets most of this page run today on four services that
+host no standard library at all.
+
+## The commands
+
+"Needs" is what bd reads from the capabilities record or from reflection. "Today" is whether
+any service I can reach can carry it.
+
+### More reads
+
+| Command | The request | Needs | Today |
+|---|---|---|---|
+| `bd versions ID` | `GET /{id}/-/revisions` | `revisions` | yes |
+| `bd count [filters]` | `call stdlib/count {where}` | `count` reflected | stand-in only |
+| `bd count --by-status` (and `-priority`, `-type`, `-assignee`) | `call stdlib/count {where, groupBy}` | a `groupBy` argument: **gap 1** | no |
+| `bd search TEXT [filters]` | `call stdlib/query`: title contains TEXT, or the id starts with it, and the filters | `query` reflected | Shelly's next build |
+| `bd stale [--days N]` | `call stdlib/stale {days, where, limit}`; else `list` with a test on the last write time | `stale` reflected; else `list` with `compare` and `list.sort` | yes, by `list` |
+| `bd duplicates` | `call stdlib/duplicates {type, fields}` | `duplicates` reflected | no |
+| `bd find-duplicates` | `call stdlib/similar {type, mode, threshold, limit}` | `similar` reflected | no |
+| `bd lint [ID...]` | `call stdlib/lint {where, limit}` | `lint` reflected | no |
+| `bd status` | `call stdlib/count`, grouped by status | gap 1 | no |
+| `bd ping` | `GET /` | nothing: it is the floor | yes, everywhere |
+| `bd info` | `GET /`, and the stored capabilities record | nothing | yes |
+| `bd where`, `bd context` | no request: the service URL and what bd knows of it | nothing | yes |
+
+- **`bd versions`** prints the native shape: `{"versions": [...], "recording": true}`. A
+  service whose `revisionModel` is `unversioned` answers "recording is off", as natively.
+- **`bd count`** takes the same 30 filter flags as `bd list`, lowered the same way. The label
+  and parent filters are issue projections and are refused, as on `bd list`.
+- **`bd search`** is exact, not ranked: natively it is a substring of the title or a prefix
+  of the id, across every status. That is a `query`, so it needs nothing `bd query` does not.
+  The standard library's `search` is ranked text search, a different promise; bd does not
+  use it for this command.
+- **`bd stale`** by `list` is: issues, open or in progress, last written more than N days
+  ago, oldest first. `--status` narrows. The label flags are refused.
+- **`bd duplicates --auto-merge`** closes and links issues. It is issue-specific and refused.
+  `bd find-duplicates --method ai` runs a model on the client over a full read of the store;
+  on a BDP service it maps to `similar` with `mode: semantic`, where a service offers that.
+- **`bd status`** also prints recent git activity. That part is local and stays.
+
+### Writes in bulk
+
+| Command | The request | Needs | Today |
+|---|---|---|---|
+| `bd import FILE` | `POST /-/import` | `import` | yes (Shelly's) |
+| `bd batch` | `call stdlib/batch {items, atomic: true}` | `batch` reflected | stand-in only |
+| `bd show A B` | `call stdlib/getMany {refs}` | `getMany` reflected | stand-in only |
+| `bd delete A B` | `call stdlib/deleteMany {refs}` | `deleteMany` reflected | stand-in only |
+| `bd update A B ...` | `call stdlib/batch` of one `patch` each | `batch` reflected | stand-in only |
+| `bd edit ID` | `GET /{id}`, the editor, then `PATCH /{id}` guarded by the revision read | `get`, `patch.ifRevision` | yes: decision 7 |
+| `bd q TITLE`, `bd create-form` | as `bd create` | `create` | yes |
+| `bd priority ID N` | as `bd update --priority` | `patch` | yes |
+| `bd note ID TEXT` | as `bd update --append-notes` | `updateResource` | no |
+
+- **`bd import`** flags map one to one onto Core's `ImportStrategy`: `--dedup`,
+  `--allow-stale`, `--dry-run`. The file is a BDP export stream, the one `bd export` writes on
+  a BDP service, so `bd export | bd import` goes round. A native bd JSONL file holds issues in
+  bd's own shape; turning it into issue resources is issue work, and is refused for now
+  (decision 5). bd tells the two apart by the first line.
+- **`bd batch`** lines become batch items, in order, `atomic: true`, as natively one
+  transaction. `update ID key=value` is a `patch` item and `create TYPE PRIORITY TITLE` is a
+  `create` item. `close` and `dep` lines are issue operations: a batch that holds one is
+  refused whole, before sending, unless the service reflects the issue operation.
+
+### Key-value data
+
+| Command | The operation | The primitive under it | Today |
+|---|---|---|---|
+| `bd kv get KEY` | `stdlib/kv/get` | `GET /kv/{key}` | yes |
+| `bd kv set KEY VALUE` | `stdlib/kv/set` | `PUT /kv/{key}` | yes |
+| `bd kv list [--prefix P]` | `stdlib/kv/list` | `GET /-/list`, type `stdlib/KvEntry` | yes |
+| `bd kv clear KEY` | `stdlib/kv/clear` | `DELETE /kv/{key}` | yes |
+
+- The operation family is the one ruled on 2026-12-03 (lost with gastownhall/bdp#572, being
+  brought back by Shelly). It returns the lean `{key, value}`.
+- Reserved keys (`memory.`, `sync.`, `config.` and the rest) are refused by bd before
+  sending, as natively, and by `kv/set` on the service.
+- A key that is not set: `bd kv get` prints "(not set)" and exits 1, as natively.
+- **Where a key lives is decision 3.** The text says the key is the resource's id. Built here
+  as `kv/` and then the key.
+
+### Memories
+
+| Command | The operation | The primitive under it | Today |
+|---|---|---|---|
+| `bd remember TEXT [--key K]` | `memory/remember` | `PUT /{key}` of a `memory/Memory` | yes |
+| `bd recall KEY` | `memory/recall` | `GET /{key}` | yes |
+| `bd memories [SEARCH]` | `memory/memories` | `GET /-/list`, type `memory/Memory` | yes |
+| `bd forget KEY` | `memory/forget` | `DELETE /{key}` | yes |
+
+- With no `--key`, bd makes the key from the text, as natively, so the write is still one
+  `put`.
+- `bd memories SEARCH` adds a `matches` test on the title and the body.
+- `--force` is about a local size budget (`memories.budget-chars`). It needs a count of what
+  is stored, which is a second request. Refused for now; bd writes without the budget check.
+
+### Comments and labels
+
+The standard library defines both as resources that point at their target. It defines no
+operation for either. The issue package has `issue/comment`. So today the primitive is the
+only carrier, and **gap 2** is the missing operation family.
+
+| Command | The request | Needs | Today |
+|---|---|---|---|
+| `bd comments ID` | `GET /-/list`: type `stdlib/Comment`, `target` is ID | `list` with `compare` | yes |
+| `bd comment ID TEXT`, `bd comments add ID TEXT` | `POST /-/create` of a `stdlib/Comment` | `create` | yes |
+| `bd label add ID NAME`, `bd tag ID NAME` | `PUT /labels/{id}/{name}` of a `stdlib/Label` | `put` | yes |
+| `bd label remove ID NAME` | `DELETE /labels/{id}/{name}` | `delete` | yes |
+| `bd label list ID` | `GET /-/list`: type `stdlib/Label`, `target` is ID | `list` with `compare` | yes |
+| `bd label list-all` | `call stdlib/count`, grouped by name; else `list` of every Label | gap 1; else `list` | yes, by `list` |
+| `bd label rename OLD NEW` | a new operation: **gap 3** | | no |
+| `bd label remove ID --prefix P` | `call stdlib/deleteMany {where}` | `deleteMany` with a filter | no |
+| several ids, or several labels, in one command | `call stdlib/batch` | `batch` reflected | stand-in only |
+
+- **Comments print in the native shape**: id, target, author, text, time. The author is the
+  one the service computed from who wrote it. `comments add --author NAME` asks to write as
+  someone else, which no BDP request can do; it is refused.
+- **Comment order** is by birth time, then id, as the standard library says. bd sorts the set
+  itself.
+- **A label's id is made from its key** (decision 4). That is what makes add, remove and
+  "add it twice" each one request with no lookup.
+- `bd comments ID` natively fails when ID does not exist. One `list` cannot tell "no such
+  issue" from "no comments". On a BDP service bd prints an empty list. **Gap 4.**
+
+### Events
+
+| Command | The request | Needs | Today |
+|---|---|---|---|
+| `bd events tail [--since C] [--limit N]` | `GET /sys/changes/-/pull?after=C&limit=N` | `pull` | yes (bdp-rs) |
+| `bd events tail --follow` | the same, as a stream | `pull.sse` or `pull.jsonl` | no |
+| `bd events export` | `pull` from the start, to the end | `pull` | yes (bdp-rs) |
+| `bd events prune` | no operation | | no |
+
+These cannot be the same byte for byte, and should not pretend to be:
+
+- A native record is `{seq, ts, op, issue_id, actor, issue}`. A BDP change is Core's
+  `ChangeEvent`. bd prints the service's record as it is, one a line.
+- `--since` natively takes a number. On a BDP service it takes the cursor the last run
+  printed, and `0` means the start.
+
+### Settings and upkeep: the operations package
+
+The package (`specs/src/packages/ops`) names the right operation for each of these, and says
+of itself "specified, not built". So the design is the mapping, and each command is refused
+until a service offers the operation.
+
+| Command | The operation |
+|---|---|
+| `bd config get`, `set`, `unset`, `list`, `show` | `ops/config/get`, `set`, `unset`, `list` |
+| `bd config set-many` | `stdlib/batch` of `ops/config/set` |
+| `bd gc`, `bd compact`, `bd flatten`, `bd admin compact` | `ops/maintain` |
+| `bd purge` | `ops/purge` |
+| `bd prune`, `bd admin cleanup` | `stdlib/deleteMany` with a filter on type, status and age |
+| `bd recompute-blocked` | `ops/recompute` |
+| `bd events prune` | none: **gap 5** |
+
+`bd config` has two halves. Keys kept in the workspace's own `config.yaml` (among them
+everything under `bdp.`) never reach the service and work today. Keys kept in the store are
+the ones that need `ops/config`.
+
+### No BDP form yet
+
+| Command | Why | Recommendation |
+|---|---|---|
+| `bd rename OLD NEW` | no primitive changes an id | refuse. An alias (`sys/aliases`) gives a second name, which is not a rename. |
+| `bd rename-prefix` | the same, for every id | refuse |
+| `bd diff FROM TO` | compares two commits of the whole store; BDP has a revision per resource and no store-wide one | refuse; `bd history ID` and `bd events tail` are the BDP reads |
+| `bd restore ID` | reads content from before a Dolt compaction | refuse; `bd bdp get ID@REV` reads any kept revision |
+
+### The backend's own
+
+`bd dolt`, `bd vc`, `bd branch`, `bd sync`, `bd federation`, `bd backup`, `bd conflicts`,
+`bd repo`, `bd migrate`, `bd sql`, `bd init`, `bd bootstrap`, `bd serve`, `bd doctor`: each is
+about the local database, its history or its peers. A BDP workspace has none. bd refuses
+each with one sentence saying so. Two point somewhere useful: `bd backup` names
+`bd export --all`, and `bd doctor` names `bd ping`.
+
+### The flags every command takes
+
+| Flag | On a BDP service |
+|---|---|
+| `--json`, `--format json` | the native JSON shape for the commands on this page (decision 6) |
+| `--quiet`, `--verbose`, `--no-color` | bd's own, unchanged |
+| `--readonly` | bd refuses every write before sending |
+| `--actor NAME` | not sent. The service decides who the caller is. bd says so once when the flag is given. **Gap 6.** |
+| `--db`, `--database`, `--global`, `--dolt-auto-commit`, `--sandbox`, `--ignore-schema-skew` | about a local database: refused when given |
+| `-C DIR` | unchanged: it picks the workspace |
+
+## Decisions for Donna
+
+Each is built the recommended way so it can be tried. None is ruled.
+
+**1. May bd send the primitive when the service does not offer the operation?**
+- Context: the 3A ruling says a verb binds to an operation. No service reflects `kv/get`,
+  `memory/remember` or the rest today.
+- Alternatives: (a) operation only; (b) the operation first, else the primitive it is a thin
+  face of.
+- Trade-offs: (a) is one rule, and nothing on this page runs anywhere until services host
+  the families. (b) runs today on bdp-rs and typegraph, and it is safe only where the
+  operation's text makes it a plain face of one primitive. An operation with a rule of its
+  own (the reserved-key guard) has that rule kept by bd as well.
+- Recommendation: (b), limited to the operations whose text says "a facade over" a primitive.
+
+**2. May a read that natively returns everything follow the cursor?**
+- Context: `bd kv list`, `bd comments ID`, `bd label list`, `bd memories`, `bd versions` and
+  `bd events export` print a whole set, and their JSON shapes have no place for a cursor.
+- Alternatives: (a) one request, print the first page, warn; (b) follow the cursor to the
+  end; (c) an operation that returns the whole set.
+- Trade-offs: (a) keeps one request and quietly breaks every script on a long set. (b) is
+  the same read continued: under #806 the cursor carries the selection, so nothing is
+  re-sent and nothing fans out. (c) only moves the paging into the operation's answer.
+- Recommendation: (b), for these six, with `--limit` still honoured where the command has it.
+  It also argues for `bd export` following its cursor, which #807 leaves the other way.
+
+**3. Where does a kv key live?**
+- Context: the kv text says "the id is the key". Then `bd kv set bd-12 x` is a `put` at
+  `bd-12`, which replaces an issue with that id.
+- Alternatives: (a) the key is the id; (b) the id is `kv/` and then the key; (c) the key is
+  the id and `kv/set` must refuse an id held by another type.
+- Trade-offs: (a) lets a typo destroy a resource. (c) fixes the operation but not the plain
+  `put`, which cannot check a type in the same request. (b) cannot collide, makes "every kv
+  entry" a cheap read by prefix, and costs three characters in `bd show kv/KEY`.
+- Recommendation: (b). The same question exists for `bd remember --key`; there a Memory is a
+  bead in its own right and its key is its id, as the memory package says. I left that alone.
+
+**4. How is a label's id made?**
+- Context: a Label's key is (target, name). Core cannot derive an id from a key before 0.2.4,
+  so the text asks the service to guard it, and admits two replicas can make two labels.
+- Alternatives: (a) `create`, and trust the service's guard; (b) `put` at an id made from the
+  key, `labels/{target id}/{name}`, with `/`, `%` and a bare `-` in the name percent-encoded.
+- Trade-offs: (a) needs a lookup before every remove, and gives duplicates on a store with no
+  guard. (b) makes add, re-add and remove one request each on any store, and gives the
+  replica guarantee now: the same key is the same id everywhere. Its cost is that the rule
+  for making the id becomes part of the standard library, and every client must follow it.
+- Recommendation: (b), written into the standard library next to `Label`.
+
+**5. What file does `bd import` read?**
+- Alternatives: (a) only a BDP export stream; (b) also native bd JSONL, converted by bd.
+- Trade-offs: (b) is what moves a project from native bd onto a BDP service, and it is the
+  issue package's mapping run backwards over every field, comment, label and dependency.
+- Recommendation: (a) now. (b) is real work and belongs with the issue commands.
+
+**6. What does `--json` print?**
+- Context: for the eight commands of #807 you said `--output-mode` now and the old `--json`
+  shapes later. The commands here have small native shapes (`{"count": 3}`, a key and a
+  value), and scripts read them.
+- Recommendation: native shapes for the commands on this page, through the native printers,
+  so they cannot drift. `--output-mode raw` for the service's answer.
+
+**7. May `bd edit` read and then write?**
+- Context: the command is a read, a person in an editor, then a write. The rule against
+  reading before writing was about hidden extra requests.
+- Recommendation: allow it. The write is guarded by the revision that was read, so an edit
+  that raced another is refused, not lost.
+
+## What the specs need
+
+| # | Gap | Whose |
+|---|---|---|
+| 1 | `stdlib/count` has no `groupBy`. `bd count --by-*`, `bd status` and `bd label list-all` each need grouped counts in one request. | standard library (mine to propose) |
+| 2 | No operation family for comments and labels, where the 3A rule wants one. | standard library |
+| 3 | No way to change many resources by a filter: `bd label rename`. A `patchMany`, beside `deleteMany`. | standard library |
+| 4 | Whether creating an annotation whose target never existed is refused. The text says a target may be retired; it is silent on never existing. | standard library |
+| 5 | No operation for trimming the change feed. | operations package |
+| 6 | No way for a trusted caller to name the actor (`--actor`, `comments add --author`). | Core, with the authn guidance (#732) |
+| 7 | `stdlib/kv` is not on main (lost with #572); decision 3 changes its ids. | Shelly is bringing it back |
+| 8 | `KvEntry` and `Memory` ids can collide with any other resource. | standard library, memory package |
+| 9 | `stale` in the standard library still takes a duration and reads `updatedAt`. The ruled fix (`days`, the last commit time) was lost with #572. | Shelly is bringing it back |
+
+## Build order
+
+1. `bd kv`, `bd remember` and its three, `bd comments`, `bd label`, `bd versions`, `bd ping`,
+   `bd priority`, `bd q`: primitives only, so they run on real services now.
+2. `bd count`, `bd search`, `bd stale`, `bd import`, `bd events`: need `query`, `count`,
+   `import` or `pull`.
+3. `bd batch` and the several-ids forms: need `batch`, `getMany`, `deleteMany`.
+4. Refusals with reasons for the backend's own commands, the operations package's commands
+   and the four with no form.
+
+A table in bd classes every command path, as this page's appendix does, and a test fails
+when a command is added without a class.
+
+## Appendix: every command path
+
+<!-- Generated by classify.py from bd's pinned command tree (cmd/bd/testdata/command_tree/tree.golden). -->
+
+### Already on a BDP service (#807)
+
+8 command paths.
+
+| Command | Flags of its own | Carried by |
+|---|---|---|
+| `bd create` | 50 | `create` |
+| `bd delete` | 6 | `delete` |
+| `bd export` | 12 | `export` |
+| `bd history` | 4 | `revisions` |
+| `bd list` | 71 | `list` |
+| `bd query` | 9 | stdlib `query` |
+| `bd show` | 19 | `get` |
+| `bd update` | 44 | `patch` |
+
+### Already speaks BDP
+
+17 command paths.
+
+`bd asbuilt`, `bd bdp`, `bd bdp call`, `bd bdp create`, `bd bdp delete`, `bd bdp explain`, `bd bdp get`, `bd bdp list`, `bd bdp pull`, `bd bdp put`, `bd bdp revisions`, `bd bdp update`, `bd call`, `bd connect`, `bd pull`, `bd reflect`, `bd stdlib`.
+
+### This design: builds on Core and the standard library
+
+41 command paths.
+
+| Command | Flags of its own | Carried by |
+|---|---|---|
+| `bd batch` | 3 | stdlib `batch` |
+| `bd comment` | 2 | `create` of a `stdlib/Comment` |
+| `bd comments` | 1 | `list` of `stdlib/Comment` |
+| `bd comments add` | 2 | `create` of a `stdlib/Comment` |
+| `bd context` | 0 | no request: prints the service URL |
+| `bd count` | 35 | stdlib `count` |
+| `bd create-form` | 1 | `create` (the form is bd's own) |
+| `bd duplicates` | 2 | stdlib `duplicates` |
+| `bd edit` | 5 | `get`, then a guarded `patch` |
+| `bd events` | 0 | group |
+| `bd events export` | 1 | `pull` of `sys/changes` |
+| `bd events tail` | 4 | `pull` of `sys/changes` |
+| `bd find-duplicates` | 6 | stdlib `similar` |
+| `bd forget` | 0 | `memory/forget`, or `delete` |
+| `bd import` | 4 | `import` |
+| `bd info` | 3 | `GET /` and the capabilities record |
+| `bd kv` | 0 | stdlib `kv` family, or the primitive under it |
+| `bd kv clear` | 0 | stdlib `kv` family, or the primitive under it |
+| `bd kv get` | 0 | stdlib `kv` family, or the primitive under it |
+| `bd kv list` | 1 | stdlib `kv` family, or the primitive under it |
+| `bd kv set` | 0 | stdlib `kv` family, or the primitive under it |
+| `bd label` | 0 | group |
+| `bd label add` | 0 | `put` of a `stdlib/Label` |
+| `bd label list` | 0 | `list` of `stdlib/Label` |
+| `bd label list-all` | 0 | stdlib `count` grouped by name, or `list` |
+| `bd label remove` | 1 | `delete` of a `stdlib/Label` |
+| `bd label rename` | 1 | needs a new operation |
+| `bd lint` | 2 | stdlib `lint` |
+| `bd memories` | 0 | `memory/memories`, or `list` |
+| `bd note` | 2 | as `bd update --append-notes`: waits on `updateResource` |
+| `bd ping` | 0 | `GET /` |
+| `bd priority` | 0 | `patch` (as `bd update --priority`) |
+| `bd q` | 4 | `create` (as `bd create --silent`) |
+| `bd recall` | 0 | `memory/recall`, or `get` |
+| `bd remember` | 2 | `memory/remember`, or `put` |
+| `bd search` | 26 | stdlib `query` |
+| `bd stale` | 6 | stdlib `stale`, or `list` |
+| `bd status` | 4 | stdlib `count`, grouped |
+| `bd tag` | 0 | as `bd label add` |
+| `bd versions` | 0 | `revisions` |
+| `bd where` | 0 | no request: prints the service URL |
+
+### This design: waits on the operations package
+
+17 command paths.
+
+| Command | Flags of its own | Carried by |
+|---|---|---|
+| `bd admin` | 0 | group |
+| `bd admin cleanup` | 5 | stdlib `deleteMany` |
+| `bd admin compact` | 15 | `ops/maintain` |
+| `bd compact` | 3 | `ops/maintain` |
+| `bd config` | 0 | group |
+| `bd config get` | 0 | `ops/config/get` |
+| `bd config list` | 0 | `ops/config/list` |
+| `bd config set` | 1 | `ops/config/set` |
+| `bd config set-many` | 1 | stdlib `batch` of `ops/config/set` |
+| `bd config show` | 1 | `ops/config/list` |
+| `bd config unset` | 0 | `ops/config/unset` |
+| `bd events prune` | 1 | no operation yet |
+| `bd flatten` | 2 | `ops/maintain` |
+| `bd gc` | 6 | `ops/maintain` |
+| `bd prune` | 6 | stdlib `deleteMany` |
+| `bd purge` | 7 | `ops/purge` |
+| `bd recompute-blocked` | 0 | `ops/recompute` |
+
+### This design: no BDP form yet
+
+4 command paths.
+
+| Command | Flags of its own | Carried by |
+|---|---|---|
+| `bd diff` | 0 | no store-wide revision to compare |
+| `bd rename` | 0 | no primitive changes an id |
+| `bd rename-prefix` | 3 | no primitive changes an id |
+| `bd restore` | 1 | compaction is the backend's |
+
+### No store involved: works today
+
+50 command paths.
+
+`bd`, `bd audit`, `bd audit label`, `bd audit record`, `bd codex-hook`, `bd comments list`, `bd completion`, `bd completion bash`, `bd completion fish`, `bd completion powershell`, `bd completion zsh`, `bd cursor-hook`, `bd formula`, `bd formula convert`, `bd formula list`, `bd formula schema`, `bd formula show`, `bd help`, `bd hooks`, `bd hooks install`, `bd hooks list`, `bd hooks run`, `bd hooks uninstall`, `bd human`, `bd init-safety`, `bd mail`, `bd metrics`, `bd metrics example`, `bd metrics off`, `bd metrics on`, `bd onboard`, `bd preflight`, `bd prime`, `bd quickstart`, `bd rules`, `bd rules audit`, `bd rules compact`, `bd schema`, `bd send-metrics`, `bd setup`, `bd upgrade`, `bd upgrade ack`, `bd upgrade review`, `bd upgrade status`, `bd version`, `bd worktree`, `bd worktree create`, `bd worktree info`, `bd worktree list`, `bd worktree remove`.
+
+### Issue-specific: out of scope
+
+86 command paths.
+
+`bd assign`, `bd blocked`, `bd children`, `bd close`, `bd cook`, `bd defer`, `bd dep`, `bd dep add`, `bd dep cycles`, `bd dep list`, `bd dep relate`, `bd dep remove`, `bd dep tree`, `bd dep unrelate`, `bd duplicate`, `bd epic`, `bd epic close-eligible`, `bd epic status`, `bd gate`, `bd gate add-waiter`, `bd gate check`, `bd gate create`, `bd gate discover`, `bd gate list`, `bd gate resolve`, `bd gate show`, `bd graph`, `bd graph check`, `bd heartbeat`, `bd human dismiss`, `bd human list`, `bd human respond`, `bd human stats`, `bd label propagate`, `bd link`, `bd merge-slot`, `bd merge-slot acquire`, `bd merge-slot check`, `bd merge-slot create`, `bd merge-slot release`, `bd migrate-issues`, `bd migrate-personal`, `bd mol`, `bd mol bond`, `bd mol burn`, `bd mol current`, `bd mol distill`, `bd mol last-activity`, `bd mol pour`, `bd mol progress`, `bd mol ready`, `bd mol seed`, `bd mol show`, `bd mol squash`, `bd mol stale`, `bd mol wisp`, `bd mol wisp create`, `bd mol wisp gc`, `bd mol wisp list`, `bd orphans`, `bd promote`, `bd provenance`, `bd provenance by-ref`, `bd provenance log`, `bd provenance record`, `bd ready`, `bd reclaim`, `bd reopen`, `bd set-state`, `bd ship`, `bd state`, `bd state list`, `bd statuses`, `bd supersede`, `bd swarm`, `bd swarm create`, `bd swarm list`, `bd swarm status`, `bd swarm validate`, `bd todo`, `bd todo add`, `bd todo done`, `bd todo list`, `bd types`, `bd unclaim`, `bd undefer`.
+
+### Issue-specific: a tracker sync client
+
+36 command paths.
+
+`bd ado`, `bd ado projects`, `bd ado pull`, `bd ado push`, `bd ado status`, `bd ado sync`, `bd github`, `bd github pull`, `bd github push`, `bd github repos`, `bd github status`, `bd github sync`, `bd gitlab`, `bd gitlab projects`, `bd gitlab pull`, `bd gitlab push`, `bd gitlab status`, `bd gitlab sync`, `bd jira`, `bd jira pull`, `bd jira push`, `bd jira status`, `bd jira sync`, `bd linear`, `bd linear pull`, `bd linear push`, `bd linear status`, `bd linear sync`, `bd linear teams`, `bd notion`, `bd notion connect`, `bd notion init`, `bd notion pull`, `bd notion push`, `bd notion status`, `bd notion sync`.
+
+### The backend's own: refused, with a reason
+
+65 command paths.
+
+`bd admin reset`, `bd backup`, `bd backup init`, `bd backup remove`, `bd backup restore`, `bd backup status`, `bd backup sync`, `bd bootstrap`, `bd branch`, `bd config apply`, `bd config drift`, `bd config validate`, `bd conflicts`, `bd conflicts list`, `bd conflicts resolve`, `bd conflicts show`, `bd db-proxy-child`, `bd doctor`, `bd dolt`, `bd dolt clean-databases`, `bd dolt commit`, `bd dolt drop-database`, `bd dolt killall`, `bd dolt pull`, `bd dolt push`, `bd dolt remote`, `bd dolt remote add`, `bd dolt remote list`, `bd dolt remote remove`, `bd dolt remote reset-data`, `bd dolt set`, `bd dolt show`, `bd dolt start`, `bd dolt status`, `bd dolt stop`, `bd dolt test`, `bd federation`, `bd federation add-peer`, `bd federation list-peers`, `bd federation remove-peer`, `bd federation status`, `bd federation sync`, `bd init`, `bd migrate`, `bd migrate from-proxied-server-to-server`, `bd migrate from-proxied-server-to-shared-server`, `bd migrate from-server-to-proxied-server`, `bd migrate from-shared-server-to-proxied-server`, `bd migrate hooks`, `bd migrate issues`, `bd migrate legacy-sqlite`, `bd migrate schema`, `bd migrate sync`, `bd repo`, `bd repo add`, `bd repo list`, `bd repo remove`, `bd repo sync`, `bd serve`, `bd sql`, `bd sync`, `bd vc`, `bd vc commit`, `bd vc merge`, `bd vc status`.
+
