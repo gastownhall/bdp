@@ -115,11 +115,13 @@ type BdpScope = AbsoluteUri
 The decoder ring for every id — the namespace an `id` resolves in, and so how to read the `id`. The one place the three readings are defined; everything that carries an id is read through this.
 
 ```lumen!
----requirement: |
+---
+requirement: |
   A Scope is exactly one of —
     • `null` (equivalently, absent on the wire): the local BDP scope — `id` is a local name in the store you are talking to.
     • a BdpScope URL: another BDP store — `id` is relative to that URL (the wire URL is the scope URL ⊕ id).
     • the literal `"uri"`: NOT a BDP scope — `id` is itself an absolute URI, resolved by its scheme.
+---
 type Scope =
     null
   | BdpScope
@@ -220,8 +222,11 @@ type ref<T> = ResourceRef
 Safe point read — resolve a `ref<T>` to the current representation `rep<T>`, or a pinned revision when the ref pins `rev` (or `?revision=`). An optional `selector` projects the result (which gets its own cacheable identity). Faults 404/410 when absent or erased.
 
 ```lumen!
----bdp: { kind: "primitive", primitive: "get" }
----requirement:
+---
+bdp:
+  kind: primitive
+  primitive: get
+requirement:
   - |
     `get` is safe and has no declared failure — it returns a `rep<T>` (the by-value representation
     of the referenced resource) or faults with a Problem. A `selector`-projected read is a partial
@@ -245,7 +250,38 @@ Safe point read — resolve a `ref<T>` to the current representation `rep<T>`, o
     faults `400` (`invalid-parameter`). The scope MUST NOT silently serve the current representation
     as if it were the requested revision — a declared read parameter it cannot satisfy is DECLINED,
     never ignored.
----openapi: { operationId: "get", method: "GET", pathItem: "resource", tags: ["Core"], params: { revision: { in: "query", schema: "Rev", required: false }, include: { in: "query", schema: "[JsonPointer]", required: false }, omit: { in: "query", schema: "[JsonPointer]", required: false }, expand: { in: "query", schema: "[LocalName]", required: false }, select: { in: "query", schema: "selector", required: false } }, success: { status: 200, schema: "ProjectedResource" }, problem: { status: [400,404,410] } }
+openapi:
+  operationId: get
+  method: GET
+  pathItem: resource
+  tags: [Core]
+  params:
+    revision:
+      in: query
+      schema: Rev
+      required: false
+    include:
+      in: query
+      schema: "[JsonPointer]"
+      required: false
+    omit:
+      in: query
+      schema: "[JsonPointer]"
+      required: false
+    expand:
+      in: query
+      schema: "[LocalName]"
+      required: false
+    select:
+      in: query
+      schema: selector
+      required: false
+  success:
+    status: 200
+    schema: ProjectedResource
+  problem:
+    status: [400, 404, 410]
+---
 fn get<T>(
     ---: The reference to resolve — current revision, or the pinned one when `rev` is set (or `?revision=`).
     resource:  ref<T>,
@@ -1399,8 +1435,11 @@ type ResourcePage = {
 Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream — as a `source<T>` (a LIVE feed) of its `pullSchema` events. `--format` picks the transport (`page` windowed / `jsonl` bulk / `sse` live); one Cursor spans all three. `sse` is valid here because `pull` is the one live-feed read.
 
 ```lumen!
----bdp: { kind: "primitive", primitive: "pull" }
----requirement:
+---
+bdp:
+  kind: primitive
+  primitive: pull
+requirement:
   - |
     Valid on a `source`/`duplex` channel; a `sink`-only channel faults `channel-not-pullable`.
     Faults `cursor-expired` below the retention floor.
@@ -1417,7 +1456,34 @@ Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stre
     channel's EVENTS (the `source<T>` feed). Because a Channel is a `get`-addressable resource, the
     descriptor read and the event read would otherwise be the same HTTP request; the fence separates
     them.
----openapi: { operationId: "pull", method: "GET", pathItem: "channel", tags: ["Core"], params: { after: { in: "query", schema: "Cursor", required: false }, from: { in: "query", schema: "Ordinal", required: false }, limit: { in: "query", schema: "number", required: false }, format: { in: "header", name: "format", schema: "Transport", required: false } }, success: { status: 200 }, problem: { status: [400,404,405,410] } }
+openapi:
+  operationId: pull
+  method: GET
+  pathItem: channel
+  tags: [Core]
+  params:
+    after:
+      in: query
+      schema: Cursor
+      required: false
+    from:
+      in: query
+      schema: Ordinal
+      required: false
+    limit:
+      in: query
+      schema: number
+      required: false
+    format:
+      in: header
+      name: format
+      schema: Transport
+      required: false
+  success:
+    status: 200
+  problem:
+    status: [400, 404, 405, 410]
+---
 fn pull(
     ---: The channel to read — the changefeed or a declared stream.
     channel: unpinned<Channel>,
@@ -1431,8 +1497,11 @@ fn pull(
 Append one or more events to a Channel. The pusher offers a batch and the channel accepts what it can take now — `push` is non-blocking: it accepts a prefix, defers the rest under backpressure, and the pusher re-offers from `acceptedThrough + 1`. The pusher owns the pump. A keyed event (carrying a pusher-assigned `ordinal`) is idempotent — a re-push is a benign no-op. `jsonl` body (bulk).
 
 ```lumen!
----bdp: { kind: "primitive", primitive: "push" }
----requirement:
+---
+bdp:
+  kind: primitive
+  primitive: push
+requirement:
   - |
     Valid on a `sink`/`duplex` channel; a `source`-only channel faults `channel-not-pushable`. A
     terminal (closed/failed) channel faults; a `single`-cardinality channel caps the batch at one.
@@ -1461,7 +1530,19 @@ Append one or more events to a Channel. The pusher offers a batch and the channe
     it: `put`/`patch` at the bare `/{channel}` replace or amend the channel's own representation,
     while `POST /{channel}/-/push` appends to its event feed. The fence carries the action and keeps
     the bare path for the resource's representation.
----openapi: { operationId: "push", method: "POST", pathItem: "channel", tags: ["Core"], request: { contentType: "application/jsonl" }, success: { status: 200, schema: "PushAck" }, problem: { status: [400,405,409] } }
+openapi:
+  operationId: push
+  method: POST
+  pathItem: channel
+  tags: [Core]
+  request:
+    contentType: application/jsonl
+  success:
+    status: 200
+    schema: PushAck
+  problem:
+    status: [400, 405, 409]
+---
 command push(
     ---: The channel to append to — must accept writes (`sink`/`duplex`).
     channel: unpinned<Channel>,
@@ -1819,7 +1900,27 @@ Declared Problem statuses cover the pre-dispatch faults a reference service prod
 an assigned status respectively, and are not declared here yet.
 
 ```lumen!
----openapi: { operationId: "call", method: "POST", pathItem: "operation", tags: ["Core"], params: { mode: { in: "query", schema: "\"sync\" | \"async\"", required: false } }, request: { contentType: "application/json", schema: "Request" }, responses: [ { status: 200, schema: "Reply", description: "sync ok" }, { status: 409, schema: "Reply", description: "declared failure — branch on the arm" }, { status: 202, schema: "rep<AsyncResult>", description: "async — result at Location" } ], problem: { status: [400, 404, 410] }, responseHeaders: { Location: { schema: "AbsoluteHttpUrl" } } }
+---
+openapi:
+  operationId: call
+  method: POST
+  pathItem: operation
+  tags: [Core]
+  params:
+    mode:
+      in: query
+      schema: "\"sync\" | \"async\""
+      required: false
+  request:
+    contentType: application/json
+    schema: Request
+  responses: [{ status: 200, schema: Reply, description: sync ok }, { status: 409, schema: Reply, description: declared failure — branch on the arm }, { status: 202, schema: rep<AsyncResult>, description: async — result at Location }]
+  problem:
+    status: [400, 404, 410]
+  responseHeaders:
+    Location:
+      schema: AbsoluteHttpUrl
+---
 fn call(
     ---: The operation to invoke (see [[core.lumen#Operation]]).
     operation: ref<Operation>,
@@ -1833,11 +1934,24 @@ fn call(
 Kill -9 on a running AsyncResult — writes `reply.outcome = canceled`. Runs no compensation (that is the scheduler's graceful path); its effects stay findable via `causedBy`.
 
 ```lumen!
----bdp: { kind: "primitive", primitive: "cancel" }
----requirement: |
+---
+bdp:
+  kind: primitive
+  primitive: cancel
+requirement: |
   `cancel` settles an async result as `canceled` and runs NO compensation; effects already produced
   stay findable via `causedBy`.
----openapi: { operationId: "cancel", method: "POST", pathItem: "asyncResult", tags: ["Core"], success: { status: 200, schema: "ResourceRef" }, problem: { status: [404,409] } }
+openapi:
+  operationId: cancel
+  method: POST
+  pathItem: asyncResult
+  tags: [Core]
+  success:
+    status: 200
+    schema: ResourceRef
+  problem:
+    status: [404, 409]
+---
 command cancel(
     ---: The running async handle to stop (see [[core.lumen#AsyncResult]]).
     asyncResult: unpinned<AsyncResult>
@@ -1940,8 +2054,11 @@ type RequestedId = {
 Admit a new Bead at `POST /-/create` (under the action fence; the bare root `GET /` is the ServiceDescriptor). Caller-proposed id optional; fail-if-exists → `identity-taken` (409). Returns the created resource's pinned `ref` (rev = the minted revision); its URL in `Location`. (Create-if-absent at a known id is `put` with `ifAbsent` / `If-None-Match: *`, not `create`.)
 
 ```lumen!
----bdp: { kind: "primitive", primitive: "create" }
----requirement:
+---
+bdp:
+  kind: primitive
+  primitive: create
+requirement:
   - |
     `create` input is closed — an envelope member Core does not define is refused, not ignored (this
     does not reach inside `body`/`metadata`, which Core does not interpret). An id already in use,
@@ -1963,7 +2080,28 @@ Admit a new Bead at `POST /-/create` (under the action fence; the bare root `GET
     idempotency is per-record `(session, ordinal)` ([[core.lumen#import]]) — and `call` carries its
     key in the request body (`Request.idempotencyKey`), not this header. Idempotent create at a
     KNOWN id needs no key at all: it is `put` under `If-None-Match: *` ([[core.lumen#put]]).
----openapi: { operationId: "create", method: "POST", pathItem: "scope", tags: ["Core"], params: { idempotencyKey: { in: "header", name: "Idempotency-Key", schema: "IdempotencyKey", required: false } }, request: { contentType: "application/json", schema: "WriteBody" }, success: { status: 201 }, responseHeaders: { Location: { schema: "AbsoluteHttpUrl" } }, problem: { status: [400,409] } }
+openapi:
+  operationId: create
+  method: POST
+  pathItem: scope
+  tags: [Core]
+  params:
+    idempotencyKey:
+      in: header
+      name: Idempotency-Key
+      schema: IdempotencyKey
+      required: false
+  request:
+    contentType: application/json
+    schema: WriteBody
+  success:
+    status: 201
+  responseHeaders:
+    Location:
+      schema: AbsoluteHttpUrl
+  problem:
+    status: [400, 409]
+---
 command create(
     ---: The scope to create the resource in.
     // Open: adopt `self` parameters here for the Lumen language bindings?
@@ -1990,8 +2128,11 @@ command create(
 Upsert / remember — idempotent full-state write. Create-or-replace; the lifecycle effect (create vs update) is what the changefeed reports. Returns the written pinned `ref` (rev = the new revision).
 
 ```lumen!
----bdp: { kind: "primitive", primitive: "put" }
----requirement:
+---
+bdp:
+  kind: primitive
+  primitive: put
+requirement:
   - |
     `put` replaces resource state wholesale (a full-state write), NOT a merge.
   - |
@@ -2031,7 +2172,36 @@ Upsert / remember — idempotent full-state write. Create-or-replace; the lifecy
     spill rejects an over-budget guard with `request-too-large`. See Appendix D. There is no
     revision-keyed read cursor: streaming reads resume by `after` (Cursor) xor `from` (Ordinal); a
     specific revision is read by `get` under `?revision=`.
----openapi: { operationId: "put", method: "PUT", pathItem: "resource", tags: ["Core"], params: { ifRevision: { in: "header", name: "If-Match", schema: "Rev", required: false }, ifAbsent: { in: "header", name: "If-None-Match", schema: "\"*\"", required: false }, precondition: { in: "query", name: "precondition", schema: "Filter", required: false } }, request: { contentType: "application/json", schema: "WriteBody" }, success: { status: 200, schema: "ResourceRef" }, problem: { status: [400,409,410,412] } }
+openapi:
+  operationId: put
+  method: PUT
+  pathItem: resource
+  tags: [Core]
+  params:
+    ifRevision:
+      in: header
+      name: If-Match
+      schema: Rev
+      required: false
+    ifAbsent:
+      in: header
+      name: If-None-Match
+      schema: "\"*\""
+      required: false
+    precondition:
+      in: query
+      name: precondition
+      schema: Filter
+      required: false
+  request:
+    contentType: application/json
+    schema: WriteBody
+  success:
+    status: 200
+    schema: ResourceRef
+  problem:
+    status: [400, 409, 410, 412]
+---
 idempotent command put(
     ---: The resource to write (its id; `rev` ignored — `put` targets the current resource).
     resource:    unpinned<any>,
@@ -2061,8 +2231,11 @@ string — so the body is only ever the resource. See the guard rule above.
 JSON Patch over the resource representation, ROOT-addressed (`/body/…`, `/metadata/…`, `/type`, `/authority`). The immutable envelope (`/id`, `/provenance`, `/createdAt`, `/storageClass`, `/retired`) and any property declared `computed` or `readonly` are read-only — a patch that touches one faults. Guards ride the request line (`If-Match` for `ifRevision`; `?precondition=` for a state guard), so the body stays exactly the JSON Patch. Returns the patched resource's pinned `ref`. (JSON Patch is the base format; a richer patch format is an advertised capability.)
 
 ```lumen!
----bdp: { kind: "primitive", primitive: "patch" }
----requirement:
+---
+bdp:
+  kind: primitive
+  primitive: patch
+requirement:
   - |
     A failed JSON Patch `test` operation faults `precondition-failed` (412) — a `test` IS a state
     precondition, so it reuses the code `patch` already declares for its `?precondition=` guard. No
@@ -2080,7 +2253,30 @@ JSON Patch over the resource representation, ROOT-addressed (`/body/…`, `/meta
     non-settable member, or a `move`/`copy` lands one. A service MUST validate against the
     representation the patch would produce, never only the paths it mentions; the fault is `400`
     (`invalid-parameter`), as for a forged non-settable member on `create`.
----openapi: { operationId: "patch", method: "PATCH", pathItem: "resource", tags: ["Core"], params: { ifRevision: { in: "header", name: "If-Match", schema: "Rev", required: false }, precondition: { in: "query", name: "precondition", schema: "Filter", required: false } }, request: { contentType: "application/json-patch+json" }, success: { status: 200, schema: "ResourceRef" }, problem: { status: [400,404,410,412,415] } }
+openapi:
+  operationId: patch
+  method: PATCH
+  pathItem: resource
+  tags: [Core]
+  params:
+    ifRevision:
+      in: header
+      name: If-Match
+      schema: Rev
+      required: false
+    precondition:
+      in: query
+      name: precondition
+      schema: Filter
+      required: false
+  request:
+    contentType: application/json-patch+json
+  success:
+    status: 200
+    schema: ResourceRef
+  problem:
+    status: [400, 404, 410, 412, 415]
+---
 command patch(
     ---: The resource to patch (its current revision).
     resource:    unpinned<any>,
@@ -2101,8 +2297,11 @@ command patch(
 Retire a Resource, minting a final (tombstone) revision. Idempotent. A `dangle`-typed inbound reference tolerates the tombstone; a `cascade`-typed structural dependent is REAPED (under `cascade`) or RESTRICTS the delete (`referential-integrity`, 409) — see [[core.lumen#rel]]. `dryRun` previews the outcome without committing. Returns a [[core.lumen#DeleteResult]] (the tombstone `rev` plus any cascade), not a representation.
 
 ```lumen!
----bdp: { kind: "primitive", primitive: "delete" }
----requirement:
+---
+bdp:
+  kind: primitive
+  primitive: delete
+requirement:
   - |
     Wire body — a bare `Rev` return (any `-> Rev` callable, such as `removeDependency`) lowers to a
     minimal self-describing object `{ "rev": <Rev> }`, NOT a raw JSON string; the `ETag` header
@@ -2193,7 +2392,38 @@ Retire a Resource, minting a final (tombstone) revision. Idempotent. A `dangle`-
     `dryRun` under restrict (`cascade` absent/`false`) reports the would-reap set rather than
     faulting `referential-integrity`, so the preview stays usable to decide whether to re-issue with
     `cascade`. Offering `dryRun` is an advertised capability ([[core.lumen#DeleteCaps]]).
----openapi: { operationId: "delete", method: "DELETE", pathItem: "resource", tags: ["Core"], params: { ifRevision: { in: "header", name: "If-Match", schema: "Rev", required: false }, precondition: { in: "query", name: "precondition", schema: "Filter", required: false }, cascade: { in: "query", name: "cascade", schema: "bool", required: false }, dryRun: { in: "query", name: "dryRun", schema: "bool", required: false } }, success: { status: 200, schema: "DeleteResult" }, problem: { status: [400,404,409,412] } }
+openapi:
+  operationId: delete
+  method: DELETE
+  pathItem: resource
+  tags: [Core]
+  params:
+    ifRevision:
+      in: header
+      name: If-Match
+      schema: Rev
+      required: false
+    precondition:
+      in: query
+      name: precondition
+      schema: Filter
+      required: false
+    cascade:
+      in: query
+      name: cascade
+      schema: bool
+      required: false
+    dryRun:
+      in: query
+      name: dryRun
+      schema: bool
+      required: false
+  success:
+    status: 200
+    schema: DeleteResult
+  problem:
+    status: [400, 404, 409, 412]
+---
 idempotent command delete(
     ---: The resource to retire (its current revision).
     resource:    unpinned<any>,
@@ -2232,8 +2462,59 @@ return (`retired: true`, `body: null`) and is reachable by pinning that `Rev`.
 A collection of current resources in a scope, as a snapshot<Resource> (a FINITE cut). `where` is a Filter (the flat low bar every service supports); the full boolean/traversal `query` is a stdlib capability ([[stdlib.lumen#query]]). Snapshot — `--format page` only; `jsonl` and `sse` fault `400` (a windowed resource read, not a bulk stream).
 
 ```lumen!
----bdp: { kind: "primitive", primitive: "list" }
----openapi: { operationId: "list", method: "GET", pathItem: "scope", tags: ["Core"], params: { where: { in: "query", schema: "Filter", required: false }, include: { in: "query", schema: "[JsonPointer]", required: false }, omit: { in: "query", schema: "[JsonPointer]", required: false }, expand: { in: "query", schema: "[LocalName]", required: false }, select: { in: "query", schema: "selector", required: false }, sort: { in: "query", schema: "[SortKey]", required: false }, after: { in: "query", schema: "Cursor", required: false }, limit: { in: "query", schema: "number", required: false }, format: { in: "header", name: "format", schema: "Transport", required: false } }, success: { status: 200, schema: "ResourcePage" }, problem: { status: [400] } }
+---
+bdp:
+  kind: primitive
+  primitive: list
+openapi:
+  operationId: list
+  method: GET
+  pathItem: scope
+  tags: [Core]
+  params:
+    where:
+      in: query
+      schema: Filter
+      required: false
+    include:
+      in: query
+      schema: "[JsonPointer]"
+      required: false
+    omit:
+      in: query
+      schema: "[JsonPointer]"
+      required: false
+    expand:
+      in: query
+      schema: "[LocalName]"
+      required: false
+    select:
+      in: query
+      schema: selector
+      required: false
+    sort:
+      in: query
+      schema: "[SortKey]"
+      required: false
+    after:
+      in: query
+      schema: Cursor
+      required: false
+    limit:
+      in: query
+      schema: number
+      required: false
+    format:
+      in: header
+      name: format
+      schema: Transport
+      required: false
+  success:
+    status: 200
+    schema: ResourcePage
+  problem:
+    status: [400]
+---
 fn list(
     ---: The scope to list.
     scope:   Scope,
@@ -2258,8 +2539,51 @@ fn list(
 The history of one resource — id-targeted like `get`, list-shaped like `list`. `select` controls payload (ids-only vs full representations). Snapshot — `--format page` only; `jsonl` and `sse` fault `400`.
 
 ```lumen!
----bdp: { kind: "primitive", primitive: "revisions" }
----openapi: { operationId: "revisions", method: "GET", pathItem: "resource", tags: ["Core"], params: { include: { in: "query", schema: "[JsonPointer]", required: false }, omit: { in: "query", schema: "[JsonPointer]", required: false }, expand: { in: "query", schema: "[LocalName]", required: false }, select: { in: "query", schema: "selector", required: false }, after: { in: "query", schema: "Cursor", required: false }, limit: { in: "query", schema: "number", required: false }, format: { in: "header", name: "format", schema: "Transport", required: false } }, success: { status: 200, schema: "ResourcePage" }, problem: { status: [400,404] } }
+---
+bdp:
+  kind: primitive
+  primitive: revisions
+openapi:
+  operationId: revisions
+  method: GET
+  pathItem: resource
+  tags: [Core]
+  params:
+    include:
+      in: query
+      schema: "[JsonPointer]"
+      required: false
+    omit:
+      in: query
+      schema: "[JsonPointer]"
+      required: false
+    expand:
+      in: query
+      schema: "[LocalName]"
+      required: false
+    select:
+      in: query
+      schema: selector
+      required: false
+    after:
+      in: query
+      schema: Cursor
+      required: false
+    limit:
+      in: query
+      schema: number
+      required: false
+    format:
+      in: header
+      name: format
+      schema: Transport
+      required: false
+  success:
+    status: 200
+    schema: ResourcePage
+  problem:
+    status: [400, 404]
+---
 fn revisions(
     ---: The resource whose history to read.
     resource: unpinned<any>,
@@ -2723,8 +3047,11 @@ type ExportEnd = {
 Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource line each, `ExportEnd`); `export` is the one read that is not windowed, so `format` other than `jsonl` faults `400`. Current state by default, `--revisions` emits every revision in order (a true backup: createdAt, every committedAt, the previousRevision chain survive). Selection ⊆ Filter. Reads from the authoritative revision store, so it is a backup even when the live changefeed is compacted. Consistent as of a cut Cursor.
 
 ```lumen!
----bdp: { kind: "primitive", primitive: "export" }
----requirement:
+---
+bdp:
+  kind: primitive
+  primitive: export
+requirement:
   - |
     `export` honors only `after`, `limit` and `format` of `request` ([[core.lumen#ReadRequest]]);
     `request.filter`, `request.select` and `request.from` are rejected `400` — filtering and
@@ -2755,7 +3082,42 @@ Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource li
     and no `BDP-Cursor`, its `count` the WHOLE export (every Resource line across all chunks), which
     is the figure a reassembling reader validates `count` against. An intermediate chunk is a
     PREFIX: no `ExportBegin`, no `ExportEnd`, re-offered from by `after`.
----openapi: { operationId: "export", method: "GET", pathItem: "scope", tags: ["Core"], params: { where: { in: "query", schema: "Filter", required: false }, select: { in: "query", schema: "selector", required: false }, revisions: { in: "query", schema: "bool", required: false }, after: { in: "query", schema: "Cursor", required: false }, limit: { in: "query", schema: "number", required: false }, format: { in: "header", name: "format", schema: "Transport", required: false } }, success: { status: 200 }, problem: { status: [400] } }
+openapi:
+  operationId: export
+  method: GET
+  pathItem: scope
+  tags: [Core]
+  params:
+    where:
+      in: query
+      schema: Filter
+      required: false
+    select:
+      in: query
+      schema: selector
+      required: false
+    revisions:
+      in: query
+      schema: bool
+      required: false
+    after:
+      in: query
+      schema: Cursor
+      required: false
+    limit:
+      in: query
+      schema: number
+      required: false
+    format:
+      in: header
+      name: format
+      schema: Transport
+      required: false
+  success:
+    status: 200
+  problem:
+    status: [400]
+---
 fn export(
     ---: The scope to back up.
     scope:      Scope,
@@ -2876,8 +3238,11 @@ type ImportId is string
 The bulk write path — put/create under If-Match with id remap; a history file is replayed in commit order to rebuild the chain (history-restore), else it sets current state. Not a filter op. Push-style and resumable: the importer sends the records, the scope accepts a prefix and defers the rest under backpressure, acks `acceptedThrough`, and the importer re-offers the deferred tail from `acceptedThrough + 1`. Resume is an advertised capability ([[core.lumen#ImportCaps]] `window`); a minimal scope keeps one-shot import (one ack, already `complete`).
 
 ```lumen!
----bdp: { kind: "primitive", primitive: "import" }
----requirement:
+---
+bdp:
+  kind: primitive
+  primitive: import
+requirement:
   - |
     `import` is a bulk WRITE (put/create), not a filter/read; a history file is replayed in commit
     order (history-restore), otherwise it sets current state.
@@ -2933,7 +3298,44 @@ The bulk write path — put/create under If-Match with id remap; a history file 
     applied by MINTING the tombstone revision in commit order — history-restore replays a `delete`
     at that point, not a `create`/`put` of a null body — and a current-state import of a tombstone
     leaves the id retired.
----openapi: { operationId: "import", method: "POST", pathItem: "scope", tags: ["Core"], params: { importId: { in: "query", schema: "ImportId", required: false }, fromOrdinal: { in: "query", schema: "Ordinal", required: false }, dedup: { in: "query", schema: "bool", required: false }, allowStale: { in: "query", schema: "bool", required: false }, dryRun: { in: "query", schema: "bool", required: false }, idRoot: { in: "query", schema: "string", required: false } }, request: { contentType: "application/jsonl" }, success: { status: 200, schema: "ImportAck" }, problem: { status: [400] } }
+openapi:
+  operationId: import
+  method: POST
+  pathItem: scope
+  tags: [Core]
+  params:
+    importId:
+      in: query
+      schema: ImportId
+      required: false
+    fromOrdinal:
+      in: query
+      schema: Ordinal
+      required: false
+    dedup:
+      in: query
+      schema: bool
+      required: false
+    allowStale:
+      in: query
+      schema: bool
+      required: false
+    dryRun:
+      in: query
+      schema: bool
+      required: false
+    idRoot:
+      in: query
+      schema: string
+      required: false
+  request:
+    contentType: application/jsonl
+  success:
+    status: 200
+    schema: ImportAck
+  problem:
+    status: [400]
+---
 command import(
     ---: The scope to import into.
     scope:        Scope,
@@ -3426,7 +3828,9 @@ directly above the declaration or member it describes. The key is a backend's na
 namespaced record per backend, no dotted keys — and a structured value is a YAML flow mapping, e.g.
 `---bdp: { kind: "primitive", primitive: "get" }`. A long value is written `---key: |` with its
 text on the following lines, indented deeper than the `---`; those lines are one paragraph and fold
-into a single line (no blank lines, no quotes needed). The backends are the schema bundle, OpenAPI,
+into a single line (no blank lines, no quotes needed). Three or more attributes, or one too long
+for a line, go in a `---` … `---` block instead: one YAML mapping, block style, holding the same
+keys. The backends are the schema bundle, OpenAPI,
 Go, the reference, and the CLI.
 
 - `bdp` — protocol markers: `{ kind: "primitive", primitive: "get", id: "<uri>" }`.

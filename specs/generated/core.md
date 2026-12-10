@@ -2996,7 +2996,9 @@ directly above the declaration or member it describes. The key is a backend's na
 namespaced record per backend, no dotted keys — and a structured value is a YAML flow mapping, e.g.
 `---bdp: { kind: "primitive", primitive: "get" }`. A long value is written `---key: |` with its
 text on the following lines, indented deeper than the `---`; those lines are one paragraph and fold
-into a single line (no blank lines, no quotes needed). The backends are the schema bundle, OpenAPI,
+into a single line (no blank lines, no quotes needed). Three or more attributes, or one too long
+for a line, go in a `---` … `---` block instead: one YAML mapping, block style, holding the same
+keys. The backends are the schema bundle, OpenAPI,
 Go, the reference, and the CLI.
 ```
 

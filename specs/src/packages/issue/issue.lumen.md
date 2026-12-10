@@ -1258,9 +1258,11 @@ Sweeps closed or stale issues: the purge and prune batch, which differ only in t
 
 ```lumen!
 ---: Sweep closed/stale issues — the prune/purge batch (differs only in tier defaults). (`issue/purge`, `issue/prune`.)
----cli.name: "purge"
----cli.alias: prune
----bdp.path: issue/sweepIssues
+---
+cli.name: "purge"
+cli.alias: prune
+bdp.path: issue/sweepIssues
+---
 command sweepIssues(
     ---: Which tier to sweep.
     tier?: string,
