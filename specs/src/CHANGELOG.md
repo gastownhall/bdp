@@ -11,6 +11,16 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **The service descriptor says which BDP versions a service speaks (#720).** New
+  optional `ServiceDescriptor.supportedVersions?: [ SupportedVersion ]` lists every BDP
+  version the service can speak; each `SupportedVersion` carries the `version` (SemVer),
+  the `revision` (`Rev`, required) that pins which spec text it means, and an optional
+  `spec` link to where that text is published. Entries are objects so later fields are
+  additive. `version` is the full SemVer this response speaks, a pre-release suffix
+  included; `revision` is the spec commit behind it, the per-commit axis that tells
+  apart commits sharing one `version`. Additive only: no field becomes required, and a
+  descriptor without `supportedVersions` is unchanged. How a client asks for a version
+  is left open here.
 - **Asynchronous invocation and `cancel` are removed.** `call` is synchronous only: the
   `?mode=async` parameter, the `202` + `Location` reply, the `AsyncResult` type, the `cancel`
   primitive and its route `POST /{asyncResultId}/-/cancel`, `CancelCaps`, and the `async`
