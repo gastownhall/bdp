@@ -7,10 +7,7 @@ type BdpScope = AbsoluteUri
 
 ## Scope
 /// description: The decoder ring for every id — the namespace an `id` resolves in, and so how to read the `id`. The one place the three readings are defined; everything that carries an id is read through this.
-/// normative: A Scope is exactly one of —
-///   • `null` (equivalently, absent on the wire): the local BDP scope — `id` is a local name in the store you are talking to.
-///   • a BdpScope URL: another BDP store — `id` is relative to that URL (the wire URL is the scope URL ⊕ id).
-///   • the literal `"uri"`: NOT a BDP scope — `id` is itself an absolute URI, resolved by its scheme.
+/// normative: A Scope is exactly one of — • `null` (equivalently, absent on the wire): the local BDP scope — `id` is a local name in the store you are talking to. • a BdpScope URL: another BDP store — `id` is relative to that URL (the wire URL is the scope URL ⊕ id). • the literal `"uri"`: NOT a BDP scope — `id` is itself an absolute URI, resolved by its scheme.
 type Scope =
     null
   | BdpScope

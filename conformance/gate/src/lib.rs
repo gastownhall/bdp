@@ -1672,6 +1672,10 @@ pub fn codes_named_by_a_fault_verb() -> Vec<String> {
     const VERBS: [&str; 4] = ["faults `", "refused `", "refuses `", "fault `"];
     let (d9, rest) = d9_catalogue();
     let _ = d9;
+    // Requirements are WRAPPED in the literate source (`---requirement: |`), so a verb and its code
+    // can sit on two lines ("faults\n    `identity-taken`"). Scan the text with every whitespace run
+    // collapsed to one space, so a line break never hides a usage site.
+    let rest = rest.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut out: Vec<String> = Vec::new();
     for verb in VERBS {
         let mut from = 0usize;
