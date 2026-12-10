@@ -41,8 +41,9 @@ Draft changes toward the next release (pre-1.0, status: draft).
   - the OpenAPI `operationId` is `show`;
   - the optional body-form read is `POST /{id}/-/show`.
 
-  A service advertises `show`, and a client reads `core.show`. Package operations and CLI names
-  that contain `get` (stdlib `getMany`, `ops/config/get`, `bd kv get`) are unchanged.
+  A service advertises `show`, and a client reads `core.show`. stdlib `getMany` follows: it is
+  now `showMany`, with CLI name `show` (see the stdlib changelog). Other names that contain `get`
+  (`ops/config/get`, `bd kv get`) are unchanged.
 - **Paging without re-sending the query.** Before this change every next-page request re-sent the
   filter, order and projection, and nothing said what a service did with them; two services
   disagreed (one refused a changed filter, one silently served it). Three parts:
@@ -63,7 +64,16 @@ Draft changes toward the next release (pre-1.0, status: draft).
     `initial`, and `channel` only when more remain). The query travels once, in the call; later
     pages are `pull` reads of the channel. `query` takes a `limit` and no longer takes a
     `ReadRequest`.
-  Five new Core requirements (134 → 139).
+  Five new Core requirements (133 → 138).
+- **Asynchronous invocation and `cancel` are removed.** `call` is synchronous only: the
+  `?mode=async` parameter, the `202` + `Location` reply, the `AsyncResult` type, the `cancel`
+  primitive and its route `POST /{asyncResultId}/-/cancel`, `CancelCaps`, and the `async`
+  members of `Operation`, `Request` and `CallCaps` are gone. Core has twelve primitives, not
+  thirteen. Nothing in the four packages used asynchronous invocation, the scheduler it was
+  designed to serve is not in this specification, and `replyChannel` named a channel nothing
+  defined. It returns when there is a design for long-running work to hang it on. The
+  `canceled` arm of `Outcome` stays: a service may still stop an operation it is running. One
+  requirement line leaves with `cancel` (134 → 133); five are reworded to drop the async case.
 - **Aliases are stored data; one answer for a `put` at an alias name; writes under a
   reserved root are refused by default (#589, #504, #635).** Three statements about an
   alias could not all hold: the `Alias` section called it an ordinary bead that a client

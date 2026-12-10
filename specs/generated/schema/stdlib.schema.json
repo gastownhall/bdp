@@ -331,14 +331,14 @@
       ],
       "additionalProperties": false
     },
-    "GetManyResult": {
-      "description": "The result of `getMany` — the hits, each tagged with the ref passed, and the refs that did not resolve.",
+    "ShowManyResult": {
+      "description": "The result of `showMany` — the hits, each tagged with the ref passed, and the refs that did not resolve.",
       "type": "object",
       "properties": {
         "found": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/GetManyHit"
+            "$ref": "#/$defs/ShowManyHit"
           }
         },
         "missing": {
@@ -354,8 +354,8 @@
       ],
       "additionalProperties": false
     },
-    "GetManyHit": {
-      "description": "One resolved hit in [[stdlib.lumen#getMany]].",
+    "ShowManyHit": {
+      "description": "One resolved hit in [[stdlib.lumen#showMany]].",
       "type": "object",
       "properties": {
         "ref": {
@@ -372,7 +372,7 @@
       "additionalProperties": false
     },
     "MissingRef": {
-      "description": "One ref that did not resolve in [[stdlib.lumen#getMany]].",
+      "description": "One ref that did not resolve in [[stdlib.lumen#showMany]].",
       "type": "object",
       "properties": {
         "ref": {

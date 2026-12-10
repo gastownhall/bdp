@@ -5,7 +5,7 @@
       "path": "ops/health",
       "operation": "health",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "summary": "A liveness + latency probe — resolve the scope, open the store, run a trivial read.",
       "parameters": [],
       "returns": "HealthReport"
@@ -14,7 +14,7 @@
       "path": "ops/config/get",
       "operation": "getConfig",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "summary": "Read one configuration value",
       "parameters": [
         {
@@ -29,7 +29,7 @@
       "path": "ops/config/list",
       "operation": "listConfig",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "summary": "List configuration entries, optionally under a key prefix",
       "parameters": [
         {

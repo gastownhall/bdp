@@ -258,18 +258,17 @@ Some resources are read as a sequence rather than a single value. A
 schema, a direction, and delivery characteristics. The changefeed is the
 built-in example.
 
-A reader consumes a sequence by its NATURE — a `source` (a live feed, `pull`ed
-from a channel) or a `snapshot` (a finite cut: an enumeration, `revisions`, `export`) —
-in one of three transport forms, chosen by `--format`. Windowed JSON returns one
-page at a time and is the floor every service offers. Bulk JSONL returns the whole
-sequence, one item per line. Live SSE follows the sequence as it grows. SSE is
-live-only, so a `source` supports all three while a `snapshot` has no live edge to
-follow and never carries SSE. Among the snapshots the form then depends on the
-read: the channel factories, `enumerate` and `revisions`, answer first in JSON (the
-first members, and a channel for the rest, `pull`ed in JSON pages or JSONL), while
-the bulk backup path, `export`, is JSONL. One
-[Cursor](core.md#Cursor) spans a source's three forms: page through in JSON, catch up
-in JSONL, then hand the same cursor to SSE to go live.
+A sequence is finite or infinite: a finite one ends, and an infinite one can always
+grow. A channel declares which it is; `export` and the channels `enumerate` and
+`revisions` open are always finite. A reader consumes a sequence in one of three
+patterns, and each primitive's declared type says which it accepts. Windowed JSON
+returns one page at a time and is the floor every service offers. Bulk JSONL returns
+the whole sequence, one item per line. Live SSE follows the sequence as it grows.
+`pull` accepts all three, and the bulk backup path, `export`, is JSONL. The channel
+factories, `enumerate` and `revisions`, answer first in JSON (the first members, and a
+channel for the rest, `pull`ed like any other). One [Cursor](core.md#Cursor) spans a
+channel's three patterns: page through in JSON, catch up in JSONL, then hand the same
+cursor to SSE to follow.
 
 [pull](core.md#pull) reads a channel. [push](core.md#push) writes one — the dual of
 pull, and the channel's version of bulk import. How far back a cursor can resume
@@ -277,7 +276,7 @@ is the channel's [Retention](core.md#Retention); below the floor, a stale cursor
 and the reader resyncs. The request bundle for any streaming read is a
 [ReadRequest](core.md#ReadRequest), and a windowed response is a [Page](core.md#Page).
 
-## 7. Operations — call, cancel, and the reply model
+## 7. Operations — call and the reply model
 
 Most of BDP is data: you read and write resources, and a data operation returns
 its value directly or faults with a Problem. One operation is different.
@@ -298,10 +297,6 @@ read returns a representation, a write returns a pinned reference, a delete retu
 a tombstone revision. Keeping the rich result in one place keeps the other
 operations simple.
 
-A call can run asynchronously. Then it returns at once with an
-[AsyncResult](core.md#AsyncResult) — a resource you poll or watch until it settles.
-[cancel](core.md#cancel) stops a running one.
-
 Three tokens tie an effect back to the work that set it off, and they are three
 orthogonal axes rather than one. The **call** ([CallId](core.md#CallId)) is the call
 tree: each call has an id, and `calledBy` points at its caller — control flow, who
@@ -320,8 +315,7 @@ caller's transaction, starts its own, or runs in none, by a declared disposition
 The default is *Required*: enlist in the caller's transaction if there is one, else
 start a fresh one. *RequiresNew* always starts its own, keeping the cause but
 beginning a new transaction. A **detach** is the full boundary — a new cause and a
-new transaction both — and it is a propagation boundary in its own right,
-independent of whether the call is asynchronous.
+new transaction both — and it is a propagation boundary in its own right.
 
 Crossing a scope forces a transaction boundary. The base protocol has no
 distributed commit, so a call into another store commits there on its own. The

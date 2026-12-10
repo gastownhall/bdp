@@ -3,7 +3,7 @@
 The `stdlib` package holds the shared types and cross-cutting operations that sit above core. It has three parts:
 
 - **§1, the annotation model** — `Annotation`, and its two concrete kinds, `Comment` and `Label`.
-- **§2, the standard operations** — `query`, `search`, `graph`, `batch`, `count` and `getMany`, which extend core's primitive floor (`show` and `enumerate`).
+- **§2, the standard operations** — `query`, `search`, `graph`, `batch`, `count` and `showMany`, which extend core's primitive floor (`show` and `enumerate`).
 - **§3, surface-coverage operations** — the generic data and analysis commands of the native `bd serve` surface that are not core or `issue`: `kv`, `stale`, duplicate detection, `lint`, `deleteMany` and `reflect`.
 
 ## How to read this file
@@ -248,9 +248,9 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 | `graph` | Traversal of `rel<>` edges from roots into a subgraph: the generic form of `issue`'s `getDependencyTree`, over any relationship. |
 | `batch` | Many invocations in one request, atomic or best-effort. |
 | `count` | The aggregate reduction (a number, no bodies) that `issue` §2.A's `count` verb lowers to. |
-| `getMany` | A bulk point-read that reports which ids were missing (§2.6). |
+| `showMany` | A bulk point-read that reports which ids were missing (§2.6). |
 
-`exists` needs no op of its own: it is `count … > 0`. `getMany` does get its own op, because a `batch` of `show`s loses which ids were absent, and native `bd get <id>...` wants one snapshot partitioned by misses.
+`exists` needs no op of its own: it is `count … > 0`. `showMany` has its own op, because a `batch` of `show`s loses which ids were absent, and native `bd show <id>...` wants one snapshot partitioned by misses.
 
 **How they are reached.** Each is an intrinsic operation (native, no stored implementation), addressed by its well-known path under this package (`stdlib/query`, …) and invoked through core `call` ([[core.lumen#call]]). A service lists the ops it offers in discovery, and one it does not advertise is simply absent. A floor service offers none of them, and `show` and `enumerate` still work.
 
@@ -590,7 +590,7 @@ applies-to: ["#search"]
 
 #### Search is bounded, not paged
 
-`search` returns a ranked `[SearchHit]` bounded by `limit`. It is NOT a `source<Resource>` sequence and does NOT use the `Page` cursor envelope, because a caller wants the top matches, not a resumable full stream. `graph`'s `Subgraph` is likewise a bounded structure, not a `Page`. The unified `Page` read envelope ([[core.lumen#Page]]) covers only the ordered, resumable reads (`pull`, and the channels `enumerate`, `revisions` and `query` open). Cursoring `search` is a possible future extension, not v0.
+`search` returns a ranked `[SearchHit]` bounded by `limit`. It is NOT a `feed<Resource>` sequence and does NOT use the `Page` cursor envelope, because a caller wants the top matches, not a resumable full stream. `graph`'s `Subgraph` is likewise a bounded structure, not a `Page`. The unified `Page` read envelope ([[core.lumen#Page]]) covers only the ordered, resumable reads (`list`, `query`, `pull`, `revisions`, `export`). Cursoring `search` is a possible future extension, not v0.
 
 ### §2.3 `graph`
 
@@ -871,23 +871,23 @@ applies-to: ["#count"]
 
 `count` reads or faults, with no domain error. `where` is the full `QueryExpr`. A service offering only base `enumerate` MAY accept a flat `Filter` (a degenerate `all` of `cond`s) and fault `query-capability-unsupported` on richer predicates.
 
-### §2.6 `getMany`
+### §2.6 `showMany`
 
 The bulk point-read that reports misses.
 
-#### `getMany`
+#### `showMany`
 
 Resolves many refs within one scope against a single consistent snapshot, and returns them split into `found` and `missing`.
 
-Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot, returned as `found` + `missing`. A plain batch of `show`s loses which ids were absent and the alias→target correlation; `getMany` returns the miss set explicitly and tags each hit with the ref the caller passed. Each ref resolves exactly as [[core.lumen#show]] (the alias overlay, a pinned `rev`), and `select` projects each hit. (`stdlib/getMany`; `cli.name: "get"` → `bd get <id>...`.)
+Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot, returned as `found` + `missing`. A plain batch of `show`s loses which ids were absent and the alias→target correlation; `showMany` returns the miss set explicitly and tags each hit with the ref the caller passed. Each ref resolves exactly as [[core.lumen#show]] (the alias overlay, a pinned `rev`), and `select` projects each hit. (`stdlib/showMany`; `cli.name: "show"` → `bd show <id>...`.)
 
 ```lumen!
 ---: |
   Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent
   snapshot.
----cli.name: "get"
----bdp.path: stdlib/getMany
-fn getMany(
+---cli.name: "show"
+---bdp.path: stdlib/showMany
+fn showMany(
     ---: The refs to resolve.
     refs:    [ ref<any> ],
 
@@ -895,19 +895,19 @@ fn getMany(
     select?: selector
   )
   ---: |
-    A `GetManyResult`: the hits, each tagged with the ref the caller passed, and the refs that did
+    A `ShowManyResult`: the hits, each tagged with the ref the caller passed, and the refs that did
     not resolve.
-  -> GetManyResult
+  -> ShowManyResult
 ```
 
-A plain batch of `show`s loses which ids were absent, and loses which alias resolved to which target. `getMany` returns the misses explicitly and tags each hit with the ref the caller passed. Each ref resolves exactly as [[core.lumen#show]] does (the alias overlay, a pinned `rev`), and `select` projects each hit.
+A plain batch of `show`s loses which ids were absent, and loses which alias resolved to which target. `showMany` returns the misses explicitly and tags each hit with the ref the caller passed. Each ref resolves exactly as [[core.lumen#show]] does (the alias overlay, a pinned `rev`), and `select` projects each hit.
 
-Its CLI name is `get`, so `bd get <id>...` with several ids lands here.
+Its CLI name is `show`, so `bd show <id>...` with several ids lands here.
 
 ```yaml
 id: req.getmany-partition
 type: requirement
-applies-to: ["#getMany", "#MissingRef"]
+applies-to: ["#showMany", "#MissingRef"]
 ```
 
 #### How a ref is partitioned
@@ -923,51 +923,51 @@ On a `reusable` or `unversioned` scope, retired and never-existed collapse, so `
 ```yaml
 id: req.getmany-whole-request-fault
 type: requirement
-applies-to: ["#getMany"]
+applies-to: ["#showMany"]
 ```
 
 #### Only whole-request errors fault
 
-`getMany` raises a `Problem` only for a whole-request error: malformed input, past `maxBatch` (`limit-exceeded`), or a ref naming a scope other than the call's (`getMany` is single-scope). An absent or retired ref is NEVER a whole-request fault.
+`showMany` raises a `Problem` only for a whole-request error: malformed input, past `maxBatch` (`limit-exceeded`), or a ref naming a scope other than the call's (`showMany` is single-scope). An absent or retired ref is NEVER a whole-request fault.
 
 ```yaml
 id: req.getmany-order-and-snapshot
 type: requirement
-applies-to: ["#getMany", "#GetManyResult"]
+applies-to: ["#showMany", "#ShowManyResult"]
 ```
 
 #### Order, duplicates and one snapshot
 
 `found` and `missing` preserve request order, and a duplicate ref resolves once and appears once. Every hit is read against one consistent snapshot. The read is not resumable, and it is bounded by `maxBatch`.
 
-#### `GetManyResult`
+#### `ShowManyResult`
 
-The result of [[#getMany]]: the hits, each tagged with the ref the caller passed, and the refs that did not resolve.
+The result of [[#showMany]]: the hits, each tagged with the ref the caller passed, and the refs that did not resolve.
 
-The result of [[stdlib.lumen#getMany]] — the hits (each tagged with the ref the caller passed) and the refs that did not resolve.
+The result of [[stdlib.lumen#showMany]] — the hits (each tagged with the ref the caller passed) and the refs that did not resolve.
 
 ```lumen!
 ---: |
-  The result of `getMany` — the hits, each tagged with the ref passed, and the refs that did not
+  The result of `showMany` — the hits, each tagged with the ref passed, and the refs that did not
   resolve.
-type GetManyResult = {
+type ShowManyResult = {
   ---: The resolved hits, in request order.
-  found:   [ GetManyHit ],
+  found:   [ ShowManyHit ],
 
   ---: The refs that did not resolve — absent, or retired (unpinned).
   missing: [ MissingRef ]
 }
 ```
 
-#### `GetManyHit`
+#### `ShowManyHit`
 
-One resolved hit in [[#getMany]]: the input ref (so an alias resolves back to its name) and the resolved representation.
+One resolved hit in [[#showMany]]: the input ref (so an alias resolves back to its name) and the resolved representation.
 
-One resolved hit in [[stdlib.lumen#getMany]] — the input ref (so an alias resolves back to its name) and the resolved representation.
+One resolved hit in [[stdlib.lumen#showMany]] — the input ref (so an alias resolves back to its name) and the resolved representation.
 
 ```lumen!
----: One resolved hit in [[stdlib.lumen#getMany]].
-type GetManyHit = {
+---: One resolved hit in [[stdlib.lumen#showMany]].
+type ShowManyHit = {
   ---: |
     The ref the caller passed (an alias name is preserved here, though `resource.id` is the
     canonical target).
@@ -980,10 +980,10 @@ type GetManyHit = {
 
 #### `MissingRef`
 
-One ref that did not resolve in [[#getMany]].
+One ref that did not resolve in [[#showMany]].
 
 ```lumen!
----: One ref that did not resolve in [[stdlib.lumen#getMany]].
+---: One ref that did not resolve in [[stdlib.lumen#showMany]].
 type MissingRef = {
   ---: The ref that did not resolve.
   ref:      ref<any>,
@@ -1075,8 +1075,8 @@ fn stale(
     ---: Caps the result.
     limit?: integer
   )
-  ---: A `snapshot<Resource>` of the stale resources.
-  -> snapshot<Resource>
+  ---: The stale resources, at most `limit` of them.
+  -> [ Resource ]
 ```
 
 It is a named entry point over `query` that builds the `updatedAt`-age predicate, so callers need not write it by hand. It works over any resource that carries an `updatedAt`.
@@ -1440,7 +1440,7 @@ type DeleteOutcome = {
 
 #### Single id or many: how the CLI chooses
 
-`bd get` and `bd delete` route a **single** id to the core primitive (`show` returns `rep`, `delete` returns `DeleteResult`), and **multiple** ids to these `stdlib` ops (`getMany` returns `GetManyResult`, `deleteMany` returns `[DeleteOutcome]`). The output shape follows the number of ids. A client whose scope does not advertise `stdlib` fans the multi-id form out to one core call per id, and builds the partition or outcome list itself.
+`bd show` and `bd delete` route a **single** id to the core primitive (`show` returns `rep`, `delete` returns `DeleteResult`), and **multiple** ids to these `stdlib` ops (`showMany` returns `ShowManyResult`, `deleteMany` returns `[DeleteOutcome]`). The output shape follows the number of ids. A client whose scope does not advertise `stdlib` fans the multi-id form out to one core call per id, and builds the partition or outcome list itself.
 
 ### §3.6 `reflect`
 

@@ -125,7 +125,7 @@
       "path": "memory/references",
       "operation": "listReferences",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "references",
       "summary": "The direct-and-onward context of a resource.",
       "parameters": [
@@ -146,7 +146,7 @@
       "path": "memory/referenced-by",
       "operation": "listReferencedBy",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "referenced-by",
       "summary": "The resources that directly reference the root — the incoming References (one hop)",
       "parameters": [
@@ -162,7 +162,7 @@
       "path": "memory/successor",
       "operation": "getSuccessorChain",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "successor",
       "summary": "The replacement path from a Memory — the acyclic SupersededBy chain of successors, followed to `depth`.",
       "parameters": [
@@ -183,7 +183,7 @@
       "path": "memory/supersedes",
       "operation": "listSupersedes",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "supersedes",
       "summary": "The Memories directly superseded BY the root — the incoming SupersededBy Links (one hop)",
       "parameters": [
@@ -199,7 +199,7 @@
       "path": "memory/requirements",
       "operation": "listRequirements",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "requirements",
       "summary": "A Constraint's requirements — the Constraints reached by following Requires from the root(s), to `depth`.",
       "parameters": [
@@ -220,7 +220,7 @@
       "path": "memory/required-by",
       "operation": "listRequiredBy",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "required-by",
       "summary": "The Constraints that directly require the root — the incoming Requires Links (one hop)",
       "parameters": [
@@ -236,7 +236,7 @@
       "path": "memory/subrequirements",
       "operation": "getSubrequirements",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "subrequirements",
       "summary": "A Constraint's subrequirements — its child subrequirements over the Subrequirement subgraph.",
       "parameters": [
@@ -257,7 +257,7 @@
       "path": "memory/parent",
       "operation": "getParent",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "parent",
       "summary": "The ≤1 parent of a Constraint — the incoming Subrequirement Link (one hop; 0 or 1)",
       "parameters": [
@@ -273,7 +273,7 @@
       "path": "memory/constraints",
       "operation": "listConstraints",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "constraints",
       "summary": "The obligations explicitly governing a subject.",
       "parameters": [
@@ -289,7 +289,7 @@
       "path": "memory/subjects",
       "operation": "listSubjects",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "subjects",
       "summary": "The subjects directly subject to a Constraint — the incoming SubjectTo Links (one hop, direct only).",
       "parameters": [
@@ -331,7 +331,7 @@
       "path": "memory/recall",
       "operation": "recall",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "recall",
       "summary": "Recall a Memory by id — returns its content (`title`/`status`/`body`), not the provenance envelope.",
       "parameters": [
@@ -363,7 +363,7 @@
       "path": "memory/memories",
       "operation": "memories",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "memories",
       "summary": "List Memories — the Memory spelling of `enumerate`, optionally narrowed by `searchText`.",
       "parameters": [

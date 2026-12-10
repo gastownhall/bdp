@@ -280,8 +280,8 @@ states the count.
 The surface is covered across three case families, driven through the typed `RemoteScope` and raw
 `bdp_protocol::http::send`:
 
-- **Typed happy-path** — the 13 primitives the Server routes and the subject implements (`create`,
-  `get`, `put`, `patch`, `delete`, `call`, `cancel`, `revisions`, `list`, `export`, `import`, `pull`,
+- **Typed happy-path** — the 12 primitives the Server routes and the subject implements (`create`,
+  `get`, `put`, `patch`, `delete`, `call`, `revisions`, `list`, `export`, `import`, `pull`,
   `push`).
 - **Typed semantic faults** — the declared `>=400` rows reachable through the typed client, keyed on
   the scope's declared traits (the `404`/`409`/`410`/`412` rows, and `415` on `patch`).
@@ -354,6 +354,12 @@ hide:
   or `404` under `reusable`, so the next subject need not be versioned for the case to stay honest.
 
 ### `cancel`: what the three rows cost, and what the spec does not settle
+
+**Historical — `cancel` and asynchronous invocation have since been removed from Core.** `call` is
+synchronous only, Core has twelve primitives, and the three rows below (`op/cancel`, `cancel/404`,
+`cancel/409`) left the surface with their cases; the subject no longer routes or advertises
+`cancel`, and advertises `call` as the empty record. The section is kept as the record of what
+binding it cost and of the questions the spec left open, should asynchronous invocation return.
 
 `cancel` was the expensive primitive and the reason is structural: **there is nothing to cancel
 until an operation can be minted asynchronously.** Binding it was not binding one primitive, it was

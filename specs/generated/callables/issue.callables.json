@@ -5,7 +5,7 @@
       "path": "issue/ready",
       "operation": "listReadyWork",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "ready",
       "summary": "Ready work — the CLAIMABLE FRONTIER: issues that are open (closedAt null), unblocked, not deferred.",
       "parameters": [
@@ -36,7 +36,7 @@
       "path": "issue/ready-count",
       "operation": "countReadyWork",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "ready-count",
       "summary": "Count of ready work (the claimable frontier; see `listReadyWork`)",
       "parameters": [
@@ -57,7 +57,7 @@
       "path": "issue/blocked",
       "operation": "listBlockedIssues",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "blocked",
       "summary": "Blocked issues — open issues with at least one open blocker",
       "parameters": [
@@ -78,7 +78,7 @@
       "path": "issue/context",
       "operation": "getContext",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "context",
       "summary": "Work-shaping context for an actor — the standard \"what should I do\" projection",
       "parameters": [
@@ -94,7 +94,7 @@
       "path": "issue/stats",
       "operation": "getStats",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "stats",
       "summary": "Aggregate issue statistics",
       "parameters": [],
@@ -425,7 +425,7 @@
       "path": "issue/dep/edges",
       "operation": "listDependencies",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "dep edges",
       "summary": "The dependency edges of an issue — the Dependency resources on a source",
       "parameters": [
@@ -446,7 +446,7 @@
       "path": "issue/dep/count",
       "operation": "countDependencyEdges",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "dep count",
       "summary": "Count dependency edges",
       "parameters": [
@@ -467,7 +467,7 @@
       "path": "issue/dep/list",
       "operation": "listRelatedIssues",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "dep list",
       "summary": "Related issues — the targets reached from a source across the dependency relations",
       "parameters": [
@@ -488,7 +488,7 @@
       "path": "issue/dep/tree",
       "operation": "getDependencyTree",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "dep tree",
       "summary": "The dependency tree from a root — the transitive closure over the hard-blocking subgraph.",
       "parameters": [
@@ -509,7 +509,7 @@
       "path": "issue/dep/cycles",
       "operation": "listDependencyCycles",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "dep cycles",
       "summary": "Dependency cycles — the reported blocking cycles.",
       "parameters": [],
@@ -519,7 +519,7 @@
       "path": "issue/blocking-annotations",
       "operation": "listBlockingAnnotations",
       "safe": true,
-      "idempotent": false,
+      "idempotent": true,
       "cli": "blocking-annotations",
       "summary": "Blocking annotations — the open blockers that make issues blocked",
       "parameters": [

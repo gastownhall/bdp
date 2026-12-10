@@ -998,16 +998,10 @@ pub struct WirePushCaps {
     #[serde(rename = "maxBatch", skip_serializing_if = "Option::is_none", default)] pub max_batch: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub window: Option<u64>,
 }
+/// `call` carries no limits (core.lumen#CallCaps is an empty, closed record), so its PRESENCE is the
+/// whole advertisement — the empty record `{}`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct WireCallCaps {
-    // The spec member is `async` (core.lumen#CallCaps); the Rust field cannot be the keyword, so it
-    // stays `async_supported` and renames on the wire. #487 authorises emitting it (call is core).
-    #[serde(rename = "async", default)] pub async_supported: bool,
-}
-/// `cancel` carries no optional sub-capability (core.lumen#CancelCaps), so its PRESENCE is the whole
-/// advertisement — the empty record `{}`.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct WireCancelCaps {}
+pub struct WireCallCaps {}
 
 /// The `core` package's advertised primitives — a RECORD KEYED BY PRIMITIVE. A primitive is
 /// supported iff its field is PRESENT (core.lumen#CoreCapabilities); `show` is the floor and is
@@ -1028,7 +1022,6 @@ pub struct WireCoreCapabilities {
     #[serde(skip_serializing_if = "Option::is_none", default)] pub import: Option<WireImportCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub push: Option<WirePushCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub call: Option<WireCallCaps>,
-    #[serde(skip_serializing_if = "Option::is_none", default)] pub cancel: Option<WireCancelCaps>,
 }
 
 fn condition_to_str(c: &p::ConditionKind) -> &'static str {
@@ -1099,8 +1092,7 @@ impl WireCoreCapabilities {
                 C::Export(x) => w.export = Some(WireExportCaps { revisions: x.revisions, selector: x.selector }),
                 C::Import(x) => w.import = Some(WireImportCaps { history_restore: x.history_restore }),
                 C::Push(x) => w.push = Some(WirePushCaps { max_batch: x.max_batch, window: x.window }),
-                C::Call(x) => w.call = Some(WireCallCaps { async_supported: x.async_supported }),
-                C::Cancel(_) => w.cancel = Some(WireCancelCaps {}),
+                C::Call(_) => w.call = Some(WireCallCaps {}),
                 // Not core: packs, the alias overlay, the retired changefeed, and scope traits.
                 C::Resolve(_) | C::Apply(_) | C::Changes(_) | C::Evaluate(_) | C::Aliases(_) | C::Unversioned(_) => {}
                 _ => {}
@@ -1131,8 +1123,7 @@ impl WireCoreCapabilities {
         if let Some(x) = self.export { v.push(PrimitiveCapabilities::Export(ExportCaps { revisions: x.revisions, selector: x.selector })); }
         if let Some(x) = self.import { v.push(PrimitiveCapabilities::Import(ImportCaps { history_restore: x.history_restore })); }
         if let Some(x) = self.push { v.push(PrimitiveCapabilities::Push(PushCaps { max_batch: x.max_batch, window: x.window })); }
-        if let Some(x) = self.call { v.push(PrimitiveCapabilities::Call(CallCaps { async_supported: x.async_supported })); }
-        if self.cancel.is_some() { v.push(PrimitiveCapabilities::Cancel(CancelCaps {})); }
+        if self.call.is_some() { v.push(PrimitiveCapabilities::Call(CallCaps { async_supported: false })); }
         v
     }
 }
@@ -1535,8 +1526,7 @@ mod tests {
             }),
             PrimitiveCapabilities::Revisions(RevisionsCaps { selector: true }),
             PrimitiveCapabilities::Push(PushCaps { max_batch: Some(4), window: Some(2) }),
-            PrimitiveCapabilities::Call(CallCaps { async_supported: true }),
-            PrimitiveCapabilities::Cancel(CancelCaps {}),
+            PrimitiveCapabilities::Call(CallCaps { async_supported: false }),
         ];
         // Round-trip through the `Capabilities` document a server sends and a client proxies.
         let doc = WireCapabilities::from_traits(&scope, &caps);
@@ -1557,8 +1547,7 @@ mod tests {
         assert!(get.selector);
         let revisions = back.iter().find_map(|c| match c { PrimitiveCapabilities::Revisions(r) => Some(r), _ => None }).unwrap();
         assert!(revisions.selector, "revisions.selector lost over the wire");
-        assert!(back.iter().any(|c| matches!(c, PrimitiveCapabilities::Call(x) if x.async_supported)), "call.asyncSupported lost");
-        assert!(back.iter().any(|c| matches!(c, PrimitiveCapabilities::Cancel(_))), "cancel lost over the wire");
+        assert!(back.iter().any(|c| matches!(c, PrimitiveCapabilities::Call(_))), "call lost over the wire");
     }
 
     #[test]

@@ -1501,14 +1501,10 @@ impl BdpScope for InMemScope {
             // the first thing that confirmed the value I wanted to advertise.
             PrimitiveCapabilities::Export(ExportCaps { revisions: true, selector: false }),
             PrimitiveCapabilities::Import(ImportCaps { history_restore: false }),
-            // `async_supported: true` — `?mode=async` now MINTS an `AsyncResult` and answers 202
-            // with it, so the promise this flag makes is one the store keeps. It went from `false`
-            // to `true` in the same change that added the minting; advertising it earlier would
-            // have promised a 202 + Location nothing produced.
-            PrimitiveCapabilities::Call(CallCaps { async_supported: true }),
-            // `cancel` — advertised separately, because §3.3 indexes `call` and `cancel` as two
-            // primitives each "present iff advertised". This store can kill a pending handle.
-            PrimitiveCapabilities::Cancel(CancelCaps {}),
+            // `async_supported: false` — Core removed asynchronous invocation and `cancel`, so
+            // `call` is advertised as synchronous only and `cancel` is not advertised at all. The
+            // server refuses `?mode=async` for a scope that does not advertise it.
+            PrimitiveCapabilities::Call(CallCaps { async_supported: false }),
             PrimitiveCapabilities::List(ListCaps {
                 conditions: vec![
                     ConditionKind::Compare,
@@ -2436,6 +2432,16 @@ impl BdpScope for InMemScope {
         let Some(builtin) = implementation else {
             return Err(BdpError::NotFound(operation.clone()));
         };
+
+        // Still pre-dispatch: the dispatch rule names a malformed `request` beside an unresolvable
+        // `operation`, so a body that is not JSON faults as a bare Problem (`400`
+        // `malformed-request`) and the operation never runs. This check used to live only in the
+        // async mint, so a SYNC call with a non-JSON body was dispatched and its reply could not
+        // be encoded (a `500`). An EMPTY body stays admitted: the built-ins read it as `{}`.
+        if !request.0 .0.is_empty() {
+            serde_json::from_slice::<serde_json::Value>(request.0 .0.as_ref())
+                .map_err(|e| BdpError::Unprocessable(format!("call request is not json: {e}")))?;
+        }
 
         // --- ASYNC: mint the handle INSTEAD of settling. Resolution above still happened first,
         // because the dispatch rule's PRE-dispatch channel does not depend on the mode: an

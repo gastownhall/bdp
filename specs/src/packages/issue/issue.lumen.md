@@ -44,12 +44,14 @@ Issue — a unit of work. `owner`/`assignee` are native human strings, deliberat
 type Issue is Bead {
   ---: The issue's one-line title; required, 1–255 characters.
   ---cli.positional: 0
-  title:    string { minLength: 1, maxLength: 255 },
+  ---jsonschema: { minLength: 1, maxLength: 255 }
+  title:    string,
 
   ---: A free, provider-configured status label such as `open` or `in_progress`.
   ---cli.alias: -s
   ---cli.default: open
-  status:   string { minLength: 1 },
+  ---jsonschema: { minLength: 1 }
+  status:   string,
 
   ---: 0 (P0, the highest) to 4; never absent, and 2 by default on the CLI.
   ---cli.alias: -p
@@ -71,11 +73,13 @@ type Issue is Bead {
   notes?:              text,
 
   ---: Who owns the issue, as a native human string, not a BDP ref.
-  owner?:              string { maxLength: 255 },
+  ---jsonschema: { maxLength: 255 }
+  owner?:              string,
 
   ---: Who is working the issue, as a native human string, not a BDP ref.
   ---cli.alias: -a
-  assignee?:           string { maxLength: 255 },
+  ---jsonschema: { maxLength: 255 }
+  assignee?:           string,
 
   ---: The estimated effort in minutes.
   ---cli.alias: -e

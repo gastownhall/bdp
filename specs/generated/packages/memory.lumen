@@ -8,7 +8,8 @@ type markdown is string
 type Memory is Bead {
   /// description: An optional named-content label (`--title`).
   /// cli.flag: --title
-  title?:  string { minLength: 1 },
+  /// jsonschema: { minLength: 1 }
+  title?:  string,
 
   /// description: The Markdown content (`--body`). It may be empty.
   /// cli.flag: --body
@@ -16,7 +17,8 @@ type Memory is Bead {
 
   /// description: An optional descriptive label (`--status`). It adds no workflow transition.
   /// cli.flag: --status
-  status?: string { minLength: 1 },
+  /// jsonschema: { minLength: 1 }
+  status?: string,
 
   /// description: Computed: the Memory's successor, if it has one (see [[#req.memory-superseded-by-computed]]).
   computed supersededBy: ref<SupersededBy>,

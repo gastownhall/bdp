@@ -209,27 +209,27 @@ fn count(
   ) -> integer
 
 /// description: Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot.
-/// cli.name: "get"
-/// bdp.path: stdlib/getMany
-fn getMany(
+/// cli.name: "show"
+/// bdp.path: stdlib/showMany
+fn showMany(
     /// description: The refs to resolve.
     refs:    [ ref<any> ],
 
     /// description: Projects each hit.
     select?: selector
-  ) -> GetManyResult
+  ) -> ShowManyResult
 
-/// description: The result of `getMany` — the hits, each tagged with the ref passed, and the refs that did not resolve.
-type GetManyResult = {
+/// description: The result of `showMany` — the hits, each tagged with the ref passed, and the refs that did not resolve.
+type ShowManyResult = {
   /// description: The resolved hits, in request order.
-  found:   [ GetManyHit ],
+  found:   [ ShowManyHit ],
 
   /// description: The refs that did not resolve — absent, or retired (unpinned).
   missing: [ MissingRef ]
 }
 
-/// description: One resolved hit in [[stdlib.lumen#getMany]].
-type GetManyHit = {
+/// description: One resolved hit in [[stdlib.lumen#showMany]].
+type ShowManyHit = {
   /// description: The ref the caller passed (an alias name is preserved here, though `resource.id` is the canonical target).
   ref:      ref<any>,
 
@@ -237,7 +237,7 @@ type GetManyHit = {
   resource: Resource
 }
 
-/// description: One ref that did not resolve in [[stdlib.lumen#getMany]].
+/// description: One ref that did not resolve in [[stdlib.lumen#showMany]].
 type MissingRef = {
   /// description: The ref that did not resolve.
   ref:      ref<any>,
@@ -263,7 +263,7 @@ fn stale(
 
     /// description: Caps the result.
     limit?: integer
-  ) -> snapshot<Resource>
+  ) -> [ Resource ]
 
 /// description: Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical.
 /// bdp.path: stdlib/duplicates

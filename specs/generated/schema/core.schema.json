@@ -193,7 +193,7 @@
       "additionalProperties": false
     },
     "Bead": {
-      "description": "A vacuous type marker — a body type tagged `is Bead` is a record authored under an authoritative body.",
+      "description": "A bead body — a nominally typed JSON record under an authoritative body, read and updated property by property.",
       "type": "object",
       "properties": {},
       "additionalProperties": false
@@ -861,108 +861,6 @@
       ],
       "additionalProperties": false
     },
-    "Channel": {
-      "description": "A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics.",
-      "type": "object",
-      "properties": {
-        "packageAuthority": {
-          "$ref": "#/$defs/Authority"
-        },
-        "memberName": {
-          "$ref": "#/$defs/PathString"
-        },
-        "pushSchema": {
-          "$ref": "#/$defs/BeadSchema"
-        },
-        "pullSchema": {
-          "$ref": "#/$defs/BeadSchema"
-        },
-        "direction": {
-          "enum": [
-            "source",
-            "sink",
-            "duplex"
-          ]
-        },
-        "retention": {
-          "$ref": "#/$defs/Retention"
-        },
-        "cardinality": {
-          "enum": [
-            "single",
-            "broadcast"
-          ]
-        },
-        "finite": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "memberName",
-        "direction",
-        "retention",
-        "cardinality"
-      ],
-      "additionalProperties": false
-    },
-    "Retention": {
-      "description": "How far back a cursor can resume; below the floor a cursor faults `cursor-expired`.",
-      "oneOf": [
-        {
-          "const": "forever"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "by": {
-              "enum": [
-                "time",
-                "count",
-                "size"
-              ]
-            },
-            "amount": {
-              "type": "integer"
-            },
-            "kind": {
-              "const": "window"
-            }
-          },
-          "required": [
-            "kind",
-            "by",
-            "amount"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "window": {
-              "$ref": "#/$defs/Retention"
-            },
-            "kind": {
-              "const": "compacted"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "kind"
-          ]
-        }
-      ],
-      "discriminator": {
-        "propertyName": "kind"
-      }
-    },
-    "Ordinal": {
-      "description": "An event's position in its stream; monotone within one Channel.",
-      "type": "integer"
-    },
-    "Cursor": {
-      "description": "Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere.",
-      "type": "string"
-    },
     "Transport": {
       "description": "The transport encoding a caller selects (the `--format` arm).",
       "enum": [
@@ -972,7 +870,7 @@
       ]
     },
     "ReadRequest": {
-      "description": "The input to a streaming read — where to resume, how much, the transport, and per-item shaping.",
+      "description": "The input to a primitive that returns a sequence — where to resume, how much, the pattern, and shaping.",
       "type": "object",
       "properties": {
         "after": {
@@ -995,6 +893,14 @@
         }
       },
       "additionalProperties": false
+    },
+    "Cursor": {
+      "description": "Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere.",
+      "type": "string"
+    },
+    "Ordinal": {
+      "description": "An event's position in its stream; monotone within one Channel.",
+      "type": "integer"
     },
     "Page": {
       "description": "One finite page of a stream — the windowed floor every service offers: one request, one page, nothing held open.",
@@ -1122,6 +1028,100 @@
         "propertyName": "kind"
       }
     },
+    "Channel": {
+      "description": "A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics.",
+      "type": "object",
+      "properties": {
+        "packageAuthority": {
+          "$ref": "#/$defs/Authority"
+        },
+        "memberName": {
+          "$ref": "#/$defs/PathString"
+        },
+        "pushSchema": {
+          "$ref": "#/$defs/BeadSchema"
+        },
+        "pullSchema": {
+          "$ref": "#/$defs/BeadSchema"
+        },
+        "direction": {
+          "enum": [
+            "source",
+            "sink",
+            "duplex"
+          ]
+        },
+        "retention": {
+          "$ref": "#/$defs/Retention"
+        },
+        "cardinality": {
+          "enum": [
+            "single",
+            "broadcast"
+          ]
+        },
+        "finite": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "memberName",
+        "direction",
+        "retention",
+        "cardinality"
+      ],
+      "additionalProperties": false
+    },
+    "Retention": {
+      "description": "How far back a cursor can resume; below the floor a cursor faults `cursor-expired`.",
+      "oneOf": [
+        {
+          "const": "forever"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "by": {
+              "enum": [
+                "time",
+                "count",
+                "size"
+              ]
+            },
+            "amount": {
+              "type": "integer"
+            },
+            "kind": {
+              "const": "window"
+            }
+          },
+          "required": [
+            "kind",
+            "by",
+            "amount"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "window": {
+              "$ref": "#/$defs/Retention"
+            },
+            "kind": {
+              "const": "compacted"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        }
+      ],
+      "discriminator": {
+        "propertyName": "kind"
+      }
+    },
     "Operation": {
       "description": "An operation-descriptor bead body — the call contract and the behavioural guarantees. Its resource is `rep<Operation>`.",
       "type": "object",
@@ -1170,13 +1170,6 @@
         "failure": {
           "$ref": "#/$defs/BeadSchema"
         },
-        "async": {
-          "enum": [
-            "no",
-            "optional",
-            "required"
-          ]
-        },
         "creates": {
           "type": "boolean"
         }
@@ -1221,10 +1214,6 @@
             "additionalProperties": false
           }
         },
-        "async": {
-          "type": "boolean",
-          "default": false
-        },
         "causedBy": {
           "$ref": "#/$defs/Cause"
         },
@@ -1243,7 +1232,6 @@
       },
       "required": [
         "arguments",
-        "async",
         "idempotencyKey"
       ],
       "additionalProperties": false
@@ -1433,38 +1421,6 @@
         "retry"
       ],
       "additionalProperties": true
-    },
-    "AsyncResult": {
-      "description": "The async result of one `call` — a handle you show for the record and `cancel` to kill.",
-      "type": "object",
-      "properties": {
-        "operation": {
-          "$ref": "#/$defs/ResourceRef"
-        },
-        "cause": {
-          "$ref": "#/$defs/Cause"
-        },
-        "callId": {
-          "$ref": "#/$defs/CallId"
-        },
-        "request": {
-          "$ref": "#/$defs/Request"
-        },
-        "reply": {
-          "$ref": "#/$defs/Reply"
-        },
-        "replyChannel": {
-          "$ref": "#/$defs/ResourceRef"
-        }
-      },
-      "required": [
-        "operation",
-        "cause",
-        "callId",
-        "request",
-        "replyChannel"
-      ],
-      "additionalProperties": false
     },
     "RequestedId": {
       "description": "A caller-proposed identity at `create` ([[core.lumen#CreateCaps]] `clientProposedId`).",
@@ -2544,9 +2500,6 @@
         },
         "call": {
           "$ref": "#/$defs/CallCaps"
-        },
-        "cancel": {
-          "$ref": "#/$defs/CancelCaps"
         }
       },
       "required": [
@@ -2832,19 +2785,6 @@
     },
     "CallCaps": {
       "description": "Limits advertised for `call` — the invoke primitive.",
-      "type": "object",
-      "properties": {
-        "async": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "async"
-      ],
-      "additionalProperties": false
-    },
-    "CancelCaps": {
-      "description": "Limits advertised for `cancel` — settle a running async result as `canceled`.",
       "type": "object",
       "properties": {},
       "additionalProperties": false
