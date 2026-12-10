@@ -395,8 +395,11 @@ checks per service, both waves together.
 - **Every refusal sends nothing, exits 3, and names the operation that is missing.** Nothing
   fails in any other way on any of the five.
 - The eight commands of #807 are 51 of 51 on Shelly's build and on the stand-in.
-- A real import (a whole export, back into the store it came from) ran on the in-memory
-  store and the file store, and changed nothing. On Shelly's build only the dry run was run.
+- A real import (a whole export, back into the store it came from) ran on three bdp-rs
+  stores. No resource was doubled, but each record was written again as a new revision:
+  with no `dedup`, Core's import applies every record. Native `bd import` keeps the local row
+  on a tie, so `bd import --dedup` is the nearer match there, and bd's tally cannot tell a
+  new resource from a rewritten one (gastownhall/bdp#813).
 - `bd stale` has only been seen to return an empty list: every test resource is from today.
 - The stand-in cannot roll back, so "a batch with a failing line changes nothing" passes
   there because the failing line is checked first. It says nothing about a real `batch`.
