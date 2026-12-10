@@ -649,7 +649,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         evidence: "gastownhall/bdp#430 item 4",
     },
     Registration {
-        text: "`sse` transport is valid ONLY on a live source (pull); a snapshot read (list/revisions/export) refuses `format=sse` and faults `400`.",
+        text: "`sse` transport is valid ONLY on `pull`; `list`, `revisions` and `export` refuse `format=sse` and fault `400`.",
         disposition: Disposition::SurfaceBearing,
         evidence: "op/list/fault/400, op/export/fault/400, op/revisions/fault/400",
     },
@@ -824,11 +824,11 @@ pub const OBLIGATION_CASE_BINDINGS: &[(&str, &[&str])] = &[
         "records no provenance, and produces no event",
         &["a no-change write keeps the revision (obligation, no new row)"],
     ),
-    // "`sse` … a snapshot read (list/revisions/export) refuses `format=sse` and faults `400`."
-    // The snapshot-refusal half is the case that WALKS list/revisions/export with `format=sse`,
+    // "`sse` … `list`, `revisions` and `export` refuse `format=sse` and fault `400`."
+    // The refusal half is the case that WALKS list/revisions/export with `format=sse`,
     // not any case that merely hits one of those op/…/fault/400 rows for another reason.
     (
-        "a snapshot read (list/revisions/export)",
+        "`list`, `revisions` and `export` refuse",
         &["format header refusals"],
     ),
     // "Supplying both `after` and `from` is malformed and faults `400`." — bound to the case that

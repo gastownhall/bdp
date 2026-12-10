@@ -4750,8 +4750,8 @@ async fn pull_both_resume_points_are_mutually_exclusive_400(
 
 /// `pull` IS THE ONE READ THAT ADMITS `sse`, and the stub must say so with its STATUS.
 ///
-/// [[core.lumen#Transport]] is normative: "`sse` transport is valid ONLY on a live source (pull); a
-/// snapshot read (list/revisions/export) refuses `format=sse` and faults `400`". The snapshot
+/// [[core.lumen#Transport]] is normative: "`sse` transport is valid ONLY on `pull`; `list`,
+/// `revisions` and `export` refuse `format=sse` and fault `400`". The refusal
 /// half is covered by `the_format_header_refusals`, which walks `list`, `revisions` and `export`.
 ///
 /// WITHOUT THIS CASE THAT COVERAGE IS HONEST BY ACCIDENT. A binding that refused `sse` on EVERY op
