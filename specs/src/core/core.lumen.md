@@ -1374,49 +1374,22 @@ pushed. §2.2.1 lays out sequences, the channels `enumerate` and `revisions` ope
 §2.2.2 `export`, the one sequence without a channel; §2.2.3 `push`; §2.2.4 the channel's own
 descriptor; and §2.2.5 how an operation hands back a sequence.
 
-**Finite and infinite.** A sequence is FINITE or INFINITE. A finite sequence ends: after its
+**Finite and infinite.** A Channel represents either a FINITE or INFINITE sequence. A finite sequence ends: after its
 last value nothing follows. An infinite sequence never ends: another value may always
-follow. A channel declares which it is (`finite`, [[core.lumen#Channel]]); the sequences
-`export` returns, and the channels `enumerate` and `revisions` open, are always finite. This
-is the only distinction the protocol draws between sequences, and it decides one thing: how a response marks the
-position it reached.
-
-| pattern | finite | infinite |
-|---|---|---|
-| `page` | the last `Page` carries no `cursor` | every `Page` carries a `cursor`, and `head: true` once caught up |
-| `jsonl` | the last response carries no `BDP-Cursor` | every response carries `BDP-Cursor` |
-| `sse` | a final `end` event, then the stream closes | the stream stays open and follows new values |
-
-Nothing else turns on it. Which patterns a primitive accepts is fixed by its declared type
-(below), and `from` (start at an ordinal) is `pull`'s alone.
-
-### 2.2.1 Sequences and pull
-
-**Sequence types.** A sequence of `T` travels in one of three PATTERNS, each with exactly one
-wire shape:
-
-| pattern | type | media type | requests | where the position rides |
-|---|---|---|---|---|
-| windowed | `page<T>` | `application/json` | one per window | in the body — the `cursor` of each `Page` ([[core.lumen#Page]]) |
-| bulk | `jsonl<T>` | `application/jsonl` | one per run of values, as `limit` cuts it | the `BDP-Cursor` response header (D.6) |
-| live | `sse<T>` | `text/event-stream` | one, held open | the SSE event id (D.7) |
-
-`feed<T>` is the caller's pick of the three, made with `format` ([[core.lumen#Transport]]); it
-is what `pull` returns. These name wire patterns, not schemas: none has a declaration of its
-own, and the table is the whole of each.
+follow. A channel declares which it is (`finite`, [[core.lumen#Channel]]).
 
 **Opening a channel.** Two primitives open a channel over a finite sequence:
 
+/// enumerate can enumerate ANY kind of value.  The T does not need to be a resource - that's the not-common case
 - `enumerate` — the current resources in this scope ([[core.lumen#enumerate]]).
 - `revisions` — the kept revisions of one resource ([[core.lumen#revisions]]).
 
 Each answers in JSON with an `Enumeration`: the first values in `items` and, only when more
-remain, a `channel` that holds the rest. A short result takes one request and opens no
-channel.
+remain, a `channel` that holds the rest. The initial values are returned in the first response to allow the caller to begin processing after the first round-trip.
 
 #### `Enumeration`
 
-The answer to a channel factory: the first members, and the channel holding the rest.
+The result of a request to enumerate values or resources. It contains the first members, and the channel holding the rest.
 
 ```lumen!
 ---: The answer to a channel factory — the first members, and the channel holding the rest.
@@ -1427,6 +1400,7 @@ type Enumeration<T> = {
   channel?: ref<Channel>
 }
 ```
+/// I really don't know why this isn't just Enumeration<ProjectedResource>
 
 #### `ResourceEnumeration`
 
@@ -1441,6 +1415,40 @@ type ResourceEnumeration = {
   channel?: ref<Channel>
 }
 ```
+
+
+
+
+/// not sure what we are saying here.
+ the the channels `enumerate` and `revisions` open, are always finite. This
+is the only distinction the protocol draws between sequences, and it decides one thing: how a response marks the
+position it reached.
+
+
+**Sequence types.** A sequence of `T` travels in one of three PATTERNS, each with exactly one
+wire shape:
+
+/// any reason we drop the <T>
+/// isn't this table redundant with the next one?
+| pattern | finite | infinite |
+|---|---|---|
+| `page` | the last `Page` carries no `cursor` | every `Page` carries a `cursor`, and `head: true` once caught up |
+| `jsonl` | the last response carries no `BDP-Cursor` | every response carries `BDP-Cursor` |
+| `sse` | a final `end` event, then the stream closes | the stream stays open and follows new values |
+
+Nothing else turns on it. Which patterns a primitive accepts is fixed by its declared type
+(below), and `from` (start at an ordinal) is `pull`'s alone.
+
+
+| pattern | type | media type | requests | where the position rides |
+|---|---|---|---|---|
+| windowed | `page<T>` | `application/json` | one per window | in the body — the `cursor` of each `Page` ([[core.lumen#Page]]) |
+| bulk | `jsonl<T>` | `application/jsonl` | one per run of values, as `limit` cuts it | the `BDP-Cursor` response header (D.6) |
+| live | `sse<T>` | `text/event-stream` | one, held open | the SSE event id (D.7) |
+
+`feed<T>` is the caller's pick of the three, made with `format` ([[core.lumen#Transport]]); it
+is what `pull` returns. These name wire patterns, not schemas: none has a declaration of its
+own, and the table is the whole of each.
 
 **Taking values out of a channel.** Exactly one primitive does it:
 
