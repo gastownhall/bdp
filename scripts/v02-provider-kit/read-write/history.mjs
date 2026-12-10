@@ -192,7 +192,7 @@ export const historyObligations = [
     title:
       "get ?revision= returns exactly that past revision, the tombstone included; an unknown rev is 404",
     cites: [
-      "core.lumen.md#get get (a pinned revision under ?revision=)",
+      "core.lumen.md#show show (a pinned revision under ?revision=)",
       "core.lumen.md#pinned pinned",
       "core.lumen.md#rep rep (a tombstone resolves through a pinned reference)",
     ],

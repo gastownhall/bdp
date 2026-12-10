@@ -282,7 +282,7 @@ export const coreObligations = [
       "A projected get, list item or revision is a ProjectedResource: the body omitted when asked, id and type never dropped",
     cites: [
       "core.lumen.md#ProjectedResource ProjectedResource (RC3.1)",
-      "core.lumen.md#get get (success: ProjectedResource)",
+      "core.lumen.md#show show (success: ProjectedResource)",
       "core.lumen.md#ResourcePage ResourcePage (items: [ProjectedResource])",
       "core.lumen.md#selector selector (baseline ?omit=; type/id are never dropped)",
       "core.lumen.md#ShowCaps ShowCaps.selector, ListCaps.selector",

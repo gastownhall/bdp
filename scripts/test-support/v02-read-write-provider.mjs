@@ -80,7 +80,7 @@ export async function startReference({ variant } = {}) {
 
   const capabilities = () => ({
     core: {
-      get: { selector: true },
+      show: { selector: true },
       // RC3.1 ConditionKind: the wire kind, kebab-cased.
       list: {
         conditions: [

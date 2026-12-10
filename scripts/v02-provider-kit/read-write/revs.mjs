@@ -77,7 +77,7 @@ export const revisionObligations = [
     cites: [
       "core.lumen.md#StorageClass StorageClass (an Intrinsic's rev is not a revision: not pinnable through a pinned read)",
       "core.lumen.md#RevisionModel RevisionModel (versioned: pinned-revision get resolves)",
-      "core.lumen.md#get get (a pinned revision when ?revision= is set; 404/410 when absent)",
+      "core.lumen.md#show show (a pinned revision when ?revision= is set; 404/410 when absent)",
       "core.lumen.md#pinned pinned (a reference pinned to one exact revision)",
       "core.lumen.md#Rev Rev (opaque, compared for equality)",
     ],
