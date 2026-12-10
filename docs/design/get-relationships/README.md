@@ -280,6 +280,8 @@ What bd prints, and where each part comes from:
 
   For the trial, services build against this note's shape (Donna, 2026-12-09). That chooses
   what to try first. It does not choose Core's shape.
+  #772 is marked "experimental, do not land" and is no longer kept current with `main`. It
+  stays open as the record of the other shape.
 
   What a trial should settle: whether one cap across both directions is enough when one
   direction is very long (an issue with thousands of dependents and three dependencies), and
