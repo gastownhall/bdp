@@ -83,7 +83,6 @@ export const coreObligations = [
         "import",
         "push",
         "call",
-        "cancel",
       ];
       closedRecord(caps.core, primitives, ["get"], "CoreCapabilities");
       closedRecord(caps.core.get, ["selector"], ["selector"], "GetCaps");
@@ -253,26 +252,14 @@ export const coreObligations = [
   {
     id: "core.discovery.call",
     needs: D,
-    title:
-      "call and cancel, where advertised, carry their closed records; cancel only with async call",
+    title: "call, where advertised, carries its closed, empty record",
     cites: [
-      "core.lumen.md#CoreCapabilities CoreCapabilities.call/cancel",
+      "core.lumen.md#CoreCapabilities CoreCapabilities.call",
       "core.lumen.md#CallCaps CallCaps",
-      "core.lumen.md#CancelCaps CancelCaps (offered only where call advertises async)",
     ],
     run: async ({ caps }) => {
-      applicableIf(
-        caps.core.call !== undefined || caps.core.cancel !== undefined,
-        "Neither call nor cancel is advertised",
-      );
-      if (caps.core.call !== undefined) {
-        closedRecord(caps.core.call, ["async"], ["async"], "CallCaps");
-        booleans(caps.core.call, ["async"], "CallCaps");
-      }
-      if (caps.core.cancel !== undefined) {
-        closedRecord(caps.core.cancel, [], [], "CancelCaps");
-        requireThat(caps.core.call?.async === true, "cancel is advertised without an async call");
-      }
+      applicableIf(caps.core.call !== undefined, "call is not advertised");
+      closedRecord(caps.core.call, [], [], "CallCaps");
     },
   },
   {

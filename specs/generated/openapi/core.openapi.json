@@ -525,14 +525,6 @@
         "tags": [
           "Core"
         ],
-        "parameters": [
-          {
-            "name": "mode",
-            "in": "query",
-            "required": false,
-            "schema": {}
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -545,19 +537,11 @@
         },
         "responses": {
           "200": {
-            "description": "sync ok",
+            "description": "ok",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Reply"
-                }
-              }
-            },
-            "headers": {
-              "Location": {
-                "schema": {
-                  "type": "string",
-                  "format": "uri"
                 }
               }
             }
@@ -568,24 +552,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Reply"
-                }
-              }
-            }
-          },
-          "202": {
-            "description": "async — result at Location",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AsyncResult"
-                }
-              }
-            },
-            "headers": {
-              "Location": {
-                "schema": {
-                  "type": "string",
-                  "format": "uri"
                 }
               }
             }
@@ -611,47 +577,6 @@
             }
           },
           "410": {
-            "description": "problem",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/{asyncResultId}/-/cancel": {
-      "post": {
-        "operationId": "cancel",
-        "summary": "Kill -9 on a running AsyncResult — writes `reply.outcome = canceled`.",
-        "tags": [
-          "Core"
-        ],
-        "responses": {
-          "200": {
-            "description": "success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResourceRef"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "problem",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
             "description": "problem",
             "content": {
               "application/problem+json": {
@@ -2245,13 +2170,6 @@
           "failure": {
             "$ref": "#/components/schemas/BeadSchema"
           },
-          "async": {
-            "enum": [
-              "no",
-              "optional",
-              "required"
-            ]
-          },
           "creates": {
             "type": "boolean"
           }
@@ -2296,10 +2214,6 @@
               "additionalProperties": false
             }
           },
-          "async": {
-            "type": "boolean",
-            "default": false
-          },
           "causedBy": {
             "$ref": "#/components/schemas/Cause"
           },
@@ -2318,7 +2232,6 @@
         },
         "required": [
           "arguments",
-          "async",
           "idempotencyKey"
         ],
         "additionalProperties": false
@@ -2508,38 +2421,6 @@
           "retry"
         ],
         "additionalProperties": true
-      },
-      "AsyncResult": {
-        "description": "The async result of one `call` — a handle you show for the record and `cancel` to kill.",
-        "type": "object",
-        "properties": {
-          "operation": {
-            "$ref": "#/components/schemas/ResourceRef"
-          },
-          "cause": {
-            "$ref": "#/components/schemas/Cause"
-          },
-          "callId": {
-            "$ref": "#/components/schemas/CallId"
-          },
-          "request": {
-            "$ref": "#/components/schemas/Request"
-          },
-          "reply": {
-            "$ref": "#/components/schemas/Reply"
-          },
-          "replyChannel": {
-            "$ref": "#/components/schemas/ResourceRef"
-          }
-        },
-        "required": [
-          "operation",
-          "cause",
-          "callId",
-          "request",
-          "replyChannel"
-        ],
-        "additionalProperties": false
       },
       "RequestedId": {
         "description": "A caller-proposed identity at `create` ([[core.lumen#CreateCaps]] `clientProposedId`).",
@@ -3583,9 +3464,6 @@
           },
           "call": {
             "$ref": "#/components/schemas/CallCaps"
-          },
-          "cancel": {
-            "$ref": "#/components/schemas/CancelCaps"
           }
         },
         "required": [
@@ -3871,19 +3749,6 @@
       },
       "CallCaps": {
         "description": "Limits advertised for `call` — the invoke primitive.",
-        "type": "object",
-        "properties": {
-          "async": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "async"
-        ],
-        "additionalProperties": false
-      },
-      "CancelCaps": {
-        "description": "Limits advertised for `cancel` — settle a running async result as `canceled`.",
         "type": "object",
         "properties": {},
         "additionalProperties": false

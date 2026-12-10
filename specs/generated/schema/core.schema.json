@@ -1167,13 +1167,6 @@
         "failure": {
           "$ref": "#/$defs/BeadSchema"
         },
-        "async": {
-          "enum": [
-            "no",
-            "optional",
-            "required"
-          ]
-        },
         "creates": {
           "type": "boolean"
         }
@@ -1218,10 +1211,6 @@
             "additionalProperties": false
           }
         },
-        "async": {
-          "type": "boolean",
-          "default": false
-        },
         "causedBy": {
           "$ref": "#/$defs/Cause"
         },
@@ -1240,7 +1229,6 @@
       },
       "required": [
         "arguments",
-        "async",
         "idempotencyKey"
       ],
       "additionalProperties": false
@@ -1430,38 +1418,6 @@
         "retry"
       ],
       "additionalProperties": true
-    },
-    "AsyncResult": {
-      "description": "The async result of one `call` — a handle you show for the record and `cancel` to kill.",
-      "type": "object",
-      "properties": {
-        "operation": {
-          "$ref": "#/$defs/ResourceRef"
-        },
-        "cause": {
-          "$ref": "#/$defs/Cause"
-        },
-        "callId": {
-          "$ref": "#/$defs/CallId"
-        },
-        "request": {
-          "$ref": "#/$defs/Request"
-        },
-        "reply": {
-          "$ref": "#/$defs/Reply"
-        },
-        "replyChannel": {
-          "$ref": "#/$defs/ResourceRef"
-        }
-      },
-      "required": [
-        "operation",
-        "cause",
-        "callId",
-        "request",
-        "replyChannel"
-      ],
-      "additionalProperties": false
     },
     "RequestedId": {
       "description": "A caller-proposed identity at `create` ([[core.lumen#CreateCaps]] `clientProposedId`).",
@@ -2505,9 +2461,6 @@
         },
         "call": {
           "$ref": "#/$defs/CallCaps"
-        },
-        "cancel": {
-          "$ref": "#/$defs/CancelCaps"
         }
       },
       "required": [
@@ -2793,19 +2746,6 @@
     },
     "CallCaps": {
       "description": "Limits advertised for `call` — the invoke primitive.",
-      "type": "object",
-      "properties": {
-        "async": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "async"
-      ],
-      "additionalProperties": false
-    },
-    "CancelCaps": {
-      "description": "Limits advertised for `cancel` — settle a running async result as `canceled`.",
       "type": "object",
       "properties": {},
       "additionalProperties": false

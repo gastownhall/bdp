@@ -100,8 +100,7 @@ const core023 = () => ({
     export: { revisions: true, selector: true },
     import: { historyRestore: true, window: 100 },
     push: { maxBatch: 10, window: 100 },
-    call: { async: true },
-    cancel: {},
+    call: {},
   },
   scope: {
     storageClasses: [{ kind: "durable" }],
@@ -118,7 +117,7 @@ test("capabilities accepts every record and member Core 0.2.3 defines", () => {
   const minimal = core023();
   for (const k of ["list", "pull", "create", "put", "patch", "delete", "revisions"])
     delete minimal.core[k];
-  for (const k of ["export", "import", "push", "call", "cancel"]) delete minimal.core[k];
+  for (const k of ["export", "import", "push", "call"]) delete minimal.core[k];
   delete minimal.scope.aliases;
   delete minimal.scope.bodyFormSpill;
   capabilities(minimal);
@@ -161,12 +160,10 @@ for (const [name, mutate] of [
   ["export without selector", (c) => delete c.core.export.selector],
   // core.lumen.md#ImportCaps: ImportCaps' `window` is a bound.
   ["a zero import window", (c) => (c.core.import.window = 0)],
-  // core.lumen.md#CallCaps: CallCaps carries a required boolean `async`.
-  ["call without async", (c) => (c.core.call = {})],
-  ["a non-boolean call async", (c) => (c.core.call.async = "no")],
-  // core.lumen.md#CancelCaps: CancelCaps is empty, and is offered only where `call` advertises `async`.
-  ["cancel with a member", (c) => (c.core.cancel = { async: true })],
-  ["cancel without async call", (c) => (c.core.call.async = false)],
+  // core.lumen.md#CallCaps: CallCaps is empty and closed; asynchronous invocation is not in Core.
+  ["call with an async member", (c) => (c.core.call = { async: false })],
+  // core.lumen.md#CoreCapabilities: `cancel` is not a Core primitive.
+  ["an advertised cancel", (c) => (c.core.cancel = {})],
   // core.lumen.md#ScopeCapabilities: ScopeCapabilities states `idModel` outright, and `bodyFormSpill` is a boolean.
   ["scope without idModel", (c) => delete c.scope.idModel],
   ["a non-boolean bodyFormSpill", (c) => (c.scope.bodyFormSpill = "yes")],

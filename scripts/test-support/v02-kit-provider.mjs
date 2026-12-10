@@ -54,7 +54,7 @@ export async function serveFixture(mutation = "none") {
       patch: { ifRevision: true, precondition: false },
       delete: { ifRevision: true, precondition: false, dryRun: false },
       import: { historyRestore: false },
-      call: { async: false },
+      call: {},
     });
   // The scope's data is Durable, as a store's authored resources are; its capabilities and
   // changefeed channel are Intrinsic, computed by the service and not stored (core.lumen.md#StorageClass).
@@ -155,7 +155,7 @@ export async function serveFixture(mutation = "none") {
       const operation = wrap(
         `sys/packages/stdlib/${name}`,
         "operation",
-        { memberName: name, signature: { async: "no" }, safe: true },
+        { memberName: name, signature: {}, safe: true },
         "intrinsic",
       );
       if (mutation === "stdlib-on-operations")
