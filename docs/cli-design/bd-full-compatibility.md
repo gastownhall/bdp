@@ -453,7 +453,7 @@ fn listResources(
     ---: The sort keys, primary first (`--sort`, `--reverse`).
     sort?:   [ Sort ],
 
-    ---: The most to return (`--limit`). 0 means all of them.
+    ---: The most to return (`--limit`). 0 means as many as the service's `maxLimit` allows.
     limit?:  integer = 50,
 
     ---: Projects each resource.
@@ -468,8 +468,9 @@ fn listResources(
 - **Why not `query`?** `query` answers with a page and a way to read on. `bd list` prints one
   set and, natively, a note when `--limit` cut it short ("use --limit 0 for all"). With no
   cross-command resume in 0.2.3, the note is all bd needs.
-- **The 50 default** is native bd's. A service may cap `limit`; if it does, `truncated` says
-  so.
+- **The 50 default** is native bd's. Every read is bounded by the service's `maxLimit`
+  (Core), so `limit` never asks for more than that: 0 means up to `maxLimit`, and `truncated`
+  says when the answer was cut. bd then prints native's note.
 
 ### Proposed: `stdlib/updateResources`
 
@@ -524,7 +525,7 @@ fn showHistory(
     ---: The resource.
     resource: ref<any>,
 
-    ---: The most to return, the newest kept (`--limit`). 0 means all of them.
+    ---: The most to return, the newest kept (`--limit`). 0 means up to the service's `maxLimit`.
     limit?:   integer = 0,
 
     ---: Projects each revision.
@@ -543,6 +544,7 @@ fn showHistory(
   whose `revisionModel` is `unversioned`, which answers with no revisions instead of a fault.
   bd then prints what native prints when recording is off.
 - **One resource, not a list.** Native `bd history` and `bd versions` take one id.
+- **Bounded like every read:** `maxLimit` caps it, and `truncated` says when it did.
 - `bd history --events` (database audit events) stays refused: it is about bd's own store.
 
 ## What the specs need
