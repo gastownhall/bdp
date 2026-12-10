@@ -81,7 +81,7 @@ to hold still.
 How it reads on the wire, using the stdlib `query` as the example:
 
 ```http
-POST /stdlib/query/-/call        →  a reference to a channel
+POST /sys/packages/stdlib/query/-/call  →  a reference to a channel
 GET  /{channel}/-/pull?limit=50  →  first page
 GET  /{channel}/-/pull?after=…   →  next page
 ```
@@ -89,9 +89,12 @@ GET  /{channel}/-/pull?after=…   →  next page
 What comes with `pull`: the page requests are GETs; line streams and SSE through `format`; and a
 position number (`from`), which gives numbered pages.
 
-**RULED.** Two requests are accepted: "I'd swallow the 2nd request." **OPEN** for `list`: it is the
-most common read, and Donna's rule of 2026-12-09 is that one `bd` command is one request. One option
-is for the call to return the first page beside the channel reference.
+**RULED.** Two requests are accepted: "I'd swallow the 2nd request."
+
+**RULED** (later, on Brianna's review). The reply carries the first part of the sequence, and a
+channel only when more remain: "So the result is effectively { initial: [T], ..., channel?:
+Channel<T> }". A result that fits takes one request and makes no channel, which keeps Donna's rule
+of 2026-12-09 that one `bd` command is one request.
 
 **DONNA.** `list` as an operation like `query`: "This argues, however, that we define list as an
 operation just like spiritual sibling query."
@@ -160,17 +163,27 @@ Mark it experimental."
 
 **RULED.** "Kill cancel as a primitive."
 
-**DONNA.** "(or maybe even kill async until we have formulas). This one I'm feeling stronger about
-given tonight's discussion. It feels like speculative design."
+**RULED.** Async results go whole, with `cancel`: "(or maybe even kill async until we have
+formulas). This one I'm feeling stronger about given tonight's discussion. It feels like speculative
+design." And then: "Agreed on async all up. Please draft the PR."
+
+Donna's answers to Brianna's review of this note (Brianna's four points, in her order):
+
+| Brianna asked | Donna |
+|---|---|
+| The call should return the first page, and a channel only when more remain | **RULED.** "So the result is effectively { initial: [T], ..., channel?: Channel<T> }" |
+| Keep the limits for `list` in capabilities; give a mandatory operation a fixed address | **RULED.** "Sure" |
+| Every operation should still accept the POST form; GET is an extra for read-only ones | **RULED**, differently: "in this world, list would ONLY have a post form." |
+| One filter shape for `list` and `query`, the floor set by the limits record | **RULED.** "ACK although I thought we restricted graph operators from list" |
 
 Where each piece is:
 
 | Piece | Where | State |
 |---|---|---|
-| Experimental `stdlib/list` returning a channel | #804 | stdlib only; no core text moves |
+| Experimental `stdlib/list`: first resources in the reply, a channel for the rest | #804 | stdlib only; no core text moves |
 | `query` returns a channel; `revisions` and `export` as optional operations | #798 | draft |
 | A channel can end; an operation can return one (core) | #802 | draft; wire meaning |
-| Removing `cancel`, or async results altogether | not drafted | awaits the choice below |
+| Removing async results and `cancel` (core) | #805 | draft; wire change |
 
 #804 states how its channel ends on a `page` read (the last `Page` has no `cursor`), because core
 does not say so until #802 lands. Shelly (service side) and Brianna (`bd` side) were asked on
@@ -194,15 +207,14 @@ Measured on main `6344d67d`:
 - **Reference service:** 6 source files. Its `replyChannel` reference does not resolve.
 - **Not measured:** bdp-rs, `bd`, and the bridge.
 
-**PROPOSED.** Remove async results whole, not `cancel` alone. Without `cancel` an async result can
-only be waited on, and nothing in the four packages starts one. A long-running operation can
-return a channel (§3) when one is needed.
+Shelly and Brianna, asked the same day: `bd` uses neither; in bdp-rs `cancel` is not offered and
+the stores carry no async logic.
 
 ## 7. Open items
 
 1. When the `list`, `revisions` and `export` primitives are removed. Donna: they stay "for a few
    days" beside the operations.
-2. One request or two for `list`.
+2. (Settled: the reply carries the first resources; see §3.)
 3. Where a core operation is addressed. Stdlib operations sit at `stdlib/{name}`; Donna earlier
    suggested `/sys/packages/core`.
 4. The limits record for `list` (filter kinds, sort support, page ceiling), which is a primitive
