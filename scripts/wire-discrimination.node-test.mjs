@@ -46,7 +46,7 @@ for (const [mutation, row] of [
 test("ListCaps requires a boolean compactFilter, rejecting both omission and a non-boolean", () => {
   const caps = () => ({
     core: {
-      get: { selector: true },
+      show: { selector: true },
       list: { conditions: [], selector: true, sort: false, compactFilter: false },
     },
     scope: { storageClasses: [], revisionModel: "versioned", idModel: "permanent" },
@@ -67,7 +67,7 @@ test("ListCaps requires a boolean compactFilter, rejecting both omission and a n
 // optional one present, so the closed records are checked against the whole definition.
 const core023 = () => ({
   core: {
-    get: { selector: true },
+    show: { selector: true },
     list: {
       // core.lumen.md#ConditionKind: the advertised spelling is the wire `kind`, kebab-case.
       conditions: [
