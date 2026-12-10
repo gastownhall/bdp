@@ -370,8 +370,10 @@ to work well with the current CLI. And for completeness, we already have "showMa
 
 **Draft for review, not ruled.** What I read into it:
 
-- **`show` and `list` stay on Core's primitives.** `GET /{id}` and `list` (`enumerate` from
-  0.2.3's cut of gastownhall/bdp#819). `bd list --sort` and the like still go to `stdlib/query`.
+- **`show` and `list` are where the primitives are strongest.** `GET /{id}` reads one
+  resource, and `list` (`enumerate` from 0.2.3's cut of gastownhall/bdp#819) is the fallback
+  for `bd list`. `bd list` and `bd history` still get operations of their own, shaped for the
+  command (Donna, 2026-12-10: "CLI-shaped operations"), and bd sends those first.
 - **Every other command has one operation, shaped for the command.** Its arguments are the
   command's flags. Its answer carries what the command prints, so the one request is enough.
   This is the fix for the reads in gastownhall/bdp#813 whose answers are references only and
@@ -383,11 +385,12 @@ to work well with the current CLI. And for completeness, we already have "showMa
 
 | Command | Operation | State |
 |---|---|---|
-| `bd show ID`, `bd list` | Core `show`, `list` | unique: primitives |
+| `bd show ID` | Core `show` | a primitive |
+| `bd list` | `stdlib/list`, below; else Core `list` (`enumerate`) | new |
 | `bd show A B` | `stdlib/showMany` | in the text as `getMany`; rename with #806 |
 | `bd delete A B` | `stdlib/deleteMany` | in the text |
 | `bd update A B ...` | `stdlib/patchMany` | new (gap 3); `batch` today |
-| `bd history ID`, `bd versions ID` | `stdlib/history`: the whole history, in the native shape | new; Core `revisions` today |
+| `bd history ID`, `bd versions ID` | `stdlib/history`, below; else Core `revisions` | new |
 | `bd count`, `bd status`, `bd label list-all` | `stdlib/count` with `groupBy` | `count` in the text; `groupBy` is gap 1 |
 | `bd search`, `bd stale` | `stdlib/query`, `stdlib/stale` | in the text (`stale` is gap 9) |
 | `bd kv get/set/clear/list` | `stdlib/kv/...` | being brought back (gap 7); kv deferred |
@@ -399,9 +402,77 @@ to work well with the current CLI. And for completeness, we already have "showMa
 | `bd import`, `bd export`, `bd events` | Core `import`, `export`, the change feed | unchanged: they speak BDP's own format |
 | `bd config`, `gc`, `purge` and the rest | the operations package | specified, not built |
 
-Open for Donna: whether "the same for list, revisions" means `*Many` forms of them (several
-ids in one request), or CLI-shaped operations over them, as in the `stdlib/history` row. Each
-new row goes to Lydia as a standard-library proposal once the set is agreed.
+Ruled (Donna, 2026-12-10): "the same for list, revisions" means CLI-shaped operations over
+them, not `*Many` forms. Each new row goes to Lydia as a standard-library proposal once the set
+is agreed. The first two follow.
+
+### Proposed: `stdlib/list`
+
+`bd list` in one request, answered with what it prints.
+
+```lumen
+---: The current resources in `scope` that match `where`, up to `limit`, in one answer.
+---cli.name: "list"
+---bdp.path: stdlib/list
+fn list(
+    ---: Where to look.
+    scope: Scope,
+
+    ---: The command's filter flags, lowered as `bd query` lowers them.
+    where?: QueryExpr,
+
+    ---: The sort keys, primary first (`--sort`, `--reverse`).
+    sort?: [ Sort ],
+
+    ---: The most to return (`--limit`). 0 means all of them.
+    limit?: integer = 50,
+
+    ---: Projects each resource.
+    select?: selector
+  )
+  ---: The resources, and whether `limit` cut the answer short.
+  -> ListResult
+```
+
+`ListResult` is `{ items: [Resource], truncated: bool }`.
+
+- **Why not `query`?** `query` answers with a page and a way to read on. `bd list` prints one
+  set and, natively, a note when `--limit` cut it short ("use --limit 0 for all"). With no
+  cross-command resume in 0.2.3, the note is all bd needs.
+- **The 50 default** is native bd's. A service may cap `limit`; if it does, `truncated` says
+  so.
+- **On a service without it**, bd sends Core `list` (`enumerate`), as #807 does today.
+
+### Proposed: `stdlib/history`
+
+`bd history ID` and `bd versions ID` in one request.
+
+```lumen
+---: The kept revisions of one resource, in one answer.
+---cli.name: "history"
+---bdp.path: stdlib/history
+fn history(
+    ---: The resource.
+    resource: ref<any>,
+
+    ---: The most to return (`--limit`). 0 means all of them.
+    limit?: integer = 0,
+
+    ---: Projects each revision.
+    select?: selector
+  )
+  ---: The revisions, whether the service records them, and whether `limit` cut them short.
+  -> HistoryResult
+```
+
+`HistoryResult` is `{ revisions: [Resource], recording: bool, truncated: bool }`.
+
+- **`recording`** is the field native `bd versions --json` prints. It is `false` on a service
+  whose `revisionModel` is `unversioned`, which answers with no revisions instead of a fault.
+- **On a service without it**, bd sends Core `revisions` and follows it to the end (decision 2).
+- `bd history --events` (database audit events) stays refused: it is about bd's own store.
+- **Not settled yet:** the order. It should be the order native `bd history` prints; I have not
+  measured that, and will before this goes to Lydia.
 
 ## What the specs need
 
