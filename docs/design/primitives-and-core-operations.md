@@ -233,6 +233,23 @@ A fact for that question: the reference service in this repository re-evaluates 
 on every `list` request (filter over the current resources, then sort, then the cursor as a
 position). Nothing in Core says whether a service must.
 
+## 6b. The paging design
+
+**RULED.** Donna, on the two proposals: "Yes on query. And yes on the tweak to list. prep them
+tonight and merge tomorrow?"
+
+- **`list` (and `revisions`): a cursor carries its selection.** Page 2 is `GET /-/list?after=<cursor>`.
+  A request that repeats the selection must repeat it unchanged, or it faults `400`.
+- **stdlib `query`** returns `{ initial, channel? }`: the first matches in the reply, a channel for
+  the rest. The query travels once.
+
+Evidence behind the `list` rule (Brianna, 2026-12-10, playtest builds, not pinned): of two services,
+one bound its cursor to a hash of the query and refused a changed filter; the other kept only the
+last id and served the changed filter's rows with no error.
+
+All in #806, which replaces #804, #798 and #802. Implementers review it first; Donna: "solicit their
+feedback and incorporate it before they head off to implement."
+
 ## 7. Open items
 
 1. When the `list`, `revisions` and `export` primitives are removed. Donna: they stay "for a few
