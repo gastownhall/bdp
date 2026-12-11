@@ -431,7 +431,7 @@ impl<S: BdpScope> Server<S> {
     /// advertised-false rule `export` states (core.lumen#export).
     async fn do_enumerate(&self, req: &HttpRequest) -> HttpResponse {
         // JSON ONLY: core.lumen#Transport, "The first answer of `enumerate` and `revisions` is JSON
-        // only — they refuse `format=jsonl` (and `sse`) and fault `400`".
+        // only — they refuse `transport=jsonl` (and `sse`) and fault `400`".
         if let Some(r) = refuse_format(req, &["page"], "enumerate") {
             return r;
         }
@@ -635,7 +635,7 @@ impl<S: BdpScope> Server<S> {
 
     /// `GET /{channel}/-/pull` — read a channel's events.
     ///
-    /// `format` IS ACTED ON RATHER THAN IGNORED, which is the whole point of rc2's silent-failure
+    /// `transport` IS ACTED ON RATHER THAN IGNORED, which is the whole point of rc2's silent-failure
     /// clause: "Silently ignoring a resume cursor or a transport selector — returning the whole set
     /// from the start, or the default encoding, as if the param were absent — is NON-CONFORMANT."
     /// This binding implements `jsonl` and REFUSES the two it does not implement, by name. A
@@ -654,23 +654,23 @@ impl<S: BdpScope> Server<S> {
         // not say how a `Page` is framed as newline-delimited records, so the choices are to invent
         // framing, to serve page bytes under a jsonl request, or to refuse a declared floor param.
         // All three are wrong; refusing is wrong LOUDLY and names the gap (Lydia has it as RC3
-        // item 1). A case asserting "a declared `format` is honored" should still fail here.
-        match req.header("format").map(|f| f.trim().to_ascii_lowercase()).as_deref() {
+        // item 1). A case asserting "a declared `transport` is honored" should still fail here.
+        match req.header("transport").map(|f| f.trim().to_ascii_lowercase()).as_deref() {
             None | Some("") | Some("page") => {}
             Some("jsonl") => {
                 return unmapped(
-                    "pull `format=jsonl` is not served: the spec does not frame a `Page` as \
+                    "pull `transport=jsonl` is not served: the spec does not frame a `Page` as \
                      newline-delimited records, so this binding refuses rather than inventing it",
                 )
             }
-            Some("sse") => return unmapped("pull `format=sse` is not implemented by this binding"),
+            Some("sse") => return unmapped("pull `transport=sse` is not implemented by this binding"),
             Some(other) => {
                 return HttpResponse::json(
                     400,
                     problem_body(
                         400,
                         "invalid-parameter",
-                        &format!("`format` must be page | jsonl | sse; got `{other}`"),
+                        &format!("`transport` must be page | jsonl | sse; got `{other}`"),
                     ),
                 )
             }
@@ -931,7 +931,7 @@ impl<S: BdpScope> Server<S> {
         }
 
         // rc2 NAMES THIS FAULT, which is what makes it a producer rather than a guess: "`export`
-        // honors only `after`, `limit` and `format` of `request`; `request.filter`,
+        // honors only `after`, `limit` and `transport` of `request`; `request.filter`,
         // `request.select` and `request.from` are rejected `400` — filtering and projection are the
         // op's own `where`/`select`, and a snapshot resumes by cut `Cursor`, not a fresh ordinal."
         //
@@ -1471,7 +1471,7 @@ fn problem_response(e: &p::BdpError) -> HttpResponse {
     HttpResponse::json(status, serde_json::to_vec(&prob).unwrap())
 }
 
-/// The `format` (Transport) header refusals that #457 and #458 made normative.
+/// The `transport` (Transport) header refusals that #457 and #458 made normative.
 ///
 /// WINDOWED READS vs THE ONE STREAM. #458 carved `export` out of the return-unified resolution:
 /// the channel factories (`enumerate`, `revisions`) answer with a `Page`, and `export` is the single
@@ -1491,7 +1491,7 @@ fn problem_response(e: &p::BdpError) -> HttpResponse {
 /// `bad-request` sites in this file are an unregistered code awaiting Donna's vocabulary batch; a
 /// new site must not join them.
 fn refuse_format(req: &HttpRequest, allowed: &[&str], op: &str) -> Option<HttpResponse> {
-    let got = req.header("format").map(|f| f.trim().to_ascii_lowercase());
+    let got = req.header("transport").map(|f| f.trim().to_ascii_lowercase());
     match got.as_deref() {
         None | Some("") => None,
         Some(f) if allowed.contains(&f) => None,
@@ -1501,7 +1501,7 @@ fn refuse_format(req: &HttpRequest, allowed: &[&str], op: &str) -> Option<HttpRe
                 400,
                 "invalid-parameter",
                 &format!(
-                    "`{op}` does not serve `format: {f}`; it accepts {} — serving the default \
+                    "`{op}` does not serve `transport: {f}`; it accepts {} — serving the default \
                      encoding instead would be a silent substitution",
                     allowed.join(" | ")
                 ),

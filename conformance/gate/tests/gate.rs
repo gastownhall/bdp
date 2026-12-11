@@ -3460,7 +3460,7 @@ fn p_import_set_current() -> bdp_primitives::ImportStrategy {
 /// `GET /-/export?from=…` → 400. Covers op/export/fault/400.
 ///
 /// GROUNDED IN rc2's OWN WORDS, and that is the whole reason this row has a producer now. #448 added
-/// the normative line: "`export` honors only `after`, `limit` and `format` of `request`;
+/// the normative line: "`export` honors only `after`, `limit` and `transport` of `request`;
 /// `request.filter`, `request.select` and `request.from` are rejected `400` — filtering and
 /// projection are the op's own `where`/`select`, and a snapshot resumes by cut `Cursor`, not a fresh
 /// ordinal." Before rc2 this row was in the same position as the retired `get/400` and `delete/400`:
@@ -4105,7 +4105,7 @@ async fn a_duplex_channel_round_trips(r: &RemoteScope) -> Result<Vec<SurfaceId>,
     Ok(vec![op("push"), op("pull")])
 }
 
-/// THE `format` REFUSALS #457 AND #458 MADE NORMATIVE. Claims no row — both 400s are already
+/// THE `transport` REFUSALS #457 AND #458 MADE NORMATIVE. Claims no row — both 400s are already
 /// covered by other cases, so this is obligation coverage, not a row.
 ///
 /// MIRROR IMAGES, which is the whole point of #458. The channel factories answer a `Page`, and
@@ -4126,7 +4126,7 @@ async fn a_duplex_channel_round_trips(r: &RemoteScope) -> Result<Vec<SurfaceId>,
 async fn the_format_header_refusals(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId>, String> {
     let t = ResourceId::head(Scope::This, Id("fmt-probe".into()));
     seed(r, &t, "v1").await?;
-    let hdr = |v: &str| vec![("format".to_string(), v.to_string())];
+    let hdr = |v: &str| vec![("transport".to_string(), v.to_string())];
 
     // enumerate / revisions: the first answer is JSON only — refuse the stream transports, serve the
     // window (core.lumen#Transport).
@@ -4135,20 +4135,20 @@ async fn the_format_header_refusals(r: &RemoteScope, host: &str) -> Result<Vec<S
             let (status, code) = raw_problem(host, "GET", target, hdr(bad), b"").await?;
             if (status, code.as_str()) != (400, "invalid-parameter") {
                 return Err(format!(
-                    "`{op}` with `format: {bad}` answered {status} / `{code}`; #457 requires 400 \
+                    "`{op}` with `transport: {bad}` answered {status} / `{code}`; #457 requires 400 \
                      `invalid-parameter` — a windowed read does not serve a stream transport"
                 ));
             }
         }
         // THE DISCRIMINATOR: the accepted values must still work, or the arms above prove only that
-        // this op is broken for every `format`.
+        // this op is broken for every `transport`.
         for ok in ["page", ""] {
             let h = if ok.is_empty() { Vec::new() } else { hdr(ok) };
             let st = raw_status(host, "GET", target, h, b"").await?;
             if st != 200 {
                 return Err(format!(
-                    "`{op}` with format {:?} answered {st}, so the refusals above say nothing about \
-                     the transport — this op refuses every `format`",
+                    "`{op}` with transport {:?} answered {st}, so the refusals above say nothing about \
+                     the transport — this op refuses every `transport`",
                     if ok.is_empty() { "absent" } else { ok }
                 ));
             }
@@ -4160,7 +4160,7 @@ async fn the_format_header_refusals(r: &RemoteScope, host: &str) -> Result<Vec<S
         let (status, code) = raw_problem(host, "GET", "/-/export", hdr(bad), b"").await?;
         if (status, code.as_str()) != (400, "invalid-parameter") {
             return Err(format!(
-                "`export` with `format: {bad}` answered {status} / `{code}`; #458 makes export the \
+                "`export` with `transport: {bad}` answered {status} / `{code}`; #458 makes export the \
                  jsonl-native exception, so `page` is refused with the rest"
             ));
         }
@@ -4168,7 +4168,7 @@ async fn the_format_header_refusals(r: &RemoteScope, host: &str) -> Result<Vec<S
     let st = raw_status(host, "GET", "/-/export", hdr("jsonl"), b"").await?;
     if st != 200 {
         return Err(format!(
-            "`export` with `format: jsonl` answered {st}; jsonl is the ONE transport export serves, \
+            "`export` with `transport: jsonl` answered {st}; jsonl is the ONE transport export serves, \
              so refusing it would mean export refuses everything"
         ));
     }
@@ -4186,7 +4186,7 @@ async fn the_format_header_refusals(r: &RemoteScope, host: &str) -> Result<Vec<S
     let body = String::from_utf8_lossy(&resp.body);
     if body.contains("fmt-probe") {
         return Err(format!(
-            "`export` refused `format: page` with 400 and STILL served the records — a refusal that \
+            "`export` refused `transport: page` with 400 and STILL served the records — a refusal that \
              carries the payload is the silent substitution wearing a status code: {body:.200}"
         ));
     }
@@ -4958,11 +4958,11 @@ async fn pull_both_resume_points_are_mutually_exclusive_400(
 /// `pull` IS THE ONE READ THAT ADMITS `sse`, and the stub must say so with its STATUS.
 ///
 /// [[core.lumen#Transport]] is normative: "`sse` transport is valid ONLY on `pull`; `enumerate`,
-/// `revisions` and `export` refuse `format=sse` and fault `400`". The refusal half is covered by
+/// `revisions` and `export` refuse `transport=sse` and fault `400`". The refusal half is covered by
 /// `the_format_header_refusals`, which walks `enumerate`, `revisions` and `export`.
 ///
 /// WITHOUT THIS CASE THAT COVERAGE IS HONEST BY ACCIDENT. A binding that refused `sse` on EVERY op
-/// passes every existing `format` arm, because no case asks the one op where `sse` is legal. Those
+/// passes every existing `transport` arm, because no case asks the one op where `sse` is legal. Those
 /// refusals prove `sse` is rejected somewhere; only this proves it is rejected for the right reason.
 ///
 /// WHAT THIS CASE PINS IS CURRENT BEHAVIOUR, AND CURRENT BEHAVIOUR IS WRONG. Read this before
@@ -5007,7 +5007,7 @@ async fn pull_is_the_one_read_that_admits_sse(
     host: &str,
 ) -> Result<Vec<SurfaceId>, String> {
     seed_channel(r, "ch-sse", "duplex", serde_json::json!({})).await?;
-    let fmt = |v: &str| vec![("format".to_string(), v.to_string())];
+    let fmt = |v: &str| vec![("transport".to_string(), v.to_string())];
 
     // The CODE is pinned alongside the status: `501` alone would not tell "this transport is
     // declined" from any other unimplemented thing on the same path.
@@ -5015,36 +5015,36 @@ async fn pull_is_the_one_read_that_admits_sse(
     match (status, code.as_str()) {
         (501, "not-implemented") => {}
         (200, _) => {
-            return Err("`pull` with `format: sse` answered 200 — the caller asked for a live \
+            return Err("`pull` with `transport: sse` answered 200 — the caller asked for a live \
                         stream and was served a window. That is the silent substitution the \
-                        `format` header exists to prevent, and it is invisible to a client that \
+                        `transport` header exists to prevent, and it is invisible to a client that \
                         trusts the status."
                 .into())
         }
         (400, c) => {
             return Err(format!(
-                "`pull` with `format: sse` answered 400 / `{c}`, which is the SNAPSHOT answer. \
+                "`pull` with `transport: sse` answered 400 / `{c}`, which is the SNAPSHOT answer. \
                  [[core.lumen#Transport]] exempts `pull` by name — sse is valid ONLY on a live \
                  source — and a uniform `refuse_format` over every read produces exactly this."
             ))
         }
         (s, c) => {
             return Err(format!(
-                "`pull` with `format: sse` answered {s} / `{c}`; expected 501 `not-implemented`. \
+                "`pull` with `transport: sse` answered {s} / `{c}`; expected 501 `not-implemented`. \
                  See this case's note on whether 501 is declared per-op."
             ))
         }
     }
 
     // THE DISCRIMINATOR. Without it the arm above also passes for a `pull` that is broken for every
-    // `format`, and then the refusal says nothing about the transport.
+    // `transport`, and then the refusal says nothing about the transport.
     for ok in ["page", ""] {
         let h = if ok.is_empty() { Vec::new() } else { fmt(ok) };
         let st = raw_status(host, "GET", "/ch-sse/-/pull", h, b"").await?;
         if st != 200 {
             return Err(format!(
-                "`pull` with format {:?} answered {st}, so the `sse` refusal above says nothing \
-                 about the transport — this op declines every `format`",
+                "`pull` with transport {:?} answered {st}, so the `sse` refusal above says nothing \
+                 about the transport — this op declines every `transport`",
                 if ok.is_empty() { "absent" } else { ok }
             ));
         }
@@ -6258,7 +6258,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
     )
     .await;
     record(
-        "format header refusals",
+        "transport header refusals",
         &mut covered,
         &mut failures,
         &mut ran_ok,
@@ -6339,7 +6339,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
     )
     .await;
     record(
-        "pull format=sse (the one legal sse read)",
+        "pull transport=sse (the one legal sse read)",
         &mut covered,
         &mut failures,
         &mut ran_ok,

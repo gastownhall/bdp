@@ -910,7 +910,7 @@
       "additionalProperties": false
     },
     "Transport": {
-      "description": "The transport encoding a caller selects (the `--format` arm).",
+      "description": "The transport encoding a caller selects (the `--transport` arm).",
       "enum": [
         "page",
         "jsonl",
@@ -930,7 +930,7 @@
         "limit": {
           "type": "integer"
         },
-        "format": {
+        "transport": {
           "$ref": "#/$defs/Transport"
         },
         "filter": {

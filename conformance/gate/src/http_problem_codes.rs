@@ -159,12 +159,12 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          which D.8's 405 row (core.lumen#d8-405) binds to 405, naming `patch where a Scope offers no patch` explicitly. \
          This subject emits that code NOWHERE. A conformance gap with a known answer. \
          (b) 4 sites -- an ADVERTISED-FALSE option, which is a different thing entirely: list \
-         `where` (core.lumen#listCondition), pull `format=jsonl` (core.lumen#PullCaps) and `format=sse` (core.lumen#PullCaps), async `call` mode \
+         `where` (core.lumen#listCondition), pull `transport=jsonl` (core.lumen#PullCaps) and `transport=sse` (core.lumen#PullCaps), async `call` mode \
          (core.lumen#CallCaps). The capability EXISTS in the op's record and this scope advertises it false \
          (`PullCaps { sse: false, jsonl: false, .. }`), so D.8's 400 row (core.lumen#d8-400) makes it a decline the \
          op can STATE: `400 invalid-parameter`. Same reasoning the spec owner ruled for \
          `ExportCaps.selector` and extended to get/list/pull. The binding has this INVERTED -- an \
-         out-of-vocabulary `format` token already answers 400 while these in-vocabulary ones \
+         out-of-vocabulary `transport` token already answers 400 while these in-vocabulary ones \
          answer 501, so the harsher undeclared status goes to the gentler cases. NOTE: list \
          `where` is entangled with the 0.2.4 filter-model question (per-op `PullCaps.filter` vs \
          scope-wide `ListCaps.conditions` vs `ExportCaps` having no filter field at all), so its \

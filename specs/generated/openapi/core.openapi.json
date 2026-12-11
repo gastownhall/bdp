@@ -406,7 +406,7 @@
             }
           },
           {
-            "name": "format",
+            "name": "transport",
             "in": "header",
             "required": false,
             "schema": {
@@ -858,7 +858,7 @@
             }
           },
           {
-            "name": "format",
+            "name": "transport",
             "in": "header",
             "required": false,
             "schema": {
@@ -1881,7 +1881,7 @@
         "additionalProperties": false
       },
       "Transport": {
-        "description": "The transport encoding a caller selects (the `--format` arm).",
+        "description": "The transport encoding a caller selects (the `--transport` arm).",
         "enum": [
           "page",
           "jsonl",
@@ -1901,7 +1901,7 @@
           "limit": {
             "type": "integer"
           },
-          "format": {
+          "transport": {
             "$ref": "#/components/schemas/Transport"
           },
           "filter": {

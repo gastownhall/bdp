@@ -1482,7 +1482,7 @@ On an infinite sequence every `Page` carries a `cursor` (and `head: true` once c
 every `jsonl` response carries `BDP-Cursor`, and an `sse` stream stays open. That is the only
 thing on the wire that finite or infinite changes.
 
-`feed<T>` is the caller's pick of the three, made with `format` ([[core.lumen#Transport]]); it
+`feed<T>` is the caller's pick of the three, made with `transport` ([[core.lumen#Transport]]); it
 is what `pull` returns. These name wire patterns, not schemas: none has a declaration of its
 own, and the table is the whole of each.
 
@@ -1491,7 +1491,7 @@ own, and the table is the whole of each.
 - `pull` — the values of a channel, from where the caller resumes, in the pattern the caller
   picks.
 
-A primitive's declared type is the whole statement of which patterns it accepts: a `format`
+A primitive's declared type is the whole statement of which patterns it accepts: a `transport`
 outside it faults `400`. `pull` takes all three, and is the only primitive that offers `sse` or takes `from`, a
 starting ordinal.
 One Cursor spans the three patterns of a `feed<T>`: page in JSON, catch up in JSONL, then hand
@@ -1499,7 +1499,7 @@ the same cursor to SSE to follow.
 
 #### `pull`
 
-Takes values out of a Channel — the changefeed (well-known `/sys/changes`) or a declared stream — as a `feed<T>` of its `pullSchema` values. `format` picks the pattern (`page` windowed, `jsonl` bulk, `sse` live); one Cursor spans all three. `pull` is the one primitive that offers `sse`.
+Takes values out of a Channel — the changefeed (well-known `/sys/changes`) or a declared stream — as a `feed<T>` of its `pullSchema` values. `transport` picks the pattern (`page` windowed, `jsonl` bulk, `sse` live); one Cursor spans all three. `pull` is the one primitive that offers `sse`.
 
 ```lumen!
 ---
@@ -1525,9 +1525,9 @@ openapi:
       in: query
       schema: number
       required: false
-    format:
+    transport:
       in: header
-      name: format
+      name: transport
       schema: Transport
       required: false
   success:
@@ -1582,56 +1582,55 @@ The end of a finite channel is marked in each pattern's own terms (the table in 
 
 #### `Transport`
 
-Choosing between `page<T>`, `jsonl<T>` and `sse<T>`. The transport encoding a caller selects (the `--format` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. Which a primitive accepts is its declared type (§2.2.1): `pull` takes all three, and `export` takes `jsonl` (§2.2.2). `enumerate` and `revisions` answer in JSON; the channels they open are `pull`ed like any other.
+Choosing between `page<T>`, `jsonl<T>` and `sse<T>`. The transport encoding a caller selects (the `--transport` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. Which a primitive accepts is its declared type (§2.2.1): `pull` takes all three, and `export` takes `jsonl` (§2.2.2). `enumerate` and `revisions` answer in JSON; the channels they open are `pull`ed like any other.
 
 ```lumen!
----: The transport encoding a caller selects (the `--format` arm).
+---: The transport encoding a caller selects (the `--transport` arm).
 type Transport = "page" | "jsonl" | "sse"
 ```
 
 ##### Requirements
 
 - `sse` transport is valid ONLY on `pull`; `enumerate`, `revisions` and `export` refuse
-  `format=sse` and fault `400`.
-- The first answer of `enumerate` and `revisions` is JSON only — they refuse `format=jsonl` (and
+  `transport=sse` and fault `400`.
+- The first answer of `enumerate` and `revisions` is JSON only — they refuse `transport=jsonl` (and
   `sse`) and fault `400`; they answer with a `Page` ([[core.lumen#Page]]), and the `pull` of the
   channel they open takes any pattern `pull` offers.
 - A response whose representation depends on a request header MUST name that header in `Vary` — at
-  least `format` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope
-  reflects in the representation — so a shared cache keyed on the request URI cannot serve one
-  request's representation (a page) in answer to another (a `format=jsonl` refusal). Omitting
+  least `transport` and `Accept` on a content-negotiated read, and any `BDP-*` request header a
+  scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one
+  request's representation (a page) in answer to another (a `transport=jsonl` refusal). Omitting
   `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110
   §12.5.5.
-- `format` is carried as the request header `format`. A scope MAY ALSO honour it as a `?format=`
-  query parameter; where it does, the header and the query form are ONE parameter — a request
-  supplying both with CONFLICTING values is malformed and faults `400` (`invalid-parameter`). The
-  header is the declared carrier; a client cannot assume the query form is accepted unless it is
-  the one it sent.
-- An OMITTED `format` resolves to the read's default BEFORE any capability check, so a request that
-  names no transport MUST NOT fault on transport. The default is `page` on `enumerate`, `revisions`
-  and `pull` (of any channel): `page` is the pattern every one of them offers, the floor no scope
-  advertises, so a scope that offers neither `jsonl` nor `sse` still answers. On `export`, which is
-  `jsonl` only, the default is `jsonl`.
-
+- `transport` is carried as the request header `transport`. A scope MAY ALSO honour it as a
+  `?transport=` query parameter; where it does, the header and the query form are ONE parameter — a
+  request supplying both with CONFLICTING values is malformed and faults `400`
+  (`invalid-parameter`). The header is the declared carrier; a client cannot assume the query form
+  is accepted unless it is the one it sent.
+- An OMITTED `transport` resolves to the read's default BEFORE any capability check, so a request
+  that names no transport MUST NOT fault on transport. The default is `page` on `enumerate`,
+  `revisions` and `pull` (of any channel): `page` is the pattern every one of them offers, the floor
+  no scope advertises, so a scope that offers neither `jsonl` nor `sse` still answers. On `export`,
+  which is `jsonl` only, the default is `jsonl`.
 #### `ReadRequest`
 
-The input to every primitive that returns a sequence — where to resume, how much, the pattern, and per-item shaping. ONE request type for both ([[core.lumen#pull]], [[core.lumen#export]]), and so for the `pull` of a channel `enumerate` or `revisions` opened; the valid `format` set is the primitive's declared type (§2.2.1). `after` (a cursor) xor `from` (a fresh ordinal) are mutually exclusive. The target is the op's first parameter, not restated here.
+The input to every primitive that returns a sequence — where to resume, how much, the pattern, and per-item shaping. ONE request type for both ([[core.lumen#pull]], [[core.lumen#export]]), and so for the `pull` of a channel `enumerate` or `revisions` opened; the valid `transport` set is the primitive's declared type (§2.2.1). `after` (a cursor) xor `from` (a fresh ordinal) are mutually exclusive. The target is the op's first parameter, not restated here.
 
 ```lumen!
 ---: The input to a primitive that returns a sequence — where to resume, how much, the pattern, and shaping.
 type ReadRequest = {
   ---: Resume at an opaque cursor (exact).
-  after?:  Cursor,
+  after?:     Cursor,
   ---: Start at a known ordinal (xor `after`).
-  from?:   Ordinal,
+  from?:      Ordinal,
   ---: Cap the window size.
-  limit?:  integer,
+  limit?:     integer,
   ---: The transport encoding (`page`/`jsonl`/`sse`); `sse` only on `pull`.
-  format?: Transport,
+  transport?: Transport,
   ---: Filter the stream.
-  filter?: Filter,
+  filter?:    Filter,
   ---: Project each event.
-  select?: selector
+  select?:    selector
 }
 ```
 
@@ -1645,7 +1644,7 @@ type ReadRequest = {
   — a `ReadRequest` member the read's signature carries — so it is a declared input the
   op declines, even where the op's own param table omits it.
 - A service offering a read MUST HONOR the floor controls it accepts — not merely declare them:
-  `after` (resume from the cursor), `limit` (window the result), and `format` (encode in the
+  `after` (resume from the cursor), `limit` (window the result), and `transport` (encode in the
   selected transport) — and MUST fault `400` on a malformed value. Silently ignoring a resume
   cursor or a transport selector — returning the whole set from the start, or the default
   encoding, as if the param were absent — is NON-CONFORMANT (the silent-failure class, like a
@@ -1674,7 +1673,7 @@ type Cursor is string
   and the order of an object's members do not count, numbers compare by value (`1` equals `1.0`),
   the order of conditions does count, and a projection's two encodings
   ([[core.lumen#selector]]) are one selector. `limit` and
-  `format` MAY change from one page to the next. How the cursor carries the selection (a key to a
+  `transport` MAY change from one page to the next. How the cursor carries the selection (a key to a
   result the service holds, or the selection itself, encoded) is the service's choice; the cursor
   stays opaque.
 
@@ -3431,7 +3430,7 @@ type ExportEnd = {
 
 #### `export`
 
-Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource line each, `ExportEnd`); `export` is the one read that is not windowed, so `format` other than `jsonl` faults `400`. Current state by default, `--revisions` emits every revision in order (a true backup: createdAt, every committedAt, the previousRevision chain survive). Selection ⊆ Filter. Reads from the authoritative revision store, so it is a backup even when the live changefeed is compacted. Consistent as of a cut Cursor.
+Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource line each, `ExportEnd`); `export` is the one read that is not windowed, so `transport` other than `jsonl` faults `400`. Current state by default, `--revisions` emits every revision in order (a true backup: createdAt, every committedAt, the previousRevision chain survive). Selection ⊆ Filter. Reads from the authoritative revision store, so it is a backup even when the live changefeed is compacted. Consistent as of a cut Cursor.
 
 ```lumen!
 ---
@@ -3465,9 +3464,9 @@ openapi:
       in: query
       schema: number
       required: false
-    format:
+    transport:
       in: header
-      name: format
+      name: transport
       schema: Transport
       required: false
   success:
@@ -3496,11 +3495,11 @@ fn export(
 
 ##### Requirements
 
-- `export` honors only `after`, `limit` and `format` of `request` ([[core.lumen#ReadRequest]]);
+- `export` honors only `after`, `limit` and `transport` of `request` ([[core.lumen#ReadRequest]]);
   `request.filter`, `request.select` and `request.from` are rejected `400` — filtering and
   projection are the op's own `where`/`select`, and `export` resumes by cut `Cursor`, not a
   fresh ordinal. The success media type is `application/jsonl` — `export` is jsonl-native,
-  self-framed by `ExportBegin`/`ExportEnd`; `format` other than `jsonl` (including `page`) faults
+  self-framed by `ExportBegin`/`ExportEnd`; `transport` other than `jsonl` (including `page`) faults
   `400`, since a backup is a stream, not a windowed `Page`.
 - `where`/`select` are the op's projection and are legal ONLY on a current-state export. A
   `--revisions` (history) export REFUSES either (`400`): a true backup is neither filtered nor
@@ -4598,7 +4597,7 @@ allowed, since every member is optional.
 | `ETag` | the resource's `Rev` as a STRONG entity-tag, double-quoted (`ETag: "<Rev>"`), so `If-Match: "<Rev>"` is a conformant ETag check |
 | `Content-Location` | the canonical id of the returned representation — on an alias rewrite (it names the target) and on a body-form (POST-tunneled) read/write. A cache keys on the REQUEST target URI, not on this header; an unsafe request invalidates the named URI per RFC 9111 §4.4 |
 | `Location` | the new URL on `create` |
-| `Vary` | the request headers the representation depends on — at least `format` and `Accept` on a content-negotiated read — so a shared cache keyed on the request URI never serves one request's representation to another (RFC 9110 §12.5.5) |
+| `Vary` | the request headers the representation depends on — at least `transport` and `Accept` on a content-negotiated read — so a shared cache keyed on the request URI never serves one request's representation to another (RFC 9110 §12.5.5) |
 
 The body is the value alone; the context rides in the headers.
 
