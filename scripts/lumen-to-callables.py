@@ -182,9 +182,13 @@ def signature(body):
     for p in split_top(joined[start + 1:end]):
         pm = re.match(r'^([A-Za-z_]\w*)(\??)\s*:\s*(.+)$', p.strip())
         if pm:
-            typ = split_top(pm.group(3), '=')[0].strip()   # drop any `= default`
+            # `name: T = v` carries a default, which already makes the parameter
+            # omissible: Lumen forbids `?` beside a default (lumen#49 B5)
+            parts = split_top(pm.group(3), '=')
+            typ = parts[0].strip()
+            has_default = len(parts) > 1
             params.append({"name": pm.group(1), "type": typ,
-                           "required": pm.group(2) != '?'})
+                           "required": pm.group(2) != '?' and not has_default})
     rm = re.search(r'->\s*(.+)$', joined[end + 1:])
     return params, (rm.group(1).strip() if rm else None)
 

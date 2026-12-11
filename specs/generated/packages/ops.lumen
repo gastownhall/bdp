@@ -75,7 +75,7 @@ command unsetConfig(
 /// bdp.path: ops/maintain
 command maintain(
     /// description: Preview the sweep without changing anything.
-    dryRun?: bool = false,
+    dryRun: bool = false,
 
     /// description: Limit the sweep to state older than this duration.
     olderThan?: Duration
@@ -107,7 +107,7 @@ type MaintenancePhase = {
 /// bdp.path: ops/purge
 command purge(
     /// description: Report the counts without deleting anything.
-    dryRun?: bool = false,
+    dryRun: bool = false,
 
     /// description: Only purge resources older than this duration.
     olderThan?: Duration,
@@ -145,7 +145,7 @@ command recompute(
     projection?: string,
 
     /// description: Report how many rows *would* be corrected, without changing them.
-    dryRun?: bool = false
+    dryRun: bool = false
   ) -> RecomputeReport
 
 /// description: How many projection rows were corrected (or would be, under `dryRun`).
