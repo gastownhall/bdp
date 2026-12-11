@@ -46,6 +46,7 @@ One row per asdesired operation: the bd command it serves, the asbuilt operation
 | `delete` | `deleteIssues` | `stdlib/deleteResources` | `stdlib/deleteMany` |
 | `create` (`new`) | `createIssue`, `applyBatch` | `stdlib/createResource` | — |
 | `update` | `updateIssue` | `stdlib/updateResource` | — |
+| `eval` | — | `stdlib/eval` | — |
 | `query` | `queryIssues` | `stdlib/queryResources` | `stdlib/query` |
 | `search` | `listIssues` | `stdlib/searchResources` | `stdlib/search` |
 | `create --file` | `applyBatch`, `batchCreateIssues` | `stdlib/batchResources` | `stdlib/batch` |
@@ -162,64 +163,74 @@ Two smaller findings from the same trace:
 
 ### Design jam: one read for `list` and `query`
 
-> **Open** — Donna and Brianna, 2026-12-11. Donna: "I've toyed with merging query and list. I think they both take the same query AST." This is the strawman.
+> **Ruled in part** — Donna, 2026-12-11: "In a world where EVERY top-level CLI command needs a corresponding operation with a VERY high-fidelity parameter/output projection, the answer has to be two (until we have aliasing)." `listResources` and `queryResources` stay two operations, and their signatures differ because their CLI signatures differ. The open design question is an EXTRA operation that generalizes both, and `count` with them. Donna's name for it: `eval`.
 
-**The case for one operation.** Over BDP the two already send the same thing. `bd query "status=open OR type=bug"` parses its text into a `QueryExpr`. `bd list --status open --type bug` builds a `QueryExpr` from its flags (G2). Both then want an order, a projection and a page. `stdlib/query` today is already Core `enumerate` with a `QueryExpr` in place of the flat `Filter`, answering the same `ResourcePage`. Everything that differs between `bd list` and `bd query` is in how bd builds `where`, not in what the service does.
+#### The three, each shaped like its command
+
+- **`listResources`** is `bd list`: no positional, the filter flags (G2) build `where`, plus `sort`, `select` and `limit`.
+- **`queryResources`** is `bd query`: one positional, the expression, plus `all`, `sort` and `limit`.
+- **`countResources`** is `bd count`: the filter flags build `where`, and `groupBy` (*Full drafts*).
+
+All three answer from the same machinery: pick resources with a `QueryExpr`, then order, project and page them, or reduce them to a number. `eval` is that machinery as an operation of its own.
+
+#### `eval`: a strawman
 
 ```lumen
----: The current resources in `scope` matching `where`, in `sort` order, projected by `select`: the first in the reply, and a channel holding them all.
----extern.cli.name: "list"
----extern.cli.aliases: [ "query" ]
----bdp.path: stdlib/listResources
-readonly operation listResources(
+---: |
+  Evaluate a query: pick the resources in `scope` that match, then order, project and page
+  them, or reduce them to a count.
+---extern.cli.name: "eval"
+---bdp.path: stdlib/eval
+readonly operation eval(
     ---: Where to look.
     scope: Scope,
 
-    ---: |
-      Which resources. Absent lists every current resource. bd builds it from the
-      positional expression (bd's query language, parsed by the client) AND every filter
-      flag (G2), joined with `all`.
-    ---extern.cli.positional: 0
-    ---extern.cli.syntax: "query"
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
-
-    ---: Sort keys, primary first, as Core's `SortKey`.
-    sort?: [ SortKey ],
-
-    ---: Projects each resource (G3: `--brief`, `--include-comments`).
-    select?: selector,
-
-    ---: The most resources in the reply; `0` sends none and opens the channel.
-    limit?: integer
+    ---: The query, as data. bd reads it from `--file` or `--stdin`.
+    ---extern.cli.source: { file: "file", stdin: "stdin" }
+    query: Query
   )
-  ---: The first matching resources, and when more remain the channel holding them all.
-  -> ResourcePage
+  ---: A page of resources, or a count, as `query.reduce` asked.
+  -> EvalResult
+
+---: A whole query: one value a client can build, store, send and log.
+type Query {
+  ---: Which resources. Absent means every current resource in scope.
+  where?: QueryExpr,
+  ---: Sort keys, primary first. Ignored under `reduce`.
+  sort?: [ SortKey ],
+  ---: Projects each resource. Ignored under `reduce`.
+  select?: selector,
+  ---: The most resources in the reply. Ignored under `reduce`.
+  limit?: integer,
+  ---: Reduce the matches instead of returning them. Absent returns a page.
+  reduce?: Reduction
+}
+
+---: How to reduce the matches.
+type Reduction {
+  ---: "count" alone, or "count" grouped by the value at `groupBy`.
+  kind: "count",
+  groupBy?: FieldPath
+}
+
+---: What `eval` answers: a page when `reduce` was absent, a count when it was present.
+type EvalResult {
+  page?: ResourcePage,
+  count?: ResourceCount
+}
 ```
 
-It is `stdlib/query` renamed, with `where` optional. `countResources` takes the same `where`, so `bd count` and `bd list` filter with one vocabulary.
+What it buys:
+- **One implementation.** A service implements `eval` once. `listResources`, `queryResources` and `countResources` lower to it: each builds a `Query` from its own parameters and calls the same code. The three keep their high-fidelity CLI shapes, and none of them is new machinery.
+- **A query is a value.** An agent or a script can build one `Query`, save it, send it, and log it. `bd eval -f q.json` runs it, which gives agents a JSON door to everything the three commands can say, and things none of them can, such as a disjunction with grouping.
+- **The next reductions have a home.** `sum`, `min`, `max` or `exists` become new `Reduction` kinds, not new operations.
 
-**What each bd flag becomes:**
+#### Decisions for Donna
 
-| bd flag | `list` | `query` | in the merged operation |
-|---|---|---|---|
-| the expression | — | positional | positional `where`, parsed by bd |
-| 60-odd filter flags | yes | — | G2 filters, ANDed into `where` |
-| `--all` | lifts the default hiding and the default limit | includes closed | one meaning: lifts the default hiding (Decision 3) |
-| `--include-gates`, `--include-infra`, `--include-templates`, `--include-ephemeral`, `--include-all-types` | yes | — | bd lowers them into `where`, as today |
-| `--sort`, `--reverse` | yes | yes | `sort` (Decision 4) |
-| `--limit` (default 50, `0` = unlimited) | yes | yes | `limit` (Decision 5) |
-| `--cursor` | yes | yes | a `pull` of the channel, not a parameter |
-| `--offset` | proxied only | proxied only | gone: not portable |
-| `--include-comments` | yes | — | `select` with `expand` (G3) |
-| `--long`, `--pretty`, `--parse-only` | printing | printing | stay in bd (G3) |
-
-**Decisions for Donna:**
-1. **One command or two.** Proposal: **one.** `bd list [expression]` takes the query language as an optional positional, ANDed with the flags, and `bd query` becomes an alias. Every old `bd query "…"` and `bd list --flags` keeps working, and `bd list "type=bug OR label=urgent" --status open` becomes possible. The other choice keeps two commands bound to one operation, which needs a way to give one operation two CLI bindings.
-2. **The query language belongs to the CLI.** The service never sees text, only a `QueryExpr`. The new hint `extern.cli.syntax: "query"` says "parse this positional with the CLI query language", which `bdp-cli.lumen.md` then defines, so the `bdp` client can parse it too. bd's parser already exists (`internal/bdproute/query.go`).
-3. **The default hiding lives in bd's lowering.** `bd list` hides closed issues, templates, gates and infra types, and `bd query` hides closed issues; neither is a service default. The operation has no defaults: absent `where` means everything. bd adds its hiding to `where` unless `--all` (or an `--include-*`) lifts it, and the expression testing status or close time lifts the closed part, as `bd query` does today. A generic client sees everything. That is issue meaning in the client, which is acceptable for 7 days; the alternative is a type-declared default filter, a later design.
-4. **Sort names.** bd's `--sort priority` names a field. Proposal: a property hint `extern.cli.sort: "priority"` on the Issue properties bd can sort by, plus a per-property default direction so `created`, `updated` and `closed` stay newest-first and `--reverse` flips it. asbuilt's closed sort list (`created`, `priority`) existed because its cursor was a keyset; a BDP channel holds the whole ordered sequence, so any `SortKey` pages correctly.
-5. **`--limit 0`.** In bd it means "no limit"; in BDP `0` means "send none, open the channel". bd maps its `0` to "no `limit`, then `pull` to the end". bd's default of 50 stays a client default.
+1. **Is `eval` a bd command?** Proposal: yes, `bd eval`, reading a `Query` as JSON from `--file` or `--stdin`. It is new surface in bd, but it is the one place an agent can say anything the language can. The other choice is hidden: an operation with no command, only for services and the `bdp` client.
+2. **The name.** `eval` reads as "run code" to many people. It evaluates a declarative query and runs no code. Alternatives: `evaluate`, `select`, `run`. Brianna is fine with `eval` if the about text says so in its first sentence.
+3. **Who parses `bd query`'s text.** With the high-fidelity rule, `queryResources` could take the expression as text (`q: string`, as asbuilt does) and the service parses it. That is the best fit for a CLI built by reflection: the `bdp` client passes the string through and needs no parser. The other choice takes a `QueryExpr` and a hint telling the client to parse it, so the language lives in `bdp-cli.lumen.md` and every client carries a parser. Brianna leans to text: the language then has one parser, on the service.
+4. **`EvalResult`'s shape.** A record with one of two members set, or a tagged union (`{"kind":"page",…}` / `{"kind":"count",…}`) like Core's `Outcome`. Brianna leans to the union.
 
 ## Recorded decisions (Donna, 2026-12-11)
 
@@ -483,6 +494,16 @@ operation createResource() -> any
 operation updateResource(
     ---extern.cli.positional: 0
     refs: [ ref<any> ]
+  ) -> any
+
+---: |
+  Evaluate a query: pick the resources that match, then order, project and page them, or
+  reduce them to a count. listResources, queryResources and countResources lower to it.
+---extern.cli.name: "eval"
+---bdp.path: stdlib/eval
+readonly operation eval(
+    ---extern.cli.source: { file: "file", stdin: "stdin" }
+    query: any
   ) -> any
 
 ---: Find resources with bd's query language.
