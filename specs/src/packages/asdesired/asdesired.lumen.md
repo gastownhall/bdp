@@ -449,7 +449,7 @@ extern:
 > - **The BDP generator.** `scripts/lumen-to-callables.py` requires `bdp.path` on every operation. It will derive the path from the module nesting, keeping `bdp.path` as an override, so existing package files are unchanged.
 
 **How a signature was drafted from bd's command:**
-- **Positionals** come from the command's `use` line. A trailing `[id...]` is `refs: [ ref<T> ]`, the last positional taking the rest (`[cli-positional-rest]`, a projection rule for `bdp-cli.lumen.md`). `T` is `Issue` in `issue`, `any` in `stdlib`.
+- **Positionals** come from the command's `use` line. A trailing `[id...]` is `refs: [ ref<T> ]`, the last positional taking the rest (`[cli-positional-rest]`, `bdp-cli.lumen.md` §6.2 on gastownhall/bdp#885). `T` is `Issue` in `issue`, `any` in `stdlib`.
 - **Each remaining flag is a parameter**, named by the rule above, keeping bd's own help line as its about text, its short flag and its default.
 - **Filter flags fold into one `where: QueryExpr`** on a read over a set (G2: `extern.cli.filters`). **Flags that change what comes back fold into one `select: selector`** (G3).
 - **Left out:** printing-only flags (G3), the root's flags, `--cursor` and `--watch` (a `pull`), `--offset` (not portable), `--dry-run` (open: a parameter or a client preview), `--format` and `--deps` (text output, via `textSelector`).
@@ -627,9 +627,6 @@ module stdlib {
       ---: Force creation even if prefix doesn't match database prefix.
       force?: bool,
 
-      ---: Create a graph of issues with dependencies from JSON plan file.
-      graph?: string,
-
       ---: Alias for --labels.
       ---extern.cli.hidden: true
       label?: [ string ],
@@ -747,9 +744,6 @@ module stdlib {
 
       ---: Read description from file (use - for stdin).
       bodyFile?: string,
-
-      ---: Atomically claim the issue (sets assignee to you, status to in_progress.
-      claim?: bool,
 
       ---: "Clear the notes field (--notes '' is refused: an empty value is usually a dead command substitution)."
       clearNotes?: bool,
