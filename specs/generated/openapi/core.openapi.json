@@ -651,10 +651,10 @@
         }
       }
     },
-    "/-/list": {
+    "/-/enumerate": {
       "get": {
-        "operationId": "list",
-        "summary": "A collection of current resources in a scope, as a finite `page<Resource>`.",
+        "operationId": "enumerate",
+        "summary": "Enumerate the scope — its first matching resources, and a channel holding them all.",
         "tags": [
           "Core"
         ],
@@ -700,27 +700,11 @@
             "schema": {}
           },
           {
-            "name": "after",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/Cursor"
-            }
-          },
-          {
             "name": "limit",
             "in": "query",
             "required": false,
             "schema": {
               "type": "number"
-            }
-          },
-          {
-            "name": "format",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/Transport"
             }
           }
         ],
@@ -751,7 +735,7 @@
     "/{id}/-/revisions": {
       "get": {
         "operationId": "revisions",
-        "summary": "The history of one resource — id-targeted like `show`, list-shaped like `list`.",
+        "summary": "The history of one resource — its first revisions, and a channel holding them all.",
         "tags": [
           "Core"
         ],
@@ -783,27 +767,11 @@
             }
           },
           {
-            "name": "after",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/Cursor"
-            }
-          },
-          {
             "name": "limit",
             "in": "query",
             "required": false,
             "schema": {
               "type": "number"
-            }
-          },
-          {
-            "name": "format",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/Transport"
             }
           }
         ],
@@ -1864,13 +1832,53 @@
         ],
         "additionalProperties": false
       },
-      "Ordinal": {
-        "description": "An event's position in its stream; monotone within one Channel.",
-        "type": "integer"
+      "Page": {
+        "description": "One window of a sequence — some values, and how to get the rest.",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {}
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/Cursor"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ResourceRef"
+          },
+          "head": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
       },
-      "Cursor": {
-        "description": "Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere.",
-        "type": "string"
+      "ResourcePage": {
+        "description": "A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectedResource"
+            }
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/Cursor"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ResourceRef"
+          },
+          "head": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
       },
       "Transport": {
         "description": "The transport encoding a caller selects (the `--format` arm).",
@@ -1881,7 +1889,7 @@
         ]
       },
       "ReadRequest": {
-        "description": "The input to a streaming read — where to resume, how much, the transport, and per-item shaping.",
+        "description": "The input to a primitive that returns a sequence — where to resume, how much, the pattern, and shaping.",
         "type": "object",
         "properties": {
           "after": {
@@ -1905,47 +1913,13 @@
         },
         "additionalProperties": false
       },
-      "Page": {
-        "description": "One finite page of a stream — the windowed floor every service offers: one request, one page, nothing held open.",
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {}
-          },
-          "cursor": {
-            "$ref": "#/components/schemas/Cursor"
-          },
-          "head": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "additionalProperties": false
+      "Cursor": {
+        "description": "Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere.",
+        "type": "string"
       },
-      "ResourcePage": {
-        "description": "The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport.",
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ProjectedResource"
-            }
-          },
-          "cursor": {
-            "$ref": "#/components/schemas/Cursor"
-          },
-          "head": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "additionalProperties": false
+      "Ordinal": {
+        "description": "An event's position in its stream; monotone within one Channel.",
+        "type": "integer"
       },
       "PushEvent": {
         "description": "One event offered to [[core.lumen#push]].",
@@ -2758,7 +2732,7 @@
         }
       },
       "SortKey": {
-        "description": "One ordering term for `list` — a field to order by, and the direction.",
+        "description": "One ordering term for `enumerate` — a field to order by, and the direction.",
         "type": "object",
         "properties": {
           "field": {
@@ -3435,8 +3409,8 @@
           "show": {
             "$ref": "#/components/schemas/ShowCaps"
           },
-          "list": {
-            "$ref": "#/components/schemas/ListCaps"
+          "enumerate": {
+            "$ref": "#/components/schemas/EnumerateCaps"
           },
           "pull": {
             "$ref": "#/components/schemas/PullCaps"
@@ -3537,8 +3511,8 @@
         ],
         "additionalProperties": false
       },
-      "ListCaps": {
-        "description": "Limits advertised for `list`.",
+      "EnumerateCaps": {
+        "description": "Limits advertised for `enumerate`.",
         "type": "object",
         "properties": {
           "conditions": {
@@ -3569,7 +3543,7 @@
         "additionalProperties": false
       },
       "ConditionKind": {
-        "description": "One operator in the low-bar `list` filter.",
+        "description": "One operator in the low-bar `enumerate` filter.",
         "enum": [
           "compare",
           "matches",
@@ -3649,7 +3623,7 @@
         "additionalProperties": false
       },
       "PatchCaps": {
-        "description": "Limits advertised for `patch`. The `precondition` operator set is ⊆ [[core.lumen#ListCaps]] `conditions`.",
+        "description": "Limits advertised for `patch`. The `precondition` operator set is ⊆ [[core.lumen#EnumerateCaps]] `conditions`.",
         "type": "object",
         "properties": {
           "ifRevision": {
@@ -3666,7 +3640,7 @@
         "additionalProperties": false
       },
       "DeleteCaps": {
-        "description": "Limits advertised for `delete`. The `precondition` operator set is ⊆ [[core.lumen#ListCaps]] `conditions`.",
+        "description": "Limits advertised for `delete`. The `precondition` operator set is ⊆ [[core.lumen#EnumerateCaps]] `conditions`.",
         "type": "object",
         "properties": {
           "ifRevision": {

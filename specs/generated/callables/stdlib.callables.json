@@ -6,7 +6,7 @@
       "operation": "query",
       "safe": true,
       "idempotent": true,
-      "summary": "The full query — list's rich sibling: the first matches in the reply, and a channel for the rest.",
+      "summary": "The full query — `enumerate`'s rich sibling: the first matches, and a channel holding them all.",
       "parameters": [
         {
           "name": "scope",
@@ -34,7 +34,7 @@
           "required": false
         }
       ],
-      "returns": "QueryResult"
+      "returns": "ResourcePage"
     },
     {
       "path": "stdlib/search",

@@ -295,7 +295,7 @@ async fn list_has_missing_matches_type_limit() {
 }
 
 // ---- SORT (core.lumen#SortKey) --------------------------------------------------------------
-// `sort` is offered iff `ListCaps.sort`; this store advertises `true`, so these pin the ordering it
+// `sort` is offered iff `EnumerateCaps.sort`; this store advertises `true`, so these pin the ordering it
 // must then honor: direction-aware single key, lexicographic multi-key with an id tiebreak, a
 // missing field ordered consistently (never faulting), a bad field faulting even on an empty scope,
 // and a page walk that stays deterministic in sorted (not id) order.
@@ -311,7 +311,7 @@ async fn sort_is_advertised() {
     let list = caps
         .iter()
         .find_map(|c| match c {
-            PrimitiveCapabilities::List(l) => Some(l),
+            PrimitiveCapabilities::Enumerate(l) => Some(l),
             _ => None,
         })
         .expect("a list capability is advertised");
@@ -460,7 +460,7 @@ async fn list_unadvertised_condition_is_invalid_parameter() {
     }]);
     match s.list(&filter, &[], Page::default()).await {
         Err(BdpError::InvalidParameter { capability, .. }) => assert_eq!(
-            capability, "list.conditions",
+            capability, "enumerate.conditions",
             "the refusal must name the discovery field a client can read to predict it"
         ),
         other => panic!("unadvertised condition kind -> InvalidParameter; got {other:?}"),
@@ -647,14 +647,14 @@ fn advertised_selector_reads_the_flag_and_discriminates() {
     // arm, but is not a declared operation, so it stays with the unruled class rather than joining
     // this loop.
     let list_caps = |selector| {
-        PrimitiveCapabilities::List(ListCaps {
+        PrimitiveCapabilities::Enumerate(EnumerateCaps {
             conditions: vec![],
             selector,
             sort: false,
             max_limit: None,
         })
     };
-    for op in ["get", "pull", "export", "list"] {
+    for op in ["get", "pull", "export", "enumerate"] {
         let on = vec![
             PrimitiveCapabilities::Get(GetCaps { selector: true }),
             PrimitiveCapabilities::Pull(PullCaps { sse: false, jsonl: false, filter: false, selector: true }),

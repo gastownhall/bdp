@@ -100,7 +100,7 @@ const broken = [
   ["jsonlIgnored", "core.feed.jsonl"],
   ["sseNotLive", "core.feed.sse"],
   ["sseIgnoresLastEventId", "core.feed.sse"],
-  ["listJsonl", "core.list.page-only"],
+  ["enumerateJsonl", "core.enumerate.json-only"],
   ["patchLiteralPaths", "core.patch.read-only"],
   ["importRetiredFault", "core.import.retired-target"],
   ["oneShotPartial", "core.import.one-shot-window"],
@@ -117,7 +117,7 @@ const broken = [
   // Every resource of a versioned scope carries a rev, not only those written (core.lumen.md#rep,
   // core.lumen.md#StorageClass, core.lumen.md#RevisionModel), and a pinned get never answers another state under it.
   ["capabilitiesUnpinned", "core.rev.every-resource"],
-  ["listedUnpinned", "core.rev.every-resource"],
+  ["enumeratedUnpinned", "core.rev.every-resource"],
   ["pinnedChannelStale", "core.rev.pinned-get"],
 ];
 

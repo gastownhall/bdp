@@ -61,7 +61,7 @@
       "additionalProperties": false
     },
     "QueryExpr": {
-      "description": "The full query predicate — the rich form of list's flat [[core.lumen#Filter]].",
+      "description": "The full query predicate — the rich form of `enumerate`'s flat [[core.lumen#Filter]].",
       "oneOf": [
         {
           "type": "object",
@@ -183,25 +183,6 @@
       "required": [
         "field",
         "order"
-      ],
-      "additionalProperties": false
-    },
-    "QueryResult": {
-      "description": "The result of `query` — the first matching resources, and a channel for the rest.",
-      "type": "object",
-      "properties": {
-        "initial": {
-          "type": "array",
-          "items": {
-            "$ref": "core.schema.json#/$defs/Resource"
-          }
-        },
-        "channel": {
-          "$ref": "core.schema.json#/$defs/ResourceRef"
-        }
-      },
-      "required": [
-        "initial"
       ],
       "additionalProperties": false
     },

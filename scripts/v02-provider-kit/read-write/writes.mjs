@@ -17,7 +17,7 @@ export async function unchanged(ctx, id, rev, what) {
 }
 
 async function noneWithText(ctx, text, what) {
-  const found = await ctx.list([ctx.eq(["body", ctx.subject.textField], text)]);
+  const found = await ctx.enumerate([ctx.eq(["body", ctx.subject.textField], text)]);
   requireThat(found.length === 0, `The refused ${what} created a resource`);
 }
 
@@ -198,7 +198,7 @@ export const writeObligations = [
         again.id === first.id && again.rev === first.rev,
         "A replayed Idempotency-Key did not return the original result",
       );
-      const found = await ctx.list([ctx.eq(["body", ctx.subject.textField], text)]);
+      const found = await ctx.enumerate([ctx.eq(["body", ctx.subject.textField], text)]);
       requireThat(found.length === 1, `A replayed Idempotency-Key left ${found.length} resources`);
       // The same key with a different request: no second resource, and the
       // original stands (returned again, or refused 400).

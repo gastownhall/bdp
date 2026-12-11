@@ -92,14 +92,14 @@ one, else from the Operation's own `metadata.capabilities`; neither place is
 Core's, and a scope that states none is held to the floor. An operation a `packs`
 member advertises and the scope does not install fails discovery.
 
-Numbers sort numerically and strings by code point, for `list` and the stdlib
+Numbers sort numerically and strings by code point, for `enumerate` and the stdlib
 `query` alike: the order is Core's (`core.lumen` `listCondition`, `SortKey`), so
 `core.sorting` no longer waits for a scope to advertise it.
 
 An ordering comparison (`lt`, `le`, `gt`, `ge`) uses the same order, by the
 value's own JSON type: `null` < `false` < `true` < number < string. The reference
 evaluator compared the two values as text, so it failed a provider that follows
-the rule wherever an id began with a digit below the probe's. `core.list-filter`
+the rule wherever an id began with a digit below the probe's. `core.enumerate-filter`
 now also asks for the ids below `true` (none: every id is a string) and above
 `null` (every one).
 
@@ -107,7 +107,7 @@ Export holds exactly the scope's Durable resources (`core.lumen` `StorageClass`)
 Ephemeral or Intrinsic resource in either export fails `core.export`, and so does a
 Durable one the export leaves out. A resource that states no storage class counts
 as Durable. A retired resource's tombstone (`retired: true`, a null body) is a
-resource the current-state export may carry and `list` does not, so the inventory
+resource the current-state export may carry and `enumerate` does not, so the inventory
 is compared with the export's live records; a tombstone for a resource the
 inventory holds fails.
 
@@ -170,8 +170,17 @@ read-only scope. The transport avoids pooled idle sockets so CPU-heavy reference
 calculations cannot accidentally reuse a server-closed socket.
 
 Sorting checks exercise standard stdlib Query Sort keys and cursor binding. A
-numeric key is checked numerically whenever the inventory has one. `list` takes
-its order as `sort`, a `[SortKey]` (`core.lumen` `list`), sent as URL-encoded JSON.
+numeric key is checked numerically whenever the inventory has one. `enumerate` takes
+its order as `sort`, a `[SortKey]` (`core.lumen` `enumerate`), sent as URL-encoded JSON.
+
+`enumerate` and `revisions` open a channel (`core.lumen` `enumerate`, `revisions`):
+the first answer carries the first members and, when more remain or `limit` is 0,
+the channel and the cursor where they stop; the kit pulls the channel to its end.
+`core.enumerate-channel` checks that walk within one channel: it reconstructs the
+inventory, a mid-walk cursor resumes the same suffix, a pull with no `after` starts
+at the first member again, `limit` 0 opens the channel with no members and no
+cursor, `limit` -1 and a pull carrying `from` are refused 400 `invalid-parameter`,
+a `limit` above `maxLimit` clamps, and the answer is `Cache-Control: no-store`.
 
 An offered feature without qualification cases stays `not-run`. This still
 includes filtered/projected event streams and other optional stdlib operations.
