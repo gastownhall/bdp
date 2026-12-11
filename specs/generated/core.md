@@ -598,7 +598,9 @@ How a Resource is kept — whether it is persisted, not whether it is versioned 
 
 > **Normative.** Export (the primitive) includes only `Durable` resources; `StorageClass` is per-resource, so a `Durable` scope MAY hold individual `Ephemeral` resources, and an `Ephemeral` resource is local state that is NEVER included in an export stream; `Intrinsic` is computed by the service, not stored.
 
-> **Normative.** An `Intrinsic` resource (computed, not stored — e.g. `/sys/capabilities` and the changefeed `/sys/changes`; an `Alias` is NOT Intrinsic — it is stored client data, [Alias](#Alias)) carries a CONTENT-DERIVED validator `rev`, so a conditional `show` / `If-None-Match` on it is meaningful — that is the intended way to detect a change (e.g. a capability change). That `rev` is NOT a revision: an Intrinsic keeps no `revisions` history and is not pinnable through a pinned read. Intrinsic changes are NOT emitted on the changefeed (`/sys/changes` is the stored-resource stream); a client POLLS / conditional-`GET`s instead. A scope MAY surface Intrinsic resources in an enumeration of the scope, but a client MUST NOT depend on their presence or absence there. (Interim — first-class versioning of Intrinsics stays available if a later need appears.)
+> **Normative.** An `Intrinsic` resource (computed, not stored — e.g. `/sys/capabilities` and the changefeed `/sys/changes`; an `Alias` is NOT Intrinsic — it is stored client data, [Alias](#Alias)) carries a CONTENT-DERIVED validator `rev`, so a conditional `show` / `If-None-Match` on it is meaningful — that is the intended way to detect a change (e.g. a capability change). That `rev` is NOT a revision: an Intrinsic keeps no `revisions` history and is not pinnable through a pinned read. The validator `rev` is present even on an `unversioned` scope; it is the one stated exception to `rev` being absent there ([RevisionModel](#RevisionModel)). Intrinsic changes are NOT emitted on the changefeed (`/sys/changes` is the stored-resource stream); a client POLLS / conditional-`GET`s instead. A scope MAY surface Intrinsic resources in an enumeration of the scope, but a client MUST NOT depend on their presence or absence there. (Interim — first-class versioning of Intrinsics stays available if a later need appears.)
+
+> **Normative.** The wire answers for an `Intrinsic` resource are fixed. A `show` pinned to a `rev` (by `?revision=` or a ref that pins `rev`) faults `400` (`invalid-parameter`), at any `rev`, the current one included. `revisions` of it faults `400` (`invalid-parameter`) too. A reference to an Intrinsic never carries `rev`. A conditional `show` with `If-None-Match: "<rev>"` answers `304 Not Modified` when the validator is unchanged, and the current representation otherwise.
 
 > **Normative.** Whether revisions are kept is a SCOPE-WIDE property, not per-resource: a scope's `revisionModel` ([RevisionModel](#RevisionModel), advertised in discovery) is `versioned` (mints revisions; write refs `pinned`) or `unversioned` (mints none; write refs relax to `unpinned`). StorageClass is orthogonal — it says only whether a resource is persisted.
 
@@ -3039,7 +3041,7 @@ type AliasCaps = { ...: any }
 
 A scope's revision model — a scope-wide trait, stated outright (no implicit default).
 
-> **Normative.** `versioned` ⇒ the scope mints revisions; write refs are `pinned`, pinned-revision (time-travel) `show` resolves, and the changefeed carries revisions. It also constrains the id model: `versioned` REQUIRES `permanent`, since a revision chain may not span two resources under one id ([ScopeCapabilities](#ScopeCapabilities)). `unversioned` ⇒ the scope mints no revisions; `rev` is absent everywhere, write refs relax to `unpinned`, and every revision-dependent behaviour relaxes scope-wide. `unversioned` leaves the id model free — both `permanent` and `reusable` are legal with it.
+> **Normative.** `versioned` ⇒ the scope mints revisions; write refs are `pinned`, pinned-revision (time-travel) `show` resolves, and the changefeed carries revisions. It also constrains the id model: `versioned` REQUIRES `permanent`, since a revision chain may not span two resources under one id ([ScopeCapabilities](#ScopeCapabilities)). `unversioned` ⇒ the scope mints no revisions; `rev` is absent everywhere except an Intrinsic's validator `rev`, which is not a revision ([StorageClass](#StorageClass)); write refs relax to `unpinned`, and every revision-dependent behaviour relaxes scope-wide. `unversioned` leaves the id model free — both `permanent` and `reusable` are legal with it.
 
 ```lumen
 type RevisionModel = "versioned" | "unversioned"
@@ -3345,7 +3347,7 @@ A conformant store keeps the guarantees below. They are the store-wide conforman
 2. A type per resource — the (authority, type) pair, frozen at inception when the authority is pinned.
 3. A body and metadata it stores and does NOT interpret.
 4. A storage class per resource — Durable | Ephemeral | Intrinsic; whether revisions are kept is the scope's revisionModel, not a per-resource field.
-5. Under `versioned` ([RevisionModel](#RevisionModel)), a revision per resource that changes exactly when its state changes. Under `unversioned` no revision is minted and `rev` is absent everywhere, so this guarantee is vacuous rather than violated.
+5. Under `versioned` ([RevisionModel](#RevisionModel)), a revision per resource that changes exactly when its state changes. Under `unversioned` no revision is minted and `rev` is absent everywhere (an Intrinsic's validator `rev` aside, [StorageClass](#StorageClass)), so this guarantee is vacuous rather than violated.
 6. History where offered — prior revisions addressable; offered or not, discoverable.
 7. A transaction marker shared by everything committed together.
 8. A cause minted once per incoming request, stamped on every effect it sets off.
@@ -3526,6 +3528,8 @@ refuses an over-budget guard with `request-too-large`. Direct `DELETE` has no bo
 guard on the request line; an over-budget delete guard MAY still use the advertised POST spill (an
 `Envelope` with `precondition` only, no body).
 ```
+
+One read guard sits beside them. On an `Intrinsic` resource ([StorageClass](#StorageClass)), a `show` with `If-None-Match: "<rev>"` answers `304 Not Modified` when the content-derived validator `rev` is unchanged, and the current representation otherwise. It is how a client detects a change to a computed resource such as `/sys/capabilities`. A pinned `show` or a `revisions` read of an Intrinsic faults `400` (`invalid-parameter`).
 
 ## D.4 Reads: projection & the POST spillover
 

@@ -11,6 +11,13 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **An Intrinsic resource is never pinned, and its validator is stated (#695).** A `show` pinned
+  to a `rev`, or `revisions`, of an Intrinsic resource faults `400` (`invalid-parameter`), at any
+  `rev`. A reference to an Intrinsic never carries `rev`: its `rev` is a content-derived validator
+  for conditional reads, not a revision. A `show` with `If-None-Match: "<rev>"` answers `304` when
+  the validator is unchanged (stated in `StorageClass` and in D.3). The validator `rev` is present
+  even on an `unversioned` scope, as the one stated exception to `rev` being absent there;
+  `RevisionModel` and §4 guarantee 5 say so. One new Core requirement.
 - **A `unique` relationship is keyed by the type that declares `unique` (#776).** The natural key
   of a `unique` relationship is (the declaring type, `source`, `target`). A subtype inherits the
   declaring type's key, so a `Dependency` declared `unique` on its abstract parent admits one edge
