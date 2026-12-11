@@ -37,6 +37,10 @@ One row per asdesired operation: the bd command it serves, the asbuilt operation
 
 | CLI name | asbuilt name(s) | asdesired name | today's package name |
 |---|---|---|---|
+| `dep relate` | — | `stdlib/relate` | — |
+| `dep unrelate` | — | `stdlib/unrelate` | — |
+| `link` | — | `stdlib/link` | — |
+| (hidden) | — | `stdlib/relationships` | — |
 | `show` (`view`) | `getIssue`, `queryIssues` | `stdlib/showResources` | `stdlib/showMany` |
 | `list` | `listIssues`, `listDependencies` | `stdlib/listResources` | — |
 | `delete` | `deleteIssues` | `stdlib/deleteResources` | `stdlib/deleteMany` |
@@ -111,6 +115,55 @@ One row per asdesired operation: the bd command it serves, the asbuilt operation
 | `config unset` | `unsetSetting` | `ops/config/unset` | `ops/config/unset` |
 
 <!-- command map: end -->
+
+## The three issue reads: `getIssue`, `queryIssues`, `listIssues`
+
+> **Open** — For discussion with Donna, 2026-12-11. Measured from the replay (run2) and read from asbuilt and bd's source.
+
+### What each one is
+
+| | `getIssue` | `queryIssues` | `listIssues` |
+|---|---|---|---|
+| **asks for** | one issue, by its exact id | issues matching a `bd query` expression | issues matching flat filters |
+| **takes** | `id`, plus `include_comments`, `include_dependents`, `brief_deps` | `q` (the expression text), `all`, `sort`, `reverse`, `limit` | 50 filter parameters, `sort` (`created` or `priority` only), `cursor`, `limit`, `brief` |
+| **answers** | `IssueDetails`: the issue with labels, dependencies, counts and its `revision` (the token a guarded write needs); comments and dependents only when asked | `QueryPage`: rows, no cursor | `IssuesPage`: rows with counts, and a cursor |
+| **what it can say that the others can't** | the full detail of one issue, and its revision | a disjunction (`type=bug OR label=urgent`) | the default exclusions `bd list` applies (closed, templates, gates, infra types) and keyset paging |
+
+### Which commands call each, and why
+
+- **`getIssue`: 35 commands.** In almost all of them it is a lookup before the real call: bd reads the issue to resolve its id or check it, then writes (`update`, `close`, `dep add`, and others). Rule A (2026-12-11) removes those lookups: a package operation takes the id as given. Where it IS the work, the command is a read of one issue: `show`, `history`, `label list`, `state`, `comments`. `defer`, `undefer` and `unclaim` make only the `getIssue` call in the replay; their write never happened there.
+- **`queryIssues`: 4 commands.** `bd query`, which is the language itself; `bd gate list` and `bd gate check`, which find gates with an expression; and `bd show --current` (below).
+- **`listIssues`: 5 commands.** `bd list`; `bd search` (its text goes in `q`); `bd children` (`parent=`); `bd export` (`--all`, paging through everything); `bd mol current`.
+
+### Why `bd show` sometimes calls `queryIssues`
+
+Only with `--current`, which shows "the issue I'm working on". bd works out which one that is before it shows anything (`issueops.FindCurrentIssue`):
+1. it asks `status=in_progress AND assignee=<me>`, limit 1, through `queryIssues`;
+2. if nothing comes back, it asks again with `status=hooked`;
+3. if still nothing, it falls back to the last issue this workspace touched, a local file;
+4. then it reads that issue with `getIssue`.
+
+"Me" is the actor bd works out locally (git user or `--actor`). So `--current` is really a second question, "which issue is current for this actor", asked before the show. Three ways it could go:
+- **(a) An issue operation answers it:** `issue/current(actor)` returns the current issue, or nothing. `bd show --current` becomes a mode of `show` that calls it. It is issue meaning (in progress, hooked, assignee), so it belongs in `issue`. The last-touched fallback stays in bd, and costs a second call only when the first finds nothing.
+- **(b) `showResources` takes a `where` instead of ids,** limit 1. That makes `show` a query, which blurs the two.
+- **(c) Leave it as two calls.** It breaks one command, one round trip.
+
+Brianna leans to (a).
+
+Two smaller findings from the same trace:
+- **Text-mode `bd show` makes three reads where `--json` makes one.** Text mode reads the issue, then its dependents, then its comments, each as a separate `getIssue`. JSON mode asks for all three in one `getIssue` with the include flags. With `showResources`, both modes send one request, and dependents and comments are an `expand` (G3).
+- **`bd show a b c` makes one read per id.** `showResources` takes all the ids at once.
+
+### What this means for the design
+
+- **`getIssue` → `showResources`.** Ids from the positionals; `include_comments` and `include_dependents` become `expand`; `brief_deps` becomes a named selector (G3). The revision comes with every Core resource, so the guarded-write token survives.
+- **`queryIssues` and `listIssues` ask the same question in two spellings.** Both are "a predicate, an order, a page". In BDP both send one `where`: bd parses the query language into it, or builds it from list's filter flags (G2). They differ only in defaults: `list` hides closed issues, templates, gates and infra types, and pages with a cursor; `query` hides closed issues unless `all` is set or the expression tests status or close time. **Question for Donna:** are `queryResources` and `listResources` one operation, with `bd query` and `bd list` differing only in how bd builds `where`? `listResources` is one of the five fine-tuned designs, so this is asked, not assumed.
+- **`bd search`, `bd children` and `bd export` are `listIssues` calls in costume:** a text match, a parent filter, and "everything, paged". They stay as named operations while we bootstrap (*Recorded decisions*), and each lowers to the same read underneath.
+
+## Recorded decisions (Donna, 2026-12-11)
+
+- **Relationships are a design tranche, not a mechanical translation.** The `dep *` commands need a generic counterpart for relationships between any resources. Bootstrap with BOTH in place: the dependency operations (in `issue`) and the relationship operations (in `stdlib`). The dependency-specific ones keep a few oddities of their own. This is real design work, owned by Brianna with the issue and dependency type hierarchy.
+- **The convenience wrappers stay as top-level operations while we bootstrap.** `state`, `label list`, `comments`, `history`, `children` and the like are thin wrappers over a read, and we may not need them in the end. We keep them because the `bdp` reference client builds nearly all of its command tree by reflection against a service: a command appears only if an operation stands behind it. Donna and Rachel are looking for a better way to make a command appear.
 
 ## Generic or issue-specific: the categorization
 
@@ -293,9 +346,47 @@ How to read it:
 
 ### `stdlib`: generic operations
 
-The five fine-tuned designs come first here, as dummies only: `showResources`, `listResources`, `deleteResources`, `createResource`, `updateResource`. Their real design comes last (Ground rules). `countResources` and `addComment` have full drafts under *Full drafts*, so they are not repeated here.
+The relationship operations come first: a design tranche (*Recorded decisions*), as dummies beside the dependency operations in `issue`; bd's `dep relate`, `dep unrelate` and `link` (none of which the replay reached) map to them. Then the five fine-tuned designs, as dummies only: `showResources`, `listResources`, `deleteResources`, `createResource`, `updateResource`. Their real design comes last (Ground rules). `countResources` and `addComment` have full drafts under *Full drafts*, so they are not repeated here.
 
 ```lumen!
+---: Relate two resources, both ways (the generic `relates-to`).
+---extern.cli.name: "dep relate"
+---bdp.path: stdlib/relate
+operation relateResources(
+    ---extern.cli.positional: 0
+    a: ref<any>,
+    ---extern.cli.positional: 1
+    b: ref<any>
+  ) -> any
+
+---: Remove a relationship between two resources.
+---extern.cli.name: "dep unrelate"
+---bdp.path: stdlib/unrelate
+operation unrelateResources(
+    ---extern.cli.positional: 0
+    a: ref<any>,
+    ---extern.cli.positional: 1
+    b: ref<any>
+  ) -> any
+
+---: Link two resources with a typed relationship.
+---extern.cli.name: "link"
+---bdp.path: stdlib/link
+operation linkResources(
+    ---extern.cli.positional: 0
+    from: ref<any>,
+    ---extern.cli.positional: 1
+    to: ref<any>
+  ) -> any
+
+---: The relationships around resources.
+---extern.cli.hidden: true
+---bdp.path: stdlib/relationships
+readonly operation listRelationships(
+    ---extern.cli.positional: 0
+    refs: [ ref<any> ]
+  ) -> any
+
 ---: Show resources by id.
 ---extern.cli.name: "show"
 ---extern.cli.aliases: [ "view" ]
