@@ -13,14 +13,14 @@
 //   feedNoChangeEvent    emits an event for a put that changes nothing
 //   pinnedReturnsCurrent ignores ?revision=, answering with the current revision
 //   acceptPartialImport  imports a stream marked partial
-//   camelConditions      advertises ListCaps.conditions camelCased (`isType`)
+//   camelConditions      advertises EnumerateCaps.conditions camelCased (`isType`)
 //   projectionDropsIdentity  drops `id` and `type` when a selector omits them
 //   callerProvenanceOpen accepts a call's provenance carrying service-only fields and a principal's basis
 //   bareChannelPull      answers a bare GET of /sys/changes with the feed's events, not the channel (#649)
 //   jsonlIgnored         answers pull with format jsonl as a JSON page
 //   sseNotLive           answers pull with format sse as a JSON page
 //   sseIgnoresLastEventId  resumes a reconnect from the URL's after, not its Last-Event-ID
-//   listJsonl            answers list with format jsonl as JSON lines (#614)
+//   enumerateJsonl       answers enumerate with format jsonl as JSON lines (#614)
 //   patchLiteralPaths    checks only the paths a patch names, not the representation it produces (#593)
 //   importRetiredFault   refuses a whole import 410 for one record onto a retired id (#452)
 //   oneShotPartial       advertises a window of 100, applies part of a one-shot import past it, then refuses it
@@ -35,7 +35,7 @@
 //   createdAtMoves       stamps each revision with its own time as createdAt
 //   putCreates201        answers a creating put 201
 //   capabilitiesUnpinned serves /sys/capabilities with no id.rev, as an intrinsic resource
-//   listedUnpinned       lists resources with no id.rev when the list is the whole scope
+//   enumeratedUnpinned   enumerates resources with no id.rev when the enumeration is the whole scope
 //   pinnedChannelStale   answers a get of the channel's descriptor pinned at its rev with another state
 // and two conformant variations:
 //   pinnedChannelRefused refuses ?revision= on the channel's descriptor 400: an Intrinsic resource is
@@ -82,7 +82,7 @@ export async function startReference({ variant } = {}) {
     core: {
       show: { selector: true },
       // RC3.1 ConditionKind: the wire kind, kebab-cased.
-      list: {
+      enumerate: {
         conditions: [
           "compare",
           "matches",
@@ -296,25 +296,76 @@ export async function startReference({ variant } = {}) {
   // Current representations, in id order.
   const currentAll = () =>
     [...resources].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, entry]) => view(entry.revs.at(-1)));
-  const windowed = (items, url, prefix) => {
-    const after = url.searchParams.get("after");
-    let start = 0;
-    if (after !== null) {
-      if (!after.startsWith(prefix) || !/^\d+$/.test(after.slice(prefix.length)))
-        fail(400, "invalid-parameter", "Unknown cursor");
-      start = Number(after.slice(prefix.length));
-    }
-    const limit = Math.min(Number(url.searchParams.get("limit") ?? 100), 100);
-    const slice = items.slice(start, start + limit);
-    const end = start + slice.length;
-    return end < items.length ? { items: slice, cursor: `${prefix}${end}` } : { items: slice };
+  // `enumerate` and `revisions` open a channel (core.lumen.md#enumerate): the first answer carries
+  // up to `limit` values and, when more remain or `limit` is 0, the channel `sys/channels/<n>`
+  // holding every value from the first, with the cursor (`<n>.<position>`) where `items` stops. A
+  // channel is never changed once opened, and this scope never retires one.
+  const channels = new Map();
+  const limitOf = (url) => {
+    const raw = url.searchParams.get("limit");
+    if (raw === null) return undefined;
+    if (!/^\d+$/.test(raw)) fail(400, "invalid-parameter", "`limit` is an integer of 0 or more");
+    return Math.min(Number(raw), 100);
   };
-  const snapshotGuards = (req, url) => {
+  const opening = (items, url) => {
+    const limit = limitOf(url);
+    const n = limit ?? Math.min(items.length, 100);
+    if (limit !== 0 && items.length <= n) return { items };
+    const id = `sys/channels/${channels.size + 1}`;
+    channels.set(id, items);
+    return n === 0
+      ? { items: [], channel: { id } }
+      : { items: items.slice(0, n), channel: { id }, cursor: `${channels.size}.${n}` };
+  };
+  const firstAnswerGuards = (req, url) => {
     if (url.searchParams.has("from"))
       fail(400, "invalid-parameter", "`from` applies only to a changefeed");
     const format = req.headers.format;
     if (format !== undefined && format !== "page")
-      fail(400, "invalid-parameter", "This read is page-only");
+      fail(400, "invalid-parameter", "The first answer is JSON only");
+  };
+  // pull of a channel enumerate or revisions opened: page, jsonl or a finite sse stream; `after`
+  // resumes, no `after` starts at the first value, `from` is refused (core.lumen.md#ReadRequest).
+  const pullChannel = (req, url, id) => {
+    const items = channels.get(id);
+    if (url.searchParams.has("from"))
+      fail(400, "invalid-parameter", "`from` applies only to a monotonic stream");
+    const n = id.slice("sys/channels/".length);
+    let start = 0;
+    const after = url.searchParams.get("after");
+    if (after !== null) {
+      const [of, at] = after.split(".");
+      if (of !== n || !/^\d+$/.test(at ?? "")) fail(400, "invalid-parameter", "Unknown cursor");
+      start = Number(at);
+    }
+    const format = req.headers.format ?? "page";
+    if (format === "jsonl")
+      return {
+        status: 200,
+        type: "application/jsonl",
+        text: items
+          .slice(start)
+          .map((r) => `${JSON.stringify(r)}\n`)
+          .join(""),
+      };
+    if (format === "sse")
+      return {
+        status: 200,
+        type: "text/event-stream",
+        text: items
+          .slice(start)
+          .map((r, i) => `id: ${n}.${start + i + 1}\ndata: ${JSON.stringify(r)}\n\n`)
+          .join(""),
+      };
+    if (format !== "page") fail(400, "invalid-parameter", "Unknown transport");
+    const end = Math.min(items.length, start + (limitOf(url) ?? 100));
+    return {
+      status: 200,
+      body:
+        end < items.length
+          ? { items: items.slice(start, end), cursor: `${n}.${end}` }
+          : { items: items.slice(start, end) },
+    };
   };
 
   // --- write primitives ------------------------------------------------------
@@ -704,7 +755,7 @@ export async function startReference({ variant } = {}) {
     };
   };
   const revisions = (req, url, _p, id) => {
-    snapshotGuards(req, url);
+    firstAnswerGuards(req, url);
     const seen = resources.get(id)?.revs ?? [];
     if (!seen.length) fail(404, "resource-not-found", "No such resource");
     const sel = selectorOf(url);
@@ -713,15 +764,15 @@ export async function startReference({ variant } = {}) {
     if (v("revisionsLimitIgnored")) window.searchParams.delete("limit");
     return {
       status: 200,
-      body: windowed(
+      headers: { "Cache-Control": "no-store" },
+      body: opening(
         seen.map((r) => project(view(r), sel)),
         window,
-        "v",
       ),
     };
   };
-  const list = (req, url, _p) => {
-    if (v("listJsonl") && req.headers.format === "jsonl") {
+  const enumerate = (req, url, _p) => {
+    if (v("enumerateJsonl") && req.headers.format === "jsonl") {
       return {
         status: 200,
         type: "application/jsonl",
@@ -730,15 +781,15 @@ export async function startReference({ variant } = {}) {
           .join("\n")}\n`,
       };
     }
-    snapshotGuards(req, url);
+    firstAnswerGuards(req, url);
     const where = url.searchParams.get("where");
     const f = where === null ? [] : parseFilter(where);
     const sel = selectorOf(url);
     const items = currentAll()
       .filter((rep) => f.every((c) => matches(c, rep)))
       .map((rep) => project(rep, sel));
-    if (v("listedUnpinned") && where === null) for (const item of items) delete item.id.rev;
-    return { status: 200, body: windowed(items, url, "l") };
+    if (v("enumeratedUnpinned") && where === null) for (const item of items) delete item.id.rev;
+    return { status: 200, headers: { "Cache-Control": "no-store" }, body: opening(items, url) };
   };
   // The channel's descriptor (rep<Channel>): a source of ChangeEvents, every one resumable.
   const channel = () => ({
@@ -1010,13 +1061,15 @@ export async function startReference({ variant } = {}) {
     const m = req.method;
     if (action !== undefined) {
       if (fence === -1 && action === "create" && m === "POST") return create(req, url, p, raw);
-      if (fence === -1 && action === "list" && m === "GET") return list(req, url, p);
+      if (fence === -1 && action === "enumerate" && m === "GET") return enumerate(req, url, p);
       if (fence === -1 && action === "export" && m === "GET") return exportScope(req, url, p);
       if (fence === -1 && action === "import" && m === "POST") return importScope(req, url, p, raw);
       if (fence >= 0 && action === "revisions" && m === "GET")
         return revisions(req, url, p, decode(left));
       if (fence >= 0 && left === "sys/changes" && action === "pull" && m === "GET")
         return pull(req, url, p);
+      if (fence >= 0 && channels.has(decode(left)) && action === "pull" && m === "GET")
+        return pullChannel(req, url, decode(left));
       if (fence >= 0 && left === "sys/changes" && action === "push")
         fail(405, "channel-not-pushable", "The changefeed is a source");
       // An installed member is called at its own address (core.lumen.md#PathString, core.lumen.md#call).

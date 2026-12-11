@@ -337,7 +337,14 @@ mod tests {
         // #543). `?cascade=`/`?dryRun=` accept only `true`/`false`; any other spelling (the typo `tru`)
         // was read as `false` and silently committed a preview, so it now refuses `(400,
         // "malformed-request")` -- a REGISTERED code, so `UNREGISTERED_SITES` does not move.
-        const SITES: usize = 33;
+        //
+        // 33 -> 34: `list` retired for `enumerate`, a channel factory, and the binding now serves
+        // `pull` of the channels `enumerate`/`revisions` open (`Server::pull_opened`). ONE literal
+        // refusal site the scanner sees, shared by two triggers: `from` on such a pull
+        // (core.lumen#ReadRequest) and an `after` that is not a cursor of that channel
+        // (core.lumen#Cursor). Both `(400, "invalid-parameter")`, REGISTERED, so
+        // `UNREGISTERED_SITES` does not move.
+        const SITES: usize = 34;
         assert!(
             sites.len() == SITES,
             "parsed {} `problem_body` call sites in the HTTP binding, expected {SITES}. {} Every \

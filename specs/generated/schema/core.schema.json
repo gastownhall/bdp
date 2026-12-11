@@ -861,6 +861,54 @@
       ],
       "additionalProperties": false
     },
+    "Page": {
+      "description": "One window of a sequence — some values, and how to get the rest.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {}
+        },
+        "cursor": {
+          "$ref": "#/$defs/Cursor"
+        },
+        "channel": {
+          "$ref": "#/$defs/ResourceRef"
+        },
+        "head": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "ResourcePage": {
+      "description": "A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProjectedResource"
+          }
+        },
+        "cursor": {
+          "$ref": "#/$defs/Cursor"
+        },
+        "channel": {
+          "$ref": "#/$defs/ResourceRef"
+        },
+        "head": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
     "Transport": {
       "description": "The transport encoding a caller selects (the `--format` arm).",
       "enum": [
@@ -901,48 +949,6 @@
     "Ordinal": {
       "description": "An event's position in its stream; monotone within one Channel.",
       "type": "integer"
-    },
-    "Page": {
-      "description": "One finite page of a stream — the windowed floor every service offers: one request, one page, nothing held open.",
-      "type": "object",
-      "properties": {
-        "items": {
-          "type": "array",
-          "items": {}
-        },
-        "cursor": {
-          "$ref": "#/$defs/Cursor"
-        },
-        "head": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "items"
-      ],
-      "additionalProperties": false
-    },
-    "ResourcePage": {
-      "description": "The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport.",
-      "type": "object",
-      "properties": {
-        "items": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ProjectedResource"
-          }
-        },
-        "cursor": {
-          "$ref": "#/$defs/Cursor"
-        },
-        "head": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "items"
-      ],
-      "additionalProperties": false
     },
     "PushEvent": {
       "description": "One event offered to [[core.lumen#push]].",
@@ -1755,7 +1761,7 @@
       }
     },
     "SortKey": {
-      "description": "One ordering term for `list` — a field to order by, and the direction.",
+      "description": "One ordering term for `enumerate` — a field to order by, and the direction.",
       "type": "object",
       "properties": {
         "field": {
@@ -2432,8 +2438,8 @@
         "show": {
           "$ref": "#/$defs/ShowCaps"
         },
-        "list": {
-          "$ref": "#/$defs/ListCaps"
+        "enumerate": {
+          "$ref": "#/$defs/EnumerateCaps"
         },
         "pull": {
           "$ref": "#/$defs/PullCaps"
@@ -2534,8 +2540,8 @@
       ],
       "additionalProperties": false
     },
-    "ListCaps": {
-      "description": "Limits advertised for `list`.",
+    "EnumerateCaps": {
+      "description": "Limits advertised for `enumerate`.",
       "type": "object",
       "properties": {
         "conditions": {
@@ -2566,7 +2572,7 @@
       "additionalProperties": false
     },
     "ConditionKind": {
-      "description": "One operator in the low-bar `list` filter.",
+      "description": "One operator in the low-bar `enumerate` filter.",
       "enum": [
         "compare",
         "matches",
@@ -2646,7 +2652,7 @@
       "additionalProperties": false
     },
     "PatchCaps": {
-      "description": "Limits advertised for `patch`. The `precondition` operator set is ⊆ [[core.lumen#ListCaps]] `conditions`.",
+      "description": "Limits advertised for `patch`. The `precondition` operator set is ⊆ [[core.lumen#EnumerateCaps]] `conditions`.",
       "type": "object",
       "properties": {
         "ifRevision": {
@@ -2663,7 +2669,7 @@
       "additionalProperties": false
     },
     "DeleteCaps": {
-      "description": "Limits advertised for `delete`. The `precondition` operator set is ⊆ [[core.lumen#ListCaps]] `conditions`.",
+      "description": "Limits advertised for `delete`. The `precondition` operator set is ⊆ [[core.lumen#EnumerateCaps]] `conditions`.",
       "type": "object",
       "properties": {
         "ifRevision": {

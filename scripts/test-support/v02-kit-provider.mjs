@@ -8,7 +8,7 @@ export async function serveFixture(mutation = "none") {
   const caps = {
     core: {
       show: { selector: true },
-      list: {
+      enumerate: {
         conditions: [
           "compare",
           "matches",
@@ -101,7 +101,7 @@ export async function serveFixture(mutation = "none") {
     b.body.ordinal = 10;
     c.body.ordinal = 0;
     b.type = "note";
-    caps.core.list.sort = true;
+    caps.core.enumerate.sort = true;
     caps.packs.stdlib.query.sortOrder = "scalar";
     caps.core.pull.sse = true;
     caps.core.revisions = { selector: false };
@@ -315,7 +315,7 @@ export async function serveFixture(mutation = "none") {
       : Number(request.from ?? 0);
     // A `limit` above `maxLimit` clamps to it (core.lumen.md#§2.2). Mutation `overlimit-refused`
     // declines it instead, as a provider might before #630 settled it.
-    const ceiling = caps.core.list.maxLimit;
+    const ceiling = caps.core.enumerate.maxLimit;
     if (mutation === "overlimit-refused" && Number(request.limit) > ceiling)
       throw Object.assign(Error(), { status: 400, code: "limit-exceeded" });
     const n = Math.min(Number(request.limit ?? (mutation === "default-limit" ? 1 : 2)), ceiling);
@@ -326,6 +326,42 @@ export async function serveFixture(mutation = "none") {
       head: end === items.length,
     };
   }
+  // `enumerate` and `revisions` open a channel (core.lumen.md#enumerate): the first answer carries up
+  // to `limit` members and, when more remain or `limit` is 0, a channel holding every member from
+  // the first, with the cursor where `items` stops. A channel never changes once opened, and this
+  // fixture never retires one.
+  const channels = new Map();
+  const bound = (raw) => {
+    if (raw === null) return undefined;
+    if (!/^\d+$/.test(raw))
+      throw Object.assign(Error(), { status: 400, code: "invalid-parameter" });
+    const ceiling = caps.core.enumerate.maxLimit;
+    if (mutation === "overlimit-refused" && Number(raw) > ceiling)
+      throw Object.assign(Error(), { status: 400, code: "limit-exceeded" });
+    return Math.min(Number(raw), ceiling);
+  };
+  const open = (items, url) => {
+    const limit = bound(url.searchParams.get("limit"));
+    const n = limit ?? Math.min(items.length, caps.core.enumerate.maxLimit);
+    if (limit !== 0 && items.length <= n) return { items };
+    const id = `sys/channels/${channels.size + 1}`;
+    channels.set(id, items);
+    return n === 0
+      ? { items: [], channel: { id } }
+      : { items: items.slice(0, n), channel: { id }, cursor: token(id, "", n) };
+  };
+  const pullChannel = (id, url) => {
+    const items = channels.get(id);
+    if (url.searchParams.has("from")) throw Object.assign(Error(), { status: 400 });
+    const start = url.searchParams.has("after")
+      ? position(url.searchParams.get("after"), id, "")
+      : 0;
+    const limit = bound(url.searchParams.get("limit")) ?? caps.core.enumerate.maxLimit;
+    const end = Math.min(items.length, start + limit);
+    return end < items.length
+      ? { items: items.slice(start, end), cursor: token(id, "", end) }
+      : { items: items.slice(start, end) };
+  };
   const sorted = (items, sort) =>
     !sort || mutation === "extended-sort"
       ? items
@@ -598,15 +634,14 @@ export async function serveFixture(mutation = "none") {
           "Link",
           `<${origin}/bdp/openapi>; rel="service-desc", <${origin}/sys/capabilities>; rel="service-meta"`,
         );
-      } else if (url.pathname === "/-/list") {
-        // The scope collection moved off the bare root to the action fence (/-/list).
+      } else if (url.pathname === "/-/enumerate") {
+        // The scope's resources are enumerated behind the action fence (/-/enumerate).
         if (mutation === "extended-no-inventory") fail(503, "unavailable");
-        if (format === "sse") fail(400, "invalid-parameter");
-        // A snapshot read has no ordinals and rejects `from` (core.lumen.md#ReadRequest).
-        if (url.searchParams.has("from")) fail(400, "invalid-parameter");
+        // The first answer is JSON only: `format=jsonl` and `sse` are refused (core.lumen.md#Transport).
+        if (["jsonl", "sse"].includes(req.headers.format ?? format)) fail(400, "invalid-parameter");
         const where = JSON.parse(url.searchParams.get("where") ?? "[]");
         if (where.some((c) => c.kind !== "is-type" && !Array.isArray(c.field))) fail();
-        // core list `sort` carries a [SortKey] — `SortKey = { field: root-addressed FieldPath,
+        // core enumerate `sort` carries a [SortKey] — `SortKey = { field: root-addressed FieldPath,
         // direction?: "asc"|"desc" }` (core.lumen#SortKey), NOT stdlib query's `Sort` (which uses
         // `order`). A first segment outside the nine envelope roots, or a `direction` other than
         // asc/desc, faults 400 invalid-parameter. The mapping to the shared comparator's `order` key
@@ -622,29 +657,20 @@ export async function serveFixture(mutation = "none") {
           }
           listSort = keys.map((k) => ({ field: k.field, order: k.direction ?? "asc" }));
         }
+        const selector = url.searchParams.has("select")
+          ? JSON.parse(url.searchParams.get("select"))
+          : undefined;
         const items = sorted(
           mutation === "filter" ? data : data.filter((r) => where.every((c) => match(c, r))),
           listSort,
-        );
-        if (format === "jsonl") {
-          if (mutation === "no-jsonl") fail(422, "capability-not-supported");
-          contentType = "application/jsonl";
-          const start = url.searchParams.has("after")
-            ? position(
-                url.searchParams.get("after"),
-                "list",
-                JSON.stringify([where, url.searchParams.get("select")]),
-              )
-            : 0;
-          value = `${items.slice(start).map(JSON.stringify).join("\n")}\n`;
-        } else
-          value = window(
-            items,
-            Object.fromEntries(url.searchParams),
-            JSON.stringify([where, url.searchParams.get("select")]),
-            "list",
-            url.searchParams.has("select") ? JSON.parse(url.searchParams.get("select")) : undefined,
-          );
+        ).map((r) => select(r, selector));
+        value = open(items, url);
+        res.setHeader("Cache-Control", "no-store");
+      } else if (
+        url.pathname.endsWith("/-/pull") &&
+        channels.has(decodeURIComponent(url.pathname.slice(1, -"/-/pull".length)))
+      ) {
+        value = pullChannel(decodeURIComponent(url.pathname.slice(1, -"/-/pull".length)), url);
       } else {
         if (mutation === "magic-path" && url.searchParams.get("select")?.includes("__proto__"))
           fail();
@@ -653,12 +679,8 @@ export async function serveFixture(mutation = "none") {
           if (!extended) fail(422, "capability-not-supported");
           const found = data.find((r) => r.id.id === id.slice(0, -"/-/revisions".length));
           if (!found) fail(404, "resource-not-found");
-          value = window(
-            mutation === "extended-history" ? [] : [found],
-            Object.fromEntries(url.searchParams),
-            id,
-            "revisions",
-          );
+          value = open(mutation === "extended-history" ? [] : [found], url);
+          res.setHeader("Cache-Control", "no-store");
         } else {
           const found = data.find((r) => r.id.id === id);
           if (!found) fail(404, "resource-not-found");
@@ -684,7 +706,7 @@ export async function serveFixture(mutation = "none") {
       }
       if (mutation === "storage" && value?.id) value.storageClass = "intrinsic";
       if (mutation === "discovery" && url.pathname === "/sys/capabilities")
-        value.body = { ...value.body, core: { list: caps.core.list } };
+        value.body = { ...value.body, core: { enumerate: caps.core.enumerate } };
       if (mutation === "missing-cause") res.removeHeader("BDP-Cause");
     } catch (error) {
       code = error.status ?? 400;

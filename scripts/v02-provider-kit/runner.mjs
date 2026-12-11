@@ -36,9 +36,9 @@ export const rowIds = [
   "core.http",
   "core.context",
   "core.projection",
-  "core.list-filter",
-  "core.list-cursors",
-  "core.list-formats",
+  "core.enumerate-filter",
+  "core.enumerate-channel",
+  "core.enumerate-formats",
   "core.descriptors",
   "stdlib.query",
   "stdlib.query-cursors",
@@ -178,18 +178,63 @@ export async function runV02Provider(target, options = {}) {
     }
     throw new HarnessError("Read exceeded checker page bound");
   };
-  const list = async (where, extra = {}) =>
-    collect(
-      async (after) => {
-        const p = new URLSearchParams({
-          ...extra,
-          ...(where === undefined ? {} : { where: JSON.stringify(where) }),
-          ...(after ? { after } : {}),
-        });
-        return decoded(await request(`-/list?${p}`));
-      },
-      { check: (r) => resource(r, { revisionModel: caps.scope.revisionModel }), name: "list" },
+  // `enumerate` and `revisions` OPEN A CHANNEL (core.lumen.md#enumerate, core.lumen.md#revisions): the
+  // first answer is a Page carrying the first members and, when more remain (or `limit` is 0), the
+  // channel holding every member from the first, with the cursor where `items` stops. The rest is
+  // `pull`ed from that channel (core.lumen.md#pull); a pull with no `after` starts at its first member.
+  // A window of the channel carries a cursor while it continues and none once it delivers the last
+  // member, so the walk ends there.
+  const pullOf = (channel, params = {}) =>
+    request(
+      `${urlOf(channel)}/-/pull?${new URLSearchParams(
+        Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined)),
+      )}`,
     );
+  const drain = async (channel, after, { check = () => {}, name = "stream", limit } = {}) => {
+    const result = [],
+      tokens = new Set();
+    for (let n = 0; n < (options.maxPages ?? 10000); n++) {
+      const p = decoded(await pullOf(channel, { after, limit }));
+      page(p, { finite: true });
+      for (const r of p.items) {
+        check(r);
+        result.push(r);
+      }
+      if (p.cursor === undefined) return result;
+      requireThat(!tokens.has(p.cursor), "Continuation cursor made no progress");
+      tokens.add(p.cursor);
+      after = p.cursor;
+      if (n && n % 100 === 0) progress({ stream: name, pages: n, items: result.length });
+    }
+    throw new HarnessError("Read exceeded checker page bound");
+  };
+  const opened = async (target, { check = () => {}, name = "stream", limit } = {}) => {
+    const first = decoded(await request(target));
+    page(first, { finite: true, opening: true });
+    for (const r of first.items) check(r);
+    if (first.channel === undefined) {
+      requireThat(first.cursor === undefined, "A first answer with a cursor must name its channel");
+      return { first, all: first.items };
+    }
+    requireThat(
+      first.items.length === 0 || typeof first.cursor === "string",
+      "A first answer naming a channel past its items must carry the cursor where they stop",
+    );
+    const rest = await drain(first.channel, first.cursor, { check, name, limit });
+    return { first, all: [...first.items, ...rest] };
+  };
+  const enumerateQuery = (where, extra = {}) =>
+    new URLSearchParams({
+      ...extra,
+      ...(where === undefined ? {} : { where: JSON.stringify(where) }),
+    });
+  const list = async (where, extra = {}) =>
+    (
+      await opened(`-/enumerate?${enumerateQuery(where, extra)}`, {
+        check: (r) => resource(r, { revisionModel: caps.scope.revisionModel }),
+        name: "enumerate",
+      })
+    ).all;
   const invoke = async (name, args, init = {}) => {
     const cause = randomUUID();
     const r = await request(`${stdlibRoot}/${name}/-/call`, {
@@ -228,7 +273,7 @@ export async function runV02Provider(target, options = {}) {
           where,
           ...(select ? { select } : {}),
           request: {
-            limit: Math.min(caps.core.list?.maxLimit ?? 100, 100),
+            limit: Math.min(caps.core.enumerate?.maxLimit ?? 100, 100),
             ...(after ? { after } : {}),
           },
         }),
@@ -253,7 +298,7 @@ export async function runV02Provider(target, options = {}) {
   const rows = {
     "core.discovery": async () => {
       // GET / is the discovery signpost (a ServiceDescriptor), not the scope's
-      // resource collection — the scope list moved to /-/list (core.lumen ServiceDescriptor#1).
+      // resource collection — the scope is enumerated at /-/enumerate (core.lumen.md#ServiceDescriptor).
       const signpost = await request("");
       serviceDescriptor(decoded(signpost), {
         scope: target.scope,
@@ -306,7 +351,7 @@ export async function runV02Provider(target, options = {}) {
     },
     "core.inventory": async () => {
       requiredValue(caps, "discovery");
-      ifOffered(caps.core.list, "List is not offered");
+      ifOffered(caps.core.enumerate, "Enumerate is not offered");
       resources = await list();
       requireThat(
         new Set(resources.map(key)).size === resources.length,
@@ -314,7 +359,7 @@ export async function runV02Provider(target, options = {}) {
       );
       requireThat(
         resources.some((r) => key(r) === key(discovery)),
-        "List omits the readable capabilities resource",
+        "Enumerate omits the readable capabilities resource",
       );
       samples = [...new Map(resources.map((r) => [r.type, r])).values()];
       report.inventory = {
@@ -425,9 +470,9 @@ export async function runV02Provider(target, options = {}) {
         );
       }
     },
-    "core.list-filter": async () => {
+    "core.enumerate-filter": async () => {
       requiredValue(caps, "discovery");
-      ifOffered(caps.core.list, "List is not offered");
+      ifOffered(caps.core.enumerate, "Enumerate is not offered");
 
       requiredValue(resources, "inventory");
       const r = restricted()[0],
@@ -492,9 +537,9 @@ export async function runV02Provider(target, options = {}) {
             ]),
         ],
       };
-      for (const kind of caps.core.list.conditions) {
+      for (const kind of caps.core.enumerate.conditions) {
         for (const c of probes[kind]) {
-          const where = caps.core.list.conditions.includes("compare") ? [guard(), c] : [c];
+          const where = caps.core.enumerate.conditions.includes("compare") ? [guard(), c] : [c];
           sameSet(
             await list(where),
             resources.filter((r) => filter(where, r, resources)),
@@ -502,8 +547,8 @@ export async function runV02Provider(target, options = {}) {
         }
       }
       if (
-        caps.core.list.conditions.includes("matches") &&
-        caps.core.list.conditions.includes("compare")
+        caps.core.enumerate.conditions.includes("matches") &&
+        caps.core.enumerate.conditions.includes("compare")
       ) {
         const textResource = restricted().find(
           (r) => typeof r.body?.text === "string" && r.body.text.length > 2000,
@@ -524,61 +569,109 @@ export async function runV02Provider(target, options = {}) {
           );
         }
       }
-      await fault(`-/list?where=${encodeURIComponent('[{"kind":"has","field":"body.x"}]')}`, [400]);
-    },
-    "core.list-cursors": async () => {
-      requiredValue(caps, "discovery");
-      ifOffered(caps.core.list, "List is not offered");
-      requiredValue(resources, "inventory");
-      const first = decoded(await request("-/list?limit=1"));
-      page(first);
-      if (resources.length > 1) {
-        requireThat(typeof first.cursor === "string" && !first.head, "List omitted continuation");
-        const second = decoded(
-          await request(`-/list?limit=1&after=${encodeURIComponent(first.cursor)}`),
-        );
-        page(second);
-        requireThat(
-          isDeepStrictEqual([...first.items, ...second.items], resources.slice(0, 2)),
-          "Cursor is not exclusive or ordered consistently",
-        );
-        await fault("-/list?limit=1&from=1", [400], "invalid-parameter");
-        if (caps.core.list.selector)
-          await fault(
-            "-/list?limit=1&after=" +
-              encodeURIComponent(first.cursor) +
-              "&select=" +
-              encodeURIComponent('{"include":["/type"]}'),
-            [400, 410],
-          );
-        await fault(`-/list?from=0&after=${encodeURIComponent(first.cursor)}`, [400]);
-      }
-      const normal = decoded(await request("-/list"));
-      const bound = caps.core.list.maxLimit;
-      requireThat(
-        normal.items.length === Math.min(resources.length, bound ?? resources.length),
-        "Default Page did not return the set up to its advertised maxLimit",
+      await fault(
+        `-/enumerate?where=${encodeURIComponent('[{"kind":"has","field":"body.x"}]')}`,
+        [400],
       );
+    },
+    // A channel holds EVERY member from the first, and a position it has delivered is fixed
+    // (core.lumen.md#enumerate, core.lumen.md#call): walking it reconstructs the set, a mid-walk cursor
+    // resumes at the same place, and a pull with no `after` starts at the first member again. Order is
+    // only kept WITHIN one enumeration ("an order the service chooses and keeps for that enumeration"),
+    // so every comparison here stays inside one channel.
+    "core.enumerate-channel": async () => {
+      requiredValue(caps, "discovery");
+      ifOffered(caps.core.enumerate, "Enumerate is not offered");
+      requiredValue(resources, "inventory");
+      const opening = await request("-/enumerate?limit=1");
+      requireThat(
+        /(^|,)\s*no-store\s*(,|$)/i.test(opening.headers["cache-control"] ?? ""),
+        "An enumerate answer must carry Cache-Control: no-store",
+      );
+      const first = decoded(opening);
+      page(first, { finite: true, opening: true });
+      if (resources.length > 1) {
+        requireThat(
+          first.items.length === 1 &&
+            first.channel !== undefined &&
+            typeof first.cursor === "string",
+          "Enumerate with limit 1 over more members must answer one, the channel and a cursor",
+        );
+        const rest = await drain(first.channel, first.cursor, { limit: 1, name: "enumerate" });
+        const walk = [...first.items, ...rest];
+        sameSet(walk, resources);
+        // Resume from a mid-walk cursor: the same suffix, in the same order.
+        const mid = decoded(await pullOf(first.channel, { after: first.cursor, limit: 1 }));
+        page(mid, { finite: true });
+        if (typeof mid.cursor === "string")
+          requireThat(
+            isDeepStrictEqual(
+              await drain(first.channel, mid.cursor, { name: "enumerate" }),
+              walk.slice(2),
+            ),
+            "Resuming the channel from a mid-walk cursor did not give the rest of the walk",
+          );
+        // A bare pull, after the walk has reached the end, starts again at the first member.
+        requireThat(
+          isDeepStrictEqual(await drain(first.channel, undefined, { name: "enumerate" }), walk),
+          "A pull with no after did not start at the channel's first member",
+        );
+        // `from` is for a monotonic stream; a pull of an enumerate channel refuses it
+        // (core.lumen.md#ReadRequest), and supplying both resume points is malformed.
+        await fault(`${urlOf(first.channel)}/-/pull?from=1`, [400], "invalid-parameter");
+        await fault(
+          `${urlOf(first.channel)}/-/pull?from=0&after=${encodeURIComponent(first.cursor)}`,
+          [400],
+        );
+      }
+      // `limit: 0` sends no members, always names the channel, and carries no cursor.
+      const none = decoded(await request("-/enumerate?limit=0"));
+      page(none, { finite: true, opening: true });
+      requireThat(
+        none.items.length === 0 && none.channel !== undefined && none.cursor === undefined,
+        "Enumerate with limit 0 must answer no members, the channel and no cursor",
+      );
+      sameSet(await drain(none.channel, undefined, { name: "enumerate" }), resources);
+      // Below 0 is refused (core.lumen.md#enumerate).
+      await fault("-/enumerate?limit=-1", [400], "invalid-parameter");
+      const bound = caps.core.enumerate.maxLimit;
+      // Everything fits: no channel and no cursor.
+      if (resources.length <= (bound ?? resources.length)) {
+        const all = decoded(await request(`-/enumerate?limit=${resources.length}`));
+        page(all, { finite: true, opening: true });
+        requireThat(
+          all.channel === undefined && all.cursor === undefined,
+          "An answer that holds every member must name no channel and no cursor",
+        );
+        sameSet(all.items, resources);
+      }
       // `maxLimit` is a ceiling a read pages past: a `limit` above it clamps to `maxLimit` items
       // and a resume cursor, and is not a fault (core.lumen.md#§2.2, core.lumen.md#CoreCapabilities).
       if (bound !== undefined) {
-        const over = decoded(await request(`-/list?limit=${bound + 1}`));
-        page(over);
+        const normal = decoded(await request("-/enumerate"));
+        page(normal, { finite: true, opening: true });
+        requireThat(
+          normal.items.length <= bound,
+          "A first answer exceeded the advertised maxLimit",
+        );
+        const over = decoded(await request(`-/enumerate?limit=${bound + 1}`));
+        page(over, { finite: true, opening: true });
         requireThat(
           over.items.length === Math.min(resources.length, bound) &&
-            (resources.length <= bound || (typeof over.cursor === "string" && !over.head)),
-          "A limit above maxLimit must clamp to maxLimit items and a cursor",
+            (resources.length <= bound ||
+              (over.channel !== undefined && typeof over.cursor === "string")),
+          "A limit above maxLimit must clamp to maxLimit items, the channel and a cursor",
         );
       }
     },
-    "core.list-formats": async () => {
+    "core.enumerate-formats": async () => {
       requiredValue(caps, "discovery");
-      ifOffered(caps.core.list, "List is not offered");
+      ifOffered(caps.core.enumerate, "Enumerate is not offered");
       requiredValue(resources, "inventory");
-      await fault("-/list", [400], "invalid-parameter", { headers: { format: "jsonl" } });
-      // Transport split: a snapshot read (list) refuses format=sse and faults 400
-      // (core.lumen Transport#1). sse is valid only on a live source (pull).
-      await fault("-/list?format=sse", [400]);
+      // The first answer of `enumerate` is JSON only: it refuses `format=jsonl` and `sse` with 400
+      // (core.lumen.md#Transport); the channel it opens is pulled in any pattern `pull` offers.
+      await fault("-/enumerate", [400], "invalid-parameter", { headers: { format: "jsonl" } });
+      await fault("-/enumerate", [400], undefined, { headers: { format: "sse" } });
     },
     "core.descriptors": async () => {
       requiredValue(caps, "discovery");
@@ -792,7 +885,7 @@ export async function runV02Provider(target, options = {}) {
     },
     "core.sorting": async () => {
       requiredValue(caps, "discovery");
-      ifOffered(caps.core.list?.sort || options.requiredSort, "Server sorting not offered");
+      ifOffered(caps.core.enumerate?.sort || options.requiredSort, "Server sorting not offered");
       requiredValue(resources, "inventory");
       await sortingCase({
         caps,
@@ -1058,7 +1151,15 @@ export async function runV02Provider(target, options = {}) {
       requiredValue(caps, "discovery");
       ifOffered(caps.core.revisions || options.requiredHistory, "Prior history is not offered");
       requiredValue(resources, "inventory");
-      await historyCase({ caps, resources, scope: target.scope, request, decoded, fault });
+      await historyCase({
+        caps,
+        resources,
+        scope: target.scope,
+        request,
+        decoded,
+        fault,
+        opened,
+      });
     },
     "core.restart": async () => {
       requiredValue(caps, "discovery");

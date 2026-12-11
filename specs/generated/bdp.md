@@ -96,8 +96,8 @@ does not resolve through: deleting the record removes the name without touching
 the resource, while deleting the bare name deletes the resource.
 
 Two questions therefore need their own answer. To ask whether a name is an alias,
-read it under the alias root; to ask which names point at a resource, list the
-root filtered by target. And because a bare name now has two possible kinds of
+read it under the alias root; to ask which names point at a resource, enumerate
+the scope filtered by target. And because a bare name now has two possible kinds of
 claimant, it is held by at most one — a resource or an alias, never both. Creating
 a resource at a name that is already an alias is refused, binding an alias at a
 name that is already a resource is refused, and a server that mints its own id
@@ -259,14 +259,17 @@ schema, a direction, and delivery characteristics. The changefeed is the
 built-in example.
 
 A sequence is finite or infinite: a finite one ends, and an infinite one can always
-grow. A channel declares which it is; `list`, `revisions` and `export` are always
-finite. A reader consumes a sequence in one of three patterns, and each read's
-declared type says which it accepts. Windowed JSON returns one page at a time and is
-the floor every service offers. Bulk JSONL returns the whole sequence, one item per
-line. Live SSE follows the sequence as it grows. `pull` accepts all three; `list`
-and `revisions` are JSON-page only, and the bulk backup path, `export`, is JSONL.
-One [Cursor](core.md#Cursor) spans a channel's three patterns: page through in JSON,
-catch up in JSONL, then hand the same cursor to SSE to follow.
+grow. A channel declares which it is; `export` and the channels `enumerate` and
+`revisions` open are always finite. A reader consumes a sequence in one of three
+patterns, and each primitive's declared type says which it accepts. Windowed JSON
+returns one page at a time and is the floor every service offers. Bulk JSONL returns
+the whole sequence, one item per line. Live SSE follows the sequence as it grows.
+`pull` accepts all three, and the bulk backup path, `export`, is JSONL. The channel
+factories, `enumerate` and `revisions`, answer first in JSON (the first members, a
+channel holding them all from the first, and a cursor where those members stop, so the
+next `pull` looks like every later one). One [Cursor](core.md#Cursor) spans a
+channel's three patterns: page through in JSON, catch up in JSONL, then hand the same
+cursor to SSE to follow.
 
 [pull](core.md#pull) reads a channel. [push](core.md#push) writes one — the dual of
 pull, and the channel's version of bulk import. How far back a cursor can resume
@@ -337,8 +340,12 @@ user-defined callable. A service advertises which it offers.
   provenance. Whether a retired id may be minted again is the scope's declared id
   model ([IdModel](core.md#IdModel)), not a property of `delete` — never under
   `permanent`, possibly under `reusable` (§1).
-- [show](core.md#show), [list](core.md#list) and [revisions](core.md#revisions) are the
-  reads — one resource, a scope's current resources, and one resource's history.
+- [show](core.md#show), [enumerate](core.md#enumerate) and [revisions](core.md#revisions) are the
+  reads — one resource, a scope's current resources (`GET /-/enumerate`, beside
+  `GET /` for discovery), and one resource's history. `enumerate`
+  and `revisions` are channel factories: they answer with the first members, a
+  channel holding them all, and a cursor where they stop, so the selection is sent once
+  and every later page is a `pull`.
 
 The write operations take guards, and every guard rides the request line — a
 header or the query string — never the body, so a `put` body stays exactly the
@@ -441,7 +448,7 @@ permanence is not among them: whether a retired id is ever reused is a scope-wid
 trait (the id model, §1), held under `permanent` and not under `reusable`.
 
 There are no fixed tiers. The floor is `show` and a readable `/sys/capabilities`;
-everything else — list, the writes, pull and push, the operation calls, and export
+everything else — enumerate, the writes, pull and push, the operation calls, and export
 and import — is offered à la carte. A service advertises exactly what it offers
 through discovery (its [Capabilities](core.md#Capabilities)): a primitive is supported if and
 only if it is advertised, and a

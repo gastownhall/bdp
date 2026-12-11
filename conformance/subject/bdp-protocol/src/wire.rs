@@ -940,7 +940,7 @@ pub struct WireGetCaps {
     #[serde(default)] pub selector: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct WireListCaps {
+pub struct WireEnumerateCaps {
     #[serde(default)] pub conditions: Vec<String>,
     #[serde(default)] pub selector: bool,
     #[serde(default)] pub sort: bool,
@@ -1011,7 +1011,7 @@ pub struct WireCallCaps {}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireCoreCapabilities {
     pub show: WireGetCaps,
-    #[serde(skip_serializing_if = "Option::is_none", default)] pub list: Option<WireListCaps>,
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub enumerate: Option<WireEnumerateCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub pull: Option<WirePullCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub create: Option<WireCreateCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub put: Option<WirePutCaps>,
@@ -1064,8 +1064,8 @@ impl WireCoreCapabilities {
         for c in caps {
             match c {
                 C::Get(g) => w.show = WireGetCaps { selector: g.selector },
-                C::List(l) => {
-                    w.list = Some(WireListCaps {
+                C::Enumerate(l) => {
+                    w.enumerate = Some(WireEnumerateCaps {
                         conditions: l.conditions.iter().map(|k| condition_to_str(k).to_string()).collect(),
                         selector: l.selector,
                         sort: l.sort,
@@ -1106,8 +1106,8 @@ impl WireCoreCapabilities {
         use p::*;
         let mut v: Vec<PrimitiveCapabilities> = Vec::new();
         v.push(PrimitiveCapabilities::Get(GetCaps { selector: self.show.selector }));
-        if let Some(x) = self.list {
-            v.push(PrimitiveCapabilities::List(ListCaps {
+        if let Some(x) = self.enumerate {
+            v.push(PrimitiveCapabilities::Enumerate(EnumerateCaps {
                 conditions: x.conditions.iter().filter_map(|s| condition_from_str(s)).collect(),
                 selector: x.selector,
                 sort: x.sort,
@@ -1280,7 +1280,12 @@ impl WireScopeCapabilities {
 /// time with *"invalid type: newtype struct"* — an internally-tagged outer enum pulls its content
 /// through a buffering deserializer that `RawValue` rejects. Carries the same FRICTION as
 /// `WireRepresentation`: the spec would discriminate these structurally, not by an envelope tag.
-/// THE UNIVERSAL READ ENVELOPE — core.lumen's `Page` window, `{ items, cursor, head? }`.
+/// THE UNIVERSAL READ ENVELOPE — core.lumen's `Page` window, `{ items, cursor?, channel?, head? }`.
+///
+/// `channel` IS CARRIED ON A FIRST ANSWER ONLY. core.lumen#Page: "From `enumerate`, `revisions` or
+/// an operation, a `Page` carries `channel` when more values remain, or when the caller asked for
+/// `limit: 0`"; a `pull` window never carries one. It is a `ref<Channel>`, which erases on the wire
+/// to a `ResourceId` (`{id}`), and the channel is read at `/{id}/-/pull`.
 ///
 /// RULED, AND IN FORCE AT THE FROZEN TAG, which is what makes emitting it catch-up rather than a
 /// wire change during a freeze. core.lumen (present at `bdp-core-0.2.3-rc1`, untouched by #448):
@@ -1308,6 +1313,8 @@ pub struct WirePage<T> {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub cursor: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub channel: Option<WireResourceId>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
     pub head: Option<bool>,
 }
 
@@ -1317,6 +1324,7 @@ impl<T> WirePage<T> {
         Self {
             items,
             cursor: protocol.cursor.as_ref().map(|c| String::from_utf8_lossy(&c.0).into_owned()),
+            channel: None,
             head: protocol.head,
         }
     }
@@ -1518,7 +1526,7 @@ mod tests {
         let caps = vec![
             PrimitiveCapabilities::Get(GetCaps { selector: true }),
             PrimitiveCapabilities::Create(CreateCaps { server_allocates_id: true, client_proposed_id: false, idempotency_key: true }),
-            PrimitiveCapabilities::List(ListCaps {
+            PrimitiveCapabilities::Enumerate(EnumerateCaps {
                 conditions: vec![ConditionKind::Compare, ConditionKind::IsType],
                 selector: false,
                 sort: true,
@@ -1537,7 +1545,7 @@ mod tests {
         // The scope's revision model survives — the finding-#1 flag, now in `scope`.
         assert_eq!(scope_back.revision_model, RevisionModel::Unversioned, "revisionModel lost over the wire");
         // Core limits preserved, not flattened to booleans.
-        let list = back.iter().find_map(|c| match c { PrimitiveCapabilities::List(l) => Some(l), _ => None }).unwrap();
+        let list = back.iter().find_map(|c| match c { PrimitiveCapabilities::Enumerate(l) => Some(l), _ => None }).unwrap();
         assert_eq!(list.conditions, vec![ConditionKind::Compare, ConditionKind::IsType]);
         assert_eq!(list.max_limit, Some(500));
         let push = back.iter().find_map(|c| match c { PrimitiveCapabilities::Push(p) => Some(p), _ => None }).unwrap();
