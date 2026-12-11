@@ -11,6 +11,9 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Scope relocation is recorded as open (#62).** Core §0's open / parked list gains scope
+  relocation: a bead's identity is the scope URL plus the id, so it does not yet survive the scope
+  moving to a new URL. Deferred past 0.2.3, not designed. No wire change; no requirement change.
 - **A resource's own `authority` is served absolute (#794).** The rule that every served
   `TypeRef` carries an absolute authority now names the resource envelope's `authority` too: every
   read (`show`, `enumerate`, `revisions`, `export`) and every change event serves it absolute. A

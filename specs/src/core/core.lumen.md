@@ -91,7 +91,8 @@ open / parked (not in this file): the scheduler (deadline, timeout, graceful
 cancel + compensation), and asynchronous invocation with it; the `/sys/` scheme beyond `/sys/changes`; capability
 discovery; full filter / query / search / count / graph (corelib capabilities,
 advertised, not base); Transfer; the `canceled` HTTP status;
-the deferred types pass (BeadSchema ⇄ TypeRef).
+the deferred types pass (BeadSchema ⇄ TypeRef); scope relocation — identity across a scope's
+move to a new URL (#62).
 
 Review markers: a line beginning `>DB?` is an open question for the owner;
 `// TYPES-PASS:` marks work deferred to the type-value reconciliation.
