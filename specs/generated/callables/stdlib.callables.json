@@ -21,7 +21,7 @@
         },
         {
           "name": "sort",
-          "type": "[ Sort ]",
+          "type": "[ SortKey ]",
           "required": false
         },
         {

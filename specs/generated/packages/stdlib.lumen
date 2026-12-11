@@ -42,15 +42,6 @@ type QueryExpr = union {
   via  { edge: PathString, direction: "out" | "in" = "out", where?: QueryExpr }
 }
 
-/// description: One sort key over the result set; `sort` is an ordered list (the first key is primary).
-type Sort = {
-  /// description: The field to sort on.
-  field: FieldPath,
-
-  /// description: `asc` (the default) or `desc`.
-  order: "asc" | "desc" = "asc"
-}
-
 /// description: The full query — `enumerate`'s rich sibling: the first matches, and a channel holding them all.
 /// extern.cli.name: "query"
 /// bdp.path: stdlib/query
@@ -61,8 +52,8 @@ fn query(
     /// description: The predicate.
     where: QueryExpr,
 
-    /// description: The sort keys, primary first.
-    sort?: [ Sort ],
+    /// description: The sort keys, primary first, as core's `SortKey`.
+    sort?: [ SortKey ],
 
     /// description: Projects each resource.
     select?: selector,

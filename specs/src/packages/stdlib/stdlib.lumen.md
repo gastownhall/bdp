@@ -161,7 +161,7 @@ type Label is Annotation {
 }
 ```
 
-**Why the key is not `unique`.** The key is a natural-key constraint on a **resource**, not `unique` on a rel. `unique rel<F, T>` keys on a rel's natural key (concrete `type`, `source`, `target`) and excludes ordinary body fields ([[core.lumen#rel]]). Label is not a rel, and `name` is a value, not a resource endpoint, so a rel's `unique` cannot express this key. The resource itself has to carry the key, over one ref property (`target`) and one value property (`name`).
+**Why the key is not `unique`.** The key is a natural-key constraint on a **resource**, not `unique` on a rel. `unique rel<F, T>` keys on a rel's natural key (the type that declares `unique`, `source`, `target`) and excludes ordinary body fields ([[core.lumen#rel]]). Label is not a rel, and `name` is a value, not a resource endpoint, so a rel's `unique` cannot express this key. The resource itself has to carry the key, over one ref property (`target`) and one value property (`name`).
 
 **The 0.2.4 plan.** Core will gain a resource natural-key modifier, the resource analogue of rel `unique`. It derives the id deterministically from a declared key tuple, which may mix ref and value properties (for example `unique(target, name)`). That makes the key a core invariant and restores the replica guarantee. The key tuple is written explicitly here so the 0.2.4 switch is mechanical: the 0.2.3 package-layer guard simply retires once core carries the key.
 
@@ -169,7 +169,7 @@ type Label is Annotation {
 
 ##### [label-key-upsert] Adding an existing label upserts
 
-Core has no resource-level natural-key primitive (`unique` is defined for `rel<>` only, deriving the id from `source` and `target`). So for 0.2.3 the at-most-one-per-(`target`, `name`) rule is enforced at the package and operation layer, not by a core-derived id. Adding a label with an existing (`target`, `name`) UPSERTS onto the existing Label rather than minting a second, and a service MUST NOT surface two Labels with the same (`target`, `name`) on one target.
+Core has no resource-level natural-key primitive (`unique` is defined for `rel<>` only, deriving the id from the type that declares it, `source` and `target`). So for 0.2.3 the at-most-one-per-(`target`, `name`) rule is enforced at the package and operation layer, not by a core-derived id. Adding a label with an existing (`target`, `name`) UPSERTS onto the existing Label rather than minting a second, and a service MUST NOT surface two Labels with the same (`target`, `name`) on one target.
 
 ##### [label-replica-gap] No same-key replica guarantee in 0.2.3
 
@@ -253,27 +253,13 @@ A condition on a member a resource lacks does not match that resource ([[core.lu
 
 A `QueryExpr` is internally tagged with a `kind` discriminator, the convention of [[core.lumen#Outcome]] and [[core.lumen#listCondition]]: `{"kind":"all","of":[…]}`, `{"kind":"any","of":[…]}`, `{"kind":"not","expr":…}`, `{"kind":"cond","condition":<listCondition>}`, `{"kind":"via","edge":…,"direction":"out"|"in","where"?:…}`. `cond.condition` carries a core `listCondition` verbatim, in the same kind-tagged, root-addressed `FieldPath` array encoding. So a flat `where: Filter` [c₁, c₂] is exactly `{"kind":"all","of":[{"kind":"cond","condition":c₁},{"kind":"cond","condition":c₂}]}`.
 
-#### `Sort`
-
-One sort key over a result set. `sort` parameters take an ordered list, where the first key is primary.
-
-```lumen!
----: One sort key over the result set; `sort` is an ordered list (the first key is primary).
-type Sort = {
-  ---: The field to sort on.
-  field: FieldPath,
-
-  ---: |
-    `asc` (the default) or `desc`.
-  order: "asc" | "desc" = "asc"
-}
-```
-
 #### `query`
 
 The current resources in `scope` that match a `QueryExpr`, ordered by `sort` and projected by `select`: the first of them in the reply, and a channel holding them all. `bd query`.
 
 The full query — `enumerate`'s rich sibling. The current resources in `scope` matching a boolean/traversal `QueryExpr`, ordered by `sort`, projected by `select`. The capability form of `enumerate(where: Filter)`; a flat `Filter` is the degenerate case. The reply carries the first matching resources, and a channel that carries the rest when more remain, read with core `pull` ([[core.lumen#pull]]). The query travels once, in the call.
+
+`sort` is a list of core `SortKey`s, so it orders exactly as `enumerate` does ([[core.lumen#SortKey]]): `direction` defaults to `asc`, values compare in core's JSON-scalar total order, and a resource missing the field sorts before every present value under `asc` and after them under `desc`.
 
 ```lumen!
 ---: The full query — `enumerate`'s rich sibling: the first matches, and a channel holding them all.
@@ -286,8 +272,8 @@ fn query(
     ---: The predicate.
     where: QueryExpr,
 
-    ---: The sort keys, primary first.
-    sort?: [ Sort ],
+    ---: The sort keys, primary first, as core's `SortKey`.
+    sort?: [ SortKey ],
 
     ---: Projects each resource.
     select?: selector,
