@@ -11,6 +11,12 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **An ordering comparison matches only a value of its operand's JSON type (#766).** `lt`, `le`,
+  `gt` and `ge` compare a number only with numbers, a string only with strings and a boolean only
+  with booleans; a field value of any other JSON type is a no-match. Before this, the one total
+  order meant `published lt "2020"` also selected every `null`, boolean and number. `sort` keeps the
+  total order, since it must place every resource, and `eq`, `ne` and `in` are unchanged. The same
+  holds for `enumerate`'s `where`, a write `precondition` and the stdlib `query`.
 - **The core authority has a stated value (#768).** It is a pinned reference to the core
   specification: `{ "scope": "uri", "id":
   "https://github.com/gastownhall/bdp/blob/main/specs/generated/core.md", "rev": <the spec

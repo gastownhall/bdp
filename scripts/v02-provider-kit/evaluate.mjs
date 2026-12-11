@@ -36,9 +36,10 @@ function lexical(a, b) {
   }
   return 0;
 }
-// An ordering comparison is by the value's own JSON type, in one total order (core.lumen.md#listCondition, the
-// ruling on #610): null < false < true < number < string, numbers numerically and strings by code
-// point. A structured value has no place in it and no-matches. Returns undefined for one.
+// `sort` uses one total order over JSON scalars (core.lumen.md#listCondition, the ruling on #610):
+// null < false < true < number < string, numbers numerically and strings by code point. A
+// structured value has no place in it. Returns undefined for one. An ordering operator uses the
+// same order within one JSON type only (the ruling on #766): see `sameJsonType`.
 const rank = (v) =>
   v === null
     ? 0
@@ -51,6 +52,10 @@ const rank = (v) =>
           : typeof v === "string"
             ? 4
             : undefined;
+const jsonType = (v) => (v === null ? "null" : typeof v);
+// `lt`/`le`/`gt`/`ge` match only a value of the operand's JSON type (core.lumen.md#listCondition,
+// the ruling on #766); any other type is a no-match.
+export const sameJsonType = (a, b) => jsonType(a) === jsonType(b);
 export function scalarOrder(a, b) {
   const left = rank(a),
     right = rank(b);
@@ -99,6 +104,7 @@ export function condition(c, r, resources) {
     if (c.op === "eq") return isDeepStrictEqual(value, c.value);
     if (c.op === "ne") return !isDeepStrictEqual(value, c.value);
     if (c.op === "in") return c.value.some((v) => isDeepStrictEqual(v, value));
+    if (!sameJsonType(value, c.value)) return false;
     const order = scalarOrder(value, c.value);
     if (order === undefined) return false;
     return { lt: order < 0, le: order <= 0, gt: order > 0, ge: order >= 0 }[c.op];

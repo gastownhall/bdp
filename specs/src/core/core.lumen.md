@@ -3184,13 +3184,18 @@ type listCondition = union {
 - COMPARISON IS BY THE VALUE'S INTRINSIC JSON TYPE — not by a declared field type, and not
   lexically — so `body` stays uninterpreted ([[core.lumen#rep]]). `eq`/`ne` compare by JSON VALUE:
   for a scalar this is type-AND-value (`1` the number ≠ `"1"` the string), for a structured value
-  it is deep JSON equality. The ordering operators `lt`/`le`/`gt`/`ge` (and `sort`,
-  [[core.lumen#SortKey]]) use ONE JSON-SCALAR TOTAL ORDER: `null` < `false` < `true` < number <
-  string, where numbers order NUMERICALLY (`2 < 10`, on the exact value the round-trip guarantee
-  preserves, [[core.lumen#rep]]) and strings order by UNICODE CODE POINT. A structured value
-  (object or array) is UNORDERED — it NO-MATCHES an ordering operator, and `sort` places it
-  consistently. This holds identically for `enumerate`'s `where`, a write `precondition`, and the
-  stdlib `query`. Locale-aware collation is a future ADVERTISED capability, never the baseline.
+  it is deep JSON equality. `sort` ([[core.lumen#SortKey]]) uses ONE JSON-SCALAR TOTAL ORDER,
+  since it must place every resource: `null` < `false` < `true` < number < string, where numbers
+  order NUMERICALLY (`2 < 10`, on the exact value the round-trip guarantee preserves,
+  [[core.lumen#rep]]) and strings order by UNICODE CODE POINT. The ordering operators
+  `lt`/`le`/`gt`/`ge` use the same order WITHIN ONE JSON TYPE ONLY: they match only a field value
+  of the operand's JSON type — a number against numbers, a string against strings, a boolean
+  against booleans. A field value of any other JSON type is a NO-MATCH, so `published lt "2020"`
+  never selects a `null`, a boolean or a number. A structured value (object or array) is UNORDERED
+  — it NO-MATCHES an ordering operator, and `sort` places it consistently. `eq`, `ne` and `in`
+  are unchanged: they compare by JSON value. This holds identically for `enumerate`'s `where`, a
+  write `precondition`, and the stdlib `query`. Locale-aware collation is a future ADVERTISED
+  capability, never the baseline.
 
 #### `FieldPath`
 

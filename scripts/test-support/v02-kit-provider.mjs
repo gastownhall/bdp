@@ -221,9 +221,9 @@ export async function serveFixture(mutation = "none") {
     if (c.op === "eq") return isDeepStrictEqual(x, c.value);
     if (c.op === "ne") return !isDeepStrictEqual(x, c.value);
     if (c.op === "in") return c.value.some((y) => isDeepStrictEqual(x, y));
-    // An ordering comparison is by JSON type: null < false < true < number < string (core.lumen
-    // core.lumen.md#listCondition). Mutation `lexical-compare` compares the two values as text, as a provider from
-    // before that ruling did.
+    // An ordering comparison matches only a value of the operand's JSON type, and orders within it
+    // (core.lumen.md#listCondition, the ruling on #766). Mutation `lexical-compare` compares the two
+    // values as text, as a provider from before the #610 ruling did.
     if (mutation === "lexical-compare") {
       const l = String(x),
         rvalue = String(c.value);
@@ -231,6 +231,8 @@ export async function serveFixture(mutation = "none") {
     }
     const place = (v) => [null, false, true].indexOf(v) + 1 || { number: 4, string: 5 }[typeof v];
     if (!place(x) || !place(c.value)) return false;
+    if ((x === null ? "null" : typeof x) !== (c.value === null ? "null" : typeof c.value))
+      return false;
     const codePoints = (v) => [...v].map((ch) => ch.codePointAt(0));
     const text = (l, rvalue) => {
       for (let i = 0; i < Math.max(l.length, rvalue.length); i++)
