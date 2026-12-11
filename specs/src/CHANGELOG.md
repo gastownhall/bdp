@@ -11,6 +11,16 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **A deleted resource can come back, by `put` with `revive` (#811).** `put` gains `revive?: bool`
+  (`?revive=true`, CLI `--revive`). On a deleted id it mints a new live revision continuing the
+  same history, with the tombstone's revision as its `previousRevision` and `inception: revive`.
+  Without the flag a `put` on a deleted id still faults `410`. On a live or never-used id `revive`
+  is an ordinary `put`, so adding is one request in every case. `patch` cannot revive, and
+  `create` at a deleted id still faults `identity-taken`. `permanent` now promises that an id is
+  never reused for a different resource; an unpinned reference faults `410` while the resource is
+  deleted and resolves again once it is revived. Wire change: the `revive` query parameter on
+  `put`, `Provenance.inception` gains `revive`, and `PutCaps` gains a required `revive: bool`. The
+  provider kit and its fixtures follow. One new Core requirement; §4 guarantee 1 is reworded.
 - **`import` accepts a filtered export and refuses only a projected one (#814).**
   `ExportBegin.partial` is replaced by two labels: `filtered` (`where` applied: whole resources, a
   subset) and `projected` (`select` applied: cut-down resources). Both omitted means a complete,

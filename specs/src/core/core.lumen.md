@@ -664,8 +664,8 @@ Who took part in the change that made a revision, how the Resource's present per
 type Provenance = {
   ---: The principals who took part in the change. May be empty for observed or baseline revisions.
   principals:        [ Principal ],
-  ---: How the Resource's present period began — freshly created, imported, or unknown.
-  inception:         "create" | "import" | "unknown",
+  ---: How the Resource's present period began — freshly created, imported, revived, or unknown.
+  inception:         "create" | "import" | "revive" | "unknown",
   ---: When this revision committed; server-supplied, never request input.
   committedAt:       Timestamp,
   ---: The before-image pointer — the basis for compensation.
@@ -677,7 +677,7 @@ type Provenance = {
 }
 ```
 
-- `inception` — How the Resource's present period began — freshly created, imported, or unknown. Under `permanent` a deleted identity is terminal and never reused; under `reusable` a retired id MAY be reminted per the scope's id model ([[core.lumen#IdModel]]).
+- `inception` — How the Resource's present period began — freshly created, imported, revived, or unknown. A resource's life is one or more periods: under `permanent` a deleted identity is never reused for a different resource, and a deleted resource may return only as itself, by a `put` with `revive` ([[core.lumen#put]]), which begins a new period with inception `revive`. Under `reusable` a retired id MAY be reminted per the scope's id model ([[core.lumen#IdModel]]).
 - `previousRevision` — The before-image pointer — the basis for compensation. Null on create; structural lineage, often known even when the principals are not.
 
 ##### Requirements
@@ -2505,6 +2505,11 @@ openapi:
       name: precondition
       schema: Filter
       required: false
+    revive:
+      in: query
+      name: revive
+      schema: bool
+      required: false
   request:
     contentType: application/json
     schema: WriteBody
@@ -2536,7 +2541,9 @@ idempotent command put(
       `identity-taken` (409).
     ifAbsent?:   bool,
     ---: State guard → `?precondition=`.
-    precondition?: Filter
+    precondition?: Filter,
+    ---: Bring a deleted resource back → `?revive=true`. On a live or unused id, an ordinary `put`.
+    revive?:     bool
   ) -> pinned<any>
 ```
 
@@ -2587,6 +2594,15 @@ representation is equal as a JSON value to the current one. Stored bytes never d
   spill rejects an over-budget guard with `request-too-large`. See Appendix D. There is no
   revision-keyed read cursor: streaming reads resume by `after` (Cursor) xor `from` (Ordinal); a
   specific revision is read by `show` under `?revision=`.
+- REVIVE. `revive` (`?revive=true`, CLI `--revive`) brings a deleted resource back. On a deleted
+  id, `put` with `revive` mints a new live revision continuing the same history: the tombstone's
+  revision is its `previousRevision`, and its `inception` is `revive`. Without `revive`, a `put`
+  on a deleted id still faults `410`, so nothing is revived by accident. On a live or never-used
+  id, `revive` is an ordinary `put`, so adding is one request in every case. Only `put` revives:
+  `patch` cannot (a tombstone's body is `null`, so there is nothing to patch against), and
+  `create` at a deleted id still faults `identity-taken`. A scope offering it advertises
+  [[core.lumen#PutCaps]] `revive: true`; a `revive` on a scope advertising `false` faults `400`
+  (`invalid-parameter`), as any declared option advertised `false` does.
 
 #### `patch`
 
@@ -2757,8 +2773,9 @@ return (`retired: true`, `body: null`) and is reachable by pinning that `Rev`.
   below): it additionally reaps `cascade`-typed structural dependents, and even then changes no
   identifier and no type of any resource it retires.
 - Whether the retired id may be minted again is the scope's declared id model
-  ([[core.lumen#IdModel]]), not a property of `delete`: under `permanent` the id is never reused,
-  under `reusable` it may be. These are three separate obligations — id accounting, the tombstone
+  ([[core.lumen#IdModel]]), not a property of `delete`: under `permanent` the id is never reused
+  for a different resource (the deleted resource may return as itself by `put` with `revive`,
+  [[core.lumen#put]]), under `reusable` it may be. These are three separate obligations — id accounting, the tombstone
   revision, and id permanence — and only the second is revision-dependent.
 - `delete` is idempotent on an EXISTING resource, not total. Deleting a resource that is already
   retired is the idempotent case: it returns the same tombstone `Rev` and does not fault, which is
@@ -4111,11 +4128,14 @@ type IdModel = "permanent" | "reusable"
 
 ##### Requirements
 
-- `permanent` ⇒ a retired id is never reused. An unpinned inbound reference to it resolves to the
-  tombstone and faults `410 Gone`; `create` at that id faults `identity-taken`, and so does a
-  `put` under `ifAbsent`, which asserts the id is free; a bare `put` instead TARGETS the retired
-  resource and faults `410` — rooting cannot discriminate, since every `put` is id-rooted, so the
-  guard is what does ([[core.lumen#put]]). Where the scope is also `versioned`, a client that
+- `permanent` ⇒ a retired id is never reused for a DIFFERENT resource; a deleted resource may
+  return only as itself, by a `put` with `revive` ([[core.lumen#put]]). While it is deleted, an
+  unpinned inbound reference to it resolves to the tombstone and faults `410 Gone`; once it is
+  revived the reference resolves again, and pinned references reach their revisions throughout.
+  `create` at that id faults `identity-taken`, and so does a `put` under `ifAbsent`, which
+  asserts the id is free; a bare `put` (no `revive`) instead TARGETS the retired resource and
+  faults `410` — rooting cannot discriminate, since every `put` is id-rooted, so the guard is
+  what does ([[core.lumen#put]]). Where the scope is also `versioned`, a client that
   wants to read what the resource WAS pins a revision; the id alone only reaches the tombstone.
   `reusable` ⇒ a retired id MAY be minted again, and REQUIRES `unversioned`
   ([[core.lumen#ScopeCapabilities]]). `show` of a retired id faults `404`, a later `create` at that
@@ -4236,7 +4256,9 @@ type PutCaps = {
     Whether the `ifAbsent` (If-None-Match: *) create-if-absent guard is honored.
   ifAbsent:     bool,
   ---: Whether the `?precondition=` state guard is honored.
-  precondition: bool
+  precondition: bool,
+  ---: Whether `revive` (`?revive=true`) is honored, bringing a deleted resource back.
+  revive:       bool
 }
 ```
 
@@ -4405,7 +4427,8 @@ each declaration's own points sit in its `Requirements` section.
 ### Requirements
 
 1. A stable identity per resource — never changed, and under `permanent` ([[core.lumen#IdModel]])
-   never reused; opaque local part. Under `reusable` a retired id MAY be minted again, which is what
+   never reused for a different resource (a deleted resource may return only as itself, by
+   `put` with `revive`); opaque local part. Under `reusable` a retired id MAY be minted again, which is what
    that model declares. The id is the scope's public name for the resource. How a store locates
    the resource — any internal key, and any change to it — is not part of the protocol: it is never
    written in place of the id, and changing it is not a change to the resource.

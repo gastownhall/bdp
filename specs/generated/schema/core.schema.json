@@ -254,6 +254,7 @@
           "enum": [
             "create",
             "import",
+            "revive",
             "unknown"
           ]
         },
@@ -2715,12 +2716,16 @@
         },
         "precondition": {
           "type": "boolean"
+        },
+        "revive": {
+          "type": "boolean"
         }
       },
       "required": [
         "ifRevision",
         "ifAbsent",
-        "precondition"
+        "precondition",
+        "revive"
       ],
       "additionalProperties": false
     },
@@ -2895,6 +2900,7 @@
           "enum": [
             "create",
             "import",
+            "revive",
             "unknown"
           ]
         },

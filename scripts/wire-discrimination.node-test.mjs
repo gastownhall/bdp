@@ -103,7 +103,7 @@ const core023 = () => ({
     },
     pull: { sse: true, jsonl: true, filter: false, selector: false },
     create: { serverAllocatesId: true, clientProposedId: true, idempotencyKey: true },
-    put: { ifRevision: true, ifAbsent: true, precondition: true },
+    put: { ifRevision: true, ifAbsent: true, precondition: true, revive: false },
     patch: { ifRevision: true, precondition: true },
     delete: {
       ifRevision: true,

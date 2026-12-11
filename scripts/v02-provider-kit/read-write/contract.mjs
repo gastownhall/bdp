@@ -180,7 +180,7 @@ export function provenance(value, what = "provenance") {
     requireThat(typeof p.basis === "string", `${what} principal basis must be a string`);
   }
   requireThat(
-    ["create", "import", "unknown"].includes(value.inception),
+    ["create", "import", "revive", "unknown"].includes(value.inception),
     `${what}.inception is outside its enumeration`,
   );
   requireThat(

@@ -5428,6 +5428,8 @@ const CAPS_FIELDS_NOT_ADVERTISED: &[(&str, &str, &str)] = &[
     ("put", "precondition", "`PutCaps.precondition: bool` is REQUIRED and absent from both the caps struct and the wire. NOT FIXED: adding a discovery member is wire behaviour under the freeze. CLOSES WHEN: post-freeze, `PutCaps` carries `precondition` and the wire encodes it."),
     ("patch", "precondition", "as `put` -- `PatchCaps.precondition: bool` required, absent from struct and wire."),
     ("delete", "precondition", "as `put` -- `DeleteCaps.precondition: bool` required, absent from struct and wire."),
+    // `PutCaps.revive` (#811): required, and this subject neither revives nor advertises it.
+    ("put", "revive", "`PutCaps.revive: bool` is REQUIRED (#811) and absent from both the caps struct and the wire; this subject does not revive a deleted resource. CLOSES WHEN: `PutCaps` carries `revive` and the wire encodes it (as `false` until the subject revives)."),
     // (c) THE EIGHTH ENTRY CLOSED, AND THE REMAINING SEVEN ARE HELD ON A NARROWER GROUND THAN I
     //     FIRST WROTE. `ExportCaps.selector` was registered here and is now ADVERTISED, because
     //     holding it was never a freeze question at all -- it was my conflating two different

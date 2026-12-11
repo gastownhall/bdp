@@ -162,7 +162,7 @@ function provenance(value) {
   );
   requireThat(Array.isArray(value.principals), "Provenance principals must be an array");
   requireThat(
-    ["create", "import", "unknown"].includes(value.inception),
+    ["create", "import", "revive", "unknown"].includes(value.inception),
     "Invalid provenance inception",
   );
   timestamp(value.committedAt);
@@ -259,7 +259,7 @@ const capabilityRecords = {
   }, // core.lumen.md#EnumerateCaps
   pull: { sse: "bool", jsonl: "bool", filter: "bool", selector: "bool" }, // core.lumen.md#PullCaps
   create: { serverAllocatesId: "bool", clientProposedId: "bool", idempotencyKey: "bool" }, // core.lumen.md#CreateCaps
-  put: { ifRevision: "bool", ifAbsent: "bool", precondition: "bool" }, // core.lumen.md#PutCaps
+  put: { ifRevision: "bool", ifAbsent: "bool", precondition: "bool", revive: "bool" }, // core.lumen.md#PutCaps
   patch: { ifRevision: "bool", precondition: "bool" }, // core.lumen.md#PatchCaps
   delete: {
     ifRevision: "bool",
