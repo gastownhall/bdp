@@ -11,6 +11,13 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **"Unchanged" means equal as a JSON value (#816).** A write that leaves a resource's state
+  unchanged mints no revision and no event; `Rev` now says how that is decided. The representation
+  (`type`, `authority`, `body`, `metadata`) is compared as a JSON value: member order and
+  insignificant whitespace do not count, numbers compare by value and strings by their characters.
+  Service-set envelope members and `computed`/`readonly` members are left out. Stored bytes never
+  decide it, so re-serializing a resource mints nothing. `put` and `patch` point to the rule. One
+  new Core requirement.
 - **Scope relocation is recorded as open (#62).** Core §0's open / parked list gains scope
   relocation: a bead's identity is the scope URL plus the id, so it does not yet survive the scope
   moving to a new URL. Deferred past 0.2.3, not designed. No wire change; no requirement change.

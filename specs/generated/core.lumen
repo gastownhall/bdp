@@ -17,6 +17,7 @@ type Scope =
 /// description: A resource-version token — opaque by definition; compared for exact equality only, never inspected.
 /// normative: A `Rev` is opaque: compared for equality only, never parsed or inspected.
 /// normative: The revision changes exactly when the resource's state changes; a write that would leave the state unchanged mints no new revision (and produces no event).
+/// normative: A write leaves the state unchanged when the resource's representation (`type`, `authority`, `body`, `metadata`) is EQUAL AS A JSON VALUE to its current one: object members are compared without regard to order, insignificant whitespace is ignored, numbers are compared by numeric value, and strings by their characters. Service-set envelope members and `computed`/`readonly` members are left out of the comparison, as `put`'s closed input ignores them ([[core.lumen#put]]). Stored bytes never decide it: a re-serialization changes no state, so it mints no revision and produces no event.
 type Rev is string
 
 ## RevResult

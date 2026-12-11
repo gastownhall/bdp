@@ -85,6 +85,8 @@ A resource-version token — opaque by definition; compared for exact equality o
 
 > **Normative.** The revision changes exactly when the resource's state changes; a write that would leave the state unchanged mints no new revision (and produces no event).
 
+> **Normative.** A write leaves the state unchanged when the resource's representation (`type`, `authority`, `body`, `metadata`) is EQUAL AS A JSON VALUE to its current one: object members are compared without regard to order, insignificant whitespace is ignored, numbers are compared by numeric value, and strings by their characters. Service-set envelope members and `computed`/`readonly` members are left out of the comparison, as `put`'s closed input ignores them ([put](#put)). Stored bytes never decide it: a re-serialization changes no state, so it mints no revision and produces no event.
+
 ```lumen
 type Rev is string
 ```
@@ -1913,6 +1915,8 @@ idempotent command put(
 
 Note: a separate id proposal was folded into the `resource` ref. The guards (ifRevision/ifAbsent/precondition) are request metadata — headers and the query string — so the body is only ever the resource. See the guard rule above.
 
+Whether a write "changes nothing" is decided as [Rev](#Rev) states: the representation is equal as a JSON value to the current one. Stored bytes never decide it.
+
 JSON Patch over the resource representation, ROOT-addressed (`/body/…`, `/metadata/…`, `/type`, `/authority`). The immutable envelope (`/id`, `/provenance`, `/createdAt`, `/storageClass`, `/retired`) and any property declared `computed` or `readonly` are read-only — a patch that touches one faults. Guards ride the request line (`If-Match` for `ifRevision`; `?precondition=` for a state guard), so the body stays exactly the JSON Patch. Returns the patched resource's pinned `ref`. (JSON Patch is the base format; a richer patch format is an advertised capability.)
 
 <a id="patch"></a>
@@ -1938,6 +1942,8 @@ Resolved: `type` / `authority` are mutated by patching `/type` / `/authority` at
 
 - `patch` — The JSON Patch to apply — root-addressed over the rep (`/body`, `/metadata`, `/type`, `/authority`; the rest is read-only). This IS the request payload (`application/json-patch+json`); the guards below are not part of it.
 - `precondition` — State guard → `?precondition=`. Apply only if the current resource satisfies this Filter; else `precondition-failed`. Rides the query string, not the body.
+
+A patch that leaves the representation equal as a JSON value to the current one changes nothing, so it mints no revision and produces no event ([Rev](#Rev)). Stored bytes never decide it.
 
 Retire a Resource, minting a final (tombstone) revision. Idempotent. A `dangle`-typed inbound reference tolerates the tombstone; a `cascade`-typed structural dependent is REAPED (under `cascade`) or RESTRICTS the delete (`referential-integrity`, 409) — see [rel](#rel). `dryRun` previews the outcome without committing. Returns a [DeleteResult](#DeleteResult) (the tombstone `rev` plus any cascade), not a representation.
 
