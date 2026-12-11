@@ -625,13 +625,12 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     // THE UNPINNED REV-ABSENCE RULE (#586, tightened by #639). RC4 dropped the contradictory
     // required `rev: null` and carried absence in prose. #639 makes it structural with existing
     // syntax: `unpinned<T> is ref<T> { rev?: null }` lowers `rev` to `allOf: [Rev, {type: null}]`,
-    // which nothing satisfies, so `rev` can only be absent. Still Waived HERE, re-keyed to the new
-    // text: the case asserting a `rev`-bearing ref is REJECTED as `unpinned<T>` is the conformance
-    // lane's half of #639 and has not landed yet.
+    // which nothing satisfies, so `rev` can only be absent. Still Waived HERE: the schema half has a
+    // case, the wire fault does not, and a whole-line Behavioural would claim both.
     Registration {
         text: "An unpinned reference carries NO `rev`: it is a `ref<T>` with `rev` absent, so it resolves to the current revision. `rev` is STRUCTURALLY FORBIDDEN: the optional `rev?: null` narrows the base string-valued `Rev`, and no value satisfies both, so `rev` can only be absent. `rev: null` is refused too, never read as absent. A `rev` where an unpinned reference is expected faults `400` (`invalid-parameter`): it is declined, never ignored.",
         disposition: Disposition::Waived,
-        evidence: "gastownhall/bdp#639 — the schema now forbids `rev` on `unpinned<T>` (`$defs/unpinned`), but no case yet asserts a `rev`-bearing ref is rejected as `unpinned<T>`; that case is the conformance lane's half of #639",
+        evidence: "gastownhall/bdp#639 — PARTIAL. `the_unpinned_schema_forbids_rev` asserts `$defs/unpinned` accepts an id alone and refuses a `rev`, `null` included. Not covered: the `400 invalid-parameter` fault where a `rev` arrives in an unpinned position, which HTTP cannot carry for `put` (the id is the path) and no case drives through `call`",
     },
     Registration {
         text: "A `Rev` is opaque: compared for equality only, never parsed or inspected.",

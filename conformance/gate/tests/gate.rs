@@ -1476,6 +1476,23 @@ fn schema_validation_asserts_both_format_rules() {
     );
 }
 
+/// `unpinned<T>` structurally forbids `rev` (#639). The published schema is what is under test: an
+/// id alone is an unpinned reference, and any `rev`, `null` included, is refused.
+#[test]
+fn the_unpinned_schema_forbids_rev() {
+    assert_eq!(
+        schema_errors("unpinned", &serde_json::json!({ "id": "a" })),
+        Vec::<String>::new(),
+        "an id with no rev is an unpinned reference"
+    );
+    for rev in [serde_json::json!("r7"), serde_json::Value::Null] {
+        assert!(
+            !schema_errors("unpinned", &serde_json::json!({ "id": "a", "rev": rev })).is_empty(),
+            "`rev: {rev}` must be refused, never ignored or read as absent"
+        );
+    }
+}
+
 /// The `GET /sys/capabilities` 200 body conforms to `core.schema.json#/$defs/Resource`. Claims no row.
 ///
 /// `/sys/capabilities` is a `get` on a /sys BEAD (Donna's ruling, made so across the land), so its
