@@ -363,12 +363,12 @@ Draft changes toward the next release (pre-1.0, status: draft).
   - **`isType { type: TypeRef, match: "exact" | "is-a" = "is-a" }`** — a `list` filter
     condition (wire `kind` `is-type`) testing a resource's type by exact equality or by
     refinement membership. `is-a` reads the resource type's own frozen `supertypes`
-    locally — `is-a T` ⇔ `T ∈ (supertypes ∪ { leaf type })`, reflexive — never
+    locally — `is-a T` ⇔ `T` is the leaf type or is in `supertypes`, reflexive — never
     re-resolving cross-authority at query time. `TypeRef` is a type reference that MAY be
     cross-authority (carrying another package's `authority`).
   - **`BeadType.refines: TypeRef`; `supertypes` is a non-settable computed member** — a
     caller-supplied value is refused on `create` (`400`) and ignored on `put`, present on
-    read. `rel` is reflexive (`rel ∈ supertypes ∪ { self }`).
+    read. `rel` is reflexive (`rel` is the type itself or is in its `supertypes`).
   - **Reserved core system-type identities** — only the core authority's own
     `(authority, type)` identities (and their `/sys/` instances) are reserved; a client
     defining its own types/operations/channels under its own authority is unaffected.

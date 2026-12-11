@@ -1390,8 +1390,8 @@ type BeadType is PackageMember {
   it is resolved when the type is DEFINED / installed (the ancestors' authorities MUST be
   reachable then) to compute `supertypes`. `supertypes` is the SERVICE-COMPUTED transitive
   `refines` chain to the root, each a frozen TypeRef — so an is-a membership query reads the
-  RESOURCE type's own frozen `supertypes` LOCALLY — a resource is-a `T` ⇔ `T` ∈ (`supertypes` ∪ {
-  the resource's leaf `type` }), reflexive — never re-resolving cross-authority at query time.
+  RESOURCE type's own frozen `supertypes` LOCALLY — a resource is-a `T` ⇔ `T` is the
+  resource's leaf `type` or is in its `supertypes`, reflexive — never re-resolving cross-authority at query time.
   (What happens when an ancestor's authority is NOT reachable at definition — fail the install vs.
   record a partial chain — is dependency-resolution policy, deferred to the 0.2.4 Package bead;
   see package.lumen `dependsOn` / `lock`.) `bodySchema` is the type's structure as a
@@ -1403,7 +1403,7 @@ type BeadType is PackageMember {
 - A relationship type is not a side-facet but a REFINEMENT — its descriptor is a
   [[core.lumen#RelationshipType]] (`is BeadType`), which a plain bead type is not. The service
   describes a type with a RelationshipType descriptor exactly when the type's lineage roots at
-  core [[core.lumen#rel]] (`rel` ∈ `supertypes` ∪ { self } — the root `rel` itself qualifies, its
+  core [[core.lumen#rel]] (`rel` is the type itself or is in its `supertypes` — the root `rel` itself qualifies, its
   own `supertypes` being empty); an ordinary type gets a plain BeadType descriptor. The
   RelationshipType carries the endpoints + graph / referential-integrity modifiers; the edge's own
   body-fields stay in `bodySchema` (a Record), not a second edge-metadata bag.
@@ -1451,7 +1451,7 @@ type RelationshipType is BeadType {
   inherited endpoints; `referentialIntegrity` absent ⇒ inherited, `dangle` at the root; a graph
   modifier absent ⇒ inherited / its default. The modifiers are exactly core `rel`'s: `unique`
   (natural key: the type that declares `unique`, `source`, `target`; deterministic id),
-  `acyclic` (a DAG; implies irreflexive), `symmetric`, `reflexive`. The descriptor-is-RelationshipType ⟺ `rel` ∈ `supertypes` ∪ { self }
+  `acyclic` (a DAG; implies irreflexive), `symmetric`, `reflexive`. The descriptor-is-RelationshipType ⟺ `rel` is the type itself or is in its `supertypes`
   correspondence is service-maintained.
 
 ### 2.2 Sequences, Channels, and pull/push
@@ -3227,7 +3227,7 @@ type listCondition is union {
 ```
 
 - `missing` — The field is absent. It is the one arm an absent field MATCHES; on every other arm an absent field is a no-match, never a fault, and the same holds when the condition is a write's `precondition`.
-- `isType` — Test a resource's type against `type` — by refinement MEMBERSHIP (the "is it an issue?" test: the resource's type IS-A `type`) or by exact equality. IS-A reads the resource type's frozen `supertypes` ([[core.lumen#BeadType]]) — `type ∈ supertypes ∪ { leaf type }` — NOT a type-path prefix scan, so it sees cross-authority refinement a path prefix cannot. `type` is a [[core.lumen#TypeRef]] (authority optional). A `type` that carries an `authority` matches that authority only. A `type` that OMITS it (as a client naming a bare type sends) matches by type path under ANY authority — except that a resource whose type is ad-hoc (no authority) never matches a reserved core type path, so the reserved-type rule ([[core.lumen#Authority]]) still keeps client data out of a core-type query.
+- `isType` — Test a resource's type against `type` — by refinement MEMBERSHIP (the "is it an issue?" test: the resource's type IS-A `type`) or by exact equality. IS-A reads the resource type's frozen `supertypes` ([[core.lumen#BeadType]]) — `type` is the leaf type or is in `supertypes` — NOT a type-path prefix scan, so it sees cross-authority refinement a path prefix cannot. `type` is a [[core.lumen#TypeRef]] (authority optional). A `type` that carries an `authority` matches that authority only. A `type` that OMITS it (as a client naming a bare type sends) matches by type path under ANY authority — except that a resource whose type is ad-hoc (no authority) never matches a reserved core type path, so the reserved-type rule ([[core.lumen#Authority]]) still keeps client data out of a core-type query.
 
 ##### Requirements
 
