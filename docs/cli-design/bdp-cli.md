@@ -156,6 +156,13 @@ primitive is refused `capability-not-supported` (not a bare 404). Internal/runti
 primitives (e.g. the store's atomic `apply`) are NOT BDP wire primitives and MUST NOT appear
 in the advertised capabilities.
 
+**`call`'s arguments — the flag says the type.** `bdp call <path>` sends ONE request, and each argument becomes one `{name, value}` entry in `Request.arguments`:
+
+- `--arg name=value` sends `value` as a **string**, however it looks: `--arg title=true` sends the text `"true"`.
+- `--arg-json name=JSON` sends any other type, parsed as JSON: `--arg-json n=1`, `--arg-json dry=true`, `--arg-json 'tags=["a","b"]'`. A value that isn't valid JSON is a **local** refusal (§10), and nothing is sent.
+
+Nothing is guessed from how a value looks. A guess turned a title of `true` into a boolean (gastownhall/bdp#677). bdp-rs implements this at `ea2c6ac`.
+
 ## 4. Scope in a resource id
 
 A resource id carries a `scope` that is either **`This`** (a local/relative ref — the common

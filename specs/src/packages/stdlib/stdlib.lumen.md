@@ -426,7 +426,7 @@ fn search(
 
     ---: Lexical (the default), semantic or hybrid.
     ---extern.cli.flag: mode
-    mode?:   SearchMode = "lexical",
+    mode:   SearchMode = "lexical",
 
     ---: Expands each hit's resource inline.
     ---extern.cli.flag: select
@@ -534,12 +534,12 @@ fn graph(
       `out` follows source to target (the default), `in` follows target to source, and `both`
       follows either.
     ---extern.cli.flag: direction
-    direction?: "out" | "in" | "both" = "out",
+    direction: "out" | "in" | "both" = "out",
 
     ---: The most hops to take (`-d`). The default is 1.
     ---extern.cli.short: d
     ---extern.cli.flag: depth
-    depth?:     integer = 1,
+    depth:     integer = 1,
 
     ---: Expands each node's resource inline.
     ---extern.cli.flag: select
@@ -630,7 +630,7 @@ command batch(
 
     ---: |
       `false` (the default) runs the items independently and best-effort.
-    atomic?: bool = false
+    atomic: bool = false
   )
   ---: One `BatchResult` per item, in item order, each carrying that item's own `Outcome`.
   -> [ BatchResult ]
@@ -942,7 +942,7 @@ fn similar(
     type: PathString,
 
     ---: The scorer. `lexical` is the default.
-    mode?: string = "lexical",
+    mode: string = "lexical",
 
     ---: The lowest score to report.
     threshold?: number,
@@ -1077,10 +1077,10 @@ command deleteMany(
 
     ---: |
       Cascade intention, per target: `false`/absent restricts; `true` reaps dependents transitively.
-    cascade?:      bool = false,
+    cascade:      bool = false,
 
     ---: Compute the full outcome — every tombstone and cascade — without committing.
-    dryRun?:       bool = false,
+    dryRun:       bool = false,
 
     ---: Revision guard; SINGLE-ref only (faults `400` when `len(refs) ≠ 1`).
     ifRevision?:   Rev,

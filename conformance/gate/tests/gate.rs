@@ -5473,76 +5473,7 @@ const SCOPE_INDEPENDENT_ROWS: &[(&str, u16)] = &[
 /// is. The form is borrowed from a peer's header that had the whole discipline a fortnight before
 /// either of us reconstructed it — dated, sha-backed, and saying WHY it reads by sha.
 const CAPS_FIELDS_NOT_ADVERTISED: &[(&str, &str, &str)] = &[
-    // RE-KEYED `list` -> `enumerate` when Core retired `list`: `EnumerateCaps` inherits the field
-    // and the requirement unchanged, and this subject's record still omits it.
-    (
-        "enumerate",
-        "compactFilter",
-        "core.lumen#ScopeCapabilities declares `EnumerateCaps.compactFilter: bool` REQUIRED (no `?`); \
-         this subject's `EnumerateCaps` (was `ListCaps`) is { conditions, selector, sort, max_limit } \
-         and the wire encodes only those four. The exact omission Chris Sells reported against the \
-         TS checker. NOT FIXED: adding it changes the discovery payload, which is wire behaviour \
-         under the 0.2.3-rc1 freeze. CLOSES WHEN: post-freeze, `EnumerateCaps` gains \
-         `compact_filter` and the wire encodes it.",
-    ),
-    // (`call`.`async` CLOSED here, then REMOVED) #487 landed `call` in CoreCapabilities and the
-    // subject serialised `core.call = { async }`. Core has since removed asynchronous invocation:
-    // `CallCaps` is an empty closed record, so the subject serialises `core.call = {}` and there is
-    // no `async` field to advertise or to register.
-    // TWO MECHANISMS, SIX ENTRIES. Deriving the rule rather than porting Chris's single test found
-    // both immediately; neither has any equivalent check anywhere.
-    //
-    // (a) A SPEC-REQUIRED FIELD ADVERTISED UNDER THE WRONG NAME. core.lumen calls the capability
-    //     `ifRevision`; `If-Match` is its HEADER spelling (`ifRevision = { in = "header",
-    //     name = "If-Match" }`). This subject's caps struct is `if_match` and the wire renames it
-    //     to `ifMatch`, so a client looking for the field the spec names cannot find it. This is
-    //     the same vocabulary error I made in prose all day today before measuring the record --
-    //     except here it is on the wire, where a client pays for it.
-    ("put", "ifRevision", "advertised as `ifMatch` (the header spelling). Spec field is `ifRevision`. NOT FIXED: renaming a discovery member is wire behaviour under the 0.2.3-rc1 freeze. CLOSES WHEN: post-freeze, the caps field and its wire name are `ifRevision`."),
-    ("patch", "ifRevision", "as `put` -- advertised as `ifMatch`, spec field is `ifRevision`."),
-    ("delete", "ifRevision", "as `put` -- advertised as `ifMatch`, spec field is `ifRevision`."),
-    // (b) A SPEC-REQUIRED FIELD ABSENT ENTIRELY. `precondition: bool` (a `Filter` precondition) is
-    //     required on all three write caps records and is in neither the caps struct nor the wire.
-    //     So a scope cannot say whether it honours `?precondition=`, and a client cannot ask.
-    ("put", "precondition", "`PutCaps.precondition: bool` is REQUIRED and absent from both the caps struct and the wire. NOT FIXED: adding a discovery member is wire behaviour under the freeze. CLOSES WHEN: post-freeze, `PutCaps` carries `precondition` and the wire encodes it."),
-    ("patch", "precondition", "as `put` -- `PatchCaps.precondition: bool` required, absent from struct and wire."),
-    ("delete", "precondition", "as `put` -- `DeleteCaps.precondition: bool` required, absent from struct and wire."),
-    // `PutCaps.revive` (#811): required, and this subject neither revives nor advertises it.
-    ("put", "revive", "`PutCaps.revive: bool` is REQUIRED (#811) and absent from both the caps struct and the wire; this subject does not revive a deleted resource. CLOSES WHEN: `PutCaps` carries `revive` and the wire encodes it (as `false` until the subject revives)."),
-    // (c) THE EIGHTH ENTRY CLOSED, AND THE REMAINING SEVEN ARE HELD ON A NARROWER GROUND THAN I
-    //     FIRST WROTE. `ExportCaps.selector` was registered here and is now ADVERTISED, because
-    //     holding it was never a freeze question at all -- it was my conflating two different
-    //     kinds of additive member.
-    //
-    //     THE DISTINCTION, measured rather than taken on a peer's reading, since the reading
-    //     happened to unblock me and the grant direction is the one that goes unchecked:
-    //       * `export.selector` is AUTHORIZED. fe690ac8's message reads "Donna ruled (a):
-    //         ExportCaps gains a `selector` field" and "only the ExportCaps schema gains a field
-    //         (the authorized wire change)". I read that message myself.
-    //       * It is also REQUIRED by main -- which is why the guard below fires on it.
-    //       * And `selector: true` is TRUE of this subject: `bdp-inmem`'s `export` forwards the
-    //         selector to `get` on the current-state branch. Measured, not assumed.
-    //     Advertising a field that is authorized AND required AND honoured is CONFORMANCE, not an
-    //     exception. There was no exception to take, so my caution was aimed at a thing that did
-    //     not exist. The three `precondition` absences, `list.compactFilter` and the three
-    //     `ifRevision` renames have NO such authorizing commit, which is the property that
-    //     separates them -- so they stay held and the freeze question stays open for them alone.
-    //
-    //     WHAT MY ORIGINAL ENTRY GOT RIGHT, and it is only the process half: taking the exception
-    //     for the one case that unblocked my own gate, in the same commit, would have been a rule
-    //     written to permit what I wanted. Reverting and registering bought the time to find out
-    //     that the premise was wrong. The conclusion was wrong and the process was right, and
-    //     those are separable.
-    //
-    //     SURFACE-MATCHED, CHECKED: fe690ac8 is a CAPABILITY RECORD field -- discovery/advertise
-    //     side, the same surface as every remaining entry here. It would NOT carry to the fault
-    //     wire; a peer nearly borrowed it for a Problem EXTENSION MEMBER and stopped herself,
-    //     which is the right line. Advertise-side and fault-side are two freeze questions.
-    //
-    //     STILL OWED ON `export`, and NOT closed by advertising the flag: main requires a
-    //     `--revisions` export to REFUSE `where`/`select` outright (400), and this subject's
-    //     revisions branch silently ignores them; `ExportBegin.partial` is absent entirely. Both
-    //     are behaviour, both are mine, both are separate changes.
+    // Empty: the subject advertises every field Core requires.
 ];
 
 async fn every_required_caps_field_is_advertised(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
