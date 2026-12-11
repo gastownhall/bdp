@@ -11,6 +11,11 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **A body number a scope cannot store exactly faults `validation-failed` (#793).** The
+  round-trip fidelity rule on `rep` named `invalid-parameter`, while D.8 gives a bad value inside a
+  body `validation-failed`. The rule now names `validation-failed` (`400`), and D.8's
+  validation-failure line covers a limit of the scope itself as well as a declared constraint. The
+  status stays `400`; only the code a scope sends for this case changes.
 - **A write's `BDP-Provenance` header is a closed `CallerProvenance` (#641).** The header on
   `create`, `put`, `patch` and `delete` carries the same shape `call` takes: attested principals,
   a message and metadata. Any other member, including a service-only field or a principal's

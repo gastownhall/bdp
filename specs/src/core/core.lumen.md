@@ -432,7 +432,7 @@ type rep<T> = {
   `body` value MUST NOT ALTER it: a `show` → `put`/`create` of a representation returns the same
   `body` value it was given, preserving a scalar exactly (an integer's exact magnitude, a string's
   exact text). A scope that cannot preserve a value exactly MUST refuse the write `400`
-  (`invalid-parameter`) rather than silently round or re-encode it — e.g. a store that parses body
+  (`validation-failed`) rather than silently round or re-encode it — e.g. a store that parses body
   numbers as IEEE-754 doubles refuses an integer beyond its exact range instead of truncating it.
   Core adds no numeric interpretation or bound of its own; an ADVERTISED exact numeric bound (so a
   client learns the limit without failing) defers to 0.2.4 ([[core.lumen#integer]]; #611).
@@ -4635,7 +4635,8 @@ The body is the value alone; the context rides in the headers.
   annotation omits it, that omission being a declaration divergence the drift check
   catches, not a behaviour exemption.)
   A VALIDATION FAILURE (`validation-failed`): a well-formed body whose values violate a
-  declared constraint, and not an identity conflict (`409`). Or A WRITE GUARD THE OPERATION DOES
+  declared constraint or a limit of the scope itself, such as a number it cannot store
+  exactly, and not an identity conflict (`409`). Or A WRITE GUARD THE OPERATION DOES
   NOT DEFINE (`malformed-request`) — `If-None-Match: *` on `patch` or `delete`, whose
   [[core.lumen#PatchCaps]] and [[core.lumen#DeleteCaps]] carry no `ifAbsent` field at all
   (only [[core.lumen#PutCaps]] does): an out-of-vocabulary guard is not an advertised
