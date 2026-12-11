@@ -26,7 +26,7 @@ const WELL_KNOWN = ["sys/capabilities", "sys/changes"];
 const inventory = (ctx) => (ctx.revInventory ??= take(ctx));
 async function take(ctx) {
   const created = await ctx.create("rev", ctx.body(ctx.text("rev")));
-  const listed = await ctx.list();
+  const listed = await ctx.enumerate();
   requireThat(
     listed.some((r) => r.id?.id === created.id),
     "The list does not hold the resource just created",

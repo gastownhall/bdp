@@ -56,12 +56,12 @@ async function lifecycle(ctx, name, { remove = true } = {}) {
   return { id, revs, bodies };
 }
 
-// Revisions in commit order, whichever direction the scope lists them.
+// Revisions in commit order: `revisions` is the history of one resource, oldest first
+// (core.lumen.md#revisions).
 function commitOrder(items, revs) {
   const listed = items.map((i) => i.id.rev);
   if (isDeepStrictEqual(listed, revs)) return items;
-  if (isDeepStrictEqual(listed, [...revs].reverse())) return [...items].reverse();
-  throw new Violation("revisions does not list every revision once in commit order");
+  throw new Violation("revisions does not give every revision once, oldest first");
 }
 
 function chain(ordered, what) {
@@ -135,14 +135,14 @@ export const historyObligations = [
     id: "core.versions.history",
     needs: W,
     title:
-      "/{id}/-/revisions lists every revision once, in commit order, chained by previousRevision; page-only; no from",
+      "/{id}/-/revisions opens a channel of every revision once, in commit order, chained by previousRevision; JSON only; its channel refuses from",
     cites: [
       "core.lumen.md#revisions revisions",
       "core.lumen.md#rep rep (a tombstone appears in revisions)",
       "core.lumen.md#Provenance Provenance.previousRevision",
-      "core.lumen.md#Transport Transport (revisions is page-only: jsonl faults 400)",
-      "core.lumen.md#ReadRequest ReadRequest (from on a snapshot: 400 invalid-parameter)",
-      "core.lumen.md#Page Page (a snapshot at head carries no cursor)",
+      "core.lumen.md#Transport Transport (the first answer of revisions is JSON only: jsonl faults 400)",
+      "core.lumen.md#ReadRequest ReadRequest (from on a pull of a channel revisions opened: 400 invalid-parameter)",
+      "core.lumen.md#Page Page (the end of a finite sequence carries no cursor)",
     ],
     run: async (ctx) => {
       const seq = await lifecycle(ctx, "history");
@@ -172,12 +172,23 @@ export const historyObligations = [
         BAD,
         "revisions with format jsonl",
       );
-      ctx.fault(
-        await ctx.request("GET", `${idPath(seq.id)}/-/revisions`, { query: { from: "1" } }),
-        400,
-        "invalid-parameter",
-        "revisions with from",
+      // `revisions` takes no position; the channel it opens is resumed only by `after`. A
+      // `limit` of 0 opens it (that answer's shape is core.versions.window's to check).
+      const opened = ctx.json(
+        await ctx.request("GET", `${idPath(seq.id)}/-/revisions`, { query: { limit: "0" } }),
+        200,
+        "revisions with limit 0",
       );
+      shape.page(opened, "revisions Page", { opening: true });
+      if (opened.channel !== undefined)
+        ctx.fault(
+          await ctx.request("GET", `${idPath(opened.channel.id)}/-/pull`, {
+            query: { from: "1" },
+          }),
+          400,
+          "invalid-parameter",
+          "pull of a revisions channel with from",
+        );
       ctx.fault(
         await ctx.request("GET", `${idPath(ctx.fresh("never"))}/-/revisions`),
         404,
@@ -563,9 +574,9 @@ export const historyObligations = [
     id: "core.feed.from",
     needs: W,
     title:
-      "from starts the changefeed at an ordinal; with after it is malformed; snapshots refuse it",
+      "from starts the changefeed at an ordinal; with after it is malformed; an enumerate channel refuses it",
     cites: [
-      "core.lumen.md#ReadRequest ReadRequest (after xor from; from only on pull; snapshots refuse it 400 invalid-parameter)",
+      "core.lumen.md#ReadRequest ReadRequest (after xor from; a pull of a channel enumerate opened refuses from 400 invalid-parameter)",
       "core.lumen.md#ReadRequest ReadRequest.from (start at a known ordinal)",
     ],
     run: async (ctx) => {
@@ -590,11 +601,18 @@ export const historyObligations = [
         BAD,
         "pull with both after and from",
       );
+      const opened = ctx.json(
+        await ctx.request("GET", "-/enumerate", { query: { limit: "0" } }),
+        200,
+        "enumerate with limit 0",
+      );
+      shape.page(opened, "enumerate Page", { opening: true });
+      requireThat(opened.channel !== undefined, "enumerate with limit 0 must name its channel");
       ctx.fault(
-        await ctx.request("GET", "-/list", { query: { from: "1" } }),
+        await ctx.request("GET", `${idPath(opened.channel.id)}/-/pull`, { query: { from: "1" } }),
         400,
         "invalid-parameter",
-        "list with from",
+        "pull of an enumerate channel with from",
       );
     },
   },

@@ -253,26 +253,59 @@ export function createContext({ http, subject, concurrency, maxPages }) {
     return result;
   };
 
-  ctx.revisions = async (id, query = {}) => {
+  // `enumerate` and `revisions` OPEN A CHANNEL over a finite sequence (core.lumen.md#enumerate,
+  // core.lumen.md#revisions): the first answer is a Page of the first values and, when more remain
+  // (or `limit` is 0), the `channel` holding every value from the first and the `cursor` where
+  // `items` stops. The rest is pulled from the channel (core.lumen.md#pull); its last window
+  // carries no cursor. `pullLimit` sizes each window of the channel.
+  ctx.pullChannel = (channel, { after, limit } = {}) =>
+    ctx.request("GET", `${idPath(channel.id)}/-/pull`, { query: { after, limit } });
+  ctx.drain = async (channel, after, { limit, what = "channel", check = () => {} } = {}) => {
     const items = [];
-    let after;
     for (let n = 0; n < maxPages; n++) {
-      const r = await ctx.request("GET", `${idPath(id)}/-/revisions`, {
-        query: { ...query, after },
-      });
-      const p = ctx.json(r, 200, `revisions of ${ctx.own(id)}`);
-      shape.page(p, "revisions Page");
-      for (const item of p.items) shape.resource(item, { what: `revision of ${ctx.own(id)}` });
+      const p = ctx.json(await ctx.pullChannel(channel, { after, limit }), 200, `pull of ${what}`);
+      shape.page(p, `${what} window`);
+      for (const item of p.items) check(item);
       requireThat(
         p.items.length > 0 || p.cursor === undefined,
-        "A snapshot at its head must carry no cursor",
+        `A window of ${what} that delivers nothing must be its end, with no cursor`,
       );
       items.push(...p.items);
       if (p.cursor === undefined) return items;
       after = p.cursor;
     }
-    throw new HarnessError("revisions exceeded the page bound");
+    throw new HarnessError(`${what} exceeded the page bound`);
   };
+  ctx.opened = async (path, query = {}, { what = path, check = () => {}, pullLimit } = {}) => {
+    const first = ctx.json(await ctx.request("GET", path, { query }), 200, what);
+    shape.page(first, `${what} Page`, { opening: true });
+    for (const item of first.items) check(item);
+    if (first.channel === undefined) {
+      requireThat(
+        first.cursor === undefined,
+        `${what} carries a cursor but names no channel to resume it on`,
+      );
+      return { first, items: first.items };
+    }
+    requireThat(
+      first.items.length === 0 || first.cursor !== undefined,
+      `${what} names a channel past its items but no cursor where they stop`,
+    );
+    const rest = await ctx.drain(first.channel, first.cursor, {
+      limit: pullLimit ?? query.limit,
+      what: `${what} channel`,
+      check,
+    });
+    return { first, items: [...first.items, ...rest] };
+  };
+
+  ctx.revisions = async (id, query = {}) =>
+    (
+      await ctx.opened(`${idPath(id)}/-/revisions`, query, {
+        what: `revisions of ${ctx.own(id)}`,
+        check: (item) => shape.resource(item, { what: `revision of ${ctx.own(id)}` }),
+      })
+    ).items;
 
   // Walk a feed from `after` (or the start) to its head. A live source always
   // carries a cursor, at head too (Page core.lumen.md#Page).
@@ -296,25 +329,14 @@ export function createContext({ http, subject, concurrency, maxPages }) {
     throw new HarnessError("pull exceeded the page bound");
   };
 
-  ctx.list = async (where, extra = {}) => {
-    const items = [];
-    let after;
-    for (let n = 0; n < maxPages; n++) {
-      const r = await ctx.request("GET", "-/list", {
-        query: { where: where === undefined ? undefined : JSON.stringify(where), ...extra, after },
-      });
-      const p = ctx.json(r, 200, "list");
-      shape.page(p, "list Page");
-      requireThat(
-        p.items.length > 0 || p.cursor === undefined,
-        "A snapshot at its head must carry no cursor",
-      );
-      items.push(...p.items);
-      if (p.cursor === undefined) return items;
-      after = p.cursor;
-    }
-    throw new HarnessError("list exceeded the page bound");
-  };
+  ctx.enumerate = async (where, extra = {}) =>
+    (
+      await ctx.opened(
+        "-/enumerate",
+        { where: where === undefined ? undefined : JSON.stringify(where), ...extra },
+        { what: "enumerate" },
+      )
+    ).items;
 
   // The changefeed's head, walked once from the start and then from where the last walk ended.
   let head;
