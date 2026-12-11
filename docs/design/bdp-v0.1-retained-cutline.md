@@ -18,7 +18,7 @@ PR294 `fd8d7c9e844d357081df4093e440ccdf57dde7d1`. This reuses the existing C1
 paper and [79-section disposition](bdp-v0.1-core-write-disposition.md); it does not
 rebuild that inventory or open a feature area. The paired source is concrete:
 
-- [Canonical CLI entry](../cli-design/bdp-cli.md), using the already reviewed module signatures.
+- [Canonical CLI entry](../../specs/src/bdp-cli.lumen.md), using the already reviewed module signatures.
 - [CLI profile/discovery correspondence](../cli-design/retained-profiles.md).
 - [Positive Core entry](../../specs/profiles/core/retained-core.md) and
   [positive Write entry](../../specs/profiles/write/retained-write.md).

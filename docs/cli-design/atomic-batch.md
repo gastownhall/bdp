@@ -15,7 +15,7 @@ explicit extension. The retained version-1 wire continues to admit only six CRUD
 members; its closed grammar and existing capture semantics are unchanged.
 The older CLI tokenizer, `--name`, `@name` and emit-flag spellings below are
 historical authoring proposals, superseded by the reviewed
-[canonical CLI entry](bdp-cli.md#atomic-batch). They do not authorize raw CLI
+[canonical CLI entry](../../specs/src/bdp-cli.lumen.md#atomic-batch). They do not authorize raw CLI
 input in the current design.
 
 ## Historical authoring recipe

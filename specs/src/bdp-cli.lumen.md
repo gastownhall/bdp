@@ -10,10 +10,10 @@ The `bdp` CLI is a **generic, discovery-driven `rep<T>` client**. Two layers:
   because the connected scope advertises the Issue pack.
 
 This document is the **universal surface**: the primitives and the projection rules. The
-typed surface is specified by each pack ([issue.lumen.md](../../specs/src/packages/issue/issue.lumen.md),
-[stdlib.lumen.md](../../specs/src/packages/stdlib/stdlib.lumen.md)); §"Typed commands" pins how the
+typed surface is specified by each pack ([issue.lumen.md](packages/issue/issue.lumen.md),
+[stdlib.lumen.md](packages/stdlib/stdlib.lumen.md)); §"Typed commands" pins how the
 CLI renders it. The pre-v0.2 beads CLI (Links, History, Transfer, …) is archived in
-[legacy-beads-cli.md](legacy-beads-cli.md) and is NOT part of v0.2.3.
+[legacy-beads-cli.md](../../docs/cli-design/legacy-beads-cli.md) and is NOT part of v0.2.3.
 
 > **Deferred to a later pass** (noted but not specified here): stdin/`--file` input
 > mechanics, the full `--output-mode` mode set, and `pack install`/`uninstall`.
@@ -172,7 +172,7 @@ internal scope *name* (`inmem`, …). `This`/absent and the base URL are the onl
 ## 5. Projection — read-shaping
 
 Every read (`show`, `list`, `revisions`, and the discovered `query`) accepts a **selector**
-that projects the `rep` before it is returned ([core.lumen#selector](../../specs/src/core/core.lumen.md)):
+that projects the `rep` before it is returned ([core.lumen#selector](core/core.lumen.md)):
 
 - `--include <json-pointer>` — keep only these subtrees (repeatable).
 - `--omit <json-pointer>` — drop these subtrees (repeatable).
@@ -366,7 +366,7 @@ A human-friendly name bound to a resource, kept in a well-known registry at
 `/sys/aliases/<name>` (a system resource, like `/sys/changes` / `/sys/capabilities`). An alias
 is a **single-hop, same-scope** pointer (never an alias of an alias, never cross-scope);
 resolving through it is a transparent rewrite — the reply carries `Content-Location` naming the
-target's canonical id. See [core.lumen#Alias](../../specs/src/core/core.lumen.md).
+target's canonical id. See [core.lumen#Alias](core/core.lumen.md).
 
 - `bdp alias <name> <target>` — bind; the shorthand for `set`. **Git-style precedence:** if the
   first argument is a known subcommand (`set`/`unset`/`show`/`list`) it dispatches there, so to
