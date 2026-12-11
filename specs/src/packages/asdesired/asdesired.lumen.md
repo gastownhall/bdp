@@ -194,7 +194,7 @@ Two shapes recur: **one call with arguments built from the flags** (most), and *
 
 From the replay (*The command map*), after rules A and B remove the id lookups:
 - `assign`, `label add`/`remove`, `gate add-waiter`: one `updateIssue`.
-- `set-state`: `createIssue` then `updateIssue` (a state is a label plus an event bead).
+- `set-state`: `createIssue` then `updateIssue`.
 - `promote`: `updateIssue` then `addComment`.
 - `gate check`: `queryIssues` then `closeIssue` per gate due: a read whose result feeds the writes.
 - `mol squash`: `listDependencies`, `deleteIssues`, `createIssue`, `closeIssue`, `updateIssue`: the longest workflow.
