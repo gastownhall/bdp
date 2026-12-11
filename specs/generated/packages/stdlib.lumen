@@ -451,7 +451,7 @@ fn listResources(
     /// description: The sort keys, primary first.
     sort?:   [ Sort ],
 
-    /// description: The most to return; `0` means as many as the scope's `maxLimit` allows.
+    /// description: The most to return, at least `1`; above the scope's `maxLimit`, clamped to it.
     limit?:  integer = 50,
 
     /// description: Projects each resource.
@@ -474,8 +474,8 @@ fn showHistory(
     /// description: The resource.
     resource: ref<any>,
 
-    /// description: The most to return, newest kept; `0` means as many as the scope's `maxLimit` allows.
-    limit?:   integer = 0,
+    /// description: The most to return, newest kept, at least `1`; absent, as many as the scope allows.
+    limit?:   integer,
 
     /// description: Projects each revision.
     select?:  selector

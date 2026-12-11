@@ -1662,7 +1662,7 @@ fn listResources(
     ---: The sort keys, primary first.
     sort?:   [ Sort ],
 
-    ---: The most to return; `0` means as many as the scope's `maxLimit` allows.
+    ---: The most to return, at least `1`; above the scope's `maxLimit`, clamped to it.
     limit?:  integer = 50,
 
     ---: Projects each resource.
@@ -1680,7 +1680,7 @@ applies-to: ["#listResources", "#ListResourcesResult"]
 
 #### One bounded answer
 
-`items` holds the matching resources, in order, at most `limit` of them. `limit: 0` asks for as many as the scope's `ListCaps.maxLimit` ([[core.lumen#ListCaps]]) allows, and a `limit` above `maxLimit` is clamped to it, as every core read is; a `limit` below `0` faults `invalid-parameter` (`400`). `truncated` is `true` exactly when more resources matched than `items` holds. The answer is not resumable and makes no channel.
+`items` holds the matching resources, in order, at most `limit` of them. `limit` is at least `1`; a `limit` below `1` faults `invalid-parameter` (`400`). A `limit` above the scope's `ListCaps.maxLimit` ([[core.lumen#ListCaps]]) is clamped to it, as every core read is; a scope that advertises no `maxLimit` has no ceiling. So a caller that wants as many as the scope allows sends its `maxLimit` when advertised, and otherwise any `limit` at least the number it is prepared to take. `truncated` is `true` exactly when more resources matched than `items` holds. The answer is not resumable and makes no channel.
 
 ```yaml
 id: req.listresources-predicate
@@ -1725,8 +1725,8 @@ fn showHistory(
     ---: The resource.
     resource: ref<any>,
 
-    ---: The most to return, newest kept; `0` means as many as the scope's `maxLimit` allows.
-    limit?:   integer = 0,
+    ---: The most to return, newest kept, at least `1`; absent, as many as the scope allows.
+    limit?:   integer,
 
     ---: Projects each revision.
     select?:  selector
@@ -1743,7 +1743,7 @@ applies-to: ["#showHistory", "#ShowHistoryResult"]
 
 #### Newest first, bounded
 
-`revisions` holds the resource's kept revisions, newest first, at most `limit` of them; when `limit` cuts the list, the newest are kept. `limit: 0` asks for as many as the scope's `ListCaps.maxLimit` ([[core.lumen#ListCaps]]) allows, and a larger `limit` is clamped to it; a `limit` below `0` faults `invalid-parameter` (`400`). `truncated` is `true` exactly when older kept revisions were left out. A retired resource's history includes its tombstone, newest.
+`revisions` holds the resource's kept revisions, newest first, at most `limit` of them; when `limit` cuts the list, the newest are kept. With `limit` absent, the answer holds as many as the scope's `ListCaps.maxLimit` ([[core.lumen#ListCaps]]) allows, or every kept revision when no `maxLimit` is advertised; a larger `limit` is clamped to `maxLimit`, and a `limit` below `1` faults `invalid-parameter` (`400`). `truncated` is `true` exactly when older kept revisions were left out. A retired resource's history includes its tombstone, newest.
 
 ```yaml
 id: req.showhistory-recording
