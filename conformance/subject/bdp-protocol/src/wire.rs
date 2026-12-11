@@ -944,6 +944,7 @@ pub struct WireEnumerateCaps {
     #[serde(default)] pub conditions: Vec<String>,
     #[serde(default)] pub selector: bool,
     #[serde(default)] pub sort: bool,
+    #[serde(rename = "compactFilter", default)] pub compact_filter: bool,
     #[serde(rename = "maxLimit", skip_serializing_if = "Option::is_none", default)] pub max_limit: Option<u32>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1033,9 +1034,9 @@ fn condition_to_str(c: &p::ConditionKind) -> &'static str {
         K::Has => "has",
         K::Missing => "missing",
         K::Contains => "contains",
-        K::ContainsAny => "containsAny",
+        K::ContainsAny => "contains-any",
         K::Excludes => "excludes",
-        K::IsType => "isType",
+        K::IsType => "is-type",
     }
 }
 
@@ -1047,9 +1048,9 @@ fn condition_from_str(s: &str) -> Option<p::ConditionKind> {
         "has" => K::Has,
         "missing" => K::Missing,
         "contains" => K::Contains,
-        "containsAny" => K::ContainsAny,
+        "contains-any" => K::ContainsAny,
         "excludes" => K::Excludes,
-        "isType" => K::IsType,
+        "is-type" => K::IsType,
         _ => return None, // unknown condition kind: drop it rather than invent one
     })
 }
@@ -1070,6 +1071,8 @@ impl WireCoreCapabilities {
                         conditions: l.conditions.iter().map(|k| condition_to_str(k).to_string()).collect(),
                         selector: l.selector,
                         sort: l.sort,
+                        // This binding parses no compact filter syntax.
+                        compact_filter: false,
                         max_limit: l.max_limit,
                     })
                 }

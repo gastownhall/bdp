@@ -1,0 +1,11 @@
+{
+  "read-only": [
+    "core.context"
+  ],
+  "read-write": [
+    "core.discovery",
+    "core.discovery.call",
+    "core.discovery.permanent",
+    "core.discovery.versioned"
+  ]
+}
