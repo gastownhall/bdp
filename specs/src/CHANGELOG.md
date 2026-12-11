@@ -11,6 +11,13 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **`temporarily-unavailable` joins `ProblemCode` (#615).** D.8 named it as the shape for a
+  deliberate backpressure 503, but the closed `ProblemCode` list did not hold it, so no 5xx body
+  validated as a `Problem`. It is now a Core code with its own D.8 `503` row, still off-surface
+  like the rest of the 5xx band. D.8 also says a 5xx answered by something other than the service
+  (a proxy, gateway or load balancer) need not be a Core `Problem`, and a client must not treat a
+  schema mismatch on a 5xx as a protocol fault. Wire change: `ProblemCode` gains one member (19 to
+  20).
 - **`patch`'s `415` has a code: `unsupported-media-type` (#759).** `ProblemCode` gains a
   nineteenth member, and D.8's `415` row names it: a direct `patch` body whose media type is not
   `application/json-patch+json`, or that omits `Content-Type`. Wire change: the `ProblemCode` enum

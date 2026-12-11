@@ -2169,7 +2169,7 @@ The closed set of Core problem codes — Appendix D.9's registry AS A TYPE, so i
 
 ```lumen!
 ---: The closed set of Core problem codes — Appendix D.9's registry AS A TYPE.
-type ProblemCode = "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "channel-not-pullable" | "channel-not-pushable"
+type ProblemCode = "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "channel-not-pullable" | "channel-not-pushable" | "temporarily-unavailable"
 ```
 
 #### `Problem`
@@ -2198,7 +2198,7 @@ type Problem = {
 }
 ```
 
-- `code` — A stable, machine-readable problem code. This Core schema validates exactly the closed [[core.lumen#ProblemCode]] set (the nineteen Core codes, Appendix D.9) — it never widens to admit an extension code. Where a scope offers extensions, an extension-owned code appears in this member but is declared and validated by that extension's own `ProblemCode`, not Core's, so a Core+extensions scope's Problem validates against whichever register owns its code (Core's or an extension's), never both at once.
+- `code` — A stable, machine-readable problem code. This Core schema validates exactly the closed [[core.lumen#ProblemCode]] set (the twenty Core codes, Appendix D.9) — it never widens to admit an extension code. Where a scope offers extensions, an extension-owned code appears in this member but is declared and validated by that extension's own `ProblemCode`, not Core's, so a Core+extensions scope's Problem validates against whichever register owns its code (Core's or an extension's), never both at once.
 - `...` — RFC 9457 §3.2 extension members. `code` and `retry` are BDP's own; a service MAY add others, so a Problem document is open. Closing it would forbid the extensibility this type's own normative note relies on.
 
 ##### Requirements
@@ -4790,15 +4790,19 @@ The body is the value alone; the context rides in the headers.
   conformance point for it. The body is a Problem BY CONVENTION when the origin emits it (it
   MAY carry a `code` and a `retry` member) and MAY be absent when an intermediary does; a
   client MUST treat any 5xx as a generic, possibly-retryable transport/server failure, NEVER
-  a protocol outcome to branch on. `temporarily-unavailable` (503, "up but declining, retry
-  later") is the blessed convention shape for a deliberate backpressure signal, but it is
-  off-surface like the rest of the band — not a declared row and not a registered D.9 code.
+  a protocol outcome to branch on. A 5xx answered by something other than the service (a proxy,
+  gateway or load balancer) need not be a Core `Problem`, and a client MUST NOT treat a schema
+  mismatch on a 5xx as a protocol fault.
+- **503** — `temporarily-unavailable` — the service is up but declining; retry later. It is the
+  shape for a deliberate backpressure signal, and a registered D.9 code, so a 503 the service
+  emits validates as a Core `Problem`. It stays off-surface like the rest of the 5xx band: not
+  declared per-op and not a conformance point.
 
 ### D.9 Problem codes (BDP extension member `code`; stable `type` URIs)
 
 `code`/`retry` are BDP extension members, not RFC 9457 core; each code has a stable
 problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in the Problem `type` member.
-The Core register is the nineteen codes of [[core.lumen#ProblemCode]] — Appendix D.9 AS A
+The Core register is the twenty codes of [[core.lumen#ProblemCode]] — Appendix D.9 AS A
 TYPE, lowered to a JSON `enum`. A consumer derives the register from that schema rather than
 from any prose catalogue; the set is not transcribed here, so there is no second copy to drift.
 (Three more codes are NOT Core codes and NOT in `ProblemCode`: the call-dispatch codes
@@ -4807,5 +4811,4 @@ Types code `type-not-installed`, which belong to the `call` and Types extensions
 extensions are NOT YET WRITTEN, so these three are currently registered NOWHERE — a Core+extensions scope
 MAY emit them, and each gains a declared home when
 its extension lands its own `ProblemCode`. Until then they are deliberately unregistered, by design,
-not promised to extensions that exist. `temporarily-unavailable` is likewise NOT a declared code:
-the 5xx band is off-surface (see D.8 above), a convention shape a scope MAY emit.)
+not promised to extensions that exist.)

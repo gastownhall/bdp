@@ -1611,6 +1611,8 @@ pub fn orphan_codes() -> Vec<String> {
 // `mode-{not-supported,refused}` left Core's D.9 for their packs (`call` and the Types
 // profile advertise under their own packages). A NEW orphan
 // now fails `every_problem_code_has_a_wire_home` until it is given a home or registered here.
+// #615 brought `temporarily-unavailable` back into Core's register with its own D.8 `503` row, so
+// it has a wire home and is not registered here; the 5xx band stays off-surface.
 pub const CODES_WITHOUT_A_WIRE_HOME: &[(&str, &str)] = &[];
 
 /// The field names of the spec's `CoreCapabilities` record — the closed set of primitives that may
@@ -3034,7 +3036,10 @@ mod tests {
         //
         // 18 -> 19: `unsupported-media-type` joins for `patch`'s 415 (#759), so it leaves
         // `DIRECT_CODES_NOT_REGISTERED` and the HTTP register in the same change.
-        const REGISTRY: usize = 19;
+        //
+        // 19 -> 20: `temporarily-unavailable` joins with its own D.8 `503` row (#615); the 5xx band
+        // stays off-surface.
+        const REGISTRY: usize = 20;
         assert!(
             codes.len() == REGISTRY,
             "`$defs/ProblemCode` has {} members, expected {REGISTRY}. {} Either way, re-derive \

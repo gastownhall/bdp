@@ -2442,7 +2442,8 @@
           "rate-limited",
           "capability-not-supported",
           "channel-not-pullable",
-          "channel-not-pushable"
+          "channel-not-pushable",
+          "temporarily-unavailable"
         ]
       },
       "Problem": {
