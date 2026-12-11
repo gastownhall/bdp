@@ -343,3 +343,138 @@ for (const [label, source, message] of [
     assert.match(r.stderr, message);
   });
 }
+
+// G1 `modeOf`, G2 `filters`, G4 `source` (ruled by Donna 2026-12-11, asdesired §G1–G4).
+const g = (body) =>
+  [
+    "module p {",
+    "  /// description: A thing.",
+    "  type Thing {",
+    '    /// extern.cli.filters: [ { flag: "min", arm: "compare", op: "ge" }, { flag: "unset", arm: "missing" } ]',
+    "    n: integer",
+    "  }",
+    "",
+    "  /// description: Make a thing.",
+    "  operation make(",
+    "    /// extern.cli.positional: 0",
+    "    title: string,",
+    "    size?: integer",
+    "  ) -> any",
+    "",
+    body,
+    "}",
+    "",
+  ].join("\n");
+
+const mode = (flag) => `  /// description: Make many.
+  /// extern.cli.modeOf: { of: "p/make", flag: "${flag}" }
+  operation makeMany(
+    /// extern.cli.source: { file: "${flag}", stdin: true }
+    plan: string
+  ) -> any
+`;
+
+test("modeOf, filters and source lower into the catalog", () => {
+  const { r, catalog } = runModules(
+    g(`${mode("many")}
+  /// description: Find things.
+  readonly operation find(
+    /// extern.cli.filters: { from: "p/Thing" }
+    where?: QueryExpr,
+    limit?: integer
+  ) -> any
+`),
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const byPath = Object.fromEntries(catalog.callables.map((c) => [c.path, c]));
+  assert.equal(byPath["p/makeMany"].cli, undefined, "a mode has no command of its own");
+  assert.deepEqual(byPath["p/makeMany"].metadata.extern.cli.modeOf, { of: "p/make", flag: "many" });
+  assert.deepEqual(byPath["p/makeMany"].metadata.extern.cli.parameters.plan.source, {
+    file: "many",
+    stdin: true,
+  });
+  assert.deepEqual(byPath["p/find"].metadata.extern.cli.parameters.where.filters, {
+    from: "p/Thing",
+  });
+  assert.deepEqual(catalog.types[0].metadata.extern.cli.properties.n.filters, [
+    { flag: "min", arm: "compare", op: "ge" },
+    { flag: "unset", arm: "missing" },
+  ]);
+});
+
+for (const [label, body, message] of [
+  ["a mode flag the target already has", mode("size"), /clashes with a flag `p\/make` already has/],
+  [
+    "two modes on one flag",
+    `${mode("many")}\n${mode("many").replace("makeMany", "makeMore")}`,
+    /both claim `--many`/,
+  ],
+  [
+    "a mode of an unknown operation",
+    mode("many").replace('"p/make"', '"p/nope"'),
+    /names no operation in this source/,
+  ],
+  [
+    "a mode with a command of its own",
+    mode("many").replace(
+      "  operation makeMany",
+      '  /// extern.cli.name: "mm"\n  operation makeMany',
+    ),
+    /has no command of its own/,
+  ],
+  [
+    "an empty source",
+    "  /// description: S.\n  operation s(\n    /// extern.cli.source: { }\n    x: string\n  ) -> any\n",
+    /needs `file`, `stdin`, or both/,
+  ],
+  [
+    "two parameters on stdin",
+    "  /// description: S.\n  operation s(\n    /// extern.cli.source: { stdin: true }\n    x: string,\n    /// extern.cli.source: { stdin: true }\n    y: string\n  ) -> any\n",
+    /only one parameter may read stdin/,
+  ],
+  [
+    "a source file flag that clashes",
+    '  /// description: S.\n  operation s(\n    /// extern.cli.source: { file: "x-file" }\n    x: string,\n    xFile?: string\n  ) -> any\n',
+    /clash|comes from both/,
+  ],
+  [
+    "filters on a parameter that is not a QueryExpr",
+    '  /// description: F.\n  operation f(\n    /// extern.cli.filters: { from: "p/Thing" }\n    where?: string\n  ) -> any\n',
+    /goes on a `QueryExpr` parameter/,
+  ],
+  [
+    "filters from an undeclared type",
+    '  /// description: F.\n  operation f(\n    /// extern.cli.filters: { from: "p/Nope" }\n    where?: QueryExpr\n  ) -> any\n',
+    /names no declared type/,
+  ],
+  [
+    "filter flags that clash with the operation's own",
+    '  /// description: F.\n  operation f(\n    /// extern.cli.filters: { from: "p/Thing" }\n    where?: QueryExpr,\n    min?: integer\n  ) -> any\n',
+    /clash with its own flags: min/,
+  ],
+]) {
+  test(`the generator refuses ${label}`, () => {
+    const { r } = runModules(g(body));
+    assert.notEqual(r.status, 0, `${label} was accepted`);
+    assert.match(r.stderr, message);
+  });
+}
+
+for (const [label, filters, message] of [
+  ["a filter arm Core lacks", '[ { flag: "x", arm: "near" } ]', /not a Core condition arm/],
+  ["a compare filter with no op", '[ { flag: "x", arm: "compare" } ]', /needs an `op`/],
+  ["an op on a non-compare arm", '[ { flag: "x", arm: "has", op: "eq" } ]', /needs `arm: compare`/],
+  [
+    "a compare op Core lacks",
+    '[ { flag: "x", arm: "compare", op: "approx" } ]',
+    /needs `arm: compare` and one of/,
+  ],
+]) {
+  test(`the generator refuses ${label}`, () => {
+    const { r } = runModules(
+      `module p {\n  /// description: T.\n  type T {\n    /// extern.cli.filters: ${filters}\n    n: integer\n  }\n}\n`,
+    );
+    assert.notEqual(r.status, 0, `${label} was accepted`);
+    assert.match(r.stderr, message);
+  });
+}

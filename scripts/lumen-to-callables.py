@@ -18,7 +18,7 @@
 # does not type-check against its parameter, or non-contiguous positional slots are errors.
 #
 # Usage: lumen-to-callables.py SRC.lumen [OUT.json [SRC.lumen.md]]
-import re, sys, json, os
+import re, sys, json, os, glob
 
 src_path = sys.argv[1]
 out_path = sys.argv[2] if len(sys.argv) > 2 else None
@@ -81,8 +81,64 @@ src, src_module = unwrap_modules(src)
 
 # the CLI hint vocabulary (bdp#699 ruling, Brianna's bdp-cli layout). Until
 # specs/src/bdp-cli.lumen.md declares it, it is stated here.
-OP_HINTS = {'name', 'aliases', 'hidden'}
-PARAM_HINTS = {'positional', 'flag', 'short', 'default', 'hidden'}
+OP_HINTS = {'name', 'aliases', 'hidden', 'modeOf'}
+PARAM_HINTS = {'positional', 'flag', 'short', 'default', 'hidden', 'filters', 'source'}
+PROPERTY_HINTS = {'positional', 'flag', 'short', 'default', 'hidden', 'filters'}
+FLAG_RE = re.compile(r'[a-z0-9][a-z0-9-]*')
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _condition_arms():
+    """Core's `listCondition` arms and `compare`'s operators, read from the committed core.lumen,
+    so a filter flag's `arm`/`op` is checked against Core itself (G2)."""
+    core = open(os.path.join(ROOT, 'specs/generated/core.lumen'), encoding='utf-8').read()
+    m = re.search(r'^type listCondition is union \{\n(.*?)^\}', core, re.M | re.S)
+    if not m:
+        sys.exit("core.lumen: no `type listCondition is union { … }` to check filter arms against")
+    arms = re.findall(r'^  ([A-Za-z_]\w*)\s*\{', m.group(1), re.M)
+    cm = re.search(r'^  compare\s*\{[^}]*\bop:\s*([^,}]+)', m.group(1), re.M)
+    ops = re.findall(r'"([^"]+)"', cm.group(1)) if cm else []
+    return set(arms), set(ops)
+
+
+def _scalar(v, where):
+    v = v.strip()
+    if len(v) >= 2 and v[0] == v[-1] == '"':
+        return v[1:-1]
+    if v in ('true', 'false'):
+        return v == 'true'
+    if re.fullmatch(r'[\w./-]+', v):
+        return v
+    fail(f"{where}: `{v}` is not a string, a bool or a bare word")
+
+
+def flow_map(raw, where, keys, required=()):
+    """A one-line YAML flow mapping `{ k: v, … }` of scalars, with only the given keys."""
+    raw = raw.strip()
+    if not (raw.startswith('{') and raw.endswith('}')):
+        fail(f"{where}: expected a mapping `{{ … }}`, got `{raw}`")
+    out = {}
+    for part in split_top(raw[1:-1]):
+        if not part:
+            continue
+        k, sep, v = part.partition(':')
+        k = k.strip()
+        if not sep or k not in keys:
+            fail(f"{where}: `{part}` is not one of the keys {sorted(keys)}")
+        if k in out:
+            fail(f"{where}: `{k}` is given twice")
+        out[k] = _scalar(v, where)
+    missing = [k for k in required if k not in out]
+    if missing:
+        fail(f"{where}: missing {', '.join(missing)}")
+    return out
+
+
+def flow_list(raw, where):
+    raw = raw.strip()
+    if not (raw.startswith('[') and raw.endswith(']')):
+        fail(f"{where}: expected a list `[ … ]`, got `{raw}`")
+    return [p for p in split_top(raw[1:-1]) if p]
 HINT_RE = re.compile(r'^\s*/// extern\.cli\.([\w.]+):\s*(.*?)\s*$')
 
 def fail(msg):
@@ -108,6 +164,20 @@ def hint_value(key, raw, where):
         if raw.startswith('-') or not re.fullmatch(r'[a-z0-9][a-z0-9-]*', unquote(raw)):
             fail(f"{where}: `flag` must be a bare long name (no dashes in front), got `{raw}`")
         return unquote(raw)
+    if key == 'modeOf':
+        v = flow_map(raw, where, {'of', 'flag'}, ('of', 'flag'))
+        if not isinstance(v['flag'], str) or not FLAG_RE.fullmatch(v['flag']):
+            fail(f"{where}: `modeOf.flag` must be a bare long name, got `{v['flag']}`")
+        return v
+    if key == 'source':
+        v = flow_map(raw, where, {'file', 'stdin'})
+        if not v:
+            fail(f"{where}: `source` needs `file`, `stdin`, or both")
+        if 'file' in v and (not isinstance(v['file'], str) or not FLAG_RE.fullmatch(v['file'])):
+            fail(f"{where}: `source.file` must be a bare long flag name, got `{v['file']}`")
+        if 'stdin' in v and not isinstance(v['stdin'], bool):
+            fail(f"{where}: `source.stdin` must be true or false")
+        return v
     if key == 'short':
         if not re.fullmatch(r'[A-Za-z]', unquote(raw)):
             fail(f"{where}: `short` must be one letter, got `{raw}`")
@@ -217,7 +287,7 @@ while i < n:
         # Inside modules, the CLI command is the path without its package, each segment's
         # camelCase lowered to a dashed word (`issue/gate/addWaiter` is `gate add-waiter`),
         # unless the source names it.
-        if module and not cli_name and 'name' not in op_hints:
+        if module and not cli_name and 'name' not in op_hints and 'modeOf' not in op_hints:
             cli_name = ' '.join(re.sub(r'(?<!^)(?=[A-Z])', '-', seg).lower()
                                 for seg in module[1:] + (om.group(3),))
             op_hints['name'] = (json.dumps(cli_name), start + 1)
@@ -286,6 +356,7 @@ for op in ops:
         sys.exit(f"{src_path}: `{clis[op['cli']]}` and `{op['name']}` are both the command `{op['cli']}`")
     clis[op['cli']] = op['name']
 
+
 def cli_hints(op, params):
     """The operation's `metadata.extern.cli` block: op-level hints, `mount`, and `parameters`
     keyed by parameter name (only hinted parameters appear)."""
@@ -302,6 +373,26 @@ def cli_hints(op, params):
         out['parameters'] = ps
     return out
 
+def property_filters(raw, where):
+    """G2 on a record property: `[ { flag, arm, op?, short? }, … ]`, `arm` one of Core's
+    `listCondition` arms, `op` one of `compare`'s operators and only with `compare`."""
+    arms, ops = _condition_arms()
+    out = []
+    for item in flow_list(raw, where):
+        f = flow_map(item, where, {'flag', 'arm', 'op', 'short'}, ('flag', 'arm'))
+        if not isinstance(f['flag'], str) or not FLAG_RE.fullmatch(f['flag']):
+            fail(f"{where}: filter flag `{f['flag']}` must be a bare long name")
+        if f['arm'] not in arms:
+            fail(f"{where}: filter `{f['flag']}`: `{f['arm']}` is not a Core condition arm (one of {sorted(arms)})")
+        if f['arm'] == 'compare' and 'op' not in f:
+            fail(f"{where}: filter `{f['flag']}` compares, so it needs an `op` (one of {sorted(ops)})")
+        if 'op' in f and (f['arm'] != 'compare' or f['op'] not in ops):
+            fail(f"{where}: filter `{f['flag']}`: `op: {f['op']}` needs `arm: compare` and one of {sorted(ops)}")
+        if 'short' in f and not re.fullmatch(r'[A-Za-z]', str(f['short'])):
+            fail(f"{where}: filter `{f['flag']}`: `short` must be one letter")
+        out.append(f)
+    return out
+
 def param_block(owner, hinted, types, kind):
     """`{name: {hint: value}}` for hinted parameters or properties, with typed defaults and
     contiguous positional slots from 0."""
@@ -310,9 +401,19 @@ def param_block(owner, hinted, types, kind):
         if pname not in types:
             fail(f"{owner}: CLI hints on `{pname}`, which is not a {kind}")
         h = {}
+        vocab = PARAM_HINTS if kind == 'parameter' else PROPERTY_HINTS
         for key, (raw, line) in hs.items():
-            if key not in PARAM_HINTS:
-                fail(f"line {line}: `extern.cli.{key}` is not a {kind} hint (one of {sorted(PARAM_HINTS)})")
+            if key not in vocab:
+                fail(f"line {line}: `extern.cli.{key}` is not a {kind} hint (one of {sorted(vocab)})")
+            if key == 'filters' and kind == 'parameter':
+                h[key] = flow_map(raw, f"line {line}", {'from'}, ('from',))
+                base = types[pname].strip().rstrip('?').strip()
+                if base != 'QueryExpr':
+                    fail(f"line {line}: `filters` goes on a `QueryExpr` parameter; `{pname}` is `{types[pname]}`")
+                continue
+            if key == 'filters':
+                h[key] = property_filters(raw, f"line {line}")
+                continue
             h[key] = (typed_default(raw, types[pname], f"line {line}") if key == 'default'
                       else hint_value(key, raw, f"line {line}"))
             if key == 'positional':
@@ -353,6 +454,90 @@ while i < n:
     if hinted:
         type_hints.append({"type": tname, "metadata": {"extern": {"cli": {
             "properties": param_block(f"type {tname}", hinted, fields, 'property')}}}})
+
+# --- checks across operations for the G1/G2/G4 hints (Donna, 2026-12-11) -----------------------
+def dashed(name):
+    return re.sub(r'(?<!^)(?=[A-Z])', '-', name).lower()
+
+def _hint(op, pname, key):
+    raw = op['param_hints'].get(pname, {}).get(key)
+    return raw[0] if raw else None
+
+def own_flags(op):
+    """The long flags an operation's command has: each parameter that is not positional, not filled
+    from a source and not a filter bag, by its `flag` or its dashed name; and each `source.file`."""
+    flags = {}
+    for prm in op['params']:
+        n = prm['name']
+        src_raw, filt = _hint(op, n, 'source'), _hint(op, n, 'filters')
+        if src_raw:
+            f = hint_value('source', src_raw, f"operation {op['name']}").get('file')
+            if f:
+                if f in flags:
+                    fail(f"operation {op['name']}: `source.file: {f}` on `{n}` clashes with `--{f}` "
+                         f"(from `{flags[f]}`)")
+                flags[f] = n
+            continue
+        if filt or _hint(op, n, 'positional') is not None:
+            continue
+        f = unquote(_hint(op, n, 'flag') or dashed(n))
+        if f in flags:
+            fail(f"operation {op['name']}: `--{f}` comes from both `{flags[f]}` and `{n}`")
+        flags[f] = n
+    return flags
+
+for op in ops:
+    op['params'] = signature(op['body'])[0]
+by_path = {op['path']: op for op in ops}
+
+declared_types = set()
+for k, line in enumerate(src):
+    tm = TYPE_RE.match(line.strip())
+    if tm:
+        declared_types.add('/'.join(src_module[k] + (tm.group(1),)))
+for other in glob.glob(os.path.join(ROOT, 'specs/generated/packages/*.lumen')):
+    name = os.path.splitext(os.path.basename(other))[0]
+    if name in ('asbuilt', pack):
+        continue
+    for line in open(other, encoding='utf-8'):
+        tm = TYPE_RE.match(line.strip())
+        if tm:
+            declared_types.add(f"{name}/{tm.group(1)}")
+type_filter_flags = {t['type']: {f['flag'] for prop in t['metadata']['extern']['cli']['properties'].values()
+                                 for f in prop.get('filters', [])}
+                     for t in type_hints}
+
+modes = {}
+for op in ops:
+    flags = own_flags(op)
+    stdin = [prm['name'] for prm in op['params'] if _hint(op, prm['name'], 'source')
+             and hint_value('source', _hint(op, prm['name'], 'source'), op['name']).get('stdin')]
+    if len(stdin) > 1:
+        fail(f"operation {op['name']}: only one parameter may read stdin; {', '.join(stdin)} all do")
+    for prm in op['params']:
+        raw = _hint(op, prm['name'], 'filters')
+        if not raw:
+            continue
+        frm = flow_map(raw, f"operation {op['name']}", {'from'}, ('from',))['from']
+        if frm not in declared_types:
+            fail(f"operation {op['name']}: `filters.from: {frm}` names no declared type")
+        clash = sorted(type_filter_flags.get(frm.rsplit('/', 1)[-1], set()) & set(flags))
+        if clash:
+            fail(f"operation {op['name']}: filter flags of `{frm}` clash with its own flags: {', '.join(clash)}")
+    if 'modeOf' in op['op_hints']:
+        raw, line = op['op_hints']['modeOf']
+        mo = hint_value('modeOf', raw, f"line {line}")
+        if op['cli']:
+            fail(f"operation {op['name']}: a `modeOf` operation has no command of its own; drop `extern.cli.name`")
+        target = by_path.get(mo['of'])
+        if not target:
+            fail(f"operation {op['name']}: `modeOf.of: {mo['of']}` names no operation in this source")
+        if mo['flag'] in own_flags(target):
+            fail(f"operation {op['name']}: mode flag `--{mo['flag']}` clashes with a flag `{mo['of']}` already has")
+        key = (mo['of'], mo['flag'])
+        if key in modes:
+            fail(f"operations {modes[key]} and {op['name']} both claim `--{mo['flag']}` on `{mo['of']}`")
+        modes[key] = op['name']
 
 catalog = {"pack": pack, "callables": []}
 for op in ops:
