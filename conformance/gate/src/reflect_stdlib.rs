@@ -9,62 +9,81 @@
 //!   SURFACE  — [`callable_denominator`] derives a member-shape row set from the generated
 //!              `stdlib.callables.json`, pinned by [`expected_reflect_surface`] (7 rows). This is
 //!              the analogue of core `denominator()`; a catalog drift reds [`surface_matches_pin`].
-//!   LEDGER   — `reflect`'s `/// normative:` obligations, read VERBATIM from `stdlib.lumen` by
-//!              [`stdlib_normative_surface`] (core's exact line-strip), registered in
-//!              [`REFLECT_OBLIGATIONS`] and anchored by [`obligations_are_anchored`]: a registered
-//!              text that is reworded in source leaves the parsed set and REDS. The CASES (not the
-//!              surface rows) witness `:457`'s behaviour — bound in [`REFLECT_CASE_BINDINGS`].
+//!   LEDGER   — `reflect`'s obligations, keyed by their stable REQUIREMENT IDs in the live literate
+//!              stdlib (`req.reflect-*`), registered in [`REFLECT_OBLIGATIONS`] and anchored by
+//!              [`obligations_are_anchored`]: a registered id that is renamed or removed in source
+//!              leaves the parsed id-set and REDS. The CASES (not the surface rows) witness the
+//!              Behavioural obligations — bound by id in [`REFLECT_CASE_BINDINGS`].
+//!
+//! ID-KEYED, NOT TEXT-KEYED (gastownhall/bdp#785). The literate stdlib
+//! (`specs/src/packages/stdlib/stdlib.lumen.md`) states requirements as id'd prose sections
+//! (```yaml / `type: requirement` / `id: req.<slug>`), NOT `/// normative:` lines. The id is the
+//! obligation's identity; a prose REWORD under a stable id is a diff-to-review, NOT a new obligation
+//! (the #756 ruling). The id↔prose placement in the source is not uniform (reflect puts the fence
+//! before its heading, other sections after), so this lane keys on the id — never on prose position —
+//! and the human `label` on each registration is authored HERE, not parsed. This replaced the frozen
+//! `/// normative:` text key and the 2026-12-07 fixture, both now deleted.
 //!
 //! THE BINDING (subject ⊨ source). For RC4 the catalog↔source binding is `check-generated.py`
-//! (the required `specification` CI job regenerates `stdlib.callables.json` from `stdlib.lumen` and
-//! diff-fails on drift), so this lane reads the catalog without re-deriving the surface shape from
-//! `stdlib.lumen`. The IN-GATE surface self-containment witness (a `fn reflect` signature parser
-//! cross-checked against the catalog — the analogue of core's `generated_catalog_matches_the_
-//! normative_source`) is DEFERRED to 0.2.4: as a second structural parser of `stdlib.lumen` it is
-//! the phantom-divergence hazard core warns of (lib.rs §"a second, uncoordinated parse"), and it is
-//! redundant while `check-generated.py` stays a required gate over `stdlib.callables.json` — the
-//! named condition under which the deferral holds. NOTE the ledger-text verbatim read below is NOT
-//! that hazard: a `/// normative:` line-strip has no signature parse and no divergence surface.
+//! (the required `specification` CI job regenerates `stdlib.callables.json` from the literate stdlib
+//! and diff-fails on drift), so this lane reads the catalog without re-deriving the surface shape.
+//! The IN-GATE surface self-containment witness (a `fn reflect` signature parser cross-checked
+//! against the catalog — the analogue of core's `generated_catalog_matches_the_normative_source`) is
+//! DEFERRED to 0.2.4: as a second structural parser it is the phantom-divergence hazard core warns of
+//! (lib.rs §"a second, uncoordinated parse"), and it is redundant while `check-generated.py` stays a
+//! required gate. NOTE the id read below is NOT that hazard: it extracts requirement IDS only, with
+//! no signature parse and no divergence surface.
 //!
-//! SCOPE (whole-file parse, counted backlog — Lydia's ruling 2026-12-06). [`stdlib_obligation_ledger`]
-//! parses the WHOLE `stdlib.lumen` (core's verbatim strip, zero new mechanism) and partitions every
-//! `/// normative:` line into REGISTERED — exactly `:457` Behavioural + `:458` Waived — and a visible
-//! counted BACKLOG (every other stdlib callable's obligations: query/search/…/deleteMany). The
-//! backlog is REPORTED, not RC4-blocking; only the two reflect registrations block RC4. Chosen over
-//! a reflect-scoped parse ON PURPOSE: a scoped parse would HIDE how much of stdlib is uncovered
-//! (filter-hides-the-evidence), where counting keeps it measured — and it is core-faithful (core
-//! counts its registration backlog and blocks only on dispositioned lines; the backlog flip is
-//! #545's analogue). SAFETY (load-bearing): register EXACTLY `:457`+`:458`; NEVER blanket-default an
-//! unmatched line to Waived — a future 3rd `reflect` `/// normative:` line falls to the VISIBLE
-//! BACKLOG (triaged, RED under the strict flip), never a silent auto-waive (a new MUST needs triage,
-//! not a default — vet-sweep discipline). The whole backlog + `:458` are a NAMED 0.2.4 full-tier
-//! tracking item (the honesty condition: uncovered stdlib is visible there too).
+//! SCOPE (whole-file id parse, counted backlog — Lydia's ruling 2026-12-06, now in id-space).
+//! [`stdlib_obligation_ledger`] parses the WHOLE live stdlib for its requirement ids
+//! ([`stdlib_requirement_ids`]) and partitions every id into REGISTERED — exactly the four
+//! `req.reflect-*` — and a visible counted BACKLOG (every other stdlib requirement: query/search/
+//! …/deleteMany). The backlog is REPORTED, not RC4-blocking; only the reflect registrations block
+//! RC4. Chosen over a reflect-scoped parse ON PURPOSE: a scoped parse would HIDE how much of stdlib
+//! is uncovered (filter-hides-the-evidence), where counting keeps it measured. SAFETY (load-bearing):
+//! register EXACTLY the four reflect ids; NEVER blanket-default an unmatched id to Waived — a future
+//! stdlib requirement id falls to the VISIBLE BACKLOG (triaged, RED under the strict flip), never a
+//! silent auto-waive (a new MUST needs triage, not a default — vet-sweep discipline). The whole
+//! backlog is a NAMED 0.2.4 full-tier tracking item (the honesty condition: uncovered stdlib is
+//! visible there too).
 //!
-//! Because the parse is whole-file, the parsed set holds ALL SEVEN "Read-or-fault" lines
-//! (`:204/222/258/299/313/374/457`), so the `:457` anchor MUST exact-match the FULL line — a bare
-//! "Read-or-fault" stem would match seven. Whole-file parse makes full-text keying load-bearing.
+//! THE #700 SPLIT. The old `:457` (Behavioural, Read-or-fault / filters / whole-beads / PURE) and
+//! `:458` (member ADDRESSING, Waived) were split by gastownhall/bdp#700 into four live requirements,
+//! re-dispositioned here per the OWNER'S OWN recorded intent (the prior `:457` evidence named #700 as
+//! the mechanism and PURE/writes-nothing as the unobservable residual to Waive):
+//!   - `req.reflect-filters`   → Behavioural — memberType→isType and authority→packageAuthority
+//!                                lowering, witnessed (discrimination + out-of-enum→400 fault).
+//!   - `req.reflect-result`    → Behavioural — whole PackageMember beads, witnessed (return shape +
+//!                                a discovered member round-tripping through `call`).
+//!   - `req.reflect-pure`      → Waived — PURE / writes-nothing is structurally unobservable at this
+//!                                black-box gate (old `:457` residual (b)). The "reads or faults"
+//!                                behaviour sharing its prose is observable only as the filter-domain
+//!                                check, dispositioned under `req.reflect-filters`. 0.2.4 may upgrade
+//!                                via a writes-nothing probe (#701 Partial).
+//!   - `req.reflect-addressing`→ Waived — = old `:458`; the binding node {authority,version},
+//!                                binding→authority resolution, the Package bead, and typeof/istype
+//!                                are DEFERRED to 0.2.4 per the obligation itself.
+//! The one FRESH micro-judgment (vs the owner's recorded intent) is that read-or-fault's observable
+//! witness binds to `req.reflect-filters` rather than `req.reflect-pure`; surfaced for the gate/spec
+//! owner at PR review.
 //!
-//! DEFERRALS, each a NAMED waive with its own 0.2.4 tracking issue (filed at landing) so none is an
-//! invisible deferral: (1) the in-gate surface self-containment witness (above); (2) `:458` the
-//! reflect ADDRESSING obligation — registered [`Disposition::Waived`] below, binding-node /
-//! typeof / istype parked; (3) if the spec owner takes `:457` as Behavioural-with-scoped-evidence,
-//! its PURE-writes-nothing and authority-BINDING-INDEPENDENCE residuals ride #700 (split) / #701
-//! (Partial). The full 73-row stdlib tier is 0.2.4.
+//! THE CASE LABELS are the exact `record(...)` LABEL strings the tier-2 reflect cases emit into
+//! `ran_ok` — NOT the Rust test-fn names. This is a SHARED INTERFACE with the case author (BDP-RS):
+//! a byte-for-byte mismatch leaves the obligation silently un-discharged (fail-closed red), so the
+//! strings are PINNED, not guessed independently on either side. CONFIRMED at source with BDP-RS
+//! (2026-12-07): the `tests/gate.rs` harness records these SPACE-FORM human strings verbatim into
+//! `ran_ok` (the gate's own label convention), NOT the Rust fn names. The live-run is the final
+//! by-construction proof of the match.
 //!
-//! PROOF-STATE. `:457`'s registered text is FINAL: verified verbatim against `stdlib.lumen`
-//! line 457 — the unique "Read-or-fault and PURE" obligation — and signed off by the spec owner
-//! (2026-12-06, keeper review at source), who is NOT rewording it. [`obligations_are_anchored`]
-//! re-reds if the source ever moves (text IS the key), so no re-pin is pending — only that guard.
-//! This lane's own tests prove the CONSUMER-SIDE structural invariants (surface pin, source anchor,
-//! binding uniqueness, whole-file backlog, the no-auto-waive safety). They are NOT ship-with-proof
-//! complete: SHIP-WITH-PROOF closes only when the three bound cases have RUN AND PASSED against a
-//! reflect-implementing subject. Those case BODIES (the wire assertions) live in `tests/gate.rs`,
-//! authored by the reference-impl owner — see [`check_cases_ran`], the integration point — and wait
-//! on the subject re-vendor + live-run. STRICT-vs-SOFT (an uncovered row hard-reds vs reports a
-//! backlog) mirrors the core gate's `BDP_GATE_STRICT` and is the one assertion the stdlib_gate test
-//! leaves pending the spec owner's "pass conformance" ruling.
+//! PROOF-STATE. This lane's own tests prove the CONSUMER-SIDE structural invariants (surface pin,
+//! source id-anchor, binding uniqueness, whole-file backlog, the no-auto-waive safety). They are NOT
+//! ship-with-proof complete: SHIP-WITH-PROOF closes only when the bound cases have RUN AND PASSED
+//! against a reflect-implementing subject. Those case BODIES (the wire assertions) live in
+//! `tests/gate.rs`, authored by the reference-impl owner — see [`check_cases_ran`], the integration
+//! point — and wait on the subject re-vendor + live-run. STRICT-vs-SOFT (an uncovered row hard-reds
+//! vs reports a backlog) mirrors the core gate's `BDP_GATE_STRICT`.
 
-use crate::{Disposition, Registration};
+use crate::Disposition;
 use std::collections::BTreeSet;
 
 /// The generated stdlib callables catalog — the SURFACE source (shape only).
@@ -73,21 +92,9 @@ pub const STDLIB_CALLABLES: &str =
 
 /// The LIVE literate stdlib source — the authoritative requirement-ID set (gastownhall/bdp#785).
 /// Its requirements are id'd prose sections (```yaml / `type: requirement` / `id: req.<slug>`), the
-/// stable obligation identity that replaces the frozen `/// normative:` text key. Read for IDS only
+/// stable obligation identity that replaced the frozen `/// normative:` text key. Read for IDS only
 /// (not a structural signature re-parse), so no phantom-divergence hazard.
 pub const STDLIB_DOC: &str = include_str!("../../../specs/src/packages/stdlib/stdlib.lumen.md");
-
-/// The LEDGER source (`/// normative:` obligation prose): a FROZEN copy of stdlib as it stood on
-/// 2026-12-07, the last plain-`.lumen` authoring. The literate stdlib since states its requirements
-/// as id'd prose sections (`req.reflect-*`), not `/// normative:` lines, so this lane keys on the
-/// frozen text until it is re-keyed to requirement ids (gastownhall/bdp#785).
-pub const STDLIB_LUMEN: &str = include_str!("fixtures/stdlib.frozen-2026-12-07.lumen");
-
-/// `reflect`'s `:457` obligation (filter / read-or-fault / whole-beads), frozen from source. The
-/// fixture is a COPY, not the source — a source reword leaves it stale and reds the anchor.
-pub const REFLECT_457: &str = include_str!("fixtures/reflect_457.normative.txt");
-/// `reflect`'s `:458` obligation (member ADDRESSING) — Waived to 0.2.4 (binding-node, typeof/istype).
-pub const REFLECT_458: &str = include_str!("fixtures/reflect_458.normative.txt");
 
 /// The row key for the stdlib callables lane — member-shape, NOT (op,status). A callable rides core
 /// `call` and has no wire status, so its surface is the catalog's declared member shape.
@@ -176,18 +183,6 @@ pub fn expected_reflect_surface() -> BTreeSet<CallableSurfaceId> {
     .collect()
 }
 
-/// Every `/// normative:` obligation in `stdlib.lumen`, prefix-stripped — core's EXACT line-strip
-/// (`normative_surface` in lib.rs), over the stdlib source. Pure text extraction: NO structural
-/// parse, so NO second-parser / phantom-divergence hazard.
-pub fn stdlib_normative_surface() -> Vec<String> {
-    STDLIB_LUMEN
-        .lines()
-        .map(|l| l.trim_start())
-        .filter(|l| l.starts_with("/// normative:"))
-        .map(|l| l["/// normative:".len()..].trim().to_string())
-        .collect()
-}
-
 /// Every requirement id declared in the LIVE literate stdlib (`STDLIB_DOC`). A requirement is a
 /// ```yaml fence carrying BOTH `type: requirement` and an `id: req.<slug>`; the id is the stable
 /// obligation identity (#785). Fence-aware ON PURPOSE: the source carries one PROSE mention of
@@ -229,88 +224,116 @@ pub fn stdlib_requirement_ids() -> BTreeSet<String> {
     ids
 }
 
-/// `reflect`'s registered obligations. `:457` Behavioural (witnessed by the cases below); `:458`
-/// Waived to 0.2.4. VISIBLE registration of both — an unregistered reflect obligation would be an
-/// invisible deferral.
-pub const REFLECT_OBLIGATIONS: &[Registration] = &[
-    Registration {
-        text: REFLECT_457,
+/// A reflect obligation, keyed by its stable requirement id in the live literate stdlib (#785).
+/// `label` is a human-readable one-line gloss authored HERE — NOT a parsed prose span (the source's
+/// fence↔prose placement is not uniform, so the id, not position, is the identity). `disposition`
+/// and `evidence` carry the same meaning as core's `Registration`.
+pub struct ReflectRegistration {
+    /// The stable `req.<slug>` id; must be present in [`stdlib_requirement_ids`] (anchor).
+    pub id: &'static str,
+    /// One-line human gloss of the obligation (documentation; not the key, not source-pinned).
+    pub label: &'static str,
+    /// SurfaceBearing / Behavioural / Waived — as core's `Disposition`.
+    pub disposition: Disposition,
+    /// The witness (Behavioural) or the issue/reason (Waived).
+    pub evidence: &'static str,
+}
+
+/// `reflect`'s registered obligations — the four `req.reflect-*` of the #700 split, each with its
+/// disposition. VISIBLE registration of all four: an unregistered reflect obligation would be an
+/// invisible deferral. Dispositions trace to the prior `:457`/`:458` evidence (see the #700 SPLIT
+/// note in the module header).
+pub const REFLECT_OBLIGATIONS: &[ReflectRegistration] = &[
+    ReflectRegistration {
+        id: "req.reflect-filters",
+        label: "memberType and authority filters lower to isType / packageAuthority",
         disposition: Disposition::Behavioural,
-        evidence: "reflect :457 Read-or-fault / PURE / memberType-filter / whole-bead. CORE \
-                   witnessed by passing stdlib_gate cases (bound in REFLECT_CASE_BINDINGS): \
-                   memberType-filter discrimination (operation->nonempty, type/channel->empty, \
-                   absent->all) + authority discrimination (own-authority->nonempty, \
-                   unused->empty) + whole-PackageMember return [reflect_declares_and_serves_\
-                   its_members]; read-or-fault on an out-of-enum memberType -> 400 \
-                   invalid-parameter, NOT a return-all [reflect_rejects_out_of_enum_member_type]; \
-                   a reflect-discovered member then invoked round-trips through call \
-                   [reflect_round_trips_through_call]. RESIDUALS (RC4, named, NOT witnessed): \
-                   (b) PURE/writes-nothing -- structurally unobservable at this black-box gate; \
-                   (d) authority binding-INDEPENDENCE -- vacuous at a single binding. Both -> \
-                   0.2.4: #700 per-clause split + #701 Partial. Disposition precedent: list_sort \
-                   (lib.rs), not #430 item-14. Text is the spec owner's FINAL :457 wording, \
-                   verified verbatim at stdlib.lumen:457 (keeper sign-off 2026-12-06); the anchor \
-                   test re-reds if source ever moves.",
+        evidence: "req.reflect-filters — witnessed by passing stdlib_gate cases (bound in \
+                   REFLECT_CASE_BINDINGS): memberType-filter discrimination (operation->nonempty, \
+                   type/channel->empty, absent->all) + authority discrimination (own-authority->\
+                   nonempty, unused->empty) [reflect declares and serves its members]; and \
+                   read-or-fault on an out-of-enum memberType -> 400 invalid-parameter, NOT a \
+                   return-all [reflect rejects out-of-enum member type] — the observable \
+                   filter-domain check that the shared 'reads or faults' prose names. Disposition \
+                   precedent: list_sort (lib.rs), not #430 item-14.",
     },
-    Registration {
-        text: REFLECT_458,
+    ReflectRegistration {
+        id: "req.reflect-result",
+        label: "Results are whole PackageMember beads",
+        disposition: Disposition::Behavioural,
+        evidence: "req.reflect-result — witnessed: the whole-PackageMember return shape [reflect \
+                   declares and serves its members], and a reflect-discovered member then invoked \
+                   round-trips through core `call` [reflect round-trips through call]. The `select?` \
+                   projection rides the generic enumerate path and is not re-asserted here.",
+    },
+    ReflectRegistration {
+        id: "req.reflect-pure",
+        label: "reflect only reads and is PURE (writes nothing)",
         disposition: Disposition::Waived,
-        evidence: "reflect member ADDRESSING (/sys/packages/<binding>/<name>): the binding node \
-                   {authority,version}, binding->authority resolution, the Package bead, and \
-                   typeof/istype are all DEFERRED to 0.2.4 per the obligation itself. Tracking \
-                   issue filed at landing; XFAIL, binds to nothing.",
+        evidence: "req.reflect-pure — PURE / writes-nothing is structurally UNOBSERVABLE at this \
+                   black-box gate (the old :457 residual (b), isolated as its own clause by \
+                   gastownhall/bdp#700). The 'reads or faults' behaviour sharing this requirement's \
+                   prose is observable only as the filter-domain check, which is dispositioned \
+                   Behavioural under req.reflect-filters. 0.2.4: a writes-nothing probe (#701 \
+                   Partial) could upgrade this to Behavioural. Binds to nothing.",
+    },
+    ReflectRegistration {
+        id: "req.reflect-addressing",
+        label: "member addressing /sys/packages/<binding>/<name>; binding node + typeof/istype",
+        disposition: Disposition::Waived,
+        evidence: "req.reflect-addressing (= the old :458) — the binding node {authority,version}, \
+                   binding->authority resolution, the Package bead, and the typeof/istype reflect \
+                   verbs are all DEFERRED to 0.2.4 per the obligation itself (experimental/package.\
+                   lumen). Tracking issue filed at landing; XFAIL, binds to nothing.",
     },
 ];
 
-/// Each entry binds an obligation (by a stable, unambiguous SUBSTRING of its text, backtick-free)
-/// to the case LABELS that discharge it — core's `OBLIGATION_CASE_BINDINGS` shape. The stdlib_gate
-/// requires every label here to have RUN AND PASSED (be in `ran_ok`). The key
-/// "Read-or-fault and PURE" is UNIQUE to reflect's obligation: the bare "Read-or-fault" stem recurs
-/// across other stdlib obligations (they sit in the visible backlog), but only reflect's carries
-/// "and PURE", so the key cannot collide — `every_binding_key_is_unique` enforces that by
-/// construction over the parsed source, not by this prose.
-///
-/// The VALUES are the exact `record(...)` LABEL strings the tier-2 reflect cases emit into
-/// `ran_ok` — NOT the Rust test-fn names. This is a SHARED INTERFACE with the case author
-/// (BDP-RS): a byte-for-byte mismatch leaves the obligation silently un-discharged (fail-closed
-/// red), so these three strings are PINNED, not guessed independently on either side. CONFIRMED
-/// at source with BDP-RS (2026-12-07): the `tests/gate.rs` harness records these SPACE-FORM human
-/// strings verbatim into `ran_ok` — the gate's own label convention (all 36 existing `record(...)`
-/// labels are space-form, none snake_case), NOT the Rust fn names. The fn-name spelling was a
-/// draft-phase claim that never matched the wiring; it was pinned here briefly and corrected once
-/// the canary case surfaced the drift. The live-run is the final by-construction proof of the match.
-pub const REFLECT_CASE_BINDINGS: &[(&str, &[&str])] = &[(
-    "Read-or-fault and PURE",
-    &[
-        "reflect declares and serves its members",
-        "reflect round-trips through call",
-        "reflect rejects out-of-enum member type",
-    ],
-)];
+/// Each entry binds a Behavioural obligation (by its stable `req.<slug>` id) to the case LABELS that
+/// discharge it — core's `OBLIGATION_CASE_BINDINGS` shape, now id-keyed (no stem-collision risk).
+/// A label may witness more than one obligation. The VALUES are the exact `record(...)` LABEL
+/// strings the tier-2 reflect cases emit into `ran_ok` — a SHARED INTERFACE with the case author
+/// (BDP-RS); a byte mismatch leaves the obligation silently un-discharged (fail-closed red), so
+/// these strings are PINNED. Only Behavioural ids appear here; the two Waived ids bind to nothing.
+pub const REFLECT_CASE_BINDINGS: &[(&str, &[&str])] = &[
+    (
+        "req.reflect-filters",
+        &[
+            "reflect declares and serves its members",
+            "reflect rejects out-of-enum member type",
+        ],
+    ),
+    (
+        "req.reflect-result",
+        &[
+            "reflect declares and serves its members",
+            "reflect round-trips through call",
+        ],
+    ),
+];
 
-/// The stdlib obligation ledger over the WHOLE-file parse: the REGISTERED reflect obligations
-/// (dispositioned) and the visible counted BACKLOG — every other stdlib `/// normative:` line.
-/// Core-faithful (mirrors `obligation_ledger`): the backlog is counted and reported, NOT
-/// RC4-blocking; it reds only under the strict flip (0.2.4 full-tier).
+/// The stdlib obligation ledger over the WHOLE-file id parse: the REGISTERED reflect obligations
+/// (dispositioned) and the visible counted BACKLOG — every other stdlib requirement id. Core-faithful
+/// (mirrors `obligation_ledger`): the backlog is counted and reported, NOT RC4-blocking; it reds only
+/// under the strict flip (0.2.4 full-tier).
 #[derive(Debug, Default)]
 pub struct StdlibLedger {
-    /// Present in `stdlib.lumen` AND registered here — reflect's two, each with its disposition.
+    /// Declared in the live stdlib AND registered here — reflect's four, each with its disposition.
     pub registered: Vec<(String, Disposition)>,
-    /// Present in `stdlib.lumen`, NOT registered — the counted backlog (the non-reflect tier, and
-    /// any future un-triaged reflect line). Reported, not RC4-blocking.
+    /// Declared in the live stdlib, NOT registered — the counted backlog (every non-reflect stdlib
+    /// requirement, and any future un-triaged reflect id). Reported, not RC4-blocking.
     pub backlog: Vec<String>,
 }
 
-/// Partition the whole-file normative parse into registered vs backlog. Registration is by EXACT
-/// full-text match against the two [`REFLECT_OBLIGATIONS`] — no stem match, NO blanket default: an
-/// unmatched line goes to the VISIBLE backlog, never to a silent Waive (the load-bearing safety
-/// rule — a new MUST needs triage, not a default).
+/// Partition the whole-file requirement-id parse into registered vs backlog. Registration is by EXACT
+/// id match against the four [`REFLECT_OBLIGATIONS`] — NO blanket default: an unregistered id goes to
+/// the VISIBLE backlog, never to a silent Waive (the load-bearing safety rule — a new MUST needs
+/// triage, not a default).
 pub fn stdlib_obligation_ledger() -> StdlibLedger {
     let mut l = StdlibLedger::default();
-    for text in stdlib_normative_surface() {
-        match REFLECT_OBLIGATIONS.iter().find(|r| r.text.trim() == text) {
-            Some(r) => l.registered.push((text, r.disposition)),
-            None => l.backlog.push(text),
+    for id in stdlib_requirement_ids() {
+        match REFLECT_OBLIGATIONS.iter().find(|r| r.id == id) {
+            Some(r) => l.registered.push((id, r.disposition)),
+            None => l.backlog.push(id),
         }
     }
     l
@@ -333,47 +356,44 @@ pub fn surface_matches_pin() -> Result<(), String> {
     }
 }
 
-/// Every registered obligation text is present VERBATIM in `stdlib.lumen` (registered ⊆ parsed).
-/// A reword in source drops the registered text from the parsed set and reds here — the counted
-/// gate that makes the registration source-bound.
+/// Every registered obligation id is DECLARED in the live stdlib (registered ⊆ parsed id-set). A
+/// reflect requirement renamed or removed in source drops its id from the parsed set and reds here —
+/// the counted gate that makes the registration source-bound.
 pub fn obligations_are_anchored() -> Result<(), String> {
-    let parsed = stdlib_normative_surface();
-    let mut unanchored = Vec::new();
-    for r in REFLECT_OBLIGATIONS {
-        if !parsed.iter().any(|p| p == r.text.trim()) {
-            unanchored.push(&r.text[..r.text.len().min(48)]);
-        }
-    }
+    let ids = stdlib_requirement_ids();
+    let unanchored: Vec<&str> = REFLECT_OBLIGATIONS
+        .iter()
+        .map(|r| r.id)
+        .filter(|id| !ids.contains(*id))
+        .collect();
     if unanchored.is_empty() {
         Ok(())
     } else {
         Err(format!(
-            "registered obligation(s) not found verbatim in stdlib.lumen (reworded or mis-pinned): {unanchored:?}"
+            "registered reflect obligation id(s) not declared in stdlib.lumen.md (renamed/removed): {unanchored:?}"
         ))
     }
 }
 
-/// Every binding key matches EXACTLY ONE registered obligation (no stem collision), and binds only
-/// a Behavioural obligation (a Waived one binds to nothing).
+/// Every binding id matches EXACTLY ONE registered obligation, and that obligation is Behavioural
+/// (a Waived one binds to nothing).
 pub fn every_binding_key_is_unique() -> Result<(), String> {
-    for (key, _labels) in REFLECT_CASE_BINDINGS {
-        let matches: Vec<&Registration> = REFLECT_OBLIGATIONS
-            .iter()
-            .filter(|r| r.text.contains(key))
-            .collect();
+    for (id, _labels) in REFLECT_CASE_BINDINGS {
+        let matches: Vec<&ReflectRegistration> =
+            REFLECT_OBLIGATIONS.iter().filter(|r| r.id == *id).collect();
         match matches.as_slice() {
             [r] => {
                 if r.disposition != Disposition::Behavioural {
                     return Err(format!(
-                        "binding key {key:?} matches a {:?} obligation; only Behavioural binds",
+                        "binding id {id:?} matches a {:?} obligation; only Behavioural binds",
                         r.disposition
                     ));
                 }
             }
-            [] => return Err(format!("binding key {key:?} matches NO registered obligation")),
+            [] => return Err(format!("binding id {id:?} matches NO registered obligation")),
             many => {
                 return Err(format!(
-                    "binding key {key:?} matches {} obligations (ambiguous — use a longer key)",
+                    "binding id {id:?} matches {} obligations (duplicate registration)",
                     many.len()
                 ))
             }
@@ -386,20 +406,15 @@ pub fn every_binding_key_is_unique() -> Result<(), String> {
 /// and no Waived obligation is bound.
 pub fn behavioural_obligations_are_bound() -> Result<(), String> {
     for r in REFLECT_OBLIGATIONS {
-        let bound = REFLECT_CASE_BINDINGS
-            .iter()
-            .any(|(key, _)| r.text.contains(key));
+        let bound = REFLECT_CASE_BINDINGS.iter().any(|(id, _)| *id == r.id);
         match r.disposition {
             Disposition::Behavioural if !bound => {
-                return Err(format!(
-                    "Behavioural obligation {:?} has no case binding",
-                    &r.text[..r.text.len().min(48)]
-                ))
+                return Err(format!("Behavioural obligation {:?} has no case binding", r.id))
             }
             Disposition::Waived if bound => {
                 return Err(format!(
                     "Waived obligation {:?} is bound to a case — a Waived obligation binds to nothing",
-                    &r.text[..r.text.len().min(48)]
+                    r.id
                 ))
             }
             _ => {}
@@ -408,23 +423,23 @@ pub fn behavioural_obligations_are_bound() -> Result<(), String> {
     Ok(())
 }
 
-/// INTEGRATION POINT for `tests/gate.rs`: after the three `reflect` cases run against a live subject
-/// and their stable labels join `ran_ok`, this asserts every label bound to a Behavioural obligation
-/// ran and passed — mirroring core's `tier1_gate` obligation check. The case BODIES (wire assertions)
-/// are authored by the reference-impl owner; this lane owns only the denominator, the ledger, and
-/// this binding discipline.
+/// INTEGRATION POINT for `tests/gate.rs`: after the `reflect` cases run against a live subject and
+/// their stable labels join `ran_ok`, this asserts every label bound to a Behavioural obligation ran
+/// and passed — mirroring core's `tier1_gate` obligation check. The case BODIES (wire assertions) are
+/// authored by the reference-impl owner; this lane owns only the denominator, the ledger, and this
+/// binding discipline.
 pub fn check_cases_ran(ran_ok: &BTreeSet<String>) -> Result<(), String> {
-    let mut missing = Vec::new();
-    for (key, labels) in REFLECT_CASE_BINDINGS {
+    let mut missing: Vec<(&str, &str)> = Vec::new();
+    for (id, labels) in REFLECT_CASE_BINDINGS {
         let behavioural = REFLECT_OBLIGATIONS
             .iter()
-            .any(|r| r.text.contains(key) && r.disposition == Disposition::Behavioural);
+            .any(|r| r.id == *id && r.disposition == Disposition::Behavioural);
         if !behavioural {
             continue;
         }
         for l in *labels {
             if !ran_ok.contains(*l) {
-                missing.push(*l);
+                missing.push((id, l));
             }
         }
     }
@@ -432,8 +447,7 @@ pub fn check_cases_ran(ran_ok: &BTreeSet<String>) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "obligation {:?}: bound case(s) did not run+pass: {missing:?}",
-            REFLECT_CASE_BINDINGS[0].0
+            "bound case(s) did not run+pass (obligation_id, label): {missing:?}"
         ))
     }
 }
@@ -472,35 +486,44 @@ mod tests {
         assert_eq!(expected_reflect_surface().len(), 7);
     }
 
-    /// Both registered obligations are present verbatim in stdlib.lumen (the ∈-anchor; reword⇒red).
+    /// All four registered obligation ids are declared in the live stdlib (the id-anchor; rename or
+    /// removal ⇒ red).
     #[test]
-    fn both_reflect_obligations_are_source_anchored() {
+    fn all_reflect_obligation_ids_are_source_anchored() {
         obligations_are_anchored().unwrap();
     }
 
-    /// The binding key is :457-unique (the 7-way "Read-or-fault" stem collision is real in
-    /// stdlib.lumen; "and PURE" disambiguates).
+    /// Each binding id matches exactly one registered obligation and it is Behavioural.
     #[test]
-    fn the_binding_key_is_unambiguous_and_behavioural() {
+    fn every_binding_id_matches_one_behavioural_obligation() {
         every_binding_key_is_unique().unwrap();
     }
 
-    /// :457 Behavioural is bound; :458 Waived binds to nothing — no invisible deferral, no
-    /// half-true registration.
+    /// The two Behavioural obligations are bound; the two Waived bind to nothing — no invisible
+    /// deferral, no half-true registration.
     #[test]
     fn dispositions_and_bindings_agree() {
         behavioural_obligations_are_bound().unwrap();
     }
 
-    /// `reflect` carries EXACTLY two `/// normative:` lines, both registered — the scope assumption
-    /// the ∈-only anchor rests on for RC4.
+    /// `reflect` carries EXACTLY the four #700-split requirements — 2 Behavioural + 2 Waived — all
+    /// declared in the live source.
     #[test]
-    fn reflect_has_exactly_two_registered_obligations() {
-        assert_eq!(REFLECT_OBLIGATIONS.len(), 2);
-        // Both :457 and :458 are present in the parsed surface (sanity on the fixtures vs source).
-        let parsed = stdlib_normative_surface();
-        assert!(parsed.iter().any(|p| p == REFLECT_457.trim()));
-        assert!(parsed.iter().any(|p| p == REFLECT_458.trim()));
+    fn reflect_has_exactly_four_registered_obligations() {
+        assert_eq!(REFLECT_OBLIGATIONS.len(), 4);
+        let behavioural = REFLECT_OBLIGATIONS
+            .iter()
+            .filter(|r| r.disposition == Disposition::Behavioural)
+            .count();
+        let waived = REFLECT_OBLIGATIONS
+            .iter()
+            .filter(|r| r.disposition == Disposition::Waived)
+            .count();
+        assert_eq!((behavioural, waived), (2, 2), "expected 2 Behavioural + 2 Waived");
+        let ids = stdlib_requirement_ids();
+        for r in REFLECT_OBLIGATIONS {
+            assert!(ids.contains(r.id), "registered id {} not in source", r.id);
+        }
     }
 
     /// The integration check fails closed when a bound case did not run, and passes when all did.
@@ -508,60 +531,49 @@ mod tests {
     fn check_cases_ran_is_fail_closed() {
         let empty = BTreeSet::new();
         assert!(check_cases_ran(&empty).is_err());
-        let all: BTreeSet<String> = REFLECT_CASE_BINDINGS[0]
-            .1
+        let all: BTreeSet<String> = REFLECT_CASE_BINDINGS
             .iter()
-            .map(|s| s.to_string())
+            .flat_map(|(_, labels)| labels.iter().map(|s| s.to_string()))
             .collect();
         assert!(check_cases_ran(&all).is_ok());
     }
 
-    /// Lydia's whole-file-parse ruling: the ledger registers EXACTLY the two reflect obligations
-    /// and leaves every other stdlib `/// normative:` line in a VISIBLE, non-empty counted backlog —
-    /// not scoped away (filter-hides-the-evidence), not silently waived. The backlog is the named
-    /// 0.2.4 full-tier tracking item; it is reported, not RC4-blocking.
+    /// Lydia's whole-file-parse ruling, in id-space: the ledger registers EXACTLY the four reflect
+    /// obligations and leaves every other stdlib requirement id in a VISIBLE, non-empty counted
+    /// backlog — not scoped away (filter-hides-the-evidence), not silently waived. The backlog is the
+    /// named 0.2.4 full-tier tracking item; it is reported, not RC4-blocking.
     #[test]
     fn the_backlog_is_counted_and_visible() {
         let l = stdlib_obligation_ledger();
-        assert_eq!(l.registered.len(), 2, "exactly :457 + :458 are registered");
+        assert_eq!(l.registered.len(), 4, "exactly the four req.reflect-* are registered");
         assert!(
             !l.backlog.is_empty(),
-            "the non-reflect stdlib obligations must remain a visible counted backlog, not hidden"
+            "the non-reflect stdlib requirements must remain a visible counted backlog, not hidden"
         );
-        // The parse is whole-file: registered + backlog account for every parsed line, no silent drop.
+        // The parse is whole-file: registered + backlog account for every requirement id, no drop.
         assert_eq!(
             l.registered.len() + l.backlog.len(),
-            stdlib_normative_surface().len(),
-            "whole-file parse: every normative line lands in registered OR backlog"
+            stdlib_requirement_ids().len(),
+            "whole-file parse: every requirement id lands in registered OR backlog"
         );
-        // No backlog entry is one of reflect's two (no double-count, no auto-disposition of them).
-        assert!(!l
-            .backlog
-            .iter()
-            .any(|t| t == REFLECT_457.trim() || t == REFLECT_458.trim()));
+        // No backlog entry is one of reflect's four (no double-count, no auto-disposition of them).
+        let reflect_ids: BTreeSet<&str> = REFLECT_OBLIGATIONS.iter().map(|r| r.id).collect();
+        assert!(!l.backlog.iter().any(|t| reflect_ids.contains(t.as_str())));
     }
 
-    /// SAFETY (load-bearing): registration is EXACT full-text, never a stem match or blanket default.
-    /// The sibling "Read-or-fault" lines that share :457's stem are NOT registered — they fall to the
-    /// visible backlog, proving an un-triaged MUST is never silently waived.
+    /// SAFETY (load-bearing): registration is by EXACT id, never a blanket default. A known
+    /// non-reflect requirement (`req.query-safe`) sits in the visible backlog — proving an
+    /// un-triaged MUST is never silently waived — and the registered set is EXACTLY the four
+    /// reflect ids.
     #[test]
-    fn registration_is_exact_full_text_never_stem_or_default() {
+    fn registration_is_by_exact_id_never_default() {
         let l = stdlib_obligation_ledger();
-        // Among the registered, the only "Read-or-fault" line is :457 itself (its full text), not the
-        // six stem-siblings — those are counted in the backlog.
-        let registered_rof = l
-            .registered
-            .iter()
-            .filter(|(t, _)| t.contains("Read-or-fault"))
-            .count();
-        assert_eq!(
-            registered_rof, 1,
-            "only :457's full text registers; the stem-siblings stay in the backlog, never auto-waived"
-        );
-        let backlog_rof = l.backlog.iter().filter(|t| t.contains("Read-or-fault")).count();
         assert!(
-            backlog_rof >= 1,
-            "the sibling Read-or-fault obligations are visibly counted, not swallowed"
+            l.backlog.iter().any(|t| t == "req.query-safe"),
+            "a known non-reflect requirement must be visibly counted in the backlog, never auto-waived"
         );
+        let registered_ids: BTreeSet<&str> = l.registered.iter().map(|(t, _)| t.as_str()).collect();
+        let expected: BTreeSet<&str> = REFLECT_OBLIGATIONS.iter().map(|r| r.id).collect();
+        assert_eq!(registered_ids, expected, "registered set is exactly the four reflect ids");
     }
 }
