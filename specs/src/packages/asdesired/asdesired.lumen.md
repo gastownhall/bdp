@@ -164,6 +164,74 @@ Two smaller findings from the same trace:
 
 > **Ruled** — Donna, 2026-12-11. Two operations, `listResources` and `queryResources`: every top-level command needs an operation with a high-fidelity parameter and output projection, so their signatures differ as their commands do (until there is aliasing). A generalizing `eval` over list, query and count was sketched and dropped: "way too hard and YAGNI". The four commands get an automated 1:1 projection instead (*Full drafts*).
 
+## Input for the batch design (for Donna and Rachel)
+
+> **Open** — Gathered by Brianna, 2026-12-11, for the wrapper-bodies-lower-to-batch design. Measured facts only; no design here. Each item says where it was read.
+
+### 1. The wrapper corpus: bd already sends most one-liners as one or two calls
+
+bd's BDP routes (`cmd/bd/bdp_generic_*.go` on donnabox/beads#8765) already express about 25 commands as one primitive or stdlib call. Each is a candidate body, written as calls:
+
+| command | what bd sends over BDP today |
+|---|---|
+| `bd priority ID N` | one `patch` of `priority` (= `bd update ID --priority N`) |
+| `bd q TITLE` | one `create` (= `bd create`), printing only the id |
+| `bd tag ID LABEL`, `bd label add` | one `put` of the `stdlib/Label` whose id is made from its key |
+| `bd label remove` | one `delete` of that Label |
+| `bd label list ID` | one list of the Labels on ID |
+| `bd comment`, `bd comments add` | one `create` of a `stdlib/Comment` pointing at the issue; the author comes from the request |
+| `bd comments ID` | one list of the Comments on ID, by birth time then id |
+| `bd kv set` / `get` / `clear` / `list` | `stdlib/kv/*`, or a `put` / `get` / `put` of the empty value / a list |
+| `bd remember` / `recall` / `forget` / `memories` | `memory/*`, or a `put` / `get` / guarded `delete` / a list |
+| `bd edit ID` | a `get`, then a `patch` guarded on the revision read (read-modify-write) |
+| `bd versions ID`, `bd history ID` | `revisions`, read to the end |
+| `bd count`, `bd search`, `bd stale`, `bd status` | one `stdlib/count` or `stdlib/query` with a built predicate |
+| `bd note` | REFUSED: appending to a text member is a read then a write, or an operation that appends, and none is declared |
+
+Two shapes recur: **one call with arguments built from the flags** (most), and **read, then a write guarded on what was read** (`edit`, and `note` if it is built).
+
+### 2. The asbuilt wrappers that still compose several v0 calls
+
+From the replay (*The command map*), after rules A and B remove the id lookups:
+- `assign`, `label add`/`remove`, `gate add-waiter`: one `updateIssue`.
+- `set-state`: `createIssue` then `updateIssue` (a state is a label plus an event bead).
+- `promote`: `updateIssue` then `addComment`.
+- `gate check`: `queryIssues` then `closeIssue` per gate due: a read whose result feeds the writes.
+- `mol squash`: `listDependencies`, `deleteIssues`, `createIssue`, `closeIssue`, `updateIssue`: the longest workflow.
+
+`gate check` and `mol squash` need a later call to use an earlier call's result.
+
+### 3. What batch carries today: `stdlib/batch`
+
+`batch(items: [BatchItem], atomic: bool = false) -> [BatchResult]` (stdlib.lumen.md §2.4):
+- an item is `{id, op, arguments}`: `op` is a primitive name or an operation path; the target is an ordinary argument;
+- each result is `{id, outcome}`; `atomic: true` is all or nothing, with the rolled-back siblings reported `canceled`;
+- items apply in array order; one scope per batch; a nested batch faults.
+
+**What it lacks, measured against its users:** a later item cannot refer to what an earlier item produced. It has no binding from an item's result to a later item's argument.
+
+### 4. What `applyBatch` adds, and which parts its one caller uses
+
+Its only caller is `bd create --graph` (gc's molecule pour and dispatch). See the `bd batch` section in *Operations, one per command*. The load-bearing parts:
+- **Keys:** a `create` item may carry a plan-local `key`. Later items address that row by key; an existing row by id. A key reaches BACKWARD only, except a create's `metadata_refs`, which may reach forward or to itself.
+- **Key → id map in the answer:** the one fact the request cannot carry, and the only part of the answer gc reads.
+- **All or nothing,** with an END GATE: after every item lands, every scheduling edge the request added is re-checked against the parent-child closure the whole request produced.
+- **Ordered, never reordered:** "clear the old blockers, then set the new" is a sequence.
+- **Item kinds used:** `create`, `dep_add`, and `update` for the assignee only (`assign_after_create`: assigned last, so the assignment lands once the graph exists). `close` is never used.
+- **Limits:** 1000 items; a large request gets a longer deadline.
+- **One failure names the item:** there are no per-item outcomes; the problem carries the failing item.
+
+### 5. `bd batch`'s own grammar
+
+A line script parsed by bd: `close <id> [reason]`, `update <id> k=v...` (status, priority, title, assignee, force), `create <type> <priority> <title>`, `dep add <from> <to> [type]`, `dep remove <from> <to>`. Over BDP today bd sends the `create` and `update` (status, priority, title) lines as one atomic `stdlib/batch`, and refuses the batch for `close`, `dep add`, `dep remove` and assignee, which are issue behavior.
+
+### 6. Questions the measurements raise
+
+- **References between items.** `stdlib/batch` has none; `applyBatch`'s keys are its most-used feature. If a body's calls lower to batch, a body that uses one call's result in the next needs this.
+- **Outcomes.** `stdlib/batch` reports one outcome per item; `applyBatch` reports one failure for the whole request. A wrapper body presumably answers one value: which item's?
+- **Guards.** `bd edit`'s read-modify-write needs a write guarded on a revision read in the same body.
+- **Issue behavior inside a body.** `close`, dependencies and assignment are issue operations, so a body calls `issue/*` operations, not only primitives. `BatchItem.op` already allows an operation path.
+
 ## Recorded decisions (Donna, 2026-12-11)
 
 - **Relationships are a design tranche, not a mechanical translation.** The `dep *` commands need a generic counterpart for relationships between any resources. Bootstrap with BOTH in place: the dependency operations (in `issue`) and the relationship operations (in `stdlib`). The dependency-specific ones keep a few oddities of their own. This is real design work, owned by Brianna with the issue and dependency type hierarchy.
