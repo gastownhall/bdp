@@ -11,6 +11,12 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **`/sys/capabilities` answers the resource envelope (#764).** `GET /sys/capabilities` is a
+  `show` of the `/sys/capabilities` resource and answers its `rep<Capabilities>` envelope; the
+  `Capabilities` document (`core`, `scope`, and any package members) is its `body`. The gate, the
+  provider kit and the OpenAPI already required this shape; Core now says it in a requirement, and
+  the discovery list describes the body rather than showing it as the response. One new Core
+  requirement.
 - **A filter or sort may name a `computed` member (#743).** `enumerate`'s `where` and `sort`, and
   `export`'s `where`, may name any member of the resource as it is read, computed members
   included, matched and ordered on the current derived value. A scope that cannot evaluate one
