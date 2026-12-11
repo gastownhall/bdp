@@ -194,7 +194,8 @@ pub fn stdlib_requirement_ids() -> BTreeSet<String> {
     let mut in_fence = false;
     let mut req_level: Option<usize> = None;
     for line in STDLIB_DOC.lines() {
-        if line.starts_with("```") {
+        // A fence may be indented (a list item's code block), so match it trimmed.
+        if line.trim_start().starts_with("```") {
             in_fence = !in_fence;
             continue;
         }
