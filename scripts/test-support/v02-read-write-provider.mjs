@@ -37,9 +37,9 @@
 //   capabilitiesUnpinned serves /sys/capabilities with no id.rev, as an intrinsic resource
 //   enumeratedUnpinned   enumerates resources with no id.rev when the enumeration is the whole scope
 //   pinnedChannelStale   answers a get of the channel's descriptor pinned at its rev with another state
-// and two conformant variations:
-//   pinnedChannelRefused refuses ?revision= on the channel's descriptor 400: an Intrinsic resource is
-//                        not pinnable (core.lumen.md#StorageClass)
+//   intrinsicPinnable    answers a get of an Intrinsic resource pinned at its current rev
+//   intrinsicNo304       ignores If-None-Match on an Intrinsic resource
+// and one conformant variation:
 //   perResourceRevs      numbers each resource's revisions 1, 2, 3 (Rev is opaque and per resource)
 //
 // Each request has a cause (its BDP-Cause, or one minted), stamped on every event it commits, and
@@ -753,6 +753,8 @@ export async function startReference({ variant } = {}) {
   };
   const revisions = (req, url, _p, id) => {
     firstAnswerGuards(req, url);
+    if (id === "sys/capabilities" || id === "sys/changes")
+      fail(400, "invalid-parameter", "An intrinsic resource keeps no revisions");
     const seen = resources.get(id)?.revs ?? [];
     if (!seen.length) fail(404, "resource-not-found", "No such resource");
     const sel = selectorOf(url);
@@ -1088,36 +1090,32 @@ export async function startReference({ variant } = {}) {
         },
       };
     }
-    // The capabilities and the channel are intrinsic, and each carries a rev (core.lumen.md#rep,
-    // core.lumen.md#StorageClass). Core does not require a pinned get of one to resolve; this provider answers one
-    // at that rev with the same representation, and at any other as missing.
-    const pinnedAt = (rev) => {
+    // The capabilities and the channel are intrinsic, and each carries a rev (core.lumen.md#rep).
+    // A pinned get of one is refused, and If-None-Match at that rev is 304 (core.lumen.md#StorageClass).
+    const intrinsicRead = (rep) => {
       const at = url.searchParams.get("revision");
-      if (at !== null && at !== rev) fail(404, "resource-not-found", "No such revision");
+      if (at !== null && !(v("intrinsicPinnable") && at === rep.id.rev))
+        fail(400, "invalid-parameter", "An intrinsic resource is not pinnable");
+      if (!v("intrinsicNo304") && req.headers["if-none-match"] === `"${rep.id.rev}"`)
+        return { status: 304 };
+      return { status: 200, body: rep };
     };
     if (path === "sys/capabilities" && m === "GET") {
       const unpinned = v("capabilitiesUnpinned");
-      pinnedAt(unpinned ? undefined : "caps-1");
-      return {
-        status: 200,
-        body: {
-          id: { id: "sys/capabilities", ...(unpinned ? {} : { rev: "caps-1" }) },
-          type: "capabilities",
-          body: capabilities(),
-          storageClass: "intrinsic",
-        },
-      };
+      return intrinsicRead({
+        id: { id: "sys/capabilities", ...(unpinned ? {} : { rev: "caps-1" }) },
+        type: "capabilities",
+        body: capabilities(),
+        storageClass: "intrinsic",
+      });
     }
     if (path === "sys/changes" && m === "GET") {
       if (v("bareChannelPull")) return pull(req, url, p);
-      if (v("pinnedChannelRefused") && url.searchParams.has("revision"))
-        fail(400, "invalid-parameter", "An intrinsic resource is not pinnable");
       if (v("pinnedChannelStale") && url.searchParams.has("revision")) {
         const stale = channel();
         return { status: 200, body: { ...stale, body: { ...stale.body, direction: "sink" } } };
       }
-      pinnedAt(channel().id.rev);
-      return { status: 200, body: channel() };
+      return intrinsicRead(channel());
     }
     const id = decode(path);
     if (m === "GET") return get(req, url, p, id);

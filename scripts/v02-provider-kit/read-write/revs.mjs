@@ -4,14 +4,13 @@
 // to `id.rev` on a versioned scope; this holds a read/write scope to the same, so a scope whose
 // intrinsic resources carry none cannot pass one profile and fail the other.
 //
-// A get pinned at that `rev` resolves for a stored resource. An Intrinsic one is different
-// (StorageClass, the #617 ruling): its `rev` is a content-derived validator, "NOT a revision: an
-// Intrinsic keeps no `revisions` history and is not pinnable through a pinned read". Core does not
-// say what a pinned get of one answers, so nothing is required of it here but that it serves no
-// other state under the current `rev`.
+// A get pinned at that `rev` resolves for a stored resource. An Intrinsic one is different: its
+// `rev` is a content-derived validator, not a revision. A pinned get or `revisions` of it is
+// refused, and a conditional get against the validator answers 304 (core.lumen.md#StorageClass).
 import { isDeepStrictEqual } from "node:util";
 import { requireThat } from "./errors.mjs";
 import * as shape from "./contract.mjs";
+import { idPath } from "./http.mjs";
 
 // The channel is read as a resource here, so its descriptor must be served (core.feed.channel).
 const D = ["core.discovery", "core.discovery.versioned", "core.feed.channel"];
@@ -36,9 +35,7 @@ async function take(ctx) {
   return { listed, reads: [...new Set([...WELL_KNOWN, ...samples.values()])] };
 }
 const named = (ctx, id) => (WELL_KNOWN.includes(id) ? `/${id}` : ctx.own(id));
-// StorageClass is read in either form a scope may serve it: the generated OpenAPI's string, or
-// the tagged object the read-only profile takes.
-const intrinsic = (rep) => rep.storageClass === "intrinsic";
+const intrinsic = (id, rep) => WELL_KNOWN.includes(id) || rep.storageClass === "intrinsic";
 
 export const revisionObligations = [
   {
@@ -73,9 +70,8 @@ export const revisionObligations = [
     id: "core.rev.pinned-get",
     needs: D,
     title:
-      "A get pinned (?revision=) at a stored resource's current revision resolves to it, whatever its type; one of a type it does not write is missing at a revision it never had. An Intrinsic resource need not be pinnable, and serves nothing else under its current rev",
+      "A get pinned (?revision=) at a stored resource's current revision resolves to it, whatever its type; one of a type it does not write is missing at a revision it never had",
     cites: [
-      "core.lumen.md#StorageClass StorageClass (an Intrinsic's rev is not a revision: not pinnable through a pinned read)",
       "core.lumen.md#RevisionModel RevisionModel (versioned: pinned-revision get resolves)",
       "core.lumen.md#show show (a pinned revision when ?revision= is set; 404/410 when absent)",
       "core.lumen.md#pinned pinned (a reference pinned to one exact revision)",
@@ -86,10 +82,8 @@ export const revisionObligations = [
       for (const id of reads) {
         const current = ctx.json(await ctx.get(id), 200, `get of ${named(ctx, id)}`);
         // A resource without a revision is core.rev.every-resource's to report; nothing to pin.
-        if (typeof current.id?.rev !== "string") continue;
+        if (typeof current.id?.rev !== "string" || intrinsic(id, current)) continue;
         const pinned = await ctx.get(id, { revision: current.id.rev });
-        // Not pinnable, and Core names no answer for the attempt: any refusal is taken.
-        if (intrinsic(current) && pinned.status !== 200) continue;
         const at = ctx.json(pinned, 200, `get of ${named(ctx, id)} pinned at its current revision`);
         requireThat(
           isDeepStrictEqual(at, current),
@@ -97,14 +91,55 @@ export const revisionObligations = [
         );
         // The type the profile writes, and whatever this run wrote (its aliases too), are core.versions.pinned's,
         // unknown revisions included.
-        if (current.type === ctx.subject.type || id.includes(ctx.runId) || intrinsic(current))
-          continue;
+        if (current.type === ctx.subject.type || id.includes(ctx.runId)) continue;
         ctx.fault(
           await ctx.get(id, { revision: NEVER }),
           [404, 410],
           ["resource-not-found", "resource-erased"],
           `get of ${named(ctx, id)} pinned at a revision it never had`,
         );
+      }
+    },
+  },
+  {
+    id: "core.rev.intrinsic",
+    needs: D,
+    title:
+      "An Intrinsic resource refuses a pinned get and revisions (400 invalid-parameter), and answers If-None-Match with its current rev 304",
+    cites: [
+      "core.lumen.md#StorageClass StorageClass (a pinned show or revisions of an Intrinsic faults 400; If-None-Match answers 304 when unchanged)",
+      "core.lumen.md#D.3 D.3 (the read guard on an Intrinsic)",
+    ],
+    run: async (ctx) => {
+      const { reads } = await inventory(ctx);
+      for (const id of reads) {
+        const current = ctx.json(await ctx.get(id), 200, `get of ${named(ctx, id)}`);
+        const rev = current.id?.rev;
+        if (!intrinsic(id, current) || typeof rev !== "string") continue;
+        for (const [revision, what] of [
+          [rev, "its current rev"],
+          [NEVER, "a rev it never had"],
+        ])
+          ctx.fault(
+            await ctx.get(id, { revision }),
+            400,
+            "invalid-parameter",
+            `get of ${named(ctx, id)} pinned at ${what}`,
+          );
+        if (ctx.caps.core.revisions !== undefined)
+          ctx.fault(
+            await ctx.request("GET", `${idPath(id)}/-/revisions`),
+            400,
+            "invalid-parameter",
+            `revisions of ${named(ctx, id)}`,
+          );
+        const unchanged = await ctx.get(id, { headers: { "If-None-Match": `"${rev}"` } });
+        requireThat(
+          unchanged.status === 304,
+          `${named(ctx, id)} with If-None-Match at its current rev is not 304`,
+        );
+        const changed = await ctx.get(id, { headers: { "If-None-Match": `"${NEVER}"` } });
+        ctx.json(changed, 200, `${named(ctx, id)} with If-None-Match at another rev`);
       }
     },
   },
