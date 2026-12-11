@@ -11,6 +11,12 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **The core authority has a stated value (#768).** It is a pinned reference to the core
+  specification: `{ "scope": "uri", "id":
+  "https://github.com/gastownhall/bdp/blob/main/specs/generated/core.md", "rev": <the spec
+  revision> }`, where `rev` is the revision the scope reports in `ServiceDescriptor.revision`. The
+  `id` names the generated document, not a source file, so a source move cannot break it again.
+  A scope writes this value wherever it serves a Core type absolutely. One new Core requirement.
 - **`/sys/capabilities` answers the resource envelope (#764).** `GET /sys/capabilities` is a
   `show` of the `/sys/capabilities` resource and answers its `rep<Capabilities>` envelope; the
   `Capabilities` document (`core`, `scope`, and any package members) is its `body`. The gate, the
