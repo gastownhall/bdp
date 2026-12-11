@@ -38,7 +38,7 @@ async function take(ctx) {
 const named = (ctx, id) => (WELL_KNOWN.includes(id) ? `/${id}` : ctx.own(id));
 // StorageClass is read in either form a scope may serve it: the generated OpenAPI's string, or
 // the tagged object the read-only profile takes.
-const intrinsic = (rep) => (rep.storageClass?.kind ?? rep.storageClass) === "intrinsic";
+const intrinsic = (rep) => rep.storageClass === "intrinsic";
 
 export const revisionObligations = [
   {

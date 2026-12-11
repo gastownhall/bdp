@@ -225,10 +225,10 @@ export function resource(value, { partial = false, revisionModel } = {}) {
   if (value.provenance !== undefined) provenance(value.provenance);
   if (value.createdAt !== undefined) timestamp(value.createdAt);
   if (value.storageClass !== undefined) {
-    record(value.storageClass, ["kind"], ["kind"]);
+    // core.lumen.md#StorageClass: a bare-variant union, so a string on the wire.
     requireThat(
-      ["durable", "ephemeral", "intrinsic"].includes(value.storageClass.kind),
-      "StorageClass must be an internally tagged union",
+      ["durable", "ephemeral", "intrinsic"].includes(value.storageClass),
+      "StorageClass must be durable, ephemeral or intrinsic",
     );
   }
 }
@@ -345,14 +345,11 @@ export function capabilities(value) {
     Array.isArray(value.scope.storageClasses),
     "Scope persistence classes must be an array",
   );
-  const kinds = value.scope.storageClasses.map((v) => {
-    record(v, ["kind"], ["kind"]);
-    requireThat(
-      ["durable", "ephemeral"].includes(v.kind),
-      "Intrinsic is universal and must not be advertised as a persistence class",
-    );
-    return v.kind;
-  });
+  const kinds = value.scope.storageClasses;
+  requireThat(
+    kinds.every((k) => ["durable", "ephemeral"].includes(k)),
+    "A persistence class is durable or ephemeral; intrinsic is universal and not advertised",
+  );
   requireThat(new Set(kinds).size === kinds.length, "Duplicate persistence class");
   if (value.packs !== undefined) requireThat(object(value.packs), "Packs must be a record");
   return value;

@@ -119,7 +119,7 @@ const core023 = () => ({
     call: {},
   },
   scope: {
-    storageClasses: [{ kind: "durable" }],
+    storageClasses: ["durable"],
     revisionModel: "versioned",
     idModel: "permanent",
     aliases: {},
@@ -182,6 +182,9 @@ for (const [name, mutate] of [
   ["an advertised cancel", (c) => (c.core.cancel = {})],
   // core.lumen.md#ScopeCapabilities: ScopeCapabilities states `idModel` outright, and `bodyFormSpill` is a boolean.
   ["scope without idModel", (c) => delete c.scope.idModel],
+  // core.lumen.md#StorageClass is a string; an advertised class is never `intrinsic`.
+  ["an object storage class", (c) => (c.scope.storageClasses = [{ kind: "durable" }])],
+  ["an advertised intrinsic class", (c) => (c.scope.storageClasses = ["intrinsic"])],
   ["a non-boolean bodyFormSpill", (c) => (c.scope.bodyFormSpill = "yes")],
   // core.lumen.md#IdModel: a reusable scope offering delete advertises `precondition` on delete.
   [
