@@ -27,7 +27,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-EXCLUDE = {"asbuilt"}
+# asdesired is the Stage 2 working file: prose and drafts, not yet a package any
+# generator reads.
+EXCLUDE = {"asbuilt", "asdesired"}
 # Packages migrated to `///` doc comments + `---` metadata (Lumen metadata.md §1); their
 # extract is lowered to the legacy `/// key:` form the generators read. asbuilt and core
 # stay on the legacy form until their owners migrate them.
