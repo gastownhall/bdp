@@ -11,6 +11,12 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **A resource's own `authority` is served absolute (#794).** The rule that every served
+  `TypeRef` carries an absolute authority now names the resource envelope's `authority` too: every
+  read (`show`, `enumerate`, `revisions`, `export`) and every change event serves it absolute. A
+  scope may still store it absolute or as given. Before this, a read could show a relative
+  authority while the resource's `Created` event showed the absolute one. The `Authority` text
+  notes that a relative authority is a convenience for rapid iteration.
 - **A body number a scope cannot store exactly faults `validation-failed` (#793).** The
   round-trip fidelity rule on `rep` named `invalid-parameter`, while D.8 gives a bad value inside a
   body `validation-failed`. The rule now names `validation-failed` (`400`), and D.8's

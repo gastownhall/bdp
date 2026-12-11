@@ -595,7 +595,8 @@ type Authority = ResourceRef
   server-resolved from `type` — an installed default authority (the standard types) is consulted
   before a registry like IANA, and a `type` that resolves to neither is ad-hoc (authority absent /
   duck-typed). A service SHOULD cache the well-known media types so content resolution need not
-  reach IANA.
+  reach IANA. A relative authority is a convenience for rapid iteration, not the expected form:
+  whatever was given, every read and change event serves it absolute ([[core.lumen#TypeRef]]).
 - FIXED CORE TYPE PATHS — reserved and STATED, not merely derivable. The core authority defines
   these bead types at these LITERAL type paths (each the single-`is` chain under the core
   authority; `is Bead` / `is PackageMember` contribute NO path segment, so no `core/` prefix — the
@@ -1224,7 +1225,10 @@ type TypeRef = {
   identity, or resolve its property types against the wrong document. A nested relative TypeRef
   inside a served descriptor (a `refines` chain, a property's `Ref { to }`) INHERITS the enclosing
   descriptor's absolute authority as its resolution context — a consumer resolves it against that
-  inherited authority, never against the consumer's own scope.
+  inherited authority, never against the consumer's own scope. The same rule covers a resource's
+  own `authority` envelope member: every read (`show`, `enumerate`, `revisions`, `export`) and
+  every change event serves it absolute, so a read and its event never show two forms. A scope
+  MAY store it absolute or as given; only the served form is pinned.
 
 ### Packages — a package's three member kinds, and their shared identity base
 
