@@ -167,6 +167,7 @@ Two smaller findings from the same trace:
 ## Recorded decisions (Donna, 2026-12-11)
 
 - **Relationships are a design tranche, not a mechanical translation.** The `dep *` commands need a generic counterpart for relationships between any resources. Bootstrap with BOTH in place: the dependency operations (in `issue`) and the relationship operations (in `stdlib`). The dependency-specific ones keep a few oddities of their own. This is real design work, owned by Brianna with the issue and dependency type hierarchy.
+- **Batch design: Donna and Rachel hold the pen.** A wrapper's body, written with Lumen's call syntax, lowers to the mini-AST batch takes, so the one-line wrappers over a read or an update and batch are one design. Brianna and Donna work the breadth of this file.
 - **The convenience wrappers stay as top-level operations while we bootstrap.** `state`, `label list`, `comments`, `history`, `children` and the like are thin wrappers over a read, and we may not need them in the end. We keep them because the `bdp` reference client builds nearly all of its command tree by reflection against a service: a command appears only if an operation stands behind it. Donna and Rachel are looking for a better way to make a command appear.
 
 ## Generic or issue-specific: the categorization
@@ -565,7 +566,9 @@ operation createGraph(
   ) -> GraphResult
 ```
 
-Decisions for Donna:
+> **Handed off** — Donna, 2026-12-11: Donna and Rachel take the pen on the batch design. Working with Rachel on the one-line operations that wrap a read or an update, they found that an operation body written with Lumen's existing call syntax lowers to the mini-AST that feeds batch. So the wrappers and batch are one design. This section stays as measured input to it: what `applyBatch`'s one caller really uses (keys, all-or-nothing, the key → id map) and the `createGraph` idea. Brianna and Donna stay on breadth.
+
+Input for the batch design (was: decisions for Donna):
 1. **`createGraph` as its own operation, instead of a batch AST.** It covers every measured use of `applyBatch`. `bd batch` keeps its partial `stdlib/batch` route and its refusals.
 2. **Generic or issue.** Nodes and edges are resources and relationships, so `stdlib`, with parent-child and `blocks` as relationship types. That makes it the first user of the relationships tranche.
 3. **`assign_after_create`.** It exists so a worker sees the assignment only once the graph is whole. In one transaction that ordering is invisible, unless an event fires per item. Keep it as a node flag, or drop it if the graph appears all at once anyway.
