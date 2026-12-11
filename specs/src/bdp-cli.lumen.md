@@ -100,12 +100,12 @@ commands (see §6).
 ## 3. The primitives — route table
 
 Routes are relative to the scope base URL. Two first segments are reserved: `/sys/*`
-(in-band system **resources**, `get`-addressed) and `/bdp/*` (the protocol's own fixed routes
+(in-band system **resources**, `show`-addressed) and `/bdp/*` (the protocol's own fixed routes
 and **static artifacts only** — `/bdp/openapi`) ([core.lumen#PathString]).
 
 An action or projection on a target is separated from it by the **action fence**, a bare `-`
 segment ([core.lumen#PathString]): `/{id}/-/revisions`, and with an
-empty left side `/-/list`, `/-/create`. The fence is matched on the **RAW path, before
+empty left side `/-/enumerate`, `/-/create`. The fence is matched on the **RAW path, before
 percent-decoding**, and is the LAST `/-/` in the path; the right side is validated against a
 closed, fence-free set of actions, and a right side that is not a known action faults `404`.
 No resource-id segment may be a bare `-` — a literal hyphen-only segment inside an id MUST be
@@ -113,22 +113,21 @@ percent-encoded (`%2D`) and a write that would mint one is refused — so a craf
 forges the fence and the id/action split is deterministic.
 
 The scope root `/` is **not** the collection: `GET /` is the `ServiceDescriptor`, and the
-collection read is `GET /-/list` ([core.lumen#ServiceDescriptor]).
+collection read is `GET /-/enumerate` ([core.lumen#ServiceDescriptor]).
 
 | command (CLI) | primitive | method · route | notes |
 |---|---|---|---|
-| `scope` | discovery | `GET /sys/capabilities` | the mandatory floor; a `get` on a `/sys` bead → `rep<Capabilities>`; §7 |
-| `show <ref>` | get | `GET /{id}` | → a `rep` |
-| `list` | list | `GET /-/list` | → a `ResourcePage {items, cursor, head}`; `items` are full `rep`s |
+| `scope` | discovery | `GET /sys/capabilities` | the mandatory floor; a `show` on a `/sys` bead → `rep<Capabilities>`; §7 |
+| `show <ref>` | show | `GET /{id}` | → a `rep` |
+| `list` | enumerate | `GET /-/enumerate` | → a `Page`: the first resources, and a channel holding the whole sequence; `items` are full `rep`s |
 | `create …` | create | `POST /-/create` | body = the rep (`body: any`); §6 |
-| `put <ref> …` | put | `PUT /{id}` | create-or-replace; `If-Match` guard |
+| `put <ref> …` | put | `PUT /{id}` | create-or-replace; `If-Match` guard; `--revive` puts over a tombstone (`?revive=true`) |
 | `update <ref> …` | patch | `PATCH /{id}` | root-addressed JSON-Patch; §6 |
-| `delete <ref>` | delete | `DELETE /{id}` | needs `--force`; tombstones |
-| `revisions <ref>` | revisions | `GET /{id}/-/revisions` | history → a `ResourcePage`. The fence, **not** a bare `/revisions` suffix — ids contain slashes |
-| `call <path> …` | call | `POST /{opPath}/-/call` | `+?mode=async` → 202 + AsyncResult |
-| `cancel <ref>` | cancel | `POST /{asyncResultId}/-/cancel` | ref = the async `Location` |
-| `pull [channel]` | pull | `GET /{channel}` | default `sys/changes` (the changefeed) |
-| `push <channel>` | push | `POST /{channel}` | append JSONL to a sink Channel |
+| `delete <ref>` | delete | `DELETE /{id}` | needs `--force`; tombstones; `?cascade`, `?dryRun` |
+| `revisions <ref>` | revisions | `GET /{id}/-/revisions` | history → a `Page`. The fence, **not** a bare `/revisions` suffix — ids contain slashes |
+| `call <path> …` | call | `POST /{opPath}/-/call` | one request; arguments below |
+| `pull [channel]` | pull | `GET /{channel}/-/pull` | default `sys/changes` (the changefeed); `transport` picks `page`, `jsonl` or `sse` |
+| `push <channel>` | push | `POST /{channel}/-/push` | append JSONL to a sink Channel |
 | `export` | export | `GET /-/export` | JSONL snapshot (a scope action, under the fence — `/bdp/*` is static artifacts only) |
 | `import` | import | `POST /-/import` | JSONL load → `ImportAck` |
 
@@ -142,16 +141,15 @@ collection read is `GET /-/list` ([core.lumen#ServiceDescriptor]).
 > ([core.lumen#PathString]). No core.lumen fix is pending; the table
 > above is the 0.2.3 wire, and the live deployed reference serves it.
 
-> **All fourteen rows are implemented in the reference client** as of 2026-12-01. Eight were;
-> `call`, `cancel`, `pull`, `push` and `import` were the surface that had never been exposed, and
-> all five already had trait methods behind them, so completing the table needed no wire change and
-> no trait change. `import` resumes (it re-offers from `acceptedThrough` until the ack is
-> `complete`) and refuses a stream that does not end with `ExportEnd`, the same reader obligation
-> `export` discharges on the way out. `call` and `cancel` can only refuse against the backends in
-> that workspace — none implements them — which is the specified behaviour below, not a gap.
+> **The table follows the wire as of 2026-12-11** (spec `b4124d24`): `get` became `show`, `list`
+> became `enumerate`, `cancel` left the wire, and `pull` and `push` moved behind the fence. The
+> reference client (bdp-rs) keeps the command names `show` and `list`. `import` resumes (it
+> re-offers from `acceptedThrough` until the ack is `complete`) and refuses a stream that does not
+> end with `ExportEnd`, the same reader obligation `export` discharges on the way out.
+> `scripts/check-cli-coverage.py` checks this table against the generated wire on every run.
 
 **Capability gating.** A scope advertises which primitives it offers; **absent means not
-supported**. `get` + discovery are the only mandatory floor. A request for an un-offered
+supported**. `show` + discovery are the only mandatory floor. A request for an un-offered
 primitive is refused `capability-not-supported` (not a bare 404). Internal/runtime-native
 primitives (e.g. the store's atomic `apply`) are NOT BDP wire primitives and MUST NOT appear
 in the advertised capabilities.
