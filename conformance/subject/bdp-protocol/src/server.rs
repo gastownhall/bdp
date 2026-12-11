@@ -97,7 +97,7 @@ impl<S: BdpScope> Server<S> {
             Route::Patch(id) => self.do_patch(&req, &id).await,
             Route::Delete(id) => self.do_delete(&req, &id).await,
             Route::ScopeApply => self.do_apply(&req).await,
-            Route::ScopeCapabilities => self.do_capabilities(),
+            Route::ScopeCapabilities => self.do_capabilities(&req),
             Route::ServiceDescriptor => self.do_service_descriptor(),
             Route::ScopeResolveAlias => self.do_resolve_alias(&req).await,
             Route::ScopeEnumerate => self.do_enumerate(&req).await,
@@ -130,7 +130,11 @@ impl<S: BdpScope> Server<S> {
     /// Capability discovery: advertise the wrapped scope's REAL `capabilities()` so a client (e.g.
     /// `RemoteScope`) can proxy them instead of guessing. Per Donna's advertised⟹implemented ruling
     /// the wire representation of the scope must be faithful — this is what makes that possible.
-    fn do_capabilities(&self) -> HttpResponse {
+    fn do_capabilities(&self, req: &HttpRequest) -> HttpResponse {
+        // An Intrinsic is not pinnable, at any rev (core.lumen#StorageClass).
+        if req.query.get("revision").is_some() {
+            return intrinsic_not_pinnable();
+        }
         let caps = crate::wire::WireCapabilities::from_traits(
             &self.scope.scope_capabilities(),
             &self.scope.capabilities(),
@@ -138,7 +142,11 @@ impl<S: BdpScope> Server<S> {
         // `/sys/capabilities` is a `get` on a /sys bead, so the 200 is a `rep<Capabilities>`
         // envelope — the capabilities document rides in `body`, not at the root (Donna's ruling).
         let rep = crate::wire::WireCapabilitiesRep::wrap(caps);
-        HttpResponse::json(200, serde_json::to_vec(&rep).unwrap())
+        let etag = format!("\"{}\"", rep.id.rev.as_deref().unwrap_or_default());
+        if req.header("if-none-match").map(str::trim) == Some(etag.as_str()) {
+            return HttpResponse::new(304).header("ETag", &etag);
+        }
+        HttpResponse::json(200, serde_json::to_vec(&rep).unwrap()).header("ETag", &etag)
     }
 
     /// `GET /` — the discovery signpost. Returns a THIN ServiceDescriptor
@@ -991,6 +999,9 @@ impl<S: BdpScope> Server<S> {
     /// `after`, because the rest of the history is `pull`ed from the channel it opens.
     async fn do_revisions(&self, req: &HttpRequest, id_seg: &str) -> HttpResponse {
         let rid = resource_id_from(id_seg, None);
+        if &*rid.id.0 == "sys/capabilities" {
+            return intrinsic_not_pinnable();
+        }
         let limit = match parse_limit(req) {
             Ok(l) => l,
             Err(resp) => return resp,
@@ -1455,6 +1466,13 @@ fn opened_channel_ref(id: String) -> crate::wire::WireResourceId {
 /// the serial is what lets [`Server::pull_opened`] refuse a cursor minted for another channel.
 fn opened_cursor(serial: u64, position: usize) -> String {
     format!("{serial}.{position}")
+}
+
+fn intrinsic_not_pinnable() -> HttpResponse {
+    HttpResponse::json(
+        400,
+        problem_body(400, "invalid-parameter", "an Intrinsic resource keeps no revisions"),
+    )
 }
 
 fn problem_response(e: &p::BdpError) -> HttpResponse {
