@@ -877,6 +877,10 @@ pub const SELF_DOCUMENTATION_FRAGMENTS: [&str; 2] = [
 /// ANCHORED on the first non-whitespace token, which is the whole method: a substring match also
 /// catches the file documenting this very annotation (see [`SELF_DOCUMENTATION_FRAGMENTS`]).
 /// Indentation is allowed, because obligations inside a type body are indented.
+///
+/// This is the whole LIVE surface, not [`EXPECTED_OBLIGATIONS`], which registers only a triaged
+/// subset by exact text. Rewording an unregistered line needs no ledger change; a registration goes
+/// `pending` (see [`obligation_ledger`]) only when its own text is no longer found here.
 pub fn normative_surface() -> Vec<String> {
     CORE_LUMEN
         .lines()
