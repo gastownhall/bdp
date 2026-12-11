@@ -14,7 +14,9 @@
  * projection fires ONLY under the directive — absent the hint, closed as before.
  *
  * Red/green: remove `open_union`/the directive from the generator and the openness
- * assertions (unknown value string, unknown record kind) flip to rejection.
+ * assertions (unknown value string, unknown record kind) flip to rejection; restore
+ * `additionalProperties: false` on the union's own arms and the #616 extension-member
+ * assertions flip.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -133,6 +135,32 @@ test("an open RECORD union (Fate) keeps strict known arms + a kind-excluding fal
     "a MALFORMED known arm is still rejected (strictness kept, not swallowed by the fallback)",
   );
   assert.equal(ok({ kind: "mystery", any: 1 }), true, "an UNRECOGNIZED arm is tolerated");
+  // #616: each of the union's own arms is an OPEN record — a reader ignores a member it
+  // does not know, so a known arm carrying an extension member validates, per known arm.
+  assert.equal(
+    ok({ kind: "boom", problem: "p", ext: 1 }),
+    true,
+    "a known arm (boom) with an extension member validates",
+  );
+  assert.equal(
+    ok({ kind: "stopped", ext: "x" }),
+    true,
+    "a known arm (stopped) with an extension member validates",
+  );
+  assert.equal(
+    ok({ kind: "boom", ext: 1 }),
+    false,
+    "an open arm still requires its own members (boom without problem is rejected)",
+  );
+  for (const arm of arms.slice(1, 3)) {
+    assert.equal("additionalProperties" in arm, false, "the union's own arms are open records");
+  }
+  // The `$ref` arm keeps its declaration's lowering: Inner is a closed union of its own.
+  assert.equal(
+    ok({ kind: "ok", v: "x", ext: 1 }),
+    false,
+    "the closed referenced union stays closed",
+  );
   assert.equal(ok({ problem: "p" }), false, "an object with no discriminator is rejected");
 });
 

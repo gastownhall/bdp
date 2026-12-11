@@ -473,10 +473,20 @@ def open_union(name, schema, defs):
         # known kinds. `oneOf`'s exactly-one invariant holds: a known kind hits only its
         # strict arm, an unknown kind only the fallback. No `additionalProperties` on the
         # fallback: an unknown arm carries members this schema cannot enumerate.
+        #
+        # Each of the union's OWN record arms is an OPEN record (#616: "each arm is an open
+        # record — a reader MUST ignore a member it does not know"), so it drops
+        # `additionalProperties: false`: a known arm carrying an extension member validates,
+        # while a known arm MISSING a required member still fails. A `$ref` arm is left as
+        # its own declaration lowers it — Outcome's `Result` is a closed domain union used
+        # on its own elsewhere, and this directive does not reach into it.
         known = collect_known_kinds(schema["oneOf"], defs)
         fallback = {"type": "object", "required": ["kind"],
                     "properties": {"kind": {"type": "string", "not": {"enum": known}}}}
-        out = {**meta, "oneOf": list(schema["oneOf"]) + [fallback]}
+        arms = [arm if "$ref" in arm else {k: v for k, v in arm.items()
+                                            if not (k == "additionalProperties" and v is False)}
+                for arm in schema["oneOf"]]
+        out = {**meta, "oneOf": arms + [fallback]}
         if "discriminator" in schema:
             out["discriminator"] = schema["discriminator"]
         return out
