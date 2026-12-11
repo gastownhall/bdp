@@ -30,6 +30,38 @@ and closeable instead of discovered by hand at demo time.
   table · §4 scope-in-id · §5 projection · §6 typed commands · §7 introspection · §8 aliases ·
   §9 service CLI · §10 errors/exit · Appendix A (beads 1.3.4 v0 parity) · Appendix B (trifecta
   convergence).
+
+  > **Donna (2026-12-05): treat these 900 lines as SUSPECT — likely seriously stale.** They were
+  > written forward (aspirationally); much of the prose spelling may not match anything real. The
+  > fix is a **v0-HTTP-backwards scrub** of the subset of CLI surface projected through the v0 HTTP
+  > bridge: start from the v0 HTTP implementation to enumerate the commands and flags it actually
+  > supports, then work downward to the flags that do **not** translate to the wire but still matter
+  > to us (output formatting, color, paging ergonomics — client-side-only surface). **Brianna leads**
+  > (she holds the v0 HTTP impl and the bridge); Shelly grounds the core surface forward via the
+  > gate. The two groundings are complementary and converge in the CLI-shape design (downstream #1).
+  > This scrub is its own workstream; it does not block the core bootstrap.
+  >
+  > **Why the bootstrap is sound now (Donna endorses it):** the cli1 coverage gate reads the wire
+  > from the *generated core OpenAPI* — the producer — **not** from this suspect prose. So the
+  > O1–O10 gaps below are wire-grounded and safe to rule now, independent of how stale §1–§10 are.
+  > Prime the pump against core + packs; let the conformance suite evolve as the CLI prose is
+  > re-grounded. Staleness is a reason to scrub the prose, not to wait on the gate.
+  >
+  > **Gate-direction note:** the client-side-only flags Donna names (output formatting) have **no**
+  > wire backing by design — correct omissions from a wire→CLI gate, which keys off wire fields and
+  > will never flag them. Capturing them is the v0-backwards scrub's job; once enumerated they enter
+  > the ledger as `omit` (client-side) so the CLI→wire direction is also accounted for. (Cross-cutting
+  > item, not an O-row.)
+
+  **Where that scrub stands (2026-12-11, Brianna).** The v0-backwards half now runs as Stage 2's
+  design lane (donnabox/beads#392):
+  - a replay of every bd command over BDP records which v0 operations each one calls;
+  - a projection check compares each package operation's projected command with bd's pinned
+    command tree.
+  The results live in `specs/src/packages/asdesired/asdesired.lumen.md` (gastownhall/bdp#871). The
+  ruling on client-side-only flags (G3, 2026-12-11) keeps printing-only flags in bd and out of the
+  packages, and the projection check counts the ones it excludes. That is this note's "CLI→wire
+  direction". The forward half is this gate, refreshed against the wire at `b4124d24`.
 - `docs/spec-review/cli-mismatches.md` — the prior reconciliation of the CLI against
   Core/Write/Types: **CLI-01 … CLI-19**. Several are still **Open** and are squarely this scrub's
   work: CLI-09 (Callables `call`), CLI-10 (idempotency keys minted unconditionally),
