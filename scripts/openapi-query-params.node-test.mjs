@@ -36,7 +36,11 @@ test("no generated parameter is untyped", () => {
     "parameters published with an empty schema",
   );
   for (const p of params) {
-    assert.equal("schema" in p && "content" in p, false, `${p.name}: schema and content are exclusive`);
+    assert.equal(
+      "schema" in p && "content" in p,
+      false,
+      `${p.name}: schema and content are exclusive`,
+    );
   }
 });
 
