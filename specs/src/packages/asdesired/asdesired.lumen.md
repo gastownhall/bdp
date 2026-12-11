@@ -33,7 +33,11 @@ Ruled 2026-12-11:
 
 ## CLI attributes the projection lacks: strawmen G1–G4
 
-> **Open** — Strawmen by Brianna, reviewed by Rachel (her points folded in), for a ruling by Donna. Nothing here is ruled.
+Drafted by Brianna, reviewed by Rachel. **Ruled by Donna on 2026-12-11:**
+- G1 (a) now, for speed. The target folds the mode into the operation.
+- G2 approved as drafted.
+- G3 split: a flag that changes the data is a select or expand the service handles; a flag that only changes printing stays in the client.
+- G4 approved as drafted.
 
 The projection check (`scripts/stage2-audit/projection_check.py` on donnabox/beads#392) compares each package operation's projected command with bd's pinned command tree. On 2026-12-11, against main `a0f58f6c`:
 - 64 operations carry a CLI name, and 1 projects exactly.
@@ -61,7 +65,7 @@ extern:
 - The projection adds `--claim` to `issue/ready`'s command. With it set, the command calls `issue/claim-next` instead.
 - `of` names the operation, not the CLI name, so renaming a command can't silently orphan a mode.
 - Flags whose names match a parameter on both operations are shared. Any others belong only to the mode.
-- A binding, not a `mode` parameter: a parameter would merge claim-next into ready and let a CLI convenience reshape an operation.
+- **Ruled (Donna, 2026-12-11):** `modeOf` is right for now, because it gets bd moving fastest. The target is different: `issue/ready` takes a `claim` parameter itself and does the claim-next work on the server. Then a client that isn't bd (gc, an agent) asks for "the next ready issue, claimed" in one call, and `--claim` projects as an ordinary parameter flag. The same fold applies to the other modes when each one's turn comes.
 - `bd create --file` is a mode too: it calls `stdlib/batch` instead of `create`, and its file is a G4 source on batch's parameter.
 - **Checker rule:** two operations claiming the same mode flag on one operation is an error.
 
@@ -99,28 +103,29 @@ properties:
 - Some flags are not one condition: `--overdue` compares two fields, and `--label` waits on labels projecting values (#820).
 - Some flags are not on the type: `--parent` is a computed projection Issue doesn't declare yet.
 
-### G3: presentation flags (client-only, no parameter)
+### G3: presentation flags (two kinds)
 
-`--brief`, `--flat`, `--long`, `--local-time`, `--watch`, `--tree` and more change how bd prints, not what it asks.
+**Ruled (Donna, 2026-12-11).** The test is whether the flag changes what comes back from the service.
 
-**Strawman:** declare them once, where they apply, as `extern.cli.presentation`:
-- on the result's TYPE, for flags that apply wherever that type is printed (`--brief`, `--long`, `--local-time` on Issue);
-- on the operation, for a flag only one command has (`--tree` on `dep tree`, `--watch` on `show`).
+**It changes the data, so it is a select or expand that the service handles.** The type declares a named selector, and the flag asks for it:
+- `--brief` means fewer fields, which is a select. bd trims the answer itself today only because the service takes no selector yet.
+- `--include-comments` is an expand.
+- `--head` and `--comments-tail` are a limit inside an expand.
+- `--watch` keeps reading as things change. Over BDP that is a feed (`pull`), not a format.
 
 ```yaml
 # on BeadType issue/Issue
 extern:
   cli:
-    presentation:
-      - { flag: "brief",      type: "bool", about: "One line per issue." }
-      - { flag: "local-time", type: "bool", about: "Show times in local time." }
+    selectors:
+      - { flag: "brief", select: { omit: ["description", "design", "notes"] } }
 ```
 
-- "Returns the type" includes its containers: a page of Issue and a feed of Issue get Issue's flags, so list commands get them.
-- No opt-out until a real case needs one.
-- The server never sees these flags. Reflection lists them so the projection matches the product.
-- Root flags (`--json`, `--quiet` …) stay bd's own and are not compared.
-- The help key (`about` here) follows whatever gastownhall/bdp#873 settles for a parameter's help.
+Sketch only: the selector's spelling follows core's `selector`, and it is settled with Rachel.
+
+**It only changes printing, so it stays in the client and the service never sees it:** `--local-time`, `--pretty`, `--tree`, `--flat`, `--no-pager`, `--max-rows`, and `--short` and `--id` (how ids are spelled). Whether the package lists these at all, just so the projection matches bd, is still open (Brianna and Rachel).
+
+"Applies to the type" includes its containers: a page or feed of Issue gets Issue's flags. Root flags (`--json`, `--quiet` …) stay bd's own and are not compared.
 
 ### G4: input sourcing (a flag fills a parameter from a file or stdin)
 
