@@ -11,6 +11,12 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **A filter or sort may name a `computed` member (#743).** `enumerate`'s `where` and `sort`, and
+  `export`'s `where`, may name any member of the resource as it is read, computed members
+  included, matched and ordered on the current derived value. A scope that cannot evaluate one
+  declines `400` (`invalid-parameter`) and never ignores the condition. `show` and `enumerate` now
+  each say that a `select` on a scope advertising `selector: false` faults `400`
+  (`invalid-parameter`), as `export` already did. Three new Core requirements.
 - **An ad-hoc type is never a subtype of a Core type (#795).** A client may write a bare
   `channel/custom` with no authority; an `is-a` over `channel` no longer matches it. A type is a
   Core type's subtype only through a declared `refines`, never by path prefix alone, and the

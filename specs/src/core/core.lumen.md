@@ -333,6 +333,8 @@ fn show<T>(
   faults `400` (`invalid-parameter`). The scope MUST NOT silently serve the current representation
   as if it were the requested revision — a declared read parameter it cannot satisfy is DECLINED,
   never ignored.
+- A `selector` on a scope advertising [[core.lumen#ShowCaps]] `selector: false` faults `400`
+  (`invalid-parameter`); it is never ignored.
 
 ### 1.3 Revision pinning — pinned<T> / unpinned<T>
 
@@ -2905,6 +2907,13 @@ fn enumerate(
   representation ([[core.lumen#ProjectedResource]]) shaped by the request's projection, the full
   representation when there is none. Absent a `sort`, members come in an order the service
   chooses and keeps for that enumeration.
+- `where` and `sort` may name any member of the resource as it is read, `computed` members
+  included (§1.8); so may `export`'s `where`. A computed member is matched and ordered on its
+  current derived value. A scope that cannot evaluate a condition or a sort key on a particular
+  computed member declines it `400` (`invalid-parameter`), as D.8's 400 row declines any declared
+  option the scope does not support; it never ignores the condition.
+- A `select` on a scope advertising [[core.lumen#EnumerateCaps]] `selector: false` faults `400`
+  (`invalid-parameter`); it is never ignored.
 
 #### `revisions`
 
