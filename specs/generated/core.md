@@ -3312,7 +3312,11 @@ A second axis, distinct from conditionality, is BLACK-BOX OBSERVABILITY: whether
 
 The last class names real provider obligations a portable suite cannot witness; the suite DOCUMENTS these as coverage limits. A conformance claim records, per cited assertion, the class under which it was established — a citation carrying no establishing observation is a coverage gap, not a pass. (Splitting a compound `---requirement:` into its per-clause testable assertions is tracked separately, #700.)
 
-A conformant store keeps:
+Discovery advertises, per scope: the primitives offered; whether history / patch / push are offered; which storage classes `create` accepts; which invocation modes are refused; the max request-context size; and where the changefeed is. A request that needs an un-offered primitive is refused `capability-not-supported`; an optional feature is never half-present (an advertised-false option is declined at 400, not here).
+
+A conformant store keeps the guarantees below. They are the store-wide conformance points; each declaration's own points sit in its `Requirements` section.
+
+## Requirements
 
 1. A stable identity per resource — never changed, and under `permanent` ([IdModel](#IdModel)) never reused; opaque local part. Under `reusable` a retired id MAY be minted again, which is what that model declares. The id is the scope's public name for the resource. How a store locates the resource — any internal key, and any change to it — is not part of the protocol: it is never written in place of the id, and changing it is not a change to the resource.
 2. A type per resource — the (authority, type) pair, frozen at inception when the authority is pinned.
@@ -3328,8 +3332,6 @@ A conformant store keeps:
 12. Where `export` is offered, an export consistent with itself, with the cursor that matches it.
 13. An authorization view — a hidden resource reads exactly as a missing one.
 14. Where `delete` is offered, deletion that does not erase — under `permanent` the id stays accounted for, and where the scope is also `versioned` the tombstone revision is kept. A `reusable` scope retains neither record ([delete](#delete)); that is the declared model, not a breach of this guarantee.
-
-Discovery advertises, per scope: the primitives offered; whether history / patch / push are offered; which storage classes `create` accepts; which invocation modes are refused; the max request-context size; and where the changefeed is. A request that needs an un-offered primitive is refused `capability-not-supported`; an optional feature is never half-present (an advertised-false option is declined at 400, not here).
 
 # Appendix A. Worked examples (wire representations)
 

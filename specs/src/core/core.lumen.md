@@ -4304,7 +4304,16 @@ under which it was established — a citation carrying no establishing observati
 gap, not a pass. (Splitting a compound `---requirement:` into its per-clause testable assertions
 is tracked separately, #700.)
 
-A conformant store keeps:
+Discovery advertises, per scope: the primitives offered; whether history / patch /
+push are offered; which storage classes `create` accepts; which invocation modes are
+refused; the max request-context size; and where the changefeed is. A request that
+needs an un-offered primitive is refused `capability-not-supported`; an optional
+feature is never half-present (an advertised-false option is declined at 400, not here).
+
+A conformant store keeps the guarantees below. They are the store-wide conformance points;
+each declaration's own points sit in its `Requirements` section.
+
+### Requirements
 
 1. A stable identity per resource — never changed, and under `permanent` ([[core.lumen#IdModel]])
    never reused; opaque local part. Under `reusable` a retired id MAY be minted again, which is what
@@ -4333,12 +4342,6 @@ A conformant store keeps:
     accounted for, and where the scope is also `versioned` the tombstone revision is kept. A
     `reusable` scope retains neither record ([[core.lumen#delete]]); that is the declared model, not
     a breach of this guarantee.
-
-Discovery advertises, per scope: the primitives offered; whether history / patch /
-push are offered; which storage classes `create` accepts; which invocation modes are
-refused; the max request-context size; and where the changefeed is. A request that
-needs an un-offered primitive is refused `capability-not-supported`; an optional
-feature is never half-present (an advertised-false option is declined at 400, not here).
 
 ## Appendix A. Worked examples (wire representations)
 

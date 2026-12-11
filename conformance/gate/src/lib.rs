@@ -422,8 +422,9 @@ pub fn source_surface() -> BTreeSet<SurfaceId> {
     out
 }
 
-/// The store-wide guarantees, parsed from the numbered list under `A conformant store keeps:` in
-/// `core.lumen.md` §4 (Conformance).
+/// The store-wide guarantees, parsed from the numbered list in the `### Requirements` section of
+/// `core.lumen.md` §4 (Conformance) — a document-wide Requirements section (no declaration to
+/// carry it into the extract), so it is read from the literate source.
 ///
 /// THE CONFORMANCE WEIGHT RUNS BACKWARDS TO THE SYNTAX, and that is why this function has to exist
 /// separately from everything above it. Core carries obligations in three registers:
@@ -447,15 +448,20 @@ pub fn source_surface() -> BTreeSet<SurfaceId> {
 /// governs `export`).
 pub fn store_wide_guarantees() -> Vec<(u8, String)> {
     let mut out: Vec<(u8, String)> = Vec::new();
+    // §4, then the first `### Requirements` heading inside it.
+    let mut in_section = false;
     let mut inside = false;
     for raw in CORE_DOC.lines() {
         if !inside {
-            inside = raw.trim() == "A conformant store keeps:";
+            if raw.starts_with("## ") {
+                in_section = raw.starts_with("## 4. Conformance");
+            }
+            inside = in_section && raw.trim_end() == "### Requirements";
             continue;
         }
         if raw.trim().is_empty() {
-            // The blank line after guarantee 14 closes the list; the Discovery prose that follows
-            // is NOT a guarantee and must not be swept in as a continuation.
+            // The blank line after guarantee 14 closes the list; whatever follows is NOT a
+            // guarantee and must not be swept in as a continuation.
             if out.is_empty() {
                 continue;
             }
@@ -2247,8 +2253,8 @@ mod tests {
             found.iter().all(|(_, t)| t.len() > 20 && t.ends_with('.')),
             "a guarantee parsed as a fragment — the continuation handling is wrong"
         );
-        // The Discovery paragraph follows the list and is NOT a guarantee. If the stop condition
-        // failed it would arrive glued onto 14.
+        // The Discovery paragraph sits beside the list in §4 and is NOT a guarantee. If the start
+        // or stop condition failed it would arrive glued onto a guarantee.
         let (_, last) = found.last().unwrap();
         assert!(
             !last.contains("Discovery advertises"),

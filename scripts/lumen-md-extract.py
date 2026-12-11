@@ -496,16 +496,23 @@ def _lower_block(text, where):
     return '\n'.join(out)
 
 
-# Requirements sections (prototype, Donna 2026-12-10: "the normative blocks cry out to be on the
-# markdown side"). A declaration's requirements may be written as Markdown instead of a
-# `---requirement:` attribute: a heading whose text is exactly `Requirements`, one level below the
-# declaration's heading, holding only a list; it belongs to the first ```lumen! block under that
-# heading. Each top-level list item is one requirement (one
-# paragraph: its wrapped lines fold to one line, as a `|` value does). The extractor moves the list
-# back into the declaration's ```lumen! fence as a `requirement` attribute, so every consumer
-# (generators, gate ledger, core.md) reads exactly what it read before.
+# Requirements sections (Donna 2026-12-10: "the normative blocks cry out to be on the markdown
+# side"). Requirements are written as Markdown: a heading whose text is exactly `Requirements`,
+# holding only a list. Each top-level list item (`- ` or `1. `) is one requirement (one paragraph:
+# its wrapped lines fold to one line, as a `|` value does).
+#
+# Where it affiliates is decided by its parent (the nearest heading above it at a lower level):
+#  - a DECLARATION section — the parent heading owns a ```lumen! block directly (not under a
+#    sub-heading): the requirements belong to that declaration's first block. The extractor moves
+#    the list back into that fence as a `requirement` attribute, so every consumer (generators,
+#    gate ledger, core.md) reads exactly what the attribute form gave it.
+#  - any other section (Donna 2026-12-10: "let live outside of a decl"): the requirements are
+#    DOCUMENT-WIDE, attached to that section. They stay in the Markdown untouched (no declaration
+#    to carry them into the extract); a reader that counts them, like the gate's §4 guarantees,
+#    reads them from the literate source. The list-only shape is still enforced.
 _HEADING_RE = re.compile(r'^(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$')
 _REQ_HEADING = 'Requirements'
+_ITEM_RE = re.compile(r'^(?:- |[0-9]+\. )')
 
 
 def _req_items(body, where, at):
@@ -515,15 +522,16 @@ def _req_items(body, where, at):
             if cur is not None:
                 items.append(cur); cur = None
             continue
-        if l.startswith('- '):
+        m = _ITEM_RE.match(l)
+        if m:
             if cur is not None:
                 items.append(cur)
-            cur = [l[2:].rstrip()]
+            cur = [l[m.end():].rstrip()]
         elif cur is not None and l.startswith('  '):
             cur.append(l.strip())
         else:
             raise LoweringError(f'{where}: line {at + k + 1}: a `{_REQ_HEADING}` section holds only a list '
-                                f'(one `- ` item per requirement): {l.strip()[:60]!r}')
+                                f'(one `- ` or `1. ` item per requirement): {l.strip()[:60]!r}')
     if cur is not None:
         items.append(cur)
     if not items:
@@ -582,13 +590,16 @@ def harvest_requirements(md_text, where='source'):
         if text != _REQ_HEADING:
             continue
         parent = next((h for h in reversed(heads[:n]) if h[1] < level), None)
-        if parent is None:
-            raise LoweringError(f'{where}: line {k + 1}: `{_REQ_HEADING}` has no parent heading')
         end = heads[n + 1][0] if n + 1 < len(heads) else len(lines)
-        target = [f for f in fences if parent[0] < f[0] < k]
+        if parent is None:                       # top of the document: document-wide
+            _req_items(lines[k + 1:end], where, k + 1)
+            continue
+        # the parent's OWN blocks: those whose nearest heading above is the parent itself
+        target = [f for f in fences if parent[0] < f[0] < k
+                  and max(h[0] for h in heads if h[0] < f[0]) == parent[0]]
         if not target:
-            raise LoweringError(f'{where}: line {k + 1}: `{_REQ_HEADING}` under `{parent[2]}` has no '
-                                f'```{FENCE} block to belong to')
+            _req_items(lines[k + 1:end], where, k + 1)   # document-wide: validate, leave in place
+            continue
         # the declaration's FIRST block: where its leading attributes (and so its requirements) sit
         if target[0] in injects:
             raise LoweringError(f'{where}: line {k + 1}: a second `{_REQ_HEADING}` for one block')
