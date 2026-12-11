@@ -355,13 +355,13 @@ type CliShortName is string
 
 ---: The package's hints, in its front matter.
 type CliPackageHints {
-  ---: The command path every operation of the package sits under, such as `/memory`. `/` is the root.
+  ---: The command path every operation of the package sits under. Absent means `/`, the root.
   mount?: PathString
 }
 
 ---: An operation's hints, under its bead's `metadata.extern.cli`.
 type CliOperationHints {
-  ---: The command's words under the package mount. Absent means the operation's own name.
+  ---: The command's words under the package mount. Absent means the words derived from the path (§6.2).
   name?:    string,
   ---: More absolute command paths that reach the same operation, such as `/remember`.
   aliases?: [ PathString ],
@@ -427,7 +427,7 @@ type CliPropertyHints {
   filters?:    [ CliFilter ]
 }
 
----: One filter flag: it adds one condition on its property to the `where` it joins.
+---: One filter flag, which adds one condition on its property to the `where` it joins.
 type CliFilter {
   ---: The flag.
   flag:   CliFlagName,
@@ -463,6 +463,41 @@ type CliSelector {
 - [cli-stdin-once] At most one parameter of an operation sets `source.stdin`.
 - [cli-selector-checked] Every `CliSelector.selector` is a valid Core `selector`, and its `include` and `omit` pointers name properties the type declares.
 - [cli-printing-not-here] A flag that only changes how a client prints is not a hint. It stays in that client (G3).
+
+### 6.2 Names: from a module to a command
+
+A package declares OPERATIONS; a client exposes COMMANDS. One name serves both, spelled three ways, each derived from the last.
+
+```lumen
+module issue {
+  module gate {
+    ---: Add a waiter to a gate.
+    operation addWaiter(gate: ref<Issue>, waiter: string) -> rep<Issue>
+  }
+}
+```
+
+| where | spelling |
+|---|---|
+| Lumen | `issue.gate.addWaiter` |
+| the operation's path | `issue/gate/addWaiter` |
+| the command | `gate add-waiter` |
+
+- **The path comes from the module nesting.** A package source declares its operations inside Lumen `module` blocks. The top-level module is the package, and each nested module is a folder. The path is the module names and the operation's own name, joined by `/`. A `bdp.path` on the operation overrides it.
+- **The package prefix qualifies.** An operation is named by its path's last segment (`issue/close`, not `issue/closeIssues`). So names need only be unique within their module: `stdlib/kv/set` and `ops/config/set` are both `set`.
+- **The command is the path without its package, each segment lowered.** A segment is camelCase. It lowers to its command word by splitting before each capital, lowercasing, and joining with `-`: `addWaiter` is `add-waiter`. Each folder is a command group. `extern.cli.name` overrides the derived words.
+- **Packages mount at the root** unless their front matter names a `mount`. So commands from different packages may share a group: `stdlib/dep/relate` is `dep relate` and `issue/dep/add` is `dep add`.
+
+> **Open** — Lumen's file-level module header (`module issue` with no braces) is not in the language yet. Until it is, each top-level module is one block inside one `lumen!` fence, and a block cannot span fences.
+
+##### Requirements
+
+- [cli-path-from-modules] An operation's path is its module nesting and its name joined by `/`, unless `bdp.path` gives one. An operation outside every module with no `bdp.path` fails the build, and so does a path two operations share.
+- [cli-identifier-round-trip] An operation or module name is camelCase with acronyms written as words (`getUrl`, not `getURL`). So its command word lowers back to the same name.
+- [cli-command-derived] An operation's command is its path without the package, each segment lowered to a dashed word, unless `extern.cli.name` gives one. Two operations with the same command fail the build.
+- [cli-mode-no-command] An operation with `modeOf` has no command of its own. It is reached only through its flag, and giving it a `name` as well fails the build.
+- [cli-positional-rest] An array parameter in the last positional slot takes the rest of the positional arguments: `show a b c` sends `refs: ["a", "b", "c"]`. Positional slots are contiguous from 0.
+- [cli-own-flags] An operation's own flags are its parameters that are not positional, not filled only from a `source`, and not a filter `where`. Each is spelled by its `flag` hint or its dashed name. Each `source.file` adds one more. `cli-flag-clash` is checked against these, plus the operation's filter and selector flags, plus the flags of the modes that target it.
 
 ## 7. Introspection — `scope`, `type`, `pack`
 
