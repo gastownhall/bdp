@@ -6,7 +6,8 @@
       "operation": "query",
       "safe": true,
       "idempotent": true,
-      "summary": "The full query — `enumerate`'s rich sibling: the first matches, and a channel holding them all.",
+      "cli": "query",
+      "summary": "The full query — `enumerate`'s rich sibling: the first matches, and a channel holding them all",
       "parameters": [
         {
           "name": "scope",
@@ -42,7 +43,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "search",
-      "summary": "Ranked text search over resource bodies in `scope` — the matches for `text`, best first.",
+      "summary": "Ranked text search over resource bodies in `scope` — the matches for `text`, best first",
       "parameters": [
         {
           "name": "scope",
@@ -83,7 +84,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "graph",
-      "summary": "Traverse relationships from one or more roots into a `Subgraph`.",
+      "summary": "Traverse relationships from one or more roots into a `Subgraph`",
       "parameters": [
         {
           "name": "roots",
@@ -118,7 +119,8 @@
       "operation": "batch",
       "safe": false,
       "idempotent": false,
-      "summary": "Run many invocations in one request.",
+      "cli": "batch",
+      "summary": "Run many invocations in one request",
       "parameters": [
         {
           "name": "items",
@@ -139,7 +141,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "count",
-      "summary": "The number of current resources in `scope` matching `where`.",
+      "summary": "The number of current resources in `scope` matching `where`",
       "parameters": [
         {
           "name": "scope",
@@ -160,7 +162,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "show",
-      "summary": "Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot.",
+      "summary": "Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot",
       "parameters": [
         {
           "name": "refs",
@@ -180,7 +182,8 @@
       "operation": "stale",
       "safe": true,
       "idempotent": true,
-      "summary": "Resources not updated within `olderThan` — the \"possibly abandoned\" view (native `bd stale`).",
+      "cli": "stale",
+      "summary": "Resources not updated within `olderThan` — the \"possibly abandoned\" view (native `bd stale`)",
       "parameters": [
         {
           "name": "olderThan",
@@ -205,7 +208,8 @@
       "operation": "duplicates",
       "safe": true,
       "idempotent": true,
-      "summary": "Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical.",
+      "cli": "duplicates",
+      "summary": "Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical",
       "parameters": [
         {
           "name": "type",
@@ -230,7 +234,8 @@
       "operation": "similar",
       "safe": true,
       "idempotent": true,
-      "summary": "Similar (not identical) resource PAIRS, ranked — the fuzzy counterpart to `duplicates` (native `bd find-duplicates`).",
+      "cli": "similar",
+      "summary": "Similar (not identical) resource PAIRS, ranked — the fuzzy counterpart to `duplicates` (native `bd find-duplicates`)",
       "parameters": [
         {
           "name": "type",
@@ -270,7 +275,8 @@
       "operation": "lint",
       "safe": true,
       "idempotent": true,
-      "summary": "Validate resources against their TYPE's declared requirements and report what is missing/ill-formed.",
+      "cli": "lint",
+      "summary": "Validate resources against their TYPE's declared requirements and report what is missing/ill-formed",
       "parameters": [
         {
           "name": "where",
@@ -291,7 +297,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "delete",
-      "summary": "Multi-id retire — the stdlib facade over the core `delete` primitive.",
+      "summary": "Multi-id retire — the stdlib facade over the core `delete` primitive",
       "parameters": [
         {
           "name": "refs",
@@ -326,7 +332,8 @@
       "operation": "reflect",
       "safe": true,
       "idempotent": true,
-      "summary": "Enumerate the PackageMembers a scope hosts.",
+      "cli": "reflect",
+      "summary": "Enumerate the PackageMembers a scope hosts",
       "parameters": [
         {
           "name": "authority",

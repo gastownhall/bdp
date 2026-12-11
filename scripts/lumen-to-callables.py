@@ -43,7 +43,7 @@ desc, cli_name, path_meta = None, None, None
 while i < n:
     l = src[i]; s = l.strip()
     dm = re.match(r'^/// description: ?(.*)$', l)
-    cm = re.match(r'^/// cli\.name:\s*"([^"]+)"', l)
+    cm = re.match(r'^/// extern\.cli\.name:\s*"([^"]+)"', l)
     pm = re.match(r'^/// bdp\.path:\s*(\S+)\s*$', l)
     if pm:
         path_meta = pm.group(1); i += 1; continue
@@ -135,7 +135,8 @@ for op in ops:
     if op.get('cli'):
         entry["cli"] = op['cli']
     if op['desc']:
-        entry["summary"] = op['desc'].split('. ')[0][:140]
+        # the first sentence, without its full stop (a one-sentence description ends in one)
+        entry["summary"] = op['desc'].split('. ')[0].removesuffix('.')[:140]
     entry["parameters"] = params
     if success:
         entry["returns"] = success

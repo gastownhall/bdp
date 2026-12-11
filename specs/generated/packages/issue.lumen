@@ -7,27 +7,27 @@ type text is string
 /// description: Issue — a unit of work.
 type Issue is Bead {
   /// description: The issue's one-line title; required, 1–255 characters.
-  /// cli.positional: 0
+  /// extern.cli.positional: 0
   /// jsonschema: { minLength: 1, maxLength: 255 }
   title:    string,
 
   /// description: A free, provider-configured status label such as `open` or `in_progress`.
-  /// cli.alias: -s
-  /// cli.default: open
+  /// extern.cli.short: s
+  /// extern.cli.default: open
   /// jsonschema: { minLength: 1 }
   status:   string,
 
   /// description: 0 (P0, the highest) to 4; never absent, and 2 by default on the CLI.
-  /// cli.alias: -p
-  /// cli.default: 2
+  /// extern.cli.short: p
+  /// extern.cli.default: 2
   priority: integer { 0..4 },
 
   /// description: The body of the issue.
-  /// cli.alias: -d
+  /// extern.cli.short: d
   description?:        text,
 
   /// description: What must be true for the issue to be done.
-  /// cli.flag: --acceptance
+  /// extern.cli.flag: acceptance
   acceptanceCriteria?: text,
 
   /// description: Design notes.
@@ -41,21 +41,21 @@ type Issue is Bead {
   owner?:              string,
 
   /// description: Who is working the issue, as a native human string, not a BDP ref.
-  /// cli.alias: -a
+  /// extern.cli.short: a
   /// jsonschema: { maxLength: 255 }
   assignee?:           string,
 
   /// description: The estimated effort in minutes.
-  /// cli.alias: -e
-  /// cli.flag: --estimate
+  /// extern.cli.short: e
+  /// extern.cli.flag: estimate
   estimatedMinutes?:   integer { min: 0 },
 
   /// description: The specification this issue implements.
-  /// cli.flag: --spec-id
+  /// extern.cli.flag: spec-id
   specId?:             text,
 
   /// description: A reference into an external tracker.
-  /// cli.flag: --external-ref
+  /// extern.cli.flag: external-ref
   externalRef?:        string,
 
   /// description: The adapter or system a cross-system import came through (native federation origin).
@@ -71,11 +71,11 @@ type Issue is Bead {
   closeReason?: text,
 
   /// description: Hide the issue from ready work until this time.
-  /// cli.flag: --defer
+  /// extern.cli.flag: defer
   deferUntil?:  Timestamp,
 
   /// description: When the issue is due.
-  /// cli.flag: --due
+  /// extern.cli.flag: due
   dueAt?:       Timestamp,
 
   /// description: Marks a persistent context marker rather than a work item.
@@ -376,28 +376,28 @@ type DepAddError = union {
 }
 
 /// description: Ready work — the CLAIMABLE FRONTIER: issues that are open (closedAt null), unblocked, not deferred.
-/// cli.name: "ready"
+/// extern.cli.name: "ready"
 /// bdp.path: issue/ready
 fn listReadyWork(
     /// description: Only issues of this type.
-    /// cli.flag: --type
+    /// extern.cli.flag: type
     type?:        PathString,
 
     /// description: Leave out issues of this type.
-    /// cli.flag: --exclude-type
+    /// extern.cli.flag: exclude-type
     excludeType?: PathString,
 
     /// description: Only issues assigned to this person.
-    /// cli.alias: -a
+    /// extern.cli.short: a
     assignee?:    string,
 
     /// description: At most this many.
-    /// cli.alias: -n
+    /// extern.cli.short: n
     limit?:       integer
   ) -> [ rep<Issue> ]
 
 /// description: Count of ready work (the claimable frontier; see `listReadyWork`). (`issue/ready-count`.)
-/// cli.name: "ready-count"
+/// extern.cli.name: "ready-count"
 /// bdp.path: issue/ready-count
 fn countReadyWork(
     /// description: Only count issues of this type.
@@ -408,127 +408,127 @@ fn countReadyWork(
   ) -> integer
 
 /// description: Blocked issues — open issues with at least one open blocker. (`issue/blocked`.)
-/// cli.name: "blocked"
+/// extern.cli.name: "blocked"
 /// bdp.path: issue/blocked
 fn listBlockedIssues(
     /// description: Only issues of this type.
-    /// cli.flag: --type
+    /// extern.cli.flag: type
     type?:  PathString,
 
     /// description: At most this many.
-    /// cli.alias: -n
+    /// extern.cli.short: n
     limit?: integer
   ) -> [ rep<Issue> ]
 
 /// description: Work-shaping context for an actor — the standard "what should I do" projection. (`issue/context`.)
-/// cli.name: "context"
+/// extern.cli.name: "context"
 /// bdp.path: issue/context
 fn getContext(
     /// description: The actor to shape the context for.
-    /// cli.alias: -a
+    /// extern.cli.short: a
     assignee?: string
   ) -> rep<any>
 
 /// description: Aggregate issue statistics. (`issue/stats`.)
-/// cli.name: "stats"
+/// extern.cli.name: "stats"
 /// bdp.path: issue/stats
 fn getStats() -> rep<any>
 
 /// description: Claim an issue for the acting principal (the actor rides in provenance, never a parameter). (`issue/claim`.)
-/// cli.name: "claim"
+/// extern.cli.name: "claim"
 /// bdp.path: issue/claim
 command claimIssue(
     /// description: The issue to claim.
-    /// cli.positional: 0
+    /// extern.cli.positional: 0
     issue: ref<Issue>
   ) -> Result<rep<Issue>, ClaimError>
 
 /// description: Claim the next ready issue for the acting principal. (`issue/claim-next`.)
-/// cli.name: "claim-next"
+/// extern.cli.name: "claim-next"
 /// bdp.path: issue/claim-next
 command claimNextIssue(
     /// description: Only claim an issue of this type.
-    /// cli.flag: --type
+    /// extern.cli.flag: type
     type?: PathString
   ) -> Result<rep<Issue>, ClaimNextError>
 
 /// description: Release a claimed issue. (`issue/unclaim`.)
-/// cli.name: "unclaim"
+/// extern.cli.name: "unclaim"
 /// bdp.path: issue/unclaim
 command releaseIssue(
     /// description: The issue to release.
-    /// cli.positional: 0
+    /// extern.cli.positional: 0
     issue: ref<Issue>,
 
     /// description: Release only if this is the current assignee.
-    /// cli.flag: --if-assignee
+    /// extern.cli.flag: if-assignee
     ifAssignee?: string
   ) -> Result<rep<Issue>, ReleaseError>
 
 /// description: Refresh the lease/fence on a claimed issue. (`issue/heartbeat`.)
-/// cli.name: "heartbeat"
+/// extern.cli.name: "heartbeat"
 /// bdp.path: issue/heartbeat
 command heartbeatIssue(
     /// description: The claimed issue.
-    /// cli.positional: 0
+    /// extern.cli.positional: 0
     issue: ref<Issue>
   ) -> Result<rep<Issue>, HeartbeatError>
 
 /// description: Close an issue, recording a reason. (`issue/close`.)
-/// cli.name: "close"
+/// extern.cli.name: "close"
 /// bdp.path: issue/close
 command closeIssue(
     /// description: The issue to close.
-    /// cli.positional: 0
+    /// extern.cli.positional: 0
     issue:        ref<Issue>,
 
     /// description: Why it is closing.
-    /// cli.alias: -r
-    /// cli.flag: --reason
+    /// extern.cli.short: r
+    /// extern.cli.flag: reason
     closeReason?: text,
-    /// cli.flag: --force
+    /// extern.cli.flag: force
     /// description: Close even when the issue has open children or live blockers — the policy override.
     force?:       bool = false
   ) -> Result<rep<Issue>, CloseError>
 
 /// description: Reopen a closed issue, recording a reason. (`issue/reopen`.)
-/// cli.name: "reopen"
+/// extern.cli.name: "reopen"
 /// bdp.path: issue/reopen
 command reopenIssue(
     /// description: The issue to reopen.
-    /// cli.positional: 0
+    /// extern.cli.positional: 0
     issue:   ref<Issue>,
 
     /// description: Why it is reopening.
-    /// cli.alias: -r
-    /// cli.flag: --reason
+    /// extern.cli.short: r
+    /// extern.cli.flag: reason
     reason?: text
   ) -> Result<rep<Issue>, ReopenError>
 
 /// description: Advance a molecule/workflow step on an issue. (`issue/advance`.)
-/// cli.name: "advance"
+/// extern.cli.name: "advance"
 /// bdp.path: issue/advance
 command advanceMolecule(
     /// description: The molecule to advance.
-    /// cli.positional: 0
+    /// extern.cli.positional: 0
     issue: ref<Issue>
   ) -> Result<rep<Issue>, AdvanceError>
 
 /// description: Defer an issue out of ready work until a time (or indefinitely) — a lifecycle verb that sets `deferUntil`.
-/// cli.name: "defer"
+/// extern.cli.name: "defer"
 /// bdp.path: issue/defer
 command deferIssue(
     /// description: The issue to defer.
-    /// cli.positional: 0
+    /// extern.cli.positional: 0
     issue:  ref<Issue>,
 
     /// description: When it returns to ready work; omit it to defer indefinitely.
-    /// cli.positional: 1
+    /// extern.cli.positional: 1
     until?: Timestamp
   ) -> rep<Issue>
 
 /// description: Reclaim issues whose lease has expired. (`issue/reclaim`.)
-/// cli.name: "reclaim"
+/// extern.cli.name: "reclaim"
 /// bdp.path: issue/reclaim
 command reclaimIssues(
     /// description: Only reclaim issues matching this filter.
@@ -536,20 +536,20 @@ command reclaimIssues(
   ) -> [ rep<Issue> ]
 
 /// description: Add a comment — writes a stdlib `Comment` annotation ([[stdlib.lumen#Comment]]) targeting the issue (rev-neutral).
-/// cli.name: "comment"
+/// extern.cli.name: "comment"
 /// bdp.path: issue/comment
 command addComment(
     /// description: The issue to comment on.
-    /// cli.positional: 0
+    /// extern.cli.positional: 0
     issue: ref<Issue>,
 
     /// description: The comment text (or read it from `-f FILE`).
-    /// cli.positional: 1
+    /// extern.cli.positional: 1
     body:  text
   ) -> rep<Comment>
 
 /// description: Compare-and-set a metadata value under optimistic concurrency. (`issue/metadata/compare-and-set`.)
-/// cli.name: "metadata compare-and-set"
+/// extern.cli.name: "metadata compare-and-set"
 /// bdp.path: issue/metadata/compare-and-set
 command compareAndSetMetadata(
     /// description: The issue whose metadata to set.
@@ -566,8 +566,8 @@ command compareAndSetMetadata(
   ) -> Result<rep<Issue>, CasError>
 
 /// description: Sweep closed/stale issues — the prune/purge batch (differs only in tier defaults). (`issue/purge`, `issue/prune`.)
-/// cli.name: "purge"
-/// cli.alias: prune
+/// extern.cli.name: "purge"
+/// extern.cli.aliases: [prune]
 /// bdp.path: issue/sweepIssues
 command sweepIssues(
     /// description: Which tier to sweep.
@@ -578,56 +578,56 @@ command sweepIssues(
   ) -> ImportReport
 
 /// description: Add a dependency edge — creates a Dependency resource (default type `Blocks`); fails if one exists.
-/// cli.name: "dep add"
+/// extern.cli.name: "dep add"
 /// bdp.path: issue/dep/add
 command addDependency(
     /// description: The dependent, blocked issue.
-    /// cli.positional: 0
+    /// extern.cli.positional: 0
     source:     ref<Issue>,
 
     /// description: What it depends on: the blocker.
-    /// cli.positional: 1
+    /// extern.cli.positional: 1
     target:     ref<resource>,
 
     /// description: The concrete dependency type; `Blocks` by default.
-    /// cli.alias: -t
-    /// cli.flag: --type
+    /// extern.cli.short: t
+    /// extern.cli.flag: type
     type?:      PathString,
 
     /// description: The conversation grouping.
-    /// cli.hidden: true
+    /// extern.cli.hidden: true
     threadId?:  text
   ) -> Result<rep<Dependency>, DepAddError>
 
 /// description: Remove a dependency edge — DELETES (tombstones) the Dependency resource, identified by its `(source, target)` pair.
-/// cli.name: "dep remove"
+/// extern.cli.name: "dep remove"
 /// bdp.path: issue/dep/remove
 command removeDependency(
     /// description: The dependent issue.
-    /// cli.positional: 0
+    /// extern.cli.positional: 0
     source: ref<Issue>,
 
     /// description: What it depended on.
-    /// cli.positional: 1
+    /// extern.cli.positional: 1
     target: ref<resource>
   ) -> Rev
 
 /// description: The dependency edges of an issue — the Dependency resources on a source. (`issue/dep/edges`.)
-/// cli.name: "dep edges"
+/// extern.cli.name: "dep edges"
 /// bdp.path: issue/dep/edges
 fn listDependencies(
     /// description: The issue whose edges to list.
-    /// cli.positional: 0
+    /// extern.cli.positional: 0
     source?: ref<Issue>,
 
     /// description: Only edges of this type.
-    /// cli.alias: -t
-    /// cli.flag: --type
+    /// extern.cli.short: t
+    /// extern.cli.flag: type
     type?:   PathString
   ) -> [ rep<Dependency> ]
 
 /// description: Count dependency edges. (`issue/dep/count`.)
-/// cli.name: "dep count"
+/// extern.cli.name: "dep count"
 /// bdp.path: issue/dep/count
 fn countDependencyEdges(
     /// description: Only edges from this issue.
@@ -638,43 +638,43 @@ fn countDependencyEdges(
   ) -> integer
 
 /// description: Related issues — the targets reached from a source across the dependency relations. (`issue/dep/list`.)
-/// cli.name: "dep list"
+/// extern.cli.name: "dep list"
 /// bdp.path: issue/dep/list
 fn listRelatedIssues(
     /// description: The issue to start from.
-    /// cli.positional: 0
+    /// extern.cli.positional: 0
     source: ref<Issue>,
 
     /// description: Only follow edges of this type.
-    /// cli.alias: -t
-    /// cli.flag: --type
+    /// extern.cli.short: t
+    /// extern.cli.flag: type
     type?:  PathString
   ) -> [ rep<Issue> ]
 
 /// description: The dependency tree from a root — the transitive closure over the hard-blocking subgraph.
-/// cli.name: "dep tree"
+/// extern.cli.name: "dep tree"
 /// bdp.path: issue/dep/tree
 fn getDependencyTree(
     /// description: The issue to start from.
-    /// cli.positional: 0
+    /// extern.cli.positional: 0
     root:      ref<Issue>,
 
     /// description: How deep to walk.
-    /// cli.alias: -d
-    /// cli.flag: --max-depth
+    /// extern.cli.short: d
+    /// extern.cli.flag: max-depth
     maxDepth?: integer
   ) -> [ rep<Issue> ]
 
 /// description: Dependency cycles — the reported blocking cycles.
-/// cli.name: "dep cycles"
+/// extern.cli.name: "dep cycles"
 /// bdp.path: issue/dep/cycles
 fn listDependencyCycles() -> [ [ rep<Issue> ] ]
 
 /// description: Blocking annotations — the open blockers that make issues blocked. (`issue/blocking-annotations`.)
-/// cli.name: "blocking-annotations"
+/// extern.cli.name: "blocking-annotations"
 /// bdp.path: issue/blocking-annotations
 fn listBlockingAnnotations(
     /// description: Only the blockers of this issue.
-    /// cli.flag: --issue
+    /// extern.cli.flag: issue
     issue?: ref<Issue>
   ) -> [ rep<Dependency> ]
