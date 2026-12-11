@@ -66,7 +66,7 @@ ef671b6d44267817	tested	-	core.enumerate.json-only,core.export.revisions	-	The f
 b46d6098d0f95bce	needs	3	-	conflicting transport header and query	`transport` is carried as the request header `transport`. A scope MAY ALSO honou
 013611382f35e8a5	tested	-	core.feed.resume	-	On `pull` (of any channel), an OMITTED `transport` resolves to `page` BEFORE any
 47fbc467160915de	tested	-	core.feed.from,core.export.revisions,export_rejects_an_ordinal_resume_400	-	`from` (an Ordinal) applies ONLY to `pull` — a position in a monotonic stream. `
-be6092c89fa1e14f	needs	1	-	a resumed export keeps its filter and projection	A CURSOR CARRIES ITS SELECTION. On `export`, a cursor carries the selection of t
+be6092c89fa1e14f	tested	-	core.export.resume-keeps-selection	-	A CURSOR CARRIES ITS SELECTION. On `export`, a cursor carries the selection of t
 9ffc5cc32e428049	partial	2	push_on_a_source_is_not_pushable_405,push_to_a_terminal_channel_409	our server only	Valid on a `sink`/`duplex` channel; a `source`-only channel faults `channel-not-
 717de5cae8c95860	needs	1	-	re-pushing an ordinal does not duplicate or overwrite	Append is idempotent on `(channel, ordinal)`. A keyed event — one carrying a pus
 7b758e092ef4280b	needs	1	-	deferred events are reported, not dropped	Backpressure rides the acknowledgement, not a reverse stream. The channel accept
@@ -129,9 +129,9 @@ a810bbb7b049a04d	tested	-	core.export.revisions,export_refuses_projection_parame
 866e1b519ffee7c2	needs	2	-	export select refused where not advertised	`select` is honored iff the scope advertises it ([[core.lumen#ExportCaps]] `sele
 65f2d5fe9393425b	partial	1	core.import.retired-target	two failures at one id untested	A conflict is keyed on the stream `ordinal`, never on `id`. An id-keyed list can
 600f8bc993503ce3	tested	-	core.import.round-trip	-	`import` REFUSES (`400`) a stream whose opening `ExportBegin` carries `projected
-4835a6768278b5a6	needs	1	-	import never deletes what the stream leaves out	`import` never deletes a resource absent from the stream. A current-state import
-ccea6820951d0758	needs	1	-	a deferred import tail can be re-sent	`import` is CALLER-DRIVEN exactly as [[core.lumen#push]] is pusher-driven — the 
-35f4d7665abfb4f1	needs	1	-	chunked import, including a tombstone record	Across a chunked (resumed) import, `ExportBegin` appears only in the FIRST batch
+4835a6768278b5a6	tested	-	core.import.leaves-others	-	`import` never deletes a resource absent from the stream. A current-state import
+ccea6820951d0758	partial	1	core.import.chunked	a bounded window with a deferred tail is untested	`import` is CALLER-DRIVEN exactly as [[core.lumen#push]] is pusher-driven — the 
+35f4d7665abfb4f1	tested	-	core.import.chunked,core.import.tombstone	-	Across a chunked (resumed) import, `ExportBegin` appears only in the FIRST batch
 c81af33ab5a3a6f2	tested	-	core.discovery	-	`GET /` returns a ServiceDescriptor, not the scope's resource collection — the s
 db16ac85c5802754	partial	3	core.discovery	-	Relations — `service-desc` → `/bdp/openapi` (the static OpenAPI contract) and `s
 0be3377eae717188	tested	-	core.unoffered	-	Every scope offers `show` and a readable `/sys/capabilities`. A caller reads it 
