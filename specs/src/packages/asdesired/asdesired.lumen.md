@@ -17,9 +17,19 @@ The list is measured, not hand-written, by `scripts/stage2-audit/` on donnabox/b
   - **workflow**: a real multi-step workflow. It needs its own designed operation.
 - **Successor:** the package operation the plan's ledger names for the asbuilt call that does the work. "none yet" means no package operation is declared for it.
 
-## Before the first operation
+## Before the first operation: the operation-signature read
 
-> **Open** — The operation-signature read. Before a call, bd should be able to GET the operation and receive its signature, help text and CLI mappings. That lets bd catch a malformed command (a missing parameter, a misspelled flag) before the call and say so in CLI terms. Today's `getContext` handshake is the nearest thing, and it is not quite this. To be designed once this file is generated, before the first operation moves.
+Ruled 2026-12-11:
+
+- **The read is Core `show`.** `GET /sys/packages/<binding>/<name>` returns the `Operation` resource: its signature, its effect markers and its bead metadata. Core already says an Operation is a resource that `show` reads. There is no new operation and no Core change. `bd serve` gains the route, which serves the descriptor that `stdlib/reflect` already builds.
+- **bd caches the descriptor.** It reads the descriptor again only when its copy is cold or the service says the operation changed, so a command stays one round trip. The server still validates every call, so a stale copy can only produce a worse error message, never wrong behavior.
+- **Over BDP, bd stops calling `getContext`.** Capabilities come from discovery, and the project pin comes from `/sys/capabilities` metadata (gastownhall/bdp#689). `getContext` stays in asbuilt for v0.
+- **Help text, for now, lives in the bead's metadata.** It moves to Core when gastownhall/bdp#873 lands:
+  - an operation's `about` text is `metadata.about`;
+  - each parameter has a bag, `metadata.parameters.<name>` = `{ "about": …, "extern": { "cli": { "positional", "flag", "short", "default", "hidden" } } }`;
+  - the operation-level `extern.cli` keeps `mount`, `name`, `aliases` and `hidden`;
+  - a BeadType does the same, with `metadata.about` and `metadata.properties.<name>`;
+  - CLI short help is the first sentence of `about`.
 
 ## Compound commands
 
