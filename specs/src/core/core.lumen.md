@@ -3383,8 +3383,7 @@ What the resource arms (Created / Updated / Deleted) add to [[core.lumen#ChangeE
 
 ```lumen!
 ---: What the resource arms (Created / Updated / Deleted) add to [[core.lumen#ChangeEnvelope]].
-type ResourceChange = {
-  ...ChangeEnvelope,
+type ResourceChange is ChangeEnvelope {
   ---: The changed resource — { scope, id, rev }; `rev` is the new (or tombstone) revision.
   subject:           ResourceId,
   ---: The subject's type path (= `type.id`), denormalized for filtering.
@@ -3392,7 +3391,8 @@ type ResourceChange = {
   ---: |
     The authoritative body that defines the subject's type — a document or registry, denormalized.
     Absent ⇒ ad-hoc.
-  subjectAuthority?: Authority
+  subjectAuthority?: Authority,
+  ...: any
 }
 ```
 
@@ -3400,10 +3400,10 @@ type ResourceChange = {
 
 ```lumen!
 ---: A resource admitted. Full post-image; its provenance is the representation's provenance.
-type Created = {
-  ...ResourceChange,
+type Created is ResourceChange {
   ---: The full post-image of the new resource; its provenance is the change's provenance.
-  representation: Resource
+  representation: Resource,
+  ...: any
 }
 ```
 
@@ -3413,10 +3413,10 @@ A resource changed. `content` is the orthogonal encoding axis — `full` carries
 
 ```lumen!
 ---: A resource changed.
-type Updated = {
-  ...ResourceChange,
+type Updated is ResourceChange {
   ---: The change payload — a full post-image or a patch delta (see [[core.lumen#ChangeContent]]).
-  content: ChangeContent
+  content: ChangeContent,
+  ...: any
 }
 ```
 
@@ -3426,10 +3426,10 @@ type Updated = {
 ---: |
   A resource retired — the tombstone. No post-image, so provenance is explicit; `subject.rev` is the
   tombstone revision.
-type Deleted = {
-  ...ResourceChange,
+type Deleted is ResourceChange {
   ---: Explicit provenance for the retirement — there is no post-image to carry it.
-  provenance: Provenance
+  provenance: Provenance,
+  ...: any
 }
 ```
 
@@ -3439,10 +3439,10 @@ An operation frame opened — the open boundary of an unsafe call on the changef
 
 ```lumen!
 ---: An operation frame opened — the open boundary of an unsafe call on the changefeed.
-type CallEnter = {
-  ...ChangeEnvelope,
+type CallEnter is ChangeEnvelope {
   ---: The operation whose frame opened.
-  operation: ref<Operation>
+  operation: ref<Operation>,
+  ...: any
 }
 ```
 
@@ -3452,10 +3452,10 @@ An operation frame closed — the close boundary of an unsafe call. Carries the 
 
 ```lumen!
 ---: An operation frame closed — the close boundary of an unsafe call.
-type CallLeave = {
-  ...ChangeEnvelope,
+type CallLeave is ChangeEnvelope {
   ---: How the call settled — the domain Result or a non-domain fate, with its value.
-  outcome: Outcome<any, any>
+  outcome: Outcome<any, any>,
+  ...: any
 }
 ```
 

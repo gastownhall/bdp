@@ -2403,11 +2403,11 @@ What the resource arms (Created / Updated / Deleted) add to [ChangeEnvelope](#Ch
 What the resource arms (Created / Updated / Deleted) add to [ChangeEnvelope](#ChangeEnvelope).
 
 ```lumen
-type ResourceChange = {
-  ...ChangeEnvelope,
+type ResourceChange is ChangeEnvelope {
   subject:           ResourceId,
   subjectType?:      PathString,
-  subjectAuthority?: Authority
+  subjectAuthority?: Authority,
+  ...: any
 }
 ```
 
@@ -2424,9 +2424,9 @@ type ResourceChange = {
 A resource admitted. Full post-image; its provenance is the representation's provenance.
 
 ```lumen
-type Created = {
-  ...ResourceChange,
-  representation: Resource
+type Created is ResourceChange {
+  representation: Resource,
+  ...: any
 }
 ```
 
@@ -2443,9 +2443,9 @@ A resource changed. `content` is the orthogonal encoding axis — `full` carries
 A resource changed.
 
 ```lumen
-type Updated = {
-  ...ResourceChange,
-  content: ChangeContent
+type Updated is ResourceChange {
+  content: ChangeContent,
+  ...: any
 }
 ```
 
@@ -2460,9 +2460,9 @@ type Updated = {
 A resource retired — the tombstone. No post-image, so provenance is explicit; `subject.rev` is the tombstone revision.
 
 ```lumen
-type Deleted = {
-  ...ResourceChange,
-  provenance: Provenance
+type Deleted is ResourceChange {
+  provenance: Provenance,
+  ...: any
 }
 ```
 
@@ -2479,9 +2479,9 @@ An operation frame opened — the open boundary of an unsafe call on the changef
 An operation frame opened — the open boundary of an unsafe call on the changefeed.
 
 ```lumen
-type CallEnter = {
-  ...ChangeEnvelope,
-  operation: ref<Operation>
+type CallEnter is ChangeEnvelope {
+  operation: ref<Operation>,
+  ...: any
 }
 ```
 
@@ -2498,9 +2498,9 @@ An operation frame closed — the close boundary of an unsafe call. Carries the 
 An operation frame closed — the close boundary of an unsafe call.
 
 ```lumen
-type CallLeave = {
-  ...ChangeEnvelope,
-  outcome: Outcome<any, any>
+type CallLeave is ChangeEnvelope {
+  outcome: Outcome<any, any>,
+  ...: any
 }
 ```
 

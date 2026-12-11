@@ -15,6 +15,10 @@ Draft changes toward the next release (pre-1.0, status: draft).
   named the arms `Durable` / `Ephemeral` / `Intrinsic`; the wire was already lowercase. No schema,
   OpenAPI or catalog change. The two wire examples that showed `storageClass: Durable` now show
   `"durable"`.
+- **The change-event records say they are open.** `ResourceChange`, `Created`, `Updated`,
+  `Deleted`, `CallEnter` and `CallLeave` are written `is` their base plus `...: any`, in place of a
+  record spread. They were already open on the wire (each arm's `kind` tag rides there); the
+  source now says so. No schema, OpenAPI or catalog change.
 
 - **A revive's details are settled (#811).** A revive is a full `put`, so it may change `type` or
   `authority`. The changefeed reports it as `Created` (its `inception` is `revive`), not
