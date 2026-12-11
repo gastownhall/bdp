@@ -30,7 +30,29 @@
           "required": false
         }
       ],
-      "returns": "[ rep<Issue> ]"
+      "returns": "[ rep<Issue> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "ready",
+            "mount": "/",
+            "parameters": {
+              "type": {
+                "flag": "type"
+              },
+              "excludeType": {
+                "flag": "exclude-type"
+              },
+              "assignee": {
+                "short": "a"
+              },
+              "limit": {
+                "short": "n"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/ready-count",
@@ -51,7 +73,15 @@
           "required": false
         }
       ],
-      "returns": "integer"
+      "returns": "integer",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "ready-count",
+            "mount": "/"
+          }
+        }
+      }
     },
     {
       "path": "issue/blocked",
@@ -72,7 +102,23 @@
           "required": false
         }
       ],
-      "returns": "[ rep<Issue> ]"
+      "returns": "[ rep<Issue> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "blocked",
+            "mount": "/",
+            "parameters": {
+              "type": {
+                "flag": "type"
+              },
+              "limit": {
+                "short": "n"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/context",
@@ -88,7 +134,20 @@
           "required": false
         }
       ],
-      "returns": "rep<any>"
+      "returns": "rep<any>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "context",
+            "mount": "/",
+            "parameters": {
+              "assignee": {
+                "short": "a"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/stats",
@@ -98,7 +157,15 @@
       "cli": "stats",
       "summary": "Aggregate issue statistics",
       "parameters": [],
-      "returns": "rep<any>"
+      "returns": "rep<any>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "stats",
+            "mount": "/"
+          }
+        }
+      }
     },
     {
       "path": "issue/claim",
@@ -117,7 +184,20 @@
       "returns": "rep<Issue>",
       "errors": [
         "ClaimError"
-      ]
+      ],
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "claim",
+            "mount": "/",
+            "parameters": {
+              "issue": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/claim-next",
@@ -136,7 +216,20 @@
       "returns": "rep<Issue>",
       "errors": [
         "ClaimNextError"
-      ]
+      ],
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "claim-next",
+            "mount": "/",
+            "parameters": {
+              "type": {
+                "flag": "type"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/unclaim",
@@ -160,7 +253,23 @@
       "returns": "rep<Issue>",
       "errors": [
         "ReleaseError"
-      ]
+      ],
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "unclaim",
+            "mount": "/",
+            "parameters": {
+              "issue": {
+                "positional": 0
+              },
+              "ifAssignee": {
+                "flag": "if-assignee"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/heartbeat",
@@ -179,7 +288,20 @@
       "returns": "rep<Issue>",
       "errors": [
         "HeartbeatError"
-      ]
+      ],
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "heartbeat",
+            "mount": "/",
+            "parameters": {
+              "issue": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/close",
@@ -208,7 +330,27 @@
       "returns": "rep<Issue>",
       "errors": [
         "CloseError"
-      ]
+      ],
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "close",
+            "mount": "/",
+            "parameters": {
+              "issue": {
+                "positional": 0
+              },
+              "closeReason": {
+                "short": "r",
+                "flag": "reason"
+              },
+              "force": {
+                "flag": "force"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/reopen",
@@ -232,7 +374,24 @@
       "returns": "rep<Issue>",
       "errors": [
         "ReopenError"
-      ]
+      ],
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "reopen",
+            "mount": "/",
+            "parameters": {
+              "issue": {
+                "positional": 0
+              },
+              "reason": {
+                "short": "r",
+                "flag": "reason"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/advance",
@@ -251,7 +410,20 @@
       "returns": "rep<Issue>",
       "errors": [
         "AdvanceError"
-      ]
+      ],
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "advance",
+            "mount": "/",
+            "parameters": {
+              "issue": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/defer",
@@ -272,7 +444,23 @@
           "required": false
         }
       ],
-      "returns": "rep<Issue>"
+      "returns": "rep<Issue>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "defer",
+            "mount": "/",
+            "parameters": {
+              "issue": {
+                "positional": 0
+              },
+              "until": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/reclaim",
@@ -288,7 +476,15 @@
           "required": false
         }
       ],
-      "returns": "[ rep<Issue> ]"
+      "returns": "[ rep<Issue> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "reclaim",
+            "mount": "/"
+          }
+        }
+      }
     },
     {
       "path": "issue/comment",
@@ -309,7 +505,23 @@
           "required": true
         }
       ],
-      "returns": "rep<Comment>"
+      "returns": "rep<Comment>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "comment",
+            "mount": "/",
+            "parameters": {
+              "issue": {
+                "positional": 0
+              },
+              "body": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/metadata/compare-and-set",
@@ -343,7 +555,15 @@
       "returns": "rep<Issue>",
       "errors": [
         "CasError"
-      ]
+      ],
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "metadata compare-and-set",
+            "mount": "/"
+          }
+        }
+      }
     },
     {
       "path": "issue/sweepIssues",
@@ -364,7 +584,18 @@
           "required": false
         }
       ],
-      "returns": "ImportReport"
+      "returns": "ImportReport",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "purge",
+            "aliases": [
+              "prune"
+            ],
+            "mount": "/"
+          }
+        }
+      }
     },
     {
       "path": "issue/dep/add",
@@ -398,7 +629,30 @@
       "returns": "rep<Dependency>",
       "errors": [
         "DepAddError"
-      ]
+      ],
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "dep add",
+            "mount": "/",
+            "parameters": {
+              "source": {
+                "positional": 0
+              },
+              "target": {
+                "positional": 1
+              },
+              "type": {
+                "short": "t",
+                "flag": "type"
+              },
+              "threadId": {
+                "hidden": true
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/dep/remove",
@@ -419,7 +673,23 @@
           "required": true
         }
       ],
-      "returns": "Rev"
+      "returns": "Rev",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "dep remove",
+            "mount": "/",
+            "parameters": {
+              "source": {
+                "positional": 0
+              },
+              "target": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/dep/edges",
@@ -440,7 +710,24 @@
           "required": false
         }
       ],
-      "returns": "[ rep<Dependency> ]"
+      "returns": "[ rep<Dependency> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "dep edges",
+            "mount": "/",
+            "parameters": {
+              "source": {
+                "positional": 0
+              },
+              "type": {
+                "short": "t",
+                "flag": "type"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/dep/count",
@@ -461,7 +748,15 @@
           "required": false
         }
       ],
-      "returns": "integer"
+      "returns": "integer",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "dep count",
+            "mount": "/"
+          }
+        }
+      }
     },
     {
       "path": "issue/dep/list",
@@ -482,7 +777,24 @@
           "required": false
         }
       ],
-      "returns": "[ rep<Issue> ]"
+      "returns": "[ rep<Issue> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "dep list",
+            "mount": "/",
+            "parameters": {
+              "source": {
+                "positional": 0
+              },
+              "type": {
+                "short": "t",
+                "flag": "type"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/dep/tree",
@@ -503,7 +815,24 @@
           "required": false
         }
       ],
-      "returns": "[ rep<Issue> ]"
+      "returns": "[ rep<Issue> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "dep tree",
+            "mount": "/",
+            "parameters": {
+              "root": {
+                "positional": 0
+              },
+              "maxDepth": {
+                "short": "d",
+                "flag": "max-depth"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "issue/dep/cycles",
@@ -513,7 +842,15 @@
       "cli": "dep cycles",
       "summary": "Dependency cycles — the reported blocking cycles",
       "parameters": [],
-      "returns": "[ [ rep<Issue> ] ]"
+      "returns": "[ [ rep<Issue> ] ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "dep cycles",
+            "mount": "/"
+          }
+        }
+      }
     },
     {
       "path": "issue/blocking-annotations",
@@ -529,7 +866,20 @@
           "required": false
         }
       ],
-      "returns": "[ rep<Dependency> ]"
+      "returns": "[ rep<Dependency> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "blocking-annotations",
+            "mount": "/",
+            "parameters": {
+              "issue": {
+                "flag": "issue"
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

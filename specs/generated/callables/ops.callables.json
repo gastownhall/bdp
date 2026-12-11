@@ -9,7 +9,18 @@
       "cli": "health",
       "summary": "A liveness + latency probe — resolve the scope, open the store, run a trivial read",
       "parameters": [],
-      "returns": "HealthReport"
+      "returns": "HealthReport",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "health",
+            "aliases": [
+              "ping"
+            ],
+            "mount": "/ops"
+          }
+        }
+      }
     },
     {
       "path": "ops/config/get",
@@ -25,7 +36,15 @@
           "required": true
         }
       ],
-      "returns": "ConfigEntry?"
+      "returns": "ConfigEntry?",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "config get",
+            "mount": "/ops"
+          }
+        }
+      }
     },
     {
       "path": "ops/config/list",
@@ -41,7 +60,15 @@
           "required": false
         }
       ],
-      "returns": "[ ConfigEntry ]"
+      "returns": "[ ConfigEntry ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "config list",
+            "mount": "/ops"
+          }
+        }
+      }
     },
     {
       "path": "ops/config/set",
@@ -62,7 +89,15 @@
           "required": true
         }
       ],
-      "returns": "ConfigEntry"
+      "returns": "ConfigEntry",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "config set",
+            "mount": "/ops"
+          }
+        }
+      }
     },
     {
       "path": "ops/config/unset",
@@ -78,7 +113,15 @@
           "required": true
         }
       ],
-      "returns": "Rev"
+      "returns": "Rev",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "config unset",
+            "mount": "/ops"
+          }
+        }
+      }
     },
     {
       "path": "ops/maintain",
@@ -99,7 +142,18 @@
           "required": false
         }
       ],
-      "returns": "MaintenanceReport"
+      "returns": "MaintenanceReport",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "maintain",
+            "aliases": [
+              "gc"
+            ],
+            "mount": "/ops"
+          }
+        }
+      }
     },
     {
       "path": "ops/purge",
@@ -130,7 +184,15 @@
           "required": false
         }
       ],
-      "returns": "PurgeReport"
+      "returns": "PurgeReport",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "purge",
+            "mount": "/ops"
+          }
+        }
+      }
     },
     {
       "path": "ops/recompute",
@@ -151,7 +213,15 @@
           "required": false
         }
       ],
-      "returns": "RecomputeReport"
+      "returns": "RecomputeReport",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "recompute",
+            "mount": "/ops"
+          }
+        }
+      }
     }
   ]
 }

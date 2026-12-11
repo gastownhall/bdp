@@ -35,7 +35,15 @@
           "required": false
         }
       ],
-      "returns": "ResourcePage"
+      "returns": "ResourcePage",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "query",
+            "mount": "/"
+          }
+        }
+      }
     },
     {
       "path": "stdlib/search",
@@ -76,7 +84,32 @@
           "required": false
         }
       ],
-      "returns": "[ SearchHit ]"
+      "returns": "[ SearchHit ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "search",
+            "mount": "/",
+            "parameters": {
+              "text": {
+                "positional": 0
+              },
+              "where": {
+                "flag": "where"
+              },
+              "mode": {
+                "flag": "mode"
+              },
+              "select": {
+                "flag": "select"
+              },
+              "limit": {
+                "short": "n"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "stdlib/graph",
@@ -112,7 +145,33 @@
           "required": false
         }
       ],
-      "returns": "Subgraph"
+      "returns": "Subgraph",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "graph",
+            "mount": "/",
+            "parameters": {
+              "roots": {
+                "positional": 0
+              },
+              "edgeTypes": {
+                "flag": "edge-types"
+              },
+              "direction": {
+                "flag": "direction"
+              },
+              "depth": {
+                "short": "d",
+                "flag": "depth"
+              },
+              "select": {
+                "flag": "select"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "stdlib/batch",
@@ -133,7 +192,15 @@
           "required": false
         }
       ],
-      "returns": "[ BatchResult ]"
+      "returns": "[ BatchResult ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "batch",
+            "mount": "/"
+          }
+        }
+      }
     },
     {
       "path": "stdlib/count",
@@ -154,7 +221,20 @@
           "required": false
         }
       ],
-      "returns": "integer"
+      "returns": "integer",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "count",
+            "mount": "/",
+            "parameters": {
+              "where": {
+                "flag": "where"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "stdlib/showMany",
@@ -175,7 +255,15 @@
           "required": false
         }
       ],
-      "returns": "ShowManyResult"
+      "returns": "ShowManyResult",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "show",
+            "mount": "/"
+          }
+        }
+      }
     },
     {
       "path": "stdlib/stale",
@@ -201,7 +289,15 @@
           "required": false
         }
       ],
-      "returns": "[ Resource ]"
+      "returns": "[ Resource ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "stale",
+            "mount": "/"
+          }
+        }
+      }
     },
     {
       "path": "stdlib/duplicates",
@@ -227,7 +323,15 @@
           "required": false
         }
       ],
-      "returns": "[ DuplicateGroup ]"
+      "returns": "[ DuplicateGroup ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "duplicates",
+            "mount": "/"
+          }
+        }
+      }
     },
     {
       "path": "stdlib/similar",
@@ -268,7 +372,15 @@
           "required": false
         }
       ],
-      "returns": "[ SimilarPair ]"
+      "returns": "[ SimilarPair ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "similar",
+            "mount": "/"
+          }
+        }
+      }
     },
     {
       "path": "stdlib/lint",
@@ -289,7 +401,15 @@
           "required": false
         }
       ],
-      "returns": "[ LintResult ]"
+      "returns": "[ LintResult ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "lint",
+            "mount": "/"
+          }
+        }
+      }
     },
     {
       "path": "stdlib/deleteMany",
@@ -325,7 +445,15 @@
           "required": false
         }
       ],
-      "returns": "[ DeleteOutcome ]"
+      "returns": "[ DeleteOutcome ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "delete",
+            "mount": "/"
+          }
+        }
+      }
     },
     {
       "path": "stdlib/reflect",
@@ -346,7 +474,15 @@
           "required": false
         }
       ],
-      "returns": "[ PackageMember ]"
+      "returns": "[ PackageMember ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "reflect",
+            "mount": "/"
+          }
+        }
+      }
     }
   ]
 }
