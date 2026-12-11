@@ -3002,6 +3002,14 @@ type selector {
   identically on `show`, `enumerate` and `revisions`; supplying BOTH forms in one request faults `400`
   (`invalid-parameter`, ambiguous). The advertised expandable-name set (a `ShowCaps` field) defers
   to 0.2.4.
+- An `expand` name is judged against the SCOPE, never against each resource read. A name is KNOWN
+  when some type the scope hosts declares a member of that name as a reference, at any depth of
+  its `bodySchema`, or when it names the envelope's `authority`, a relationship's `source` or
+  `target`, or an alias's `target`. An unknown name faults `400` (`invalid-parameter`) on `show`,
+  `enumerate` and `revisions`, whatever resources the read returns. A known name that a resource
+  lacks contributes nothing, as an unresolved pointer does. Until `ShowCaps` advertises the set
+  (0.2.4), a client derives it from `reflect`: the reference-typed members of the hosted
+  `bodySchema`s.
 
 #### `JsonPointer`
 

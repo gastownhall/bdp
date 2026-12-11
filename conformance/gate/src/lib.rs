@@ -2534,7 +2534,10 @@ mod tests {
         // 146 -> 147: "unchanged" is decided by JSON value equality, never stored bytes (#816):
         // +1 on `Rev`, counted, not yet registered. `put` and `patch` point to it in prose, so
         // their registered lines are untouched. The denominator is unchanged.
-        const OBLIGATIONS: usize = 147;
+        //
+        // 147 -> 148: an unknown `expand` name is judged against the scope, not each resource
+        // (#767): +1 on `selector`, counted, not yet registered. The denominator is unchanged.
+        const OBLIGATIONS: usize = 148;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

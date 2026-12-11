@@ -11,6 +11,13 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **An unknown `expand` name is judged against the scope (#767).** A name is known when some
+  type the scope hosts declares a member of that name as a reference (at any depth of its
+  `bodySchema`), or it names `authority`, a relationship's `source`/`target` or an alias's
+  `target`. An unknown name faults `400` (`invalid-parameter`) on `show`, `enumerate` and
+  `revisions` whatever the read returns; a known name a resource lacks contributes nothing. So the
+  same request no longer succeeds or fails by which resources a page holds. Until `ShowCaps`
+  advertises the set (0.2.4), a client derives it from `reflect`. One new Core requirement.
 - **"Unchanged" means equal as a JSON value (#816).** A write that leaves a resource's state
   unchanged mints no revision and no event; `Rev` now says how that is decided. The representation
   (`type`, `authority`, `body`, `metadata`) is compared as a JSON value: member order and
