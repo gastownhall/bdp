@@ -281,8 +281,13 @@ The surface is covered across three case families, driven through the typed `Rem
 `bdp_protocol::http::send`:
 
 - **Typed happy-path** — the 12 primitives the Server routes and the subject implements (`create`,
-  `get`, `put`, `patch`, `delete`, `call`, `revisions`, `list`, `export`, `import`, `pull`,
-  `push`).
+  `get`, `put`, `patch`, `delete`, `call`, `revisions`, `enumerate`, `export`, `import`, `pull`,
+  `push`). `enumerate` replaced `list` when Core retired it: it answers a first `Page` and names a
+  channel holding every match, which the rest is `pull`ed from, and `revisions` opens a channel the
+  same way. The subject's server holds those channels as snapshots taken when each is opened, never
+  retires one, and serves their `pull` alongside the changefeed's; `RemoteScope::list`/`revisions`
+  walk them behind a cursor of the client's own. Mentions of `list` below are the history they
+  record.
 - **Typed semantic faults** — the declared `>=400` rows reachable through the typed client, keyed on
   the scope's declared traits (the `404`/`409`/`410`/`412` rows, and `415` on `patch`).
 - **Raw-HTTP protocol faults** — the `400` family and `patch/415`: crafted malformed requests
