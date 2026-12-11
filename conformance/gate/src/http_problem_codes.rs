@@ -140,15 +140,6 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          CLOSES WHEN: each of the remaining 12 sites is classified under D.8 and this entry's count reaches 0.",
     ),
     (
-        "unsupported-media-type",
-        "1 site, 415 (a direct `patch` whose media type is not application/json-patch+json). D.8 \
-         DECLARES the 415 condition (D.8) and names NO code for it, unlike the \
-         412 and 422 rows which name theirs -- and D.9 registers no 415-appropriate code at all. \
-         So this spelling is the binding's invention for a status the spec declares without a \
-         code. NOT a rename: there is nothing to rename it to. \
-         CLOSES WHEN: D.9 gains a code for 415, or D.8's row names an existing one.",
-    ),
-    (
         "not-implemented",
         "1 site by SPELLING (`unmapped`), 29 call sites, FOUR distinct conditions. The single \
          spelling is what hid them: counting codes found one gap, and counting CONDITIONS found \
@@ -478,7 +469,11 @@ mod tests {
             .iter()
             .filter(|(_, c)| !registry.contains(c))
             .count();
-        const UNREGISTERED_SITES: usize = 16;
+        //
+        // 16 -> 15: `ProblemCode` gained `unsupported-media-type` and D.8's 415 row names it
+        // (#759), so the binding's one 415 site now emits a registered code and its register
+        // entry is gone.
+        const UNREGISTERED_SITES: usize = 15;
         assert!(
             n == UNREGISTERED_SITES,
             "{n} HTTP-layer sites emit an unregistered code, expected {UNREGISTERED_SITES}. {}",

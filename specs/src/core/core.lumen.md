@@ -2169,7 +2169,7 @@ The closed set of Core problem codes — Appendix D.9's registry AS A TYPE, so i
 
 ```lumen!
 ---: The closed set of Core problem codes — Appendix D.9's registry AS A TYPE.
-type ProblemCode = "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "channel-not-pullable" | "channel-not-pushable"
+type ProblemCode = "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "channel-not-pullable" | "channel-not-pushable"
 ```
 
 #### `Problem`
@@ -2198,7 +2198,7 @@ type Problem = {
 }
 ```
 
-- `code` — A stable, machine-readable problem code. This Core schema validates exactly the closed [[core.lumen#ProblemCode]] set (the eighteen Core codes, Appendix D.9) — it never widens to admit an extension code. Where a scope offers extensions, an extension-owned code appears in this member but is declared and validated by that extension's own `ProblemCode`, not Core's, so a Core+extensions scope's Problem validates against whichever register owns its code (Core's or an extension's), never both at once.
+- `code` — A stable, machine-readable problem code. This Core schema validates exactly the closed [[core.lumen#ProblemCode]] set (the nineteen Core codes, Appendix D.9) — it never widens to admit an extension code. Where a scope offers extensions, an extension-owned code appears in this member but is declared and validated by that extension's own `ProblemCode`, not Core's, so a Core+extensions scope's Problem validates against whichever register owns its code (Core's or an extension's), never both at once.
 - `...` — RFC 9457 §3.2 extension members. `code` and `retry` are BDP's own; a service MAY add others, so a Problem document is open. Closing it would forbid the extensibility this type's own normative note relies on.
 
 ##### Requirements
@@ -4756,8 +4756,9 @@ The body is the value alone; the context rides in the headers.
 ---id: d8-415
 ```
 
-- **415** — a direct `patch` body whose media type is not `application/json-patch+json` (a
-  body-form patch under `application/vnd.bdp.envelope+json` is exempt)
+- **415** — `unsupported-media-type` — a direct `patch` body whose media type is not
+  `application/json-patch+json`, or that omits `Content-Type` (a body-form patch under
+  `application/vnd.bdp.envelope+json` is exempt)
 - **404** — `resource-not-found` — `show` of an absent resource, or `pull` of an absent channel; an unknown action to the right of the `/-/` fence
 
 ```lumen!
@@ -4797,7 +4798,7 @@ The body is the value alone; the context rides in the headers.
 
 `code`/`retry` are BDP extension members, not RFC 9457 core; each code has a stable
 problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in the Problem `type` member.
-The Core register is the eighteen codes of [[core.lumen#ProblemCode]] — Appendix D.9 AS A
+The Core register is the nineteen codes of [[core.lumen#ProblemCode]] — Appendix D.9 AS A
 TYPE, lowered to a JSON `enum`. A consumer derives the register from that schema rather than
 from any prose catalogue; the set is not transcribed here, so there is no second copy to drift.
 (Three more codes are NOT Core codes and NOT in `ProblemCode`: the call-dispatch codes

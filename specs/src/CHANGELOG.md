@@ -11,6 +11,11 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **`patch`'s `415` has a code: `unsupported-media-type` (#759).** `ProblemCode` gains a
+  nineteenth member, and D.8's `415` row names it: a direct `patch` body whose media type is not
+  `application/json-patch+json`, or that omits `Content-Type`. Wire change: the `ProblemCode` enum
+  in the generated schema gains the member. Before this, three implementations sent three
+  different codes for the same refusal.
 - **An Intrinsic resource is never pinned, and its validator is stated (#695).** A `show` pinned
   to a `rev`, or `revisions`, of an Intrinsic resource faults `400` (`invalid-parameter`), at any
   `rev`. A reference to an Intrinsic never carries `rev`: its `rev` is a content-derived validator

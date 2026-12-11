@@ -1400,6 +1400,7 @@
         "validation-failed",
         "cursor-expired",
         "request-too-large",
+        "unsupported-media-type",
         "limit-exceeded",
         "rate-limited",
         "capability-not-supported",
