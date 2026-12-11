@@ -27,19 +27,40 @@
             "name": "include",
             "in": "query",
             "required": false,
-            "schema": {}
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/JsonPointer"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
             "name": "omit",
             "in": "query",
             "required": false,
-            "schema": {}
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/JsonPointer"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
             "name": "expand",
             "in": "query",
             "required": false,
-            "schema": {}
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/LocalName"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
             "name": "select",
@@ -112,7 +133,9 @@
             "name": "If-None-Match",
             "in": "header",
             "required": false,
-            "schema": {}
+            "schema": {
+              "const": "*"
+            }
           },
           {
             "name": "precondition",
@@ -671,19 +694,40 @@
             "name": "include",
             "in": "query",
             "required": false,
-            "schema": {}
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/JsonPointer"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
             "name": "omit",
             "in": "query",
             "required": false,
-            "schema": {}
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/JsonPointer"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
             "name": "expand",
             "in": "query",
             "required": false,
-            "schema": {}
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/LocalName"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
             "name": "select",
@@ -697,7 +741,16 @@
             "name": "sort",
             "in": "query",
             "required": false,
-            "schema": {}
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SortKey"
+                  }
+                }
+              }
+            }
           },
           {
             "name": "limit",
@@ -744,19 +797,40 @@
             "name": "include",
             "in": "query",
             "required": false,
-            "schema": {}
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/JsonPointer"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
             "name": "omit",
             "in": "query",
             "required": false,
-            "schema": {}
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/JsonPointer"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
             "name": "expand",
             "in": "query",
             "required": false,
-            "schema": {}
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/LocalName"
+              }
+            },
+            "style": "form",
+            "explode": false
           },
           {
             "name": "select",

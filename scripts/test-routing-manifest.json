@@ -1444,6 +1444,12 @@
       "reason": "Declared-open union projection (#523): the generator lowers an `open=true` union to an OPEN schema that validates an unrecognized arm (value union -> type:string; record union -> strict arms + kind-excluding fallback). Red/green plus Ajv2020 semantic cases, validated the way the conformance gate validates wire."
     },
     {
+      "path": "scripts/openapi-query-params.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Generated OpenAPI parameter schemas (#613): no parameter is untyped; array params carry their encoding (comma-separated scalars as style form / explode false; SortKey as URL-encoded JSON content); If-None-Match carries its literal."
+    },
+    {
       "path": "scripts/check-spec-editorial-test.py",
       "runner": "python",
       "lane": "artifact",

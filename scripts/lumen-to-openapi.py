@@ -54,7 +54,9 @@ def parse_value(s):
     if s.startswith('[') and s.endswith(']'):
         return [parse_value(x) for x in split_top(s[1:-1]) if x.strip()]
     if len(s) >= 2 and s[0] == '"' and s[-1] == '"':
-        return s[1:-1]
+        # unescape `\"`: a quoted literal inside a string value (`schema = "\"*\""`) must
+        # reach schema_ref as `"*"`, or it lowers to an empty schema (If-None-Match, #613)
+        return s[1:-1].replace('\\"', '"')
     if s in ('true', 'false'):
         return s == 'true'
     if re.match(r'^-?\d+$', s):
@@ -85,6 +87,37 @@ def schema_ref(expr):
 
 PROBLEM = {"$ref": "#/components/schemas/Problem"}
 
+# An array-typed parameter (`[T]`, #613). A bare `schema_ref` returns `{}` for it, which
+# published `?sort=`, `?include=`, `?omit=` and `?expand=` with an EMPTY schema. Two encodings:
+#  - items that are scalars (JsonPointer, LocalName): core's comma-separated list (§ selector,
+#    "comma-separated JSON Pointers" / "comma-separated names") = OpenAPI `style: form`,
+#    `explode: false`, typed `array` of the item;
+#  - items that are objects (SortKey): no comma form can carry them, so the value is the
+#    URL-encoded JSON of the array — the same baseline encoding core states for a `Filter` —
+#    published as OpenAPI's JSON-encoded parameter (`content: application/json`).
+_DEFS = None
+
+def _item_is_object(name):
+    global _DEFS
+    if _DEFS is None:
+        try:
+            _DEFS = json.load(open("specs/generated/schema/core.schema.json", encoding="utf-8")).get("$defs", {})
+        except OSError:
+            _DEFS = {}
+    d = _DEFS.get(name, {})
+    return d.get("type") == "object" or "properties" in d
+
+def param_schema(expr):
+    """(schema-or-content key, value, extra) for a parameter's schema expression."""
+    m = re.match(r'^\[\s*([A-Za-z_]\w*)\s*\]$', (expr or '').strip())
+    if not m:
+        return "schema", schema_ref(expr), {}
+    item = m.group(1)
+    arr = {"type": "array", "items": schema_ref(item)}
+    if _item_is_object(item):
+        return "content", {"application/json": {"schema": arr}}, {}
+    return "schema", arr, {"style": "form", "explode": False}
+
 def build_operation(opid, hint, desc):
     op = {"operationId": opid}
     if desc:
@@ -96,11 +129,13 @@ def build_operation(opid, hint, desc):
     for key, p in (hint.get("params") or {}).items():
         if not isinstance(p, dict):
             continue
+        where, value, extra = param_schema(p.get("schema"))
         params.append({
             "name": p.get("name", key),
             "in": p.get("in", "query"),
             "required": bool(p.get("required", False)),
-            "schema": schema_ref(p.get("schema")),
+            where: value,
+            **extra,
         })
     if params:
         op["parameters"] = params
