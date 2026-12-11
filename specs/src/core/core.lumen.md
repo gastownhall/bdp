@@ -441,9 +441,9 @@ type rep<T> = {
   `requestedId` ([[core.lumen#RequestedId]]), the one proposal channel. Refusing a bare `id` on
   `create` therefore does NOT break `clientProposedId` ([[core.lumen#CreateCaps]]): a client
   proposes through `requestedId`, not by forging an `id` into the representation.
-- ROUND-TRIP FIDELITY. Core does not interpret `body`, but a scope that stores and returns a
-  `body` value MUST NOT ALTER it: a `show` → `put`/`create` of a representation returns the same
-  `body` value it was given, preserving a scalar exactly (an integer's exact magnitude, a string's
+- ROUND-TRIP FIDELITY. Core does not interpret `body` or `metadata`, but a scope that stores and
+  returns a `body` or `metadata` value MUST NOT ALTER it: a `show` → `put`/`create` of a
+  representation returns the same `body` and `metadata` values it was given, preserving a scalar exactly (an integer's exact magnitude, a string's
   exact text). A scope that cannot preserve a value exactly MUST refuse the write `400`
   (`validation-failed`) rather than silently round or re-encode it — e.g. a store that parses body
   numbers as IEEE-754 doubles refuses an integer beyond its exact range instead of truncating it.
@@ -1269,6 +1269,13 @@ type TypeRef = {
   own `authority` envelope member: every read (`show`, `enumerate`, `revisions`, `export`) and
   every change event serves it absolute, so a read and its event never show two forms. A scope
   MAY store it absolute or as given; only the served form is pinned.
+- A filter condition on the `authority` member — in `enumerate`'s or `export`'s `where`, or a
+  write's `precondition` — compares against that SERVED form, never the stored one. A filter
+  value that omits its scope, or names it by a bare scope id, is first resolved against the
+  scope, as a served value is. An authority is a URI, not necessarily a URL: a value that is
+  already absolute — `scope: "uri"` with a URN, a `tag:` URI, an `https:` URL or any other
+  scheme, or an absolute BDP scope URL — is compared EXACTLY AS WRITTEN. It is never resolved as
+  if it were a relative URL, and never rewritten.
 
 ### Packages — a package's three member kinds, and their shared identity base
 
@@ -2607,7 +2614,14 @@ representation is equal as a JSON value to the current one. Stored bytes never d
   on a deleted id still faults `410`, so nothing is revived by accident. On a live or never-used
   id, `revive` is an ordinary `put`, so adding is one request in every case. Only `put` revives:
   `patch` cannot (a tombstone's body is `null`, so there is nothing to patch against), and
-  `create` at a deleted id still faults `identity-taken`. A scope offering it advertises
+  `create` at a deleted id still faults `identity-taken`. A revive is a full `put`, so it MAY set a
+  different `type` or `authority`, exactly as a `put` on a live resource may. The changefeed
+  reports a revive as `Created`, not `Updated` ([[core.lumen#ChangeEvent]]): a consumer that
+  dropped the resource on `Deleted` admits it again, and the post-image's `inception: revive`
+  tells it from a fresh create. A `precondition` sent with `revive` on a deleted id is evaluated
+  against the tombstone, as against any current state: its `body` is `null`, so a condition on a
+  body field sees it absent — `missing` matches, and every other arm no-matches and faults
+  `precondition-failed` (412). A scope offering it advertises
   [[core.lumen#PutCaps]] `revive: true`; a `revive` on a scope advertising `false` faults `400`
   (`invalid-parameter`), as any declared option advertised `false` does.
 
@@ -3187,7 +3201,7 @@ type listCondition = union {
 ```
 
 - `missing` — The field is absent. It is the one arm an absent field MATCHES; on every other arm an absent field is a no-match, never a fault, and the same holds when the condition is a write's `precondition`.
-- `isType` — Test a resource's type against `type` — by refinement MEMBERSHIP (the "is it an issue?" test: the resource's type IS-A `type`) or by exact equality. IS-A reads the resource type's frozen `supertypes` ([[core.lumen#BeadType]]) — `type ∈ supertypes ∪ { leaf type }` — NOT a type-path prefix scan, so it sees cross-authority refinement a path prefix cannot. `type` is a [[core.lumen#TypeRef]] (authority optional; relative resolves in-scope).
+- `isType` — Test a resource's type against `type` — by refinement MEMBERSHIP (the "is it an issue?" test: the resource's type IS-A `type`) or by exact equality. IS-A reads the resource type's frozen `supertypes` ([[core.lumen#BeadType]]) — `type ∈ supertypes ∪ { leaf type }` — NOT a type-path prefix scan, so it sees cross-authority refinement a path prefix cannot. `type` is a [[core.lumen#TypeRef]] (authority optional). A `type` that carries an `authority` matches that authority only. A `type` that OMITS it (as a client naming a bare type sends) matches by type path under ANY authority — except that a resource whose type is ad-hoc (no authority) never matches a reserved core type path, so the reserved-type rule ([[core.lumen#Authority]]) still keeps client data out of a core-type query.
 
 ##### Requirements
 

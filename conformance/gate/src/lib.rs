@@ -2587,7 +2587,12 @@ mod tests {
         // counted, not yet registered. #603's CORS binding (Appendix D.10) and the unauthenticated
         // discovery floor (D.2) are appendix prose, not requirement sections, so they do not move
         // the count. The denominator is unchanged.
-        const OBLIGATIONS: usize = 160;
+        //
+        // 160 -> 161: a filter on `authority` compares the served form, and an absolute URI
+        // (URN, `tag:`, any scheme) is compared as written, never resolved (#794): +1, counted,
+        // not yet registered. The REVIVE line (#811), ROUND-TRIP FIDELITY (#793) and `isType`'s
+        // description (#747) are REWORDED. The denominator is unchanged.
+        const OBLIGATIONS: usize = 161;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
