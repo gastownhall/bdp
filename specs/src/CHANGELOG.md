@@ -11,6 +11,14 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **The filter gains a `not` condition (#800).** `listCondition` gains `not { condition:
+  listCondition }`, wire `kind` `"not"`, and `ConditionKind` gains `"not"`. It matches exactly when
+  its inner condition does not, so `not` over a condition on an absent member matches: "`pinned`
+  is false or not there" is one condition. It applies to `enumerate`'s and `export`'s `where` and
+  to a write's `precondition`, and a scope advertises it in `EnumerateCaps.conditions`. Wire
+  change: a new arm in the `listCondition` union and a new `ConditionKind` member. The provider
+  kit validates and evaluates `not` and probes it when a scope advertises it. One new Core
+  requirement.
 - **A scope may advertise which `matches` modes it takes (#818).** New optional
   `EnumerateCaps.matchModes?: [ "substring" | "glob" | "regex" ]`. Present, it lists exactly the
   modes the scope honours, and a `matches` in an unlisted mode faults `400`
