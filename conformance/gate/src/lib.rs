@@ -2514,7 +2514,12 @@ mod tests {
         // selection on `export` only. The `sse` line is re-registered below against its new text;
         // the seven new lines join the backlog. The denominator moves with it: `op/list` and
         // `op/list/fault/400` leave, `op/enumerate` and `op/enumerate/fault/400` arrive (46 rows).
-        const OBLIGATIONS: usize = 145;
+        //
+        // 145 -> 146: an omitted `format` resolves to the read's default (`page`; `jsonl` on
+        // `export`) before any capability check (#815): +1, counted, not yet registered. #594
+        // REWORDS listCondition's absence line (absence is operator-keyed: `missing` matches it),
+        // so it does not move the count. The denominator is unchanged.
+        const OBLIGATIONS: usize = 146;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
