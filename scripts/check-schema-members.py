@@ -24,7 +24,8 @@ WHAT IT CHECKS. For each record declared in `specs/generated/core.lumen` and
   reaches them through `allOf`/`$ref`;
 - no generated JSON file carries the generator's `UNLOWERED` marker;
 - a plain member (`m: T`, no `?`, no default) is required;
-- an optional member (`m?: T`) is not required.
+- an optional member (`m?: T`) is not required;
+- a non-settable member (`computed` / `readonly`) is not required (#718).
 
 A member with a default (`m: T = v`) is checked for presence only.
 
@@ -46,6 +47,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 GEN = ROOT / 'specs' / 'generated'
 SCHEMA_DIR = GEN / 'schema'
 MODIFIERS = {'computed', 'readonly', 'initOnly', 'serviceManaged', 'unique', 'acyclic', 'abstract'}
+NON_SETTABLE = {'computed', 'readonly'}
 REL_MODIFIERS = {'unique', 'acyclic', 'symmetric', 'reflexive'}
 BASES = {}  # record name -> the nominal bases its `is` list names
 DECL = re.compile(r'^(?:abstract\s+)?type\s+([A-Za-z_]\w*)\b(?:<[^>]*>)?\s*(=\s*\{|\{|is\s+[^{=]*\{)')
@@ -137,14 +139,17 @@ def members(name, recs, seen=()):
         if part.startswith('...'):
             continue  # the open marker `...` or `...: T`
         toks = part.split()
+        mods = set()
         while toks and toks[0] in MODIFIERS:
-            toks.pop(0)
+            mods.add(toks.pop(0))
         fm = re.match(r'^([A-Za-z_]\w*)(\?)?\s*:(.*)$', ' '.join(toks), re.S)
         if not fm:
             raise SystemExit(f'check-schema-members: cannot read member `{part}` of {name}')
         typ = fm.group(3)
         has_default = bool(re.search(r'(?<![=!<>])=(?![=>])', re.sub(r'"[^"]*"', '""', typ)))
-        out.append((fm.group(1), bool(fm.group(2)), has_default))
+        # a NON-SETTABLE member (`computed` / `readonly`) is never required (#718): the service
+        # sets it, and core refuses it on create, so the schema must not insist on it
+        out.append((fm.group(1), bool(fm.group(2)) or bool(mods & NON_SETTABLE), has_default))
     return out
 
 
@@ -214,7 +219,8 @@ def main():
                 if mem not in props:
                     problems.append(f'{where}: declared in the source, missing from the schema')
                 elif optional and mem in req:
-                    problems.append(f'{where}: optional (`?`) in the source, required in the schema')
+                    problems.append(f'{where}: optional (`?`, or computed/readonly) in the source, '
+                                    f'required in the schema')
                 elif not optional and not has_default and mem not in req:
                     problems.append(f'{where}: required in the source, optional in the schema')
     if problems:

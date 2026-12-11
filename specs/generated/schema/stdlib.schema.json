@@ -38,8 +38,7 @@
       },
       "required": [
         "target",
-        "body",
-        "author"
+        "body"
       ],
       "additionalProperties": false
     },

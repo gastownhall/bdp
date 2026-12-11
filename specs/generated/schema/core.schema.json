@@ -799,8 +799,7 @@
       },
       "required": [
         "memberName",
-        "bodySchema",
-        "supertypes"
+        "bodySchema"
       ],
       "additionalProperties": false
     },
@@ -856,8 +855,7 @@
       },
       "required": [
         "memberName",
-        "bodySchema",
-        "supertypes"
+        "bodySchema"
       ],
       "additionalProperties": false
     },
