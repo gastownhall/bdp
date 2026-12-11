@@ -300,10 +300,20 @@ export async function runV02Provider(target, options = {}) {
       // GET / is the discovery signpost (a ServiceDescriptor), not the scope's
       // resource collection — the scope is enumerated at /-/enumerate (core.lumen.md#ServiceDescriptor).
       const signpost = await request("");
-      serviceDescriptor(decoded(signpost), {
+      const descriptor = serviceDescriptor(decoded(signpost), {
         scope: target.scope,
         linkHeader: signpost.headers.link,
       });
+      // `serviceDesc` is optional, but an advertised one must be served
+      // (core.lumen.md#ServiceDescriptor): fetch it rather than trust its spelling.
+      if (descriptor.links.serviceDesc !== undefined) {
+        const served = await request(descriptor.links.serviceDesc);
+        requireThat(served.status === 200, "Advertised service-desc is not served");
+        requireThat(
+          typeof parseJson(served.text)?.openapi === "string",
+          "Advertised service-desc is not an OpenAPI document",
+        );
+      }
       discovery = decoded(await request("sys/capabilities"));
       resource(discovery);
       caps = capabilities(discovery.body);
