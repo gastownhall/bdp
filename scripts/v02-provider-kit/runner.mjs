@@ -491,9 +491,9 @@ export async function runV02Provider(target, options = {}) {
         compare: [
           { kind: "compare", field: ["id", "id"], op: "eq", value: r.id.id },
           { kind: "compare", field: ["id", "id"], op: "ne", value: r.id.id },
-          // An ordering operator compares by JSON type, in one order: null < false < true < number
-          // < string (core.lumen.md#listCondition). An id is a string, so it is above every number, both
-          // booleans and null, whatever its text.
+          // An ordering operator matches only a value of the operand's JSON type
+          // (core.lumen.md#listCondition, the ruling on #766). An id is a string, so a number, a
+          // boolean or a null operand matches nothing, whatever the id's text.
           { kind: "compare", field: ["id", "id"], op: "lt", value: 2 },
           { kind: "compare", field: ["id", "id"], op: "ge", value: "10" },
           { kind: "compare", field: ["id", "id"], op: "lt", value: true },
