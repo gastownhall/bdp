@@ -11,6 +11,12 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **An ad-hoc type is never a subtype of a Core type (#795).** A client may write a bare
+  `channel/custom` with no authority; an `is-a` over `channel` no longer matches it. A type is a
+  Core type's subtype only through a declared `refines`, never by path prefix alone, and the
+  prefix reading holds only within one authority. The reservation's promise that an `isType` over
+  a Core type never mixes in client data is stated for a `type` that carries the core authority
+  (#768). One new Core requirement.
 - **An unknown `expand` name is judged against the scope (#767).** A name is known when some
   type the scope hosts declares a member of that name as a reference (at any depth of its
   `bodySchema`), or it names `authority`, a relationship's `source`/`target` or an alias's

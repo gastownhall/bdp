@@ -2537,7 +2537,12 @@ mod tests {
         //
         // 147 -> 148: an unknown `expand` name is judged against the scope, not each resource
         // (#767): +1 on `selector`, counted, not yet registered. The denominator is unchanged.
-        const OBLIGATIONS: usize = 148;
+        //
+        // 148 -> 149: an ad-hoc type is never `is-a` a Core type, and is-a over a Core type
+        // follows declared `refines`, never a path prefix across authorities (#795): +1 on
+        // `Authority`, counted, not yet registered. The reservation line is reworded to name the
+        // core authority. The denominator is unchanged.
+        const OBLIGATIONS: usize = 149;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

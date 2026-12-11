@@ -616,8 +616,8 @@ type Authority = ResourceRef
   `capabilities`) and the changefeed at `/sys/changes` (type `channel`). These `(core-authority,
   type)` identities are RESERVED: a client `create` / `put` that would mint a resource whose
   resolved `(authority, type)` equals a reserved core system type is refused `invalid-parameter`
-  (400), so an `isType` over a core system type ([[core.lumen#listCondition]]) never mixes in
-  client data. ONE reserved type is client-written, and only in its own namespace: an `alias` is
+  (400), so an `isType` over a core system type ([[core.lumen#listCondition]]) whose `type`
+  carries the core authority never mixes in client data. ONE reserved type is client-written, and only in its own namespace: an `alias` is
   bound by a client at `sys/aliases/{name}` on a scope that advertises `aliases`
   ([[core.lumen#Alias]]) and is refused everywhere else, so every resource of type `alias` is a
   real binding. A client's OWN same-named type under its OWN authority is a DISTINCT TypeRef and
@@ -627,6 +627,10 @@ type Authority = ResourceRef
   authoring a meta-resource. The reservation is on the core authority's paths, which is why the
   literal path alone (no authority) was ambiguous (`capabilities` vs `core/capabilities`): the
   `core/` form is wrong, the authority carries that role.
+- A type with no authority (an ad-hoc type) is never `is-a` a Core type, whatever its path: a
+  bare `channel/custom` does not refine `channel`. A type is a Core type's subtype only through a
+  declared `refines`, never by path prefix alone; the path-prefix reading holds only within one
+  authority ([[core.lumen#BeadType]]).
 
 ### 1.6 Metadata & provenance
 
