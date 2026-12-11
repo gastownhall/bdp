@@ -1880,7 +1880,7 @@ jsonschema:
   x-go-type: json.RawMessage
   x-go-type-skip-optional-pointer: true
 ---
-type MetadataValue = any
+type MetadataValue is any
 ```
 
 ### `Problem`
@@ -2558,20 +2558,20 @@ type UpdateIssueResponse {
 The distinct 409 `x-bd-codes` across the surface, each a one-member string type, defined once and referenced by the per-operation failure unions.
 
 ```lumen!
-type AlreadyClaimed = "already_claimed"
-type AlreadyExists = "already_exists"
-type DependencyCycle = "dependency_cycle"
-type DependencyExists = "dependency_exists"
-type EventsJournalDisabled = "events_journal_disabled"
-type IssuePinned = "issue_pinned"
-type LeaseNotHeld = "lease_not_held"
-type NotAssignee = "not_assignee"
-type NotClaimable = "not_claimable"
-type NotClosable = "not_closable"
-type NotReleasable = "not_releasable"
-type NotesOverwriteRefused = "notes_overwrite_refused"
-type PreconditionFailed = "precondition_failed"
-type TemplateReadOnly = "template_read_only"
+type AlreadyClaimed is "already_claimed"
+type AlreadyExists is "already_exists"
+type DependencyCycle is "dependency_cycle"
+type DependencyExists is "dependency_exists"
+type EventsJournalDisabled is "events_journal_disabled"
+type IssuePinned is "issue_pinned"
+type LeaseNotHeld is "lease_not_held"
+type NotAssignee is "not_assignee"
+type NotClaimable is "not_claimable"
+type NotClosable is "not_closable"
+type NotReleasable is "not_releasable"
+type NotesOverwriteRefused is "notes_overwrite_refused"
+type PreconditionFailed is "precondition_failed"
+type TemplateReadOnly is "template_read_only"
 ```
 
 ## Per-operation failures
@@ -2579,18 +2579,18 @@ type TemplateReadOnly = "template_read_only"
 Each operation's failure type is the union of ONLY its own 409 codes (the rust:v0 contract). Operations with no 409 declare no failure type.
 
 ```lumen!
-type AddDependenciesFailure = DependencyCycle | DependencyExists
-type ApplyBatchFailure = AlreadyClaimed | AlreadyExists | DependencyCycle | DependencyExists | IssuePinned | NotAssignee | NotClosable | NotesOverwriteRefused | PreconditionFailed | TemplateReadOnly
-type ClaimIssueFailure = AlreadyClaimed | NotClaimable
-type CloseIssueFailure = IssuePinned | NotAssignee | NotClosable | PreconditionFailed | TemplateReadOnly
-type CreateIssueFailure = AlreadyExists | DependencyCycle
-type DeleteIssuesFailure = PreconditionFailed
-type HeartbeatIssueFailure = AlreadyClaimed | LeaseNotHeld
-type ListEventsFailure = EventsJournalDisabled
-type ReleaseIssueFailure = AlreadyClaimed | NotReleasable | PreconditionFailed
-type ReopenIssueFailure = PreconditionFailed
-type UpdateIssueFailure = AlreadyClaimed | DependencyCycle | DependencyExists | NotClaimable | NotClosable | NotesOverwriteRefused | PreconditionFailed | TemplateReadOnly
-type WatchEventsFailure = EventsJournalDisabled
+type AddDependenciesFailure is DependencyCycle | DependencyExists
+type ApplyBatchFailure is AlreadyClaimed | AlreadyExists | DependencyCycle | DependencyExists | IssuePinned | NotAssignee | NotClosable | NotesOverwriteRefused | PreconditionFailed | TemplateReadOnly
+type ClaimIssueFailure is AlreadyClaimed | NotClaimable
+type CloseIssueFailure is IssuePinned | NotAssignee | NotClosable | PreconditionFailed | TemplateReadOnly
+type CreateIssueFailure is AlreadyExists | DependencyCycle
+type DeleteIssuesFailure is PreconditionFailed
+type HeartbeatIssueFailure is AlreadyClaimed | LeaseNotHeld
+type ListEventsFailure is EventsJournalDisabled
+type ReleaseIssueFailure is AlreadyClaimed | NotReleasable | PreconditionFailed
+type ReopenIssueFailure is PreconditionFailed
+type UpdateIssueFailure is AlreadyClaimed | DependencyCycle | DependencyExists | NotClaimable | NotClosable | NotesOverwriteRefused | PreconditionFailed | TemplateReadOnly
+type WatchEventsFailure is EventsJournalDisabled
 ```
 
 ## Operations

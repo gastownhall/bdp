@@ -1112,7 +1112,7 @@ type Memory {
 
 /// description: One metadata value: ANY JSON value — string, number, boolean, null, array or object.
 /// jsonschema = { nullable = true, x-go-type = "json.RawMessage", x-go-type-skip-optional-pointer = true }
-type MetadataValue = any
+type MetadataValue is any
 
 /// description: RFC 9457 problem detail.
 type Problem {
@@ -1460,33 +1460,33 @@ type UpdateIssueResponse {
   ...: any
 }
 
-type AlreadyClaimed = "already_claimed"
-type AlreadyExists = "already_exists"
-type DependencyCycle = "dependency_cycle"
-type DependencyExists = "dependency_exists"
-type EventsJournalDisabled = "events_journal_disabled"
-type IssuePinned = "issue_pinned"
-type LeaseNotHeld = "lease_not_held"
-type NotAssignee = "not_assignee"
-type NotClaimable = "not_claimable"
-type NotClosable = "not_closable"
-type NotReleasable = "not_releasable"
-type NotesOverwriteRefused = "notes_overwrite_refused"
-type PreconditionFailed = "precondition_failed"
-type TemplateReadOnly = "template_read_only"
+type AlreadyClaimed is "already_claimed"
+type AlreadyExists is "already_exists"
+type DependencyCycle is "dependency_cycle"
+type DependencyExists is "dependency_exists"
+type EventsJournalDisabled is "events_journal_disabled"
+type IssuePinned is "issue_pinned"
+type LeaseNotHeld is "lease_not_held"
+type NotAssignee is "not_assignee"
+type NotClaimable is "not_claimable"
+type NotClosable is "not_closable"
+type NotReleasable is "not_releasable"
+type NotesOverwriteRefused is "notes_overwrite_refused"
+type PreconditionFailed is "precondition_failed"
+type TemplateReadOnly is "template_read_only"
 
-type AddDependenciesFailure = DependencyCycle | DependencyExists
-type ApplyBatchFailure = AlreadyClaimed | AlreadyExists | DependencyCycle | DependencyExists | IssuePinned | NotAssignee | NotClosable | NotesOverwriteRefused | PreconditionFailed | TemplateReadOnly
-type ClaimIssueFailure = AlreadyClaimed | NotClaimable
-type CloseIssueFailure = IssuePinned | NotAssignee | NotClosable | PreconditionFailed | TemplateReadOnly
-type CreateIssueFailure = AlreadyExists | DependencyCycle
-type DeleteIssuesFailure = PreconditionFailed
-type HeartbeatIssueFailure = AlreadyClaimed | LeaseNotHeld
-type ListEventsFailure = EventsJournalDisabled
-type ReleaseIssueFailure = AlreadyClaimed | NotReleasable | PreconditionFailed
-type ReopenIssueFailure = PreconditionFailed
-type UpdateIssueFailure = AlreadyClaimed | DependencyCycle | DependencyExists | NotClaimable | NotClosable | NotesOverwriteRefused | PreconditionFailed | TemplateReadOnly
-type WatchEventsFailure = EventsJournalDisabled
+type AddDependenciesFailure is DependencyCycle | DependencyExists
+type ApplyBatchFailure is AlreadyClaimed | AlreadyExists | DependencyCycle | DependencyExists | IssuePinned | NotAssignee | NotClosable | NotesOverwriteRefused | PreconditionFailed | TemplateReadOnly
+type ClaimIssueFailure is AlreadyClaimed | NotClaimable
+type CloseIssueFailure is IssuePinned | NotAssignee | NotClosable | PreconditionFailed | TemplateReadOnly
+type CreateIssueFailure is AlreadyExists | DependencyCycle
+type DeleteIssuesFailure is PreconditionFailed
+type HeartbeatIssueFailure is AlreadyClaimed | LeaseNotHeld
+type ListEventsFailure is EventsJournalDisabled
+type ReleaseIssueFailure is AlreadyClaimed | NotReleasable | PreconditionFailed
+type ReopenIssueFailure is PreconditionFailed
+type UpdateIssueFailure is AlreadyClaimed | DependencyCycle | DependencyExists | NotClaimable | NotClosable | NotesOverwriteRefused | PreconditionFailed | TemplateReadOnly
+type WatchEventsFailure is EventsJournalDisabled
 
 /// openapi = { operationId = "addComment", operationPath = "v0/addComment", kind = "command", method = "POST", path = "/v0/beads/issues/{id}/comments", params = { id = { in = "path", name = "id" }, author = { in = "body", name = "author" }, text = { in = "body", name = "text" } }, codeStatus = { 200 = [], 400 = ["invalid_argument"], 401 = [], 404 = [], 500 = [], 503 = [] } }
 fn addComment(

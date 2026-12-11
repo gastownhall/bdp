@@ -82,7 +82,7 @@ What `health` returns — overall status, optional per-stage timings (resolve / 
 
 ```lumen!
 ---: What `health` returns — overall status, optional per-stage timings (resolve / open / query).
-type HealthReport = {
+type HealthReport {
   ---: |
     `ok`, `degraded` or `down` (see [[#health-status]]).
   status:   "ok" | "degraded" | "down",
@@ -141,7 +141,7 @@ One configuration entry — its key, its string value, and where the effective v
 
 ```lumen!
 ---: One configuration entry — its key, its string value.
-type ConfigEntry = {
+type ConfigEntry {
   ---: The entry's `ConfigKey`.
   key:    ConfigKey,
 
@@ -299,7 +299,7 @@ What `maintain` reports — bytes reclaimed (when known), and a per-phase breakd
 
 ```lumen!
 ---: What `maintain` reports — bytes reclaimed (when known).
-type MaintenanceReport = {
+type MaintenanceReport {
   ---: Bytes reclaimed, when the engine can measure it.
   reclaimedBytes?: integer,
 
@@ -314,7 +314,7 @@ One phase's outcome.
 
 ```lumen!
 ---: One maintenance phase's outcome.
-type MaintenancePhase = {
+type MaintenancePhase {
   ---: The phase, in the engine's own terms (for example a GC pass or a log compaction).
   name:    string,
 
@@ -379,7 +379,7 @@ What `purge` removed (or, under `dryRun`, would remove).
 
 ```lumen!
 ---: What `purge` removed — the primary count plus cascaded dependent counts.
-type PurgeReport = {
+type PurgeReport {
   ---: Resources removed.
   purged:        integer,
 
@@ -444,7 +444,7 @@ What `recompute` reports.
 
 ```lumen!
 ---: How many projection rows were corrected (or would be, under `dryRun`).
-type RecomputeReport = {
+type RecomputeReport {
   ---: How many projection rows were corrected, or would be under `dryRun`.
   corrected: integer
 }

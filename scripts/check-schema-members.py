@@ -17,7 +17,7 @@ Both left schemas that compiled, matched the committed copy, and were wrong.
 WHAT IT CHECKS. For each record declared in `specs/generated/core.lumen` and
 `specs/generated/packages/*.lumen` that has a schema bundle:
 
-- `type X = { … }`, `type X { … }` and `type X is A, B { … }`;
+- `type X = { … }`, `type X { … }` and `type X is A, B { … }` (not `type X is union { … }`);
 - each member, including those brought in by a `...Name` spread, is a property of X's schema
   (properties reached through `allOf` and `$ref` count);
 - a record's bases (its `is` list) count as its members too, whether the schema inlines them or
@@ -50,7 +50,7 @@ MODIFIERS = {'computed', 'readonly', 'initOnly', 'serviceManaged', 'unique', 'ac
 NON_SETTABLE = {'computed', 'readonly'}
 REL_MODIFIERS = {'unique', 'acyclic', 'symmetric', 'reflexive'}
 BASES = {}  # record name -> the nominal bases its `is` list names
-DECL = re.compile(r'^(?:abstract\s+)?type\s+([A-Za-z_]\w*)\b(?:<[^>]*>)?\s*(=\s*\{|\{|is\s+[^{=]*\{)')
+DECL = re.compile(r'^(?:abstract\s+)?type\s+([A-Za-z_]\w*)\b(?:<[^>]*>)?\s*(=\s*\{|\{|is\s+(?!union\b)[^{=|"]*\{)')
 
 
 def code_lines(path):
