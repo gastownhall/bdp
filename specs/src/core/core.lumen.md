@@ -624,7 +624,7 @@ type Authority = ResourceRef
   `beadtype/relationship-type` (the concrete [[core.lumen#RelationshipType]] refinement),
   `operation`, `channel`, `alias`, `capabilities`, `content`. (`Bead` and `PackageMember` are
   abstract roots with NO type — they never name a resource.) The system-resource INSTANCES are
-  `Intrinsic` ([[core.lumen#StorageClass]]) and service-managed: `/sys/capabilities` (type
+  `intrinsic` ([[core.lumen#StorageClass]]) and service-managed: `/sys/capabilities` (type
   `capabilities`) and the changefeed at `/sys/changes` (type `channel`). These `(core-authority,
   type)` identities are RESERVED: a client `create` / `put` that would mint a resource whose
   resolved `(authority, type)` equals a reserved core system type is refused `invalid-parameter`
@@ -793,23 +793,23 @@ How a Resource is kept — whether it is persisted, not whether it is versioned 
   revision model).
 type StorageClass = union {
   ---: Replicated and exported (persisted).
-  Durable
+  "durable"
   ---: Local and never exported.
-  Ephemeral
+  "ephemeral"
   ---: Computed by the service, not stored.
-  Intrinsic
+  "intrinsic"
 }
 ```
 
-- `Durable` — Replicated and exported (persisted). Whether its revisions are kept is the scope's `revisionModel`, not a property of the resource.
+- `durable` — Replicated and exported (persisted). Whether its revisions are kept is the scope's `revisionModel`, not a property of the resource.
 
 ##### Requirements
 
-- Export (the primitive) includes only `Durable` resources; `StorageClass` is per-resource, so a
-  `Durable` scope MAY hold individual `Ephemeral` resources, and an `Ephemeral` resource is local
-  state that is NEVER included in an export stream; `Intrinsic` is computed by the service, not
+- Export (the primitive) includes only `durable` resources; `StorageClass` is per-resource, so a
+  `durable` scope MAY hold individual `ephemeral` resources, and an `ephemeral` resource is local
+  state that is NEVER included in an export stream; `intrinsic` is computed by the service, not
   stored.
-- An `Intrinsic` resource (computed, not stored — e.g. `/sys/capabilities` and the changefeed
+- An `intrinsic` resource (computed, not stored — e.g. `/sys/capabilities` and the changefeed
   `/sys/changes`; an `Alias` is NOT Intrinsic — it is stored client data, [[core.lumen#Alias]])
   carries a CONTENT-DERIVED validator `rev`, so a conditional `show` / `If-None-Match` on it is
   meaningful — that is the intended way to detect a change (e.g. a capability change). That `rev`
@@ -820,7 +820,7 @@ type StorageClass = union {
   Intrinsic resources in an enumeration of the scope, but a client MUST NOT depend on their
   presence or absence there.
   (Interim — first-class versioning of Intrinsics stays available if a later need appears.)
-- The wire answers for an `Intrinsic` resource are fixed. A `show` pinned to a `rev` (by
+- The wire answers for an `intrinsic` resource are fixed. A `show` pinned to a `rev` (by
   `?revision=` or a ref that pins `rev`) faults `400` (`invalid-parameter`), at any `rev`, the
   current one included. `revisions` of it faults `400` (`invalid-parameter`) too. A reference to
   an Intrinsic never carries `rev`. A conditional `show` with `If-None-Match: "<rev>"` answers
@@ -1014,7 +1014,7 @@ type Alias is Bead {
 
 ##### Requirements
 
-- An `Alias` is an ordinary Bead at `sys/aliases/{name}` — STORED client data, never `Intrinsic`
+- An `Alias` is an ordinary Bead at `sys/aliases/{name}` — STORED client data, never `intrinsic`
   ([[core.lumen#StorageClass]]): it is exported, its changes appear on the changefeed, and under
   `versioned` repointing mints a revision, so an alias carries its own history. It is managed
   entirely through the existing primitives, addressed directly at `sys/aliases/{name}` — `create`
@@ -2030,7 +2030,7 @@ Open: define `fn` / `command` at the core level, or leave it to the upper layers
   path-from-root. `show` on that path yields this descriptor (the `signature` and effect markers),
   so resolving then reading a callable is meaningful and a scope offering `call` HOSTS its
   callable operations as resources. Such a callable is TYPICALLY [[core.lumen#StorageClass]]
-  `Intrinsic` — computed, not an authored stored bead — but it is a resource with a readable
+  `intrinsic` — computed, not an authored stored bead — but it is a resource with a readable
   representation, not a bare verb; a call-only scope still hosts show-able `Operation` resources,
   so its resource traits describe them honestly.
 
@@ -2301,7 +2301,7 @@ fn call(
 - AN OPERATION MAY RETURN A CHANNEL. An operation whose result is a sequence MAY deliver all or
   part of it through a channel the service creates for that call, naming the channel in its
   result with a `ref<Channel>`; the caller reads it with `pull` ([[core.lumen#pull]]). Such a
-  channel is a `source`, is `finite` ([[core.lumen#Channel]]) and is `Ephemeral`
+  channel is a `source`, is `finite` ([[core.lumen#Channel]]) and is `ephemeral`
   ([[core.lumen#StorageClass]]), so it is never exported. A position it has delivered is fixed:
   a later read of that position delivers the same item, at the same place in the sequence.
 - ENDED IS NOT RETIRED. A finite channel that has ended stays readable until the service retires
@@ -2943,7 +2943,7 @@ fn enumerate(
   read with `pull` ([[core.lumen#pull]]), with a `cursor`, the position in that channel just
   after `items`. The caller continues with `pull` and `after` set to that cursor; a `pull` with
   no `after` starts at the channel's first member. The channel is a `source`, is `finite` and
-  is `Ephemeral`, as an operation's result channel is ([[core.lumen#call]]): a position it has
+  is `ephemeral`, as an operation's result channel is ([[core.lumen#call]]): a position it has
   delivered is fixed, and it ends after its last member. A `pull` after the end reads empty, and
   a `pull` from the beginning or from a cursor it issued reads as before, until the service
   retires the channel, after which a `pull` of it faults `410` (`resource-erased`). When every
@@ -3032,7 +3032,7 @@ fn revisions(
 - `revisions` is a channel factory, as `enumerate` is ([[core.lumen#enumerate]]), and follows
   its rules for the channel, the cursor and `limit` (`0` opens the channel only; below `0`
   faults `400` `invalid-parameter`): it answers with a [[core.lumen#ResourcePage]], the first
-  revisions in `items` and, when more remain or `limit` is `0`, a finite, `Ephemeral` channel
+  revisions in `items` and, when more remain or `limit` is `0`, a finite, `ephemeral` channel
   holding every revision from the first, read with `pull`, with a `cursor` where `items` stops.
   The projection travels once, on the `revisions` request; a `pull` carries only a position and
   a window size. The answer MUST
@@ -3383,8 +3383,7 @@ What the resource arms (Created / Updated / Deleted) add to [[core.lumen#ChangeE
 
 ```lumen!
 ---: What the resource arms (Created / Updated / Deleted) add to [[core.lumen#ChangeEnvelope]].
-type ResourceChange = {
-  ...ChangeEnvelope,
+type ResourceChange is ChangeEnvelope {
   ---: The changed resource — { scope, id, rev }; `rev` is the new (or tombstone) revision.
   subject:           ResourceId,
   ---: The subject's type path (= `type.id`), denormalized for filtering.
@@ -3392,7 +3391,8 @@ type ResourceChange = {
   ---: |
     The authoritative body that defines the subject's type — a document or registry, denormalized.
     Absent ⇒ ad-hoc.
-  subjectAuthority?: Authority
+  subjectAuthority?: Authority,
+  ...: any
 }
 ```
 
@@ -3400,10 +3400,10 @@ type ResourceChange = {
 
 ```lumen!
 ---: A resource admitted. Full post-image; its provenance is the representation's provenance.
-type Created = {
-  ...ResourceChange,
+type Created is ResourceChange {
   ---: The full post-image of the new resource; its provenance is the change's provenance.
-  representation: Resource
+  representation: Resource,
+  ...: any
 }
 ```
 
@@ -3413,10 +3413,10 @@ A resource changed. `content` is the orthogonal encoding axis — `full` carries
 
 ```lumen!
 ---: A resource changed.
-type Updated = {
-  ...ResourceChange,
+type Updated is ResourceChange {
   ---: The change payload — a full post-image or a patch delta (see [[core.lumen#ChangeContent]]).
-  content: ChangeContent
+  content: ChangeContent,
+  ...: any
 }
 ```
 
@@ -3426,10 +3426,10 @@ type Updated = {
 ---: |
   A resource retired — the tombstone. No post-image, so provenance is explicit; `subject.rev` is the
   tombstone revision.
-type Deleted = {
-  ...ResourceChange,
+type Deleted is ResourceChange {
   ---: Explicit provenance for the retirement — there is no post-image to carry it.
-  provenance: Provenance
+  provenance: Provenance,
+  ...: any
 }
 ```
 
@@ -3439,10 +3439,10 @@ An operation frame opened — the open boundary of an unsafe call on the changef
 
 ```lumen!
 ---: An operation frame opened — the open boundary of an unsafe call on the changefeed.
-type CallEnter = {
-  ...ChangeEnvelope,
+type CallEnter is ChangeEnvelope {
   ---: The operation whose frame opened.
-  operation: ref<Operation>
+  operation: ref<Operation>,
+  ...: any
 }
 ```
 
@@ -3452,10 +3452,10 @@ An operation frame closed — the close boundary of an unsafe call. Carries the 
 
 ```lumen!
 ---: An operation frame closed — the close boundary of an unsafe call.
-type CallLeave = {
-  ...ChangeEnvelope,
+type CallLeave is ChangeEnvelope {
   ---: How the call settled — the domain Result or a non-domain fate, with its value.
-  outcome: Outcome<any, any>
+  outcome: Outcome<any, any>,
+  ...: any
 }
 ```
 
@@ -4078,7 +4078,7 @@ A scope's scope-wide traits — the capabilities that are not per-primitive. Sto
 ```lumen!
 ---: A scope's scope-wide traits — the capabilities that are not per-primitive.
 type ScopeCapabilities = {
-  ---: Which persistence classes the scope can honor — a set over `Durable` / `Ephemeral`.
+  ---: Which persistence classes the scope can honor — a set over `durable` / `ephemeral`.
   storageClasses: [StorageClass],
   ---: Whether the scope mints revisions, scope-wide. See [[core.lumen#RevisionModel]].
   revisionModel:  RevisionModel,
@@ -4093,7 +4093,7 @@ type ScopeCapabilities = {
 }
 ```
 
-- `storageClasses` — Which persistence classes the scope can honor — a set over `Durable` / `Ephemeral`. A resource whose class is not honored cannot be hosted. `Intrinsic` is universal and never appears here.
+- `storageClasses` — Which persistence classes the scope can honor — a set over `durable` / `ephemeral`. A resource whose class is not honored cannot be hosted. `intrinsic` is universal and never appears here.
 - `aliases` — Present iff the scope supports alias resources and the scope-root overlay. See [[core.lumen#Alias]], [[core.lumen#AliasCaps]].
 - `bodyFormSpill` — Present and `true` iff the scope accepts the OPTIONAL body-form spill ([[core.lumen#Envelope]]) for an over-budget read or write guard; absent/false ⇒ an over-budget request is refused `request-too-large`. There is no advertised URL-byte budget — intermediaries, not the origin, impose the limit, so a client is reactive to `414`/`431`/`400`-by-length regardless.
 
@@ -4458,7 +4458,7 @@ each declaration's own points sit in its `Requirements` section.
 2. A type per resource — the (authority, type) pair, frozen at inception when the authority is
    pinned.
 3. A body and metadata it stores and does NOT interpret.
-4. A storage class per resource — Durable | Ephemeral | Intrinsic; whether revisions are kept is the
+4. A storage class per resource — `durable` | `ephemeral` | `intrinsic`; whether revisions are kept is the
    scope's revisionModel, not a per-resource field.
 5. Under `versioned` ([[core.lumen#RevisionModel]]), a revision per resource that changes exactly
    when its state changes. Under `unversioned` no revision is minted and `rev` is absent everywhere
@@ -4501,7 +4501,7 @@ A bead on the wire (a task). Its type (derived) is `type.id` = `"issue/task"`.
   type:      "issue/task",
   body:      { title: "Wire the changefeed", status: "open", estimate: 3 },   // firewalled
   metadata: {}, provenance: { … }, createdAt: "2026-11-16T18:04:12Z",
-  storageClass: Durable }
+  storageClass: "durable" }
 ```
 
 A content resource on the wire (`text/plain`) — a bare Resource:
@@ -4512,7 +4512,7 @@ A content resource on the wire (`text/plain`) — a bare Resource:
   type:      "text/plain",
   body:      "Hello, world.\n",                                      // raw, flat — no firewall
   metadata: {}, provenance: { … }, createdAt: "2026-11-02T09:00:00Z",
-  storageClass: Durable }
+  storageClass: "durable" }
 ```
 
 ## Appendix B. The attribute vocabulary
@@ -4692,7 +4692,7 @@ refuses an over-budget guard with `request-too-large`. Direct `DELETE` has no bo
 guard on the request line; an over-budget delete guard MAY still use the advertised POST spill (an
 `Envelope` with `precondition` only, no body).
 
-One read guard sits beside them. On an `Intrinsic` resource ([[core.lumen#StorageClass]]), a
+One read guard sits beside them. On an `intrinsic` resource ([[core.lumen#StorageClass]]), a
 `show` with `If-None-Match: "<rev>"` answers `304 Not Modified` when the content-derived
 validator `rev` is unchanged, and the current representation otherwise. It is how a client
 detects a change to a computed resource such as `/sys/capabilities`. A pinned `show` or a
