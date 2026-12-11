@@ -24,12 +24,14 @@ Ruled 2026-12-11:
 - **The read is Core `show`.** `GET /sys/packages/<binding>/<name>` returns the `Operation` resource: its signature, its effect markers and its bead metadata. Core already says an Operation is a resource that `show` reads. There is no new operation and no Core change. `bd serve` gains the route, which serves the descriptor that `stdlib/reflect` already builds.
 - **bd caches the descriptor.** It reads the descriptor again only when its copy is cold or the service says the operation changed, so a command stays one round trip. The server still validates every call, so a stale copy can only produce a worse error message, never wrong behavior.
 - **Over BDP, bd stops calling `getContext`.** Capabilities come from discovery, and the project pin comes from `/sys/capabilities` metadata (gastownhall/bdp#689). `getContext` stays in asbuilt for v0.
-- **Help text, for now, lives in the bead's metadata.** It moves to Core when gastownhall/bdp#873 lands:
-  - an operation's `about` text is `metadata.about`;
-  - each parameter has a bag, `metadata.parameters.<name>` = `{ "about": …, "extern": { "cli": { "positional", "flag", "short", "default", "hidden" } } }`;
-  - the operation-level `extern.cli` keeps `mount`, `name`, `aliases` and `hidden`;
-  - a BeadType does the same, with `metadata.about` and `metadata.properties.<name>`;
-  - CLI short help is the first sentence of `about`.
+- **Help text and CLI hints live where Core declares them** (gastownhall/bdp#873, ruled 2026-12-11; this replaces the D3.a bootstrap):
+  - every operation, type, channel, parameter and record property has a declared `about`. There is no copy in `metadata.about`;
+  - each parameter has its own `metadata` bag, which carries tool hints only: `metadata.extern.cli` = `{ "positional", "flag", "short", "default", "hidden", "source" }`. `default` keeps the parameter's own JSON type;
+  - a record property has the same `about` and `metadata` bag, which carries G2's `filters`;
+  - the return clause has `Signature.returns` = `{ about?, metadata? }`;
+  - the operation-level `extern.cli` keeps `mount`, `name`, `aliases`, `hidden` and G1's `modeOf`; the type-level one carries G3's `selectors`;
+  - a server serves `about` and the bags verbatim and never interprets `extern`;
+  - CLI short help is the first sentence of `about`, derived by the client. The catalog's `summary` is dropped.
 
 ## CLI attributes the projection lacks: strawmen G1–G4
 
@@ -47,7 +49,7 @@ The projection check (`scripts/stage2-audit/projection_check.py` on donnabox/bea
 
 Most of the 112 fall into four shapes the current hints can't say. The rest are plain parameters missing from the package text, which is a data fix, not a design question.
 
-All four strawmen use the D3.a layout above, and all of it lives under `extern.cli`. Each hint is said ONCE: on the operation, on one parameter, or on a type that many operations share.
+All four use the layout above (#873), and every hint lives under `extern.cli`. Each hint is said ONCE: on the operation, on one parameter, or on a type that many operations share.
 
 ### G1: mode flags (a flag that calls a different operation)
 
