@@ -248,13 +248,13 @@ export const writeCapabilities = ["create", "put", "patch", "delete", "import", 
 // and their kinds. A member ending in `?` is optional; every other member is required.
 const capabilityRecords = {
   show: { selector: "bool" }, // core.lumen.md#ShowCaps
-  list: {
+  enumerate: {
     conditions: "conditions",
     selector: "bool",
     sort: "bool",
     compactFilter: "bool",
     "maxLimit?": "bound",
-  }, // core.lumen.md#ListCaps
+  }, // core.lumen.md#EnumerateCaps
   pull: { sse: "bool", jsonl: "bool", filter: "bool", selector: "bool" }, // core.lumen.md#PullCaps
   create: { serverAllocatesId: "bool", clientProposedId: "bool", idempotencyKey: "bool" }, // core.lumen.md#CreateCaps
   put: { ifRevision: "bool", ifAbsent: "bool", precondition: "bool" }, // core.lumen.md#PutCaps
@@ -299,7 +299,7 @@ export function capabilities(value) {
           Array.isArray(v) &&
             new Set(v).size === v.length &&
             v.every((k) => conditionKinds.includes(k)),
-          "Invalid list condition advertisement",
+          "Invalid enumerate condition advertisement",
         );
     }
   }
@@ -357,15 +357,29 @@ export function capabilities(value) {
   if (value.packs !== undefined) requireThat(object(value.packs), "Packs must be a record");
   return value;
 }
-export function page(value) {
-  record(value, ["items", "cursor", "head"], ["items"]);
+// core.lumen.md#Page. A window of a FINITE sequence (`enumerate`, `revisions`, the `pull` of a channel
+// they open) ends where it carries no `cursor`; an infinite one always carries one, with `head: true`
+// once caught up. `channel` appears only on a first answer (`opening`), naming the channel by its
+// `ref<Channel>`, which is a resource id (core.lumen.md#ref).
+export function page(value, { finite = false, opening = false } = {}) {
+  record(value, ["items", "cursor", "channel", "head"], ["items"]);
   requireThat(Array.isArray(value.items), "Page items must be an array");
   if (value.head !== undefined) boolean(value.head);
   if (value.cursor !== undefined && value.cursor !== null) string(value.cursor);
-  requireThat(
-    value.head === true || typeof value.cursor === "string",
-    "Nonterminal Page needs a continuation cursor",
-  );
+  if (value.channel !== undefined) {
+    requireThat(opening, "Only a first answer names a channel");
+    reference(value.channel);
+  }
+  if (finite)
+    requireThat(
+      value.cursor !== null,
+      "The end of a finite sequence is an absent cursor, not null",
+    );
+  else
+    requireThat(
+      value.head === true || typeof value.cursor === "string",
+      "Nonterminal Page needs a continuation cursor",
+    );
 }
 export function problem(value, status) {
   record(
