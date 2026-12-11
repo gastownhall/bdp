@@ -6,7 +6,8 @@
       "operation": "health",
       "safe": true,
       "idempotent": true,
-      "summary": "A liveness + latency probe — resolve the scope, open the store, run a trivial read.",
+      "cli": "health",
+      "summary": "A liveness + latency probe — resolve the scope, open the store, run a trivial read",
       "parameters": [],
       "returns": "HealthReport"
     },
@@ -15,6 +16,7 @@
       "operation": "getConfig",
       "safe": true,
       "idempotent": true,
+      "cli": "config get",
       "summary": "Read one configuration value",
       "parameters": [
         {
@@ -30,6 +32,7 @@
       "operation": "listConfig",
       "safe": true,
       "idempotent": true,
+      "cli": "config list",
       "summary": "List configuration entries, optionally under a key prefix",
       "parameters": [
         {
@@ -45,6 +48,7 @@
       "operation": "setConfig",
       "safe": false,
       "idempotent": false,
+      "cli": "config set",
       "summary": "Set a configuration value",
       "parameters": [
         {
@@ -65,6 +69,7 @@
       "operation": "unsetConfig",
       "safe": false,
       "idempotent": false,
+      "cli": "config unset",
       "summary": "Remove a configuration value",
       "parameters": [
         {
@@ -80,7 +85,8 @@
       "operation": "maintain",
       "safe": false,
       "idempotent": false,
-      "summary": "Reclaim storage and compact internal history/state — the generic maintenance sweep.",
+      "cli": "maintain",
+      "summary": "Reclaim storage and compact internal history/state — the generic maintenance sweep",
       "parameters": [
         {
           "name": "dryRun",
@@ -100,7 +106,8 @@
       "operation": "purge",
       "safe": false,
       "idempotent": false,
-      "summary": "HARD-delete closed and ephemeral resources and their dependent edges, reclaiming space.",
+      "cli": "purge",
+      "summary": "HARD-delete closed and ephemeral resources and their dependent edges, reclaiming space",
       "parameters": [
         {
           "name": "dryRun",
@@ -130,7 +137,8 @@
       "operation": "recompute",
       "safe": false,
       "idempotent": false,
-      "summary": "Recompute a scope's denormalized / `computed` projections from their source.",
+      "cli": "recompute",
+      "summary": "Recompute a scope's denormalized / `computed` projections from their source",
       "parameters": [
         {
           "name": "projection",

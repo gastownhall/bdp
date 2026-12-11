@@ -7,7 +7,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "ready",
-      "summary": "Ready work — the CLAIMABLE FRONTIER: issues that are open (closedAt null), unblocked, not deferred.",
+      "summary": "Ready work — the CLAIMABLE FRONTIER: issues that are open (closedAt null), unblocked, not deferred",
       "parameters": [
         {
           "name": "type",
@@ -259,7 +259,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "defer",
-      "summary": "Defer an issue out of ready work until a time (or indefinitely) — a lifecycle verb that sets `deferUntil`.",
+      "summary": "Defer an issue out of ready work until a time (or indefinitely) — a lifecycle verb that sets `deferUntil`",
       "parameters": [
         {
           "name": "issue",
@@ -296,7 +296,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "comment",
-      "summary": "Add a comment — writes a stdlib `Comment` annotation ([[stdlib.lumen#Comment]]) targeting the issue (rev-neutral).",
+      "summary": "Add a comment — writes a stdlib `Comment` annotation ([[stdlib.lumen#Comment]]) targeting the issue (rev-neutral)",
       "parameters": [
         {
           "name": "issue",
@@ -372,7 +372,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "dep add",
-      "summary": "Add a dependency edge — creates a Dependency resource (default type `Blocks`); fails if one exists.",
+      "summary": "Add a dependency edge — creates a Dependency resource (default type `Blocks`); fails if one exists",
       "parameters": [
         {
           "name": "source",
@@ -406,7 +406,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "dep remove",
-      "summary": "Remove a dependency edge — DELETES (tombstones) the Dependency resource, identified by its `(source, target)` pair.",
+      "summary": "Remove a dependency edge — DELETES (tombstones) the Dependency resource, identified by its `(source, target)` pair",
       "parameters": [
         {
           "name": "source",
@@ -490,7 +490,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "dep tree",
-      "summary": "The dependency tree from a root — the transitive closure over the hard-blocking subgraph.",
+      "summary": "The dependency tree from a root — the transitive closure over the hard-blocking subgraph",
       "parameters": [
         {
           "name": "root",
@@ -511,7 +511,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "dep cycles",
-      "summary": "Dependency cycles — the reported blocking cycles.",
+      "summary": "Dependency cycles — the reported blocking cycles",
       "parameters": [],
       "returns": "[ [ rep<Issue> ] ]"
     },

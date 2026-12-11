@@ -2,6 +2,8 @@
 // scripts/lumen-md-extract.py (extract of the ```lumen!``` fences).
 
 /// description: A liveness + latency probe — resolve the scope, open the store, run a trivial read.
+/// extern.cli.name: "health"
+/// extern.cli.aliases: [ping]
 /// bdp.path: ops/health
 fn health() -> HealthReport
 
@@ -32,21 +34,24 @@ type ConfigEntry = {
   source: "scope" | "client" = "scope"
 }
 
-/// description: Read one configuration value. (`ops/config/get`; `cli.name: "config get"`.)
+/// description: Read one configuration value.
+/// extern.cli.name: "config get"
 /// bdp.path: ops/config/get
 fn getConfig(
     /// description: The key to read.
     key: ConfigKey
   ) -> ConfigEntry?
 
-/// description: List configuration entries, optionally under a key prefix. (`ops/config/list`; `cli.name: "config list"`.)
+/// description: List configuration entries, optionally under a key prefix.
+/// extern.cli.name: "config list"
 /// bdp.path: ops/config/list
 fn listConfig(
     /// description: Only list keys under this prefix, such as `jira.`. Omit it to list everything.
     prefix?: string
   ) -> [ ConfigEntry ]
 
-/// description: Set a configuration value. (`ops/config/set`; `cli.name: "config set"`.)
+/// description: Set a configuration value.
+/// extern.cli.name: "config set"
 /// bdp.path: ops/config/set
 command setConfig(
     /// description: The key to set.
@@ -56,7 +61,8 @@ command setConfig(
     value: string
   ) -> ConfigEntry
 
-/// description: Remove a configuration value. (`ops/config/unset`; `cli.name: "config unset"`.)
+/// description: Remove a configuration value.
+/// extern.cli.name: "config unset"
 /// bdp.path: ops/config/unset
 command unsetConfig(
     /// description: The key to remove.
@@ -64,6 +70,8 @@ command unsetConfig(
   ) -> Rev
 
 /// description: Reclaim storage and compact internal history/state — the generic maintenance sweep.
+/// extern.cli.name: "maintain"
+/// extern.cli.aliases: [gc]
 /// bdp.path: ops/maintain
 command maintain(
     /// description: Preview the sweep without changing anything.
@@ -95,6 +103,7 @@ type MaintenancePhase = {
 }
 
 /// description: HARD-delete closed and ephemeral resources and their dependent edges, reclaiming space.
+/// extern.cli.name: "purge"
 /// bdp.path: ops/purge
 command purge(
     /// description: Report the counts without deleting anything.
@@ -129,6 +138,7 @@ type PurgeReport = {
 }
 
 /// description: Recompute a scope's denormalized / `computed` projections from their source.
+/// extern.cli.name: "recompute"
 /// bdp.path: ops/recompute
 command recompute(
     /// description: The one projection to rebuild. Omit it to rebuild all of them.

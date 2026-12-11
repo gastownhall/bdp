@@ -52,6 +52,7 @@ type Sort = {
 }
 
 /// description: The full query — `enumerate`'s rich sibling: the first matches, and a channel holding them all.
+/// extern.cli.name: "query"
 /// bdp.path: stdlib/query
 fn query(
     /// description: Where to look.
@@ -86,29 +87,29 @@ type SearchHit = {
 }
 
 /// description: Ranked text search over resource bodies in `scope` — the matches for `text`, best first.
-/// cli.name: "search"
+/// extern.cli.name: "search"
 /// bdp.path: stdlib/search
 fn search(
     scope:   Scope,
 
     /// description: What to search for (positional).
-    /// cli.positional: 0
+    /// extern.cli.positional: 0
     text:    string,
 
     /// description: Pre-filters the corpus, with the same predicate language as `query`.
-    /// cli.flag: --where
+    /// extern.cli.flag: where
     where?:  QueryExpr,
 
     /// description: Lexical (the default), semantic or hybrid.
-    /// cli.flag: --mode
+    /// extern.cli.flag: mode
     mode?:   SearchMode = "lexical",
 
     /// description: Expands each hit's resource inline.
-    /// cli.flag: --select
+    /// extern.cli.flag: select
     select?: selector,
 
     /// description: The most hits to return (`-n`).
-    /// cli.alias: -n
+    /// extern.cli.short: n
     limit?:  integer
   ) -> [ SearchHit ]
 
@@ -140,28 +141,28 @@ type GraphEdge = {
 type Subgraph = { nodes: [ GraphNode ], edges: [ GraphEdge ] }
 
 /// description: Traverse relationships from one or more roots into a `Subgraph`.
-/// cli.name: "graph"
+/// extern.cli.name: "graph"
 /// bdp.path: stdlib/graph
 fn graph(
     /// description: Where to start (positional).
-    /// cli.positional: 0
+    /// extern.cli.positional: 0
     roots:      [ ref<resource> ],
 
     /// description: Which `rel<>` types to follow, by type-path prefix. Absent means all.
-    /// cli.flag: --edge-types
+    /// extern.cli.flag: edge-types
     edgeTypes?: [ PathString ],
 
     /// description: `out` follows source to target (the default), `in` follows target to source, and `both` follows either.
-    /// cli.flag: --direction
+    /// extern.cli.flag: direction
     direction?: "out" | "in" | "both" = "out",
 
     /// description: The most hops to take (`-d`). The default is 1.
-    /// cli.alias: -d
-    /// cli.flag: --depth
+    /// extern.cli.short: d
+    /// extern.cli.flag: depth
     depth?:     integer = 1,
 
     /// description: Expands each node's resource inline.
-    /// cli.flag: --select
+    /// extern.cli.flag: select
     select?:    selector
   ) -> Subgraph
 
@@ -187,6 +188,7 @@ type BatchResult = {
 }
 
 /// description: Run many invocations in one request.
+/// extern.cli.name: "batch"
 /// bdp.path: stdlib/batch
 command batch(
     /// description: The invocations.
@@ -197,19 +199,19 @@ command batch(
   ) -> [ BatchResult ]
 
 /// description: The number of current resources in `scope` matching `where`.
-/// cli.name: "count"
+/// extern.cli.name: "count"
 /// bdp.path: stdlib/count
 fn count(
     /// description: Where to count.
     scope:  Scope,
 
     /// description: The predicate (`--where`).
-    /// cli.flag: --where
+    /// extern.cli.flag: where
     where?: QueryExpr
   ) -> integer
 
 /// description: Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot.
-/// cli.name: "show"
+/// extern.cli.name: "show"
 /// bdp.path: stdlib/showMany
 fn showMany(
     /// description: The refs to resolve.
@@ -253,6 +255,7 @@ type KvEntry is Bead {
 }
 
 /// description: Resources not updated within `olderThan` — the "possibly abandoned" view (native `bd stale`).
+/// extern.cli.name: "stale"
 /// bdp.path: stdlib/stale
 fn stale(
     /// description: How long since the last update.
@@ -266,6 +269,7 @@ fn stale(
   ) -> [ Resource ]
 
 /// description: Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical.
+/// extern.cli.name: "duplicates"
 /// bdp.path: stdlib/duplicates
 fn duplicates(
     /// description: The type to check.
@@ -288,6 +292,7 @@ type DuplicateGroup = {
 }
 
 /// description: Similar (not identical) resource PAIRS, ranked — the fuzzy counterpart to `duplicates` (native `bd find-duplicates`).
+/// extern.cli.name: "similar"
 /// bdp.path: stdlib/similar
 fn similar(
     /// description: The type to check.
@@ -325,6 +330,7 @@ type SimilarPair = {
 }
 
 /// description: Validate resources against their TYPE's declared requirements and report what is missing/ill-formed.
+/// extern.cli.name: "lint"
 /// bdp.path: stdlib/lint
 fn lint(
     /// description: Scopes the set to check.
@@ -344,7 +350,7 @@ type LintResult = {
 }
 
 /// description: Multi-id retire — the stdlib facade over the core `delete` primitive.
-/// cli.name: "delete"
+/// extern.cli.name: "delete"
 /// bdp.path: stdlib/deleteMany
 command deleteMany(
     refs:          [ unpinned<any> ],
@@ -381,6 +387,7 @@ type DeleteOutcome = {
 }
 
 /// description: Enumerate the PackageMembers a scope hosts.
+/// extern.cli.name: "reflect"
 /// bdp.path: stdlib/reflect
 fn reflect(
     /// description: Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL).

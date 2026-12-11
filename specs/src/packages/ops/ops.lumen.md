@@ -1,6 +1,12 @@
+---
+extern.cli.mount: /ops
+---
+
 # ops — the operations and administration package
 
 The `ops` package is the operational surface over a scope. It covers health, scope configuration, storage maintenance, hard purge, and repair of derived state. These are the commands that keep a deployment running.
+
+**CLI mount.** The package mounts at `bd ops` (`extern.cli.mount: /ops`, in this file's front matter), so its commands render as `bd ops health`, `bd ops config get` and `bd ops purge`. That keeps the hard `bd ops purge` apart from `issue`'s `bd purge` sweep.
 
 It is deliberately narrow. Reading and writing resource data belongs to core and `stdlib`. Domain behaviour belongs to `issue`. `ops` is an operator's surface, not an authoring one.
 
@@ -48,10 +54,12 @@ One probe that answers the operator's first question: is the scope there, and ho
 
 Resolves the scope, opens the store, runs a trivial read, and reports the outcome with per-stage timings.
 
-A liveness + latency probe — resolve the scope, open the store, run a trivial read, and report status with per-stage timings. The operational "are you there, and how fast?" (`ops/health`; `cli.name: "health"`, alias `ping`.)
+A liveness + latency probe — resolve the scope, open the store, run a trivial read, and report status with per-stage timings. The operational "are you there, and how fast?"
 
 ```lumen!
 ---: A liveness + latency probe — resolve the scope, open the store, run a trivial read.
+---extern.cli.name: "health"
+---extern.cli.aliases: [ping]
 ---bdp.path: ops/health
 fn health()
 ---: A `HealthReport`, even when a stage fails (see [[#health-status]]).
@@ -152,7 +160,8 @@ Reads one configuration value.
 
 ```lumen!
 ---: |
-  Read one configuration value. (`ops/config/get`; `cli.name: "config get"`.)
+  Read one configuration value.
+---extern.cli.name: "config get"
 ---bdp.path: ops/config/get
 fn getConfig(
     ---: The key to read.
@@ -174,8 +183,8 @@ Lists configuration entries, optionally under one namespace.
 
 ```lumen!
 ---: |
-  List configuration entries, optionally under a key prefix. (`ops/config/list`; `cli.name: "config
-  list"`.)
+  List configuration entries, optionally under a key prefix.
+---extern.cli.name: "config list"
 ---bdp.path: ops/config/list
 fn listConfig(
     ---: Only list keys under this prefix, such as `jira.`. Omit it to list everything.
@@ -191,7 +200,8 @@ Sets a configuration value and returns the resulting entry.
 
 ```lumen!
 ---: |
-  Set a configuration value. (`ops/config/set`; `cli.name: "config set"`.)
+  Set a configuration value.
+---extern.cli.name: "config set"
 ---bdp.path: ops/config/set
 command setConfig(
     ---: The key to set.
@@ -220,7 +230,8 @@ Removes a configuration value.
 
 ```lumen!
 ---: |
-  Remove a configuration value. (`ops/config/unset`; `cli.name: "config unset"`.)
+  Remove a configuration value.
+---extern.cli.name: "config unset"
 ---bdp.path: ops/config/unset
 command unsetConfig(
     ---: The key to remove.
@@ -246,10 +257,12 @@ The outcome is specified; the mechanism is the service's own. It might be Dolt G
 
 Runs the maintenance sweep and reports what moved. The sweep is idempotent and safe to schedule.
 
-Reclaim storage and compact internal history/state — the generic maintenance sweep. The service does its engine-specific work behind it (GC, log compaction, vacuum) and reports what moved. Idempotent; safe to schedule. (`ops/maintain`; `cli.name: "maintain"`, alias `gc`.)
+Reclaim storage and compact internal history/state — the generic maintenance sweep. The service does its engine-specific work behind it (GC, log compaction, vacuum) and reports what moved. Idempotent; safe to schedule.
 
 ```lumen!
 ---: Reclaim storage and compact internal history/state — the generic maintenance sweep.
+---extern.cli.name: "maintain"
+---extern.cli.aliases: [gc]
 ---bdp.path: ops/maintain
 command maintain(
     ---: Preview the sweep without changing anything.
@@ -323,10 +336,11 @@ Core `delete` **tombstones** a resource. Its id stays retired, and a later read 
 
 Hard-deletes terminal and ephemeral resources (closed, or in the ephemeral storage class), together with their dependent edges, annotations and events. Pinned resources are skipped and counted.
 
-HARD-delete terminal/ephemeral resources (closed + ephemeral storage-class) and their dependent edges/annotations/events, reclaiming space. The irreversible counterpart to `delete`'s tombstone. Scoped by age, storage-class, and id pattern; pinned resources are skipped. (`ops/purge`; `cli.name: "purge"`.)
+HARD-delete terminal/ephemeral resources (closed + ephemeral storage-class) and their dependent edges/annotations/events, reclaiming space. The irreversible counterpart to `delete`'s tombstone. Scoped by age, storage-class, and id pattern; pinned resources are skipped.
 
 ```lumen!
 ---: HARD-delete closed and ephemeral resources and their dependent edges, reclaiming space.
+---extern.cli.name: "purge"
 ---bdp.path: ops/purge
 command purge(
     ---: Report the counts without deleting anything.
@@ -395,10 +409,11 @@ With `dryRun`, `purge` previews the counts without deleting.
 
 Rebuilds a scope's denormalized and `computed` projections from their sources. It is idempotent integrity repair, and replaces the native `recompute_blocked`.
 
-Recompute a scope's denormalized / `computed` projections from their source — e.g. repair a stale blocked-flag or child-count after an out-of-band change or a failed merge. Idempotent integrity repair. (`ops/recompute`; `cli.name: "recompute"`.)
+Recompute a scope's denormalized / `computed` projections from their source — e.g. repair a stale blocked-flag or child-count after an out-of-band change or a failed merge. Idempotent integrity repair.
 
 ```lumen!
 ---: Recompute a scope's denormalized / `computed` projections from their source.
+---extern.cli.name: "recompute"
 ---bdp.path: ops/recompute
 command recompute(
     ---: The one projection to rebuild. Omit it to rebuild all of them.
