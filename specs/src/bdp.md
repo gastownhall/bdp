@@ -164,7 +164,7 @@ is the representation, [[core.lumen#rep]] — the protocol envelope around a
 `body: T`. So `ref<T>` is the by-reference form and `rep<T>` is the by-value form,
 and [[core.lumen#Resource]] is the untyped representation, `rep<any>`.
 
-[[core.lumen#get]] resolves a `ref<T>` to a `rep<T>`. It is safe — it never changes
+[[core.lumen#show]] resolves a `ref<T>` to a `rep<T>`. It is safe — it never changes
 anything — and it has no declared failure: it returns the representation or it
 faults with a [[core.lumen#Problem]]. A read can carry a selector that keeps only
 part of the representation, and a projected read gets its own cacheable identity.
@@ -265,17 +265,15 @@ Some resources are read as a sequence rather than a single value. A
 schema, a direction, and delivery characteristics. The changefeed is the
 built-in example.
 
-A reader consumes a sequence by its NATURE — a `source` (a live feed, `pull`ed
-from a channel) or a `snapshot` (a finite cut: `list`, `revisions`, `export`) —
-in one of three transport forms, chosen by `--format`. Windowed JSON returns one
-page at a time and is the floor every service offers. Bulk JSONL returns the whole
-sequence, one item per line. Live SSE follows the sequence as it grows. SSE is
-live-only, so a `source` supports all three while a `snapshot` has no live edge to
-follow and never carries SSE. Among the snapshots the form then depends on the
-read: the windowed resource reads, `list` and `revisions`, are JSON-page only and
-refuse JSONL, while the bulk backup path, `export`, is JSONL. One
-[[core.lumen#Cursor]] spans a source's three forms: page through in JSON, catch up
-in JSONL, then hand the same cursor to SSE to go live.
+A sequence is finite or infinite: a finite one ends, and an infinite one can always
+grow. A channel declares which it is; `list`, `revisions` and `export` are always
+finite. A reader consumes a sequence in one of three patterns, and each read's
+declared type says which it accepts. Windowed JSON returns one page at a time and is
+the floor every service offers. Bulk JSONL returns the whole sequence, one item per
+line. Live SSE follows the sequence as it grows. `pull` accepts all three; `list`
+and `revisions` are JSON-page only, and the bulk backup path, `export`, is JSONL.
+One [[core.lumen#Cursor]] spans a channel's three patterns: page through in JSON,
+catch up in JSONL, then hand the same cursor to SSE to follow.
 
 [[core.lumen#pull]] reads a channel. [[core.lumen#push]] writes one — the dual of
 pull, and the channel's version of bulk import. How far back a cursor can resume
@@ -346,7 +344,7 @@ user-defined callable. A service advertises which it offers.
   provenance. Whether a retired id may be minted again is the scope's declared id
   model ([[core.lumen#IdModel]]), not a property of `delete` — never under
   `permanent`, possibly under `reusable` (§1).
-- [[core.lumen#get]], [[core.lumen#list]] and [[core.lumen#revisions]] are the
+- [[core.lumen#show]], [[core.lumen#list]] and [[core.lumen#revisions]] are the
   reads — one resource, a scope's current resources, and one resource's history.
 
 The write operations take guards, and every guard rides the request line — a
@@ -360,7 +358,7 @@ the write applies only if nothing is there, and a collision faults
 one id-taken handler. `precondition` (`?precondition=`) is a state guard: the
 write applies only if the current resource satisfies a flat-AND filter, and a miss
 faults `precondition-failed` (412). There is no revision-keyed read cursor; a
-specific revision is read with `get` under `?revision=`.
+specific revision is read with `show` under `?revision=`.
 
 ## 9. Change events and the changefeed
 
@@ -449,7 +447,7 @@ as a missing one — are gathered in the reference's conformance checklist. Id
 permanence is not among them: whether a retired id is ever reused is a scope-wide
 trait (the id model, §1), held under `permanent` and not under `reusable`.
 
-There are no fixed tiers. The floor is `get` and a readable `/sys/capabilities`;
+There are no fixed tiers. The floor is `show` and a readable `/sys/capabilities`;
 everything else — list, the writes, pull and push, the operation calls, and export
 and import — is offered à la carte. A service advertises exactly what it offers
 through discovery (its [[core.lumen#Capabilities]]): a primitive is supported if and

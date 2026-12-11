@@ -247,7 +247,7 @@ export const writeCapabilities = ["create", "put", "patch", "delete", "import", 
 // Core 0.2.3's closed capability records (core.lumen.md#§3.3): for each primitive, its members
 // and their kinds. A member ending in `?` is optional; every other member is required.
 const capabilityRecords = {
-  get: { selector: "bool" }, // core.lumen.md#GetCaps
+  show: { selector: "bool" }, // core.lumen.md#ShowCaps
   list: {
     conditions: "conditions",
     selector: "bool",
@@ -276,7 +276,7 @@ export function capabilities(value) {
   // core.lumen.md#Capabilities: Capabilities is `{ core, scope }`. `packs` is not Core's: it is where the kit reads the
   // stdlib pack's advertisement, which stdlib.lumen places "in discovery" without a Core member.
   record(value, ["core", "scope", "packs"], ["core", "scope"]);
-  record(value.core, Object.keys(capabilityRecords), ["get"]); // core.lumen.md#CoreCapabilities
+  record(value.core, Object.keys(capabilityRecords), ["show"]); // core.lumen.md#CoreCapabilities
   for (const [name, members] of Object.entries(capabilityRecords)) {
     const c = value.core[name];
     if (c === undefined) continue;

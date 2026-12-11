@@ -828,11 +828,11 @@ The package *renders* the trained names, and each lowers to the primitive beside
 | Verb | Lowers to |
 |---|---|
 | `create` | `create(Issue)` |
-| `show` | `get(ref<Issue>)` |
+| `show` | `show(ref<Issue>)` |
 | `list` | `list(Issue, where?)` |
 | `update` | `patch(ref<Issue>, …)` |
 | `delete` | `delete(ref<Issue>)` |
-| `get-many` | batch `get` / `list` |
+| `get-many` | batch `show` / `list` |
 | `count` | `list(Issue, where?)`, counted |
 | `query` | `list(Issue, where)` |
 

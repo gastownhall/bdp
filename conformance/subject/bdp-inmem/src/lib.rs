@@ -1531,7 +1531,7 @@ impl BdpScope for InMemScope {
         // AND THIS REFUSAL EMITS AN UNDECLARED FAULT, which I did not check before making the
         // change. A peer found it by measuring her tree on the axis I had given her. Four facts,
         // all verified here:
-        //   1. `get`'s annotation DECLARES the parameter (core.lumen#get,
+        //   1. `show`'s annotation DECLARES the parameter (core.lumen#show,
         //      `select = { in = "query", schema = "selector", required = false }`);
         //   2. `GetCaps.selector` exists and this scope advertises it `false`;
         //   3. core.lumen#export names `get` among the ops advertising a selector per-op;

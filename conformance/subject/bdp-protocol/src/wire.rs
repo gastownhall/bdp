@@ -1004,12 +1004,13 @@ pub struct WirePushCaps {
 pub struct WireCallCaps {}
 
 /// The `core` package's advertised primitives — a RECORD KEYED BY PRIMITIVE. A primitive is
-/// supported iff its field is PRESENT (core.lumen#CoreCapabilities); `get` is the floor and is
+/// supported iff its field is PRESENT (core.lumen#CoreCapabilities); `show` is the floor and is
 /// always present. `apply`/`resolve`/`changes`/`evaluate` are deliberately ABSENT: they are not
 /// core primitives (packs, the alias overlay, and the retired changefeed).
+/// The Rust type names keep `Get` (this is a vendored copy); the field and wire member are `show`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireCoreCapabilities {
-    pub get: WireGetCaps,
+    pub show: WireGetCaps,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub list: Option<WireListCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub pull: Option<WirePullCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub create: Option<WireCreateCaps>,
@@ -1062,7 +1063,7 @@ impl WireCoreCapabilities {
         let mut w = WireCoreCapabilities::default();
         for c in caps {
             match c {
-                C::Get(g) => w.get = WireGetCaps { selector: g.selector },
+                C::Get(g) => w.show = WireGetCaps { selector: g.selector },
                 C::List(l) => {
                     w.list = Some(WireListCaps {
                         conditions: l.conditions.iter().map(|k| condition_to_str(k).to_string()).collect(),
@@ -1104,7 +1105,7 @@ impl WireCoreCapabilities {
     pub fn into_trait(self) -> Vec<p::PrimitiveCapabilities> {
         use p::*;
         let mut v: Vec<PrimitiveCapabilities> = Vec::new();
-        v.push(PrimitiveCapabilities::Get(GetCaps { selector: self.get.selector }));
+        v.push(PrimitiveCapabilities::Get(GetCaps { selector: self.show.selector }));
         if let Some(x) = self.list {
             v.push(PrimitiveCapabilities::List(ListCaps {
                 conditions: x.conditions.iter().filter_map(|s| condition_from_str(s)).collect(),

@@ -538,7 +538,7 @@ async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<Sur
     //
     // Found by self-starting this sweep rather than waiting for an instance to prompt it, which is
     // the thing neither I nor the peer had been doing: four sweeps today, none self-started.
-    for op in ["get", "list", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push", "call"] {
+    for op in ["show", "list", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push", "call"] {
         if !allowed.iter().any(|a| a == op) {
             continue; // not a core capability field; nothing to advertise it with
         }
@@ -587,13 +587,13 @@ async fn create_then_get(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     if got.not_implemented || got.value.is_none() {
         return Err("get: no representation for the just-created id".into());
     }
-    Ok(vec![op("create"), op("get")])
+    Ok(vec![op("create"), op("show")])
 }
 
 /// `get` an id the reference never created → 404 NotFound. Covers op/get/fault/404.
 async fn get_missing_404(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     match r.get(&missing("never-existed"), None).await {
-        Err(BdpError::NotFound(_)) => Ok(vec![fault("get", 404)]),
+        Err(BdpError::NotFound(_)) => Ok(vec![fault("show", 404)]),
         other => Err(format!("expected NotFound (404), got {other:?}")),
     }
 }
@@ -728,7 +728,7 @@ async fn delete_then_erased(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     // checked is still worth fixing: the next subject need not be versioned.
     match (r.scope_capabilities().id_model, r.get(&target, None).await) {
         (IdModel::Permanent, Err(BdpError::Erased { .. })) => {
-            Ok(vec![op("delete"), fault("get", 410)])
+            Ok(vec![op("delete"), fault("show", 410)])
         }
         (IdModel::Permanent, other) => Err(format!(
             "scope declares `permanent`, so a retired id must fault Erased (410); got {other:?}"
@@ -3572,7 +3572,7 @@ async fn a_selector_on_get_is_refused_400_invalid_parameter(host: &str) -> Resul
         }
     }
 
-    Ok(vec![fault("get", 400)])
+    Ok(vec![fault("show", 400)])
 }
 
 async fn an_invalid_limit_is_an_invalid_parameter_400(host: &str) -> Result<Vec<SurfaceId>, String> {
@@ -4750,8 +4750,8 @@ async fn pull_both_resume_points_are_mutually_exclusive_400(
 
 /// `pull` IS THE ONE READ THAT ADMITS `sse`, and the stub must say so with its STATUS.
 ///
-/// [[core.lumen#Transport]] is normative: "`sse` transport is valid ONLY on a live source (pull); a
-/// snapshot read (list/query/revisions/export) refuses `format=sse` and faults `400`". The snapshot
+/// [[core.lumen#Transport]] is normative: "`sse` transport is valid ONLY on `pull`; `list`,
+/// `revisions` and `export` refuse `format=sse` and fault `400`". The refusal
 /// half is covered by `the_format_header_refusals`, which walks `list`, `revisions` and `export`.
 ///
 /// WITHOUT THIS CASE THAT COVERAGE IS HONEST BY ACCIDENT. A binding that refused `sse` on EVERY op
@@ -5302,7 +5302,7 @@ async fn every_required_caps_field_is_advertised(r: &RemoteScope) -> Result<Vec<
     let core_obj = core_json
         .as_object()
         .ok_or("the core capabilities record did not serialise to a JSON object")?;
-    // `core` is a RECORD keyed by primitive: {"get": {...}, "list": {...}, ...}.
+    // `core` is a RECORD keyed by primitive: {"show": {...}, "list": {...}, ...}.
     for (name, body) in core_obj {
         let Some(body) = body.as_object() else { continue };
         let Some((_, fields)) = required.iter().find(|(rec, _)| rec == name) else { continue };
@@ -6550,7 +6550,7 @@ async fn the_typed_client_requests_every_operation_at_its_declared_path_inner() 
         }};
     }
 
-    drive!("get", r.get(&rid, None));
+    drive!("show", r.get(&rid, None));
     drive!("create", r.create(None, note_body("witness")));
     drive!("put", r.put(rid.clone(), note_body("witness"), Guards::default()));
     drive!("patch", r.patch(rid.clone(), json_patch(r#"[{"op":"replace","path":"/body/text","value":"v"}]"#), None));

@@ -193,7 +193,7 @@
       "additionalProperties": false
     },
     "Bead": {
-      "description": "A vacuous type marker — a body type tagged `is Bead` is a record authored under an authoritative body.",
+      "description": "A bead body — a nominally typed JSON record under an authoritative body, read and updated property by property.",
       "type": "object",
       "properties": {},
       "additionalProperties": false
@@ -861,105 +861,6 @@
       ],
       "additionalProperties": false
     },
-    "Channel": {
-      "description": "A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics.",
-      "type": "object",
-      "properties": {
-        "packageAuthority": {
-          "$ref": "#/$defs/Authority"
-        },
-        "memberName": {
-          "$ref": "#/$defs/PathString"
-        },
-        "pushSchema": {
-          "$ref": "#/$defs/BeadSchema"
-        },
-        "pullSchema": {
-          "$ref": "#/$defs/BeadSchema"
-        },
-        "direction": {
-          "enum": [
-            "source",
-            "sink",
-            "duplex"
-          ]
-        },
-        "retention": {
-          "$ref": "#/$defs/Retention"
-        },
-        "cardinality": {
-          "enum": [
-            "single",
-            "broadcast"
-          ]
-        }
-      },
-      "required": [
-        "memberName",
-        "direction",
-        "retention",
-        "cardinality"
-      ],
-      "additionalProperties": false
-    },
-    "Retention": {
-      "description": "How far back a cursor can resume; below the floor a cursor faults `cursor-expired`.",
-      "oneOf": [
-        {
-          "const": "forever"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "by": {
-              "enum": [
-                "time",
-                "count",
-                "size"
-              ]
-            },
-            "amount": {
-              "type": "integer"
-            },
-            "kind": {
-              "const": "window"
-            }
-          },
-          "required": [
-            "kind",
-            "by",
-            "amount"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "window": {
-              "$ref": "#/$defs/Retention"
-            },
-            "kind": {
-              "const": "compacted"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "kind"
-          ]
-        }
-      ],
-      "discriminator": {
-        "propertyName": "kind"
-      }
-    },
-    "Ordinal": {
-      "description": "An event's position in its stream; monotone within one Channel.",
-      "type": "integer"
-    },
-    "Cursor": {
-      "description": "Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere.",
-      "type": "string"
-    },
     "Transport": {
       "description": "The transport encoding a caller selects (the `--format` arm).",
       "enum": [
@@ -969,7 +870,7 @@
       ]
     },
     "ReadRequest": {
-      "description": "The input to a streaming read — where to resume, how much, the transport, and per-item shaping.",
+      "description": "The input to a primitive that returns a sequence — where to resume, how much, the pattern, and shaping.",
       "type": "object",
       "properties": {
         "after": {
@@ -992,6 +893,14 @@
         }
       },
       "additionalProperties": false
+    },
+    "Cursor": {
+      "description": "Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere.",
+      "type": "string"
+    },
+    "Ordinal": {
+      "description": "An event's position in its stream; monotone within one Channel.",
+      "type": "integer"
     },
     "Page": {
       "description": "One finite page of a stream — the windowed floor every service offers: one request, one page, nothing held open.",
@@ -1113,6 +1022,100 @@
         },
         {
           "const": "deferred"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "kind"
+      }
+    },
+    "Channel": {
+      "description": "A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics.",
+      "type": "object",
+      "properties": {
+        "packageAuthority": {
+          "$ref": "#/$defs/Authority"
+        },
+        "memberName": {
+          "$ref": "#/$defs/PathString"
+        },
+        "pushSchema": {
+          "$ref": "#/$defs/BeadSchema"
+        },
+        "pullSchema": {
+          "$ref": "#/$defs/BeadSchema"
+        },
+        "direction": {
+          "enum": [
+            "source",
+            "sink",
+            "duplex"
+          ]
+        },
+        "retention": {
+          "$ref": "#/$defs/Retention"
+        },
+        "cardinality": {
+          "enum": [
+            "single",
+            "broadcast"
+          ]
+        },
+        "finite": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "memberName",
+        "direction",
+        "retention",
+        "cardinality"
+      ],
+      "additionalProperties": false
+    },
+    "Retention": {
+      "description": "How far back a cursor can resume; below the floor a cursor faults `cursor-expired`.",
+      "oneOf": [
+        {
+          "const": "forever"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "by": {
+              "enum": [
+                "time",
+                "count",
+                "size"
+              ]
+            },
+            "amount": {
+              "type": "integer"
+            },
+            "kind": {
+              "const": "window"
+            }
+          },
+          "required": [
+            "kind",
+            "by",
+            "amount"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "window": {
+              "$ref": "#/$defs/Retention"
+            },
+            "kind": {
+              "const": "compacted"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
         }
       ],
       "discriminator": {
@@ -2406,7 +2409,7 @@
       "additionalProperties": false
     },
     "Capabilities": {
-      "description": "What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource.",
+      "description": "What a scope advertises through discovery — read it by `show` on the well-known `/sys/capabilities` resource.",
       "type": "object",
       "properties": {
         "core": {
@@ -2426,8 +2429,8 @@
       "description": "The `core` primitive capabilities, à la carte.",
       "type": "object",
       "properties": {
-        "get": {
-          "$ref": "#/$defs/GetCaps"
+        "show": {
+          "$ref": "#/$defs/ShowCaps"
         },
         "list": {
           "$ref": "#/$defs/ListCaps"
@@ -2464,7 +2467,7 @@
         }
       },
       "required": [
-        "get"
+        "show"
       ],
       "additionalProperties": false
     },
@@ -2518,8 +2521,8 @@
         "reusable"
       ]
     },
-    "GetCaps": {
-      "description": "Limits advertised for `get`.",
+    "ShowCaps": {
+      "description": "Limits advertised for `show`.",
       "type": "object",
       "properties": {
         "selector": {

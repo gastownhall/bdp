@@ -11,6 +11,37 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **The `get` primitive is renamed `show`.** "BDP get" and HTTP `GET` were hard to tell apart in
+  speech and prose. The primitive is still read by `GET /{id}`; only its name moves. On the wire:
+  - the discovery member `Capabilities.core.get` is now `core.show` (its type `GetCaps` is now
+    `ShowCaps`, same members);
+  - the OpenAPI `operationId` is `show`;
+  - the optional body-form read is `POST /{id}/-/show`.
+
+  A service advertises `show`, and a client reads `core.show`. stdlib `getMany` follows: it is
+  now `showMany`, with CLI name `show` (see the stdlib changelog). Other names that contain `get`
+  (`ops/config/get`, `bd kv get`) are unchanged.
+- **Paging without re-sending the query.** Before this change every next-page request re-sent the
+  filter, order and projection, and nothing said what a service did with them; two services
+  disagreed (one refused a changed filter, one silently served it). Three parts:
+  - **A cursor carries its selection** on `list`, `revisions` and `export`. A request that resumes
+    with `after` need not repeat `where`, `sort` or the projection (or `export`'s `revisions`), so
+    `GET /-/list?after=<cursor>` is a whole next-page request. One that repeats them must repeat
+    them unchanged (equal as decoded JSON values), or it faults `400` (`invalid-parameter`). `limit` and `format` may change between pages. `list` stays a
+    primitive, readable by `GET` from a browser.
+  - **A channel can end, and an operation can return one.** `Channel` gains an optional `finite`
+    flag (absent or false: live). A read that delivers the last event of a finite channel says
+    so: on `page` the `Page` has no `cursor`; on `jsonl` the response has no `BDP-Cursor`; on `sse`
+    a final event named `end` precedes the close. `BDP-Cursor` is now stated for a jsonl `pull` as
+    well as `export`. An operation whose result is a sequence may deliver it through a finite,
+    ephemeral channel it creates for the call; a position it has delivered is fixed. An ended
+    channel stays readable (empty, no cursor) until the service retires it; a retired one faults
+    `410`.
+  - **stdlib `query` returns its first matches and a channel for the rest** (`QueryResult`:
+    `initial`, and `channel` only when more remain). The query travels once, in the call; later
+    pages are `pull` reads of the channel. `query` takes a `limit` and no longer takes a
+    `ReadRequest`.
+  Five new Core requirements (133 → 138).
 - **Asynchronous invocation and `cancel` are removed.** `call` is synchronous only: the
   `?mode=async` parameter, the `202` + `Location` reply, the `AsyncResult` type, the `cancel`
   primitive and its route `POST /{asyncResultId}/-/cancel`, `CancelCaps`, and the `async`

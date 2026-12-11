@@ -32,7 +32,7 @@ export const coreObligations = [
       "core.lumen.md#Capabilities Capabilities (a Bead: get /sys/capabilities is a rep)",
       "core.lumen.md#CoreCapabilities CoreCapabilities",
       "core.lumen.md#ScopeCapabilities ScopeCapabilities",
-      "core.lumen.md#GetCaps GetCaps, ListCaps, PullCaps",
+      "core.lumen.md#ShowCaps ShowCaps, ListCaps, PullCaps",
       "core.lumen.md#ExportCaps ExportCaps, ImportCaps",
       "core.lumen.md#ConditionKind ConditionKind (RC3.1: the wire kind, kebab-cased)",
       "core.lumen.md#ServiceLinks ServiceLinks",
@@ -71,7 +71,7 @@ export const coreObligations = [
       const caps = rep.body;
       closedRecord(caps, ["core", "scope"], ["core", "scope"], "Capabilities");
       const primitives = [
-        "get",
+        "show",
         "list",
         "pull",
         "create",
@@ -84,9 +84,9 @@ export const coreObligations = [
         "push",
         "call",
       ];
-      closedRecord(caps.core, primitives, ["get"], "CoreCapabilities");
-      closedRecord(caps.core.get, ["selector"], ["selector"], "GetCaps");
-      booleans(caps.core.get, ["selector"], "GetCaps");
+      closedRecord(caps.core, primitives, ["show"], "CoreCapabilities");
+      closedRecord(caps.core.show, ["selector"], ["selector"], "ShowCaps");
+      booleans(caps.core.show, ["selector"], "ShowCaps");
       closedRecord(
         caps.scope,
         ["storageClasses", "revisionModel", "idModel", "aliases", "bodyFormSpill"],
@@ -269,16 +269,16 @@ export const coreObligations = [
       "A projected get, list item or revision is a ProjectedResource: the body omitted when asked, id and type never dropped",
     cites: [
       "core.lumen.md#ProjectedResource ProjectedResource (RC3.1)",
-      "core.lumen.md#get get (success: ProjectedResource)",
+      "core.lumen.md#show show (success: ProjectedResource)",
       "core.lumen.md#ResourcePage ResourcePage (items: [ProjectedResource])",
       "core.lumen.md#selector selector (baseline ?omit=; type/id are never dropped)",
-      "core.lumen.md#GetCaps GetCaps.selector, ListCaps.selector",
+      "core.lumen.md#ShowCaps ShowCaps.selector, ListCaps.selector",
       "core.lumen.md#RevisionsCaps RevisionsCaps.selector",
     ],
     run: async (ctx) => {
       const c = ctx.caps.core;
       applicableIf(
-        c.get.selector || c.list?.selector || c.revisions?.selector,
+        c.show.selector || c.list?.selector || c.revisions?.selector,
         "No read advertises a selector",
       );
       const text = ctx.text("projection");
@@ -287,7 +287,7 @@ export const coreObligations = [
         projectedResource(item, { what });
         requireThat(item.body === undefined, `${what} carries the body it was asked to omit`);
       };
-      if (c.get.selector) {
+      if (c.show.selector) {
         const p = ctx.json(
           await ctx.request("GET", idPath(created.id), { query: { omit: "/body" } }),
           200,

@@ -7,7 +7,7 @@ export async function serveFixture(mutation = "none") {
   let origin;
   const caps = {
     core: {
-      get: { selector: true },
+      show: { selector: true },
       list: {
         conditions: [
           "compare",
