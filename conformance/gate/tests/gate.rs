@@ -5473,18 +5473,7 @@ const SCOPE_INDEPENDENT_ROWS: &[(&str, u16)] = &[
 /// is. The form is borrowed from a peer's header that had the whole discipline a fortnight before
 /// either of us reconstructed it — dated, sha-backed, and saying WHY it reads by sha.
 const CAPS_FIELDS_NOT_ADVERTISED: &[(&str, &str, &str)] = &[
-    // RE-KEYED `list` -> `enumerate` when Core retired `list`: `EnumerateCaps` inherits the field
-    // and the requirement unchanged, and this subject's record still omits it.
-    (
-        "enumerate",
-        "compactFilter",
-        "core.lumen#ScopeCapabilities declares `EnumerateCaps.compactFilter: bool` REQUIRED (no `?`); \
-         this subject's `EnumerateCaps` (was `ListCaps`) is { conditions, selector, sort, max_limit } \
-         and the wire encodes only those four. The exact omission Chris Sells reported against the \
-         TS checker. NOT FIXED: adding it changes the discovery payload, which is wire behaviour \
-         under the 0.2.3-rc1 freeze. CLOSES WHEN: post-freeze, `EnumerateCaps` gains \
-         `compact_filter` and the wire encodes it.",
-    ),
+    // (`enumerate.compactFilter` CLOSED) the subject now advertises `compactFilter: false`.
     // (`call`.`async` CLOSED here, then REMOVED) #487 landed `call` in CoreCapabilities and the
     // subject serialised `core.call = { async }`. Core has since removed asynchronous invocation:
     // `CallCaps` is an empty closed record, so the subject serialises `core.call = {}` and there is
