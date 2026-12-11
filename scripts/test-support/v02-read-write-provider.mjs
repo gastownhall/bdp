@@ -13,6 +13,8 @@
 //   feedNoChangeEvent    emits an event for a put that changes nothing
 //   pinnedReturnsCurrent ignores ?revision=, answering with the current revision
 //   acceptProjectedImport  imports a stream marked projected
+//   importDeletesOthers  completing an import deletes every resource its stream did not carry
+//   resumeDropsFilter    resumes a cut export from the cursor's offset, forgetting the where unless it is sent again
 //   camelConditions      advertises EnumerateCaps.conditions camelCased (`isType`)
 //   projectionDropsIdentity  drops `id` and `type` when a selector omits them
 //   callerProvenanceOpen accepts a call's provenance carrying service-only fields and a principal's basis
@@ -882,11 +884,19 @@ export async function startReference({ variant } = {}) {
       fail(400, "invalid-parameter", "`from` applies only to a changefeed");
     if (url.searchParams.has("select"))
       fail(400, "invalid-parameter", "export select is not offered");
-    const history = url.searchParams.get("revisions") === "true";
-    const where = url.searchParams.get("where");
-    if (history && where !== null)
+    // A cut export hands its resume point in BDP-Cursor; the cursor carries the selection.
+    const after = url.searchParams.get("after");
+    const cut = after === null ? {} : JSON.parse(Buffer.from(after, "base64url").toString());
+    const history = after === null ? url.searchParams.get("revisions") === "true" : cut.h;
+    const where =
+      after === null
+        ? url.searchParams.get("where")
+        : v("resumeDropsFilter")
+          ? url.searchParams.get("where")
+          : cut.w;
+    if (history && where !== null && where !== undefined)
       fail(400, "invalid-parameter", "A revisions export is never filtered");
-    const f = where === null ? undefined : parseFilter(where);
+    const f = where === null || where === undefined ? undefined : parseFilter(where);
     let records;
     if (history) {
       records = [];
@@ -897,24 +907,97 @@ export async function startReference({ variant } = {}) {
       records = currentAll();
       if (f) records = records.filter((rep) => f.every((c) => matches(c, rep)));
     }
+    const offset = cut.o ?? 0;
+    const limit = url.searchParams.has("limit") ? Number(url.searchParams.get("limit")) : Infinity;
+    const chunk = records.slice(offset, offset + limit);
+    const more = offset + chunk.length < records.length;
     const lines = [
-      {
-        kind: "export-begin",
-        scope: base,
-        cursor: `c${feed.length}`,
-        ...(f ? { filtered: true } : {}),
-      },
-      ...records,
-      { kind: "export-end", count: records.length },
+      ...(after === null
+        ? [
+            {
+              kind: "export-begin",
+              scope: base,
+              cursor: `c${feed.length}`,
+              ...(f ? { filtered: true } : {}),
+            },
+          ]
+        : []),
+      ...chunk,
+      ...(more ? [] : [{ kind: "export-end", count: records.length }]),
     ];
     return {
       status: 200,
       type: "application/jsonl",
       text: `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`,
+      ...(more
+        ? {
+            headers: {
+              "BDP-Cursor": Buffer.from(
+                JSON.stringify({ o: offset + chunk.length, h: history, w: where ?? null }),
+              ).toString("base64url"),
+            },
+          }
+        : {}),
+    };
+  };
+  const importSessions = new Map();
+  // A resumable import: absolute ordinals, begin only in the first chunk, end only in the last.
+  const importChunk = (req, url, p, raw, importId) => {
+    const sess = importSessions.get(importId) ?? { through: 0, applied: 0 };
+    importSessions.set(importId, sess);
+    const from = Number(url.searchParams.get("fromOrdinal") ?? "1");
+    const records = raw
+      .split("\n")
+      .filter((l) => l.trim())
+      .map((l) => readJson(l));
+    const results = [];
+    const conflicts = [];
+    let complete = false;
+    let imported = 0;
+    records.forEach((rec, i) => {
+      const ordinal = from + i;
+      if (ordinal <= sess.through) return results.push({ kind: "deduped", ordinal });
+      if (rec.kind === "export-end") {
+        if (rec.count !== sess.applied + conflicts.length)
+          fail(400, "malformed-request", "export-end count disagrees");
+        complete = true;
+      } else if (rec.kind !== "export-begin") {
+        const id = rec.id.id;
+        if (resources.has(id)) {
+          conflicts.push({ ordinal, id: { id }, reason: "The id is taken" });
+          results.push({ kind: "conflicted", ordinal, id: { id }, reason: "The id is taken" });
+          sess.through = ordinal;
+          return;
+        }
+        commit(
+          id,
+          { type: rec.type, body: withReadonly(strip(rec.body)) },
+          "created",
+          req,
+          p,
+          "import",
+        );
+        sess.applied += 1;
+        imported += 1;
+      }
+      if (rec.kind !== "export-end" || complete) results.push({ kind: "accepted", ordinal });
+      sess.through = ordinal;
+    });
+    return {
+      status: 200,
+      body: {
+        acceptedThrough: sess.through,
+        credit: 1000,
+        results,
+        complete,
+        tallies: { imported, skipped: 0, conflicts },
+      },
     };
   };
   const importScope = async (req, _url, p, raw) => {
     requireWriter(p);
+    const sessionId = _url.searchParams.get("importId");
+    if (sessionId) return importChunk(req, _url, p, raw, sessionId);
     const lines = raw.split("\n").filter((l) => l.trim());
     const records = lines.map((l) => readJson(l));
     if (records[0]?.kind !== "export-begin")
@@ -975,6 +1058,17 @@ export async function startReference({ variant } = {}) {
       results.push({ kind: "accepted", ordinal });
     });
     results.push({ kind: "accepted", ordinal: records.length });
+    if (v("importDeletesOthers"))
+      for (const [id] of [...resources])
+        if (id.includes("import-keeps") && !fresh.has(id) && !current(id)?.retired)
+          commit(
+            id,
+            { type: current(id).type, body: null, retired: true },
+            "deleted",
+            req,
+            p,
+            "import",
+          );
     return {
       status: 200,
       body: {
