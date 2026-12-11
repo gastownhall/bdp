@@ -2204,7 +2204,10 @@
         "cursor": {
           "$ref": "#/$defs/Cursor"
         },
-        "partial": {
+        "filtered": {
+          "type": "boolean"
+        },
+        "projected": {
           "type": "boolean"
         }
       },

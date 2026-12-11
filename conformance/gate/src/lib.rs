@@ -2571,7 +2571,13 @@ mod tests {
         // 156 -> 157: `listCondition` gains `not`, which matches exactly when its one inner
         // condition does not (#800): +1, counted, not yet registered. The denominator is
         // unchanged.
-        const OBLIGATIONS: usize = 157;
+        //
+        // 157 -> 158: `ExportBegin.partial` splits into `filtered` and `projected`, and `import`
+        // accepts a filtered stream and refuses only a projected one (#814). The `ExportBegin`,
+        // `export` and `import` lines are REWORDED (none registered); +1 on `import`: it never
+        // deletes a resource absent from the stream. Counted, not yet registered. The denominator
+        // is unchanged.
+        const OBLIGATIONS: usize = 158;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

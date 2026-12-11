@@ -2546,14 +2546,15 @@ The opening line — the Scope and the cursor the export was cut at (where a con
 
 The opening line — the Scope and the cursor the export was cut at (where a consumer resumes the changefeed).
 
-> **Normative.** `partial: true` marks an export that is NOT a faithful backup — a current-state projection (the op's `where`/`select` applied), whose bodies may be narrowed and whose resource set may be filtered. A true backup omits `partial`: the default current-state export with no `where`/`select`, and every `--revisions` export. A consumer reads `partial` from this opening line before applying any record; [import](#import) REFUSES a `partial` stream as a source (`400`), since a projected export cannot faithfully seed or restore a scope.
+> **Normative.** `filtered: true` marks an export whose resource set was narrowed by `where`; each record is still a whole resource. `projected: true` marks an export whose records were cut down by `select`. Both may be set. A true backup omits both: the default current-state export with no `where`/`select`, and every `--revisions` export. A consumer reads them from this opening line before applying any record; [import](#import) accepts a `filtered` stream and REFUSES a `projected` one (`400`), since a cut-down record would overwrite the whole resource.
 
 ```lumen
 type ExportBegin = {
   kind:   "export-begin",
   scope:  AbsoluteHttpUrl,
   cursor: Cursor,
-  partial?: bool
+  filtered?:  bool,
+  projected?: bool
 }
 ```
 
@@ -2562,9 +2563,11 @@ type ExportBegin = {
 | `kind` | `"export-begin"` | The discriminator that tells a begin line from a resource line. |
 | `scope` | `AbsoluteHttpUrl` | The scope this export covers. |
 | `cursor` | `Cursor` | The cut the export was taken at — where a consumer resumes the changefeed. |
-| `partial?` | `bool` | Present and `true` only when this export is a projection. |
+| `filtered?` | `bool` | Present and `true` only when `where` was applied: whole resources, a subset. |
+| `projected?` | `bool` | Present and `true` only when `select` was applied: cut-down resources. |
 
-- `partial` — Present and `true` only when this export is a projection, not a faithful backup (the op's `where`/`select` was applied to a current-state read). Omitted ⇒ complete and unprojected, so an unlabelled stream is byte-identical to one taken without the field.
+- `filtered` — Present and `true` only when the op's `where` was applied to a current-state read: every record is a whole resource, and the set is a subset of the scope's.
+- `projected` — Present and `true` only when the op's `select` was applied to a current-state read: a record may be cut down. Both omitted ⇒ complete and unprojected, so an unlabelled stream is byte-identical to one taken without either field.
 
 The closing line — a count of the Resource records, so a truncated file (one ending without this line) is detectable and never taken for whole.
 
@@ -2600,7 +2603,7 @@ Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource li
 
 > **Normative.** `export` honors only `after` and `limit` of `request` ([ReadRequest](#ReadRequest)); `request.filter`, `request.select` and `request.from` are rejected `400` — filtering and projection are the op's own `where`/`select`, and `export` resumes by cut `Cursor`, not a fresh ordinal. It takes no `transport`. The success media type is `application/jsonl` — `export` is jsonl-native, self-framed by `ExportBegin`/`ExportEnd`, since a backup is a stream, not a windowed `Page`.
 
-> **Normative.** `where`/`select` are the op's projection and are legal ONLY on a current-state export. A `--revisions` (history) export REFUSES either (`400`): a true backup is neither filtered nor projected, so every revision and the `previousRevision` chain survive intact. A current-state export that carries `where`/`select` IS a projection, not a faithful backup, so its `ExportBegin` sets `partial: true` ([ExportBegin](#ExportBegin)); an unprojected current-state export, and every `--revisions` export, omits `partial`.
+> **Normative.** `where`/`select` are the op's projection and are legal ONLY on a current-state export. A `--revisions` (history) export REFUSES either (`400`): a true backup is neither filtered nor projected, so every revision and the `previousRevision` chain survive intact. A current-state export that carries `where` sets `filtered: true` in its `ExportBegin`, and one that carries `select` sets `projected: true` ([ExportBegin](#ExportBegin)); a current-state export with neither, and every `--revisions` export, omits both.
 
 > **Normative.** `select` is honored iff the scope advertises it ([ExportCaps](#ExportCaps) `selector`), exactly as `show`/`enumerate`/`pull` advertise their own selector per-op — selector support MAY differ across reads. A scope advertising `selector: false` faults a `select` request `400` (`invalid-parameter`): the capability is advertised, so a client reads it and omits `select` rather than being refused.
 
@@ -2626,9 +2629,9 @@ fn export(
 
 **Returns** `jsonl<ExportRecord>` — One line of an export.
 
-- `where` — Restrict the export to matching resources — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `partial` (see [Filter](#Filter), [ExportBegin](#ExportBegin)).
-- `select` — Project each exported resource — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `partial` ([ExportBegin](#ExportBegin)). Honored iff the scope advertises [ExportCaps](#ExportCaps) `selector`; a scope advertising `selector: false` faults `400`.
-- `revisions` — Emit every revision in order (a true backup) instead of current state. A `--revisions` export refuses `where`/`select` (`400`) and never sets `partial`.
+- `where` — Restrict the export to matching resources — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `filtered` (see [Filter](#Filter), [ExportBegin](#ExportBegin)).
+- `select` — Project each exported resource — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `projected` ([ExportBegin](#ExportBegin)). Honored iff the scope advertises [ExportCaps](#ExportCaps) `selector`; a scope advertising `selector: false` faults `400`.
+- `revisions` — Emit every revision in order (a true backup) instead of current state. A `--revisions` export refuses `where`/`select` (`400`) and never sets `filtered` or `projected`.
 - `request` — Streaming controls — resume cursor and limit (`export` always answers in `jsonl`: it is a bulk backup stream, not a windowed read). See [ReadRequest](#ReadRequest).
 
 <a id="ImportStrategy"></a>
@@ -2780,7 +2783,9 @@ The bulk write path — put/create under If-Match with id remap.
 
 > **Normative.** `import` is a bulk WRITE (put/create), not a filter/read; a history file is replayed in commit order (history-restore), otherwise it sets current state.
 
-> **Normative.** `import` REFUSES (`400`) a stream whose opening `ExportBegin` carries `partial: true` ([ExportBegin](#ExportBegin)) — a projected or filtered export is not a faithful source and cannot seed or restore a scope. The refusal is read off the first record, before any resource is applied.
+> **Normative.** `import` REFUSES (`400`) a stream whose opening `ExportBegin` carries `projected: true` ([ExportBegin](#ExportBegin)): a cut-down record would overwrite the whole resource. It ACCEPTS a `filtered` stream, whose records are whole resources. The refusal is read off the first record, before any resource is applied.
+
+> **Normative.** `import` never deletes a resource absent from the stream. A current-state import sets the state of the resources it carries and leaves every other resource as it was.
 
 > **Normative.** Import is RESUMABLE over ABSOLUTE record ordinals. A record's ordinal is `fromOrdinal + its index` in the delivered `records` array (`fromOrdinal` omitted ⇒ `1`), so the stream position survives chunking across requests even though each array restarts at index 0; `importId` names the session the scope keys `acceptedThrough` on, and a one-shot import omits both. `import` is non-blocking: the scope processes a prefix up to its current admission `credit` (advertised as `window`), marks the remainder `Deferred`, and returns `acceptedThrough` (the high-water ordinal PROCESSED) with `credit` and an optional `retryAfter`. The importer holds the deferred tail and re-offers from `acceptedThrough + 1` (`fromOrdinal = acceptedThrough + 1`); a record whose absolute ordinal is `≤ acceptedThrough` is a benign no-op reported `Deduped`, never a fault. This resume-idempotency is the model's own, not the caller's strategy.
 

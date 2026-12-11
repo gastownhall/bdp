@@ -3241,7 +3241,10 @@
           "cursor": {
             "$ref": "#/components/schemas/Cursor"
           },
-          "partial": {
+          "filtered": {
+            "type": "boolean"
+          },
+          "projected": {
             "type": "boolean"
           }
         },
