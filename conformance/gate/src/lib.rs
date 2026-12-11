@@ -2189,7 +2189,7 @@ mod tests {
         (2, "A type per resource — the (authority, type) pair, frozen at inception when the authority is pinned."),
         (3, "A body and metadata it stores and does NOT interpret."),
         (4, "A storage class per resource — Durable | Ephemeral | Intrinsic; whether revisions are kept is the scope's revisionModel, not a per-resource field."),
-        (5, "Under `versioned` ([[core.lumen#RevisionModel]]), a revision per resource that changes exactly when its state changes. Under `unversioned` no revision is minted and `rev` is absent everywhere, so this guarantee is vacuous rather than violated."),
+        (5, "Under `versioned` ([[core.lumen#RevisionModel]]), a revision per resource that changes exactly when its state changes. Under `unversioned` no revision is minted and `rev` is absent everywhere (an Intrinsic's validator `rev` aside, [[core.lumen#StorageClass]]), so this guarantee is vacuous rather than violated."),
         (6, "History where offered — prior revisions addressable; offered or not, discoverable."),
         (7, "A transaction marker shared by everything committed together."),
         (8, "A cause minted once per incoming request, stamped on every effect it sets off."),
@@ -2559,7 +2559,14 @@ mod tests {
         // 154 -> 155: `unpinned<T>` structurally forbids `rev` (#639). The `unpinned` line is
         // REWORDED (re-keyed above, still Waived until its case lands); +1 naming every unpinned
         // position. Counted, not yet registered. The denominator is unchanged.
-        const OBLIGATIONS: usize = 155;
+        //
+        // 155 -> 156: an Intrinsic's wire answers are fixed (#695): +1 on `StorageClass` (a
+        // pinned `show` or `revisions` faults 400, a ref never carries `rev`, `If-None-Match`
+        // answers 304), counted, not yet registered. The Intrinsic line and `RevisionModel` are
+        // REWORDED to state the validator `rev` as the exception on an `unversioned` scope; §4
+        // guarantee 5 is reworded the same way and re-pinned in `EXPECTED_GUARANTEES`. The
+        // denominator is unchanged: `400` is already declared on `show` and `revisions`.
+        const OBLIGATIONS: usize = 156;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

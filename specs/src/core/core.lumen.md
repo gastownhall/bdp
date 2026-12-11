@@ -814,11 +814,17 @@ type StorageClass = union {
   carries a CONTENT-DERIVED validator `rev`, so a conditional `show` / `If-None-Match` on it is
   meaningful — that is the intended way to detect a change (e.g. a capability change). That `rev`
   is NOT a revision: an Intrinsic keeps no `revisions` history and is not pinnable through a
-  pinned read. Intrinsic changes are NOT emitted on the changefeed (`/sys/changes` is the
+  pinned read. The validator `rev` is present even on an `unversioned` scope; it is the one stated
+  exception to `rev` being absent there ([[core.lumen#RevisionModel]]). Intrinsic changes are NOT emitted on the changefeed (`/sys/changes` is the
   stored-resource stream); a client POLLS / conditional-`GET`s instead. A scope MAY surface
   Intrinsic resources in an enumeration of the scope, but a client MUST NOT depend on their
   presence or absence there.
   (Interim — first-class versioning of Intrinsics stays available if a later need appears.)
+- The wire answers for an `Intrinsic` resource are fixed. A `show` pinned to a `rev` (by
+  `?revision=` or a ref that pins `rev`) faults `400` (`invalid-parameter`), at any `rev`, the
+  current one included. `revisions` of it faults `400` (`invalid-parameter`) too. A reference to
+  an Intrinsic never carries `rev`. A conditional `show` with `If-None-Match: "<rev>"` answers
+  `304 Not Modified` when the validator is unchanged, and the current representation otherwise.
 - Whether revisions are kept is a SCOPE-WIDE property, not per-resource: a scope's `revisionModel`
   ([[core.lumen#RevisionModel]], advertised in discovery) is `versioned` (mints revisions; write
   refs `pinned`) or `unversioned` (mints none; write refs relax to `unpinned`). StorageClass is
@@ -4075,7 +4081,8 @@ type RevisionModel = "versioned" | "unversioned"
   `show` resolves, and the changefeed carries revisions. It also constrains the id model: `versioned`
   REQUIRES `permanent`, since a revision chain may not span two resources under one id
   ([[core.lumen#ScopeCapabilities]]). `unversioned` ⇒ the scope mints no revisions; `rev` is absent
-  everywhere, write refs relax to `unpinned`, and every revision-dependent behaviour relaxes
+  everywhere except an Intrinsic's validator `rev`, which is not a revision
+  ([[core.lumen#StorageClass]]); write refs relax to `unpinned`, and every revision-dependent behaviour relaxes
   scope-wide. `unversioned` leaves the id model free — both `permanent` and `reusable` are legal
   with it.
 
@@ -4391,8 +4398,9 @@ each declaration's own points sit in its `Requirements` section.
 4. A storage class per resource — Durable | Ephemeral | Intrinsic; whether revisions are kept is the
    scope's revisionModel, not a per-resource field.
 5. Under `versioned` ([[core.lumen#RevisionModel]]), a revision per resource that changes exactly
-   when its state changes. Under `unversioned` no revision is minted and `rev` is absent everywhere,
-   so this guarantee is vacuous rather than violated.
+   when its state changes. Under `unversioned` no revision is minted and `rev` is absent everywhere
+   (an Intrinsic's validator `rev` aside, [[core.lumen#StorageClass]]), so this guarantee is
+   vacuous rather than violated.
 6. History where offered — prior revisions addressable; offered or not, discoverable.
 7. A transaction marker shared by everything committed together.
 8. A cause minted once per incoming request, stamped on every effect it sets off.
@@ -4616,6 +4624,12 @@ patch, `precondition?` throughout) — the ONE place a write envelope appears; t
 refuses an over-budget guard with `request-too-large`. Direct `DELETE` has no body and carries its
 guard on the request line; an over-budget delete guard MAY still use the advertised POST spill (an
 `Envelope` with `precondition` only, no body).
+
+One read guard sits beside them. On an `Intrinsic` resource ([[core.lumen#StorageClass]]), a
+`show` with `If-None-Match: "<rev>"` answers `304 Not Modified` when the content-derived
+validator `rev` is unchanged, and the current representation otherwise. It is how a client
+detects a change to a computed resource such as `/sys/capabilities`. A pinned `show` or a
+`revisions` read of an Intrinsic faults `400` (`invalid-parameter`).
 
 ### D.4 Reads: projection & the POST spillover
 
