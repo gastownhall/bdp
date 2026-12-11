@@ -533,15 +533,43 @@ readonly operation lintResources(
 readonly operation listTypes() -> any
 ```
 
-**`bd batch` and asbuilt `applyBatch`.** Close, not the same:
-- **Same:** both apply an ordered list of writes in one transaction, all or nothing, and the verbs overlap: create, update, close, add a dependency.
-- **Input:** `bd batch` reads a line script (`close bd-1 done`), which bd parses. `applyBatch` takes structured items.
-- **`dep remove`:** `bd batch` has it. `applyBatch`'s items are `create`, `update`, `close` and `dep_add` only.
-- **Naming new rows:** an `applyBatch` create may carry a `key` that later items use to address the row it made. `bd batch` has no way to refer to a row it created.
-- **`update` keys:** `bd batch` takes `status`, `priority`, `title`, `assignee` and `force` only.
-- **Who calls `applyBatch` today:** `bd create --graph`, never `bd batch`. On a served workspace `bd batch` runs through bd's unit of work; the replay never ran it, so which v0 calls it makes is not measured yet.
+**`bd batch`, `bd create --graph` and asbuilt `applyBatch`** (measured 2026-12-11).
 
-So `bd batch` is nearly a text spelling of `applyBatch`. The draft maps `bd batch` to `batchResources`, with bd parsing the script into items, and `batchResources` gains a `dep_remove` item. `bd create --graph` sends the same operation, which is two commands on one operation until aliasing (*Design jam*).
+**`bd batch` over BDP today.** It works, partly. bd lowers each line to a Core write and sends them all as one `stdlib/batch` call: `update` lines (status, priority, title only) become `patch` items, and `create` lines become `create` items. It refuses the whole batch, naming the line, for anything that is issue behavior: `close`, `dep add`, `dep remove`, and an `update` of `assignee`. It never calls asbuilt `applyBatch`.
+
+**Who calls `applyBatch`: one command.** `bd create --graph <file>` is the only caller in bd, on both the direct and the served path. Outside bd, gc is the only caller: its molecule pour and its dispatch build a graph plan and run `bd create --graph plan.json --json`, optionally with `--ephemeral` or `--no-history` (gc checkout of 2026-06; re-check against current gc).
+
+**What a graph plan uses.** gc's plan is `{nodes, edges}`, and bd turns it into `applyBatch` items in five passes:
+
+| pass | item kind | what it carries |
+|---|---|---|
+| 1 | `create` | one per node: title, type, priority, description, labels, metadata, and a plan-local `key`; `metadata_refs` may name another node's key |
+| 2 | `dep_add` | parent-child, one per node with a parent (by key or by id) |
+| 3 | `dep_add` | the plan's explicit edges, typed (`blocks`, `tracks`, and the formula's own types), each end by key or by id, with edge metadata |
+| 4 | `dep_add` | each node's inline deps, `blocks` by default |
+| 5 | `update` | the assignee, only for nodes marked `assign_after_create`: assigned last, once the graph exists |
+
+The answer gc reads is one map: each key to the id it got.
+
+**Used:** `create`, `dep_add`, and `update` for the assignee only. **Never used:** `close`, or any other `update` field. **Load-bearing:** the keys (nodes and edges refer to rows made earlier in the same request), all-or-nothing, and the key → id map in the answer.
+
+**So the minimal subset is not a batch: it is "create a graph".** Nodes (resources to create, each with a key) and edges (relationships between them, each end a key or an existing id), applied as one act, answering the key → id map. Proposal: give it its own operation and leave the general batch AST alone for now:
+
+```lumen
+---: Create resources and the relationships between them as one act, or none of them.
+---extern.cli.modeOf: { of: "stdlib/createResource", flag: "graph" }
+---bdp.path: stdlib/createGraph
+operation createGraph(
+    ---extern.cli.source: { file: "graph" }
+    plan: GraphPlan
+  ) -> GraphResult
+```
+
+Decisions for Donna:
+1. **`createGraph` as its own operation, instead of a batch AST.** It covers every measured use of `applyBatch`. `bd batch` keeps its partial `stdlib/batch` route and its refusals.
+2. **Generic or issue.** Nodes and edges are resources and relationships, so `stdlib`, with parent-child and `blocks` as relationship types. That makes it the first user of the relationships tranche.
+3. **`assign_after_create`.** It exists so a worker sees the assignment only once the graph is whole. In one transaction that ordering is invisible, unless an event fires per item. Keep it as a node flag, or drop it if the graph appears all at once anyway.
+4. **The storage tier.** `--ephemeral` and `--no-history` choose where the whole graph lives. Keep them as parameters of `createGraph`.
 
 ### `issue`: operations that need issue meaning
 
