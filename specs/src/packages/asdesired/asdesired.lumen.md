@@ -31,6 +31,115 @@ Ruled 2026-12-11:
   - a BeadType does the same, with `metadata.about` and `metadata.properties.<name>`;
   - CLI short help is the first sentence of `about`.
 
+## CLI attributes the projection lacks: strawmen G1–G4
+
+> **Open** — Strawmen by Brianna, for review by Rachel, then a ruling by Donna. Nothing here is ruled.
+
+The projection check (`scripts/stage2-audit/projection_check.py` on donnabox/beads#392) compares each package operation's projected command with bd's pinned command tree. On 2026-12-11, against main `a0f58f6c`:
+- 64 operations carry a CLI name, and 1 projects exactly.
+- 112 distinct product flags have no projected source.
+
+Most of the 112 fall into four shapes the current hints can't say. The rest are plain parameters missing from the package text, which is a data fix, not a design question.
+
+All four strawmen use the D3.a layout above. Each places the hint where it is said ONCE: on the operation, on one parameter, or on a type that many operations share.
+
+### G1: mode flags (a flag that calls a different operation)
+
+`bd ready --claim` claims the next ready issue, and `bd update --claim` claims one. One command, two operations: the flag picks which.
+
+**Strawman:** the second operation binds itself to the first command as a mode, in its operation-level `extern.cli`:
+
+```yaml
+# on issue/claim-next
+extern:
+  cli:
+    modeOf: { command: "ready", flag: "claim" }
+```
+
+- The projection adds `--claim` to `bd ready`. With it set, the command calls `issue/claim-next` instead of `issue/ready`.
+- Flags whose names match a parameter on both operations are shared. Any others belong only to the mode.
+- Reflection sees the binding on the operation it reaches, so nothing about `bd ready` lives outside the packages.
+
+**Open:** is a mode a binding, as here, or one operation with a `mode` parameter? Folding keeps one command, one operation. Binding keeps each operation doing one job.
+
+`count --by-status` is NOT a mode: it is `count`'s grouping parameter, which waits on the groupBy ruling.
+
+### G2: filter flags (many flags fold into one `where`)
+
+About 40 flags (`--priority-min`, `--status`, `--created-after`, `--no-assignee`, `--deferred` …) each add one condition to the same `where`, combined by `and`. bd's own routing table already records the condition each one makes (`internal/bdproute/testdata/flag-table.md`): `--priority-min` is `priority>=VALUE`, and `--no-assignee` is `missing assignee`.
+
+**Strawman:** declare the filter flags once, on the TYPE's property, not on each operation:
+
+```yaml
+# on BeadType issue/Issue
+properties:
+  priority:
+    extern:
+      cli:
+        filters:
+          - { flag: "priority",     op: "eq" }
+          - { flag: "priority-min", op: "ge" }
+          - { flag: "priority-max", op: "le" }
+  assignee:
+    extern:
+      cli:
+        filters:
+          - { flag: "assignee",    op: "eq", short: "a" }
+          - { flag: "no-assignee", op: "missing" }
+```
+
+- Any operation whose `where` targets Issue gets these flags. That covers `list`, `count`, `query`, `search`, `stale` and `ready`, so 40 flags are said once rather than on six commands.
+- A flag's value fills the condition's `value`. A flag with no value (`missing`, `has`) is a bool.
+- The parameter opts in with `extern.cli.filters: "from-type"` on its `where`.
+
+**Open:**
+- Some flags are not one condition: `--overdue` compares two fields, and `--label` waits on labels projecting values (#820).
+- Some flags are not on the type: `--parent` is a computed projection Issue doesn't declare yet.
+
+### G3: presentation flags (client-only, no parameter)
+
+`--brief`, `--flat`, `--long`, `--local-time`, `--watch`, `--tree` and more change how bd prints, not what it asks.
+
+**Strawman:** declare them once, where they apply, as `extern.cli.presentation`:
+- on the result's TYPE, for flags that apply wherever that type is printed (`--brief`, `--long`, `--local-time` on Issue);
+- on the operation, for a flag only one command has (`--tree` on `dep tree`, `--watch` on `show`).
+
+```yaml
+# on BeadType issue/Issue
+extern:
+  cli:
+    presentation:
+      - { flag: "brief",      type: "bool", about: "One line per issue." }
+      - { flag: "local-time", type: "bool", about: "Show times in local time." }
+```
+
+- The server never sees these flags. Reflection lists them so the projection matches the product.
+- Root flags (`--json`, `--quiet` …) stay bd's own and are not compared.
+
+**Open:** a type-level presentation flag applies to every operation that returns the type. Should an operation be able to opt out?
+
+### G4: input sourcing (a flag fills a parameter from a file or stdin)
+
+`--reason-file` fills `close`'s reason, `--body-file` and `--design-file` fill text fields, and `--stdin` reads a value from standard input.
+
+**Strawman:** one hint on the parameter's bag, `extern.cli.source`:
+
+```yaml
+# on issue/close, parameter closeReason
+extern:
+  cli:
+    flag: "reason"
+    short: "r"
+    source: { file: "reason-file", stdin: true }
+```
+
+- `file` names the flag that reads the parameter from a path. `stdin: true` lets `-` (or `--stdin`, where bd already has it) read it from standard input.
+- The server sees only the value.
+
+**Open:** bd's `create --file` reads a whole batch of issues from a file. That is an operation-level input (the whole request), not a parameter's, so it may need `source` on the operation too.
+
+<!-- generated by scripts/stage2-audit/gen_asdesired.py: begin -->
+
 ## Compound commands
 
 32 commands make two or more asbuilt calls in at least one run.
@@ -375,3 +484,5 @@ Ruled 2026-12-11:
 14 commands made no asbuilt call in the replay: they work locally, or refused before calling.
 
 `bd backup status`, `bd context`, `bd duplicates`, `bd epic status`, `bd events tail`, `bd find-duplicates`, `bd import`, `bd lint`, `bd orphans`, `bd ping`, `bd recompute-blocked`, `bd sql`, `bd stale`, `bd version`
+
+<!-- generated: end -->
