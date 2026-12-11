@@ -1177,8 +1177,13 @@ pub struct WireCapabilitiesRep {
 
 impl WireCapabilitiesRep {
     pub fn wrap(body: WireCapabilities) -> Self {
+        // An Intrinsic resource's `rev` is a validator derived from its content, not a revision
+        // (core.lumen#StorageClass).
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        std::hash::Hasher::write(&mut hasher, &serde_json::to_vec(&body).unwrap());
+        let rev = format!("c{:016x}", std::hash::Hasher::finish(&hasher));
         Self {
-            id: WireResourceId { scope: None, id: "sys/capabilities".to_string(), rev: None },
+            id: WireResourceId { scope: None, id: "sys/capabilities".to_string(), rev: Some(rev) },
             r#type: "core/capabilities".to_string(),
             body,
             storage_class: "intrinsic".to_string(),
