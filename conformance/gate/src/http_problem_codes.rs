@@ -340,7 +340,10 @@ mod tests {
         // 34 -> 33: `transport` became `pull`'s alone, so `refuse_format` (the `(400,
         // "invalid-parameter")` refusal `enumerate`, `revisions` and `export` shared) is gone. A
         // REGISTERED code, so `UNREGISTERED_SITES` does not move.
-        const SITES: usize = 33;
+        //
+        // 33 -> 34: `intrinsic_not_pinnable`, the 400 for a pinned read or `revisions` of an
+        // Intrinsic resource (#695). A REGISTERED code.
+        const SITES: usize = 34;
         assert!(
             sites.len() == SITES,
             "parsed {} `problem_body` call sites in the HTTP binding, expected {SITES}. {} Every \

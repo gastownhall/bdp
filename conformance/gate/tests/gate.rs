@@ -1493,6 +1493,43 @@ fn the_unpinned_schema_forbids_rev() {
     }
 }
 
+/// The wire answers for an Intrinsic resource (#695): a pinned `show` or `revisions` of
+/// `/sys/capabilities` faults 400, and `If-None-Match` at its validator `rev` answers 304. Claims no
+/// row.
+async fn an_intrinsic_resource_is_not_pinnable(host: &str) -> Result<Vec<SurfaceId>, String> {
+    let get = |target: String, headers: Vec<(String, String)>| async move {
+        send(Outgoing { method: "GET", host, target: &target, headers, body: Vec::new() })
+            .await
+            .map_err(|e| format!("GET {target}: {e:?}"))
+    };
+    let first = get("/sys/capabilities".into(), Vec::new()).await?;
+    let body: serde_json::Value = serde_json::from_slice(&first.body)
+        .map_err(|e| format!("capabilities body is not JSON: {e}"))?;
+    let rev = body["id"]["rev"].as_str().ok_or("an Intrinsic carries a validator `rev`")?;
+    for target in [
+        format!("/sys/capabilities?revision={rev}"),
+        "/sys/capabilities?revision=never".to_string(),
+        "/sys/capabilities/-/revisions".to_string(),
+    ] {
+        let resp = get(target.clone(), Vec::new()).await?;
+        let problem: serde_json::Value = serde_json::from_slice(&resp.body).unwrap_or_default();
+        if resp.status != 400 || problem["code"] != "invalid-parameter" {
+            return Err(format!(
+                "GET {target}: expected 400 invalid-parameter, got {} {}",
+                resp.status, problem["code"]
+            ));
+        }
+    }
+    for (validator, expected) in [(rev, 304), ("never", 200)] {
+        let header = ("If-None-Match".to_string(), format!("\"{validator}\""));
+        let resp = get("/sys/capabilities".into(), vec![header]).await?;
+        if resp.status != expected {
+            return Err(format!("If-None-Match {validator}: expected {expected}, got {}", resp.status));
+        }
+    }
+    Ok(vec![])
+}
+
 /// The `GET /sys/capabilities` 200 body conforms to `core.schema.json#/$defs/Resource`. Claims no row.
 ///
 /// `/sys/capabilities` is a `get` on a /sys BEAD (Donna's ruling, made so across the land), so its
@@ -6258,6 +6295,14 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
         &mut failures,
         &mut ran_ok,
         the_capabilities_read_conforms_to_the_resource_schema(&addr),
+    )
+    .await;
+    record(
+        "an intrinsic resource is not pinnable",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        an_intrinsic_resource_is_not_pinnable(&addr),
     )
     .await;
     record(

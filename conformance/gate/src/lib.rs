@@ -632,6 +632,12 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#639 — PARTIAL. `the_unpinned_schema_forbids_rev` asserts `$defs/unpinned` accepts an id alone and refuses a `rev`, `null` included. Not covered: the `400 invalid-parameter` fault where a `rev` arrives in an unpinned position, which HTTP cannot carry for `put` (the id is the path) and no case drives through `call`",
     },
+    // #695. Waived because two clauses have no case; the HTTP answers do.
+    Registration {
+        text: "The wire answers for an `Intrinsic` resource are fixed. A `show` pinned to a `rev` (by `?revision=` or a ref that pins `rev`) faults `400` (`invalid-parameter`), at any `rev`, the current one included. `revisions` of it faults `400` (`invalid-parameter`) too. A reference to an Intrinsic never carries `rev`. A conditional `show` with `If-None-Match: \"<rev>\"` answers `304 Not Modified` when the validator is unchanged, and the current representation otherwise.",
+        disposition: Disposition::Waived,
+        evidence: "gastownhall/bdp#695 — PARTIAL. `an_intrinsic_resource_is_not_pinnable` asserts on `/sys/capabilities` that `?revision=` (current or not) and `revisions` fault `400 invalid-parameter`, and that `If-None-Match` answers `304` at the validator and `200` otherwise. Not covered: a ref that pins `rev`, and that no reference to an Intrinsic carries one",
+    },
     Registration {
         text: "A `Rev` is opaque: compared for equality only, never parsed or inspected.",
         disposition: Disposition::Waived,
@@ -3354,7 +3360,10 @@ mod tests {
         // 34 -> 33: `transport` became `pull`'s alone, so `refuse_format` (the `(400,
         // "invalid-parameter")` refusal `enumerate`, `revisions` and `export` shared) is gone. A
         // REGISTERED code, so `DIRECT_CODES_NOT_REGISTERED` does not move.
-        const DIRECT_SITES: usize = 33;
+        //
+        // 33 -> 34: `intrinsic_not_pinnable`, the 400 for a pinned read or `revisions` of an
+        // Intrinsic resource (#695). A REGISTERED code.
+        const DIRECT_SITES: usize = 34;
         assert!(
             sites.len() == DIRECT_SITES,
             "the direct-producer scan found {} `problem_body` sites, expected {DIRECT_SITES}. {} \
