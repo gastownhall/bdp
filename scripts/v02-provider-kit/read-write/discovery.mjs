@@ -32,7 +32,7 @@ export const coreObligations = [
       "core.lumen.md#Capabilities Capabilities (a Bead: get /sys/capabilities is a rep)",
       "core.lumen.md#CoreCapabilities CoreCapabilities",
       "core.lumen.md#ScopeCapabilities ScopeCapabilities",
-      "core.lumen.md#GetCaps GetCaps, ListCaps, PullCaps",
+      "core.lumen.md#ShowCaps ShowCaps, EnumerateCaps, PullCaps",
       "core.lumen.md#ExportCaps ExportCaps, ImportCaps",
       "core.lumen.md#ConditionKind ConditionKind (RC3.1: the wire kind, kebab-cased)",
       "core.lumen.md#ServiceLinks ServiceLinks",
@@ -71,8 +71,8 @@ export const coreObligations = [
       const caps = rep.body;
       closedRecord(caps, ["core", "scope"], ["core", "scope"], "Capabilities");
       const primitives = [
-        "get",
-        "list",
+        "show",
+        "enumerate",
         "pull",
         "create",
         "put",
@@ -84,9 +84,9 @@ export const coreObligations = [
         "push",
         "call",
       ];
-      closedRecord(caps.core, primitives, ["get"], "CoreCapabilities");
-      closedRecord(caps.core.get, ["selector"], ["selector"], "GetCaps");
-      booleans(caps.core.get, ["selector"], "GetCaps");
+      closedRecord(caps.core, primitives, ["show"], "CoreCapabilities");
+      closedRecord(caps.core.show, ["selector"], ["selector"], "ShowCaps");
+      booleans(caps.core.show, ["selector"], "ShowCaps");
       closedRecord(
         caps.scope,
         ["storageClasses", "revisionModel", "idModel", "aliases", "bodyFormSpill"],
@@ -108,23 +108,26 @@ export const coreObligations = [
       if (caps.scope.aliases !== undefined)
         requireThat(isObject(caps.scope.aliases), "AliasCaps must be an object");
       // The read side this profile relies on.
-      for (const p of ["list", "pull", "export"])
+      for (const p of ["enumerate", "pull", "export"])
         requireThat(
           caps.core[p] !== undefined,
           `A read/write scope must advertise \`${p}\` for this profile`,
         );
       closedRecord(
-        caps.core.list,
+        caps.core.enumerate,
         ["conditions", "selector", "sort", "compactFilter", "maxLimit"],
         ["conditions", "selector", "sort", "compactFilter"],
-        "ListCaps",
+        "EnumerateCaps",
       );
-      booleans(caps.core.list, ["selector", "sort", "compactFilter"], "ListCaps");
-      requireThat(Array.isArray(caps.core.list.conditions), "ListCaps.conditions must be an array");
-      for (const kind of caps.core.list.conditions) {
+      booleans(caps.core.enumerate, ["selector", "sort", "compactFilter"], "EnumerateCaps");
+      requireThat(
+        Array.isArray(caps.core.enumerate.conditions),
+        "EnumerateCaps.conditions must be an array",
+      );
+      for (const kind of caps.core.enumerate.conditions) {
         requireThat(
           conditionKinds.includes(kind),
-          "ListCaps.conditions advertises a value that is not a ConditionKind: each is the wire `kind`, kebab-cased",
+          "EnumerateCaps.conditions advertises a value that is not a ConditionKind: each is the wire `kind`, kebab-cased",
         );
       }
       closedRecord(
@@ -266,19 +269,19 @@ export const coreObligations = [
     id: "core.projection",
     needs: ["core.discovery", "core.discovery.writes", "core.discovery.versioned"],
     title:
-      "A projected get, list item or revision is a ProjectedResource: the body omitted when asked, id and type never dropped",
+      "A projected get, enumerate item or revision is a ProjectedResource: the body omitted when asked, id and type never dropped",
     cites: [
       "core.lumen.md#ProjectedResource ProjectedResource (RC3.1)",
-      "core.lumen.md#get get (success: ProjectedResource)",
+      "core.lumen.md#show show (success: ProjectedResource)",
       "core.lumen.md#ResourcePage ResourcePage (items: [ProjectedResource])",
       "core.lumen.md#selector selector (baseline ?omit=; type/id are never dropped)",
-      "core.lumen.md#GetCaps GetCaps.selector, ListCaps.selector",
+      "core.lumen.md#ShowCaps ShowCaps.selector, EnumerateCaps.selector",
       "core.lumen.md#RevisionsCaps RevisionsCaps.selector",
     ],
     run: async (ctx) => {
       const c = ctx.caps.core;
       applicableIf(
-        c.get.selector || c.list?.selector || c.revisions?.selector,
+        c.show.selector || c.enumerate?.selector || c.revisions?.selector,
         "No read advertises a selector",
       );
       const text = ctx.text("projection");
@@ -287,7 +290,7 @@ export const coreObligations = [
         projectedResource(item, { what });
         requireThat(item.body === undefined, `${what} carries the body it was asked to omit`);
       };
-      if (c.get.selector) {
+      if (c.show.selector) {
         const p = ctx.json(
           await ctx.request("GET", idPath(created.id), { query: { omit: "/body" } }),
           200,
@@ -303,15 +306,15 @@ export const coreObligations = [
         omitted(kept, "get ?omit=/id,/type,/body");
         requireThat(kept.id.id === created.id, "A selector dropped the id");
       }
-      if (c.list?.selector) {
-        const items = await ctx.list([ctx.eq(["body", ctx.subject.textField], text)], {
+      if (c.enumerate?.selector) {
+        const items = await ctx.enumerate([ctx.eq(["body", ctx.subject.textField], text)], {
           omit: "/body",
         });
         requireThat(
           items.length === 1 && items[0].id?.id === created.id,
-          "A projected list did not find the one resource its where names",
+          "A projected enumerate did not find the one resource its where names",
         );
-        omitted(items[0], "list ?omit=/body item");
+        omitted(items[0], "enumerate ?omit=/body item");
       }
       if (c.revisions?.selector) {
         const r = await ctx.request("GET", `${idPath(created.id)}/-/revisions`, {

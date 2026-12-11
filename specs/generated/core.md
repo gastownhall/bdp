@@ -15,28 +15,30 @@ BDP is a refinement of HTTP (RFC 2616) and REST. The declarations below are a co
 - **an overlay system** — types, operations, and channels described as resources, so any BDP implementation can distribute them.
 - **a collection** — a standard library of useful types, operations, and channels (a separate spec, layered on core).
 
+This specification defines a small number of **primitives**: the specific uses of HTTP methods (`GET`, `POST` and the others) that give uniform access to BDP's abstractions. The set is deliberately small, so the surface every implementation must agree on stays small. For extensibility, one primitive, `call`, invokes **operations**: new behaviour can be implemented, exposed and discovered without the core protocol moving.
+
 ## §0. Design decisions (current — the newer ruling wins)
 
 Recorded as decisions so the design does not read as drift. These reflect the model closed 2026-11-16; where an older dated ruling conflicts, this list wins (the archaeology lives in git history).
 
 1. nominal types on the Lumen surface. Every named shape is a `type` with identity — the protocol is a vocabulary of named concepts, not structural shorthand. (`schema` — transparent, structural — is for app modeling, not this spec.) on the wire a Resource still carries only `type` (a path); identity is a source-language concern, erased on the wire.
 2. one reference world. `ref<T>` (a typed, phantom `ResourceId`) is the only way one resource names another; the pin lives in `rev`. `AbsoluteUri` survives only for non-ref URIs (a Problem `type`, a Principal `id`).
-3. `ref<T>` is by-reference; `T` itself is by-value — the representation a read returns. `get` turns a `ref<T>` into a `T`.
+3. `ref<T>` is by-reference; `T` itself is by-value — the representation a read returns. `show` turns a `ref<T>` into a `T`.
 4. The type path (`type.id`) is NOT stored — it is the single-`is` refinement path (`type Task is Issue` ⇒ "issue/task"). Single inheritance is what makes the path a unique tree.
 5. A `Resource { fields }` refinement puts the subtype's fields into `body` — the firewall is the default: `Resource { fields } ≡ Resource<XBody>`. A "bead" is just a resource whose body consists of schematized properties that are specified by the type and authority; content is a Resource with a media-type `type` and a raw `body`.
 6. `union` is for closed value-level sum types only; type hierarchies are open single-`is` refinement.
 7. Dispatch is implicit — a request routes to its target resource (a bead takes CRUD, an Operation takes `call`, a Channel takes `pull`/`push`). No dispatch table.
 8. error model. A data primitive returns its success value directly and faults with a Problem (an HTTP status). `Result<T,E>` / `Outcome<T,E>` are `call`'s alone — the declared success/failure of a user Operation. Writes return a pinned ref; reads return a resource; `delete` returns the tombstone Rev.
-9. The primitives are a subset a service may offer, with `get` and discovery the mandatory floor; discovery advertises which others, and how each behaves. Built-in data primitives are NOT Operations.
+9. The primitives are a subset a service may offer, with `show` and discovery the mandatory floor; discovery advertises which others, and how each behaves. Built-in data primitives are NOT Operations.
 10. `committedAt` and `inception` are server-supplied on write, never request input; a Request's `provenance` is the caller's part only.
 
 open / parked (not in this file): the scheduler (deadline, timeout, graceful cancel + compensation), and asynchronous invocation with it; the `/sys/` scheme beyond `/sys/changes`; capability discovery; full filter / query / search / count / graph (corelib capabilities, advertised, not base); Transfer; the `canceled` HTTP status; the deferred types pass (BeadSchema ⇄ TypeRef).
 
 # 1. Resources
 
-A BDP store holds versioned resources. A resource has an identity, a type, and a body; you name one with `ref<T>` and fetch it as a `T`. This section builds that vocabulary bottom-up: the id decoder ring (scope) and version tokens, identity, the reference/representation pair (and `get`), revision pinning, the universal Resource shape, the authority/type pair, then metadata and provenance.
+A BDP scope manages versioned resources. A resource has an identity, a type, and a body; you name one with `ref<T>` and fetch it as a `T`. This section builds that vocabulary bottom-up: the id decoder ring (scope) and version tokens, identity, the reference/representation pair (and `show`), revision pinning, the universal Resource shape, the authority/type pair, then metadata and provenance.
 
-## 1.1 Identity — the id decoder ring (scope), revision tokens, ResourceId
+## 1.1 Identity — Scopes, Revision Tokens, and Ids
 
 Read this first. Every resource is named by an id, and `scope` is the decoder ring that says how to read that id. The revision tokens and the assembled ResourceId follow from it.
 
@@ -169,9 +171,13 @@ type ResourceId {
 | `id` | `string` | The id, relative to `scope` (or the absolute URI when `scope` is `"uri"`). |
 | `rev?` | `Rev` | The specific revision; absent ⇒ the current one. |
 
-## 1.2 References & representations — ref<T>, rep<T>, and `get`
+## 1.2 References & representations — ref<T>, rep<T>, and `show`
 
-You name a resource with a `ref<T>` and read it into a `rep<T>` — the representation (the envelope around a `body: T`, §1.4). `get` turns the first into the second. `T` is the resource's BODY type: `ref<Issue>` references the resource whose body is `Issue`.
+You name a resource with a `ref<T>` and read it into a `rep<T>`, its representation (the envelope around a `body: T`, §1.4).
+
+The `show` primitive is an HTTP `GET` that retrieves the representation (`rep<T>`) of the resource a `ref<T>` names, as of one point in time.
+
+The `T` in `ref<T>` and `rep<T>` is the type of the resource's `body`: `ref<Issue>` names a resource whose `body` is an `Issue`.
 
 <a id="ResourceRef"></a>
 
@@ -195,22 +201,27 @@ A typed (phantom) reference — the by-reference form.
 type ref<T> = ResourceRef
 ```
 
+The `show` primitive is built on HTTP `GET`. It returns a structured JSON value, the representation, which carries the resource's provenance and metadata beside its body. It also defines how a read:
+
+- includes or omits specific properties, and
+- expands the references a body holds.
+
 Safe point read — resolve a `ref<T>` to the current representation `rep<T>`, or a pinned revision when the ref pins `rev` (or `?revision=`). An optional `selector` projects the result (which gets its own cacheable identity). Faults 404/410 when absent or erased.
 
-<a id="get"></a>
+<a id="show"></a>
 
-### `get`
+### `show`
 
 Safe point read — resolve a `ref<T>` to the current representation `rep<T>`.
 
-> **Normative.** `get` is safe and has no declared failure — it returns a `rep<T>` (the by-value representation of the referenced resource) or faults with a Problem. A `selector`-projected read is a partial representation, cacheable under its own query-string identity.
+> **Normative.** `show` is safe and has no declared failure — it returns a `rep<T>` (the by-value representation of the referenced resource) or faults with a Problem. A `selector`-projected read is a partial representation, cacheable under its own query-string identity.
 
-> **Normative.** A resource outside the caller's authorization view is reported exactly as a missing one by every operation that RESOLVES an existing resource — the reads (`get`/`list`/`revisions`/`pull`) and the targeted mutates (`patch`/`delete`) — identical status, on every operation and every stream; a service never reveals that a hidden resource exists, including through an error only a hidden resource could cause. An identity-ASSERTING write follows its own identity rules instead: `create` and a creating `put` ([create](#create)/[put](#put)) neither read back nor overwrite a hidden resource's representation, and `create` at an occupied identity faults `identity-taken` (409) without disclosing whether the occupant is visible or hidden — the same status a visible occupant yields. (A `reusable` retired id is createable again, [IdModel](#IdModel); a tombstone is a retired revision, not an authorization-hidden resource.)
+> **Normative.** A resource outside the caller's authorization view is reported exactly as a missing one by every operation that RESOLVES an existing resource — the reads (`show`/`enumerate`/`revisions`/`pull`) and the targeted mutates (`patch`/`delete`) — identical status, on every operation and every stream; a service never reveals that a hidden resource exists, including through an error only a hidden resource could cause. An identity-ASSERTING write follows its own identity rules instead: `create` and a creating `put` ([create](#create)/[put](#put)) neither read back nor overwrite a hidden resource's representation, and `create` at an occupied identity faults `identity-taken` (409) without disclosing whether the occupant is visible or hidden — the same status a visible occupant yields. (A `reusable` retired id is createable again, [IdModel](#IdModel); a tombstone is a retired revision, not an authorization-hidden resource.)
 
 > **Normative.** A pinned read — `?revision=` (or a ref that pins `rev`) — is meaningful only where the scope is `versioned` ([RevisionModel](#RevisionModel)). On an `unversioned` scope, which mints no revisions so `rev` is absent everywhere, `?revision=` is a declared input the scope cannot honor: it faults `400` (`invalid-parameter`). The scope MUST NOT silently serve the current representation as if it were the requested revision — a declared read parameter it cannot satisfy is DECLINED, never ignored.
 
 ```lumen
-fn get<T>(
+fn show<T>(
     resource:  ref<T>,
     selector?: selector
   ) -> rep<T>
@@ -259,7 +270,7 @@ A resource splits cleanly in two: a uniform protocol ENVELOPE and a typed BODY.
 domain type (`Issue`, `Channel`, `rel<…>`) is written as a plain record — the
 body ALONE — and the envelope is applied by `rep<T>` at the point of use:
     type Issue is Bead { title: string, status: string }   // Issue IS the body
-    get(ref<Issue>) -> rep<Issue>                           // { id, …, body: Issue }
+    show(ref<Issue>) -> rep<Issue>                           // { id, …, body: Issue }
 There is no firewall rule and no envelope-field magic: the fields a type writes
 ARE its body, and nothing nests them — `rep<T>` does, explicitly, once. So the
 wire is root-addressed with no remapping: a selector / filter / patch names
@@ -277,11 +288,11 @@ The representation of a versioned resource — the protocol envelope around a ty
 
 > **Normative.** The envelope members are fixed and closed — a domain type contributes only `body`, never a new envelope member. `id`, `type` and `body` are always present; the rest is optional. On a representation `id.rev` is the resolved revision; a reference floats to the current revision when its `rev` is absent.
 
-> **Normative.** At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `readonly` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A NON-SETTABLE member — a body property marked `computed`/`readonly`, OR a SERVICE-SET envelope member (`createdAt`, `provenance`, `retired`, `storageClass`), each set by the service and never by a writer — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation is safe; supplied on `create` it is refused `400` (`invalid-parameter`), because `create` is a closed input and a writer MUST NOT forge such a value at birth. `id` joins this set — ignored on `put` (the URL is authoritative) and refused on `create` as a bare representation member — because the caller-proposed identity is carried instead by `create`'s `requestedId` ([RequestedId](#RequestedId)), the one proposal channel. Refusing a bare `id` on `create` therefore does NOT break `clientProposedId` ([CreateCaps](#CreateCaps)): a client proposes through `requestedId`, not by forging an `id` into the representation.
+> **Normative.** At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `readonly` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A NON-SETTABLE member — a body property marked `computed`/`readonly`, OR a SERVICE-SET envelope member (`createdAt`, `provenance`, `retired`, `storageClass`), each set by the service and never by a writer — supplied on `put` is IGNORED, never faulted, so a `show` → `put` round-trip of a whole representation is safe; supplied on `create` it is refused `400` (`invalid-parameter`), because `create` is a closed input and a writer MUST NOT forge such a value at birth. `id` joins this set — ignored on `put` (the URL is authoritative) and refused on `create` as a bare representation member — because the caller-proposed identity is carried instead by `create`'s `requestedId` ([RequestedId](#RequestedId)), the one proposal channel. Refusing a bare `id` on `create` therefore does NOT break `clientProposedId` ([CreateCaps](#CreateCaps)): a client proposes through `requestedId`, not by forging an `id` into the representation.
 
-> **Normative.** ROUND-TRIP FIDELITY. Core does not interpret `body`, but a scope that stores and returns a `body` value MUST NOT ALTER it: a `get` → `put`/`create` of a representation returns the same `body` value it was given, preserving a scalar exactly (an integer's exact magnitude, a string's exact text). A scope that cannot preserve a value exactly MUST refuse the write `400` (`invalid-parameter`) rather than silently round or re-encode it — e.g. a store that parses body numbers as IEEE-754 doubles refuses an integer beyond its exact range instead of truncating it. Core adds no numeric interpretation or bound of its own; an ADVERTISED exact numeric bound (so a client learns the limit without failing) defers to 0.2.4 ([integer](#integer); #611).
+> **Normative.** ROUND-TRIP FIDELITY. Core does not interpret `body`, but a scope that stores and returns a `body` value MUST NOT ALTER it: a `show` → `put`/`create` of a representation returns the same `body` value it was given, preserving a scalar exactly (an integer's exact magnitude, a string's exact text). A scope that cannot preserve a value exactly MUST refuse the write `400` (`invalid-parameter`) rather than silently round or re-encode it — e.g. a store that parses body numbers as IEEE-754 doubles refuses an integer beyond its exact range instead of truncating it. Core adds no numeric interpretation or bound of its own; an ADVERTISED exact numeric bound (so a client learns the limit without failing) defers to 0.2.4 ([integer](#integer); #611).
 
-> **Normative.** A TOMBSTONE — the final revision [delete](#delete) mints — carries `retired: true` and a `null` body, so it is an untyped [Resource](#Resource) (`rep<any>`), never a typed representation. It is a real, pinnable revision: it appears in [revisions](#revisions) (which yields `Resource`) and resolves through a pinned reference. A live revision has `retired` absent or false and a non-null body. An UNPINNED read of a retired resource faults `410 Gone`; the tombstone is still reachable by pinning its `rev`, so retirement is observable, not merely an error. `retired` is SERVICE-SET — minted only by `delete`, refused on `create` and ignored on `put`, and read-only to `patch` ([patch](#patch)); a write can neither forge nor clear a tombstone. A pinned `get<T>` of a tombstone revision therefore yields the untyped tombstone `rep<any>` (`body: null`), NOT a `rep<T>`; `get`'s effective return is `rep<T>` OR a tombstone `rep<any>`, and a typed client checks `retired` before relying on `body: T`.
+> **Normative.** A TOMBSTONE — the final revision [delete](#delete) mints — carries `retired: true` and a `null` body, so it is an untyped [Resource](#Resource) (`rep<any>`), never a typed representation. It is a real, pinnable revision: it appears in [revisions](#revisions) (which yields `Resource`) and resolves through a pinned reference. A live revision has `retired` absent or false and a non-null body. An UNPINNED read of a retired resource faults `410 Gone`; the tombstone is still reachable by pinning its `rev`, so retirement is observable, not merely an error. `retired` is SERVICE-SET — minted only by `delete`, refused on `create` and ignored on `put`, and read-only to `patch` ([patch](#patch)); a write can neither forge nor clear a tombstone. A pinned `show<T>` of a tombstone revision therefore yields the untyped tombstone `rep<any>` (`body: null`), NOT a `rep<T>`; `show`'s effective return is `rep<T>` OR a tombstone `rep<any>`, and a typed client checks `retired` before relying on `body: T`.
 
 ```lumen
 type rep<T> = {
@@ -314,6 +325,8 @@ type rep<T> = {
 - `body` — The typed body — the domain payload. `any` for an untyped `Resource`; a record for a bead; raw bytes/text for a content resource.
 - `retired` — True on a tombstone — the final, retired revision ([delete](#delete)); its `body` is `null`. Absent or false on a live revision.
 
+> **Todo** — restore the earlier notation for `Resource` and `Bead` that needs no special > cases. A notational change only: nothing on the wire moves.
+
 <a id="Resource"></a>
 
 ### `Resource`
@@ -324,7 +337,7 @@ An untyped representation — `rep<any>`. Used where the body type is unknown or
 type Resource = rep<any>
 ```
 
-A possibly-projected representation — the read envelope whose payload MAY be omitted by a `selector`. A projection ([selector](#selector)) never drops `id` or `type`, so those are unconditional; `body` and every other envelope member MAY be absent. An UNPROJECTED read carries the full `body` (and is a [rep](#rep) / [Resource](#Resource), which validates as a `ProjectedResource`); an ids-only or metadata-only projection — expressly contemplated by [revisions](#revisions) — omits `body`. Projection-capable reads (`get` under a `selector`, and the items of projected `list` / `revisions`) declare THIS shape, so a valid projected response is in-schema.
+A possibly-projected representation — the read envelope whose payload MAY be omitted by a `selector`. A projection ([selector](#selector)) never drops `id` or `type`, so those are unconditional; `body` and every other envelope member MAY be absent. An UNPROJECTED read carries the full `body` (and is a [rep](#rep) / [Resource](#Resource), which validates as a `ProjectedResource`); an ids-only or metadata-only projection — expressly contemplated by [revisions](#revisions) — omits `body`. Projection-capable reads (`show` under a `selector`, and the items of projected `enumerate` / `revisions`) declare THIS shape, so a valid projected response is in-schema.
 
 <a id="ProjectedResource"></a>
 
@@ -360,13 +373,13 @@ type ProjectedResource = {
 | `storageClass?` | `StorageClass` | How the resource is kept; MAY be omitted by a projection. |
 | `retired?` | `bool` | True on a tombstone; MAY be omitted by a projection. |
 
-A vacuous type marker — a body type tagged `is Bead` is a record authored under an authoritative body. It adds no members; it marks intention, lets a signature demand a bead (`ref<Bead>`), and carries the enforcement that a bead body is a record under such an authority. It is the implicit ROOT of a bead's type path and contributes NO path segment: `type Issue is Bead` ⇒ type `"issue"`.
+A bead is a resource whose body is nominally typed: its type defines the body's schematized properties, and BDP reads, filters and updates those properties one at a time, the same way for every bead. `Bead` is the type of that body, not of the resource: a body type tagged `is Bead` is such a type, and its body is a JSON record authored under an authoritative body. So `type Issue is Bead` declares an issue's body, and `ref<Issue>` names the resource that holds one. `Bead` adds no members of its own; it lets a signature demand a bead (`ref<Bead>`), and it carries the rule that a bead body is a record under such an authority. It is the implicit ROOT of a bead's type path and contributes NO path segment: `type Issue is Bead` ⇒ type `"issue"`.
 
 <a id="Bead"></a>
 
 ### `Bead`
 
-A vacuous type marker — a body type tagged `is Bead` is a record authored under an authoritative body.
+A bead body — a nominally typed JSON record under an authoritative body, read and updated property by property.
 
 ```lumen
 type Bead {}
@@ -398,7 +411,7 @@ A slash-delimited path — `"issue/task"` (a bead type) or `"text/plain"` (a con
 
 > **Normative.** WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT. A `create`, `put`, `patch` or `delete` whose id lies under a reserved first segment (`sys`, `bdp`) is refused `invalid-parameter` (400) unless the resource that owns that path SANCTIONS the verb there; a `create` whose `requestedId` (either arm) lies under a reserved root is covered by the same rule. Core sanctions exactly one family — the alias writes at `sys/aliases/{name}`, and only while the scope advertises `aliases` ([Alias](#Alias)); on a scope that does not, a write under `sys/aliases/` is refused like any other. Nothing under `/sys/packages/` is sanctioned — Core defines no write that installs a package. `import` applies records as writes, so the rule holds PER RECORD: a record whose id lies under a reserved root that nothing sanctions — an alias record offered to a scope that does not advertise `aliases` — is rejected as `Conflicted` and the load continues ([import](#import)); the names are not restored there. Reads are unaffected, and `call`, `pull` and `push` are not resource writes — each follows its own declaration.
 
-> **Normative.** A bare `-` segment is reserved everywhere as the ACTION FENCE: in any path the segment `-` separates a (possibly slash-bearing) resource id on its left from a protocol action or projection on its right (`/{id}/-/revisions`, `/-/list`). The fence is matched on the RAW path, before percent-decoding, and is the LAST `/-/` in the path; the segment(s) to its right are validated against the closed, fence-free set of protocol actions (a right side that is not a known action faults `404`). No resource-id segment may be a bare `-`: a literal hyphen-only segment inside an id MUST be percent-encoded (`%2D`), and a write that would mint an id with an unencoded bare `-` segment is refused — so a crafted `%2D` never forges the fence and the id/action split is deterministic.
+> **Normative.** A bare `-` segment is reserved everywhere as the ACTION FENCE: in any path the segment `-` separates a (possibly slash-bearing) resource id on its left from a protocol action or projection on its right (`/{id}/-/revisions`, `/-/enumerate`). The fence is matched on the RAW path, before percent-decoding, and is the LAST `/-/` in the path; the segment(s) to its right are validated against the closed, fence-free set of protocol actions (a right side that is not a known action faults `404`). No resource-id segment may be a bare `-`: a literal hyphen-only segment inside an id MUST be percent-encoded (`%2D`), and a write that would mint an id with an unencoded bare `-` segment is refused — so a crafted `%2D` never forges the fence and the id/action split is deterministic.
 
 ```lumen
 type PathString = string
@@ -575,7 +588,7 @@ How a Resource is kept — whether it is persisted, not whether it is versioned 
 
 > **Normative.** Export (the primitive) includes only `Durable` resources; `StorageClass` is per-resource, so a `Durable` scope MAY hold individual `Ephemeral` resources, and an `Ephemeral` resource is local state that is NEVER included in an export stream; `Intrinsic` is computed by the service, not stored.
 
-> **Normative.** An `Intrinsic` resource (computed, not stored — e.g. `/sys/capabilities` and the changefeed `/sys/changes`; an `Alias` is NOT Intrinsic — it is stored client data, [Alias](#Alias)) carries a CONTENT-DERIVED validator `rev`, so a conditional `get` / `If-None-Match` on it is meaningful — that is the intended way to detect a change (e.g. a capability change). That `rev` is NOT a revision: an Intrinsic keeps no `revisions` history and is not pinnable through a pinned read. Intrinsic changes are NOT emitted on the changefeed (`/sys/changes` is the stored-resource stream); a client POLLS / conditional-`GET`s instead. A scope MAY surface Intrinsic resources in `list`, but a client MUST NOT depend on their presence or absence there. (Interim — first-class versioning of Intrinsics stays available if a later need appears.)
+> **Normative.** An `Intrinsic` resource (computed, not stored — e.g. `/sys/capabilities` and the changefeed `/sys/changes`; an `Alias` is NOT Intrinsic — it is stored client data, [Alias](#Alias)) carries a CONTENT-DERIVED validator `rev`, so a conditional `show` / `If-None-Match` on it is meaningful — that is the intended way to detect a change (e.g. a capability change). That `rev` is NOT a revision: an Intrinsic keeps no `revisions` history and is not pinnable through a pinned read. Intrinsic changes are NOT emitted on the changefeed (`/sys/changes` is the stored-resource stream); a client POLLS / conditional-`GET`s instead. A scope MAY surface Intrinsic resources in an enumeration of the scope, but a client MUST NOT depend on their presence or absence there. (Interim — first-class versioning of Intrinsics stays available if a later need appears.)
 
 > **Normative.** Whether revisions are kept is a SCOPE-WIDE property, not per-resource: a scope's `revisionModel` ([RevisionModel](#RevisionModel), advertised in discovery) is `versioned` (mints revisions; write refs `pinned`) or `unversioned` (mints none; write refs relax to `unpinned`). StorageClass is orthogonal — it says only whether a resource is persisted.
 
@@ -687,7 +700,7 @@ The relationship construct and its declaration form.
 
 > **Normative.** A relationship IS a resource (a bead — its authority is an authoritative body): it has its own identity, revision history and provenance. Body is implicit — `source`/`target` are not written, and the `{ <edge-fields> }` are ordinary body properties, not a second "edge metadata" bag. Changing a property mints a new revision of the relationship itself; creating or deleting a relationship does NOT touch either endpoint's revision. A relationship is a valid reference target, and its endpoints MAY themselves be relationships.
 
-> **Normative.** Nothing distinguishes a relationship but its structural `source`/`target` pair — a bare `ref<T>` in any other body field is data, not a relationship; an edge is a declared relationship type, never an incidental reference. Referential integrity is a DECLARED DISPOSITION, not a fixed property of a reference's kind: a relationship type (governing its `source`/`target`) carries `/// referential-integrity: cascade | dangle`, default `dangle`. A `dangle` reference TOLERATES a retired target — it resolves to the tombstone (an unpinned `get` faults `410 Gone`) and the relationship MAY outlive its endpoint. A `cascade` reference MUST NOT dangle: deleting its target either REAPS the reference (under `delete`'s `cascade`) or is RESTRICTED (`delete` without `cascade` faults `referential-integrity` (409) while a `cascade`-typed dependent stands). The disposition is the only thing `cascade` vs `dangle` changes, and reaping is transitive over `cascade`-typed edges; see [delete](#delete). In 0.2.3 the attribute is declared on relationship TYPES only (governing `source`/`target`); a `ref<T>` body property that merely points AT a resource (a note, an annotation) is SOFT and always `dangle` — a per-property opt-in is a later profile. Core declares the disposition MECHANISM and its `dangle` default but NO `cascade` type of its own — `rel<F, T>` and every relationship Core defines are `dangle`; a `cascade` disposition is POLICY an extension declares on one of its relationship types (inherited down `is`). The `referential-integrity` (409) fault surface is therefore unconditional ([delete](#delete)), while its triggering population is whatever `cascade`-typed types the loaded extensions supply: a scope with none loaded never restricts, and the machinery stands inert but conformant. Deletion is the resource tombstone ([delete](#delete)) — a terminal revision that keeps the id and history; a true destroy (purge) is a separate, rare operation, not a base primitive.
+> **Normative.** Nothing distinguishes a relationship but its structural `source`/`target` pair — a bare `ref<T>` in any other body field is data, not a relationship; an edge is a declared relationship type, never an incidental reference. Referential integrity is a DECLARED DISPOSITION, not a fixed property of a reference's kind: a relationship type (governing its `source`/`target`) carries `/// referential-integrity: cascade | dangle`, default `dangle`. A `dangle` reference TOLERATES a retired target — it resolves to the tombstone (an unpinned `show` faults `410 Gone`) and the relationship MAY outlive its endpoint. A `cascade` reference MUST NOT dangle: deleting its target either REAPS the reference (under `delete`'s `cascade`) or is RESTRICTED (`delete` without `cascade` faults `referential-integrity` (409) while a `cascade`-typed dependent stands). The disposition is the only thing `cascade` vs `dangle` changes, and reaping is transitive over `cascade`-typed edges; see [delete](#delete). In 0.2.3 the attribute is declared on relationship TYPES only (governing `source`/`target`); a `ref<T>` body property that merely points AT a resource (a note, an annotation) is SOFT and always `dangle` — a per-property opt-in is a later profile. Core declares the disposition MECHANISM and its `dangle` default but NO `cascade` type of its own — `rel<F, T>` and every relationship Core defines are `dangle`; a `cascade` disposition is POLICY an extension declares on one of its relationship types (inherited down `is`). The `referential-integrity` (409) fault surface is therefore unconditional ([delete](#delete)), while its triggering population is whatever `cascade`-typed types the loaded extensions supply: a scope with none loaded never restricts, and the machinery stands inert but conformant. Deletion is the resource tombstone ([delete](#delete)) — a terminal revision that keeps the id and history; a true destroy (purge) is a separate, rare operation, not a base primitive.
 
 > **Normative.** `unique` is the optional uniqueness modifier — `unique rel<F, T>` keys the relationship by its natural key (`source`, `target`) and derives its id deterministically, so the same logical relationship resolves to one id in every replica. Without `unique`, each takes a surrogate id and several over the same pair coexist as distinct resources. The natural key is (concrete `type`, `source`, `target`): at most one relationship of a GIVEN concrete type per pair, while different concrete types over the same pair (e.g. `Blocks` and `Related` over A→B) coexist as distinct resources with distinct ids. Re-typing a relationship is therefore a delete + create (a new id), not a same-id mutation. Graph modifiers constrain the relation as a whole — `acyclic` (a DAG), `symmetric`, `reflexive`; the default is irreflexive and `acyclic` implies it. Reachability and traversal through relationships are a corelib surface, not Core.
 
@@ -713,13 +726,13 @@ A named pointer — a second name for a resource. The alias's own id is the name
 
 A named pointer — a second name for a resource.
 
-> **Normative.** An `Alias` is an ordinary Bead at `sys/aliases/{name}` — STORED client data, never `Intrinsic` ([StorageClass](#StorageClass)): it is exported, its changes appear on the changefeed, and under `versioned` repointing mints a revision, so an alias carries its own history. It is managed entirely through the existing primitives, addressed directly at `sys/aliases/{name}` — `create` with an EXACT `requestedId` binds a new name (fail-if-exists, as everywhere: `identity-taken` on a live name), `put` binds or repoints it (a bare `put` is the upsert; under `If-None-Match: *` it binds only when the name is free and faults `identity-taken` on a live name — UNIQUENESS below; [put](#put)), `patch` repoints it, `delete` removes it, `get` reads it, and `list` over `sys/aliases` (filtered on `target`) enumerates the names that point at a resource. An alias's name is always chosen by the caller: a `create` under `sys/aliases/` with no `requestedId`, or with the `prefix` arm, is refused `invalid-parameter` (400). These are the only writes sanctioned under the reserved `sys` root ([PathString](#PathString)), and only while the scope advertises `aliases`. `target` is a SOFT reference: a deleted target is not rewritten, so an unpinned alias then resolves to the target's tombstone and faults `410 Gone`.
+> **Normative.** An `Alias` is an ordinary Bead at `sys/aliases/{name}` — STORED client data, never `Intrinsic` ([StorageClass](#StorageClass)): it is exported, its changes appear on the changefeed, and under `versioned` repointing mints a revision, so an alias carries its own history. It is managed entirely through the existing primitives, addressed directly at `sys/aliases/{name}` — `create` with an EXACT `requestedId` binds a new name (fail-if-exists, as everywhere: `identity-taken` on a live name), `put` binds or repoints it (a bare `put` is the upsert; under `If-None-Match: *` it binds only when the name is free and faults `identity-taken` on a live name — UNIQUENESS below; [put](#put)), `patch` repoints it, `delete` removes it, `show` reads it, and `enumerate` (filtered to aliases and on `target`) finds the names that point at a resource. An alias's name is always chosen by the caller: a `create` under `sys/aliases/` with no `requestedId`, or with the `prefix` arm, is refused `invalid-parameter` (400). These are the only writes sanctioned under the reserved `sys` root ([PathString](#PathString)), and only while the scope advertises `aliases`. `target` is a SOFT reference: a deleted target is not rewritten, so an unpinned alias then resolves to the target's tombstone and faults `410 Gone`.
 
 > **Normative.** A NAME IS AN ID. `{name}` is everything after `sys/aliases/` and, like any id, MAY contain `/`: the binding at `sys/aliases/foo/bar/quux` makes `foo/bar/quux` a second name, so `GET /foo/bar/quux` resolves through it. Resolution matches the WHOLE id, never a prefix — an alias named `foo` does not capture `foo/bar`, and a resource at `foo/bar` does not block an alias named `foo`. A name whose first segment is reserved (`sys`, `bdp`) cannot be bound: it is refused `invalid-parameter` (400).
 
-> **Normative.** THE OVERLAY (resolution, not an operation). When the scope advertises `aliases`, id resolution gains one step: a bare scope-root id that names an `Alias` resolves THROUGH it to the alias's `target` before the operation runs. So `get`, `put`, `patch` and `delete` on an alias name act on the TARGET, and a read returns the target's `id`/`rev` — the alias leaves no trace in the result. A guard follows the same resolution: `If-Match` and `?precondition=` are judged against the TARGET, after the hop. The one exception is `put` under `If-None-Match: *`, which asserts that the NAME is free and is judged BEFORE resolution — a live alias holds the name, so it faults `identity-taken` (UNIQUENESS below). The primitives are unchanged; only id resolution carries the extra hop. The binding itself is addressed directly at `sys/aliases/{name}`, never through the overlay, so `delete sys/aliases/{name}` removes the name while `delete {name}` deletes the target. Because a dereferenced read never reveals that a name was an alias, the two interrogations are explicit: a `get` on `sys/aliases/{name}` (present ⇒ it is an alias) and the filtered `list` (the names that point at a target).
+> **Normative.** THE OVERLAY (resolution, not an operation). When the scope advertises `aliases`, id resolution gains one step: a bare scope-root id that names an `Alias` resolves THROUGH it to the alias's `target` before the operation runs. So `show`, `put`, `patch` and `delete` on an alias name act on the TARGET, and a read returns the target's `id`/`rev` — the alias leaves no trace in the result. A guard follows the same resolution: `If-Match` and `?precondition=` are judged against the TARGET, after the hop. The one exception is `put` under `If-None-Match: *`, which asserts that the NAME is free and is judged BEFORE resolution — a live alias holds the name, so it faults `identity-taken` (UNIQUENESS below). The primitives are unchanged; only id resolution carries the extra hop. The binding itself is addressed directly at `sys/aliases/{name}`, never through the overlay, so `delete sys/aliases/{name}` removes the name while `delete {name}` deletes the target. Because a dereferenced read never reveals that a name was an alias, the two interrogations are explicit: a `show` on `sys/aliases/{name}` (present ⇒ it is an alias) and the filtered `enumerate` (the names that point at a target).
 
-> **Normative.** SINGLE HOP, SAME SCOPE. `target` names a resource in the alias's own scope and MUST NOT name another `Alias` — binding an alias whose target is a live alias is refused `invalid-parameter` (`400`), so chains and cycles are unrepresentable. The overlay resolves by TRANSPARENT REWRITE (no `3xx`): `GET {name}` is served as `GET {target}` and the reply carries `Content-Location: /{target}` naming the target's canonical id (a cache still keys on the request target URI, not on this header; an unsafe request invalidates the named URI per RFC 9111 §4.4). The reverse lookup — `list sys/aliases` filtered on `target` — matches `target` against the canonical id string.
+> **Normative.** SINGLE HOP, SAME SCOPE. `target` names a resource in the alias's own scope and MUST NOT name another `Alias` — binding an alias whose target is a live alias is refused `invalid-parameter` (`400`), so chains and cycles are unrepresentable. The overlay resolves by TRANSPARENT REWRITE (no `3xx`): `GET {name}` is served as `GET {target}` and the reply carries `Content-Location: /{target}` naming the target's canonical id (a cache still keys on the request target URI, not on this header; an unsafe request invalidates the named URI per RFC 9111 §4.4). The reverse lookup — `enumerate` filtered on `target` — matches `target` against the canonical id string.
 
 > **Normative.** UNIQUENESS. A scope-root name is held by AT MOST ONE claimant — a resource OR an alias, never both. `create`, or a `put` under `ifAbsent` (`If-None-Match: *`), at a name that is a live alias is refused `identity-taken`; a bare `put` there is NOT a claim — it resolves through the alias and writes the target (THE OVERLAY above), because every `put` is id-rooted and the guard is what discriminates, exactly as for a retired id ([put](#put)). Binding an `Alias` whose name is a live resource id is refused likewise; and the id a server mints for an unrequested `create` avoids live alias names exactly as it avoids live ids. The guarantee spans both claim paths at once.
 
@@ -929,9 +942,9 @@ type TypeRef = {
 
 ## Packages — a package's three member kinds, and their shared identity base
 
-A PACKAGE is a unit of extension: a named body of declarations layered on the Core primitives under one authority. A package consists of exactly three kinds of MEMBER — the bead TYPES it defines ([BeadType](#BeadType)), the OPERATIONS it offers ([Operation](#Operation)), and the event CHANNELS it publishes ([Channel](#Channel)). Core defines the SHAPE of each member here; a package specification supplies the contents. All three are declaration beads — read, listed and reflected with the ordinary primitives (the stdlib `reflect` op rides `call`) — so they share one identity base, [PackageMember](#PackageMember).
+A PACKAGE is a unit of extension: a named body of declarations layered on the Core primitives under one authority. A package consists of exactly three kinds of MEMBER — the bead TYPES it defines ([BeadType](#BeadType)), the OPERATIONS it offers ([Operation](#Operation)), and the event CHANNELS it publishes ([Channel](#Channel)). Core defines the SHAPE of each member here; a package specification supplies the contents. All three are declaration beads — read, enumerated and reflected with the ordinary primitives (the stdlib `reflect` op rides `call`) — so they share one identity base, [PackageMember](#PackageMember).
 
-The abstract identity base shared by a package's three member kinds — a BeadType, an Operation, or a Channel. It carries the member's own portable identity and nothing else; every member is one of the three. A `list` over PackageMember with an `isType` filter is how `reflect` enumerates members by kind.
+The abstract identity base shared by a package's three member kinds — a BeadType, an Operation, or a Channel. It carries the member's own portable identity and nothing else; every member is one of the three. An `enumerate` over PackageMember with an `isType` filter is how `reflect` enumerates members by kind.
 
 <a id="PackageMember"></a>
 
@@ -1025,123 +1038,138 @@ type RelationshipType is BeadType {
 
 - `source` — The source endpoint type F — the owning endpoint that asserts the relationship. Absent ⇒ inherited from the refined relationship type.
 
-## 2.2 Channels & the streaming model — pull, push
+## 2.2 Sequences, Channels, and pull/push
 
-A channel carries a sequence of events; `pull` reads it and `push` writes it. A read of a sequence is one of two natures: a LIVE feed (`pull` a channel) is a `source<T>`; a FINITE cut (a scope listing, a resource's history, an export) is a `snapshot<T>`. BDP offers one streaming convention over both; the nature decides which transport forms are valid (see the streaming model below).
+A channel is a sequence of values. The values may be the members of a collection, results an operation computes one after another, or events as they happen. `pull` takes values out of a channel, and `push` puts values into one. Most channels can be pulled; few can be pushed. §2.2.1 lays out the channels `enumerate` and `revisions` open, the `Page` they answer with, and `pull`; §2.2.2 `export`, the one sequence without a channel; §2.2.3 `push`; §2.2.4 the channel's own descriptor; and §2.2.5 how an operation hands back a sequence.
 
-A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics. Its resource is `rep<Channel>`.
+**Finite and infinite.** A channel holds either a FINITE or an INFINITE sequence. A finite sequence ends: after its last value nothing follows. An infinite sequence never ends: another value may always follow. A channel declares which it is (`finite`, [Channel](#Channel)). The channels `enumerate` and `revisions` open are always finite, and so is what `export` returns (§2.2.2).
 
-<a id="Channel"></a>
+## 2.2.1 Opening and pulling a channel
 
-### `Channel`
+**Opening a channel.** Two primitives open a channel over a finite sequence:
 
-A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics.
+- `enumerate` — the current resources in this scope ([enumerate](#enumerate)).
+- `revisions` — the kept revisions of one resource ([revisions](#revisions)).
 
-> **Normative.** `direction` and the two schemas are mutually constraining — `source` ⟺ pullSchema set & pushSchema null; `sink` ⟺ pushSchema set & pullSchema null; `duplex` ⟺ both set.
+Each answers in JSON with a `Page`: the first values in `items` and, when more remain, a `channel` that holds the whole sequence, from its first value, with a `cursor` that marks where `items` stops. The first values come back in the first response, so the caller can begin processing after one round trip, and a short result needs no more. Asked for `limit: 0`, a primitive sends no values and always opens the channel, for a caller that will hand the channel to other code.
 
-> **Normative.** A Channel bead's revision does NOT change when events arrive — the bead is not the stream. Appended events ride the channel's own stream, never the changefeed.
+One window of a sequence: some values, and how to get the rest. It is the one answer shape for values handed back a window at a time, by a primitive or by an operation (§2.2.5):
+
+- **From `enumerate`, `revisions` or an operation,** a `Page` carries `channel` when more values remain, or when the caller asked for `limit: 0`. The channel holds the whole sequence, from its first value, and `cursor` marks where `items` stops. The caller continues with `pull` and `after` set to that cursor, exactly as for every later window. Code handed only the `channel` `pull`s it with no `after` and starts at the beginning.
+- **From `pull`,** a `Page` carries `cursor` while the channel continues: the next `pull` sends it as `after`. On an infinite channel it also carries `head: true` once caught up.
+
+`cursor` means one thing everywhere: where the next `pull` of this sequence resumes. `channel` appears only on a first answer. With neither, nothing more follows. A `Page`'s items may be values of any type; in 0.2.3 the primitives that open a channel answer with resources (`ResourcePage`).
+
+<a id="Page"></a>
+
+### `Page`
+
+One window of a sequence — some values, and how to get the rest.
 
 ```lumen
-type Channel is PackageMember {
-  pushSchema?: BeadSchema
-  pullSchema?: BeadSchema
-  direction:   "source" | "sink" | "duplex"
-  retention:   Retention
-  cardinality: "single" | "broadcast"
+type Page<T> = {
+  items:    [T],
+  cursor?:  Cursor,
+  channel?: ref<Channel>,
+  head?:    bool
 }
 ```
 
 | Member | Type | Description |
 |---|---|---|
-| `pushSchema?` | `BeadSchema` | What `push` accepts; null on a source (pull-only). |
-| `pullSchema?` | `BeadSchema` | What `pull` delivers; null on a sink (push-only). |
-| `direction` | `"source" \| "sink" \| "duplex"` | The advertised facet — source · sink · duplex. |
-| `retention` | `Retention` | How far back a cursor can resume. |
-| `cardinality` | `"single" \| "broadcast"` | Delivery cardinality — single or broadcast. |
+| `items` | `[T]` | The values in this window, in order (`ChangeEvent` for the changefeed). |
+| `cursor?` | `Cursor` | Where the next `pull` of this sequence resumes (its `after`); opaque. |
+| `channel?` | `ref<Channel>` | The channel holding the whole sequence from its first value, read with `pull`; on a first answer only. |
+| `head?` | `bool` | Caught up with an infinite sequence? |
 
-How far back a cursor can resume; below the floor a cursor faults `cursor-expired` and the reader resyncs (list-bootstrap + follow from head).
+- `cursor` — Where the next `pull` resumes; opaque, bound to this stream and selection. Present while the sequence continues; ABSENT at the end of a finite sequence ([pull](#pull)); an infinite sequence always carries one.
+- `channel` — Present on the first answer of `enumerate`, `revisions` or an operation when values remain beyond `items`, or when `limit` is `0`; it holds the whole sequence from its first value. Absent when `items` holds every value.
 
-<a id="Retention"></a>
+A `Page` whose items are (possibly projected) representations ([ProjectedResource](#ProjectedResource)), each shaped by the projection the opening request carried (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). It is the answer of `enumerate` and `revisions`, and each window of the channels they open. It means `Page<ProjectedResource>`, spelled out, because the schema generator does not yet carry a generic type's argument into the schema: written as `Page<ProjectedResource>`, its `items` would accept any value.
 
-### `Retention`
+> **Todo** — once the generator expands a generic type's argument, declare `ResourcePage` as > `Page<ProjectedResource>`.
 
-How far back a cursor can resume; below the floor a cursor faults `cursor-expired`.
+<a id="ResourcePage"></a>
+
+### `ResourcePage`
+
+A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.
 
 ```lumen
-type Retention = union {
-  Forever
-  Window    { by: "time" | "count" | "size", amount: integer }
-  Compacted { window?: Retention }
+type ResourcePage = {
+  items:    [ProjectedResource],
+  cursor?:  Cursor,
+  channel?: ref<Channel>,
+  head?:    bool
 }
 ```
 
-| Variant | Payload | Description |
+| Member | Type | Description |
 |---|---|---|
-| `Forever` | — | Every event is resumable; the stream is never trimmed. |
-| `Window` | `{ by: "time" \| "count" \| "size", amount: integer }` | Resumable within a trailing window, bounded by time, count, or size. |
-| `Compacted` | `{ window?: Retention }` | Compacted to latest-per-key; an optional window bounds the compacted tail. |
+| `items` | `[ProjectedResource]` | The resources in this window, each a (possibly projected) representation ([ProjectedResource](#ProjectedResource)). |
+| `cursor?` | `Cursor` | Where the next `pull` of this sequence resumes (its `after`); opaque. |
+| `channel?` | `ref<Channel>` | The channel holding the whole sequence from its first value, read with `pull`; on a first answer only. |
+| `head?` | `bool` | Caught up with an infinite sequence? |
 
-**The streaming model: two natures, three encodings, cursors, windows.**
+**Sequence types.** The values of a channel travel in one of three PATTERNS, each with exactly one wire shape:
 
-A read of an ordered, resumable sequence of `T` has one of two NATURES, and the nature — not the reader — decides which transport encodings are valid:
+| type | pattern | media type | requests | where the position rides | the end of a finite sequence |
+|---|---|---|---|---|---|
+| `page<T>` | windowed | `application/json` | one per window | the `cursor` of each `Page` ([Page](#Page)) | the last `Page` has no `cursor` |
+| `jsonl<T>` | bulk | `application/jsonl` | one per run of values, as `limit` cuts it | the `BDP-Cursor` response header (D.6) | the last response has no `BDP-Cursor` |
+| `sse<T>` | live | `text/event-stream` | one, held open | the SSE event id (D.7) | a final `end` event, then the stream closes |
 
-- `source<T>` — a LIVE feed: a changefeed or declared stream, `pull`ed from a Channel. It has a live edge that keeps growing.
-- `snapshot<T>` — a FINITE cut: `list` (a scope's current resources), `revisions` (one resource's history), `export` (a scope backup), and the stdlib `query`. Taken as of a cursor; nothing follows it.
+On an infinite sequence every `Page` carries a `cursor` (and `head: true` once caught up), every `jsonl` response carries `BDP-Cursor`, and an `sse` stream stays open. That is the only thing on the wire that finite or infinite changes.
 
-A reader consumes either in one of three transport encodings — each a typed projection the nature declares support for (the `--format` / Accept arm):
+`feed<T>` is the caller's pick of the three, made with `format` ([Transport](#Transport)); it is what `pull` returns. These name wire patterns, not schemas: none has a declaration of its own, and the table is the whole of each.
 
-| encoding | type | wire | valid on | notes |
-|---|---|---|---|---|
-| windowed | `page<T>` | `application/json` | source · snapshot | one request → one `Page<T>` |
-| bulk | `jsonl<T>` | `application/jsonl` | source · snapshot | the whole sequence, one `T` per line |
-| live | `sse<T>` | `text/event-stream` | source only | follow the feed as it grows |
+**Taking values out of a channel.** Exactly one primitive does it:
 
-`page<T>` and `jsonl<T>` are PULL/drainable, so they fit either nature. `sse<T>` is the only PUSH encoding — it follows a live edge — so it is LIVE-ONLY: a `source` may select it; a `snapshot` has nothing to follow and the encoding is not in its support set (so the invalid cell is unrepresentable in the type, not merely a runtime fault; the `400` survives only as the raw-wire guard for a client that hand-forges `?format=sse`). `page<T>` is NOT a new type — it is the existing `Page` window ([Page](#Page)) parameterized on `T` (shorthand for `Page<T>`).
+- `pull` — the values of a channel, from where the caller resumes, in the pattern the caller picks.
 
-```
-One Cursor spans all three encodings of a `source`: page in json, catch up in jsonl,
-hand the same cursor to sse to go live.
-The transport enum is `Transport`, the response window is `Page`, and the request
-bundle is `ReadRequest` — ONE request type, shared by every read; its valid `format`
-set is DERIVED from the nature (a `source` admits `sse`, a `snapshot` does not).
-RESOLVED (return unified): the WINDOWED reads — `pull` (source) / `list` · `revisions` ·
-the stdlib `query` (snapshot) — wire-return a `Page` window `{ items, cursor, head? }`.
-The nature is the logical sequence; `Page` is its one-request window, the universal read
-envelope, so `list`/`query` return a Page, NOT a bare array. `export` is the one
-exception: a bulk BACKUP, it is a `jsonl` stream self-framed by `ExportBegin`/`ExportEnd`,
-not a Page. `cursor`
-resumes AFTER its last item (exclusive, opaque; ABSENT once `head`, never a `null` sentinel). With `limit`
-absent a read returns the whole current set in one Page, BOUNDED by the service's
-advertised `maxLimit` — a larger set returns `maxLimit` items + a resume `cursor`, never
-unbounded. A `limit` ABOVE `maxLimit` CLAMPS the same way — `maxLimit` items + a cursor,
-NOT a fault: `maxLimit` is a page ceiling a read pages past. (Contrast `limit-exceeded`
-(`400`), reserved for a static bound a request CANNOT page past, e.g. `maxBatch` on a
-write.) One Cursor spans the page / jsonl / sse transports.
-```
+A primitive's declared type is the whole statement of which patterns it accepts: a `format` outside it faults `400`. `pull` takes all three, and is the only primitive that offers `sse` or takes `from`, a starting ordinal. One Cursor spans the three patterns of a `feed<T>`: page in JSON, catch up in JSONL, then hand the same cursor to SSE to follow.
 
-<a id="Ordinal"></a>
+Takes values out of a Channel — the changefeed (well-known `/sys/changes`) or a declared stream — as a `feed<T>` of its `pullSchema` values. `format` picks the pattern (`page` windowed, `jsonl` bulk, `sse` live); one Cursor spans all three. `pull` is the one primitive that offers `sse`.
 
-### `Ordinal`
+<a id="pull"></a>
 
-An event's position in its stream; monotone within one Channel.
+### `pull`
+
+Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream.
+
+> **Normative.** Valid on a `source`/`duplex` channel; a `sink`-only channel faults `channel-not-pullable`. Faults `cursor-expired` below the retention floor.
+
+> **Normative.** A channel is a resource (`rep<Channel>`, [Channel](#Channel)), so its absence and retirement resolve as `show`'s do: `pull` of an ABSENT channel faults `404` (`resource-not-found`), and `pull` of a RETIRED channel faults `410` (`resource-erased`) — distinct from `cursor-expired`, the other `410` (below the retention floor). Offering `pull` advertises the operation, not a channel inventory; which channels exist is discovered per-channel.
+
+> **Normative.** `pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([PathString](#PathString)), consistent with `call`. This disambiguates it from `show`: a bare `GET /{channel}` is a `show` that reads the channel's DESCRIPTOR (`rep<Channel>`), while `GET /{channel}/-/pull` reads the channel's EVENTS (its `feed<T>`). Because a Channel is a `show`-addressable resource, the descriptor read and the event read would otherwise be the same HTTP request; the fence separates them.
+
+> **Normative.** WHERE A PULL STARTS. With neither `after` nor `from`, `pull` starts at the first value the channel still holds: the beginning of a channel `enumerate`, `revisions` or an operation opened, and the oldest value still retained on the changefeed or a declared stream.
+
+> **Normative.** THE END OF A FINITE CHANNEL. A read that delivers the last event of a finite channel ([Channel](#Channel)) says so in its pattern's own terms, and nothing follows it. On `page` the `Page` carries NO `cursor`, as any finite sequence's last page does ([Page](#Page)). On `jsonl` the response carries no `BDP-Cursor` (D.6). On `sse` the service sends a final event named `end`, with no data, and closes the stream; a client that receives it does not reconnect. Until the channel has ended, and always on an infinite channel, a read carries its resume position: the `Page` has a `cursor`, and a `jsonl` response has `BDP-Cursor`.
 
 ```lumen
-type Ordinal is integer
+fn pull(
+    channel: unpinned<Channel>,
+    request: ReadRequest
+  ) -> feed<any>
 ```
 
-Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere. Also the point an export is cut at.
+| Parameter | Type | Description |
+|---|---|---|
+| `channel` | `unpinned<Channel>` | The channel to read — the changefeed or a declared stream. |
+| `request` | `ReadRequest` | Where to resume, how much, and the transport (see [ReadRequest](#ReadRequest)). |
 
-<a id="Cursor"></a>
+**Returns** `feed<any>`
 
-### `Cursor`
+How many requests a pull takes follows the pattern:
 
-Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere.
+- On `page`, each request returns one window. While the `Page` carries a `cursor`, the caller sends another request with `after` set to it.
+- On `jsonl`, one request returns a run of values, as many as `limit` allows. While the response carries `BDP-Cursor`, the caller sends another request with `after` set to it.
+- On `sse`, one request returns a stream that stays open and delivers values as they come. A dropped connection reconnects with `Last-Event-ID`, which resumes as `after` does.
 
-```lumen
-type Cursor is string
-```
+The end of a finite channel is marked in each pattern's own terms (the table in §2.2).
 
-The transport encoding a caller selects (the `--format` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. `page` is the windowed encoding; `jsonl` is the bulk encoding, offered by the bulk reads (`export`, `pull`, stdlib `query`) but NOT the windowed resource reads `list`/`revisions` (which are `page`-only); `sse` is valid only on a `source` (a live feed, `pull`), and a `snapshot` (list/query/revisions/export) does not carry it in its support set.
+Choosing between `page<T>`, `jsonl<T>` and `sse<T>`. The transport encoding a caller selects (the `--format` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. Which a primitive accepts is its declared type (§2.2.1): `pull` takes all three, and `export` takes `jsonl` (§2.2.2). `enumerate` and `revisions` answer in JSON; the channels they open are `pull`ed like any other.
 
 <a id="Transport"></a>
 
@@ -1149,9 +1177,9 @@ The transport encoding a caller selects (the `--format` arm): `page` (windowed J
 
 The transport encoding a caller selects (the `--format` arm).
 
-> **Normative.** `sse` transport is valid ONLY on a live source (pull); a snapshot read (list/query/revisions/export) refuses `format=sse` and faults `400`.
+> **Normative.** `sse` transport is valid ONLY on `pull`; `enumerate`, `revisions` and `export` refuse `format=sse` and fault `400`.
 
-> **Normative.** `list` and `revisions` are `page`-only — they refuse `format=jsonl` (and `sse`) and fault `400`; the windowed resource reads return a `Page` ([Page](#Page)), and `jsonl` serves the bulk reads (`export`, `pull`, stdlib `query`), not them.
+> **Normative.** The first answer of `enumerate` and `revisions` is JSON only — they refuse `format=jsonl` (and `sse`) and fault `400`; they answer with a `Page` ([Page](#Page)), and the `pull` of the channel they open takes any pattern `pull` offers.
 
 > **Normative.** A response whose representation depends on a request header MUST name that header in `Vary` — at least `format` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `format=jsonl` refusal). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.
 
@@ -1161,17 +1189,17 @@ The transport encoding a caller selects (the `--format` arm).
 type Transport = "page" | "jsonl" | "sse"
 ```
 
-The input to a streaming read — where to resume, how much, the transport, and per-item shaping. ONE request type for every read, `source` ([pull](#pull)) and `snapshot` ([list](#list) / [revisions](#revisions) / [export](#export) / stdlib `query`) alike; the valid `format` set is DERIVED from the read's nature (a `source` admits `sse`, a `snapshot` does not). `after` (a cursor) xor `from` (a fresh ordinal) are mutually exclusive. The target is the op's first parameter, not restated here.
+The input to every primitive that returns a sequence — where to resume, how much, the pattern, and per-item shaping. ONE request type for both ([pull](#pull), [export](#export)), and so for the `pull` of a channel `enumerate` or `revisions` opened; the valid `format` set is the primitive's declared type (§2.2.1). `after` (a cursor) xor `from` (a fresh ordinal) are mutually exclusive. The target is the op's first parameter, not restated here.
 
 <a id="ReadRequest"></a>
 
 ### `ReadRequest`
 
-The input to a streaming read — where to resume, how much, the transport, and per-item shaping.
+The input to a primitive that returns a sequence — where to resume, how much, the pattern, and shaping.
 
 > **Normative.** Supplying both `after` and `from` is malformed and faults `400`.
 
-> **Normative.** `from` (an Ordinal) applies ONLY to a changefeed (`pull`) — a position in a monotonic stream. A SNAPSHOT read (`list` / `revisions` / `export` / stdlib `query`) has no stable ordinals, so it REJECTS `from` with `400` (`invalid-parameter`) and resumes only by `after` (a Cursor). The code is `invalid-parameter`, not `malformed-request`: `from` is in the read's vocabulary TRANSITIVELY — a `ReadRequest` member the snapshot read's signature carries — so it is a declared input the op declines, even where the op's own param table omits it.
+> **Normative.** `from` (an Ordinal) applies ONLY to `pull` — a position in a monotonic stream. `export`, and a `pull` of a channel `enumerate` or `revisions` opened, have no stable ordinals, so each REJECTS `from` with `400` (`invalid-parameter`) and resumes only by `after` (a Cursor). The code is `invalid-parameter`, not `malformed-request`: `from` is in the read's vocabulary TRANSITIVELY — a `ReadRequest` member the read's signature carries — so it is a declared input the op declines, even where the op's own param table omits it.
 
 > **Normative.** A service offering a read MUST HONOR the floor controls it accepts — not merely declare them: `after` (resume from the cursor), `limit` (window the result), and `format` (encode in the selected transport) — and MUST fault `400` on a malformed value. Silently ignoring a resume cursor or a transport selector — returning the whole set from the start, or the default encoding, as if the param were absent — is NON-CONFORMANT (the silent-failure class, like a dropped `where`). A declared floor param is a promise to act on it.
 
@@ -1191,83 +1219,76 @@ type ReadRequest = {
 | `after?` | `Cursor` | Resume at an opaque cursor (exact). |
 | `from?` | `Ordinal` | Start at a known ordinal (xor `after`). |
 | `limit?` | `integer` | Cap the window size. |
-| `format?` | `Transport` | The transport encoding (`page`/`jsonl`/`sse`); `sse` only on a `source`. |
+| `format?` | `Transport` | The transport encoding (`page`/`jsonl`/`sse`); `sse` only on `pull`. |
 | `filter?` | `Filter` | Filter the stream. |
 | `select?` | `selector` | Project each event. |
 
-<a id="Page"></a>
+Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere. Also the point an export is cut at. On `export` the cursor alone is enough to ask for the next chunk: the request need not repeat the filter, projection or `revisions`. (`enumerate` and `revisions` need no such rule: their selection travels once, and later pages are `pull`ed from the channel they open.)
 
-### `Page`
+<a id="Cursor"></a>
 
-One finite page of a stream — the windowed floor every service offers: one request, one page, nothing held open.
+### `Cursor`
 
-```lumen
-type Page<T> = {
-  items:  [T],
-  cursor?: Cursor,
-  head?:  bool
-}
-```
+Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere.
 
-| Member | Type | Description |
-|---|---|---|
-| `items` | `[T]` | The items in this window (the stream's element type `T` — `ChangeEvent` for the changefeed, `Resource` for a `list`). |
-| `cursor?` | `Cursor` | Where to resume; opaque, bound to this stream + selection. |
-| `head?` | `bool` | Caught up to the live edge? |
-
-- `cursor` — Where to resume; opaque, bound to this stream + selection. Present while the stream continues; ABSENT once `head` is reached — a snapshot at head carries no cursor, and a live source always carries one.
-
-The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport — a `Page` whose items are (possibly projected) representations ([ProjectedResource](#ProjectedResource)), each shaped by the request's selection parameters (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). The concrete `Page<ProjectedResource>` the reads' `snapshot` nature realizes as; naming it pins the element type in the generated schema, which the generic `Page<T>` leaves open.
-
-<a id="ResourcePage"></a>
-
-### `ResourcePage`
-
-The wire shape of a windowed resource read (`list`, `revisions`) on the `page` transport.
+> **Normative.** A CURSOR CARRIES ITS SELECTION. On `export`, a cursor carries the selection of the read it came from: the filter (`where`), the projection (`select`, `include`, `omit`, `expand`) and `revisions`. A request that resumes with `after` NEED NOT repeat them; the service continues that selection, so `GET /-/export?after=<cursor>` is a whole next-chunk request. A client SHOULD NOT repeat them. A resuming request that does carry selection parameters MUST carry the selection the cursor came from; one that differs faults `400` (`invalid-parameter`). Two selections are the same when each parameter is equal as a JSON value once decoded: spacing and the order of an object's members do not count, numbers compare by value (`1` equals `1.0`), the order of conditions does count, and a projection's two encodings ([selector](#selector)) are one selector. `limit` and `format` MAY change from one page to the next. How the cursor carries the selection (a key to a result the service holds, or the selection itself, encoded) is the service's choice; the cursor stays opaque.
 
 ```lumen
-type ResourcePage = {
-  items:  [ProjectedResource],
-  cursor?: Cursor,
-  head?:  bool
-}
+type Cursor is string
 ```
 
-| Member | Type | Description |
-|---|---|---|
-| `items` | `[ProjectedResource]` | The resources in this window, each a (possibly projected) representation ([ProjectedResource](#ProjectedResource)). |
-| `cursor?` | `Cursor` | Where to resume; opaque, bound to this stream + selection. |
-| `head?` | `bool` | Caught up to the live edge? |
+<a id="Ordinal"></a>
 
-- `cursor` — Where to resume; opaque, bound to this stream + selection. Present while the stream continues; ABSENT once `head` is reached — a snapshot at head carries no cursor, and a live source always carries one.
+### `Ordinal`
 
-Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream — as a `source<T>` (a LIVE feed) of its `pullSchema` events. `--format` picks the transport (`page` windowed / `jsonl` bulk / `sse` live); one Cursor spans all three. `sse` is valid here because `pull` is the one live-feed read.
-
-<a id="pull"></a>
-
-### `pull`
-
-Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream.
-
-> **Normative.** Valid on a `source`/`duplex` channel; a `sink`-only channel faults `channel-not-pullable`. Faults `cursor-expired` below the retention floor.
-
-> **Normative.** A channel is a resource (`rep<Channel>`, [Channel](#Channel)), so its absence and retirement resolve as `get`'s do: `pull` of an ABSENT channel faults `404` (`resource-not-found`), and `pull` of a RETIRED channel faults `410` (`resource-erased`) — distinct from `cursor-expired`, the other `410` (below the retention floor). Offering `pull` advertises the operation, not a channel inventory; which channels exist is discovered per-channel.
-
-> **Normative.** `pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([PathString](#PathString)), consistent with `call`. This disambiguates it from `get`: a bare `GET /{channel}` is a `get` that reads the channel's DESCRIPTOR (`rep<Channel>`), while `GET /{channel}/-/pull` reads the channel's EVENTS (the `source<T>` feed). Because a Channel is a `get`-addressable resource, the descriptor read and the event read would otherwise be the same HTTP request; the fence separates them.
+An event's position in its stream; monotone within one Channel.
 
 ```lumen
-fn pull(
-    channel: unpinned<Channel>,
-    request: ReadRequest
-  ) -> Page<any>
+type Ordinal is integer
 ```
 
-| Parameter | Type | Description |
-|---|---|---|
-| `channel` | `unpinned<Channel>` | The channel to read — the changefeed or a declared stream. |
-| `request` | `ReadRequest` | Where to resume, how much, and the transport (see [ReadRequest](#ReadRequest)). |
+```
+**Windows.** On the `page` pattern every response is a `Page` window `{ items, cursor?, channel?, head? }`:
+the sequence is the logical whole, and `Page` is its one-request window, so `pull` returns a
+Page, never a bare array. `enumerate` and `revisions` answer with a
+[[core.lumen#Page]] too, whose `channel` names the sequence and whose `cursor` marks where
+`items` stops; the later windows of that channel are `pull`ed as Pages, so every window has one
+shape. `export` is the exception: a bulk backup, it is a `jsonl` stream
+framed by `ExportBegin` and `ExportEnd`. A `cursor` resumes AFTER the window's last item
+(exclusive and opaque); it is ABSENT at the end of a finite sequence, never a `null` sentinel,
+and an infinite one always carries it. With `limit` absent a request returns the whole current
+set in one Page, BOUNDED by the service's advertised `maxLimit`: a larger set returns `maxLimit`
+items and a resume `cursor`, never an unbounded page. A `limit` ABOVE `maxLimit` CLAMPS the same
+way and is NOT a fault, because `maxLimit` is a page ceiling the caller pages past. (Contrast
+`limit-exceeded` (`400`), kept for a static bound a request CANNOT page past, such as `maxBatch`
+on a write.)
+```
 
-**Returns** `Page<any>` — One finite page of a stream — the windowed floor every service offers: one request, one page, nothing held open.
+## 2.2.2 An aside — `export`, a sequence without a channel
+
+`export` is the one primitive that returns a sequence itself rather than opening a channel. It declares `jsonl<ExportRecord>`: a backup of the scope, framed by `ExportBegin` and `ExportEnd` ([export](#export)). It is finite, and it takes only `jsonl`. A caller may take it in one response, or in several cut by `limit`: each response but the last carries `BDP-Cursor`, and the next request resumes with `after`. It takes the same request as `pull` ([ReadRequest](#ReadRequest)), and its cursor carries the export's selection ([Cursor](#Cursor)), so a resuming request need not repeat it.
+
+## 2.2.3 Writing a channel — push
+
+**Sending a sequence.** Only `jsonl<T>` can be sent. The other patterns describe a sequence the receiver walks, and a service never calls back to its caller, so it cannot walk a sequence the caller holds. A primitive takes at most one `jsonl<T>` parameter, and it is the whole request body: `application/jsonl`, one `T` per line, with no enclosing array or object. The target rides in the path, every other parameter in the query string, and the request context (cause, provenance, metadata) in the request headers of D.5.
+
+`push` and `import` are the two sends, and they follow one pattern:
+
+- The caller drives. It sends a batch; the service accepts a prefix, defers the rest under backpressure, and initiates nothing.
+- The reply is an acknowledgement: `acceptedThrough`, `credit`, an optional `retryAfter`, and one result per item ([PushAck](#PushAck), [ImportAck](#ImportAck)).
+- The caller re-offers from `acceptedThrough + 1`. A re-offered item that has a position is recognised and reported `Deduped`, so re-offering is harmless.
+
+Where the two differ:
+
+|  | `push` | `import` |
+|---|---|---|
+| what is sent | `jsonl<PushEvent<T>>` | `jsonl<ExportRecord>` |
+| an item's position | the event's own `ordinal`, when the pusher assigns one | `fromOrdinal` plus the record's index in the batch |
+| what names the upload | the channel (one logical writer) | a caller-minted `importId` |
+| the end | none — a pushed channel is written, not ended, by `push` | the batch that carries `ExportEnd`; its acknowledgement is `complete` |
+| acknowledgement | `PushAck` | `ImportAck`, which adds `complete`, `tallies` and the `Conflicted` result |
+
+An event pushed WITHOUT an `ordinal` has no position, so a re-offer of it cannot be recognised and it is appended again. A pusher that may re-send (after a lost reply, say) assigns ordinals.
 
 Append one or more events to a Channel. The pusher offers a batch and the channel accepts what it can take now — `push` is non-blocking: it accepts a prefix, defers the rest under backpressure, and the pusher re-offers from `acceptedThrough + 1`. The pusher owns the pump. A keyed event (carrying a pusher-assigned `ordinal`) is idempotent — a re-push is a benign no-op. `jsonl` body (bulk).
 
@@ -1285,19 +1306,19 @@ Append one or more events to a Channel.
 
 > **Normative.** Backpressure — a `PushAck` carrying `credit: 0` and a deferred tail — is soft and temporal, not an error. It is distinct from `limit-exceeded` (`400`), the hard rejection of a request that exceeds a static capability bound (e.g. `maxBatch`), fixed by shrinking the request.
 
-> **Normative.** `push` rides the ACTION FENCE at `POST /{channel}/-/push` ([PathString](#PathString)), consistent with `pull`'s `GET /{channel}/-/pull` and with `call`. A Channel is a `get`-addressable resource, so appending events is an ACTION on that resource, not a write OF it: `put`/`patch` at the bare `/{channel}` replace or amend the channel's own representation, while `POST /{channel}/-/push` appends to its event feed. The fence carries the action and keeps the bare path for the resource's representation.
+> **Normative.** `push` rides the ACTION FENCE at `POST /{channel}/-/push` ([PathString](#PathString)), consistent with `pull`'s `GET /{channel}/-/pull` and with `call`. A Channel is a `show`-addressable resource, so appending events is an ACTION on that resource, not a write OF it: `put`/`patch` at the bare `/{channel}` replace or amend the channel's own representation, while `POST /{channel}/-/push` appends to its event feed. The fence carries the action and keeps the bare path for the resource's representation.
 
 ```lumen
 command push(
     channel: unpinned<Channel>,
-    events:  [PushEvent<any>]
+    events:  jsonl<PushEvent<any>>
   ) -> PushAck
 ```
 
 | Parameter | Type | Description |
 |---|---|---|
 | `channel` | `unpinned<Channel>` | The channel to append to — must accept writes (`sink`/`duplex`). |
-| `events` | `[PushEvent<any>]` | One or more events to append, in order; each the channel's `pushSchema` type. |
+| `events` | `jsonl<PushEvent<any>>` | One or more events to append, in order; each the channel's `pushSchema` type. |
 
 **Returns** `PushAck` — What [push](#push) returns — the high-water ordinal accepted, a per-event result.
 
@@ -1369,6 +1390,78 @@ type PushResult = union {
 | `Deduped` | `{ ordinal: Ordinal }` | Already present at this ordinal (idempotent re-push) — a benign no-op. |
 | `Deferred` | — | Not accepted on this call (backpressure); re-offer after `retryAfter`. |
 
+## 2.2.4 The channel descriptor
+
+A channel is itself a resource. `show` on it reads its descriptor (`rep<Channel>`): what `pull` delivers and `push` accepts, which of the two it allows, how far back a reader can resume, and whether it is finite. Reading or writing its values never changes the descriptor.
+
+A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics. Its resource is `rep<Channel>`.
+
+<a id="Channel"></a>
+
+### `Channel`
+
+A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics.
+
+> **Normative.** `direction` and the two schemas are mutually constraining — `source` ⟺ pullSchema set & pushSchema null; `sink` ⟺ pushSchema set & pullSchema null; `duplex` ⟺ both set.
+
+> **Normative.** A Channel bead's revision does NOT change when events arrive — the bead is not the stream. Appended events ride the channel's own stream, never the changefeed.
+
+> **Normative.** A channel is FINITE or INFINITE, fixed when it is created. An INFINITE channel has no end: another value may always follow. A FINITE channel (`finite: true`) ENDS: after its last value nothing follows, and a reader that has read through it has read the whole sequence. A finite channel that has not yet ended reads as an infinite one does until it ends ([pull](#pull)).
+
+```lumen
+type Channel is PackageMember {
+  pushSchema?: BeadSchema
+  pullSchema?: BeadSchema
+  direction:   "source" | "sink" | "duplex"
+  retention:   Retention
+  cardinality: "single" | "broadcast"
+  finite?:     bool
+}
+```
+
+| Member | Type | Description |
+|---|---|---|
+| `pushSchema?` | `BeadSchema` | What `push` accepts; null on a source (pull-only). |
+| `pullSchema?` | `BeadSchema` | What `pull` delivers; null on a sink (push-only). |
+| `direction` | `"source" \| "sink" \| "duplex"` | The advertised facet — source · sink · duplex. |
+| `retention` | `Retention` | How far back a cursor can resume. |
+| `cardinality` | `"single" \| "broadcast"` | Delivery cardinality — single or broadcast. |
+| `finite?` | `bool` | True when the channel ends after a last value; absent or false, it is infinite. |
+
+How far back a cursor can resume; below the floor a cursor faults `cursor-expired` and the reader resyncs (list-bootstrap + follow from head).
+
+<a id="Retention"></a>
+
+### `Retention`
+
+How far back a cursor can resume; below the floor a cursor faults `cursor-expired`.
+
+```lumen
+type Retention = union {
+  Forever
+  Window    { by: "time" | "count" | "size", amount: integer }
+  Compacted { window?: Retention }
+}
+```
+
+| Variant | Payload | Description |
+|---|---|---|
+| `Forever` | — | Every event is resumable; the stream is never trimmed. |
+| `Window` | `{ by: "time" \| "count" \| "size", amount: integer }` | Resumable within a trailing window, bounded by time, count, or size. |
+| `Compacted` | `{ window?: Retention }` | Compacted to latest-per-key; an optional window bounds the compacted tail. |
+
+## 2.2.5 Sequences from operations
+
+An operation (§2.3) answers through `call`, and `call` carries one JSON value each way: the arguments in, the outcome out. A sequence type is a wire pattern, not a JSON value, so an operation does not declare `page<T>`, `jsonl<T>`, `sse<T>` or `feed<T>`, as its result or as a parameter: it never returns or receives JSONL, or any other sequence, directly. Those are for primitives.
+
+An operation with a sequence to hand back answers as `enumerate` does: it makes a finite channel that holds the sequence, and answers with a [Page](#Page): the first values and, when more remain, the channel and the `cursor` where those values stop (§2.2.1). The caller pulls on from the cursor, or hands the channel to other code, which pulls it from the beginning. An operation that takes a sequence in takes a `ref<Channel>` and pulls from it.
+
+So an operation can:
+
+- answer with a `ref<Channel>`, alone or beside the first values;
+- make the channel it answers with, one per call; a channel that is never pulled is the service's to retire;
+- take a `ref<Channel>` as an argument, and pull from it or push to it.
+
 ## 2.3 Operations — call
 
 An operation is a declared callable. `call` invokes it; it is the only primitive with the rich Outcome (a user Operation has a declared success/failure in its signature; the data primitives do not).
@@ -1381,7 +1474,7 @@ An operation-descriptor bead body — the call contract and the behavioural guar
 
 > **Normative.** The effect markers (`pure`/`safe`/`idempotent`/`atomic`) are three-valued — present = a known guarantee, absent = unknown. `pure` ⟹ `safe`; `pure:true` + `safe:false` is a rejectable contradiction. The Lumen surface callable keywords lower to these fields (`fn` ⇒ pure).
 
-> **Normative.** An `Operation` is itself a RESOURCE — `rep<Operation>` ([rep](#rep)) at its path-from-root. `get` on that path yields this descriptor (the `signature` and effect markers), so resolving then reading a callable is meaningful and a scope offering `call` HOSTS its callable operations as resources. Such a callable is TYPICALLY [StorageClass](#StorageClass) `Intrinsic` — computed, not an authored stored bead — but it is a resource with a readable representation, not a bare verb; a call-only scope still hosts get-able `Operation` resources, so its resource traits describe them honestly.
+> **Normative.** An `Operation` is itself a RESOURCE — `rep<Operation>` ([rep](#rep)) at its path-from-root. `show` on that path yields this descriptor (the `signature` and effect markers), so resolving then reading a callable is meaningful and a scope offering `call` HOSTS its callable operations as resources. Such a callable is TYPICALLY [StorageClass](#StorageClass) `Intrinsic` — computed, not an authored stored bead — but it is a resource with a readable representation, not a bare verb; a call-only scope still hosts show-able `Operation` resources, so its resource traits describe them honestly.
 
 ```lumen
 type Operation is PackageMember {
@@ -1639,6 +1732,10 @@ Invoke an Operation.
 
 > **Normative.** CALLER CREDENTIAL TERMINATES AT THE SERVICE. `call` does NOT forward the caller's credential to a system the operation fronts: a BDP service authenticates to any upstream under its OWN identity. The caller's identity propagates only as attested [CallerProvenance](#CallerProvenance) (the `provenance` part of a [Request](#Request)), never as a relayed token. Per-caller end-to-end delegation — passing the caller's own credential through to an upstream — is a future capability, deferred to 0.2.4.
 
+> **Normative.** AN OPERATION MAY RETURN A CHANNEL. An operation whose result is a sequence MAY deliver all or part of it through a channel the service creates for that call, naming the channel in its result with a `ref<Channel>`; the caller reads it with `pull` ([pull](#pull)). Such a channel is a `source`, is `finite` ([Channel](#Channel)) and is `Ephemeral` ([StorageClass](#StorageClass)), so it is never exported. A position it has delivered is fixed: a later read of that position delivers the same item, at the same place in the sequence.
+
+> **Normative.** ENDED IS NOT RETIRED. A finite channel that has ended stays readable until the service retires it: a read after the end delivers nothing and carries no resume position (on `page`, an empty `Page` with no `cursor`). The service MAY retire a channel an operation returned once it has ended, or when it has gone unread for a time the service chooses; a `pull` of a retired channel faults `resource-erased` (`410`), and the caller invokes the operation again.
+
 ```lumen
 fn call(
     operation: ref<Operation>,
@@ -1655,23 +1752,23 @@ fn call(
 
 # 3. Primitives — the uniform set
 
-Dispatch is implicit: a request routes to the target resource. Beads take client CRUD (create/put/patch/delete/list/revisions); the three model-specific primitives live with their models (§1.2 `get`, §2.2 `pull`/`push`, §2.3 `call`). This section is the uniform write/read surface over any resource, then the export & change-notification cluster.
+Dispatch is implicit: a request routes to the target resource. Beads take client CRUD (create/put/patch/delete/enumerate/revisions); the three model-specific primitives live with their models (§1.2 `show`, §2.2 `pull`/`push`, §2.3 `call`). This section is the uniform write/read surface over any resource, then the export & change-notification cluster.
 
 **The HTTP route table** (relative to a scope's base URL). Each primitive's `openapi.pathItem` (resource / scope / channel / operation) resolves to a concrete route below. The URL space has three parts:
 
 - **an id space** — a resource is `/{id}`, where `{id}` is a free, slash-bearing string;
-- **noun roots** — `/sys/*` for in-band system RESOURCES (addressed and read with `get`, e.g. `/sys/changes`, `/sys/capabilities`) and `/bdp/*` for the protocol's own fixed routes & artifacts (`/bdp/openapi` — static artifacts only);
-- **the ACTION FENCE `/-/`** — a bare `-` segment separates a resource id (left) from a protocol action or projection (right). The fence (NOT a `:verb` suffix) is what carries actions, because an id is a free string: a `:` has URL-reference scheme ambiguity and the fleet's ids already bear colons (timestamp ids). At the scope root the left side is empty, so `/-/list`, `/-/create` are scope actions. The fence is parsed on the RAW path (pre-decode) as the LAST `/-/`; the right side is validated against the closed, fence-free action set (else 404), and an id with a literal `-`-only segment is percent-encoded (`%2D`) — a write minting an unencoded bare `-` segment is refused — so no `%2D` forges the fence.
+- **noun roots** — `/sys/*` for in-band system RESOURCES (addressed and read with `show`, e.g. `/sys/changes`, `/sys/capabilities`) and `/bdp/*` for the protocol's own fixed routes & artifacts (`/bdp/openapi` — static artifacts only);
+- **the ACTION FENCE `/-/`** — a bare `-` segment separates a resource id (left) from a protocol action or projection (right). The fence (NOT a `:verb` suffix) is what carries actions, because an id is a free string: a `:` has URL-reference scheme ambiguity and the fleet's ids already bear colons (timestamp ids). At the scope root the left side is empty, so `/-/enumerate`, `/-/create` are scope actions. The fence is parsed on the RAW path (pre-decode) as the LAST `/-/`; the right side is validated against the closed, fence-free action set (else 404), and an id with a literal `-`-only segment is percent-encoded (`%2D`) — a write minting an unencoded bare `-` segment is refused — so no `%2D` forges the fence.
 
 So `GET /` is free to be the discovery signpost, and nothing collides with an id.
 
 | primitive | method | route | notes |
 |---|---|---|---|
 | discovery | `GET` | `/` | → `ServiceDescriptor` (the signpost; links mirrored in a `Link` header) |
-| discovery | `GET` | `/sys/capabilities` | live, per-deployment `Capabilities` (a `get` on a `/sys` bead) |
+| discovery | `GET` | `/sys/capabilities` | live, per-deployment `Capabilities` (a `show` on a `/sys` bead) |
 | discovery | `GET` | `/bdp/openapi` | the static OpenAPI contract (RFC 8631 `service-desc`) |
-| get | `GET` | `/{id}` | `?include=`/`?omit=`/`?expand=` (or `?select=`) projection; `?revision=` time-travel |
-| list | `GET` | `/-/list` | scope list → `Page` (moved off the bare root) |
+| show | `GET` | `/{id}` | `?include=`/`?omit=`/`?expand=` (or `?select=`) projection; `?revision=` time-travel |
+| enumerate | `GET` | `/-/enumerate` | enumerate the scope → a `Page` (the first resources, the channel holding them all, and where they stop) |
 | create | `POST` | `/-/create` | body = the rep (`body: any`); fail-if-exists → `identity-taken` |
 | put | `PUT` | `/{id}` | `If-Match` (OCC) · `If-None-Match: *` (create-if-absent) · `?precondition=` (state guard) |
 | patch | `PATCH` | `/{id}` | `json-patch+json` body · `If-Match` · `?precondition=` |
@@ -1685,13 +1782,13 @@ So `GET /` is free to be the discovery signpost, and nothing collides with an id
 
 ```
 `push` is NOT the stdlib `batch`: it appends to a Channel. A read whose query string
-overruns the URL budget MAY re-send under the fence as a body-form POST (`/-/list`,
-`/{id}/-/get`) carrying the `ReadRequest`, and an over-budget write guard MAY spill to
+overruns the URL budget MAY re-send under the fence as a body-form POST (`/-/enumerate`,
+`/{id}/-/show`) carrying the `ReadRequest`, and an over-budget write guard MAY spill to
 `POST /{id}/-/{put|patch|delete}` carrying an `Envelope` — body-form spill is OPTIONAL
 and advertised (a minimal scope rejects over-budget with `request-too-large`). See Appendix D.
 ```
 
-Discovery, not tiers (§3.3): a scope advertises WHICH primitives it offers, à la carte. The mandatory floor is `get`, the `GET /` ServiceDescriptor, and a readable `/sys/capabilities`; every other primitive is present iff advertised. A request for an un-offered primitive is refused `capability-not-supported`.
+Discovery, not tiers (§3.3): a scope advertises WHICH primitives it offers, à la carte. The mandatory floor is `show`, the `GET /` ServiceDescriptor, and a readable `/sys/capabilities`; every other primitive is present iff advertised. A request for an un-offered primitive is refused `capability-not-supported`.
 
 Discovery is served by well-known TYPED artifacts, composed by the reader — there is no separate flat "capabilities document":
 
@@ -1703,7 +1800,7 @@ The installed nominal TYPE, OPERATION and CHANNEL surface is NOT discovered thro
 
 Error model: a data primitive returns its success value and faults with a Problem. Writes return a pinned ref; reads a rep; `delete` a tombstone Rev. (Ruling §0.8.)
 
-## 3.1 Write & read the resource store — create, put, patch, delete, list, revisions
+## 3.1 Write & read the resource store — create, put, patch, delete, enumerate, revisions
 
 A caller-proposed identity at `create` ([CreateCaps](#CreateCaps) `clientProposedId`). A TAGGED shape so the two arms are unambiguous on the wire — a reader branches on `kind`, never inferring from which field is present. Absent, the server assigns the id.
 
@@ -1779,9 +1876,9 @@ Upsert / remember — idempotent full-state write.
 
 > **Normative.** A full-state write that changes nothing succeeds, keeps the revision, records no provenance, and produces no event; the reply carries no `transaction`.
 
-> **Normative.** `put`'s input is CLOSED, as `create`'s is ([create](#create)): an envelope member Core does not define is refused `400` (`invalid-parameter`), not ignored (this does not reach inside `body`/`metadata`, which Core does not interpret). A member Core DOES define that is read-only or service-set — a `computed`/`readonly` body property or a service-set envelope member ([rep](#rep)) — supplied on `put` is IGNORED, never faulted, so a `get` → `put` round-trip of a whole representation stays safe. `requestedId` ([RequestedId](#RequestedId)) is the one `WriteBody` member that is neither: it is a `create`-only input, NOT a representation member — a `get` never returns one, so no round-trip carries it — and on `put` the URL is authoritative. Supplied on `put` it is therefore REFUSED `400` (`invalid-parameter`), NOT ignored: a client that confuses which operation proposes an identity is told, rather than silently obeyed-then-dropped.
+> **Normative.** `put`'s input is CLOSED, as `create`'s is ([create](#create)): an envelope member Core does not define is refused `400` (`invalid-parameter`), not ignored (this does not reach inside `body`/`metadata`, which Core does not interpret). A member Core DOES define that is read-only or service-set — a `computed`/`readonly` body property or a service-set envelope member ([rep](#rep)) — supplied on `put` is IGNORED, never faulted, so a `show` → `put` round-trip of a whole representation stays safe. `requestedId` ([RequestedId](#RequestedId)) is the one `WriteBody` member that is neither: it is a `create`-only input, NOT a representation member — a `show` never returns one, so no round-trip carries it — and on `put` the URL is authoritative. Supplied on `put` it is therefore REFUSED `400` (`invalid-parameter`), NOT ignored: a client that confuses which operation proposes an identity is told, rather than silently obeyed-then-dropped.
 
-> **Normative.** WRITE GUARDS ARE PRECONDITIONS, NEVER BODY. A guard rides the request line (a header or the query string), never the payload — so a `put` body stays exactly the resource representation and a `patch` body stays exactly the JSON Patch, unwrapped and correctly typed. Three guards, carried by `put`, `patch` and `delete` (`put` also carries the second): (1) `ifRevision` → `If-Match: "<Rev>"` (the `Rev` as a double-quoted strong entity-tag, RFC 9110 §8.8.3), the optimistic-concurrency / revision guard — a stale value makes no change and faults `revision-mismatch` (412); (2) `ifAbsent` → `If-None-Match: *`, create-if-absent — the write applies only if nothing is there, else faults `identity-taken` (409 — the same status as a `create` collision, so a client has one id-taken handler) (`put` only); (3) `precondition` → `?precondition=<Filter>`, a STATE guard — the write applies only if the current resource satisfies the Filter, else faults `precondition-failed` (412). The state guard is the same flat-AND [Filter](#Filter) grammar `list` uses, projected onto the query string exactly like a read filter. A guard too large for the URL budget MAY spill to an OPTIONAL, advertised `query`-tier body-form (`POST /{id}/-/{put|patch|delete}`, media type `application/vnd.bdp.envelope+json`) carrying an [Envelope](#Envelope) — `{ precondition?, representation }` for put (the FULL representation, never a bare body), `{ precondition?, patch }` for patch, `{ precondition? }` for delete — the one place an envelope appears; the `If-Match`/`If-None-Match` guards keep riding their headers, and a scope that does not advertise spill rejects an over-budget guard with `request-too-large`. See Appendix D. There is no revision-keyed read cursor: streaming reads resume by `after` (Cursor) xor `from` (Ordinal); a specific revision is read by `get` under `?revision=`.
+> **Normative.** WRITE GUARDS ARE PRECONDITIONS, NEVER BODY. A guard rides the request line (a header or the query string), never the payload — so a `put` body stays exactly the resource representation and a `patch` body stays exactly the JSON Patch, unwrapped and correctly typed. Three guards, carried by `put`, `patch` and `delete` (`put` also carries the second): (1) `ifRevision` → `If-Match: "<Rev>"` (the `Rev` as a double-quoted strong entity-tag, RFC 9110 §8.8.3), the optimistic-concurrency / revision guard — a stale value makes no change and faults `revision-mismatch` (412); (2) `ifAbsent` → `If-None-Match: *`, create-if-absent — the write applies only if nothing is there, else faults `identity-taken` (409 — the same status as a `create` collision, so a client has one id-taken handler) (`put` only); (3) `precondition` → `?precondition=<Filter>`, a STATE guard — the write applies only if the current resource satisfies the Filter, else faults `precondition-failed` (412). The state guard is the same flat-AND [Filter](#Filter) grammar `enumerate` uses, projected onto the query string exactly like a read filter. A guard too large for the URL budget MAY spill to an OPTIONAL, advertised `query`-tier body-form (`POST /{id}/-/{put|patch|delete}`, media type `application/vnd.bdp.envelope+json`) carrying an [Envelope](#Envelope) — `{ precondition?, representation }` for put (the FULL representation, never a bare body), `{ precondition?, patch }` for patch, `{ precondition? }` for delete — the one place an envelope appears; the `If-Match`/`If-None-Match` guards keep riding their headers, and a scope that does not advertise spill rejects an over-budget guard with `request-too-large`. See Appendix D. There is no revision-keyed read cursor: streaming reads resume by `after` (Cursor) xor `from` (Ordinal); a specific revision is read by `show` under `?revision=`.
 
 ```lumen
 idempotent command put(
@@ -1854,13 +1951,13 @@ Retire a Resource, minting a final (tombstone) revision.
 
 > **Normative.** Whether the retired id may be minted again is the scope's declared id model ([IdModel](#IdModel)), not a property of `delete`: under `permanent` the id is never reused, under `reusable` it may be. These are three separate obligations — id accounting, the tombstone revision, and id permanence — and only the second is revision-dependent.
 
-> **Normative.** `delete` is idempotent on an EXISTING resource, not total. Deleting a resource that is already retired is the idempotent case: it returns the same tombstone `Rev` and does not fault, which is why `delete` alone among the writes declares no `410`. Deleting an id that NEVER existed is a different case and faults `404`, because an absent target is not a resource to retire: there is nothing for `delete` to act on, and the declared `404` has no other producer the caller can observe as distinct — an authorization-hidden resource ([get](#get)) is reported identically to a never-existed one, deliberately indistinguishable rather than a second observable producer. Retiring an id is a consequence of retiring a resource, never a way to reserve or deny one — so `delete` MUST NOT mint a tombstone for an id it did not retire. That prohibition stands on the sentence before it and not on any implementation's behaviour; note only as a consequence of violating it that under `permanent` ([IdModel](#IdModel)) a minting `delete` would let any caller able to delete permanently spend any id in the space, since `create` at that id would then fault `identity-taken` for ever.
+> **Normative.** `delete` is idempotent on an EXISTING resource, not total. Deleting a resource that is already retired is the idempotent case: it returns the same tombstone `Rev` and does not fault, which is why `delete` alone among the writes declares no `410`. Deleting an id that NEVER existed is a different case and faults `404`, because an absent target is not a resource to retire: there is nothing for `delete` to act on, and the declared `404` has no other producer the caller can observe as distinct — an authorization-hidden resource ([show](#show)) is reported identically to a never-existed one, deliberately indistinguishable rather than a second observable producer. Retiring an id is a consequence of retiring a resource, never a way to reserve or deny one — so `delete` MUST NOT mint a tombstone for an id it did not retire. That prohibition stands on the sentence before it and not on any implementation's behaviour; note only as a consequence of violating it that under `permanent` ([IdModel](#IdModel)) a minting `delete` would let any caller able to delete permanently spend any id in the space, since `create` at that id would then fault `identity-taken` for ever.
 
 > **Normative.** `delete`'s idempotency is UNCONDITIONAL; only its `404`'s reachability varies, and it varies with whether the scope can tell the two cases apart. A `permanent` scope retains a record of every retirement (the retired-id accounting, [IdModel](#IdModel)) and MUST fault `404` for an id that never existed. A `reusable` scope retains no such record — and keeps no tombstone revision either, since `reusable` ⇒ `unversioned` ([ScopeCapabilities](#ScopeCapabilities)) — so for it "already retired" and "never existed" are the same state: it answers the idempotent success, and its `404` is simply unreachable, exactly as a write's `410` is unreachable under `reusable`. Idempotency sits on the unconditional side because a fault that no scope can produce costs nothing, while a guarantee that varies by model forces every client to learn a scope's models before it can act. It is NOT justified by retry safety, and must not be read as making a `delete` retry safe.
 
-> **Normative.** A write that TARGETS a retired resource faults `410 Gone`, so `put` and `patch` both declare it alongside `get`. It is distinct from its two neighbours: a never-retired missing id is `404`, and CLAIMING a spent id is `identity-taken` (409). On `put` the 409 is the **`ifAbsent` guard's** fault, never the operation's — every `put` is id-rooted (`PUT /{id}`), so rooting cannot discriminate and the guard is what does: a bare `put` targets the resource, so a retired target is `410`, while a `put` under `If-None-Match: *` asserts the id is free, so a spent id is `409` — the same status as a `create` collision, keeping one id-taken handler for the claiming path. Updating what is gone and claiming an identity that is spent are different faults, and on `put` the guard is what tells them apart. `put` declares no `404` because an absent id is not an error for it: `put` creates. Like `get`'s 410, a write's 410 is reachable only under `permanent`; under `reusable` a retired id is simply absent, so the write sees `404` or creates.
+> **Normative.** A write that TARGETS a retired resource faults `410 Gone`, so `put` and `patch` both declare it alongside `show`. It is distinct from its two neighbours: a never-retired missing id is `404`, and CLAIMING a spent id is `identity-taken` (409). On `put` the 409 is the **`ifAbsent` guard's** fault, never the operation's — every `put` is id-rooted (`PUT /{id}`), so rooting cannot discriminate and the guard is what does: a bare `put` targets the resource, so a retired target is `410`, while a `put` under `If-None-Match: *` asserts the id is free, so a spent id is `409` — the same status as a `create` collision, keeping one id-taken handler for the claiming path. Updating what is gone and claiming an identity that is spent are different faults, and on `put` the guard is what tells them apart. `put` declares no `404` because an absent id is not an error for it: `put` creates. Like `show`'s 410, a write's 410 is reachable only under `permanent`; under `reusable` a retired id is simply absent, so the write sees `404` or creates.
 
-> **Normative.** Delete does not rewrite a resource holding a `dangle`-typed reference, so a `dangle` inbound reference may dangle. A reference that pins a revision (`rev` present) still resolves — revisions are immutable, and a deleted resource's history is kept — so only an unpinned `dangle` inbound reference dangles: resolving it (`get`) returns the current state, now the tombstone, and faults `410 Gone`. A `cascade`-typed structural dependent is the exception ([rel](#rel)): it does NOT dangle — `delete` reaps it under `cascade`, or faults `referential-integrity` (409) without `cascade`. Tracking SOFT inbound pins to restrict on them (beyond the structural `cascade` disposition) remains an advertised capability, not base.
+> **Normative.** Delete does not rewrite a resource holding a `dangle`-typed reference, so a `dangle` inbound reference may dangle. A reference that pins a revision (`rev` present) still resolves — revisions are immutable, and a deleted resource's history is kept — so only an unpinned `dangle` inbound reference dangles: resolving it (`show`) returns the current state, now the tombstone, and faults `410 Gone`. A `cascade`-typed structural dependent is the exception ([rel](#rel)): it does NOT dangle — `delete` reaps it under `cascade`, or faults `referential-integrity` (409) without `cascade`. Tracking SOFT inbound pins to restrict on them (beyond the structural `cascade` disposition) remains an advertised capability, not base.
 
 > **Normative.** `cascade` chooses the fate of `cascade`-typed structural dependents ([rel](#rel)) when their endpoint is retired, and ONLY those — a `dangle`-typed reference is never affected by it. Absent or `false`, `delete` RESTRICTS: if any UNPINNED `cascade`-typed dependent would be left pointing at the tombstone, the delete commits NOTHING and faults `referential-integrity` (409). A `cascade`-typed structural ref that PINS a revision does not participate — like a pinned `dangle` ref (the reference-resolution normative above) it resolves to an immutable revision and never dangles, so it neither restricts nor is reaped; only an unpinned `cascade`-typed dependent does. `true` REAPS every such dependent, transitively over `cascade`-typed edges, each listed in [DeleteResult](#DeleteResult) `cascaded`; reaping a dependent mints its own tombstone and is itself subject to this rule. Offering `cascade` is an advertised capability ([DeleteCaps](#DeleteCaps)); a scope that does not advertise it faults `invalid-parameter` (400) on a `cascade=true` request — `cascade` is an advertised-false optional capability, refused like any such option (the advertised-false-guard rule), NOT an un-offered primitive (`capability-not-supported` is reserved for a primitive a scope does not offer at all). A scope that advertises neither `cascade` nor integrity enforcement lets every reference dangle.
 
@@ -1900,50 +1997,65 @@ return (`retired: true`, `body: null`) and is reachable by pinning that `Rev`.
 
 > **Open** — the CLIENT side of the recycled-id retry. A `reusable` scope must now > advertise a guard on `delete` ([IdModel](#IdModel)), so the mechanism is always > there; what is not yet stated is whether a client retrying a `delete` under `reusable` > MUST use it. Offering a guard does not oblige anyone to reach for it, and an unguarded > retry stays unsafe: A deletes X, the response is lost, B legitimately takes the freed > id, and A's retry destroys B's resource — reporting success, so A cannot learn it from > the result. `delete`'s idempotency makes the STATUS stable, never the effect. The > obligation would sit beside the reference rule in [IdModel](#IdModel). Note that on a > `reusable` scope the guard is the ONLY such instrument: the parallel safety net for a > reference, a pinned revision, does not exist there, because `reusable` requires > `unversioned` ([ScopeCapabilities](#ScopeCapabilities)). That makes the question sharper, not > softer — there is nothing else for a careful client to reach for.
 
-A collection of current resources in a scope, as a snapshot<Resource> (a FINITE cut). `where` is a Filter (the flat low bar every service supports); the full boolean/traversal `query` is a stdlib capability (query). Snapshot — `--format page` only; `jsonl` and `sse` fault `400` (a windowed resource read, not a bulk stream).
+Enumerate the scope: its first current resources matching `where`, ordered by `sort` and projected by `select`, and a channel holding them all. `GET /-/enumerate`, with `POST` to the same address when the parameters outgrow the URL. Beside `GET /` (discovery), it is the scope's bootstrap read.
 
-<a id="list"></a>
+<a id="enumerate"></a>
 
-### `list`
+### `enumerate`
 
-A collection of current resources in a scope, as a snapshot<Resource> (a FINITE cut).
+Enumerate the scope — its first matching resources, and a channel holding them all.
+
+> **Normative.** A CHANNEL FACTORY. `enumerate` answers with a [Page](#Page): the first matching members in `items` and, when more remain, a `channel` holding EVERY match from the first, read with `pull` ([pull](#pull)), with a `cursor`, the position in that channel just after `items`. The caller continues with `pull` and `after` set to that cursor; a `pull` with no `after` starts at the channel's first member. The channel is a `source`, is `finite` and is `Ephemeral`, as an operation's result channel is ([call](#call)): a position it has delivered is fixed, and it ends after its last member. A `pull` after the end reads empty, and a `pull` from the beginning or from a cursor it issued reads as before, until the service retires the channel, after which a `pull` of it faults `410` (`resource-erased`). When every match fits in `items`, the answer names no channel and no cursor. `limit: 0` asks for no members: `items` is empty, the answer always names a channel, and it carries no cursor. The service SHOULD do no work for the channel until it is first read. The `channel` reference's `id` is the channel's resource id: the caller reads it at `/{id}/-/pull`.
+
+> **Normative.** THE SELECTION TRAVELS ONCE. `where`, `sort` and the projection are sent on the `enumerate` request and checked there; a fault in any of them is raised by `enumerate`, never by a later `pull`. Every member the channel delivers matches that `where`, follows that order and carries that projection. A `pull` carries only a position and a window size.
+
+> **Normative.** An `enumerate` answer MUST carry `Cache-Control: no-store`: each request opens its own channel, so a cached answer would name a channel opened for another caller. `enumerate` changes no resource, so it is safe and is served by `GET`.
+
+> **Normative.** A scope that offers `enumerate` offers `pull` on the channels its enumerations open, even where it offers no other channel.
+
+> **Normative.** The members are the scope's current resources; a retired resource is not one. Each is a representation ([ProjectedResource](#ProjectedResource)) shaped by the request's projection, the full representation when there is none. Absent a `sort`, members come in an order the service chooses and keeps for that enumeration.
 
 ```lumen
-fn list(
+fn enumerate(
     scope:   Scope,
 ```
 
 | Parameter | Type | Description |
 |---|---|---|
-| `scope` | `Scope` | The scope to list. |
+| `scope` | `Scope` | The scope to enumerate. |
 
 Resolved: yes — put / patch / delete accept a state guard, carried as a `precondition` Filter on the request line (`?precondition=`), NOT in the body; it reuses this flat-AND `Filter` grammar and faults `precondition-failed`. See the guard rule on `put`.
 
-- `sort` — Server-side ordering — an ordered list of sort keys, primary first, each next breaking ties (offered iff `ListCaps.sort`); a `sort` on a scope advertising `sort: false` faults `400` (`invalid-parameter`).
+- `sort` — Server-side ordering — an ordered list of sort keys, primary first, each next breaking ties (offered iff `EnumerateCaps.sort`); a `sort` on a scope advertising `sort: false` faults `400` (`invalid-parameter`).
+- `limit` — The most members `items` carries, bounded by the advertised `maxLimit`; absent, the service chooses. `0` sends none and always opens the channel; below `0` faults `400` (`invalid-parameter`). The channel's own pages are sized by each `pull`'s `limit`.
 
-The history of one resource — id-targeted like `get`, list-shaped like `list`. `select` controls payload (ids-only vs full representations). Snapshot — `--format page` only; `jsonl` and `sse` fault `400`.
+```
+The history of one resource, oldest first: its first revisions, and a channel holding them all. `GET /{id}/-/revisions`. `select` controls payload (ids-only vs full representations).
+```
 
 <a id="revisions"></a>
 
 ### `revisions`
 
-The history of one resource — id-targeted like `get`, list-shaped like `list`.
+The history of one resource — its first revisions, and a channel holding them all.
+
+> **Normative.** `revisions` is a channel factory, as `enumerate` is ([enumerate](#enumerate)), and follows its rules for the channel, the cursor and `limit` (`0` opens the channel only; below `0` faults `400` `invalid-parameter`): it answers with a [ResourcePage](#ResourcePage), the first revisions in `items` and, when more remain or `limit` is `0`, a finite, `Ephemeral` channel holding every revision from the first, read with `pull`, with a `cursor` where `items` stops. The projection travels once, on the `revisions` request; a `pull` carries only a position and a window size. The answer MUST carry `Cache-Control: no-store`.
 
 ```lumen
 fn revisions(
     resource: unpinned<any>,
     select?:  selector,
-    request?: ReadRequest
-  ) -> snapshot<Resource>
+    limit?:   integer
+  ) -> Page<ProjectedResource>
 ```
 
 | Parameter | Type | Description |
 |---|---|---|
 | `resource` | `unpinned<any>` | The resource whose history to read. |
 | `select?` | `selector` | Projection per revision — ids-only vs full representations. |
-| `request?` | `ReadRequest` | Streaming controls — resume cursor, limit, transport (`page` only). |
+| `limit?` | `integer` | The most revisions `items` carries; `0` sends none and always opens the channel. |
 
-**Returns** `snapshot<Resource>` — An untyped representation — `rep<any>`. Used where the body type is unknown or open (a mixed listing, a generic read).
+**Returns** `Page<ProjectedResource>` — One window of a sequence — some values, and how to get the rest.
 
 **Read-shaping & patch bodies (shared by the reads above).**
 
@@ -1957,7 +2069,7 @@ A read projection over a representation — include/omit subtrees (JSON Pointer)
 
 > **Normative.** Query-string encoding — the three fields lower to the baseline params `?include=`, `?omit=` (comma-separated JSON Pointers) and `?expand=` (comma-separated names), matching the CLI `--include` / `--omit` / `--expand` flags; a leading `/` on a pointer is optional. `?select=<URL-encoded selector JSON>` is the complete form (the CLI `--select` shorthand), accepted for tooling and for a pointer that contains a literal comma. `type`/`id` are never dropped.
 
-> **Normative.** COMBINE RULES. `include` applies first, then `omit` SUBTRACTS from the included set. An array projection COMPACTS — surviving elements keep their relative order and reindex from 0 (no holes, no null-fill), so a projection is always valid JSON. A pointer that does not resolve CONTRIBUTES NOTHING and does NOT fault (an `include` of an absent path yields nothing; an `omit` of one removes nothing) — consistent with a filter's no-match-on-absence ([listCondition](#listCondition)) and non-brittle across revisions. `expand` inlines a ref-bearing member's target in place of the ref; an UNKNOWN or unexpandable name faults `400` (`invalid-parameter`). The `?select=` JSON form and the `?include=`/`?omit=`/`?expand=` params are ONE selector in two encodings, accepted identically on `get`, `list` and `revisions`; supplying BOTH forms in one request faults `400` (`invalid-parameter`, ambiguous). The advertised expandable-name set (a `GetCaps` field) defers to 0.2.4.
+> **Normative.** COMBINE RULES. `include` applies first, then `omit` SUBTRACTS from the included set. An array projection COMPACTS — surviving elements keep their relative order and reindex from 0 (no holes, no null-fill), so a projection is always valid JSON. A pointer that does not resolve CONTRIBUTES NOTHING and does NOT fault (an `include` of an absent path yields nothing; an `omit` of one removes nothing) — consistent with a filter's no-match-on-absence ([listCondition](#listCondition)) and non-brittle across revisions. `expand` inlines a ref-bearing member's target in place of the ref; an UNKNOWN or unexpandable name faults `400` (`invalid-parameter`). The `?select=` JSON form and the `?include=`/`?omit=`/`?expand=` params are ONE selector in two encodings, accepted identically on `show`, `enumerate` and `revisions`; supplying BOTH forms in one request faults `400` (`invalid-parameter`, ambiguous). The advertised expandable-name set (a `ShowCaps` field) defers to 0.2.4.
 
 ```lumen
 type selector {
@@ -2017,7 +2129,7 @@ An ordered list of JSON Patch operations — the `patch` body, and a change-even
 type JsonPatch = [ JsonPatchOp ]
 ```
 
-The request body of `create` and `put`. Its WRITABLE members are the representation a writer supplies — `type`, an optional `authority`, the `body`, optional `metadata`. `create` also reads `requestedId`, the caller-proposed identity; `put` REFUSES `requestedId` `400` (`invalid-parameter`) — it is a `create`-only input, not a representation member, and the URL is authoritative on `put` ([put](#put)). The remaining representation members — `id`, `createdAt`, `provenance`, `storageClass`, `retired` — are ADMITTED so a `get` → `put` round-trip of a whole [rep](#rep) validates against this schema, but they are IGNORED on `put` (service-managed, or URL-authoritative for `id`) and REFUSED on `create` (a closed input: a writer forges no identity or service value at birth — propose an id via `requestedId`, never a bare `id`). So the schema is the full representation plus `requestedId`; the per-member write rules are [put](#put)/§472, not the shape. Media type `application/json`.
+The request body of `create` and `put`. Its WRITABLE members are the representation a writer supplies — `type`, an optional `authority`, the `body`, optional `metadata`. `create` also reads `requestedId`, the caller-proposed identity; `put` REFUSES `requestedId` `400` (`invalid-parameter`) — it is a `create`-only input, not a representation member, and the URL is authoritative on `put` ([put](#put)). The remaining representation members — `id`, `createdAt`, `provenance`, `storageClass`, `retired` — are ADMITTED so a `show` → `put` round-trip of a whole [rep](#rep) validates against this schema, but they are IGNORED on `put` (service-managed, or URL-authoritative for `id`) and REFUSED on `create` (a closed input: a writer forges no identity or service value at birth — propose an id via `requestedId`, never a bare `id`). So the schema is the full representation plus `requestedId`; the per-member write rules are [put](#put)/§472, not the shape. Media type `application/json`.
 
 <a id="WriteBody"></a>
 
@@ -2101,11 +2213,11 @@ One flat field condition.
 
 > **Normative.** Field paths are root-addressed `FieldPath` ARRAYS (`["body","status"]`, `["metadata","x"]`, `["type"]`) — the array disambiguates a key that itself contains a dot, and the first segment names a root member: one of the resource's CLOSED envelope fields ([rep](#rep) — `id`, `authority`, `type`, `body`, `metadata`, `provenance`, `createdAt`, `storageClass`, `retired`), consistent with root-addressed `patch`/`selector`. NOT a dotted string.
 
-> **Normative.** The filterable roots are EXACTLY that closed envelope. A first segment that is not one of those fields faults `400` (`invalid-parameter`) — a malformed filter, not an unsatisfied one; an EMPTY path (`[]`) names no root and is malformed the same way (`400` `invalid-parameter`) — and a scope MUST NOT resolve it against the body (so a filter on `["id"]` names the resource's identity, never a body member called `id`). A first segment that IS an envelope field but whose named sub-member is absent on a given resource is a NO-MATCH for that resource, not a fault. The same grammar and roots govern `list`'s `where`, `export`'s `where`, and a write's `precondition`.
+> **Normative.** The filterable roots are EXACTLY that closed envelope. A first segment that is not one of those fields faults `400` (`invalid-parameter`) — a malformed filter, not an unsatisfied one; an EMPTY path (`[]`) names no root and is malformed the same way (`400` `invalid-parameter`) — and a scope MUST NOT resolve it against the body (so a filter on `["id"]` names the resource's identity, never a body member called `id`). A first segment that IS an envelope field but whose named sub-member is absent on a given resource is a NO-MATCH for that resource, not a fault. The same grammar and roots govern `enumerate`'s `where`, `export`'s `where`, and a write's `precondition`.
 
-> **Normative.** Wire encoding — every protocol DU is INTERNALLY-TAGGED with a `kind` discriminator = the arm name in kebab-case (the convention of [Outcome](#Outcome), [ChangeEvent](#ChangeEvent)), NEVER externally-tagged (`{"compare":{…}}`). A condition is `{"kind":"compare","field":["body","status"],"op":"eq","value":…}`; a flat `Filter` is a JSON array of them. list and the stdlib `query` share this one encoding. On the query string the baseline floor every scope accepts is the URL-encoded JSON of this `Filter` array — for both `?where=` (list) and `?precondition=` (the write state guard). For `?where=` ONLY, a scope MAY ALSO advertise ([ListCaps](#ListCaps) `compactFilter`) a compact `field op value` dialect (comma-separated conditions, `/`-separated field paths) for the common `compare`/`has`/`missing` subset — a human-typable convenience, never required, with the gnarly arms (`matches`, `contains*`, array-valued `in`) staying JSON or going to the stdlib `query`. `?precondition=` is JSON-only — it is machine-generated, never the compact dialect.
+> **Normative.** Wire encoding — every protocol DU is INTERNALLY-TAGGED with a `kind` discriminator = the arm name in kebab-case (the convention of [Outcome](#Outcome), [ChangeEvent](#ChangeEvent)), NEVER externally-tagged (`{"compare":{…}}`). A condition is `{"kind":"compare","field":["body","status"],"op":"eq","value":…}`; a flat `Filter` is a JSON array of them. `enumerate` and the stdlib `query` share this one encoding. On the query string the baseline floor every scope accepts is the URL-encoded JSON of this `Filter` array — for both `?where=` (enumerate) and `?precondition=` (the write state guard). For `?where=` ONLY, a scope MAY ALSO advertise ([EnumerateCaps](#EnumerateCaps) `compactFilter`) a compact `field op value` dialect (comma-separated conditions, `/`-separated field paths) for the common `compare`/`has`/`missing` subset — a human-typable convenience, never required, with the gnarly arms (`matches`, `contains*`, array-valued `in`) staying JSON or going to the stdlib `query`. `?precondition=` is JSON-only — it is machine-generated, never the compact dialect.
 
-> **Normative.** COMPARISON IS BY THE VALUE'S INTRINSIC JSON TYPE — not by a declared field type, and not lexically — so `body` stays uninterpreted ([rep](#rep)). `eq`/`ne` compare by JSON VALUE: for a scalar this is type-AND-value (`1` the number ≠ `"1"` the string), for a structured value it is deep JSON equality. The ordering operators `lt`/`le`/`gt`/`ge` (and `sort`, [SortKey](#SortKey)) use ONE JSON-SCALAR TOTAL ORDER: `null` < `false` < `true` < number < string, where numbers order NUMERICALLY (`2 < 10`, on the exact value the round-trip guarantee preserves, [rep](#rep)) and strings order by UNICODE CODE POINT. A structured value (object or array) is UNORDERED — it NO-MATCHES an ordering operator, and `sort` places it consistently. This holds identically for `list`'s `where`, a write `precondition`, and the stdlib `query`. Locale-aware collation is a future ADVERTISED capability, never the baseline.
+> **Normative.** COMPARISON IS BY THE VALUE'S INTRINSIC JSON TYPE — not by a declared field type, and not lexically — so `body` stays uninterpreted ([rep](#rep)). `eq`/`ne` compare by JSON VALUE: for a scalar this is type-AND-value (`1` the number ≠ `"1"` the string), for a structured value it is deep JSON equality. The ordering operators `lt`/`le`/`gt`/`ge` (and `sort`, [SortKey](#SortKey)) use ONE JSON-SCALAR TOTAL ORDER: `null` < `false` < `true` < number < string, where numbers order NUMERICALLY (`2 < 10`, on the exact value the round-trip guarantee preserves, [rep](#rep)) and strings order by UNICODE CODE POINT. A structured value (object or array) is UNORDERED — it NO-MATCHES an ordering operator, and `sort` places it consistently. This holds identically for `enumerate`'s `where`, a write `precondition`, and the stdlib `query`. Locale-aware collation is a future ADVERTISED capability, never the baseline.
 
 ```lumen
 type listCondition = union {
@@ -2145,13 +2257,13 @@ A field path as a segment array (disambiguates dotted keys); selector/patch keep
 type FieldPath = [ string ]
 ```
 
-One ordering term for `list` — a field to order by, and the direction. A `[SortKey]` is lexicographic: the first key is primary, each next breaks ties. Server-side sort is offered iff [ListCaps](#ListCaps) `sort`.
+One ordering term for `enumerate` — a field to order by, and the direction. A `[SortKey]` is lexicographic: the first key is primary, each next breaks ties. Server-side sort is offered iff [EnumerateCaps](#EnumerateCaps) `sort`.
 
 <a id="SortKey"></a>
 
 ### `SortKey`
 
-One ordering term for `list` — a field to order by, and the direction.
+One ordering term for `enumerate` — a field to order by, and the direction.
 
 > **Normative.** `field` is a root-addressed `FieldPath` over the resource envelope, exactly as a `Filter` condition's `field`; a first segment that is not an envelope field faults `400` (`invalid-parameter`), the same malformed-field rule as `Filter`. Ordering uses the JSON-scalar total order defined for `listCondition`'s ordering operators ([listCondition](#listCondition)) — `null` < `false` < `true` < number (NUMERICALLY) < string (by code point); a structured value is unordered. A resource MISSING the `field`, or carrying a structured value there, is ordered consistently and sorts BEFORE all present scalar values under `asc` (and after them under `desc`); it does not fault.
 
@@ -2379,7 +2491,7 @@ type ChangeContent = union {
 
 **The export format (JSON Lines: begin, representations, end).**
 
-A begin record, one Resource record per line (literally the result of `get` — a full representation, or every revision under `--revisions`), then an end record. A reader refuses a file that ends without the end record.
+A begin record, one Resource record per line (literally the result of `show` — a full representation, or every revision under `--revisions`), then an end record. A reader refuses a file that ends without the end record.
 
 One line of an export. The export is a strict in-order serialization, so a record's POSITION in the stream is its ordinal — the resume key a resumable `import` acks against ([import](#import)). No ordinal field is added to the record: its position carries it, anchored on import by the request's `fromOrdinal` when the stream is chunked across requests. `ExportBegin` carries the changefeed cut the export was taken at.
 
@@ -2459,11 +2571,11 @@ Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource li
 
 Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource line each, `ExportEnd`).
 
-> **Normative.** `export` honors only `after`, `limit` and `format` of `request` ([ReadRequest](#ReadRequest)); `request.filter`, `request.select` and `request.from` are rejected `400` — filtering and projection are the op's own `where`/`select`, and a snapshot resumes by cut `Cursor`, not a fresh ordinal. The success media type is `application/jsonl` — `export` is jsonl-native, self-framed by `ExportBegin`/`ExportEnd`; `format` other than `jsonl` (including `page`) faults `400`, since a backup is a stream, not a windowed `Page`.
+> **Normative.** `export` honors only `after`, `limit` and `format` of `request` ([ReadRequest](#ReadRequest)); `request.filter`, `request.select` and `request.from` are rejected `400` — filtering and projection are the op's own `where`/`select`, and `export` resumes by cut `Cursor`, not a fresh ordinal. The success media type is `application/jsonl` — `export` is jsonl-native, self-framed by `ExportBegin`/`ExportEnd`; `format` other than `jsonl` (including `page`) faults `400`, since a backup is a stream, not a windowed `Page`.
 
 > **Normative.** `where`/`select` are the op's projection and are legal ONLY on a current-state export. A `--revisions` (history) export REFUSES either (`400`): a true backup is neither filtered nor projected, so every revision and the `previousRevision` chain survive intact. A current-state export that carries `where`/`select` IS a projection, not a faithful backup, so its `ExportBegin` sets `partial: true` ([ExportBegin](#ExportBegin)); an unprojected current-state export, and every `--revisions` export, omits `partial`.
 
-> **Normative.** `select` is honored iff the scope advertises it ([ExportCaps](#ExportCaps) `selector`), exactly as `get`/`list`/`pull` advertise their own selector per-op — selector support MAY differ across reads. A scope advertising `selector: false` faults a `select` request `400` (`invalid-parameter`): the capability is advertised, so a client reads it and omits `select` rather than being refused.
+> **Normative.** `select` is honored iff the scope advertises it ([ExportCaps](#ExportCaps) `selector`), exactly as `show`/`enumerate`/`pull` advertise their own selector per-op — selector support MAY differ across reads. A scope advertising `selector: false` faults a `select` request `400` (`invalid-parameter`): the capability is advertised, so a client reads it and omits `select` rather than being refused.
 
 > **Normative.** An export CUT ACROSS REQUESTS by `limit`/`after` (resumed by cut `Cursor` — NOT a windowed `Page`, since `export` is jsonl and never paged) frames its chunks as a resumable `import` reassembles them ([ExportEnd](#ExportEnd)): `ExportBegin` opens the FIRST chunk only; a non-final chunk hands its resume point to the next in the `BDP-Cursor` response header (Appendix D.6) — the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7), since a jsonl stream has no envelope to hold it — and omits `ExportEnd`; the FINAL chunk carries `ExportEnd` and no `BDP-Cursor`, its `count` the WHOLE export (every Resource line across all chunks), which is the figure a reassembling reader validates `count` against. An intermediate chunk is a PREFIX: no `ExportBegin`, no `ExportEnd`, re-offered from by `after`.
 
@@ -2474,7 +2586,7 @@ fn export(
     select?:    selector,
     revisions?: bool,
     request?:   ReadRequest
-  ) -> snapshot<ExportRecord>
+  ) -> jsonl<ExportRecord>
 ```
 
 | Parameter | Type | Description |
@@ -2485,7 +2597,7 @@ fn export(
 | `revisions?` | `bool` | Emit every revision in order (a true backup) instead of current state. |
 | `request?` | `ReadRequest` | Streaming controls — resume cursor, limit. |
 
-**Returns** `snapshot<ExportRecord>` — One line of an export.
+**Returns** `jsonl<ExportRecord>` — One line of an export.
 
 - `where` — Restrict the export to matching resources — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `partial` (see [Filter](#Filter), [ExportBegin](#ExportBegin)).
 - `select` — Project each exported resource — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `partial` ([ExportBegin](#ExportBegin)). Honored iff the scope advertises [ExportCaps](#ExportCaps) `selector`; a scope advertising `selector: false` faults `400`.
@@ -2658,7 +2770,7 @@ The bulk write path — put/create under If-Match with id remap.
 ```lumen
 command import(
     scope:        Scope,
-    records:      [ExportRecord],
+    records:      jsonl<ExportRecord>,
     strategy?:    ImportStrategy,
     importId?:    ImportId,
     fromOrdinal?: Ordinal
@@ -2668,7 +2780,7 @@ command import(
 | Parameter | Type | Description |
 |---|---|---|
 | `scope` | `Scope` | The scope to import into. |
-| `records` | `[ExportRecord]` | The export records to apply — `ExportBegin`, the `Resource`s, `ExportEnd` (see [ExportRecord](#ExportRecord)). |
+| `records` | `jsonl<ExportRecord>` | The export records to apply — `ExportBegin`, the `Resource`s, `ExportEnd` (see [ExportRecord](#ExportRecord)). |
 | `strategy?` | `ImportStrategy` | How to merge, and whether to remap ids (see [ImportStrategy](#ImportStrategy)). |
 | `importId?` | `ImportId` | The resumable-import session this batch belongs to — minted by the caller, constant across every request of one import. |
 | `fromOrdinal?` | `Ordinal` | The absolute stream ordinal of `records[0]`; `records[i]` is ordinal `fromOrdinal + i`. |
@@ -2685,8 +2797,8 @@ Each primitive is defined once, at its anchor; this is the index, plus the disco
 
 | primitive | target | defined in |
 |---|---|---|
-| `get` | resource | §1.2 |
-| `list` | scope | §3.1 |
+| `show` | resource | §1.2 |
+| `enumerate` | scope | §3.1 |
 | `pull` | channel | §2.2 |
 | `create` | scope | §3.1 |
 | `put` | resource | §3.1 |
@@ -2698,14 +2810,14 @@ Each primitive is defined once, at its anchor; this is the index, plus the disco
 | `export` | scope | §3.2 |
 | `import` | scope | §3.2 |
 
-NO TIERS. A scope advertises WHICH primitives it offers, à la carte, through a well-known discovery resource. `get` and discovery are the mandatory floor; every other primitive is present iff advertised. A request for an un-offered primitive is refused `capability-not-supported`; an optional feature is never half-present. The stdlib operations (apply = batch, eval = query) are not advertised in core; discovering installed operations is a stdlib-profile concern. `call` advertises in core — the invoke mechanism is Core, only the callable catalog an operation names is per-extension.
+NO TIERS. A scope advertises WHICH primitives it offers, à la carte, through a well-known discovery resource. `show` and discovery are the mandatory floor; every other primitive is present iff advertised. A request for an un-offered primitive is refused `capability-not-supported`; an optional feature is never half-present. The stdlib operations (apply = batch, eval = query) are not advertised in core; discovering installed operations is a stdlib-profile concern. `call` advertises in core — the invoke mechanism is Core, only the callable catalog an operation names is per-extension.
 
 Well-known resources (addressed by convention):
 
 - `/sys/changes` — the scope's changefeed Channel (source; `pullSchema` = `ChangeEvent`).
-- `/sys/capabilities` — the scope's discovery resource: `get` it for the scope's `Capabilities` (below). With `get` and the `GET /` ServiceDescriptor, it is the floor.
+- `/sys/capabilities` — the scope's discovery resource: `show` it for the scope's `Capabilities` (below). With `show` and the `GET /` ServiceDescriptor, it is the floor.
 
-The bounded discovery signpost returned by `GET /` (a scope's base URL) — a THIN envelope that names the protocol and LINKS to the rest, never embedding it. With `get` and `/sys/capabilities`, it is the mandatory floor.
+The bounded discovery signpost returned by `GET /` (a scope's base URL) — a THIN envelope that names the protocol and LINKS to the rest, never embedding it. With `show` and `/sys/capabilities`, it is the mandatory floor.
 
 <a id="ServiceDescriptor"></a>
 
@@ -2713,7 +2825,7 @@ The bounded discovery signpost returned by `GET /` (a scope's base URL) — a TH
 
 The bounded discovery signpost returned by `GET /` (a scope's base URL).
 
-> **Normative.** `GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope list moved to `/-/list`. The MANDATORY floor is two ALWAYS-SERVED routes — `GET /` (this descriptor) and `GET /sys/capabilities`; every scope answers both. `GET /bdp/openapi` is an OPTIONAL route (advertised by `serviceDesc?`; absent ⇒ not offered), NOT part of the mandatory floor. All three are nonetheless FIXED well-known PATHS a client MAY hardcode as stable addresses: path STABILITY (these addresses are never discovered) is distinct from route EXISTENCE (only the two floor routes are guaranteed to answer; `/bdp/openapi` answers only where offered). The `links` (and their `Link`-header mirror, RFC 8288) are an OPTIONAL relation-following convenience over those paths — the body is authoritative; the `Link` header is a hint and MAY relocate the `base`.
+> **Normative.** `GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope's resources are enumerated at `/-/enumerate`. The MANDATORY floor is two ALWAYS-SERVED routes — `GET /` (this descriptor) and `GET /sys/capabilities`; every scope answers both. `GET /bdp/openapi` is an OPTIONAL route (advertised by `serviceDesc?`; absent ⇒ not offered), NOT part of the mandatory floor. All three are nonetheless FIXED well-known PATHS a client MAY hardcode as stable addresses: path STABILITY (these addresses are never discovered) is distinct from route EXISTENCE (only the two floor routes are guaranteed to answer; `/bdp/openapi` answers only where offered). The `links` (and their `Link`-header mirror, RFC 8288) are an OPTIONAL relation-following convenience over those paths — the body is authoritative; the `Link` header is a hint and MAY relocate the `base`.
 
 ```lumen
 type ServiceDescriptor = {
@@ -2787,15 +2899,15 @@ type ServiceLinks = {
 | `serviceDoc?` | `AbsoluteHttpUrl` | RFC 8631 `service-doc` — human-readable documentation. |
 | `changes?` | `AbsoluteHttpUrl` | `changes` (BDP extension relation `tag:bdp.dev,2026:rel/changes`) — the scope's changefeed Channel (`/sys/changes`). |
 
-What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource. It carries the CORE primitive capabilities (`core`), à la carte — a primitive is supported iff its capability is present — and the scope-wide traits that are not per-primitive (`scope`). The installed type / operation / channel surface is NOT advertised here; a typed catalog of it is a stdlib-profile concern, not Core's.
+What a scope advertises through discovery — read it by `show` on the well-known `/sys/capabilities` resource. It carries the CORE primitive capabilities (`core`), à la carte — a primitive is supported iff its capability is present — and the scope-wide traits that are not per-primitive (`scope`). The installed type / operation / channel surface is NOT advertised here; a typed catalog of it is a stdlib-profile concern, not Core's.
 
 <a id="Capabilities"></a>
 
 ### `Capabilities`
 
-What a scope advertises through discovery — read it by `get` on the well-known `/sys/capabilities` resource.
+What a scope advertises through discovery — read it by `show` on the well-known `/sys/capabilities` resource.
 
-> **Normative.** Every scope offers `get` and a readable `/sys/capabilities`. A caller reads it once and relies on it: a primitive is supported iff its capability is present; a request that needs an un-offered primitive is refused `capability-not-supported` (the enforce side of this advertisement), and an optional feature is never half-present.
+> **Normative.** Every scope offers `show` and a readable `/sys/capabilities`. A caller reads it once and relies on it: a primitive is supported iff its capability is present; a request that needs an un-offered primitive is refused `capability-not-supported` (the enforce side of this advertisement), and an optional feature is never half-present.
 
 ```lumen
 type Capabilities is Bead {
@@ -2809,7 +2921,7 @@ type Capabilities is Bead {
 | `core` | `CoreCapabilities` | The base (`core`) primitive capabilities — what every BDP caller can use by name. |
 | `scope` | `ScopeCapabilities` | Scope-wide traits that are not per-primitive — storage classes and the revision model. |
 
-The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `get` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. (The read page ceiling `maxLimit` is the exception — an over-`maxLimit` `limit` CLAMPS to `maxLimit` items + a resume cursor rather than declining: a ceiling a read pages past, not a bound it faults on.) These are the core primitives that advertise in the core record, `call` among them: the invoke MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are not advertised here; discovering which operations a scope installs is a stdlib-profile concern.
+The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `show` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. (The read page ceiling `maxLimit` is the exception — an over-`maxLimit` `limit` CLAMPS to `maxLimit` items + a resume cursor rather than declining: a ceiling a read pages past, not a bound it faults on.) These are the core primitives that advertise in the core record, `call` among them: the invoke MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. The stdlib operations (`apply` = batch, `eval` = query) are not advertised here; discovering which operations a scope installs is a stdlib-profile concern.
 
 <a id="CoreCapabilities"></a>
 
@@ -2821,8 +2933,8 @@ The `core` primitive capabilities, à la carte.
 
 ```lumen
 type CoreCapabilities = {
-  get:        GetCaps,
-  list?:      ListCaps,
+  show:       ShowCaps,
+  enumerate?: EnumerateCaps,
   pull?:      PullCaps,
   create?:    CreateCaps,
   put?:       PutCaps,
@@ -2838,8 +2950,8 @@ type CoreCapabilities = {
 
 | Member | Type | Description |
 |---|---|---|
-| `get` | `GetCaps` | Always present — point reads are the floor. See [GetCaps](#GetCaps). |
-| `list?` | `ListCaps` | Present iff `list` is offered. See [ListCaps](#ListCaps). |
+| `show` | `ShowCaps` | Always present — point reads are the floor. See [ShowCaps](#ShowCaps). |
+| `enumerate?` | `EnumerateCaps` | Present iff `enumerate` is offered. See [EnumerateCaps](#EnumerateCaps). |
 | `pull?` | `PullCaps` | Present iff the `pull` OPERATION is offered — this advertises the operation, not a channel inventory. |
 | `create?` | `CreateCaps` | Present iff `create` is offered. See [CreateCaps](#CreateCaps). |
 | `put?` | `PutCaps` | Present iff `put` is offered. See [PutCaps](#PutCaps). |
@@ -2862,7 +2974,7 @@ A scope's scope-wide traits — the capabilities that are not per-primitive. Sto
 
 A scope's scope-wide traits — the capabilities that are not per-primitive.
 
-> **Normative.** THE SCOPE-WIDE TRAITS DO NOT COMBINE FREELY. `versioned` ([RevisionModel](#RevisionModel)) with `reusable` ([IdModel](#IdModel)) is FORBIDDEN, and a scope MUST NOT advertise that pair. Such a scope would keep a tombstone revision and then re-admit the id, so [revisions](#revisions) at that id would answer with the history of TWO unrelated resources — contradicting its own definition, "the history of one resource" — and the `previousRevision` chain, the basis for compensation, would walk across the boundary into a resource the caller never named. A pinned `get` under `?revision=` would likewise resolve one id to two different resources. The prohibition is a consequence of what a revision chain MEANS, not of any implementation's behaviour. So `versioned` ⇒ `permanent`, and equivalently `reusable` ⇒ `unversioned`. The other three combinations are legal and each has its own read of `delete`'s `404` ([delete](#delete)): `versioned`+`permanent`, `unversioned`+`permanent`, `unversioned`+`reusable`.
+> **Normative.** THE SCOPE-WIDE TRAITS DO NOT COMBINE FREELY. `versioned` ([RevisionModel](#RevisionModel)) with `reusable` ([IdModel](#IdModel)) is FORBIDDEN, and a scope MUST NOT advertise that pair. Such a scope would keep a tombstone revision and then re-admit the id, so [revisions](#revisions) at that id would answer with the history of TWO unrelated resources — contradicting its own definition, "the history of one resource" — and the `previousRevision` chain, the basis for compensation, would walk across the boundary into a resource the caller never named. A pinned `show` under `?revision=` would likewise resolve one id to two different resources. The prohibition is a consequence of what a revision chain MEANS, not of any implementation's behaviour. So `versioned` ⇒ `permanent`, and equivalently `reusable` ⇒ `unversioned`. The other three combinations are legal and each has its own read of `delete`'s `404` ([delete](#delete)): `versioned`+`permanent`, `unversioned`+`permanent`, `unversioned`+`reusable`.
 
 ```lumen
 type ScopeCapabilities = {
@@ -2904,7 +3016,7 @@ type AliasCaps = { ...: any }
 
 A scope's revision model — a scope-wide trait, stated outright (no implicit default).
 
-> **Normative.** `versioned` ⇒ the scope mints revisions; write refs are `pinned`, pinned-revision (time-travel) `get` resolves, and the changefeed carries revisions. It also constrains the id model: `versioned` REQUIRES `permanent`, since a revision chain may not span two resources under one id ([ScopeCapabilities](#ScopeCapabilities)). `unversioned` ⇒ the scope mints no revisions; `rev` is absent everywhere, write refs relax to `unpinned`, and every revision-dependent behaviour relaxes scope-wide. `unversioned` leaves the id model free — both `permanent` and `reusable` are legal with it.
+> **Normative.** `versioned` ⇒ the scope mints revisions; write refs are `pinned`, pinned-revision (time-travel) `show` resolves, and the changefeed carries revisions. It also constrains the id model: `versioned` REQUIRES `permanent`, since a revision chain may not span two resources under one id ([ScopeCapabilities](#ScopeCapabilities)). `unversioned` ⇒ the scope mints no revisions; `rev` is absent everywhere, write refs relax to `unpinned`, and every revision-dependent behaviour relaxes scope-wide. `unversioned` leaves the id model free — both `permanent` and `reusable` are legal with it.
 
 ```lumen
 type RevisionModel = "versioned" | "unversioned"
@@ -2918,7 +3030,7 @@ A scope's id model — a scope-wide trait, stated outright (no implicit default)
 
 A scope's id model — a scope-wide trait, stated outright (no implicit default).
 
-> **Normative.** `permanent` ⇒ a retired id is never reused. An unpinned inbound reference to it resolves to the tombstone and faults `410 Gone`; `create` at that id faults `identity-taken`, and so does a `put` under `ifAbsent`, which asserts the id is free; a bare `put` instead TARGETS the retired resource and faults `410` — rooting cannot discriminate, since every `put` is id-rooted, so the guard is what does ([put](#put)). Where the scope is also `versioned`, a client that wants to read what the resource WAS pins a revision; the id alone only reaches the tombstone. `reusable` ⇒ a retired id MAY be minted again, and REQUIRES `unversioned` ([ScopeCapabilities](#ScopeCapabilities)). `get` of a retired id faults `404`, a later `create` at that id succeeds, and an unpinned inbound reference MAY therefore resolve to an UNRELATED resource. Pinning is NOT the remedy here and must not be offered as one: a `reusable` scope mints no revisions, so there is no pinned form of the reference to hold. On such a scope a reference cannot be made to survive a delete at all, and a client that needs one must carry identity the scope's ids do not supply.
+> **Normative.** `permanent` ⇒ a retired id is never reused. An unpinned inbound reference to it resolves to the tombstone and faults `410 Gone`; `create` at that id faults `identity-taken`, and so does a `put` under `ifAbsent`, which asserts the id is free; a bare `put` instead TARGETS the retired resource and faults `410` — rooting cannot discriminate, since every `put` is id-rooted, so the guard is what does ([put](#put)). Where the scope is also `versioned`, a client that wants to read what the resource WAS pins a revision; the id alone only reaches the tombstone. `reusable` ⇒ a retired id MAY be minted again, and REQUIRES `unversioned` ([ScopeCapabilities](#ScopeCapabilities)). `show` of a retired id faults `404`, a later `create` at that id succeeds, and an unpinned inbound reference MAY therefore resolve to an UNRELATED resource. Pinning is NOT the remedy here and must not be offered as one: a `reusable` scope mints no revisions, so there is no pinned form of the reference to hold. On such a scope a reference cannot be made to survive a delete at all, and a client that needs one must carry identity the scope's ids do not supply.
 
 > **Normative.** The id model is declared, never inferred, and a scope states it outright like its revision model. `permanent` is not a floor every provider can hold: a scope projecting an existing system whose id allocation it does not control is expected to state `reusable` rather than claim a guarantee it cannot keep. Stating `reusable` is conformant; claiming `permanent` and reusing an id is not.
 
@@ -2928,14 +3040,14 @@ A scope's id model — a scope-wide trait, stated outright (no implicit default)
 type IdModel = "permanent" | "reusable"
 ```
 
-<a id="GetCaps"></a>
+<a id="ShowCaps"></a>
 
-### `GetCaps`
+### `ShowCaps`
 
-Limits advertised for `get`.
+Limits advertised for `show`.
 
 ```lumen
-type GetCaps = {
+type ShowCaps = {
   selector: bool
 }
 ```
@@ -2944,14 +3056,14 @@ type GetCaps = {
 |---|---|---|
 | `selector` | `bool` | Whether a `select` projection is honored on a read. |
 
-<a id="ListCaps"></a>
+<a id="EnumerateCaps"></a>
 
-### `ListCaps`
+### `EnumerateCaps`
 
-Limits advertised for `list`.
+Limits advertised for `enumerate`.
 
 ```lumen
-type ListCaps = {
+type EnumerateCaps = {
   conditions: [ConditionKind],
   selector:   bool,
   sort:       bool,
@@ -2970,13 +3082,13 @@ type ListCaps = {
 
 - `sort` — Whether server-side `sort` (the `?sort=` ordering param, a `[SortKey]`) is offered. A scope advertising `false` faults `400` (`invalid-parameter`) on a `sort` request; one advertising `true` MUST honor the ordering and MUST NOT silently ignore it (the advertised-capability-governs-behaviour rule, [CoreCapabilities](#CoreCapabilities)).
 
-One operator in the low-bar `list` filter. The richer filter / query language is a corelib (query extension) capability, not core.
+One operator in the low-bar `enumerate` filter. The richer filter / query language is a corelib (query extension) capability, not core.
 
 <a id="ConditionKind"></a>
 
 ### `ConditionKind`
 
-One operator in the low-bar `list` filter.
+One operator in the low-bar `enumerate` filter.
 
 > **Normative.** Each value IS the wire `kind` discriminator — the kebab-cased [listCondition](#listCondition) arm name (e.g. the `containsAny` arm is advertised and sent as `contains-any`, `isType` as `is-type`), per the internally-tagged DU encoding ([Filter](#Filter)). A scope advertises and accepts the same spelling.
 
@@ -3028,7 +3140,7 @@ type CreateCaps = {
 
 - `clientProposedId` — Whether a caller-proposed id (`requestedId`) is honored. One bool across both [RequestedId](#RequestedId) arms — a scope advertising `true` MAY support a subset (e.g. `exact` but not `prefix`) and declines an unsupported arm `400`; per-arm support is discovered by proposing ([create](#create)).
 
-Limits advertised for `put` — which write guards it honors. The `precondition` operator set is ⊆ [ListCaps](#ListCaps) `conditions`.
+Limits advertised for `put` — which write guards it honors. The `precondition` operator set is ⊆ [EnumerateCaps](#EnumerateCaps) `conditions`.
 
 <a id="PutCaps"></a>
 
@@ -3054,7 +3166,7 @@ type PutCaps = {
 
 ### `PatchCaps`
 
-Limits advertised for `patch`. The `precondition` operator set is ⊆ [ListCaps](#ListCaps) `conditions`.
+Limits advertised for `patch`. The `precondition` operator set is ⊆ [EnumerateCaps](#EnumerateCaps) `conditions`.
 
 ```lumen
 type PatchCaps = {
@@ -3072,7 +3184,7 @@ type PatchCaps = {
 
 ### `DeleteCaps`
 
-Limits advertised for `delete`. The `precondition` operator set is ⊆ [ListCaps](#ListCaps) `conditions`.
+Limits advertised for `delete`. The `precondition` operator set is ⊆ [EnumerateCaps](#EnumerateCaps) `conditions`.
 
 ```lumen
 type DeleteCaps = {
@@ -3111,7 +3223,7 @@ type RevisionsCaps = {
 |---|---|---|
 | `selector` | `bool` | Whether a `select` projection is honored on `revisions`. |
 
-- `selector` — Whether a `select` projection is honored on `revisions` — advertised per-op, as `get`/`list`/`export` advertise their own. A scope advertising `selector: false` faults a `select` request `400` (`invalid-parameter`).
+- `selector` — Whether a `select` projection is honored on `revisions` — advertised per-op, as `show`/`enumerate`/`export` advertise their own. A scope advertising `selector: false` faults a `select` request `400` (`invalid-parameter`).
 
 <a id="ExportCaps"></a>
 
@@ -3129,7 +3241,7 @@ type ExportCaps = {
 | Member | Type | Description |
 |---|---|---|
 | `revisions` | `bool` | Whether the export can include prior revisions (history), not only the current state. |
-| `selector` | `bool` | Whether a `select` projection is honored on the export — advertised per-op, as `get`/`list`/`pull` advertise their own. |
+| `selector` | `bool` | Whether a `select` projection is honored on the export — advertised per-op, as the other reads advertise their own. |
 
 <a id="ImportCaps"></a>
 
@@ -3263,7 +3375,7 @@ it is what `--help` and an editor's hover show. Prose under a heading is prose a
 description, so no prose edit can change a schema. Every other piece of metadata is an attribute line, `---key: value` (YAML, no space after `---`),
 directly above the declaration or member it describes. The key is a backend's namespace — one
 namespaced record per backend, no dotted keys — and a structured value is a YAML flow mapping, e.g.
-`---bdp: { kind: "primitive", primitive: "get" }`. A long value is written `---key: |` with its
+`---bdp: { kind: "primitive", primitive: "show" }`. A long value is written `---key: |` with its
 text on the following lines, indented deeper than the `---`; those lines are one paragraph and fold
 into a single line (no blank lines, no quotes needed). Three or more attributes, or one too long
 for a line, go in a `---` … `---` block instead: one YAML mapping, block style, holding the same
@@ -3271,7 +3383,7 @@ keys. The backends are the schema bundle, OpenAPI,
 Go, the reference, and the CLI.
 ```
 
-- `bdp` — protocol markers: `{ kind: "primitive", primitive: "get", id: "<uri>" }`.
+- `bdp` — protocol markers: `{ kind: "primitive", primitive: "show", id: "<uri>" }`.
 - `openapi` — projection control: `{ operationId, method, pathItem, tags, params, paramGroups, request, success, problem, responses, responseHeaders }`.
 - `jsonschema` — base-type refinements `{ format }`, `{ pattern }`, `{ minLength }`, `{ closed }`; and `{ open: true }` on a `union` declaration → OPEN lowering (the `oneOf` admits an unrecognized arm — [IdentityBasis](#IdentityBasis), [Outcome](#Outcome)), consumed by the generator, never emitted.
 - `doc` — reference-rendering mode: `{ style: "http" | "rpc" }`.
@@ -3354,18 +3466,18 @@ BDP is an HTTP protocol; this binding is normative. core.lumen is the home of al
 Three parts (see [PathString](#PathString) and the §3 route table):
 
 - **an ID space** — a resource is `/{id}`, `{id}` a free, slash-bearing string.
-- **noun roots** — `/sys/*` in-band system RESOURCES (get-addressable beads: `/sys/changes`, `/sys/capabilities`, `/sys/aliases/*`); `/bdp/*` the protocol's own fixed routes & artifacts (`/bdp/openapi` — static only).
-- **the ACTION FENCE `/-/`** — a bare `-` segment separates a resource id (left) from a protocol action or projection (right): `/{id}/-/revisions`, `/{opPath}/-/call`, `/{channel}/-/pull`, `/{channel}/-/push`; at the scope root the left side is empty, so `/-/list`, `/-/create`.
+- **noun roots** — `/sys/*` in-band system RESOURCES (show-addressable beads: `/sys/changes`, `/sys/capabilities`, `/sys/aliases/*`); `/bdp/*` the protocol's own fixed routes & artifacts (`/bdp/openapi` — static only).
+- **the ACTION FENCE `/-/`** — a bare `-` segment separates a resource id (left) from a protocol action or projection (right): `/{id}/-/revisions`, `/{opPath}/-/call`, `/{channel}/-/pull`, `/{channel}/-/push`; at the scope root the left side is empty, so `/-/enumerate`, `/-/create`, `/-/export`.
 
 The fence, not a `:verb` suffix, carries actions: an id is a free string, a `:` has URL-reference scheme ambiguity, and real-world ids already bear colons. PARSE: match the fence on the RAW path (pre-decode) as the LAST `/-/`; validate the right side against the closed, fence-free action set (else 404). No id segment may be a bare `-`: a literal hyphen-only segment is percent-encoded (`%2D`) and a write minting an unencoded one is refused, so `%2D` never forges the fence. Scope bulk actions `export`/`import` ride the fence too: `GET /-/export`, `POST /-/import`. `/bdp/*` holds static artifacts only.
 
 ## D.2 Discovery (the floor)
 
 - `GET /` → `ServiceDescriptor` ([ServiceDescriptor](#ServiceDescriptor)) — a thin signpost: `{ version, scope?, base?, links }`. The `links` repeat in a `Link` header (RFC 8288).
-- `GET /sys/capabilities` → the scope's live `Capabilities` (a `get` on a bead).
+- `GET /sys/capabilities` → the scope's live `Capabilities` (a `show` on a bead).
 - `GET /bdp/openapi` → the static OpenAPI contract.
 
-The fixed paths ARE load-bearing: a client MAY hardcode `GET /`, `GET /sys/capabilities`, `GET /bdp/openapi`. Relations are an OPTIONAL convenience mirroring them, in `links` and a `Link` response header (RFC 8288, body authoritative): `service-desc` → `/bdp/openapi` and `service-meta` → `/sys/capabilities` are the RFC 8631 registered relations (the OpenAPI location is advertised the traditional way, `Link: </bdp/openapi>; rel="service-desc"`); `service-doc` → docs; the changefeed uses the BDP extension relation `tag:bdp.dev,2026:rel/changes` → `/sys/changes` (never a bare `changes` token). The mandatory floor is `get`, `GET /`, and a readable `/sys/capabilities`.
+The fixed paths ARE load-bearing: a client MAY hardcode `GET /`, `GET /sys/capabilities`, `GET /bdp/openapi`. Relations are an OPTIONAL convenience mirroring them, in `links` and a `Link` response header (RFC 8288, body authoritative): `service-desc` → `/bdp/openapi` and `service-meta` → `/sys/capabilities` are the RFC 8631 registered relations (the OpenAPI location is advertised the traditional way, `Link: </bdp/openapi>; rel="service-desc"`); `service-doc` → docs; the changefeed uses the BDP extension relation `tag:bdp.dev,2026:rel/changes` → `/sys/changes` (never a bare `changes` token). The mandatory floor is `show`, `GET /`, and a readable `/sys/capabilities`.
 
 ## D.3 Write guards (preconditions — request line, never the body)
 
@@ -3376,7 +3488,7 @@ A guard says what must be true to proceed; it is request metadata, carried by a 
 | `create` | fail-if-exists is create's nature | `identity-taken` (409) |
 | `If-Match: "<Rev>"` | revision / OCC guard (put/patch/delete). `<Rev>` in any header is the double-quoted strong entity-tag (RFC 9110 §8.8.3). | stale ⇒ `revision-mismatch` (412) |
 | `If-None-Match: *` | create-if-absent (put) | present ⇒ `identity-taken` (409 — one id-taken status, shared with create) |
-| `?precondition=<Filter>` | STATE guard (put/patch/delete): the current resource must satisfy the flat-AND [Filter](#Filter) (the same grammar `list.where` uses, projected onto the query string) | fails ⇒ `precondition-failed` (412) |
+| `?precondition=<Filter>` | STATE guard (put/patch/delete): the current resource must satisfy the flat-AND [Filter](#Filter) (the same grammar `enumerate`'s `where` uses, projected onto the query string) | fails ⇒ `precondition-failed` (412) |
 
 ```
 A `precondition` too large for the URL budget MAY spill to an OPTIONAL, advertised
@@ -3393,12 +3505,12 @@ guard on the request line; an over-budget delete guard MAY still use the adverti
 ## D.4 Reads: projection & the POST spillover
 
 ```
-`get` `?include=`/`?omit=`/`?expand=` (or the full `?select=`), and `list` `?where=` + the selector
+`show` `?include=`/`?omit=`/`?expand=` (or the full `?select=`), and `enumerate` `?where=` + the selector
 params, project onto the query string (the selector lowers to the CLI-matching params; the flat-AND
 Filter lowers to URL-encoded JSON, or an advertised compact dialect), giving a projected read its
 own cacheable URL. When the query string overruns the URL budget, the read MAY re-send under the
 fence as a body-form carrying the `ReadRequest`: where `bodyFormSpill` is advertised a service
-answers `POST` (`/-/list`, `/{id}/-/get`) and MAY answer the draft HTTP `QUERY` method. A body-form
+answers `POST` (`/-/enumerate`, `/{id}/-/show`) and MAY answer the draft HTTP `QUERY` method. A body-form
 read is SAFE and app-idempotent (it mutates nothing); it is not cached by default, so a client
 prefers the query-string form when it fits. There is NO advertised URL-byte budget: the limit is
 imposed by intermediaries (proxies/CDNs/browsers), not the origin, so a client reacts to
@@ -3424,7 +3536,7 @@ Rules: one header per member; each appears at most once; header names use hyphen
 | `BDP-Cause` | always present |
 | `BDP-Transaction` | present only where the request made exactly one commit |
 | `BDP-Metadata` | per-reply metadata |
-| `BDP-Cursor` | the resume cursor of a jsonl `export` cut across requests ([export](#export)): the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7) — present on a chunk that is NOT the last (resume the next by `after`), ABSENT on the final chunk, which carries `ExportEnd` instead ([Cursor](#Cursor)) |
+| `BDP-Cursor` | the resume cursor of a jsonl read — an `export` cut across requests ([export](#export)) or a jsonl `pull` ([pull](#pull)): the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7). On `export` it is present on a chunk that is NOT the last (resume the next by `after`) and ABSENT on the final chunk, which carries `ExportEnd` instead. On `pull` it is present while the channel continues and ABSENT on the read that delivers the last event of a finite channel ([Cursor](#Cursor)) |
 | `Link` | discovery relations (RFC 8288), mirroring `links` — on `GET /` and, for `service-desc`, advertisable on any response |
 | `ETag` | the resource's `Rev` as a STRONG entity-tag, double-quoted (`ETag: "<Rev>"`), so `If-Match: "<Rev>"` is a conformant ETag check |
 | `Content-Location` | the canonical id of the returned representation — on an alias rewrite (it names the target) and on a body-form (POST-tunneled) read/write. A cache keys on the REQUEST target URI, not on this header; an unsafe request invalidates the named URI per RFC 9111 §4.4 |
@@ -3439,24 +3551,24 @@ The body is the value alone; the context rides in the headers.
 |---|---|
 | `application/json` | a value / one windowed page; a ServiceDescriptor |
 | `application/jsonl` | bulk stream (pull / export; push / import body) |
-| `text/event-stream` | live pull (SSE); the SSE event id is the cursor, so a reconnect's `Last-Event-ID` resumes exactly as `after` |
+| `text/event-stream` | live pull (SSE); the SSE event id is the cursor, so a reconnect's `Last-Event-ID` resumes exactly as `after`. A finite channel ends with an event named `end` ([pull](#pull)) |
 | `application/json-patch+json` | the direct `patch` body (RFC 6902). REQUIRED means PRESENT-OR-FAULT: a direct `patch` whose `Content-Type` names another media type, OR OMITS THE HEADER, faults `415`. Absence is not the lenient case — a requirement that bites only when you declare something else can be evaded by declaring nothing, and an omission must never downgrade a guarantee. The guarantee here is that RFC 7396 merge-patch is never silently applied; one mistake gets one fault, so a wrong OR missing media type is `415`. |
 | `application/vnd.bdp.envelope+json` | the OPTIONAL body-form spill body ([Envelope](#Envelope)): a POST `/{id}/-/{put\|patch\|delete}` carrying an over-budget guard |
 | `application/problem+json` | every failing body (RFC 9457 Problem) |
 
 ## D.8 Status codes
 
-- **200** — get / put / patch / list / revisions / pull success; call → outcome success.
+- **200** — show / put / patch / enumerate / revisions / pull success; call → outcome success.
 - **201** — create success — `Location`: the new URL.
 - **400** — `malformed-request` / `invalid-parameter` / `validation-failed` — a malformed or invalid request. Shapes that reach it. A BAD BODY (`malformed-request`): unparseable JSON, a patch that is not a JSON-Patch array, a truncated export. AN INVALID PARAMETER VALUE (`invalid-parameter`) — INCLUDING A DECLARED OPTION THE SCOPE DOES NOT SUPPORT, advertised at no finer granularity: a filter sub-operator (`in` / `glob` / `regex`) under an advertised kind, a `select` on a read whose caps carry no `selector`, a per-op `filter` with no advertisement, an import `idRoot`. BDP deliberately does not advertise support at this sub-capability granularity — a client sends and may be declined rather than discovery carrying every sub-option — so a missing advertisement does not change the fault, only a client's ability to predict it: the option is IN the operation's vocabulary and simply unsupported, so it declines `invalid-parameter`, not malformed. ("Declared" means the operation's SIGNATURE — the normative source for an input; a signature-declared option is subject to this rule even where the op's `openapi` annotation omits it, that omission being a declaration divergence the drift check catches, not a behaviour exemption.) A VALIDATION FAILURE (`validation-failed`): a well-formed body whose values violate a declared constraint, and not an identity conflict (`409`). Or A WRITE GUARD THE OPERATION DOES NOT DEFINE (`malformed-request`) — `If-None-Match: *` on `patch` or `delete`, whose [PatchCaps](#PatchCaps) and [DeleteCaps](#DeleteCaps) carry no `ifAbsent` field at all (only [PutCaps](#PutCaps) does): an out-of-vocabulary guard is not an advertised option carrying a bad value, it is an input the operation does not have. The line is drawn by VOCABULARY, not by whether a caps field advertises the option: an input IN the operation's vocabulary — advertised `false`, OR unsupported with no advertisement at that granularity — is a decline it can state (`invalid-parameter`, or `validation-failed` for a constraint breach); only an input OUTSIDE the vocabulary is `malformed-request`. *(400, continued.)* A request exceeding an advertised capability bound (`limit-exceeded` — a batch over `maxBatch`, fixed by shrinking) ALSO resolves here. `malformed-request`, `invalid-parameter`, `validation-failed` and `limit-exceeded` all resolve here.
 - **409** — call → a declared failure (ruled); any id collision — `create` fail-if-exists OR `put` + `If-None-Match: *` (`identity-taken`); also some Problems
 - **412** — a failed guard on put / patch / delete — a stale `If-Match` (`revision-mismatch`) or a `precondition` the resource does not satisfy (`precondition-failed`). A present `If-None-Match: *` collision is NOT 412: it is `identity-taken` (409).
 - **413** — CLIENT-REACTIVE, never origin-declared (`request-too-large`): a request refused as too large. NO operation declares it — ruling D undeclared it from `put`/`patch`/`delete` — because the threshold it would fire at is advertised nowhere. The URL-guard budget is undeclared, and D.5 declares no advertised request-context max — only a 4096-byte floor a Scope MUST ACCEPT. A client handles this reactively; no portable conformance case can construct the boundary.
-- **414** — CLIENT-REACTIVE, never origin-declared: the read's query string exceeds the URL budget — retry as a body-form POST. NO operation declares it — ruling D undeclared it from `get`/`list`/`revisions`/`export` — because the limit is imposed by intermediaries (proxies/CDNs/browsers), not the origin, so the origin is not the conformance point and cannot be made to emit one at any length; intermediaries may instead surface it as `431` or a length-related `400`.
+- **414** — CLIENT-REACTIVE, never origin-declared: the read's query string exceeds the URL budget — retry as a body-form POST. NO operation declares it — ruling D undeclared it from `show`/`enumerate`/`revisions`/`export` — because the limit is imposed by intermediaries (proxies/CDNs/browsers), not the origin, so the origin is not the conformance point and cannot be made to emit one at any length; intermediaries may instead surface it as `431` or a length-related `400`.
 - **415** — a direct `patch` body whose media type is not `application/json-patch+json` (a body-form patch under `application/vnd.bdp.envelope+json` is exempt)
-- **404** — `resource-not-found` — `get` of an absent resource, or `pull` of an absent channel; an unknown action to the right of the `/-/` fence
+- **404** — `resource-not-found` — `show` of an absent resource, or `pull` of an absent channel; an unknown action to the right of the `/-/` fence
 - **405** — `channel-not-pullable` / `channel-not-pushable` — pull / push on the wrong channel direction; `capability-not-supported` — patch where a Scope offers no patch, or any un-offered primitive (an un-offered primitive is declined here, never 501)
-- **410** — `resource-erased` — `get` of an erased resource, or `pull` of a retired channel; `cursor-expired` — `pull` below the retention floor
+- **410** — `resource-erased` — `show` of an erased resource, or `pull` of a retired channel; `cursor-expired` — `pull` below the retention floor
 - **401** — `unauthenticated` — a request without valid authentication where the scope requires it. CROSS-CUTTING: any operation may answer it, so it is stated here once rather than in each operation's `problem` set; `WWW-Authenticate` MAY name the scheme.
 - **403** — `forbidden` — an authenticated principal not permitted the operation on the target. CROSS-CUTTING: any operation may answer it; stated here once, not declared per-op. A scope with NO authentication model emits neither 401 nor 403: declaring these binds only scopes that authenticate, so a binding with no auth model producing neither is conformant, not deficient. (They are declared-but-unemittable for such a scope — the benign mirror of the emitted-but-undeclared orphans this reconciliation closes.)
 - **429** — `rate-limited` — the client exceeded an allowed request rate; the `retry` member MAY carry when to try again. CROSS-CUTTING: any operation may answer it; stated here once, not per-op.

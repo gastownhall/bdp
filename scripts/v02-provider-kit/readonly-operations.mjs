@@ -146,8 +146,8 @@ export async function sortingCase({
   fault,
   stdlibRoot,
 }) {
-  requireThat(caps.core.list?.sort === true, "Required server sorting capability is missing");
-  // Numbers order numerically, for `list` and the stdlib `query` alike: the JSON-scalar total
+  requireThat(caps.core.enumerate?.sort === true, "Required server sorting capability is missing");
+  // Numbers order numerically, for `enumerate` and the stdlib `query` alike: the JSON-scalar total
   // order is Core's own (core.lumen.md#listCondition, core.lumen.md#SortKey), not an option a scope advertises.
   const chosen = resources.filter((r) => typeof r.body?.ordinal === "number").slice(0, 12);
   const sortOrdinal = chosen.length > 2;
@@ -160,8 +160,8 @@ export async function sortingCase({
     { field: sortOrdinal ? ["body", "ordinal"] : ["id", "id"], order: "desc" },
     { field: ["id", "id"], order: "asc" },
   ];
-  // stdlib query's `Sort` uses `order` (stdlib.lumen#Sort); core list's `?sort=` is a [SortKey] whose
-  // key is `direction` (core.lumen#SortKey). Same fields and semantics — the list path just needs the
+  // stdlib query's `Sort` uses `order` (stdlib.lumen#Sort); core enumerate's `?sort=` is a [SortKey] whose
+  // key is `direction` (core.lumen#SortKey). Same fields and semantics — the enumerate path just needs the
   // spec-correct key, so drive it with `direction`, not `order`.
   const listSort = sort.map((k) => ({ field: k.field, direction: k.order }));
   const scalar = (a, b) => {
@@ -205,23 +205,23 @@ export async function sortingCase({
   );
   const p = decoded(
     await request(
-      "-/list?" +
+      "-/enumerate?" +
         new URLSearchParams({
           where: JSON.stringify(filter),
           sort: JSON.stringify(listSort),
-          limit: String(Math.min(set.length, caps.core.list.maxLimit ?? 100)),
+          limit: String(Math.min(set.length, caps.core.enumerate.maxLimit ?? 100)),
         }),
     ),
   );
   requireThat(
     canonical(p.items.map((r) => identity(r.id, scope))) ===
       canonical(expected.slice(0, p.items.length)),
-    "List sorting is wrong",
+    "Enumerate sorting is wrong",
   );
   // A sort field whose first segment is not an envelope root faults 400 invalid-parameter — the
-  // malformed-field rule core.lumen#SortKey shares with Filter, driven against the core list path.
+  // malformed-field rule core.lumen#SortKey shares with Filter, driven against the core enumerate path.
   await fault(
-    "-/list?sort=" +
+    "-/enumerate?sort=" +
       encodeURIComponent(JSON.stringify([{ field: ["provider-kit-absent"], direction: "asc" }])),
     [400],
     "invalid-parameter",
@@ -514,36 +514,22 @@ export async function lintCase({ resources, scope, invoke }) {
   const empty = await invoke("lint", { where: { kind: "any", of: [] }, limit: 1 });
   requireThat(Array.isArray(empty) && empty.length === 0, "Lint ignored empty predicate");
 }
-export async function historyCase({ caps, resources, scope, request, decoded, fault }) {
+export async function historyCase({ caps, resources, scope, request, decoded, fault, opened }) {
   requireThat(
     !!caps.core.revisions && caps.scope.revisionModel === "versioned",
     "Required versioned resource history capability is missing",
   );
-  // Keep the HTTP request target valid: a proxy can reject invalid percent
-  // encoding before BDP runs. A conflicting Page position reaches the history
-  // operation and must return a proper BDP Problem, including reply context.
-  await fault("sys/capabilities/-/revisions?after=bad&from=0", [400], "invalid-parameter");
   const samples = [...new Map(resources.map((r) => [r.type, r])).values()].slice(0, 16);
+  const pathOf = (r) => `${r.id.id.split("/").map(encodeURIComponent).join("/")}/-/revisions`;
+  // Keep the HTTP request target valid: a proxy can reject invalid percent encoding before BDP
+  // runs. A malformed `limit` reaches the history operation and must return a proper BDP Problem,
+  // including reply context (core.lumen.md#ReadRequest: a malformed value faults 400).
+  if (samples.length) await fault(`./${pathOf(samples[0])}?limit=x`, [400], "invalid-parameter");
   for (const r of samples) {
-    const values = [],
-      cursors = new Set();
-    let after;
-    do {
-      const path = `${r.id.id.split("/").map(encodeURIComponent).join("/")}/-/revisions`;
-      const p = decoded(
-        await request(
-          `./${path}?${new URLSearchParams({ limit: "1", ...(after ? { after } : {}) })}`,
-        ),
-      );
-      requireThat(Array.isArray(p.items), "History must return Page");
-      values.push(...p.items);
-      after = p.cursor;
-      if (after) {
-        requireThat(!cursors.has(after), "History cursor did not advance");
-        cursors.add(after);
-      }
-      requireThat(values.length < 10000, "History exceeded case bound");
-    } while (after);
+    // `revisions` opens a channel over the history, oldest first (core.lumen.md#revisions); the
+    // walk takes the first answer, then pulls the channel one revision at a time.
+    const { all: values } = await opened(`./${pathOf(r)}?limit=1`, { limit: 1, name: "revisions" });
+    requireThat(values.length < 10000, "History exceeded case bound");
     requireThat(
       values.length > 0 && values.some((v) => v.id.rev === r.id.rev),
       "History omits known current revision",

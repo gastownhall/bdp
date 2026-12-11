@@ -28,7 +28,7 @@ type Label is Annotation {
   name: text,
 }
 
-/// description: The full query predicate — the rich form of list's flat [[core.lumen#Filter]].
+/// description: The full query predicate — the rich form of `enumerate`'s flat [[core.lumen#Filter]].
 type QueryExpr = union {
   /// description: Conjunction — every sub-expression must hold (an empty `of` is vacuously true).
   all  { of: [ QueryExpr ] }
@@ -51,7 +51,7 @@ type Sort = {
   order: "asc" | "desc" = "asc"
 }
 
-/// description: The full query — list's rich sibling.
+/// description: The full query — `enumerate`'s rich sibling: the first matches, and a channel holding them all.
 /// bdp.path: stdlib/query
 fn query(
     /// description: Where to look.
@@ -66,9 +66,9 @@ fn query(
     /// description: Projects each resource.
     select?: selector,
 
-    /// description: Core read options ([[core.lumen#ReadRequest]]).
-    request?: ReadRequest
-  ) -> snapshot<Resource>
+    /// description: The most resources in the reply itself; `0` sends none and always opens the channel.
+    limit?: integer
+  ) -> ResourcePage
 
 /// description: How a search matches — `lexical` (substring / full-text, the floor for any `search` service).
 type SearchMode = "lexical" | "semantic" | "hybrid"
@@ -209,27 +209,27 @@ fn count(
   ) -> integer
 
 /// description: Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot.
-/// cli.name: "get"
-/// bdp.path: stdlib/getMany
-fn getMany(
+/// cli.name: "show"
+/// bdp.path: stdlib/showMany
+fn showMany(
     /// description: The refs to resolve.
     refs:    [ ref<any> ],
 
     /// description: Projects each hit.
     select?: selector
-  ) -> GetManyResult
+  ) -> ShowManyResult
 
-/// description: The result of `getMany` — the hits, each tagged with the ref passed, and the refs that did not resolve.
-type GetManyResult = {
+/// description: The result of `showMany` — the hits, each tagged with the ref passed, and the refs that did not resolve.
+type ShowManyResult = {
   /// description: The resolved hits, in request order.
-  found:   [ GetManyHit ],
+  found:   [ ShowManyHit ],
 
   /// description: The refs that did not resolve — absent, or retired (unpinned).
   missing: [ MissingRef ]
 }
 
-/// description: One resolved hit in [[stdlib.lumen#getMany]].
-type GetManyHit = {
+/// description: One resolved hit in [[stdlib.lumen#showMany]].
+type ShowManyHit = {
   /// description: The ref the caller passed (an alias name is preserved here, though `resource.id` is the canonical target).
   ref:      ref<any>,
 
@@ -237,7 +237,7 @@ type GetManyHit = {
   resource: Resource
 }
 
-/// description: One ref that did not resolve in [[stdlib.lumen#getMany]].
+/// description: One ref that did not resolve in [[stdlib.lumen#showMany]].
 type MissingRef = {
   /// description: The ref that did not resolve.
   ref:      ref<any>,
@@ -263,7 +263,7 @@ fn stale(
 
     /// description: Caps the result.
     limit?: integer
-  ) -> snapshot<Resource>
+  ) -> [ Resource ]
 
 /// description: Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical.
 /// bdp.path: stdlib/duplicates

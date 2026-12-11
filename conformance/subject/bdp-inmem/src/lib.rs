@@ -1106,7 +1106,7 @@ fn text_of(v: &serde_json::Value) -> Option<String> {
 }
 
 /// Compare two resources on ONE sort key. Present values compare lexically — v0 ordering is a string
-/// compare (core.lumen#SortKey), the SAME text form `list.where` conditions use via `text_of`, so a
+/// compare (core.lumen#SortKey), the SAME text form `enumerate.where` conditions use via `text_of`, so a
 /// field sorts the way it filters — reversed under `Desc`. A MISSING value (the field is absent on
 /// that resource) sorts AFTER every present value regardless of direction: the ordering stays
 /// consistent and a missing field never faults (the spec says it is ordered consistently, not that it
@@ -1162,10 +1162,10 @@ fn advertised_option(caps: &[PrimitiveCapabilities], op: &str, field: &str) -> O
         ("get", "selector", PrimitiveCapabilities::Get(x)) => Some(x.selector),
         // `list` WAS MISSING HERE and the omission was invisible, because `advertised_selector`
         // ends in `.unwrap_or(false)`: no arm meant `None` meant "false", which is the RIGHT
-        // ANSWER for this scope today (`ListCaps { selector: false }`) for the WRONG REASON. Flip
+        // ANSWER for this scope today (`EnumerateCaps { selector: false }`) for the WRONG REASON. Flip
         // that flag to true and the helper would still have said false. That is the decorative
         // -capability defect this function exists to prevent, surviving inside it for one op --
-        // and `ListCaps.selector` has existed all along, so the field was never the gap.
+        // and `EnumerateCaps.selector` has existed all along, so the field was never the gap.
         //
         // FOUND BY CHECKING FOR SOMEONE ELSE'S BUG. A peer reported a shared helper that took an
         // `op` for its MESSAGE and then read ONE record's flag whatever op it was handed. Mine does
@@ -1175,7 +1175,7 @@ fn advertised_option(caps: &[PrimitiveCapabilities], op: &str, field: &str) -> O
         // as long as it looks unnecessary. Nothing calls `advertised_selector(.., "list")` yet
         // because `BdpScope::list` is the one read whose signature carries no selector; the next
         // caller would have inherited a wrong answer.
-        ("list", "selector", PrimitiveCapabilities::List(x)) => Some(x.selector),
+        ("enumerate", "selector", PrimitiveCapabilities::Enumerate(x)) => Some(x.selector),
         ("export", "selector", PrimitiveCapabilities::Export(x)) => Some(x.selector),
         ("pull", "selector", PrimitiveCapabilities::Pull(x)) => Some(x.selector),
         ("pull", "filter", PrimitiveCapabilities::Pull(x)) => Some(x.filter),
@@ -1301,15 +1301,15 @@ fn rhs_text(v: &RawJson) -> String {
 /// The declared text that forces the question, none of it in dispute:
 ///   core.lumen#listCondition  `compare { field, op: "eq"|"ne"|"lt"|"le"|"gt"|"ge"|"in", value }`
 ///   core.lumen#listCondition  `matches { field, pattern, using: "substring"|"glob"|"regex" }`
-///   core.lumen#ListCaps  `ConditionKind = "compare" | "matches" | ... | "isType"`
+///   core.lumen#EnumerateCaps  `ConditionKind = "compare" | "matches" | ... | "isType"`
 /// So `"in"`, `"glob"` and `"regex"` are DECLARED members of a DECLARED parameter of a DECLARED
-/// operation, while `ListCaps.conditions: [ConditionKind]` advertises at KIND granularity only,
+/// operation, while `EnumerateCaps.conditions: [ConditionKind]` advertises at KIND granularity only,
 /// with no caps field at `op`/`using` granularity. In-vocabulary by the signature, unadvertisable
 /// by the caps record — and D.8 names the caps record as the discriminator, which is why (ii) is
 /// the stronger reading of the text and (i), the one this code implements, is the weaker.
 ///
 /// A CONDITION KIND IS NOT IN THIS CLASS, and that is the line. `contains`, `containsAny` and
-/// `excludes` are `ConditionKind` members that `ListCaps.conditions` CAN advertise, so refusing one
+/// `excludes` are `ConditionKind` members that `EnumerateCaps.conditions` CAN advertise, so refusing one
 /// is a decline the scope can state — `invalid-parameter`, which is what the catch-all below emits.
 /// Same record, two populations, two answers.
 ///
@@ -1328,7 +1328,7 @@ fn matches_condition(
 ) -> Result<bool, BdpError> {
     Ok(match cond {
         ListCondition::Compare { field, op, value } => {
-            let lhs = field_value(envelope, "list.where", field)?.and_then(|v| text_of(&v));
+            let lhs = field_value(envelope, "enumerate.where", field)?.and_then(|v| text_of(&v));
             let lhs = match lhs {
                 Some(t) => t,
                 None => return Ok(false), // null LHS → SQL null → not matched
@@ -1343,9 +1343,9 @@ fn matches_condition(
                 CompareOp::Ge => lhs >= rhs,
                 CompareOp::In => {
                     return Err(BdpError::InvalidParameter {
-                        capability: "list".into(),
-                        detail: "list: `in` is not wired in this scope (see the note on \
-                                 `matches_condition`: `ListCaps.conditions` advertises kinds, not \
+                        capability: "enumerate".into(),
+                        detail: "enumerate: `in` is not wired in this scope (see the note on \
+                                 `matches_condition`: `EnumerateCaps.conditions` advertises kinds, not \
                                  sub-options, so this refusal is not advertised anywhere)"
                             .into(),
                     })
@@ -1353,7 +1353,7 @@ fn matches_condition(
             }
         }
         ListCondition::Matches { field, pattern, using } => {
-            let lhs = match field_value(envelope, "list.where", field)?.and_then(|v| text_of(&v)) {
+            let lhs = match field_value(envelope, "enumerate.where", field)?.and_then(|v| text_of(&v)) {
                 Some(t) => t,
                 None => return Ok(false),
             };
@@ -1361,16 +1361,16 @@ fn matches_condition(
                 MatchKind::Substring => lhs.to_lowercase().contains(&pattern.to_lowercase()),
                 MatchKind::Regex => {
                     return Err(BdpError::InvalidParameter {
-                        capability: "list".into(),
-                        detail: "list: `regex` match needs a regex engine and is not wired in this \
+                        capability: "enumerate".into(),
+                        detail: "enumerate: `regex` match needs a regex engine and is not wired in this \
                                  scope (unadvertisable — see `matches_condition`)"
                             .into(),
                     })
                 }
                 MatchKind::Glob => {
                     return Err(BdpError::InvalidParameter {
-                        capability: "list".into(),
-                        detail: "list: `glob` match is not wired in this scope (unadvertisable — \
+                        capability: "enumerate".into(),
+                        detail: "enumerate: `glob` match is not wired in this scope (unadvertisable — \
                                  see `matches_condition`)"
                             .into(),
                     })
@@ -1378,9 +1378,9 @@ fn matches_condition(
             }
         }
         ListCondition::Has { field } => {
-            matches!(field_value(envelope, "list.where", field)?.and_then(|v| text_of(&v)), Some(t) if !t.is_empty())
+            matches!(field_value(envelope, "enumerate.where", field)?.and_then(|v| text_of(&v)), Some(t) if !t.is_empty())
         }
-        ListCondition::Missing { field } => field_value(envelope, "list.where", field)?.and_then(|v| text_of(&v)).is_none(),
+        ListCondition::Missing { field } => field_value(envelope, "enumerate.where", field)?.and_then(|v| text_of(&v)).is_none(),
         ListCondition::IsType { r#type, exact } => {
             let t = &r#type.0;
             if *exact {
@@ -1389,20 +1389,20 @@ fn matches_condition(
                 kind == t || kind.starts_with(&format!("{t}/"))
             }
         }
-        // A condition KIND outside the advertised set (`ListCaps.conditions`) is a WELL-FORMED
+        // A condition KIND outside the advertised set (`EnumerateCaps.conditions`) is a WELL-FORMED
         // request exercising a capability this scope does not advertise — 400 `invalid-parameter`,
         // not 422. No smaller request succeeds: dropping the condition is not shrinking it, and
         // D.8's 422 line admits a fault "IFF shrinking the request fixes it"
-        // (D.8). It is also not `not_implemented`: `list` IS offered.
+        // (D.8). It is also not `not_implemented`: `enumerate` IS offered.
         //
-        // AND `list` DECLARES ONLY 400 (core.openapi.json, `list`: problem = [400]), so the old 422
+        // AND `enumerate` DECLARES ONLY 400 (core.openapi.json, `enumerate`: problem = [400]), so the old 422
         // was an undeclared fault as well as a mis-keyed one — two independent reasons, and the
         // declaration one holds whichever way the membership test had been read.
         other => {
             return Err(BdpError::InvalidParameter {
-                capability: "list.conditions".into(),
+                capability: "enumerate.conditions".into(),
                 detail: format!(
-                    "condition kind not in this scope's advertised `ListCaps.conditions`: {other:?}"
+                    "condition kind not in this scope's advertised `EnumerateCaps.conditions`: {other:?}"
                 ),
             })
         }
@@ -1505,7 +1505,7 @@ impl BdpScope for InMemScope {
             // `call` is advertised as synchronous only and `cancel` is not advertised at all. The
             // server refuses `?mode=async` for a scope that does not advertise it.
             PrimitiveCapabilities::Call(CallCaps { async_supported: false }),
-            PrimitiveCapabilities::List(ListCaps {
+            PrimitiveCapabilities::Enumerate(EnumerateCaps {
                 conditions: vec![
                     ConditionKind::Compare,
                     ConditionKind::Matches,
@@ -1514,7 +1514,7 @@ impl BdpScope for InMemScope {
                     ConditionKind::IsType,
                 ],
                 selector: false,
-                // This scope OFFERS server-side sort (core.lumen#ListCaps): `do_list` carries the
+                // This scope OFFERS server-side sort (core.lumen#EnumerateCaps): `do_enumerate` carries the
                 // `?sort=` `[SortKey]` param, validates each key's field like a `Filter` condition
                 // (bad first segment → 400), and HONOURS the lexicographic ordering (§1787's
                 // advertised-capability-governs-behaviour rule — a `true` here must not be ignored).
@@ -1531,7 +1531,7 @@ impl BdpScope for InMemScope {
         // AND THIS REFUSAL EMITS AN UNDECLARED FAULT, which I did not check before making the
         // change. A peer found it by measuring her tree on the axis I had given her. Four facts,
         // all verified here:
-        //   1. `get`'s annotation DECLARES the parameter (core.lumen#get,
+        //   1. `show`'s annotation DECLARES the parameter (core.lumen#show,
         //      `select = { in = "query", schema = "selector", required = false }`);
         //   2. `GetCaps.selector` exists and this scope advertises it `false`;
         //   3. core.lumen#export names `get` among the ops advertising a selector per-op;
@@ -1737,7 +1737,7 @@ impl BdpScope for InMemScope {
                 "provenance": null, "createdAt": null, "storageClass": null, "retired": null,
             });
             for key in sort {
-                field_value(&probe, "list.sort", &key.field)?;
+                field_value(&probe, "enumerate.sort", &key.field)?;
             }
         }
 
@@ -1779,7 +1779,7 @@ impl BdpScope for InMemScope {
                     sort_keys.push(
                         sort.iter()
                             .map(|k| {
-                                field_value(&envelope, "list.sort", &k.field)
+                                field_value(&envelope, "enumerate.sort", &k.field)
                                     .ok()
                                     .flatten()
                                     .and_then(|v| text_of(&v))
@@ -2030,7 +2030,7 @@ impl BdpScope for InMemScope {
         // `revisions=true` arm drives `store.by_id` by id, and the current-state arm re-reads via
         // `get` under export's OWN refuse-selector contract (checked above). Building records from
         // `list`'s reps would couple export's payload to `list`'s projection path, so a future
-        // honored `ListCaps.selector` could leak a projection into a backup export never asked for.
+        // honored `EnumerateCaps.selector` could leak a projection into a backup export never asked for.
         let ids: Vec<ResourceId> = self
             .list(filter, &[], page)
             .await?
@@ -2225,7 +2225,7 @@ impl BdpScope for InMemScope {
     /// mine was simply my hypothesis.
     ///
     /// fe690ac8's message says
-    /// the Filter vocabulary is scope-wide, advertised once via `ListCaps.conditions`, which makes
+    /// the Filter vocabulary is scope-wide, advertised once via `EnumerateCaps.conditions`, which makes
     /// a per-op `filter` flag's meaning less settled rather than more. A ruling has been relayed
     /// that would cover it (an unsupported option answers a plain 400) but its text is not in, so
     /// picking a status here would be answering an unruled cell by editing. Recorded, held with

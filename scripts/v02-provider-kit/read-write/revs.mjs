@@ -26,7 +26,7 @@ const WELL_KNOWN = ["sys/capabilities", "sys/changes"];
 const inventory = (ctx) => (ctx.revInventory ??= take(ctx));
 async function take(ctx) {
   const created = await ctx.create("rev", ctx.body(ctx.text("rev")));
-  const listed = await ctx.list();
+  const listed = await ctx.enumerate();
   requireThat(
     listed.some((r) => r.id?.id === created.id),
     "The list does not hold the resource just created",
@@ -77,7 +77,7 @@ export const revisionObligations = [
     cites: [
       "core.lumen.md#StorageClass StorageClass (an Intrinsic's rev is not a revision: not pinnable through a pinned read)",
       "core.lumen.md#RevisionModel RevisionModel (versioned: pinned-revision get resolves)",
-      "core.lumen.md#get get (a pinned revision when ?revision= is set; 404/410 when absent)",
+      "core.lumen.md#show show (a pinned revision when ?revision= is set; 404/410 when absent)",
       "core.lumen.md#pinned pinned (a reference pinned to one exact revision)",
       "core.lumen.md#Rev Rev (opaque, compared for equality)",
     ],

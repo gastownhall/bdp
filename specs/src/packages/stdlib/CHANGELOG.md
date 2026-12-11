@@ -2,7 +2,7 @@
 
 Versions of the BDP **stdlib** pack (`packs/stdlib/stdlib.lumen`) — the shared
 types and cross-cutting operations that sit above the core primitive floor
-(`get` + `list`). This is pre-1.0 and `status: draft`: each entry marks what moved
+(`show` + `list`). This is pre-1.0 and `status: draft`: each entry marks what moved
 so an implementer tracking the pack in parallel can diff against it. The pack is
 tagged independently as `bdp-stdlib-*` (a monorepo stopgap until the package
 system is real); this log opens with the 0.2.3 line and does not reconstruct
@@ -12,6 +12,10 @@ earlier history.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **`getMany` is renamed `showMany`, with CLI name `show`** (Donna, 2026-12-10), following core's
+  `get` → `show`. The path is `stdlib/showMany`; `GetManyResult` and `GetManyHit` are now
+  `ShowManyResult` and `ShowManyHit`, same members. `bd show <id>...` with several ids lands
+  here; one id goes to core `show`. The entries below keep the old names.
 - **`getMany` (§2.6) — miss-partitioned bulk point-read (new op).** Resolves many
   `ref<any>` within ONE scope against a single consistent snapshot, returned as
   `found: [GetManyHit]` + `missing: [MissingRef]`. A ref is partitioned by how it

@@ -17,9 +17,61 @@ Draft changes toward the next release (pre-1.0, status: draft).
   and a `spec` link to where that version's text is published, which may name a commit or
   a release tag. Entries are objects so later fields are additive. `version` is the full
   SemVer this response speaks, a pre-release suffix included; `revision` is the spec
-  commit behind it, the per-commit axis that tells apart commits sharing one `version`. Additive only: no field becomes required, and a
-  descriptor without `supportedVersions` is unchanged. How a client asks for a version
-  is left open here.
+  commit behind it, the per-commit axis that tells apart commits sharing one `version`.
+  Additive only: no field becomes required, and a descriptor without `supportedVersions`
+  is unchanged. How a client asks for a version is left open here.
+- **`list` becomes `enumerate`, a channel factory at the scope root.** `GET /-/enumerate?where=…&sort=…&select=…`
+  (with `POST` to the same address when the parameters outgrow the URL) answers with a
+  `Page`: the first matching resources in `items` and, when more remain, a finite,
+  ephemeral `channel` holding the rest, read with `pull` at `/{id}/-/pull`. The selection travels
+  once; a `pull` carries only a position. The answer carries `Cache-Control: no-store`. Beside
+  `GET /` (discovery), `GET /-/enumerate` is the scope's bootstrap read. `ListCaps` is now
+  `EnumerateCaps`, advertised as `Capabilities.core.enumerate`. A scope offering `enumerate` offers
+  `pull` on the channels it opens.
+  - **`revisions` is a channel factory too**: `GET /{id}/-/revisions` answers with the first
+    revisions and a channel holding them all; it no longer takes `after`.
+  - **The cursor-carries-selection rule now covers `export` alone**; `enumerate` and `revisions`
+    need no such rule.
+  - **stdlib `query` answers in the same shape** (`ResourcePage`; `items` replaces
+    `initial`). stdlib `reflect` is unchanged.
+  - **One answer shape, `Page`.** `Page` gains `channel?`. No separate `Enumeration` type. A first
+    answer that opens a channel carries `channel`, which holds the whole sequence from its first
+    value, and `cursor`, where `items` stops; the next request is `pull` with `after`, like every
+    later one, and a `pull` with no `after` starts at the beginning, so the bare channel can be
+    handed to other code. `limit: 0` sends no values and always opens the channel.
+  - **A hard cutover, as `get`→`show` was:** `/-/list` and `Capabilities.core.list` are removed,
+    not aliased.
+- **The `get` primitive is renamed `show`.** "BDP get" and HTTP `GET` were hard to tell apart in
+  speech and prose. The primitive is still read by `GET /{id}`; only its name moves. On the wire:
+  - the discovery member `Capabilities.core.get` is now `core.show` (its type `GetCaps` is now
+    `ShowCaps`, same members);
+  - the OpenAPI `operationId` is `show`;
+  - the optional body-form read is `POST /{id}/-/show`.
+
+  A service advertises `show`, and a client reads `core.show`. stdlib `getMany` follows: it is
+  now `showMany`, with CLI name `show` (see the stdlib changelog). Other names that contain `get`
+  (`ops/config/get`, `bd kv get`) are unchanged.
+- **Paging without re-sending the query.** Before this change every next-page request re-sent the
+  filter, order and projection, and nothing said what a service did with them; two services
+  disagreed (one refused a changed filter, one silently served it). Three parts:
+  - **A cursor carries its selection** on `list`, `revisions` and `export`. A request that resumes
+    with `after` need not repeat `where`, `sort` or the projection (or `export`'s `revisions`), so
+    `GET /-/list?after=<cursor>` is a whole next-page request. One that repeats them must repeat
+    them unchanged (equal as decoded JSON values), or it faults `400` (`invalid-parameter`). `limit` and `format` may change between pages. `list` stays a
+    primitive, readable by `GET` from a browser.
+  - **A channel can end, and an operation can return one.** `Channel` gains an optional `finite`
+    flag (absent or false: live). A read that delivers the last event of a finite channel says
+    so: on `page` the `Page` has no `cursor`; on `jsonl` the response has no `BDP-Cursor`; on `sse`
+    a final event named `end` precedes the close. `BDP-Cursor` is now stated for a jsonl `pull` as
+    well as `export`. An operation whose result is a sequence may deliver it through a finite,
+    ephemeral channel it creates for the call; a position it has delivered is fixed. An ended
+    channel stays readable (empty, no cursor) until the service retires it; a retired one faults
+    `410`.
+  - **stdlib `query` returns its first matches and a channel for the rest** (`QueryResult`:
+    `initial`, and `channel` only when more remain). The query travels once, in the call; later
+    pages are `pull` reads of the channel. `query` takes a `limit` and no longer takes a
+    `ReadRequest`.
+  Five new Core requirements (133 → 138).
 - **Asynchronous invocation and `cancel` are removed.** `call` is synchronous only: the
   `?mode=async` parameter, the `202` + `Location` reply, the `AsyncResult` type, the `cancel`
   primitive and its route `POST /{asyncResultId}/-/cancel`, `CancelCaps`, and the `async`

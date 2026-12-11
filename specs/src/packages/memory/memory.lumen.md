@@ -434,7 +434,7 @@ Queries are `fn` (safe); writes are `command`. Signatures model the **shape**, w
 
 ### Lean return views
 
-A Memory read returns its **content**, not the provenance envelope. The CLI should never have to dig through provenance to show a title or body. `bd show` and core `get` return the full `rep<Memory>` when the envelope is wanted.
+A Memory read returns its **content**, not the provenance envelope. The CLI should never have to dig through provenance to show a title or body. `bd show` and core `show` return the full `rep<Memory>` when the envelope is wanted.
 
 #### `MemorySummary`
 
@@ -463,15 +463,15 @@ type MemoryView = { title?: string, status?: string, body: markdown }
 | Verb | Core primitive |
 |---|---|
 | `remember` | `put(Memory)` upsert, or `create` |
-| `recall` | `get(ref<Memory>)` |
+| `recall` | `show(ref<Memory>)` |
 | `memories` | `list(Memory, where?)` |
 | `update` | `patch(ref<Memory>, …)` |
 | `forget` | `delete(ref<Memory>)` |
-| `show` | `get(ref<Memory>)` |
+| `show` | `show(ref<Memory>)` |
 
 `remember`, `recall`, `memories` and `forget` are the canonical Memory spellings of the existing top-level commands; both paths share one handler.
 
-A generic verb gains no Memory-specific behaviour; that lives in §2.B and §2.C. These four are still pinned as thin declared ops in §2.D, so their CLI shape is specified. `remember` is an upsert (keyed by `--key`, otherwise a create). `recall` is a `get` projected to the lean content, while `show` returns the full envelope. `memories` is a `list`, and `forget` is a `delete`.
+A generic verb gains no Memory-specific behaviour; that lives in §2.B and §2.C. These four are still pinned as thin declared ops in §2.D, so their CLI shape is specified. `remember` is an upsert (keyed by `--key`, otherwise a create). `recall` is a `show` projected to the lean content, while `show` returns the full envelope. `memories` is a `list`, and `forget` is a `delete`.
 
 Ordinary Bead CRUD is otherwise left to the core primitives. A relationship, being a resource, is likewise created, deleted and read with those primitives. §2.B adds a package command only where a relationship has behaviour beyond a bare `create`: endpoint eligibility, self-links, cardinality and acyclicity.
 
@@ -948,7 +948,7 @@ Available as `bd memory remember` and top-level `remember`.
 
 Reads a Memory by id and returns its content (`title`, `status` and `body`), not the provenance envelope. Available as `bd memory recall` and top-level `recall`.
 
-Recall a Memory by id — returns its content (`title`/`status`/`body`), not the provenance envelope; `bd show`/`get` is the full `rep<Memory>`. `bd memory recall` / top-level `recall`. (`memory/recall`.)
+Recall a Memory by id — returns its content (`title`/`status`/`body`), not the provenance envelope; `bd show` (core `show`) is the full `rep<Memory>`. `bd memory recall` / top-level `recall`. (`memory/recall`.)
 
 ```lumen!
 ---: |
@@ -992,10 +992,10 @@ Available as `bd memory forget` and top-level `forget`.
 
 Lists Memories, optionally narrowed by `searchText`, as lean `MemorySummary` rows. Available as `bd memory memories` and top-level `memories`.
 
-List Memories — the Memory spelling of `list`, optionally narrowed by `searchText`; returns lean `MemorySummary` rows (`recall`/`bd show` for a given one). `bd memory memories` / top-level `memories`. (`memory/memories`.)
+List Memories — the Memory spelling of `enumerate`, optionally narrowed by `searchText`; returns lean `MemorySummary` rows (`recall`/`bd show` for a given one). `bd memory memories` / top-level `memories`. (`memory/memories`.)
 
 ```lumen!
----: List Memories — the Memory spelling of `list`, optionally narrowed by `searchText`.
+---: List Memories — the Memory spelling of `enumerate`, optionally narrowed by `searchText`.
 ---cli.name: "memories"
 ---bdp.path: memory/memories
 fn memories(

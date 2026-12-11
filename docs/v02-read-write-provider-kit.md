@@ -40,13 +40,18 @@ read-only profile's (`scripts/v02-provider-kit/specification.mjs`), over exactly
   on an absent id, a re-delete guarded at the tombstone, and concurrent writes on one revision,
   exactly one of which wins.
 - **Versions and deletion:** a new revision for every change and none for a no-change write,
-  the revisions list (page only, its `limit` honored, chained by `previousRevision`), pinned
+  the revisions channel (oldest first, its first answer JSON only, its `limit` honored, chained
+  by `previousRevision`), pinned
   reads including the tombstone, tombstones that are never reused, `dryRun` and `cascade`.
 - **A revision on every resource:** on a versioned scope every resource carries `id.rev`, not
-  only those the profile writes: each one `list` gives, `/sys/capabilities`, the channel at
+  only those the profile writes: each one `enumerate` gives, `/sys/capabilities`, the channel at
   `/sys/changes` and a point read of each type listed, whatever its `StorageClass`; and a get
   pinned at each one's current revision resolves to it, while a revision it never had is missing
   (404 or 410). The read-only profile holds inventoried resources to the same.
+- **Enumerate:** `enumerate` opens a channel holding every match from the first; its first
+  answer is JSON only and `no-store`; walking the channel from its cursor gives every match once, a
+  mid-walk cursor resumes the same suffix, a pull with no `after` starts at the first match again,
+  `limit` 0 opens it empty with no cursor, and a pull of it refuses `from`.
 - **The changefeed:** a channel read at `/sys/changes/-/pull`, with its descriptor at the bare
   path and `push` refused; one event per committed write; `after`, `from` and `limit`; JSONL
   and live SSE where `PullCaps` offers them, with `Last-Event-ID` resuming as `after`; every

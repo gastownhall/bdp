@@ -1,6 +1,6 @@
 //! Routing prototype for Lydia's provisional HTTP binding (RECONCILE §5). The spec gives abstract
 //! `pathItem`s (`scope`/`resource`/…) + a projection rule, and several ops collide on one
-//! (method, pathItem) pair — `create`/`apply`/`eval`/`import` all POST `scope`; `list`/`export`
+//! (method, pathItem) pair — `create`/`apply`/`eval`/`import` all POST `scope`; `enumerate`/`export`
 //! both GET `scope`; `get`/`revisions` both GET `resource`. Something must disambiguate the route.
 //!
 //! Two candidate conventions, BOTH parsed here so the spike can compare them head-to-head:
@@ -17,7 +17,7 @@
 pub enum Route {
     // The four the generated OpenAPI binds at the scope root, all behind the action fence.
     ScopeCreate,            // POST /-/create
-    ScopeList,              // GET  /-/list
+    ScopeEnumerate,         // GET  /-/enumerate
     ScopeImport,            // POST /-/import
     ScopeExport,            // GET  /-/export
     // NOT bound by the OpenAPI's nine paths, so these stay on `:verb` as this subject's own
@@ -61,11 +61,11 @@ pub enum Style {
 ///
 /// Closed on purpose: the spec validates the right-hand side against a known set and faults `404`
 /// for anything else, which is what keeps the id/action split deterministic. These are exactly the
-/// actions that appear right of a fence in the generated OpenAPI paths — `/-/create`, `/-/list`,
+/// actions that appear right of a fence in the generated OpenAPI paths — `/-/create`, `/-/enumerate`,
 /// `/-/export`, `/-/import`, `/{opPath}/-/call`, `/{id}/-/revisions`. Adding a name here without
 /// a spec path re-opens the ambiguity the fence exists to close.
 const FENCE_ACTIONS: &[&str] = &[
-    "create", "list", "export", "import", "call", "revisions", "pull", "push",
+    "create", "enumerate", "export", "import", "call", "revisions", "pull", "push",
 ];
 
 /// Split a RAW path at the action fence.
@@ -108,7 +108,7 @@ pub fn parse_raw(method: &str, raw_path: &str, decoded_path: &str) -> (Route, St
         let id = crate::http::pct_decode(left_raw);
         let r = match (method, action, id.is_empty()) {
             ("POST", "create", true) => Route::ScopeCreate,
-            ("GET", "list", true) => Route::ScopeList,
+            ("GET", "enumerate", true) => Route::ScopeEnumerate,
             ("GET", "export", true) => Route::ScopeExport,
             ("POST", "import", true) => Route::ScopeImport,
             ("GET", "pull", false) => Route::Pull(id),
@@ -129,9 +129,10 @@ pub fn parse(method: &str, path: &str) -> (Route, Style) {
     let p = path.trim_start_matches('/');
 
     // 1) The scope root is the discovery SIGNPOST. `GET /` returns a ServiceDescriptor (core.lumen:
-    //    "`GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope list
-    //    moved to `/-/list`"), and it is the mandatory floor alongside `get` and `/sys/capabilities`.
-    //    `create`/`list` are fenced (`/-/create`, `/-/list`), so no write verb lives on the bare root.
+    //    "`GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope's
+    //    resources are enumerated at `/-/enumerate`"), and it is the mandatory floor alongside `get`
+    //    and `/sys/capabilities`. `create`/`enumerate` are fenced (`/-/create`, `/-/enumerate`), so
+    //    no write verb lives on the bare root.
     if p.is_empty() {
         return match method {
             "GET" => (Route::ServiceDescriptor, Style::Restful),
@@ -203,7 +204,7 @@ mod tests {
     #[test]
     fn fence_splits_scope_and_resource_actions() {
         assert_eq!(fence("/-/create"), Some(("".into(), "create".into())));
-        assert_eq!(fence("/-/list"), Some(("".into(), "list".into())));
+        assert_eq!(fence("/-/enumerate"), Some(("".into(), "enumerate".into())));
         assert_eq!(fence("/abc/-/revisions"), Some(("abc".into(), "revisions".into())));
     }
 
@@ -245,9 +246,9 @@ mod tests {
         let (r, st) = super::parse_raw("GET", "/-/nonsense", "/-/nonsense");
         assert_eq!(r, Route::UnknownAction, "style was {st:?}");
         // A known action with the wrong method lands the same way.
-        assert_eq!(super::parse_raw("DELETE", "/-/list", "/-/list").0, Route::UnknownAction);
+        assert_eq!(super::parse_raw("DELETE", "/-/enumerate", "/-/enumerate").0, Route::UnknownAction);
         // A scope action given an id, or a resource action without one, likewise.
-        assert_eq!(super::parse_raw("GET", "/abc/-/list", "/abc/-/list").0, Route::UnknownAction);
+        assert_eq!(super::parse_raw("GET", "/abc/-/enumerate", "/abc/-/enumerate").0, Route::UnknownAction);
         assert_eq!(super::parse_raw("POST", "/-/call", "/-/call").0, Route::UnknownAction);
     }
 
@@ -260,7 +261,9 @@ mod tests {
     #[test]
     fn the_fence_routes_the_spec_paths() {
         assert_eq!(super::parse_raw("POST", "/-/create", "/-/create").0, Route::ScopeCreate);
-        assert_eq!(super::parse_raw("GET", "/-/list", "/-/list").0, Route::ScopeList);
+        assert_eq!(super::parse_raw("GET", "/-/enumerate", "/-/enumerate").0, Route::ScopeEnumerate);
+        // `list` is retired: Core replaced it with `enumerate`, so the old action names nothing.
+        assert_eq!(super::parse_raw("GET", "/-/list", "/-/list").0, Route::UnknownAction);
         assert_eq!(super::parse_raw("GET", "/-/export", "/-/export").0, Route::ScopeExport);
         assert_eq!(super::parse_raw("POST", "/-/import", "/-/import").0, Route::ScopeImport);
         assert_eq!(super::parse_raw("POST", "/op/-/call", "/op/-/call").0, Route::Call("op".into()));
@@ -279,9 +282,10 @@ mod tests {
     #[test]
     fn the_scope_root_is_the_discovery_signpost_on_get_only() {
         // `GET /` returns the ServiceDescriptor (core.lumen#ServiceDescriptor) — the discovery
-        // signpost and part of the mandatory floor. `create` and `list` are FENCED
-        // (`/-/create`, `/-/list`), so no WRITE verb lives on the bare root; the root used to serve
-        // create/list, which is why those rows were green against a path the OpenAPI does not define.
+        // signpost and part of the mandatory floor. `create` and `enumerate` are FENCED
+        // (`/-/create`, `/-/enumerate`), so no WRITE verb lives on the bare root; the root used to
+        // serve create/list, which is why those rows were green against a path the OpenAPI does not
+        // define.
         assert_eq!(parse("GET", "/").0, Route::ServiceDescriptor);
         assert_eq!(parse("POST", "/").0, Route::Unroutable);
         assert_eq!(parse("PUT", "/").0, Route::Unroutable);

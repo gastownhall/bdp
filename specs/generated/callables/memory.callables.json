@@ -365,7 +365,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "memories",
-      "summary": "List Memories — the Memory spelling of `list`, optionally narrowed by `searchText`.",
+      "summary": "List Memories — the Memory spelling of `enumerate`, optionally narrowed by `searchText`.",
       "parameters": [
         {
           "name": "searchText",

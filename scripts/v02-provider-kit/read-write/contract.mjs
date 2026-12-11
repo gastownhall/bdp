@@ -188,14 +188,20 @@ export function provenance(value, what = "provenance") {
   );
 }
 
-// Page<T> / ResourcePage (core.lumen:781-801).
-export function page(value, what = "Page") {
-  closedRecord(value, ["items", "cursor", "head"], ["items"], what);
+// Page<T> / ResourcePage (core.lumen.md#Page, core.lumen.md#ResourcePage). `channel` appears only on
+// a first answer (`opening`) of `enumerate`, `revisions` or an operation, naming the channel by its
+// `ref<Channel>`, a resource id (core.lumen.md#ref).
+export function page(value, what = "Page", { opening = false } = {}) {
+  closedRecord(value, ["items", "cursor", "channel", "head"], ["items"], what);
   requireThat(Array.isArray(value.items), `${what}.items must be an array`);
   if (value.cursor !== undefined)
     requireThat(typeof value.cursor === "string", `${what}.cursor must be a string`);
   if (value.head !== undefined)
     requireThat(typeof value.head === "boolean", `${what}.head must be a boolean`);
+  if (value.channel !== undefined) {
+    requireThat(opening, `${what} names a channel, which only a first answer does`);
+    ref(value.channel, { what: `${what}.channel` });
+  }
 }
 
 // DeleteResult (core.lumen:128-137).

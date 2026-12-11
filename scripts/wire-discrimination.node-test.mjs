@@ -5,6 +5,21 @@ import { serveFixture } from "./test-support/v02-kit-provider.mjs";
 import { capabilities, descriptor, resource } from "./v02-provider-kit/contract.mjs";
 import { condition, validateCondition } from "./v02-provider-kit/evaluate.mjs";
 
+// Every member an enumeration names: its first answer, then the channel it opens, pulled from the
+// cursor where the first answer stops until a window carries no cursor (core.lumen.md#enumerate).
+const enumerated = async (f, opening) => {
+  const first = await fetch(opening).then((x) => x.json());
+  const items = [...first.items];
+  if (!first.channel) return items;
+  for (let after = first.cursor; ; ) {
+    const q = after === undefined ? "" : `?after=${encodeURIComponent(after)}`;
+    const p = await fetch(`${f.scope}${first.channel.id}/-/pull${q}`).then((x) => x.json());
+    items.push(...p.items);
+    if (p.cursor === undefined) return items;
+    after = p.cursor;
+  }
+};
+
 // Preserved from scripts/v02-provider-kit.node-test.mjs when its clause-census was retired
 // (adbbdb20). These two checks are census-INDEPENDENT: each asserts the checker's own
 // discrimination (a specific obligation fails when its wire behaviour is mutated) or the
@@ -41,13 +56,14 @@ for (const [mutation, row] of [
   });
 
 // External regression, reported by Chris Sells (#442 comment 7142885377): core.lumen
-// declares ListCaps.compactFilter: bool (required). A scope omitting it was wrongly
-// accepted and a valid `compactFilter: false` threw "undefined member"; both now correct.
-test("ListCaps requires a boolean compactFilter, rejecting both omission and a non-boolean", () => {
+// declares EnumerateCaps.compactFilter: bool (required; it was ListCaps until `list` became
+// `enumerate`). A scope omitting it was wrongly accepted and a valid `compactFilter: false` threw
+// "undefined member"; both now correct.
+test("EnumerateCaps requires a boolean compactFilter, rejecting both omission and a non-boolean", () => {
   const caps = () => ({
     core: {
-      get: { selector: true },
-      list: { conditions: [], selector: true, sort: false, compactFilter: false },
+      show: { selector: true },
+      enumerate: { conditions: [], selector: true, sort: false, compactFilter: false },
     },
     scope: { storageClasses: [], revisionModel: "versioned", idModel: "permanent" },
   });
@@ -55,11 +71,11 @@ test("ListCaps requires a boolean compactFilter, rejecting both omission and a n
   capabilities(caps());
   // Omitting the required field is rejected.
   const omitted = caps();
-  delete omitted.core.list.compactFilter;
+  delete omitted.core.enumerate.compactFilter;
   assert.throws(() => capabilities(omitted));
   // A non-boolean value is rejected.
   const stringly = caps();
-  stringly.core.list.compactFilter = "false";
+  stringly.core.enumerate.compactFilter = "false";
   assert.throws(() => capabilities(stringly));
 });
 
@@ -67,8 +83,8 @@ test("ListCaps requires a boolean compactFilter, rejecting both omission and a n
 // optional one present, so the closed records are checked against the whole definition.
 const core023 = () => ({
   core: {
-    get: { selector: true },
-    list: {
+    show: { selector: true },
+    enumerate: {
       // core.lumen.md#ConditionKind: the advertised spelling is the wire `kind`, kebab-case.
       conditions: [
         "compare",
@@ -115,14 +131,14 @@ test("capabilities accepts every record and member Core 0.2.3 defines", () => {
   capabilities(core023());
   // The members core.lumen marks optional (`?`) may be left out.
   const minimal = core023();
-  for (const k of ["list", "pull", "create", "put", "patch", "delete", "revisions"])
+  for (const k of ["enumerate", "pull", "create", "put", "patch", "delete", "revisions"])
     delete minimal.core[k];
   for (const k of ["export", "import", "push", "call"]) delete minimal.core[k];
   delete minimal.scope.aliases;
   delete minimal.scope.bodyFormSpill;
   capabilities(minimal);
   const bare = core023();
-  delete bare.core.list.maxLimit;
+  delete bare.core.enumerate.maxLimit;
   for (const k of ["referentialIntegrity", "cascade", "dryRun"]) delete bare.core.delete[k];
   delete bare.core.import.window;
   bare.core.push = {};
@@ -133,10 +149,10 @@ test("capabilities accepts every record and member Core 0.2.3 defines", () => {
 // unmutated record is accepted first, so a rejection here is the mutation's and not the base's.
 for (const [name, mutate] of [
   // core.lumen.md#ConditionKind: the pre-#606 camelCase spellings are not ConditionKinds.
-  ["camelCase containsAny", (c) => (c.core.list.conditions[5] = "containsAny")],
-  ["camelCase isType", (c) => (c.core.list.conditions[7] = "isType")],
-  ["an undefined condition kind", (c) => c.core.list.conditions.push("near")],
-  ["a repeated condition kind", (c) => c.core.list.conditions.push("compare")],
+  ["camelCase containsAny", (c) => (c.core.enumerate.conditions[5] = "containsAny")],
+  ["camelCase isType", (c) => (c.core.enumerate.conditions[7] = "isType")],
+  ["an undefined condition kind", (c) => c.core.enumerate.conditions.push("near")],
+  ["a repeated condition kind", (c) => c.core.enumerate.conditions.push("compare")],
   // core.lumen.md#CoreCapabilities: the core record is closed.
   ["an undefined core primitive", (c) => (c.core.apply = {})],
   // core.lumen.md#CreateCaps: CreateCaps' three members are required.
@@ -193,7 +209,12 @@ test("the kit admits a Core 0.2.3 scope and probes each advertised condition kin
   try {
     const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
     const state = (id) => r.obligations.find((x) => x.id === id)?.state;
-    for (const id of ["core.discovery", "core.read-only", "core.inventory", "core.list-filter"])
+    for (const id of [
+      "core.discovery",
+      "core.read-only",
+      "core.inventory",
+      "core.enumerate-filter",
+    ])
       assert.equal(state(id), "pass", id);
   } finally {
     await f.cleanup();
@@ -454,21 +475,13 @@ test("the reference evaluator reads isType as a TypeRef with exact and is-a", ()
 });
 
 // The fixture is held to those lines first: it refuses a bare type path and `prefix`, and gives
-// `notebook` as a `note`. Then the kit's list-filter probes pass against it, and fail against a
+// `notebook` as a `note`. Then the kit's enumerate-filter probes pass against it, and fail against a
 // provider that scans the type path, which misses `notebook`.
-test("core.list-filter probes isType with TypeRefs, and by supertypes", async () => {
+test("core.enumerate-filter probes isType with TypeRefs, and by supertypes", async () => {
   const f = await serveFixture("extended");
   try {
-    const where = (c) => `${f.scope}-/list?where=${encodeURIComponent(JSON.stringify([c]))}`;
-    const listed = async (c) => {
-      const ids = [];
-      for (let after; ; ) {
-        const p = await fetch(where(c) + (after ? `&after=${after}` : "")).then((x) => x.json());
-        ids.push(...p.items.map((x) => x.id.id));
-        if (p.head) return ids;
-        after = p.cursor;
-      }
-    };
+    const where = (c) => `${f.scope}-/enumerate?where=${encodeURIComponent(JSON.stringify([c]))}`;
+    const listed = async (c) => (await enumerated(f, where(c))).map((x) => x.id.id);
     assert.deepEqual(await listed({ kind: "is-type", type: { type: "note" } }), ["a", "b", "c"]);
     assert.deepEqual(await listed({ kind: "is-type", type: { type: "note" }, match: "exact" }), [
       "a",
@@ -481,7 +494,7 @@ test("core.list-filter probes isType with TypeRefs, and by supertypes", async ()
       assert.equal((await fetch(where(c))).status, 400);
     const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
     const state = (id) => r.obligations.find((x) => x.id === id)?.state;
-    for (const id of ["core.list-filter", "core.descriptors", "stdlib.count", "stdlib.lint"])
+    for (const id of ["core.enumerate-filter", "core.descriptors", "stdlib.count", "stdlib.lint"])
       assert.equal(state(id), "pass", id);
   } finally {
     await f.cleanup();
@@ -489,25 +502,27 @@ test("core.list-filter probes isType with TypeRefs, and by supertypes", async ()
 });
 // A `limit` above `maxLimit` clamps to `maxLimit` items and a cursor: `maxLimit` is a ceiling a
 // read pages past, not a bound it faults on (core.lumen.md#§2.2, core.lumen.md#CoreCapabilities). The fixture's ceiling is
-// 2; a provider that refuses the request, as one might before #630 settled it, fails core.list-cursors.
-test("core.list-cursors expects a limit above maxLimit to clamp", async () => {
+// 2; a provider that refuses the request, as one might before #630 settled it, fails
+// core.enumerate-channel.
+test("core.enumerate-channel expects a limit above maxLimit to clamp", async () => {
   const f = await serveFixture("none");
   try {
-    const over = await fetch(`${f.scope}-/list?limit=3`);
+    const over = await fetch(`${f.scope}-/enumerate?limit=3`);
     assert.equal(over.status, 200);
     const p = await over.json();
     assert.equal(p.items.length, 2);
     assert.equal(typeof p.cursor, "string");
+    assert.equal(typeof p.channel?.id, "string");
     const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
-    assert.equal(r.obligations.find((x) => x.id === "core.list-cursors")?.state, "pass");
+    assert.equal(r.obligations.find((x) => x.id === "core.enumerate-channel")?.state, "pass");
   } finally {
     await f.cleanup();
   }
   const refusing = await serveFixture("overlimit-refused");
   try {
-    assert.equal((await fetch(`${refusing.scope}-/list?limit=3`)).status, 400);
+    assert.equal((await fetch(`${refusing.scope}-/enumerate?limit=3`)).status, 400);
     const r = await runV02Provider(refusing, { allowRefusalProbes: true, maxPages: 100 });
-    assert.equal(r.obligations.find((x) => x.id === "core.list-cursors")?.state, "fail");
+    assert.equal(r.obligations.find((x) => x.id === "core.enumerate-channel")?.state, "fail");
   } finally {
     await refusing.cleanup();
   }
@@ -519,13 +534,7 @@ test("core.list-cursors expects a limit above maxLimit to clamp", async () => {
 test("an ordering comparison is by JSON type, and the checker catches one made as text", async () => {
   const ids = async (f, condition) => {
     const where = encodeURIComponent(JSON.stringify([condition]));
-    const found = [];
-    for (let after = ""; after !== undefined; ) {
-      const page = await (await fetch(`${f.scope}-/list?where=${where}${after}`)).json();
-      found.push(...page.items.map((r) => r.id.id));
-      after = page.cursor ? `&after=${encodeURIComponent(page.cursor)}` : undefined;
-    }
-    return found.sort();
+    return (await enumerated(f, `${f.scope}-/enumerate?where=${where}`)).map((r) => r.id.id).sort();
   };
   const byPriority = (op, value) => ({ kind: "compare", field: ["body", "priority"], op, value });
   const byId = (op, value) => ({ kind: "compare", field: ["id", "id"], op, value });
@@ -541,7 +550,7 @@ test("an ordering comparison is by JSON type, and the checker catches one made a
     assert.deepEqual(await ids(f, byId("lt", 2)), []);
     assert.deepEqual(await ids(f, byId("gt", null)), await ids(f, { kind: "has", field: ["id"] }));
     const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
-    assert.equal(r.obligations.find((x) => x.id === "core.list-filter")?.state, "pass");
+    assert.equal(r.obligations.find((x) => x.id === "core.enumerate-filter")?.state, "pass");
   } finally {
     await f.cleanup();
   }
@@ -549,7 +558,7 @@ test("an ordering comparison is by JSON type, and the checker catches one made a
   try {
     assert.deepEqual(await ids(textual, byPriority("lt", 10)), ["c"]);
     const r = await runV02Provider(textual, { allowRefusalProbes: true, maxPages: 100 });
-    assert.equal(r.obligations.find((x) => x.id === "core.list-filter")?.state, "fail");
+    assert.equal(r.obligations.find((x) => x.id === "core.enumerate-filter")?.state, "fail");
   } finally {
     await textual.cleanup();
   }
@@ -558,7 +567,7 @@ test("checker catches isType answered by a type-path prefix scan", async () => {
   const f = await serveFixture("extended-istype-prefix");
   try {
     const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
-    assert.equal(r.obligations.find((x) => x.id === "core.list-filter")?.state, "fail");
+    assert.equal(r.obligations.find((x) => x.id === "core.enumerate-filter")?.state, "fail");
   } finally {
     await f.cleanup();
   }
@@ -586,7 +595,7 @@ test("a resource may be a tombstone, and only a tombstone has a null body", () =
 // wire before we assert the checker does not echo it.
 test("checker does not echo a server-supplied value into its report", async () => {
   const f = await serveFixture("extra-envelope");
-  const served = await fetch(`${f.scope}-/list`, {
+  const served = await fetch(`${f.scope}-/enumerate`, {
     headers: { accept: "application/json" },
   }).then((r) => r.text());
   assert.ok(

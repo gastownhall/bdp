@@ -291,7 +291,7 @@ pub fn denominator() -> BTreeSet<SurfaceId> {
 ///
 /// Keyed by the SHAPE (`{}` for an id slot), because that is what the router distinguishes.
 pub const SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE: &[(&str, &str, &str)] = &[
-    ("GET", "/", "the discovery SIGNPOST — a ServiceDescriptor, not the scope's collection (core.lumen#ServiceDescriptor). The catalog binds no operation at the bare root: `create`/`list` are fenced at `/-/create` and `/-/list`."),
+    ("GET", "/", "the discovery SIGNPOST — a ServiceDescriptor, not the scope's collection (core.lumen#ServiceDescriptor). The catalog binds no operation at the bare root: `create`/`enumerate` are fenced at `/-/create` and `/-/enumerate`."),
     ("GET", "/sys/capabilities", "the discovery document — a `get` on a reserved `/sys` bead (core.lumen#Capabilities). The catalog declares `get` at `/{id}`, and this IS a `get` by a different name; it is registered rather than cross-checked because the gate cannot tell a reserved system bead from a route without reading the `/sys` reservation, which is prose."),
     ("GET", "/:resolve-alias", "the `aliases` capability, not a Core primitive — no declared path exists to diverge from."),
     ("POST", "/:apply", "the batch-write pack (`apply`), which advertises under its own package. The catalog read by this gate is CORE-ONLY (#577), so a pack route is outside the witness, not against it."),
@@ -308,7 +308,7 @@ pub const PATH_WITNESS_ID: &str = "path-witness-id";
 
 /// The 12 core primitives, for sanity-checking the denominator against the spec surface.
 pub const CORE_PRIMITIVES: [&str; 12] = [
-    "get", "pull", "push", "call", "create", "put", "patch", "delete", "list",
+    "show", "pull", "push", "call", "create", "put", "patch", "delete", "enumerate",
     "revisions", "export", "import",
 ];
 
@@ -649,9 +649,13 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         evidence: "gastownhall/bdp#430 item 4",
     },
     Registration {
-        text: "`sse` transport is valid ONLY on a live source (pull); a snapshot read (list/query/revisions/export) refuses `format=sse` and faults `400`.",
+        // RE-REGISTERED against its reworded text when Core retired `list`: `enumerate` takes its
+        // place in the refusal and its `400` row takes the place of `op/list/fault/400`. The evidence
+        // carries over unchanged in kind — `the_format_header_refusals` sends `format: sse` to the
+        // opening request of each read (`/-/enumerate`, `/{id}/-/revisions`, `/-/export`).
+        text: "`sse` transport is valid ONLY on `pull`; `enumerate`, `revisions` and `export` refuse `format=sse` and fault `400`.",
         disposition: Disposition::SurfaceBearing,
-        evidence: "op/list/fault/400, op/export/fault/400, op/revisions/fault/400",
+        evidence: "op/enumerate/fault/400, op/export/fault/400, op/revisions/fault/400",
     },
     Registration {
         text: "Supplying both `after` and `from` is malformed and faults `400`.",
@@ -738,7 +742,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     Registration {
         text: "A service offering a read MUST HONOR the floor controls it accepts — not merely declare them: `after` (resume from the cursor), `limit` (window the result), and `format` (encode in the selected transport) — and MUST fault `400` on a malformed value. Silently ignoring a resume cursor or a transport selector — returning the whole set from the start, or the default encoding, as if the param were absent — is NON-CONFORMANT (the silent-failure class, like a dropped `where`). A declared floor param is a promise to act on it.",
         disposition: Disposition::Waived,
-        evidence: "PARTIAL, kept Waived. gastownhall/bdp#430 item 14 for the obligation. The malformed-value clause is covered by an_invalid_limit_is_an_invalid_parameter_400 (grounding op/list/fault/400 and op/revisions/fault/400); MUST-HONOR-after/limit by every_read_returns_a_page_and_a_walk_terminates, which walks list to exhaustion and asserts the pages reconstruct the set exactly; and the REFUSAL side of `format` -- a snapshot read (list/revisions) refusing a non-`page` transport (`jsonl`, `sse`) with `400` -- by the_format_header_refusals. What remains is the POSITIVE honor of `format`: a LIVE source actually ENCODING in the selected transport (pull with `format=sse`). Refusal is not honor, so that clause is still unexercised -- tracked gastownhall/bdp#647 (the #451 refuse-vs-encode split; the refusal question #643 is closed, this is its residual). Kept Waived because honoring the selected transport is the clause's core and only its refusal complement is proven",
+        evidence: "PARTIAL, kept Waived. gastownhall/bdp#430 item 14 for the obligation. The malformed-value clause is covered by an_invalid_limit_is_an_invalid_parameter_400 (grounding op/enumerate/fault/400 and op/revisions/fault/400; was op/list/fault/400 before Core retired `list`); MUST-HONOR-after/limit by every_read_returns_a_page_and_a_walk_terminates, which walks the channel an `enumerate` opens to exhaustion by `pull` with `after`/`limit` and asserts the windows reconstruct the set exactly; and the REFUSAL side of `format` -- the first answer of a channel factory (enumerate/revisions) refusing a non-`page` transport (`jsonl`, `sse`) with `400` -- by the_format_header_refusals. What remains is the POSITIVE honor of `format`: a LIVE source actually ENCODING in the selected transport (pull with `format=sse`). Refusal is not honor, so that clause is still unexercised -- tracked gastownhall/bdp#647 (the #451 refuse-vs-encode split; the refusal question #643 is closed, this is its residual). Kept Waived because honoring the selected transport is the clause's core and only its refusal complement is proven",
     },
         // A DISTINCT trigger from item 9's missing terminator, and deliberately NOT SurfaceBearing
         // on `op/import/fault/400`: one truncation case citing that row would discharge this
@@ -757,7 +761,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#430 item 16",
     },
-    // #498/#548 — `list` gains a `sort` wire param; a scope advertising `sort: true` MUST honor the
+    // #498/#548 — `list` (now `enumerate`) gains a `sort` wire param; a scope advertising `sort: true` MUST honor the
     // ordering (the advertise-but-ignore path is forbidden) and a malformed sort field faults 400.
     // REWORDED by #610 (RC5): v0 is no longer LEXICAL — ordering now uses listCondition's JSON-scalar
     // total order, and the missing-field clause now pins placement (before present scalars under asc).
@@ -766,7 +770,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     Registration {
         text: "`field` is a root-addressed `FieldPath` over the resource envelope, exactly as a `Filter` condition's `field`; a first segment that is not an envelope field faults `400` (`invalid-parameter`), the same malformed-field rule as `Filter`. Ordering uses the JSON-scalar total order defined for `listCondition`'s ordering operators ([[core.lumen#listCondition]]) — `null` < `false` < `true` < number (NUMERICALLY) < string (by code point); a structured value is unordered. A resource MISSING the `field`, or carrying a structured value there, is ordered consistently and sorts BEFORE all present scalar values under `asc` (and after them under `desc`); it does not fault.",
         disposition: Disposition::Behavioural,
-        evidence: "list_sort_is_honored_and_a_bad_field_is_refused — seeds three notes in non-sorted id order, lists by [\"id\"] asc then desc, and requires `desc` to REVERSE `asc`: a subject advertising `sort: true` but silently ignoring it returns its default (id-ascending) order both times, so the reversal fails (the advertise-but-ignore path this line forbids). The malformed-field trigger is asserted directly — a sort whose first segment is not an envelope root faults 400 `invalid-parameter` (list's existing row, no new surface). NOT asserted here: the cross-type JSON-scalar total order (`null` < `false` < `true` < number < string) — this case drives only a single-type string/id asc↔desc reversal, not a mixed-type ordering; and the missing-or-structured-field placement clause (sorts BEFORE present scalar values under `asc`), whose negative is held by bdp-inmem's own ordered-consistent tests, an argument from the subject rather than a measurement at this gate",
+        evidence: "enumerate_sort_is_honored_and_a_bad_field_is_refused (was list_sort_…; the evidence carries over because `sort` moved to `enumerate` unchanged) — seeds three notes in non-sorted id order, enumerates by [\"id\"] asc then desc, and requires `desc` to REVERSE `asc`: a subject advertising `sort: true` but silently ignoring it returns its default (id-ascending) order both times, so the reversal fails (the advertise-but-ignore path this line forbids). It also walks the `desc` enumeration in windows of one, the later windows `pull`s carrying no sort, and requires the same order. The malformed-field trigger is asserted directly — a sort whose first segment is not an envelope root faults 400 `invalid-parameter` (`enumerate`'s one row, no new surface). NOT asserted here: the cross-type JSON-scalar total order (`null` < `false` < `true` < number < string) — this case drives only a single-type string/id asc↔desc reversal, not a mixed-type ordering; and the missing-or-structured-field placement clause (sorts BEFORE present scalar values under `asc`), whose negative is held by bdp-inmem's own ordered-consistent tests, an argument from the subject rather than a measurement at this gate",
     },
     // #631/#602 — content negotiation on a request header MUST be declared in `Vary`, or a
     // shared cache keyed on the URI serves one request's representation to another. WAIVED:
@@ -824,11 +828,11 @@ pub const OBLIGATION_CASE_BINDINGS: &[(&str, &[&str])] = &[
         "records no provenance, and produces no event",
         &["a no-change write keeps the revision (obligation, no new row)"],
     ),
-    // "`sse` … a snapshot read (list/query/revisions/export) refuses `format=sse` and faults `400`."
-    // The snapshot-refusal half is the case that WALKS list/revisions/export with `format=sse`,
+    // "`sse` … `enumerate`, `revisions` and `export` refuse `format=sse` and fault `400`."
+    // The refusal half is the case that WALKS enumerate/revisions/export with `format=sse`,
     // not any case that merely hits one of those op/…/fault/400 rows for another reason.
     (
-        "a snapshot read (list/query/revisions/export)",
+        "`enumerate`, `revisions` and `export` refuse",
         &["format header refusals"],
     ),
     // "Supplying both `after` and `from` is malformed and faults `400`." — bound to the case that
@@ -842,7 +846,7 @@ pub const OBLIGATION_CASE_BINDINGS: &[(&str, &[&str])] = &[
     // BOTH halves: the subject HONORS the ordering (asc/desc reverse) and REFUSES a bad field 400.
     (
         "the same malformed-field rule as `Filter`",
-        &["list sort honored + bad-field 400"],
+        &["enumerate sort honored + bad-field 400"],
     ),
 ];
 
@@ -1005,7 +1009,7 @@ pub struct InputLowering {
 /// here — and reading one as the other is how this check would acquire a false positive and then be
 /// widened to silence it.
 pub const LOWERED_UNDER_ANOTHER_NAME: &[(&str, &str, &str)] = &[(
-    "get",
+    "show",
     "selector",
     "lowered as the `select` query param. `get`'s annotation also carries `revision`, `include`, \
      `omit` and `expand`, none of which has a signature counterpart at all — so this annotation is \
@@ -1050,7 +1054,7 @@ pub const LOWERED_UNDER_ANOTHER_NAME: &[(&str, &str, &str)] = &[(
 /// nothing here is a defect and the fix would be to say so in the spec. The opposite ruling — that
 /// the lowering is the machine-readable contract — makes every row below a blocker, because an
 /// implementer handed `core.openapi.json` cannot create, write or call at all. The evidence leans
-/// the second way (`list` carries all eight of its params, `put` carries its three guards, and
+/// the second way (`list` carried all eight of its params before `enumerate` replaced it, `put` carries its three guards, and
 /// `patch`/`import`/`push` all declare a `request` body, so the vocabulary is used completely where
 /// an author filled it in) but leaning is not a ruling, and authoring the fix would decide it.
 pub const UNCARRIED_INPUTS: &[(&str, &str, &str)] = &[];
@@ -1332,7 +1336,7 @@ fn record_members(type_name: &str) -> Vec<String> {
 /// the wire emits, and a client branches on it.
 /// Every `*Caps` record in core.lumen with its REQUIRED field names (those without a `?`).
 ///
-/// Returned keyed by the WIRE name a capability is advertised under -- `ListCaps` -> `list` --
+/// Returned keyed by the WIRE name a capability is advertised under -- `EnumerateCaps` -> `enumerate` --
 /// which is the convention `WireCapability`'s `#[serde(rename)]` follows. Spec field names are
 /// camelCase and so are the wire's, so the names compare directly.
 ///
@@ -1939,10 +1943,10 @@ mod tests {
                  parser cannot read makes the lowering checks pass by measuring nothing."
             );
         }
-        // And it must find the three declaration forms, not just one: `get` is `fn get<T>(`,
+        // And it must find the three declaration forms, not just one: `show` is `fn show<T>(`,
         // `push` is `command push(`, `put` is `idempotent command put(`. If a future rewrite
         // collapses them this still holds; if the parser regresses to one form, it fails.
-        assert!(signature_params("get").iter().any(|(n, _)| n == "resource"));
+        assert!(signature_params("show").iter().any(|(n, _)| n == "resource"));
         assert!(signature_params("push").iter().any(|(n, _)| n == "events"));
         assert!(signature_params("put").iter().any(|(n, _)| n == "body"));
     }
@@ -1959,7 +1963,10 @@ mod tests {
             "`call`'s `request: Request` is the argument of the call and must be treated as an \
              input needing a channel, not dropped as a ReadRequest expansion"
         );
-        for op in ["list", "pull", "export", "revisions"] {
+        // `enumerate` and `revisions` left this list when Core made them channel factories: their
+        // signatures no longer carry a `request?: ReadRequest` (the `pull` of the channel they open
+        // does), so asserting the exclusion on them would pass by having nothing to exclude.
+        for op in ["pull", "export"] {
             let l = lowering.iter().find(|l| l.op == op).expect(op);
             assert!(
                 !l.declared.iter().any(|d| d == "request"),
@@ -2083,9 +2090,11 @@ mod tests {
         // `referentialIntegrity`). Scope-DEPENDENT, so NOT in tests/gate.rs SCOPE_INDEPENDENT_ROWS.
         ("delete", &[400, 404, 409, 412]),
         ("export", &[400]),
-        ("get", &[400, 404, 410]),
+        ("show", &[400, 404, 410]),
         ("import", &[400]),
-        ("list", &[400]),
+        // `list` RETIRED: Core replaced it with `enumerate`, a channel factory at `/-/enumerate`
+        // declaring the same single `400` (a bad `limit`, `sort` field or refused transport).
+        ("enumerate", &[400]),
         // 415 pins the request media type to application/json-patch+json, so any other type faults.
         //
         // 400 has TWO triggers for this one row: a body that is not a JSON-Patch array, and
@@ -2316,7 +2325,7 @@ mod tests {
         // genuinely first in some op's `problem` list, and asserting a row that no longer exists
         // would make it fail forever while testing nothing. `get`'s list is now [404, 410, 414].
         assert!(
-            surface.contains(&SurfaceId::Fault("get".into(), 404)),
+            surface.contains(&SurfaceId::Fault("show".into(), 404)),
             "get/404 is the FIRST entry of get's `problem` status list — the off-by-one canary"
         );
     }
@@ -2490,7 +2499,22 @@ mod tests {
         // rule and success-status line) — rewords, so they do not move the count, and none of
         // the five was registered. The denominator DOES move with this one: 49 rows -> 46
         // (`op/cancel`, `op/cancel/fault/404`, `op/cancel/fault/409` leave; 13 ops -> 12).
-        const OBLIGATIONS: usize = 133;
+        //
+        // 133 -> 138: paging without re-sending the query: +5 (a channel is live or finite; how a
+        // finite channel ends; an operation may return a channel; ended is not retired; a cursor
+        // carries its selection). Counted, not yet registered with evidence.
+        //
+        // 138 -> 145: `list` is retired and `enumerate` replaces it as a CHANNEL FACTORY: +7 (where
+        // a pull with neither `after` nor `from` starts; enumerate's channel factory, its selection
+        // travelling once, its `Cache-Control: no-store`, its offering `pull` on the channels it
+        // opens, and its members being current resources; `revisions` as a channel factory). Four
+        // lines are REWORDED, not added: the `sse` refusal and the page-only refusal (now "the first
+        // answer is JSON only") name `enumerate` where they named `list`, `from`'s refusal moves
+        // from `list`/`revisions` to a `pull` of the channels they open, and a cursor carries its
+        // selection on `export` only. The `sse` line is re-registered below against its new text;
+        // the seven new lines join the backlog. The denominator moves with it: `op/list` and
+        // `op/list/fault/400` leave, `op/enumerate` and `op/enumerate/fault/400` arrive (46 rows).
+        const OBLIGATIONS: usize = 145;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
@@ -3040,7 +3064,7 @@ mod tests {
              the wire-side check built on it is measuring the wrong set: {fields:?}",
             fields.len()
         );
-        for want in ["get", "list", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push", "call"] {
+        for want in ["show", "enumerate", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push", "call"] {
             assert!(
                 fields.iter().any(|f| f == want),
                 "{want:?} is missing from the parsed CoreCapabilities fields, so a conformant \
@@ -3233,7 +3257,14 @@ mod tests {
         // #543). `?cascade=`/`?dryRun=` accept only `true`/`false`; any other spelling was read as
         // `false` (the typo `?dryRun=tru` silently committed a preview), so it now refuses `(400,
         // "malformed-request")` -- a REGISTERED code, so `DIRECT_CODES_NOT_REGISTERED` does not move.
-        const DIRECT_SITES: usize = 33;
+        //
+        // 33 -> 34: `list` retired for `enumerate`, a channel factory, and the binding now serves
+        // `pull` of the channels `enumerate`/`revisions` open (`Server::pull_opened`). ONE literal
+        // refusal site the scanner sees, shared by two triggers: `from` on such a pull
+        // (core.lumen#ReadRequest) and an `after` that is not a cursor of that channel
+        // (core.lumen#Cursor). Both `(400, "invalid-parameter")`, REGISTERED, so
+        // `DIRECT_CODES_NOT_REGISTERED` does not move.
+        const DIRECT_SITES: usize = 34;
         assert!(
             sites.len() == DIRECT_SITES,
             "the direct-producer scan found {} `problem_body` sites, expected {DIRECT_SITES}. {} \
@@ -3306,7 +3337,7 @@ mod tests {
                  before updating WIRE_KEYS."
             }
         );
-        for want in ["get", "list", "pull", "create", "put", "patch", "delete", "export", "import"] {
+        for want in ["show", "enumerate", "pull", "create", "put", "patch", "delete", "export", "import"] {
             assert!(
                 keys.iter().any(|k| k == want),
                 "{want:?} is a CoreCapabilities field the wire plainly does emit, but the scan \
@@ -3637,14 +3668,14 @@ mod tests {
         let (route, _style) = parse_raw(method, path, &decoded);
         match route {
             Route::ScopeCreate => Serving::Primitive("create", None),
-            Route::ScopeList => Serving::Primitive("list", None),
+            Route::ScopeEnumerate => Serving::Primitive("enumerate", None),
             Route::ScopeImport => Serving::Primitive("import", None),
             Route::ScopeExport => Serving::Primitive("export", None),
             Route::Pull(id) => Serving::Primitive("pull", Some(id)),
             Route::Push(id) => Serving::Primitive("push", Some(id)),
             Route::Call(id) => Serving::Primitive("call", Some(id)),
             Route::Revisions(id) => Serving::Primitive("revisions", Some(id)),
-            Route::Get(id) => Serving::Primitive("get", Some(id)),
+            Route::Get(id) => Serving::Primitive("show", Some(id)),
             Route::Put(id) => Serving::Primitive("put", Some(id)),
             Route::Patch(id) => Serving::Primitive("patch", Some(id)),
             Route::Delete(id) => Serving::Primitive("delete", Some(id)),
@@ -3893,7 +3924,7 @@ mod tests {
                 .map(|(_, m, s)| format!("{m} {s}"))
                 .unwrap_or_default()
         };
-        assert_eq!(shape_of("get"), "GET /{}", "the bare parameterised resource family");
+        assert_eq!(shape_of("show"), "GET /{}", "the bare parameterised resource family");
         assert_eq!(shape_of("create"), "POST /-/create", "the fenced scope family, no parameter");
         assert_eq!(shape_of("pull"), "GET /{}/-/pull", "the fenced resource family, parameterised");
         // `render` must put the id in the slot rather than returning the template.

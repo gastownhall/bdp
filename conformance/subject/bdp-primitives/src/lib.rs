@@ -230,17 +230,17 @@ pub struct Warning {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldPath(pub Vec<String>);
 
-/// `ListFilter` — the flat conjunction `list`/`changes`/`export` take. Each condition → one
+/// `ListFilter` — the flat conjunction `enumerate`/`changes`/`export` take. Each condition → one
 /// storage predicate; the full `filter`/`BDPAst` goes through `evaluate`.
 #[derive(Clone, Debug, Default)]
 pub struct ListFilter(pub Vec<ListCondition>);
 
-/// `SortKey` — one ordering term for `list` (core.lumen#SortKey): a `field` to order by and a
+/// `SortKey` — one ordering term for `enumerate` (core.lumen#SortKey): a `field` to order by and a
 /// `direction`. A `[SortKey]` is LEXICOGRAPHIC: the first key is primary, each next breaks ties.
 /// `field` is a root-addressed `FieldPath` over the envelope, exactly as a `Filter` condition's
 /// field — a first segment that is not an envelope field faults `400 invalid-parameter`. Offered
-/// iff `ListCaps.sort`; a scope advertising `false` faults `400` on any sort request, one
-/// advertising `true` MUST honour the ordering (core.lumen#ListCaps).
+/// iff `EnumerateCaps.sort`; a scope advertising `false` faults `400` on any sort request, one
+/// advertising `true` MUST honour the ordering (core.lumen#EnumerateCaps).
 #[derive(Clone, Debug)]
 pub struct SortKey {
     pub field: FieldPath,
@@ -331,7 +331,7 @@ pub struct Guards {
     pub if_absent: bool,
     /// `precondition` -> `?precondition=<Filter>`. A STATE guard: the write applies only if the
     /// current resource satisfies the filter, else faults `RevisionMismatch` (412). Reuses the same
-    /// flat-AND grammar `list` takes.
+    /// flat-AND grammar `enumerate` takes.
     pub precondition: Option<ListFilter>,
 }
 
@@ -515,7 +515,8 @@ pub struct ImportReport(pub RawJson);
 pub enum PrimitiveCapabilities {
     Get(GetCaps),
     Resolve(ResolveCaps),
-    List(ListCaps),
+    /// `enumerate` (core.lumen#EnumerateCaps). Was `List(ListCaps)` until Core retired `list`.
+    Enumerate(EnumerateCaps),
     Changes(ChangesCaps),
     Pull(PullCaps),
     /// The `push` side of a channel. Separate from [`PullCaps`] because a channel's DIRECTION makes
@@ -525,7 +526,7 @@ pub enum PrimitiveCapabilities {
     Push(PushCaps),
     /// `revisions` — prior revisions are addressable at `/{id}/-/revisions`. Offered only by a
     /// `versioned` scope (an `unversioned` scope mints none, so there is no history to list). Its
-    /// `selector` is advertised per-op, exactly as `get`/`list`/`export` advertise their own.
+    /// `selector` is advertised per-op, exactly as `get`/`enumerate`/`export` advertise their own.
     Revisions(RevisionsCaps),
     Export(ExportCaps),
     Create(CreateCaps),
@@ -566,7 +567,7 @@ pub struct GetCaps { pub selector: bool }
 pub struct ResolveCaps { pub selector: bool, pub max_batch: Option<u32> }
 
 #[derive(Clone, Debug, Default)]
-pub struct ListCaps {
+pub struct EnumerateCaps {
     pub conditions: Vec<ConditionKind>,
     pub selector: bool,
     pub sort: bool,
@@ -600,7 +601,7 @@ pub struct PushCaps {
 
 #[derive(Clone, Debug, Default)]
 /// `selector` joined this record in RC3 (core.lumen#DeleteCaps) and main REQUIRES it: "Whether a
-/// `select` projection is honored on the export — advertised per-op, as `get`/`list`/`pull`
+/// `select` projection is honored on the export — advertised per-op, as `get`/`enumerate`/`pull`
 /// advertise their own." A scope advertising `selector: false` faults a `select` request 400
 /// `invalid-parameter` (core.lumen#export).
 pub struct ExportCaps { pub revisions: bool, pub selector: bool }
@@ -938,6 +939,14 @@ pub trait BdpScope: Send + Sync {
         Ok(BdpResult::not_implemented())
     }
 
+    /// The scope's current resources, filtered and ordered, one window at a time — the STORE-SIDE
+    /// read the protocol's `enumerate` is built on (core.lumen#enumerate).
+    ///
+    /// NOT ITSELF A WIRE PRIMITIVE since Core retired `list`. `enumerate` is a CHANNEL FACTORY: its
+    /// first answer is a `Page` naming a channel that holds every match, read with `pull`. The
+    /// binding (`bdp-protocol`'s server) opens that channel over this read; a `RemoteScope` drives
+    /// `enumerate` and the channel's `pull` behind this one method, so a caller walking a scope by
+    /// `page.after` resumes the same way in process and over the wire.
     async fn list(&self, _filter: &ListFilter, _sort: &[SortKey], _page: Page)
         -> Result<BdpResult<Vec<Representation>>, BdpError> {
         Ok(BdpResult::not_implemented())
@@ -982,7 +991,10 @@ pub trait BdpScope: Send + Sync {
         Ok(BdpResult::not_implemented())
     }
 
-    /// `revisions` — the history of ONE resource. Id-targeted like `get`, list-shaped like `list`.
+    /// `revisions` — the history of ONE resource. Id-targeted like `get`, windowed like `list`.
+    ///
+    /// On the wire `revisions` is a channel factory, as `enumerate` is (core.lumen#revisions): the
+    /// binding opens the channel over this store-side read, exactly as it does for `list`.
     ///
     /// WHETHER HISTORY EXISTS AT ALL IS A SCOPE TRAIT, not a property of the resource: store-wide
     /// guarantee 4 says *"whether revisions are kept is the scope's `revisionModel`, not a
