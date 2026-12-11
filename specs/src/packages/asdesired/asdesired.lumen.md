@@ -779,7 +779,7 @@ module stdlib {
       ---: External reference (e.g., 'gh-9', 'jira-ABC', Linear URL).
       externalRef?: string,
 
-      ---: "Override refusals: let -a/--assignee overwrite another actor's live in_progress claim (use only for abandoned claims — crashed agent, expired lease."
+      ---: "Override refusals: let -a/--assignee overwrite another actor's live in_progress claim (use only for abandoned claims — crashed agent, expired lease; prefer bd reclaim), let -s/--status move the issue into closed (or a configured done status) despite open children or a live blocker (same as bd close --force), let --notes overwrite existing non-empty notes (use --append-notes to preserve history instead), and let --claim take an issue that still has an open local blocker (an unresolved external dependency still refuses the claim)."
       force?: bool,
 
       ---: Clear no-history flag (re-enable Dolt commit history).
@@ -805,7 +805,7 @@ module stdlib {
       ---: Mark issue as no-history (skip Dolt commits, not GC-eligible).
       noHistory?: bool,
 
-      ---: Replace the notes field (requires --force over existing non-empty notes.
+      ---: Replace the notes field (requires --force over existing non-empty notes; --clear-notes clears; --append-notes appends instead).
       notes?: string,
 
       ---: New parent issue ID (reparents the issue, use empty string to remove parent).
@@ -957,7 +957,7 @@ module stdlib {
       ---extern.cli.default: "mechanical"
       method?: string,
 
-      ---: AI model to use (only with --method ai.
+      ---: AI model to use (only with --method ai; default from config ai.model).
       model?: string,
 
       ---: Similarity threshold (0.0-1.0, lower = more results).
@@ -1156,7 +1156,7 @@ module stdlib {
       ---extern.cli.filters: { from: "issue/Issue" }
       where?: QueryExpr,
 
-      ---: Exclude issues created by this identity (repeatable.
+      ---: Exclude issues created by this identity (repeatable; also reads export.exclude_owners config).
       excludeOwner?: [ string ],
 
       ---: Include persistent memories (from 'bd remember') in the export.
@@ -1474,7 +1474,7 @@ module issue {
       ---: Skip git activity summary (faster).
       noActivity?: bool,
 
-      ---: Skip blocked-count computation (faster on large rigs.
+      ---: Skip blocked-count computation (faster on large rigs; not supported in proxied-server mode).
       noBlocked?: bool
     )
     -> IssueStatus
@@ -1555,7 +1555,7 @@ module issue {
       ---extern.cli.positional: 1
       assignee: string,
 
-      ---: Allow overwriting another actor's live in_progress claim (use only for abandoned claims — crashed agent, expired lease.
+      ---: Allow overwriting another actor's live in_progress claim (use only for abandoned claims — crashed agent, expired lease; prefer bd reclaim).
       force?: bool,
 
       ---: Apply the write only if the issue's current revision equals this value (the decimal int64 from `bd show --json`'s 'revision' field).
@@ -1649,7 +1649,7 @@ module issue {
       ---: Release the claim even if held by a different actor (admin/reaper use).
       force?: bool,
 
-      ---: Only release if still assigned to this assignee (atomic compare-and-swap.
+      ---: Only release if still assigned to this assignee (atomic compare-and-swap; exits nonzero without changing the issue when the holder differs).
       ifAssignee?: string,
 
       ---: Reason for unclaiming.
@@ -1677,7 +1677,7 @@ module issue {
       ---extern.cli.filters: { from: "issue/Issue" }
       where?: QueryExpr,
 
-      ---: Also reclaim leases granted by ANOTHER replica (unsafe unless that replica is gone.
+      ---: Also reclaim leases granted by ANOTHER replica (unsafe unless that replica is gone; see 'Replicas and leases').
       anyReplica?: bool,
 
       ---: Only reclaim leases that expired at least this long ago (grace window).
@@ -2098,7 +2098,7 @@ module memory {
       ---: Wrap output in the SessionStart hook JSON envelope (Claude Code, Gemini CLI, Codex).
       hookJson?: bool,
 
-      ---: Cap injected persistent memories to N entries (0 = unlimited.
+      ---: Cap injected persistent memories to N entries (0 = unlimited; falls back to the prime.max-memories config key).
       maxMemories?: integer,
 
       ---: Cap the total bytes of injected memory entries, at whole-memory boundaries.
