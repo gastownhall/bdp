@@ -1251,6 +1251,7 @@ type ServiceLinks = {
 ## Capabilities
 /// description: What a scope advertises through discovery — read it by `show` on the well-known `/sys/capabilities` resource.
 /// normative: Every scope offers `show` and a readable `/sys/capabilities`. A caller reads it once and relies on it: a primitive is supported iff its capability is present; a request that needs an un-offered primitive is refused `capability-not-supported` (the enforce side of this advertisement), and an optional feature is never half-present.
+/// normative: `GET /sys/capabilities` is a `show` of the `/sys/capabilities` bead, and answers its `rep<Capabilities>` envelope ([[core.lumen#rep]]). The `Capabilities` document — `core`, `scope`, and any package members — is its `body`, never the bare response.
 type Capabilities is Bead {
   /// description: The base (`core`) primitive capabilities — what every BDP caller can use by name.
   core:   CoreCapabilities,

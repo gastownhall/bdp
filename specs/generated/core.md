@@ -1801,7 +1801,7 @@ Discovery, not tiers (§3.3): a scope advertises WHICH primitives it offers, à 
 Discovery is served by well-known TYPED artifacts, composed by the reader — there is no separate flat "capabilities document":
 
 - `GET /` → a `ServiceDescriptor` ([ServiceDescriptor](#ServiceDescriptor)): a thin signpost (protocol version, the scope's identity/base, typed `links`); it does NOT embed capabilities.
-- `GET /sys/capabilities` → the scope's `Capabilities` ([Capabilities](#Capabilities)) = `{ core, scope }` — the base (`core`) primitive advertisements and the scope-wide traits (`scope`). THIS is the live capability document, and it advertises the CORE surface only.
+- `GET /sys/capabilities` → a `show` of the `/sys/capabilities` bead: its `rep<Capabilities>` envelope, whose `body` is the scope's `Capabilities` ([Capabilities](#Capabilities)) — `{ core, scope }`, the base (`core`) primitive advertisements and the scope-wide traits (`scope`). THIS is the live capability document, and it advertises the CORE surface only.
 - `GET /bdp/openapi` → the static OpenAPI contract.
 
 The installed nominal TYPE, OPERATION and CHANNEL surface is NOT discovered through Core. Core defines the primitives, the `GET /` signpost and `/sys/capabilities`; a typed catalog of the types, operations and channels a scope installs — and how they come to be installed — is a stdlib profile's concern, published in a later RC, not Core's. A primitive is supported iff its capability is present in `Capabilities`.
@@ -2925,6 +2925,8 @@ What a scope advertises through discovery — read it by `show` on the well-know
 What a scope advertises through discovery — read it by `show` on the well-known `/sys/capabilities` resource.
 
 > **Normative.** Every scope offers `show` and a readable `/sys/capabilities`. A caller reads it once and relies on it: a primitive is supported iff its capability is present; a request that needs an un-offered primitive is refused `capability-not-supported` (the enforce side of this advertisement), and an optional feature is never half-present.
+
+> **Normative.** `GET /sys/capabilities` is a `show` of the `/sys/capabilities` bead, and answers its `rep<Capabilities>` envelope ([rep](#rep)). The `Capabilities` document — `core`, `scope`, and any package members — is its `body`, never the bare response.
 
 ```lumen
 type Capabilities is Bead {

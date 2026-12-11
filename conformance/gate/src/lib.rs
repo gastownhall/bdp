@@ -2547,7 +2547,12 @@ mod tests {
         // evaluate one declines `400` (#743): +1 on `enumerate`. Each read that takes `select`
         // states its own `selector: false` refusal: +1 on `show`, +1 on `enumerate` (`export`
         // already did). Counted, not yet registered. The denominator is unchanged.
-        const OBLIGATIONS: usize = 152;
+        //
+        // 152 -> 153: `GET /sys/capabilities` answers the `rep<Capabilities>` envelope, the
+        // document in `body` (#764): +1 on `Capabilities`, counted, not yet registered. The gate
+        // already checks this shape (`the_capabilities_read_conforms_to_the_resource_schema`).
+        // The denominator is unchanged.
+        const OBLIGATIONS: usize = 153;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
