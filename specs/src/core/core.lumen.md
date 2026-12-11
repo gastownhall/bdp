@@ -1607,6 +1607,11 @@ type Transport = "page" | "jsonl" | "sse"
   supplying both with CONFLICTING values is malformed and faults `400` (`invalid-parameter`). The
   header is the declared carrier; a client cannot assume the query form is accepted unless it is
   the one it sent.
+- An OMITTED `format` resolves to the read's default BEFORE any capability check, so a request that
+  names no transport MUST NOT fault on transport. The default is `page` on `enumerate`, `revisions`
+  and `pull` (of any channel): `page` is the pattern every one of them offers, the floor no scope
+  advertises, so a scope that offers neither `jsonl` nor `sse` still answers. On `export`, which is
+  `jsonl` only, the default is `jsonl`.
 
 #### `ReadRequest`
 
@@ -2972,7 +2977,7 @@ type selector {
   projection COMPACTS — surviving elements keep their relative order and reindex from 0 (no holes,
   no null-fill), so a projection is always valid JSON. A pointer that does not resolve CONTRIBUTES
   NOTHING and does NOT fault (an `include` of an absent path yields nothing; an `omit` of one
-  removes nothing) — consistent with a filter's no-match-on-absence ([[core.lumen#listCondition]])
+  removes nothing) — consistent with a filter, where absence is never a fault ([[core.lumen#listCondition]])
   and non-brittle across revisions. `expand` inlines a ref-bearing member's target in place of the
   ref; an UNKNOWN or unexpandable name faults `400` (`invalid-parameter`). The `?select=` JSON
   form and the `?include=`/`?omit=`/`?expand=` params are ONE selector in two encodings, accepted
@@ -3080,9 +3085,9 @@ type listCondition = union {
   compare     { field: FieldPath, op: "eq"|"ne"|"lt"|"le"|"gt"|"ge"|"in", value: any }
   ---: Match a field's text against a pattern (substring, glob, or regex).
   matches     { field: FieldPath, pattern: string, using: "substring"|"glob"|"regex" }
-  ---: The field is present.
+  ---: The field is present (a `null` value counts as present).
   has         { field: FieldPath }
-  ---: The field is absent.
+  ---: The field is absent — the one arm that matches absence.
   missing     { field: FieldPath }
   ---: A list field contains the value.
   contains    { field: FieldPath, value: any }
@@ -3096,6 +3101,7 @@ type listCondition = union {
 }
 ```
 
+- `missing` — The field is absent. It is the one arm an absent field MATCHES; on every other arm an absent field is a no-match, never a fault, and the same holds when the condition is a write's `precondition`.
 - `isType` — Test a resource's type against `type` — by refinement MEMBERSHIP (the "is it an issue?" test: the resource's type IS-A `type`) or by exact equality. IS-A reads the resource type's frozen `supertypes` ([[core.lumen#BeadType]]) — `type ∈ supertypes ∪ { leaf type }` — NOT a type-path prefix scan, so it sees cross-authority refinement a path prefix cannot. `type` is a [[core.lumen#TypeRef]] (authority optional; relative resolves in-scope).
 
 ##### Requirements
@@ -3110,9 +3116,12 @@ type listCondition = union {
   path (`[]`) names no root and is malformed the same way (`400` `invalid-parameter`) — and a
   scope MUST NOT resolve it against the body (so a filter on `["id"]` names the resource's
   identity, never a body member called `id`). A first segment that IS an envelope field but whose
-  named sub-member is absent on a given resource is a NO-MATCH for that resource, not a fault. The
-  same grammar and roots govern `enumerate`'s `where`, `export`'s `where`, and a write's
-  `precondition`.
+  named sub-member is ABSENT on a given resource is never a fault; what absence decides is
+  OPERATOR-KEYED. `missing` MATCHES — absence is exactly what it tests. Every other field-bearing
+  arm — `has`, `compare` (every `op`, `ne` included), `matches`, `contains`, `containsAny` and
+  `excludes` — is a NO-MATCH for that resource. A member PRESENT with the value `null` is present,
+  not absent: `has` matches it and `missing` does not. The same grammar, roots and absence table
+  govern `enumerate`'s `where`, `export`'s `where`, and a write's `precondition`.
 - Wire encoding — every protocol DU is INTERNALLY-TAGGED with a `kind` discriminator = the arm
   name in kebab-case (the convention of [[core.lumen#Outcome]], [[core.lumen#ChangeEvent]]), NEVER
   externally-tagged (`{"compare":{…}}`). A condition is

@@ -11,6 +11,15 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **An omitted `format` means `page` (#815).** On `enumerate`, `revisions` and `pull` a request
+  with no `format` is answered as a `Page`; on `export`, which is `jsonl` only, it means `jsonl`.
+  The default is applied before any capability check, so a request that names no transport
+  never faults on transport. One new Core requirement.
+- **Filter absence is operator-keyed (#594).** An absent field is never a fault. `missing`
+  matches it; every other field-bearing condition (`has`, `compare` with any `op`, `matches`,
+  `contains`, `containsAny`, `excludes`) does not. A field present with the value `null` is
+  present. The same table governs `enumerate`'s and `export`'s `where` and a write's
+  `precondition`.
 - **The service descriptor says which BDP versions a service speaks (#720).** New
   optional `ServiceDescriptor.supportedVersions?: [ SupportedVersion ]` lists every BDP
   version the service can speak; each `SupportedVersion` carries the `version` (SemVer)
