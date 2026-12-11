@@ -23,7 +23,23 @@
       "returns": "rep<References>",
       "errors": [
         "ReferenceError"
-      ]
+      ],
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "reference",
+            "mount": "/memory",
+            "parameters": {
+              "source": {
+                "positional": 0
+              },
+              "referent": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/supersede",
@@ -47,7 +63,23 @@
       "returns": "rep<SupersededBy>",
       "errors": [
         "SupersedeError"
-      ]
+      ],
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "supersede",
+            "mount": "/memory",
+            "parameters": {
+              "old": {
+                "positional": 0
+              },
+              "new": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/requires",
@@ -71,7 +103,23 @@
       "returns": "rep<Requires>",
       "errors": [
         "RequiresError"
-      ]
+      ],
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "requires",
+            "mount": "/memory",
+            "parameters": {
+              "dependent": {
+                "positional": 0
+              },
+              "dependency": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/subrequirement",
@@ -95,7 +143,23 @@
       "returns": "rep<Subrequirement>",
       "errors": [
         "SubrequirementError"
-      ]
+      ],
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "subrequirement",
+            "mount": "/memory",
+            "parameters": {
+              "parent": {
+                "positional": 0
+              },
+              "child": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/subject-to",
@@ -119,7 +183,23 @@
       "returns": "rep<SubjectTo>",
       "errors": [
         "SubjectToError"
-      ]
+      ],
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "subject-to",
+            "mount": "/memory",
+            "parameters": {
+              "subject": {
+                "positional": 0
+              },
+              "constraint": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/references",
@@ -140,7 +220,23 @@
           "required": false
         }
       ],
-      "returns": "[ rep<resource> ]"
+      "returns": "[ rep<resource> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "references",
+            "mount": "/memory",
+            "parameters": {
+              "root": {
+                "positional": 0
+              },
+              "depth": {
+                "flag": "depth"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/referenced-by",
@@ -156,7 +252,20 @@
           "required": true
         }
       ],
-      "returns": "[ rep<resource> ]"
+      "returns": "[ rep<resource> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "referenced-by",
+            "mount": "/memory",
+            "parameters": {
+              "root": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/successor",
@@ -177,7 +286,23 @@
           "required": false
         }
       ],
-      "returns": "[ MemorySummary ]"
+      "returns": "[ MemorySummary ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "successor",
+            "mount": "/memory",
+            "parameters": {
+              "root": {
+                "positional": 0
+              },
+              "depth": {
+                "flag": "depth"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/supersedes",
@@ -193,7 +318,20 @@
           "required": true
         }
       ],
-      "returns": "[ MemorySummary ]"
+      "returns": "[ MemorySummary ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "supersedes",
+            "mount": "/memory",
+            "parameters": {
+              "root": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/requirements",
@@ -214,7 +352,23 @@
           "required": false
         }
       ],
-      "returns": "[ MemorySummary ]"
+      "returns": "[ MemorySummary ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "requirements",
+            "mount": "/memory",
+            "parameters": {
+              "root": {
+                "positional": 0
+              },
+              "depth": {
+                "flag": "depth"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/required-by",
@@ -230,7 +384,20 @@
           "required": true
         }
       ],
-      "returns": "[ MemorySummary ]"
+      "returns": "[ MemorySummary ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "required-by",
+            "mount": "/memory",
+            "parameters": {
+              "root": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/subrequirements",
@@ -251,7 +418,23 @@
           "required": false
         }
       ],
-      "returns": "[ MemorySummary ]"
+      "returns": "[ MemorySummary ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "subrequirements",
+            "mount": "/memory",
+            "parameters": {
+              "root": {
+                "positional": 0
+              },
+              "depth": {
+                "flag": "depth"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/parent",
@@ -267,7 +450,20 @@
           "required": true
         }
       ],
-      "returns": "[ MemorySummary ]"
+      "returns": "[ MemorySummary ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "parent",
+            "mount": "/memory",
+            "parameters": {
+              "root": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/constraints",
@@ -283,7 +479,20 @@
           "required": true
         }
       ],
-      "returns": "[ MemorySummary ]"
+      "returns": "[ MemorySummary ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "constraints",
+            "mount": "/memory",
+            "parameters": {
+              "subject": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/subjects",
@@ -299,7 +508,20 @@
           "required": true
         }
       ],
-      "returns": "[ rep<Bead> ]"
+      "returns": "[ rep<Bead> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "subjects",
+            "mount": "/memory",
+            "parameters": {
+              "constraint": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/remember",
@@ -325,7 +547,29 @@
           "required": false
         }
       ],
-      "returns": "MemoryView"
+      "returns": "MemoryView",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "remember",
+            "aliases": [
+              "/remember"
+            ],
+            "mount": "/memory",
+            "parameters": {
+              "title": {
+                "positional": 0
+              },
+              "key": {
+                "flag": "key"
+              },
+              "body": {
+                "flag": "body"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/recall",
@@ -341,7 +585,23 @@
           "required": true
         }
       ],
-      "returns": "MemoryView"
+      "returns": "MemoryView",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "recall",
+            "aliases": [
+              "/recall"
+            ],
+            "mount": "/memory",
+            "parameters": {
+              "key": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/forget",
@@ -357,7 +617,23 @@
           "required": true
         }
       ],
-      "returns": "Rev"
+      "returns": "Rev",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "forget",
+            "aliases": [
+              "/forget"
+            ],
+            "mount": "/memory",
+            "parameters": {
+              "key": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
     },
     {
       "path": "memory/memories",
@@ -373,7 +649,45 @@
           "required": false
         }
       ],
-      "returns": "[ MemorySummary ]"
+      "returns": "[ MemorySummary ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "memories",
+            "aliases": [
+              "/memories"
+            ],
+            "mount": "/memory",
+            "parameters": {
+              "searchText": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "types": [
+    {
+      "type": "Memory",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "properties": {
+              "title": {
+                "flag": "title"
+              },
+              "body": {
+                "flag": "body"
+              },
+              "status": {
+                "flag": "status"
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

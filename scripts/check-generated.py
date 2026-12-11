@@ -53,7 +53,8 @@ def regenerate():
     for pack, src in pack_sources():
         shutil.copyfile(src, os.path.join(ROOT, f"specs/generated/packages/{pack}.lumen"))
         run(["python3", "scripts/lumen-to-callables.py", src,
-             f"specs/generated/callables/{pack}.callables.json"])
+             f"specs/generated/callables/{pack}.callables.json",
+             f"specs/src/packages/{pack}/{pack}.lumen.md"])
     # The `/// referential-integrity:` disposition does not lower to JSON Schema (rel
     # types emit UNLOWERED), so it gets its own flat kind-path -> disposition index that
     # a subject reads directly. Same drift discipline as every other generated artifact.
