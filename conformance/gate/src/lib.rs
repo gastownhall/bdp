@@ -634,7 +634,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     },
     // #695. Waived because two clauses have no case; the HTTP answers do.
     Registration {
-        text: "The wire answers for an `Intrinsic` resource are fixed. A `show` pinned to a `rev` (by `?revision=` or a ref that pins `rev`) faults `400` (`invalid-parameter`), at any `rev`, the current one included. `revisions` of it faults `400` (`invalid-parameter`) too. A reference to an Intrinsic never carries `rev`. A conditional `show` with `If-None-Match: \"<rev>\"` answers `304 Not Modified` when the validator is unchanged, and the current representation otherwise.",
+        text: "The wire answers for an `intrinsic` resource are fixed. A `show` pinned to a `rev` (by `?revision=` or a ref that pins `rev`) faults `400` (`invalid-parameter`), at any `rev`, the current one included. `revisions` of it faults `400` (`invalid-parameter`) too. A reference to an Intrinsic never carries `rev`. A conditional `show` with `If-None-Match: \"<rev>\"` answers `304 Not Modified` when the validator is unchanged, and the current representation otherwise.",
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#695 — PARTIAL. `an_intrinsic_resource_is_not_pinnable` asserts on `/sys/capabilities` that `?revision=` (current or not) and `revisions` fault `400 invalid-parameter`, and that `If-None-Match` answers `304` at the validator and `200` otherwise. Not covered: a ref that pins `rev`, and that no reference to an Intrinsic carries one",
     },
@@ -649,7 +649,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         evidence: "gastownhall/bdp#430 item 2",
     },
     Registration {
-        text: "Export (the primitive) includes only `Durable` resources; `StorageClass` is per-resource, so a `Durable` scope MAY hold individual `Ephemeral` resources, and an `Ephemeral` resource is local state that is NEVER included in an export stream; `Intrinsic` is computed by the service, not stored.",
+        text: "Export (the primitive) includes only `durable` resources; `StorageClass` is per-resource, so a `durable` scope MAY hold individual `ephemeral` resources, and an `ephemeral` resource is local state that is NEVER included in an export stream; `intrinsic` is computed by the service, not stored.",
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#430 item 3",
     },
@@ -2196,7 +2196,7 @@ mod tests {
         (1, "A stable identity per resource — never changed, and under `permanent` ([[core.lumen#IdModel]]) never reused for a different resource (a deleted resource may return only as itself, by `put` with `revive`); opaque local part. Under `reusable` a retired id MAY be minted again, which is what that model declares. The id is the scope's public name for the resource. How a store locates the resource — any internal key, and any change to it — is not part of the protocol: it is never written in place of the id, and changing it is not a change to the resource."),
         (2, "A type per resource — the (authority, type) pair, frozen at inception when the authority is pinned."),
         (3, "A body and metadata it stores and does NOT interpret."),
-        (4, "A storage class per resource — Durable | Ephemeral | Intrinsic; whether revisions are kept is the scope's revisionModel, not a per-resource field."),
+        (4, "A storage class per resource — `durable` | `ephemeral` | `intrinsic`; whether revisions are kept is the scope's revisionModel, not a per-resource field."),
         (5, "Under `versioned` ([[core.lumen#RevisionModel]]), a revision per resource that changes exactly when its state changes. Under `unversioned` no revision is minted and `rev` is absent everywhere (an Intrinsic's validator `rev` aside, [[core.lumen#StorageClass]]), so this guarantee is vacuous rather than violated."),
         (6, "History where offered — prior revisions addressable; offered or not, discoverable."),
         (7, "A transaction marker shared by everything committed together."),
