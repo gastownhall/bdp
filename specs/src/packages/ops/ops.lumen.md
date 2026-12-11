@@ -44,7 +44,7 @@ Four native commands look operational but do not belong here:
 
 ## Types reused from elsewhere
 
-`ops` declares no shared vocabulary of its own. It reuses `Rev`, `integer`, `StorageClass` and `Problem` from core, and `Duration` from the `issue` package.
+`ops` declares no shared vocabulary of its own. It reuses `Rev`, `integer`, `StorageClass`, `Problem` and `Duration` from core.
 
 ## §1. Health
 
