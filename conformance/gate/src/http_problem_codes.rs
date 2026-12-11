@@ -131,13 +131,14 @@ pub fn http_layer_problem_sites() -> Vec<(u16, String)> {
 pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
     (
         "bad-request",
-        "12 sites, all 400 (was 14; the write-model ruling, #468 @18ac8796, classified the two \
+        "11 sites, all 400 (was 12; `import`'s wrong media type moved to `415` `unsupported-media-type` \
+         by the 2026-12-11 ruling. Was 14 before that; the write-model ruling, #468 @18ac8796, classified the two \
          write-body parse sites in `do_create`/`do_put` -- an undefined envelope member is \
          `invalid-parameter`, a body outside the vocabulary is `malformed-request`). Appears nowhere in core.lumen and in no D.9 register; D.8's 400 row \
          resolves to `malformed-request` OR `invalid-parameter`, and which one each site takes is \
          a per-site read of that row: in an operation's vocabulary and advertised false is a \
          statable decline (`invalid-parameter`), outside its vocabulary is malformed. \
-         CLOSES WHEN: each of the remaining 12 sites is classified under D.8 and this entry's count reaches 0.",
+         CLOSES WHEN: each of the remaining 11 sites is classified under D.8 and this entry's count reaches 0.",
     ),
     (
         "not-implemented",
@@ -476,7 +477,10 @@ mod tests {
         // 16 -> 15: `ProblemCode` gained `unsupported-media-type` and D.8's 415 row names it
         // (#759), so the binding's one 415 site now emits a registered code and its register
         // entry is gone.
-        const UNREGISTERED_SITES: usize = 15;
+        //
+        // 15 -> 14: `import`'s wrong media type now answers `415` `unsupported-media-type` (ruled
+        // 2026-12-11) instead of `400` `bad-request`, so one `bad-request` site is gone.
+        const UNREGISTERED_SITES: usize = 14;
         assert!(
             n == UNREGISTERED_SITES,
             "{n} HTTP-layer sites emit an unregistered code, expected {UNREGISTERED_SITES}. {}",

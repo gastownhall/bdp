@@ -1040,6 +1040,16 @@
                 }
               }
             }
+          },
+          "415": {
+            "description": "problem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }

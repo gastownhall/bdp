@@ -11,6 +11,23 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **A revive's details are settled (#811).** A revive is a full `put`, so it may change `type` or
+  `authority`. The changefeed reports it as `Created` (its `inception` is `revive`), not
+  `Updated`. A `precondition` sent with it is evaluated against the tombstone: `missing` matches
+  a body field, and every other arm faults `412`.
+- **`import` declares `415` (#759).** An `import` body that is not `application/jsonl`, or that
+  omits `Content-Type`, faults `415` (`unsupported-media-type`), present-or-fault as for a direct
+  `patch`. The tier-1 surface gains one row (46 → 47).
+- **Round-trip fidelity covers `metadata` too (#793).** A scope returns `metadata` values exactly
+  as given, or refuses the write `400` (`validation-failed`), as it already did for `body`.
+- **A filter on `authority` compares the served form (#794).** A filter value with no scope or a
+  bare scope id is resolved against the scope first. An absolute URI (a URN, a `tag:` URI, any
+  other scheme, or an absolute scope URL) is compared exactly as written, never resolved as a
+  relative URL. One new Core requirement.
+- **`isType` with no authority matches the type path under any authority (#747).** A `type`
+  carrying an `authority` matches that authority only. An ad-hoc type never matches a reserved
+  core type path.
+
 - **A scope serving browser clients on another origin has a CORS binding (#603).** New Appendix
   D.10. The preflight is answered before authentication, from the route table alone, so it never
   discloses whether a resource exists. It lists the request headers to allow (the request context,

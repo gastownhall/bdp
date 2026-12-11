@@ -3379,9 +3379,15 @@ async fn import_truncated_stream_400(host: &str) -> Result<Vec<SurfaceId>, Strin
     }
 }
 
-/// A request that is not `application/jsonl` → 400. Claims the SAME row as the truncation case.
+/// A request that is not `application/jsonl` → 415 `unsupported-media-type`. Covers
+/// op/import/fault/415.
 ///
-/// `400` IS THIS SUBJECT'S CHOICE, NOT A RULING — and the reason this case used to give is refuted.
+/// RULED 2026-12-11 (gastownhall/bdp#759 follow-up): `import` declares `415`, present-or-fault as
+/// for a direct `patch` (core.lumen D.7, D.8). Before that ruling this case asserted `400`, and the
+/// history below is why that `400` was only ever this subject's choice; it is kept because the
+/// lesson about declared sets is still the gate's.
+///
+/// (Before the ruling:) `400` IS THIS SUBJECT'S CHOICE, NOT A RULING — and the reason this case used to give is refuted.
 ///
 /// It read: "decided by the declared fault set — `import` declares `[400, 409, 422]` and names no
 /// 415". That treats `problem = { status = [...] }` as a CLOSED set, and it is not one. A peer
@@ -3437,10 +3443,25 @@ async fn import_truncated_stream_400(host: &str) -> Result<Vec<SurfaceId>, Strin
 /// The peer found an instance of (1) in her own tree by this test, in a comment she had written up
 /// as a lesson about being careful with lists -- and she found it after her OWN wording sweep came
 /// back with two irrelevant hits, which is what sent her looking by meaning.
-async fn import_wrong_media_type_400(host: &str) -> Result<Vec<SurfaceId>, String> {
-    match raw_status(host, "POST", "/-/import", ctype("application/json"), b"[]").await? {
-        400 => Ok(vec![fault("import", 400)]),
-        s => Err(format!("expected 400 on an import that is not application/jsonl, got {s}")),
+async fn import_wrong_media_type_415(host: &str) -> Result<Vec<SurfaceId>, String> {
+    match raw_problem(host, "POST", "/-/import", ctype("application/json"), b"[]").await? {
+        (415, body) if body.contains("unsupported-media-type") => Ok(vec![fault("import", 415)]),
+        (415, body) => Err(format!("expected code unsupported-media-type on import's 415, got {body}")),
+        (s, _) => Err(format!("expected 415 on an import that is not application/jsonl, got {s}")),
+    }
+}
+
+/// `import` with NO `Content-Type` → 415. Also covers op/import/fault/415.
+///
+/// The second condition of the same rule, as `patch_absent_media_type_415` pins it for `patch`:
+/// REQUIRED means present-or-fault, so omitting the header is not the lenient case.
+async fn import_absent_media_type_415(host: &str) -> Result<Vec<SurfaceId>, String> {
+    match raw_problem(host, "POST", "/-/import", vec![], b"[]").await? {
+        (415, body) if body.contains("unsupported-media-type") => Ok(vec![fault("import", 415)]),
+        (415, body) => Err(format!("expected code unsupported-media-type on import's 415, got {body}")),
+        (s, _) => Err(format!(
+            "expected 415 for an import with NO Content-Type (REQUIRED means present-or-fault), got {s}"
+        )),
     }
 }
 
@@ -5394,7 +5415,7 @@ async fn no_case_passes_against_a_subject_that_implements_nothing_inner() {
 /// added to silence a failure — which this comment itself calls defeating the whole test.
 ///
 /// This list is a statement about the gate's own composition, surfaced by the anti-vacuity test
-/// rather than assumed: **5 of the covered rows exercise the protocol layer, not the store.** The
+/// rather than assumed: **6 of the covered rows exercise the protocol layer, not the store.** The
 /// test asserts this set exactly — both that nothing outside it survives a null scope, and that
 /// everything in it still does. Adding an entry to silence a failure, rather than because the row
 /// is genuinely produced pre-scope, defeats the whole test.
@@ -5404,12 +5425,16 @@ const SCOPE_INDEPENDENT_ROWS: &[(&str, u16)] = &[
     // The BINDING refuses a malformed import before the scope is reached: a stream that does not
     // end with `ExportEnd`, a request that is not `application/jsonl`, and a strategy outside the
     // closed vocabulary are all decided in `do_import` by reading the request alone. So this row
-    // is produced identically by a scope that implements nothing, exactly like its four
+    // is produced identically by a scope that implements nothing, exactly like its five
     // neighbours here. Its sibling `import/422` is NOT in this list and must not be: that one is
     // the capability dual and comes from the SCOPE refusing an advertised-false mode, so it is
     // scope-dependent and the backstop correctly leaves it alone. Two fault rows on one op, two
     // different producers — which is the distinction this list exists to make.
     ("import", 400),
+    // `import`'s 415 (ruled 2026-12-11) is the media-type check `do_import` makes before the
+    // scope is reached, exactly as `patch`'s 415 below is `do_patch`'s; the request alone decides
+    // it, so a scope that implements nothing produces it too.
+    ("import", 415),
     ("patch", 400),
     ("patch", 415),
     ("put", 400),
@@ -5772,8 +5797,8 @@ async fn every_required_caps_field_is_advertised(r: &RemoteScope) -> Result<Vec<
 //
 // Nothing published here is affected: this gate derives the denominator live, and every figure in
 // this file was computed at HEAD today, where the row is present. Checked rather than assumed,
-// because the row is claimed by `import_truncated_stream_400` and `import_wrong_media_type_400`
-// and would have had no denominator entry to claim during the window.
+// because the row was claimed by `import_truncated_stream_400` and the wrong-media-type case (which
+// claimed 400 until the 2026-12-11 ruling moved it to 415) and would have had no denominator entry to claim during the window.
 //
 // THE APPROVED DOCUMENT IS SELF-CONSISTENT ON ITS OWN TEST -- it never states a shrinkability
 // test. The spec owner reported it as internally inconsistent, citing
@@ -6397,11 +6422,19 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
     record("import/retired-conflicted", &mut covered, &mut failures, &mut ran_ok, import_retired_target_is_per_record_conflicted(&remote)).await;
     record("import/400 truncated", &mut covered, &mut failures, &mut ran_ok, import_truncated_stream_400(&addr)).await;
     record(
-        "import/400 media type",
+        "import/415 media type",
         &mut covered,
         &mut failures,
         &mut ran_ok,
-        import_wrong_media_type_400(&addr),
+        import_wrong_media_type_415(&addr),
+    )
+    .await;
+    record(
+        "import/415 absent media type",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        import_absent_media_type_415(&addr),
     )
     .await;
     record(
