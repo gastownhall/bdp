@@ -1006,7 +1006,8 @@ pub struct WireCallCaps {}
 /// The `core` package's advertised primitives — a RECORD KEYED BY PRIMITIVE. A primitive is
 /// supported iff its field is PRESENT (core.lumen#CoreCapabilities); `show` is the floor and is
 /// always present. `apply`/`resolve`/`changes`/`evaluate` are deliberately ABSENT: they are not
-/// core primitives (packs, the alias overlay, and the retired changefeed).
+/// core primitives (packs, the alias overlay, and the changefeed, which is live but is not an
+/// entry in this record: it is discovered through `ServiceLinks` and read via `pull`).
 /// The Rust type names keep `Get` (this is a vendored copy); the field and wire member are `show`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireCoreCapabilities {
@@ -1056,8 +1057,8 @@ fn condition_from_str(s: &str) -> Option<p::ConditionKind> {
 impl WireCoreCapabilities {
     /// Build the `core` record from the scope's advertised set. Non-core variants
     /// (`apply`/`resolve`/`changes`/`evaluate`, and the scope traits `aliases`/`unversioned`) are
-    /// NOT placed in the core record — they are packs, the alias overlay, the retired changefeed,
-    /// or scope-wide traits carried in `scope`.
+    /// NOT placed in the core record — they are packs, the alias overlay, the changefeed (live,
+    /// but discovered through `ServiceLinks`), or scope-wide traits carried in `scope`.
     pub fn from_trait(caps: &[p::PrimitiveCapabilities]) -> Self {
         use p::PrimitiveCapabilities as C;
         let mut w = WireCoreCapabilities::default();
@@ -1093,7 +1094,7 @@ impl WireCoreCapabilities {
                 C::Import(x) => w.import = Some(WireImportCaps { history_restore: x.history_restore }),
                 C::Push(x) => w.push = Some(WirePushCaps { max_batch: x.max_batch, window: x.window }),
                 C::Call(_) => w.call = Some(WireCallCaps {}),
-                // Not core: packs, the alias overlay, the retired changefeed, and scope traits.
+                // Not in the core record: packs, the alias overlay, the changefeed, and scope traits.
                 C::Resolve(_) | C::Apply(_) | C::Changes(_) | C::Evaluate(_) | C::Aliases(_) | C::Unversioned(_) => {}
                 _ => {}
             }
@@ -1202,7 +1203,8 @@ pub struct WireServiceDescriptor {
 }
 
 /// The RFC 8631 discovery link set (core.lumen#ServiceLinks). A relation's absence means the scope
-/// does not offer it; the fixed well-known paths are the floor and a client MAY hardcode them.
+/// does not offer it. The well-known paths are fixed, so a client MAY hardcode them, but only
+/// `GET /` and `GET /sys/capabilities` are floor routes; `/bdp/openapi` is optional.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireServiceLinks {
     #[serde(rename = "serviceDesc", skip_serializing_if = "Option::is_none", default)]
@@ -1574,7 +1576,7 @@ mod tests {
         };
         let v: serde_json::Value = serde_json::from_slice(&serde_json::to_vec(&sd).unwrap()).unwrap();
         assert_eq!(v["version"], "0.2.3");
-        // The RFC 8631 relation NAMES are camelCase on the wire, and point at the floor paths.
+        // The RFC 8631 relation NAMES are camelCase on the wire, and point at the well-known paths.
         assert_eq!(v["links"]["serviceMeta"], "http://127.0.0.1:8080/sys/capabilities");
         assert_eq!(v["links"]["serviceDesc"], "http://127.0.0.1:8080/bdp/openapi");
         // Absent optional members are OMITTED, not null — an absent relation means "not offered".
