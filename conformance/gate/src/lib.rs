@@ -1367,7 +1367,8 @@ pub fn required_caps_fields() -> Vec<(String, Vec<String>)> {
     for line in CORE_LUMEN.lines() {
         let t = line.trim_start();
         if let Some(rest) = t.strip_prefix("type ") {
-            if let Some((name, _)) = rest.split_once(" = {") {
+            // `type XCaps { … }` (nominal record) or the retired `type XCaps = { … }`
+            if let Some((name, _)) = rest.split_once(" = {").or_else(|| rest.split_once(" {")) {
                 let name = name.trim();
                 if let Some(stem) = name.strip_suffix("Caps") {
                     if !stem.is_empty() {
