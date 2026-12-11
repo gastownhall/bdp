@@ -942,14 +942,17 @@ type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
   ([[core.lumen#delete]]) — a terminal revision that keeps the id and history; a true destroy
   (purge) is a separate, rare operation, not a base primitive.
 - `unique` is the optional uniqueness modifier — `unique rel<F, T>` keys the relationship by its
-  natural key (`source`, `target`) and derives its id deterministically, so the same logical
-  relationship resolves to one id in every replica. Without `unique`, each takes a surrogate id
-  and several over the same pair coexist as distinct resources. The natural key is (concrete
-  `type`, `source`, `target`): at most one relationship of a GIVEN concrete type per pair, while
-  different concrete types over the same pair (e.g. `Blocks` and `Related` over A→B) coexist as
-  distinct resources with distinct ids. Re-typing a relationship is therefore a delete + create (a
-  new id), not a same-id mutation. Graph modifiers constrain the relation as a whole — `acyclic`
-  (a DAG), `symmetric`, `reflexive`; the default is irreflexive and `acyclic` implies it.
+  natural key (the type that DECLARES `unique`, `source`, `target`) and derives its id
+  deterministically, so the same logical relationship resolves to one id in every replica. Without
+  `unique`, each takes a surrogate id and several over the same pair coexist as distinct
+  resources. A subtype inherits `unique` and keeps its declaring type's key, so there is at most
+  one relationship per pair across the declaring type and all its subtypes: a `Dependency`
+  declared `unique` on its abstract parent admits one edge per pair, whichever subtype it is. A
+  concrete type that declares `unique` itself keys per type, so two such types over the same pair
+  (e.g. `Blocks` and `Related` over A→B, each declaring `unique`) coexist as distinct resources
+  with distinct ids. Re-typing a relationship is a delete + create, not a same-id mutation. Graph
+  modifiers constrain the relation as a whole — `acyclic` (a DAG), `symmetric`, `reflexive`; the
+  default is irreflexive and `acyclic` implies it.
   Reachability and traversal through relationships are a corelib surface, not Core.
 
 ### 1.8 Computed properties — derived, and revision-transparent
@@ -1378,7 +1381,7 @@ type RelationshipType is BeadType {
     `dangle` at the root.
   referentialIntegrity?: "cascade" | "dangle"
   ---: |
-    `unique` — keyed by the natural key (concrete type, source, target); id derives
+    `unique` — keyed by the natural key (the declaring type, source, target); id derives
     deterministically.
   unique?:               bool
   ---: |
@@ -1404,8 +1407,8 @@ type RelationshipType is BeadType {
   parent's `source: resource` narrowed to `source: Issue` in a child): `source`/`target` absent ⇒
   inherited endpoints; `referentialIntegrity` absent ⇒ inherited, `dangle` at the root; a graph
   modifier absent ⇒ inherited / its default. The modifiers are exactly core `rel`'s: `unique`
-  (natural-key `(type, source, target)`, deterministic id), `acyclic` (a DAG; implies irreflexive),
-  `symmetric`, `reflexive`. The descriptor-is-RelationshipType ⟺ `rel` ∈ `supertypes` ∪ { self }
+  (natural key: the type that declares `unique`, `source`, `target`; deterministic id),
+  `acyclic` (a DAG; implies irreflexive), `symmetric`, `reflexive`. The descriptor-is-RelationshipType ⟺ `rel` ∈ `supertypes` ∪ { self }
   correspondence is service-maintained.
 
 ### 2.2 Sequences, Channels, and pull/push

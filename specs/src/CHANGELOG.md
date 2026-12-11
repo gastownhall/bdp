@@ -11,6 +11,12 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **A `unique` relationship is keyed by the type that declares `unique` (#776).** The natural key
+  of a `unique` relationship is (the declaring type, `source`, `target`). A subtype inherits the
+  declaring type's key, so a `Dependency` declared `unique` on its abstract parent admits one edge
+  per pair whatever its subtype; a concrete type that declares `unique` itself keys per type. This
+  removes the `rel` text that gave the key two ways (the pair alone, and the concrete type plus
+  the pair), and `RelationshipType.unique` follows.
 - **`unpinned<T>` structurally forbids `rev` (#639).** `type unpinned<T> is ref<T> { rev?: null }`:
   the optional `null` narrows the base `Rev`, nothing satisfies both, so `rev` can only be absent.
   `rev: null` is refused too. A `rev` where an unpinned reference is expected faults `400`
