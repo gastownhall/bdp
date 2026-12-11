@@ -335,6 +335,10 @@ fn show<T>(
   never ignored.
 - A `selector` on a scope advertising [[core.lumen#ShowCaps]] `selector: false` faults `400`
   (`invalid-parameter`); it is never ignored.
+- That refusal does not depend on the resource: a `selector` on such a scope faults `400`
+  (`invalid-parameter`) for an id that does not exist exactly as for one that does, and takes
+  precedence over `404`. Whether a request is acceptable is decided before the lookup, so the
+  response reveals nothing about what is stored.
 
 ### 1.3 Revision pinning — pinned<T> / unpinned<T>
 

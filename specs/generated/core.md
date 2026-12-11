@@ -224,6 +224,8 @@ Safe point read — resolve a `ref<T>` to the current representation `rep<T>`.
 
 > **Normative.** A `selector` on a scope advertising [ShowCaps](#ShowCaps) `selector: false` faults `400` (`invalid-parameter`); it is never ignored.
 
+> **Normative.** That refusal does not depend on the resource: a `selector` on such a scope faults `400` (`invalid-parameter`) for an id that does not exist exactly as for one that does, and takes precedence over `404`. Whether a request is acceptable is decided before the lookup, so the response reveals nothing about what is stored.
+
 ```lumen
 fn show<T>(
     resource:  ref<T>,
