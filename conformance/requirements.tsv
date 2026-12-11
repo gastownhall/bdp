@@ -53,9 +53,9 @@ da6a18f7151b1730	tested	-	core.alias.resolve	-	THE OVERLAY (resolution, not an o
 1ac8398592980bb1	partial	3	reflect_declares_and_serves_its_members	-	PackageMember is ABSTRACT. Its three refinements — [[core.lumen#BeadType]], [[co
 a628f127d85134f4	schema	-	-	-	`packageAuthority` + `memberName` are the member's own IDENTITY — WHO this membe
 ec298f43733f0944	needs	3	-	one name namespace per authority	All three members share ONE name namespace per authoritative body — the member-t
-ff3691943a027ac2	needs	2	-	supertypes computed from refines	`refines` names the immediate parent type — a [[core.lumen#TypeRef]] that MAY be
-86c0c41937d68de8	needs	2	-	relationship types get a relationship descriptor	A relationship type is not a side-facet but a REFINEMENT — its descriptor is a [
-7f7b9838f862e0e8	needs	3	-	relationship fields inherit and narrow	A relationship type's lineage roots at core `rel` (a canonical [[core.lumen#Type
+a446a5fe67661c8f	needs	2	-	supertypes computed from refines	`refines` names the immediate parent type — a [[core.lumen#TypeRef]] that MAY be
+f603150581e627f8	needs	2	-	relationship types get a relationship descriptor	A relationship type is not a side-facet but a REFINEMENT — its descriptor is a [
+b23b91b7f4d00c98	needs	3	-	relationship fields inherit and narrow	A relationship type's lineage roots at core `rel` (a canonical [[core.lumen#Type
 8f2cb51b53b0ddfe	partial	2	pull_on_a_sink_is_not_pullable_405,a_cursor_below_the_retention_floor_expires_410	our server only	Valid on a `source`/`duplex` channel; a `sink`-only channel faults `channel-not-
 e056501b95be0637	partial	2	pull_of_an_absent_channel_404	retired channel untested	A channel is a resource (`rep<Channel>`, [[core.lumen#Channel]]), so its absence
 9260c1e5ea91fa59	tested	-	core.feed.channel	-	`pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([[core.lumen#PathStrin
@@ -142,3 +142,4 @@ ec25a46ab9fae921	tested	-	core.discovery.permanent	-	THE SCOPE-WIDE TRAITS DO NO
 39ac819c142c7512	tested	-	core.delete.permanent	-	The id model is declared, never inferred, and a scope states it outright like it
 bfe4e5642354c6cd	needs	2	-	a reusable scope offering delete advertises precondition	A scope declaring `reusable` and offering `delete` MUST advertise `precondition`
 ef6f6513b35bbb0e	partial	2	core.enumerate-filter	not every spelling is sent	Each value IS the wire `kind` discriminator — the kebab-cased [[core.lumen#listC
+4d68837919b92198	needs	2	-	a description is served verbatim from about	A declaration's description lives in ONE place, its `about`: a package member's
