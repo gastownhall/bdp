@@ -331,6 +331,141 @@ edge op (e.g. `--blocks <ref>` / `--blocked-by <ref>` → an `issue/dep/add` wit
 take `source`/`target` and a `Dependency`'s JSON carries `body.source`/`body.target`. (Not
 `from`/`to`; that was the legacy link CLI.)
 
+### 6.1 The `extern.cli` hint vocabulary
+
+These are the CLI hints a package may write, and where each one goes. A client projects its commands from them. `lumen-to-callables` checks every `extern.cli` key against these types: an unknown key, or a value of the wrong type, fails the build.
+
+The hints ride in the metadata bags Core declares (gastownhall/bdp#873):
+- the package's own front matter;
+- an operation's bead `metadata`;
+- each parameter's own `metadata`;
+- each record property's own `metadata`;
+- a type's bead `metadata`.
+
+They always sit under `extern.cli`. BDP serves them verbatim and never interprets `extern`. Help text is not a hint: it is the declared `about` on the same declaration, and a client derives short help from its first sentence.
+
+Rulings behind this section: gastownhall/bdp#699 (the original layout), and Donna's G1–G4 rulings of 2026-12-11, recorded in `specs/src/packages/asdesired/asdesired.lumen.md` on gastownhall/bdp#871.
+
+```lumen!
+---: A long flag name, written without the dashes in front.
+---jsonschema: { pattern: "^[a-z0-9][a-z0-9-]*$" }
+type CliFlagName is string
+
+---: A one-letter short flag, written without the dash.
+---jsonschema: { pattern: "^[A-Za-z]$" }
+type CliShortName is string
+
+---: The package's hints, in its front matter.
+type CliPackageHints {
+  ---: The command path every operation of the package sits under, such as `/memory`. `/` is the root.
+  mount?: PathString
+}
+
+---: An operation's hints, under its bead's `metadata.extern.cli`.
+type CliOperationHints {
+  ---: The command's words under the package mount. Absent means the operation's own name.
+  name?:    string,
+  ---: More absolute command paths that reach the same operation, such as `/remember`.
+  aliases?: [ PathString ],
+  ---: Left out of help listings. The command still runs.
+  hidden?:  bool,
+  ---: |
+    This operation is reached as a flag on another operation's command (G1). A bootstrap: the
+    target is that the other operation takes the mode as a parameter.
+  modeOf?:  CliMode
+}
+
+---: One operation reached as a flag on another operation's command.
+type CliMode {
+  ---: The operation whose command carries the flag, by its package path, such as `issue/ready`.
+  of:   PathString,
+  ---: The flag that selects this operation.
+  flag: CliFlagName
+}
+
+---: A parameter's hints, under the parameter's own `metadata.extern.cli`.
+type CliParameterHints {
+  ---: Read from this positional slot, counted from 0, instead of a flag.
+  positional?: integer,
+  ---: The long flag. Absent means the parameter's name in kebab case.
+  flag?:       CliFlagName,
+  ---: The short flag.
+  short?:      CliShortName,
+  ---: The value used when the flag is absent, as a JSON value of the parameter's own type.
+  default?:    any,
+  ---: Left out of help. The flag still works.
+  hidden?:     bool,
+  ---: Where else the value may come from (G4).
+  source?:     CliSource,
+  ---: On a `where` parameter, take the filter flags its type declares (G2).
+  filters?:    CliFiltersFrom
+}
+
+---: More places a parameter's value may come from.
+type CliSource {
+  ---: A flag that reads the value from the file at the path it names.
+  file?:  CliFlagName,
+  ---: The value may be read from standard input. At most one parameter per operation sets this.
+  stdin?: bool
+}
+
+---: Where a `where` parameter gets its filter flags.
+type CliFiltersFrom {
+  ---: The type whose properties declare them, by its package path, such as `issue/Issue`.
+  from: PathString
+}
+
+---: A record property's hints, under the property's own `metadata.extern.cli`.
+type CliPropertyHints {
+  ---: Set from this positional slot on a create, instead of a flag.
+  positional?: integer,
+  ---: The long flag that sets the property on a create or update.
+  flag?:       CliFlagName,
+  ---: The short flag.
+  short?:      CliShortName,
+  ---: Left out of help.
+  hidden?:     bool,
+  ---: The filter flags that test this property (G2).
+  filters?:    [ CliFilter ]
+}
+
+---: One filter flag: it adds one condition on its property to the `where` it joins.
+type CliFilter {
+  ---: The flag.
+  flag:   CliFlagName,
+  ---: The short flag.
+  short?: CliShortName,
+  ---: The arm of Core's `listCondition` the flag makes, by its wire name.
+  arm:    ConditionKind,
+  ---: For the `compare` arm, its operator.
+  op?:    "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "in"
+}
+
+---: A type's hints, under its bead's `metadata.extern.cli`.
+type CliTypeHints {
+  ---: Flags that ask the service for a selector on this type, its pages and its feeds (G3).
+  selectors?: [ CliSelector ]
+}
+
+---: A flag that sends one of Core's selectors.
+type CliSelector {
+  ---: The flag.
+  flag:     CliFlagName,
+  ---: The selector the flag sends, verbatim, in Core's own shape.
+  selector: selector
+}
+```
+
+##### Requirements
+
+- [cli-hint-closed] An `extern.cli` key that none of these types declares fails the build, and so does a value of the wrong type.
+- [cli-filter-arm] A `CliFilter` with `arm: "compare"` names an `op`. On any other arm, `op` is absent. A filter on an arm that takes no value (`has`, `missing`) is a bool flag.
+- [cli-flag-clash] On one command, no flag comes from two places: a parameter, a mode, a filter or a selector. A clash fails the build.
+- [cli-mode-unique] No two operations claim the same `modeOf` flag on the same operation.
+- [cli-stdin-once] At most one parameter of an operation sets `source.stdin`.
+- [cli-selector-checked] Every `CliSelector.selector` is a valid Core `selector`, and its `include` and `omit` pointers name properties the type declares.
+- [cli-printing-not-here] A flag that only changes how a client prints is not a hint. It stays in that client (G3).
+
 ## 7. Introspection — `scope`, `type`, `pack`
 
 - `bdp scope` — the scope's **discovery document** (capabilities + packs). It **IS a bead**:
