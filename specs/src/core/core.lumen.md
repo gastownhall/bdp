@@ -844,11 +844,18 @@ type Timestamp is string
 
 #### `Duration`
 
+A time span, such as a gate timeout or the age past which a purge applies. A client MAY accept a friendlier spelling (`--days 30`) and lower it to this form; the wire carries only the ISO 8601 text.
+
 ```lumen!
----: |
-  A time span (e.g. a gate timeout). Wire form (ISO-8601 duration vs native span) is a small open.
+---: A time span as an ISO 8601 duration, such as `P30D` or `PT15M`.
+---jsonschema: { format: "duration" }
 type Duration is string
 ```
+
+##### Requirements
+
+- A `Duration` is an ISO 8601 duration in the grammar of RFC 3339 Appendix A, with uppercase
+  designators (`P30D`, `PT15M`, `P1DT12H`).
 
 #### `AbsoluteUri`
 
@@ -4604,7 +4611,7 @@ all normative material, HTTP included (bdp.md is the overview / transclusion
 shell). The route table in §3 and the per-primitive `openapi` annotations
 lower to a generated OpenAPI document (`/bdp/openapi`); this appendix states
 the parts that span operations — the URL space, discovery, write guards,
-read projection, headers, status codes and Problem codes.
+read projection, headers, status codes, Problem codes and cross-origin access.
 
 ### D.1 The URL space & the action fence
 
@@ -4641,6 +4648,10 @@ response header (RFC 8288, body authoritative): `service-desc` → `/bdp/openapi
 traditional way, `Link: </bdp/openapi>; rel="service-desc"`); `service-doc` → docs; the changefeed
 uses the BDP extension relation `tag:bdp.dev,2026:rel/changes` → `/sys/changes` (never a bare
 `changes` token). The mandatory floor is `show`, `GET /`, and a readable `/sys/capabilities`.
+
+`GET /` and `GET /sys/capabilities` MUST answer without credentials: a client learns what a scope
+is and what it offers before it authenticates. Any other read MAY require authentication. A scope
+that must stay private restricts at the network level, not by locking its discovery.
 
 ### D.3 Write guards (preconditions — request line, never the body)
 
@@ -4854,3 +4865,56 @@ extensions are NOT YET WRITTEN, so these three are currently registered NOWHERE 
 MAY emit them, and each gains a declared home when
 its extension lands its own `ProblemCode`. Until then they are deliberately unregistered, by design,
 not promised to extensions that exist.)
+
+### D.10 Cross-origin browser clients (CORS)
+
+A browser script on another origin reaches a scope only through CORS (the Fetch standard), and a
+scope that gets it partly right fails ONLY in browsers: every server-side client still works. This
+section binds a scope that intends to serve such clients. A scope that does not is unaffected, and
+which origins a scope admits is its own policy, not Core's.
+
+**The preflight.** A CORS preflight (`OPTIONS` carrying `Access-Control-Request-Method`) is not a
+BDP operation: it binds to no primitive, is in no operation's `problem` set, and is no operation's
+conformance point. Such a scope MUST answer it BEFORE authentication and authorization — a preflight
+carries no credentials by construction, so a scope that gates it refuses every cross-origin browser
+client — and MUST compute the answer from the ROUTE TABLE alone (the methods and headers this
+binding defines for a URL of that shape; D.1 and §3), NEVER from the state of the resource addressed
+or from what the eventual caller is permitted. A preflight that answered differently for a present
+and an absent resource, or a visible and a hidden one, would disclose existence to an unauthenticated
+origin — which the authorization view forbids even to an authenticated caller (§4, guarantee 13). So
+`Access-Control-Allow-Methods` MAY name a method the real request is then refused: a preflight is
+not a permission oracle, and a client MUST NOT read it as one.
+
+**Request headers the scope allows.** `Access-Control-Allow-Headers` MUST admit every request header
+this binding defines that a browser will not send cross-origin unasked:
+
+| header | why |
+|---|---|
+| `BDP-Cause`, `BDP-Provenance`, `BDP-Metadata` | the request context (D.5) |
+| `Idempotency-Key` | the `create` replay key (D.5), where the scope offers it |
+| `If-Match`, `If-None-Match` | the write guards (D.3) |
+| `Content-Type` | no BDP request media type is CORS-safelisted (D.7); without it a direct `patch`, which is present-or-fault on its media type, cannot be sent at all |
+| `Accept` | content negotiation on a read (D.7); safelisted only within the Fetch standard's limits on its value |
+
+Where the scope authenticates by a request header, it admits that header as well (`Authorization`
+for an HTTP authentication scheme). Core names no authentication scheme, so it names no such header.
+
+**Response headers the scope exposes.** A script can read only the CORS-safelisted response headers
+unless the scope names more, so `Access-Control-Expose-Headers` MUST name the reply context (D.6):
+`ETag`, `BDP-Cause`, `BDP-Transaction`, `BDP-Metadata`, `BDP-Cursor`, `Link`, `Content-Location` and
+`Location`. These are load-bearing for a script, not decoration: without `ETag` a browser client
+cannot make a revision-guarded write (it never learns the `Rev` to send in `If-Match`), and without
+`BDP-Cursor` it cannot resume a chunked `export`. `Vary` is left out — caches read it, scripts do
+not. `WWW-Authenticate` SHOULD be exposed, and MUST be where the `401` challenge is the only way a
+client learns the scope's authentication scheme: the Problem body carries `unauthenticated` but never
+the scheme (D.8).
+
+**Caching.** A response whose `Access-Control-Allow-Origin` echoes the request's `Origin` depends on
+that request header, so it names `Origin` in `Vary`. That is the existing `Vary` obligation
+([[core.lumen#Transport]]) applied, not a new one; a scope that answers
+`Access-Control-Allow-Origin: *` to every request does not vary by `Origin`.
+
+**Before credentials.** The discovery floor (D.2) answers without credentials, so a browser client
+on another origin can learn the scope's version, capabilities and contract before it authenticates.
+How a browser `EventSource` authenticates a live `pull` across origins (it can set no request header)
+is not Core's: the authentication guidance covers it (`specs/guidance/authentication.md`).

@@ -2583,7 +2583,12 @@ mod tests {
         // are REWORDED (an id is never reused for a DIFFERENT resource); guarantee 1 is re-pinned
         // in `EXPECTED_GUARANTEES`. The denominator is unchanged: `revive` is a query parameter,
         // not a new status.
-        const OBLIGATIONS: usize = 159;
+        //
+        // 159 -> 160: `Duration` is an ISO 8601 duration with uppercase designators (#573): +1,
+        // counted, not yet registered. #603's CORS binding (Appendix D.10) and the unauthenticated
+        // discovery floor (D.2) are appendix prose, not requirement sections, so they do not move
+        // the count. The denominator is unchanged.
+        const OBLIGATIONS: usize = 160;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

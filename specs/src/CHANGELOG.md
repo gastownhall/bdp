@@ -11,6 +11,16 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **A scope serving browser clients on another origin has a CORS binding (#603).** New Appendix
+  D.10. The preflight is answered before authentication, from the route table alone, so it never
+  discloses whether a resource exists. It lists the request headers to allow (the request context,
+  the write guards, `Content-Type`, `Accept`) and the reply headers to expose (`ETag`, `BDP-Cursor`
+  and the rest of the reply context). A scope that serves no such clients is unaffected.
+- **The discovery floor answers without credentials (#603).** `GET /` and `GET /sys/capabilities`
+  MUST answer an unauthenticated request; any other read MAY require authentication.
+- **`Duration` is an ISO 8601 duration (#573).** For example `P30D` or `PT15M`, in RFC 3339
+  Appendix A's grammar with uppercase designators; the schema gains `format: "duration"`. A
+  client may accept friendlier input and lower it. One new Core requirement.
 - **A deleted resource can come back, by `put` with `revive` (#811).** `put` gains `revive?: bool`
   (`?revive=true`, CLI `--revive`). On a deleted id it mints a new live revision continuing the
   same history, with the tombstone's revision as its `previousRevision` and `inception: revive`.
