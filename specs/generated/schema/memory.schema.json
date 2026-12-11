@@ -26,8 +26,7 @@
         }
       },
       "required": [
-        "body",
-        "supersededBy"
+        "body"
       ],
       "additionalProperties": false
     },
@@ -54,9 +53,7 @@
         }
       },
       "required": [
-        "body",
-        "supersededBy",
-        "subrequirementOf"
+        "body"
       ],
       "additionalProperties": false
     },
@@ -83,9 +80,7 @@
         }
       },
       "required": [
-        "body",
-        "supersededBy",
-        "subrequirementOf"
+        "body"
       ],
       "additionalProperties": false
     },
@@ -112,9 +107,7 @@
         }
       },
       "required": [
-        "body",
-        "supersededBy",
-        "subrequirementOf"
+        "body"
       ],
       "additionalProperties": false
     },
@@ -141,9 +134,7 @@
         }
       },
       "required": [
-        "body",
-        "supersededBy",
-        "subrequirementOf"
+        "body"
       ],
       "additionalProperties": false
     },
@@ -170,9 +161,7 @@
         }
       },
       "required": [
-        "body",
-        "supersededBy",
-        "subrequirementOf"
+        "body"
       ],
       "additionalProperties": false
     },

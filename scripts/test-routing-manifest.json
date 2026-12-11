@@ -1450,6 +1450,12 @@
       "reason": "Generated OpenAPI parameter schemas (#613): no parameter is untyped; array params carry their encoding (comma-separated scalars as style form / explode false; SortKey as URL-encoded JSON content); If-None-Match carries its literal."
     },
     {
+      "path": "scripts/nonsettable-required.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Generated required sets (#718): a non-settable member (computed / readonly) is never required, so a create validated against the one schema is never asked for a value core refuses; settable members keep their declared optionality."
+    },
+    {
       "path": "scripts/check-spec-editorial-test.py",
       "runner": "python",
       "lane": "artifact",

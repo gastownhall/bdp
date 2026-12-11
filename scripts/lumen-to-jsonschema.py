@@ -243,6 +243,7 @@ def lower_inline_record(body):
 # does not declare is a divergence that no test covers.
 MODIFIERS = ('computed', 'readonly', 'initOnly',
              'unique', 'acyclic', 'abstract')
+NON_SETTABLE = {'computed', 'readonly'}
 # A field-level `/// jsonschema = { … }` line is carried to the field it precedes as this prefix
 # (see pass 1), so the attribute travels with the field through record splitting.
 # The non-greedy `.*?` stops at the first `}@`. That is the prefix's own end as long as no `}`
@@ -270,13 +271,20 @@ def parse_field(field):
         js = parse_meta(jm.group(1))
         field = field[jm.end():]
     toks = field.split()                          # strip leading access modifiers
+    mods = set()
     while toks and toks[0] in MODIFIERS:
-        toks.pop(0)
+        mods.add(toks.pop(0))
     field = ' '.join(toks)
     m = re.match(r'^([A-Za-z_]\w*)(\??)\s*:\s*(.+)$', field)
     if not m:
         return None
     nm, opt, typ = m.group(1), m.group(2) == '?', m.group(3).strip()
+    # A NON-SETTABLE member (#718, Donna 2026-12-08) is never `required`. `computed` and
+    # `readonly` are set by the service, never by a writer: the `rep` access-mode rule refuses
+    # one on `create` (400) and ignores one on `put`. One schema serves reads and writes, so a
+    # `required` computed member would demand, on a create, the very value core refuses. A
+    # read still carries it; the schema just does not insist on it.
+    opt = opt or bool(mods & NON_SETTABLE)
     default = None                                 # field default `= v`
     dparts = split_top(typ, '=')
     if len(dparts) == 2:

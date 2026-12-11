@@ -128,20 +128,7 @@
       "required": [
         "title",
         "status",
-        "priority",
-        "isBlocked",
-        "blockedByCount",
-        "labels",
-        "comments",
-        "dependencies",
-        "createdBy",
-        "closedBySession",
-        "arrivalSeq",
-        "leaseExpiresAt",
-        "heartbeatAt",
-        "leaseGrantedNode",
-        "compactionLevel",
-        "compactedAt"
+        "priority"
       ],
       "additionalProperties": false
     },
@@ -267,20 +254,7 @@
       "required": [
         "title",
         "status",
-        "priority",
-        "isBlocked",
-        "blockedByCount",
-        "labels",
-        "comments",
-        "dependencies",
-        "createdBy",
-        "closedBySession",
-        "arrivalSeq",
-        "leaseExpiresAt",
-        "heartbeatAt",
-        "leaseGrantedNode",
-        "compactionLevel",
-        "compactedAt"
+        "priority"
       ],
       "additionalProperties": false
     },
@@ -406,20 +380,7 @@
       "required": [
         "title",
         "status",
-        "priority",
-        "isBlocked",
-        "blockedByCount",
-        "labels",
-        "comments",
-        "dependencies",
-        "createdBy",
-        "closedBySession",
-        "arrivalSeq",
-        "leaseExpiresAt",
-        "heartbeatAt",
-        "leaseGrantedNode",
-        "compactionLevel",
-        "compactedAt"
+        "priority"
       ],
       "additionalProperties": false
     },
@@ -545,20 +506,7 @@
       "required": [
         "title",
         "status",
-        "priority",
-        "isBlocked",
-        "blockedByCount",
-        "labels",
-        "comments",
-        "dependencies",
-        "createdBy",
-        "closedBySession",
-        "arrivalSeq",
-        "leaseExpiresAt",
-        "heartbeatAt",
-        "leaseGrantedNode",
-        "compactionLevel",
-        "compactedAt"
+        "priority"
       ],
       "additionalProperties": false
     },
@@ -684,20 +632,7 @@
       "required": [
         "title",
         "status",
-        "priority",
-        "isBlocked",
-        "blockedByCount",
-        "labels",
-        "comments",
-        "dependencies",
-        "createdBy",
-        "closedBySession",
-        "arrivalSeq",
-        "leaseExpiresAt",
-        "heartbeatAt",
-        "leaseGrantedNode",
-        "compactionLevel",
-        "compactedAt"
+        "priority"
       ],
       "additionalProperties": false
     },
@@ -823,20 +758,7 @@
       "required": [
         "title",
         "status",
-        "priority",
-        "isBlocked",
-        "blockedByCount",
-        "labels",
-        "comments",
-        "dependencies",
-        "createdBy",
-        "closedBySession",
-        "arrivalSeq",
-        "leaseExpiresAt",
-        "heartbeatAt",
-        "leaseGrantedNode",
-        "compactionLevel",
-        "compactedAt"
+        "priority"
       ],
       "additionalProperties": false
     },
@@ -962,20 +884,7 @@
       "required": [
         "title",
         "status",
-        "priority",
-        "isBlocked",
-        "blockedByCount",
-        "labels",
-        "comments",
-        "dependencies",
-        "createdBy",
-        "closedBySession",
-        "arrivalSeq",
-        "leaseExpiresAt",
-        "heartbeatAt",
-        "leaseGrantedNode",
-        "compactionLevel",
-        "compactedAt"
+        "priority"
       ],
       "additionalProperties": false
     },
@@ -1101,20 +1010,7 @@
       "required": [
         "title",
         "status",
-        "priority",
-        "isBlocked",
-        "blockedByCount",
-        "labels",
-        "comments",
-        "dependencies",
-        "createdBy",
-        "closedBySession",
-        "arrivalSeq",
-        "leaseExpiresAt",
-        "heartbeatAt",
-        "leaseGrantedNode",
-        "compactionLevel",
-        "compactedAt"
+        "priority"
       ],
       "additionalProperties": false
     },
@@ -1249,23 +1145,7 @@
       "required": [
         "title",
         "status",
-        "priority",
-        "isBlocked",
-        "blockedByCount",
-        "labels",
-        "comments",
-        "dependencies",
-        "createdBy",
-        "closedBySession",
-        "arrivalSeq",
-        "leaseExpiresAt",
-        "heartbeatAt",
-        "leaseGrantedNode",
-        "compactionLevel",
-        "compactedAt",
-        "totalChildren",
-        "closedChildren",
-        "closeable"
+        "priority"
       ],
       "additionalProperties": false
     },
@@ -1394,21 +1274,7 @@
       "required": [
         "title",
         "status",
-        "priority",
-        "isBlocked",
-        "blockedByCount",
-        "labels",
-        "comments",
-        "dependencies",
-        "createdBy",
-        "closedBySession",
-        "arrivalSeq",
-        "leaseExpiresAt",
-        "heartbeatAt",
-        "leaseGrantedNode",
-        "compactionLevel",
-        "compactedAt",
-        "closeable"
+        "priority"
       ],
       "additionalProperties": false
     },
@@ -1537,20 +1403,7 @@
       "required": [
         "title",
         "status",
-        "priority",
-        "isBlocked",
-        "blockedByCount",
-        "labels",
-        "comments",
-        "dependencies",
-        "createdBy",
-        "closedBySession",
-        "arrivalSeq",
-        "leaseExpiresAt",
-        "heartbeatAt",
-        "leaseGrantedNode",
-        "compactionLevel",
-        "compactedAt"
+        "priority"
       ],
       "additionalProperties": false
     },
@@ -1691,20 +1544,7 @@
       "required": [
         "title",
         "status",
-        "priority",
-        "isBlocked",
-        "blockedByCount",
-        "labels",
-        "comments",
-        "dependencies",
-        "createdBy",
-        "closedBySession",
-        "arrivalSeq",
-        "leaseExpiresAt",
-        "heartbeatAt",
-        "leaseGrantedNode",
-        "compactionLevel",
-        "compactedAt"
+        "priority"
       ],
       "additionalProperties": false
     },
@@ -1851,20 +1691,7 @@
       "required": [
         "title",
         "status",
-        "priority",
-        "isBlocked",
-        "blockedByCount",
-        "labels",
-        "comments",
-        "dependencies",
-        "createdBy",
-        "closedBySession",
-        "arrivalSeq",
-        "leaseExpiresAt",
-        "heartbeatAt",
-        "leaseGrantedNode",
-        "compactionLevel",
-        "compactedAt"
+        "priority"
       ],
       "additionalProperties": false
     },
@@ -2002,20 +1829,7 @@
       "required": [
         "title",
         "status",
-        "priority",
-        "isBlocked",
-        "blockedByCount",
-        "labels",
-        "comments",
-        "dependencies",
-        "createdBy",
-        "closedBySession",
-        "arrivalSeq",
-        "leaseExpiresAt",
-        "heartbeatAt",
-        "leaseGrantedNode",
-        "compactionLevel",
-        "compactedAt"
+        "priority"
       ],
       "additionalProperties": false
     },
@@ -2057,8 +1871,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true,
       "$comment": "store-enforced, not expressible here: unique"
@@ -2082,8 +1895,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2106,8 +1918,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2130,8 +1941,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true,
       "$comment": "store-enforced, not expressible here: acyclic"
@@ -2155,8 +1965,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true,
       "$comment": "store-enforced, not expressible here: acyclic"
@@ -2180,8 +1989,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2204,8 +2012,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true,
       "$comment": "store-enforced, not expressible here: acyclic"
@@ -2229,8 +2036,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2253,8 +2059,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2277,8 +2082,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2301,8 +2105,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2325,8 +2128,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2349,8 +2151,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2373,8 +2174,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2397,8 +2197,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2421,8 +2220,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2445,8 +2243,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2469,8 +2266,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2493,8 +2289,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2517,8 +2312,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2541,8 +2335,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
@@ -2565,8 +2358,7 @@
       },
       "required": [
         "source",
-        "target",
-        "createdBy"
+        "target"
       ],
       "additionalProperties": true
     },
