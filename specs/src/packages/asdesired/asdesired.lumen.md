@@ -37,84 +37,111 @@ One row per asdesired operation: the bd command it serves, the asbuilt operation
 
 | CLI name | asbuilt name(s) | asdesired name | today's package name |
 |---|---|---|---|
+| `batch` | — | `stdlib/batchResources` | `stdlib/batch` |
+| `comment` (`comments add`) | `addComment` | `stdlib/addComment` | `issue/comment` |
+| `comments` | `getIssue` | `stdlib/listComments` | — |
+| `count` | `countIssues` | `stdlib/countResources` | `stdlib/count` |
+| `create --graph` | `applyBatch`, `batchCreateIssues` | `stdlib/createGraph` | — |
+| `create` (`new`) | `createIssue` | `stdlib/createResource` | — |
+| `delete` | `deleteIssues` | `stdlib/deleteResources` | `stdlib/deleteMany` |
 | `dep relate` | — | `stdlib/relate` | — |
 | `dep unrelate` | — | `stdlib/unrelate` | — |
-| `link` | — | `stdlib/link` | — |
-| (hidden) | — | `stdlib/relationships` | — |
-| `delete` | `deleteIssues` | `stdlib/deleteResources` | `stdlib/deleteMany` |
-| `create` (`new`) | `createIssue`, `applyBatch` | `stdlib/createResource` | — |
-| `update` | `updateIssue` | `stdlib/updateResource` | — |
-| `search` | `listIssues` | `stdlib/searchResources` | `stdlib/search` |
-| `batch` | `applyBatch`, `batchCreateIssues` | `stdlib/batchResources` | `stdlib/batch` |
-| `graph` | `listDependencies` | `stdlib/graphResources` | `stdlib/graph` |
-| `comments` | `getIssue` | `stdlib/listComments` | — |
-| `label add` | `updateIssue` | `stdlib/addLabels` | — |
-| `label remove` | `updateIssue` | `stdlib/removeLabels` | — |
-| `label list` | `getIssue` | `stdlib/listLabels` | — |
-| `history` | `getIssue` | `stdlib/resourceHistory` | — |
-| (hidden) | `compareAndSetMetadata` | `stdlib/compareAndSetMetadata` | `issue/metadata/compare-and-set` |
-| `export` | `listIssues`, `listDependencies`, `listMemories` | `stdlib/exportResources` | — |
-| `import` | — | `stdlib/importResources` | — |
-| `events tail` | `listEvents`, `watchEvents` | `stdlib/tailEvents` | — |
-| `stale` | — | `stdlib/staleResources` | `stdlib/stale` |
 | `duplicates` | — | `stdlib/duplicateResources` | `stdlib/duplicates` |
+| `edit` | — | `stdlib/editResource` | — |
+| `events export` | — | `stdlib/exportEvents` | — |
+| `events tail` | `listEvents`, `watchEvents` | `stdlib/tailEvents` | — |
+| `export` | `listIssues`, `listDependencies`, `listMemories` | `stdlib/exportResources` | — |
 | `find-duplicates` | — | `stdlib/similarResources` | `stdlib/similar` |
+| `graph` | `listDependencies` | `stdlib/graphResources` | `stdlib/graph` |
+| `history` | `getIssue` | `stdlib/resourceHistory` | — |
+| `import` | — | `stdlib/importResources` | — |
+| `kv clear` | — | `stdlib/kv/clear` | — |
+| `kv get` | — | `stdlib/kv/get` | — |
+| `kv list` | — | `stdlib/kv/list` | — |
+| `kv set` | — | `stdlib/kv/set` | — |
+| `label add` | `updateIssue` | `stdlib/addLabels` | — |
+| `label list-all` | — | `stdlib/listAllLabels` | — |
+| `label list` | `getIssue` | `stdlib/listLabels` | — |
+| `label remove` | `updateIssue` | `stdlib/removeLabels` | — |
+| `link` | — | `stdlib/link` | — |
 | `lint` | — | `stdlib/lintResources` | `stdlib/lint` |
-| `types` | `listSettings` | `stdlib/listTypes` | — |
-| `show` (`view`) | `getIssue`, `queryIssues` | `stdlib/showResources` | `stdlib/showMany` |
 | `list` | `listIssues`, `listDependencies` | `stdlib/listResources` | — |
 | `query` | `queryIssues` | `stdlib/queryResources` | `stdlib/query` |
-| `count` | `countIssues` | `stdlib/countResources` | `stdlib/count` |
-| `comment` (`comments add`) | `addComment` | `stdlib/addComment` | `issue/comment` |
-| `ready` | `listReadyWork`, `batchGetIssues`, `listRelatedIssues`, `listDependencies`, `claimNextIssue` | `issue/ready` | `issue/ready`, `issue/claim-next` |
-| (hidden) | `countReadyWork` | `issue/readyCount` | `issue/ready-count` |
-| `blocked` | `listBlockedIssues`, `listBlockingAnnotations` | `issue/blocked` | `issue/blocked`, `issue/blocking-annotations` |
-| `close` (`done`) | `batchCloseIssues`, `closeIssue` | `issue/close` | `issue/close` |
-| `reopen` | `reopenIssue` | `issue/reopen` | `issue/reopen` |
+| `search` | `listIssues` | `stdlib/searchResources` | `stdlib/search` |
+| `show` (`view`) | `getIssue`, `queryIssues` | `stdlib/showResources` | `stdlib/showMany` |
+| `stale` | — | `stdlib/staleResources` | `stdlib/stale` |
+| `tag` | — | `stdlib/tagResource` | — |
+| `types` | `listSettings` | `stdlib/listTypes` | — |
+| `update` | `updateIssue` | `stdlib/updateResource` | — |
+| `versions` | — | `stdlib/resourceVersions` | — |
+| (hidden) | — | `stdlib/relationships` | — |
+| (hidden) | `compareAndSetMetadata` | `stdlib/compareAndSetMetadata` | `issue/metadata/compare-and-set` |
 | `assign` | `updateIssue` | `issue/assign` | — |
-| `defer` | `getIssue` | `issue/defer` | `issue/defer` |
-| `undefer` | `getIssue` | `issue/undefer` | — |
-| `update --claim` | `claimIssue` | `issue/claim` | `issue/claim` |
-| `unclaim` | `releaseIssue` | `issue/unclaim` | `issue/unclaim` |
-| `heartbeat` (`hb`) | `heartbeatIssue` | `issue/heartbeat` | `issue/heartbeat` |
-| `reclaim` | `reclaimIssues` | `issue/reclaim` | `issue/reclaim` |
-| `promote` | `updateIssue`, `addComment` | `issue/promote` | — |
-| `set-state` | `createIssue`, `updateIssue` | `issue/setState` | — |
-| `state` | `getIssue` | `issue/state` | — |
-| `status` (`stats`) | `getStats` | `issue/status` | `issue/stats` |
-| `purge` | `sweepIssues` | `issue/purge` | `issue/sweepIssues` |
+| `blocked` | `listBlockedIssues`, `listBlockingAnnotations` | `issue/blocked` | `issue/blocked`, `issue/blocking-annotations` |
 | `children` | `listIssues` | `issue/children` | — |
-| `orphans` | — | `issue/orphans` | — |
-| `recompute-blocked` | — | `issue/recomputeBlocked` | `ops/recompute` |
-| `epic status` | — | `issue/epicStatus` | — |
+| `close` (`done`) | `batchCloseIssues`, `closeIssue` | `issue/close` | `issue/close` |
+| `defer` | `getIssue` | `issue/defer` | `issue/defer` |
 | `dep add` | `addDependencies`, `listDependencyCycles` | `issue/dep/add` | `issue/dep/add` |
-| `dep remove` (`dep rm`) | `listDependencies`, `removeDependency` | `issue/dep/remove` | `issue/dep/remove` |
-| `dep list` | `listRelatedIssues`, `listDependencies` | `issue/dep/list` | `issue/dep/list` |
-| `dep tree` | `getDependencyTree` | `issue/dep/tree` | `issue/dep/tree` |
 | `dep cycles` | `listDependencyCycles` | `issue/dep/cycles` | `issue/dep/cycles` |
-| (hidden) | `countDependencyEdges` | `issue/dep/count` | `issue/dep/count` |
+| `dep list` | `listRelatedIssues`, `listDependencies` | `issue/dep/list` | `issue/dep/list` |
+| `dep remove` (`dep rm`) | `listDependencies`, `removeDependency` | `issue/dep/remove` | `issue/dep/remove` |
+| `dep tree` | `getDependencyTree` | `issue/dep/tree` | `issue/dep/tree` |
+| `epic status` | — | `issue/epicStatus` | — |
+| `gate add-waiter` | `updateIssue` | `issue/gate/addWaiter` | — |
+| `gate check` | `queryIssues`, `closeIssue` | `issue/gate/check` | — |
 | `gate create` | `createIssue` | `issue/gate/create` | — |
 | `gate list` | `queryIssues` | `issue/gate/list` | — |
-| `gate check` | `queryIssues`, `closeIssue` | `issue/gate/check` | — |
-| `gate add-waiter` | `updateIssue` | `issue/gate/addWaiter` | — |
+| `heartbeat` (`hb`) | `heartbeatIssue` | `issue/heartbeat` | `issue/heartbeat` |
 | `mol burn` | `listDependencies`, `deleteIssues` | `issue/mol/burn` | — |
 | `mol current` | `listIssues`, `listDependencies`, `batchGetIssues`, `listRelatedIssues` | `issue/mol/current` | — |
 | `mol distill` | `listDependencies` | `issue/mol/distill` | — |
 | `mol progress` | `batchGetIssues`, `listRelatedIssues` | `issue/mol/progress` | — |
 | `mol squash` | `listDependencies`, `deleteIssues`, `createIssue`, `closeIssue`, `updateIssue` | `issue/mol/squash` | — |
+| `note` | — | `issue/note` | — |
+| `orphans` | — | `issue/orphans` | — |
+| `priority` | — | `issue/priority` | — |
+| `promote` | `updateIssue`, `addComment` | `issue/promote` | — |
+| `purge` | `sweepIssues` | `issue/purge` | `issue/sweepIssues` |
+| `q` | — | `issue/quickCreate` | — |
+| `ready` | `listReadyWork`, `batchGetIssues`, `listRelatedIssues`, `listDependencies`, `claimNextIssue` | `issue/ready` | `issue/ready`, `issue/claim-next` |
+| `reclaim` | `reclaimIssues` | `issue/reclaim` | `issue/reclaim` |
+| `recompute-blocked` | — | `issue/recomputeBlocked` | `ops/recompute` |
+| `reopen` | `reopenIssue` | `issue/reopen` | `issue/reopen` |
+| `set-state` | `createIssue`, `updateIssue` | `issue/setState` | — |
+| `state` | `getIssue` | `issue/state` | — |
+| `status` (`stats`) | `getStats` | `issue/status` | `issue/stats` |
+| `unclaim` | `releaseIssue` | `issue/unclaim` | `issue/unclaim` |
+| `undefer` | `getIssue` | `issue/undefer` | — |
+| `update --claim` | `claimIssue` | `issue/claim` | `issue/claim` |
+| (hidden) | `countReadyWork` | `issue/readyCount` | `issue/ready-count` |
+| (hidden) | `countDependencyEdges` | `issue/dep/count` | `issue/dep/count` |
 | (hidden) | `advanceMolecule` | `issue/mol/advance` | `issue/advance` |
-| `remember` | `rememberMemory` | `memory/remember` | `memory/remember` |
 | `forget` | `forgetMemory` | `memory/forget` | `memory/forget` |
 | `memories` | `listMemories` | `memory/memories` | `memory/memories` |
-| `recall` | `getMemory` | `memory/recall` | `memory/recall` |
 | `prime` | `listMemories` | `memory/prime` | — |
-| `ping` | `health` | `ops/health` | `ops/health` |
-| `config list` | `listSettings` | `ops/config/list` | `ops/config/list` |
+| `recall` | `getMemory` | `memory/recall` | `memory/recall` |
+| `remember` | `rememberMemory` | `memory/remember` | `memory/remember` |
 | `config get` | `getSetting` | `ops/config/get` | `ops/config/get` |
+| `config list` | `listSettings` | `ops/config/list` | `ops/config/list` |
 | `config set` | `setSetting` | `ops/config/set` | `ops/config/set` |
 | `config unset` | `unsetSetting` | `ops/config/unset` | `ops/config/unset` |
+| `ping` | `health` | `ops/health` | `ops/health` |
 
 <!-- command map: end -->
+
+### Scrub, 2026-12-11
+
+> **Open** — Brianna, for Donna. Done in this pass:
+> - **Added 13 operations** for commands bd already routes over BDP that the map lacked: `tag`, `label list-all`, `edit`, `versions`, `events export`, `kv get`/`set`/`clear`/`list` (stdlib), and `priority`, `q`, `note` (issue). Plus `createGraph` for `bd create --graph`, which the batch design owns.
+> - **Fixed `create` and `batch`.** `applyBatch` is `bd create --graph`'s call, so it moved to the `createGraph` row. `bd batch` calls no asbuilt operation; it sends `stdlib/batch`.
+> - **Sorted** each package's rows by command.
+>
+> Still open:
+> 1. **One naming rule.** Paths and names disagree: `stdlib/showResources` matches its operation, but `issue/close` names `closeIssues` and `stdlib/relate` names `relateResources`. Proposal: the path's last segment IS the operation name (`issue/closeIssues`), so the map needs one column fewer and nothing drifts.
+> 2. **Generic or issue, three rows.** `children` and `orphans` read parent-child, which is a relationship, so they move to `stdlib` with the relationships tranche. `recompute-blocked` and `purge` are maintenance; today's package puts `recompute` in `ops`. Proposal: `recompute-blocked` moves to `ops`, and `purge` (closed issues past retention) stays in `issue`.
+> 3. **Rows the replay cut short.** `defer`, `undefer` and `unclaim` show only the `getIssue` lookup: their write never ran in the replay. `comments`, `label list`, `history` and `state` show `getIssue` because over v0 that read is the whole command.
+> 4. **`tag` vs `label add`.** Two commands, one write (`bd tag` is `label add` for one label, printed differently). Under "every command has an operation" both stay; they are the first pair aliasing would merge.
+> 5. **`versions` vs `history`.** Both read a resource's revisions; they differ in printing. Same as 4.
 
 ## The three issue reads: `getIssue`, `queryIssues`, `listIssues`
 
@@ -482,6 +509,81 @@ operation updateResource(
     refs: [ ref<any> ]
   ) -> any
 
+---: Create resources and the relationships between them as one act: `bd create --graph`. Its design is part of the batch design (Donna and Rachel).
+---extern.cli.modeOf: { of: "stdlib/createResource", flag: "graph" }
+---bdp.path: stdlib/createGraph
+operation createGraph(
+    ---extern.cli.source: { file: "graph" }
+    plan: any
+  ) -> any
+
+---: Add one label to a resource, reported as `bd tag` reports it.
+---extern.cli.name: "tag"
+---bdp.path: stdlib/tagResource
+operation tagResource(
+    ---extern.cli.positional: 0
+    ref: ref<any>,
+    ---extern.cli.positional: 1
+    label: string
+  ) -> any
+
+---: Every label in the scope, counted by name.
+---extern.cli.name: "label list-all"
+---bdp.path: stdlib/listAllLabels
+readonly operation listAllLabels() -> any
+
+---: Edit one text member of a resource: read it, change it, write it back only if it is unchanged.
+---extern.cli.name: "edit"
+---bdp.path: stdlib/editResource
+operation editResource(
+    ---extern.cli.positional: 0
+    ref: ref<any>
+  ) -> any
+
+---: A resource's recorded versions, newest first.
+---extern.cli.name: "versions"
+---bdp.path: stdlib/resourceVersions
+readonly operation resourceVersions(
+    ---extern.cli.positional: 0
+    ref: ref<any>
+  ) -> any
+
+---: The whole change feed from the beginning, as JSON lines.
+---extern.cli.name: "events export"
+---bdp.path: stdlib/exportEvents
+readonly operation exportEvents() -> any
+
+---: Read a value by key.
+---extern.cli.name: "kv get"
+---bdp.path: stdlib/kv/get
+readonly operation kvGet(
+    ---extern.cli.positional: 0
+    key: string
+  ) -> any
+
+---: Set a value by key.
+---extern.cli.name: "kv set"
+---bdp.path: stdlib/kv/set
+operation kvSet(
+    ---extern.cli.positional: 0
+    key: string,
+    ---extern.cli.positional: 1
+    value: string
+  ) -> any
+
+---: Clear a key: set it to the empty value.
+---extern.cli.name: "kv clear"
+---bdp.path: stdlib/kv/clear
+operation kvClear(
+    ---extern.cli.positional: 0
+    key: string
+  ) -> any
+
+---: Every key and its value.
+---extern.cli.name: "kv list"
+---bdp.path: stdlib/kv/list
+readonly operation kvList() -> any
+
 ---: Find resources by free text.
 ---extern.cli.name: "search"
 ---bdp.path: stdlib/searchResources
@@ -647,6 +749,34 @@ Input for the batch design (was: decisions for Donna):
 Each needs what an issue is: status and close, readiness, claims, blocking, gates, molecules. The dependency operations are here too; the issue and dependency types are Brianna's to write next (Ground rules).
 
 ```lumen!
+---: Set an issue's priority.
+---extern.cli.name: "priority"
+---bdp.path: issue/priority
+operation setIssuePriority(
+    ---extern.cli.positional: 0
+    ref: ref<Issue>,
+    ---extern.cli.positional: 1
+    priority: integer
+  ) -> any
+
+---: Quick capture: create an issue and answer only its id.
+---extern.cli.name: "q"
+---bdp.path: issue/quickCreate
+operation quickCreateIssue(
+    ---extern.cli.positional: 0
+    title: string
+  ) -> any
+
+---: Append a note to an issue.
+---extern.cli.name: "note"
+---bdp.path: issue/note
+operation appendIssueNote(
+    ---extern.cli.positional: 0
+    ref: ref<Issue>,
+    ---extern.cli.positional: 1
+    text: string
+  ) -> any
+
 ---: Issues ready to work on. With `claim`, claims the next one on the server.
 ---extern.cli.name: "ready"
 ---bdp.path: issue/ready
@@ -978,7 +1108,7 @@ operation unsetSetting() -> any
 ### Not here
 
 - **Local commands:** `bd context`, `bd version`, `bd sql`, `bd backup status`. They never reach the store over BDP. `getContext` is gone (*Before the first operation*).
-- **Not measured yet.** bd's served front door permits about 45 store-touching commands that the replay never probed, so they have no operation here yet: `comments list`, `edit`, `note`, `priority`, `tag`, `q`, `statuses`, `state list`, `epic close-eligible`, `graph check`, `gate show`, `gate resolve`, `kv` (4), `label list-all`, `label propagate`, `label rename`, `mol bond`, `mol pour`, `mol ready`, `mol seed`, `mol show`, `mol stale`, `mol last-activity`, `mol wisp` (4), `todo` (4), `human` (5), `provenance` (3), `formula` (4), `swarm` (2), `events export`, `events prune`, `audit` (2). Next: probe them, then give each an operation.
+- **Not measured yet.** bd's served front door permits about 35 more store-touching commands that the replay never probed, so they have no operation here yet: `statuses`, `state list`, `epic close-eligible`, `graph check`, `gate show`, `gate resolve`, `label propagate`, `label rename`, `mol bond`, `mol pour`, `mol ready`, `mol seed`, `mol show`, `mol stale`, `mol last-activity`, `mol wisp` (4), `todo` (4), `human` (5), `provenance` (3), `formula` (4), `swarm` (2), `events prune`, `audit` (2). (`edit`, `note`, `priority`, `tag`, `q`, `kv`, `versions`, `label list-all` and `events export` were added in the 2026-12-11 scrub: bd already routes them over BDP.) Next: probe them, then give each an operation.
 - **Folded into another operation:** asbuilt `listBlockingAnnotations` into `blockedIssues`; `claimNextIssue` into `readyIssues` (G1's `claim`); `batchCloseIssues` into `closeIssues`; `batchCreateIssues` and `applyBatch` into `batchResources`; `listEvents` and `watchEvents` into `tailEvents`.
 
 ## Full drafts
