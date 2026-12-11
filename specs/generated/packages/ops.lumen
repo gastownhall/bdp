@@ -8,7 +8,7 @@
 fn health() -> HealthReport
 
 /// description: What `health` returns — overall status, optional per-stage timings (resolve / open / query).
-type HealthReport = {
+type HealthReport {
   /// description: `ok`, `degraded` or `down` (see [[#health-status]]).
   status:   "ok" | "degraded" | "down",
 
@@ -23,7 +23,7 @@ type HealthReport = {
 type ConfigKey is string
 
 /// description: One configuration entry — its key, its string value.
-type ConfigEntry = {
+type ConfigEntry {
   /// description: The entry's `ConfigKey`.
   key:    ConfigKey,
 
@@ -82,7 +82,7 @@ command maintain(
   ) -> MaintenanceReport
 
 /// description: What `maintain` reports — bytes reclaimed (when known).
-type MaintenanceReport = {
+type MaintenanceReport {
   /// description: Bytes reclaimed, when the engine can measure it.
   reclaimedBytes?: integer,
 
@@ -91,7 +91,7 @@ type MaintenanceReport = {
 }
 
 /// description: One maintenance phase's outcome.
-type MaintenancePhase = {
+type MaintenancePhase {
   /// description: The phase, in the engine's own terms (for example a GC pass or a log compaction).
   name:    string,
 
@@ -120,7 +120,7 @@ command purge(
   ) -> PurgeReport
 
 /// description: What `purge` removed — the primary count plus cascaded dependent counts.
-type PurgeReport = {
+type PurgeReport {
   /// description: Resources removed.
   purged:        integer,
 
@@ -149,7 +149,7 @@ command recompute(
   ) -> RecomputeReport
 
 /// description: How many projection rows were corrected (or would be, under `dryRun`).
-type RecomputeReport = {
+type RecomputeReport {
   /// description: How many projection rows were corrected, or would be under `dryRun`.
   corrected: integer
 }
