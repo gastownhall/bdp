@@ -350,7 +350,7 @@ const g = (body) =>
     "module p {",
     "  /// description: A thing.",
     "  type Thing {",
-    '    /// extern.cli.filters: [ { flag: "min", arm: "compare", op: "ge" }, { flag: "unset", arm: "missing" } ]',
+    '    /// extern.cli.filters: [ { flag: "min", arm: "compare", op: "ge" }, { flag: "unset", arm: "missing" }, { flag: "any-of", arm: "contains-any" } ]',
     "    n: integer",
     "  }",
     "",
@@ -399,6 +399,7 @@ test("modeOf, filters and source lower into the catalog", () => {
   assert.deepEqual(catalog.types[0].metadata.extern.cli.properties.n.filters, [
     { flag: "min", arm: "compare", op: "ge" },
     { flag: "unset", arm: "missing" },
+    { flag: "any-of", arm: "contains-any" },
   ]);
 });
 
@@ -461,7 +462,12 @@ for (const [label, body, message] of [
 }
 
 for (const [label, filters, message] of [
-  ["a filter arm Core lacks", '[ { flag: "x", arm: "near" } ]', /not a Core condition arm/],
+  ["a filter arm Core lacks", '[ { flag: "x", arm: "near" } ]', /not a Core condition kind/],
+  [
+    "a filter arm in Lumen spelling, not wire",
+    '[ { flag: "x", arm: "containsAny" } ]',
+    /not a Core condition kind/,
+  ],
   ["a compare filter with no op", '[ { flag: "x", arm: "compare" } ]', /needs an `op`/],
   ["an op on a non-compare arm", '[ { flag: "x", arm: "has", op: "eq" } ]', /needs `arm: compare`/],
   [

@@ -89,16 +89,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _condition_arms():
-    """Core's `listCondition` arms and `compare`'s operators, read from the committed core.lumen,
-    so a filter flag's `arm`/`op` is checked against Core itself (G2)."""
+    """Core's condition kinds as sent on the wire (`ConditionKind`, kebab-cased: `contains-any`) and
+    `compare`'s operators, read from the committed core.lumen. A filter flag's `arm` is what a client
+    puts on the wire, so it is checked against that spelling (G2; bdp-cli.lumen.md §6.1 `CliFilter`)."""
     core = open(os.path.join(ROOT, 'specs/generated/core.lumen'), encoding='utf-8').read()
-    m = re.search(r'^type listCondition is union \{\n(.*?)^\}', core, re.M | re.S)
-    if not m:
-        sys.exit("core.lumen: no `type listCondition is union { … }` to check filter arms against")
-    arms = re.findall(r'^  ([A-Za-z_]\w*)\s*\{', m.group(1), re.M)
-    cm = re.search(r'^  compare\s*\{[^}]*\bop:\s*([^,}]+)', m.group(1), re.M)
-    ops = re.findall(r'"([^"]+)"', cm.group(1)) if cm else []
-    return set(arms), set(ops)
+    km = re.search(r'^type ConditionKind is (.+)$', core, re.M)
+    cm = re.search(r'^\s*compare\s*\{[^}]*\bop:\s*([^,}]+)', core, re.M)
+    if not km or not cm:
+        sys.exit("core.lumen: no `ConditionKind` or `compare` arm to check filter flags against")
+    return set(re.findall(r'"([^"]+)"', km.group(1))), set(re.findall(r'"([^"]+)"', cm.group(1)))
 
 
 def _scalar(v, where):
@@ -375,7 +374,7 @@ def cli_hints(op, params):
 
 def property_filters(raw, where):
     """G2 on a record property: `[ { flag, arm, op?, short? }, … ]`, `arm` one of Core's
-    `listCondition` arms, `op` one of `compare`'s operators and only with `compare`."""
+    `ConditionKind` values (wire spelling), `op` one of `compare`'s operators and only with `compare`."""
     arms, ops = _condition_arms()
     out = []
     for item in flow_list(raw, where):
@@ -383,7 +382,7 @@ def property_filters(raw, where):
         if not isinstance(f['flag'], str) or not FLAG_RE.fullmatch(f['flag']):
             fail(f"{where}: filter flag `{f['flag']}` must be a bare long name")
         if f['arm'] not in arms:
-            fail(f"{where}: filter `{f['flag']}`: `{f['arm']}` is not a Core condition arm (one of {sorted(arms)})")
+            fail(f"{where}: filter `{f['flag']}`: `{f['arm']}` is not a Core condition kind (one of {sorted(arms)})")
         if f['arm'] == 'compare' and 'op' not in f:
             fail(f"{where}: filter `{f['flag']}` compares, so it needs an `op` (one of {sorted(ops)})")
         if 'op' in f and (f['arm'] != 'compare' or f['op'] not in ops):
