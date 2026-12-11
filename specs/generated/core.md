@@ -472,7 +472,7 @@ Who took part in the change that made a revision, how the Resource's present per
 ```lumen
 type Provenance = {
   principals:        [ Principal ],
-  inception:         "create" | "import" | "unknown",
+  inception:         "create" | "import" | "revive" | "unknown",
   committedAt:       Timestamp,
   previousRevision?: Rev,
   message?:          string,
@@ -483,13 +483,13 @@ type Provenance = {
 | Member | Type | Description |
 |---|---|---|
 | `principals` | `[ Principal ]` | The principals who took part in the change. May be empty for observed or baseline revisions. |
-| `inception` | `"create" \| "import" \| "unknown"` | How the Resource's present period began — freshly created, imported, or unknown. |
+| `inception` | `"create" \| "import" \| "revive" \| "unknown"` | How the Resource's present period began — freshly created, imported, revived, or unknown. |
 | `committedAt` | `Timestamp` | When this revision committed; server-supplied, never request input. |
 | `previousRevision?` | `Rev` | The before-image pointer — the basis for compensation. |
 | `message?` | `string` | An optional free-text note describing the change. |
 | `metadata?` | `Metadata` | Per-revision opaque data (data, open). |
 
-- `inception` — How the Resource's present period began — freshly created, imported, or unknown. Under `permanent` a deleted identity is terminal and never reused; under `reusable` a retired id MAY be reminted per the scope's id model ([IdModel](#IdModel)).
+- `inception` — How the Resource's present period began — freshly created, imported, revived, or unknown. A resource's life is one or more periods: under `permanent` a deleted identity is never reused for a different resource, and a deleted resource may return only as itself, by a `put` with `revive` ([put](#put)), which begins a new period with inception `revive`. Under `reusable` a retired id MAY be reminted per the scope's id model ([IdModel](#IdModel)).
 - `previousRevision` — The before-image pointer — the basis for compensation. Null on create; structural lineage, often known even when the principals are not.
 
 An identity that took part in a change — a person, agent or service account. A role grants no permission; authorization is a separate decision.
@@ -1894,6 +1894,8 @@ Upsert / remember — idempotent full-state write.
 
 > **Normative.** WRITE GUARDS ARE PRECONDITIONS, NEVER BODY. A guard rides the request line (a header or the query string), never the payload — so a `put` body stays exactly the resource representation and a `patch` body stays exactly the JSON Patch, unwrapped and correctly typed. Three guards, carried by `put`, `patch` and `delete` (`put` also carries the second): (1) `ifRevision` → `If-Match: "<Rev>"` (the `Rev` as a double-quoted strong entity-tag, RFC 9110 §8.8.3), the optimistic-concurrency / revision guard — a stale value makes no change and faults `revision-mismatch` (412); (2) `ifAbsent` → `If-None-Match: *`, create-if-absent — the write applies only if nothing is there, else faults `identity-taken` (409 — the same status as a `create` collision, so a client has one id-taken handler) (`put` only); (3) `precondition` → `?precondition=<Filter>`, a STATE guard — the write applies only if the current resource satisfies the Filter, else faults `precondition-failed` (412). The state guard is the same flat-AND [Filter](#Filter) grammar `enumerate` uses, projected onto the query string exactly like a read filter. A guard too large for the URL budget MAY spill to an OPTIONAL, advertised `query`-tier body-form (`POST /{id}/-/{put|patch|delete}`, media type `application/vnd.bdp.envelope+json`) carrying an [Envelope](#Envelope) — `{ precondition?, representation }` for put (the FULL representation, never a bare body), `{ precondition?, patch }` for patch, `{ precondition? }` for delete — the one place an envelope appears; the `If-Match`/`If-None-Match` guards keep riding their headers, and a scope that does not advertise spill rejects an over-budget guard with `request-too-large`. See Appendix D. There is no revision-keyed read cursor: streaming reads resume by `after` (Cursor) xor `from` (Ordinal); a specific revision is read by `show` under `?revision=`.
 
+> **Normative.** REVIVE. `revive` (`?revive=true`, CLI `--revive`) brings a deleted resource back. On a deleted id, `put` with `revive` mints a new live revision continuing the same history: the tombstone's revision is its `previousRevision`, and its `inception` is `revive`. Without `revive`, a `put` on a deleted id still faults `410`, so nothing is revived by accident. On a live or never-used id, `revive` is an ordinary `put`, so adding is one request in every case. Only `put` revives: `patch` cannot (a tombstone's body is `null`, so there is nothing to patch against), and `create` at a deleted id still faults `identity-taken`. A scope offering it advertises [PutCaps](#PutCaps) `revive: true`; a `revive` on a scope advertising `false` faults `400` (`invalid-parameter`), as any declared option advertised `false` does.
+
 ```lumen
 idempotent command put(
     resource:    unpinned<any>,
@@ -1903,7 +1905,8 @@ idempotent command put(
     metadata?:   Metadata,
     ifRevision?: Rev,
     ifAbsent?:   bool,
-    precondition?: Filter
+    precondition?: Filter,
+    revive?:     bool
   ) -> pinned<any>
 ```
 
@@ -1917,6 +1920,7 @@ idempotent command put(
 | `ifRevision?` | `Rev` | Revision guard → `If-Match`. Apply only if this matches the current revision. |
 | `ifAbsent?` | `bool` | Create-if-absent guard → `If-None-Match: *`. Apply only if no resource exists at the id; else `identity-taken` (409). |
 | `precondition?` | `Filter` | State guard → `?precondition=`. |
+| `revive?` | `bool` | Bring a deleted resource back → `?revive=true`. On a live or unused id, an ordinary `put`. |
 
 **Returns** `pinned<any>`
 
@@ -1967,7 +1971,7 @@ Retire a Resource, minting a final (tombstone) revision.
 
 > **Normative.** Delete is not erasure — a deleted resource's id stays accounted for, and its tombstone revision is kept with the delete's provenance (naming the last live as `previousRevision`). Keeping that tombstone revision is revision-dependent, so it relaxes under `unversioned` ([RevisionModel](#RevisionModel)); the id accounting does not relax with it. A non-cascading delete touches exactly one resource and does nothing else; it changes no identifier and no type. A `cascade` delete is the one declared exception ([rel](#rel), and the `cascade` normative below): it additionally reaps `cascade`-typed structural dependents, and even then changes no identifier and no type of any resource it retires.
 
-> **Normative.** Whether the retired id may be minted again is the scope's declared id model ([IdModel](#IdModel)), not a property of `delete`: under `permanent` the id is never reused, under `reusable` it may be. These are three separate obligations — id accounting, the tombstone revision, and id permanence — and only the second is revision-dependent.
+> **Normative.** Whether the retired id may be minted again is the scope's declared id model ([IdModel](#IdModel)), not a property of `delete`: under `permanent` the id is never reused for a different resource (the deleted resource may return as itself by `put` with `revive`, [put](#put)), under `reusable` it may be. These are three separate obligations — id accounting, the tombstone revision, and id permanence — and only the second is revision-dependent.
 
 > **Normative.** `delete` is idempotent on an EXISTING resource, not total. Deleting a resource that is already retired is the idempotent case: it returns the same tombstone `Rev` and does not fault, which is why `delete` alone among the writes declares no `410`. Deleting an id that NEVER existed is a different case and faults `404`, because an absent target is not a resource to retire: there is nothing for `delete` to act on, and the declared `404` has no other producer the caller can observe as distinct — an authorization-hidden resource ([show](#show)) is reported identically to a never-existed one, deliberately indistinguishable rather than a second observable producer. Retiring an id is a consequence of retiring a resource, never a way to reserve or deny one — so `delete` MUST NOT mint a tombstone for an id it did not retire. That prohibition stands on the sentence before it and not on any implementation's behaviour; note only as a consequence of violating it that under `permanent` ([IdModel](#IdModel)) a minting `delete` would let any caller able to delete permanently spend any id in the space, since `create` at that id would then fault `identity-taken` for ever.
 
@@ -3064,7 +3068,7 @@ A scope's id model — a scope-wide trait, stated outright (no implicit default)
 
 A scope's id model — a scope-wide trait, stated outright (no implicit default).
 
-> **Normative.** `permanent` ⇒ a retired id is never reused. An unpinned inbound reference to it resolves to the tombstone and faults `410 Gone`; `create` at that id faults `identity-taken`, and so does a `put` under `ifAbsent`, which asserts the id is free; a bare `put` instead TARGETS the retired resource and faults `410` — rooting cannot discriminate, since every `put` is id-rooted, so the guard is what does ([put](#put)). Where the scope is also `versioned`, a client that wants to read what the resource WAS pins a revision; the id alone only reaches the tombstone. `reusable` ⇒ a retired id MAY be minted again, and REQUIRES `unversioned` ([ScopeCapabilities](#ScopeCapabilities)). `show` of a retired id faults `404`, a later `create` at that id succeeds, and an unpinned inbound reference MAY therefore resolve to an UNRELATED resource. Pinning is NOT the remedy here and must not be offered as one: a `reusable` scope mints no revisions, so there is no pinned form of the reference to hold. On such a scope a reference cannot be made to survive a delete at all, and a client that needs one must carry identity the scope's ids do not supply.
+> **Normative.** `permanent` ⇒ a retired id is never reused for a DIFFERENT resource; a deleted resource may return only as itself, by a `put` with `revive` ([put](#put)). While it is deleted, an unpinned inbound reference to it resolves to the tombstone and faults `410 Gone`; once it is revived the reference resolves again, and pinned references reach their revisions throughout. `create` at that id faults `identity-taken`, and so does a `put` under `ifAbsent`, which asserts the id is free; a bare `put` (no `revive`) instead TARGETS the retired resource and faults `410` — rooting cannot discriminate, since every `put` is id-rooted, so the guard is what does ([put](#put)). Where the scope is also `versioned`, a client that wants to read what the resource WAS pins a revision; the id alone only reaches the tombstone. `reusable` ⇒ a retired id MAY be minted again, and REQUIRES `unversioned` ([ScopeCapabilities](#ScopeCapabilities)). `show` of a retired id faults `404`, a later `create` at that id succeeds, and an unpinned inbound reference MAY therefore resolve to an UNRELATED resource. Pinning is NOT the remedy here and must not be offered as one: a `reusable` scope mints no revisions, so there is no pinned form of the reference to hold. On such a scope a reference cannot be made to survive a delete at all, and a client that needs one must carry identity the scope's ids do not supply.
 
 > **Normative.** The id model is declared, never inferred, and a scope states it outright like its revision model. `permanent` is not a floor every provider can hold: a scope projecting an existing system whose id allocation it does not control is expected to state `reusable` rather than claim a guarantee it cannot keep. Stating `reusable` is conformant; claiming `permanent` and reusing an id is not.
 
@@ -3189,7 +3193,8 @@ Limits advertised for `put` — which write guards it honors.
 type PutCaps = {
   ifRevision:   bool,
   ifAbsent:     bool,
-  precondition: bool
+  precondition: bool,
+  revive:       bool
 }
 ```
 
@@ -3198,6 +3203,7 @@ type PutCaps = {
 | `ifRevision` | `bool` | Whether the `ifRevision` (If-Match) guard is honored. |
 | `ifAbsent` | `bool` | Whether the `ifAbsent` (If-None-Match: *) create-if-absent guard is honored. |
 | `precondition` | `bool` | Whether the `?precondition=` state guard is honored. |
+| `revive` | `bool` | Whether `revive` (`?revive=true`) is honored, bringing a deleted resource back. |
 
 <a id="PatchCaps"></a>
 
@@ -3355,7 +3361,7 @@ A conformant store keeps the guarantees below. They are the store-wide conforman
 
 ## Requirements
 
-1. A stable identity per resource — never changed, and under `permanent` ([IdModel](#IdModel)) never reused; opaque local part. Under `reusable` a retired id MAY be minted again, which is what that model declares. The id is the scope's public name for the resource. How a store locates the resource — any internal key, and any change to it — is not part of the protocol: it is never written in place of the id, and changing it is not a change to the resource.
+1. A stable identity per resource — never changed, and under `permanent` ([IdModel](#IdModel)) never reused for a different resource (a deleted resource may return only as itself, by `put` with `revive`); opaque local part. Under `reusable` a retired id MAY be minted again, which is what that model declares. The id is the scope's public name for the resource. How a store locates the resource — any internal key, and any change to it — is not part of the protocol: it is never written in place of the id, and changing it is not a change to the resource.
 2. A type per resource — the (authority, type) pair, frozen at inception when the authority is pinned.
 3. A body and metadata it stores and does NOT interpret.
 4. A storage class per resource — Durable | Ephemeral | Intrinsic; whether revisions are kept is the scope's revisionModel, not a per-resource field.

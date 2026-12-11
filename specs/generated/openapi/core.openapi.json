@@ -144,6 +144,14 @@
             "schema": {
               "$ref": "#/components/schemas/Filter"
             }
+          },
+          {
+            "name": "revive",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -1291,6 +1299,7 @@
             "enum": [
               "create",
               "import",
+              "revive",
               "unknown"
             ]
           },
@@ -3752,12 +3761,16 @@
           },
           "precondition": {
             "type": "boolean"
+          },
+          "revive": {
+            "type": "boolean"
           }
         },
         "required": [
           "ifRevision",
           "ifAbsent",
-          "precondition"
+          "precondition",
+          "revive"
         ],
         "additionalProperties": false
       },
@@ -3932,6 +3945,7 @@
             "enum": [
               "create",
               "import",
+              "revive",
               "unknown"
             ]
           },

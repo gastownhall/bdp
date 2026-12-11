@@ -222,11 +222,11 @@ export const coreObligations = [
       );
       closedRecord(
         c.put,
-        ["ifRevision", "ifAbsent", "precondition"],
-        ["ifRevision", "ifAbsent", "precondition"],
+        ["ifRevision", "ifAbsent", "precondition", "revive"],
+        ["ifRevision", "ifAbsent", "precondition", "revive"],
         "PutCaps",
       );
-      booleans(c.put, ["ifRevision", "ifAbsent", "precondition"], "PutCaps");
+      booleans(c.put, ["ifRevision", "ifAbsent", "precondition", "revive"], "PutCaps");
       closedRecord(
         c.patch,
         ["ifRevision", "precondition"],
