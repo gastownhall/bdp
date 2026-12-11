@@ -222,6 +222,8 @@ Safe point read — resolve a `ref<T>` to the current representation `rep<T>`.
 
 > **Normative.** A pinned read — `?revision=` (or a ref that pins `rev`) — is meaningful only where the scope is `versioned` ([RevisionModel](#RevisionModel)). On an `unversioned` scope, which mints no revisions so `rev` is absent everywhere, `?revision=` is a declared input the scope cannot honor: it faults `400` (`invalid-parameter`). The scope MUST NOT silently serve the current representation as if it were the requested revision — a declared read parameter it cannot satisfy is DECLINED, never ignored.
 
+> **Normative.** A `selector` on a scope advertising [ShowCaps](#ShowCaps) `selector: false` faults `400` (`invalid-parameter`); it is never ignored.
+
 ```lumen
 fn show<T>(
     resource:  ref<T>,
@@ -2024,6 +2026,10 @@ Enumerate the scope — its first matching resources, and a channel holding them
 > **Normative.** A scope that offers `enumerate` offers `pull` on the channels its enumerations open, even where it offers no other channel.
 
 > **Normative.** The members are the scope's current resources; a retired resource is not one. Each is a representation ([ProjectedResource](#ProjectedResource)) shaped by the request's projection, the full representation when there is none. Absent a `sort`, members come in an order the service chooses and keeps for that enumeration.
+
+> **Normative.** `where` and `sort` may name any member of the resource as it is read, `computed` members included (§1.8); so may `export`'s `where`. A computed member is matched and ordered on its current derived value. A scope that cannot evaluate a condition or a sort key on a particular computed member declines it `400` (`invalid-parameter`), as D.8's 400 row declines any declared option the scope does not support; it never ignores the condition.
+
+> **Normative.** A `select` on a scope advertising [EnumerateCaps](#EnumerateCaps) `selector: false` faults `400` (`invalid-parameter`); it is never ignored.
 
 ```lumen
 fn enumerate(
