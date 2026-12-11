@@ -496,8 +496,126 @@ def _lower_block(text, where):
     return '\n'.join(out)
 
 
+# Requirements sections (prototype, Donna 2026-12-10: "the normative blocks cry out to be on the
+# markdown side"). A declaration's requirements may be written as Markdown instead of a
+# `---requirement:` attribute: a heading whose text is exactly `Requirements`, one level below the
+# declaration's heading, holding only a list; it belongs to the first ```lumen! block under that
+# heading. Each top-level list item is one requirement (one
+# paragraph: its wrapped lines fold to one line, as a `|` value does). The extractor moves the list
+# back into the declaration's ```lumen! fence as a `requirement` attribute, so every consumer
+# (generators, gate ledger, core.md) reads exactly what it read before.
+_HEADING_RE = re.compile(r'^(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$')
+_REQ_HEADING = 'Requirements'
+
+
+def _req_items(body, where, at):
+    items, cur = [], None
+    for k, l in enumerate(body):
+        if l.strip() == '':
+            if cur is not None:
+                items.append(cur); cur = None
+            continue
+        if l.startswith('- '):
+            if cur is not None:
+                items.append(cur)
+            cur = [l[2:].rstrip()]
+        elif cur is not None and l.startswith('  '):
+            cur.append(l.strip())
+        else:
+            raise LoweringError(f'{where}: line {at + k + 1}: a `{_REQ_HEADING}` section holds only a list '
+                                f'(one `- ` item per requirement): {l.strip()[:60]!r}')
+    if cur is not None:
+        items.append(cur)
+    if not items:
+        raise LoweringError(f'{where}: line {at}: an empty `{_REQ_HEADING}` section')
+    return items
+
+
+def _inject_requirements(fence_body, items):
+    """Put `items` back into a fence as the `requirement` attribute, where the attribute form sits:
+    inside a leading `---` block after its `about:` entry, else after the `---:` description."""
+    lines = fence_body
+    as_yaml = ['requirement:'] + [x for it in items for x in (['  - |'] + ['    ' + t for t in it])]
+    as_attr = ['---requirement:'] + [x for it in items for x in (['  - |'] + ['    ' + t for t in it])]
+    if lines and lines[0] == '---':
+        end = next(k for k in range(1, len(lines)) if lines[k] == '---')
+        k = next((k for k in range(1, end) if lines[k].startswith('about:')), None)
+        if k is not None:
+            k += 1
+            while k < end and (lines[k].startswith(' ') or lines[k].strip() == ''):
+                k += 1
+            return lines[:k] + as_yaml + lines[k:]
+        return lines[:end] + as_yaml + lines[end:]
+    k = next((k for k, l in enumerate(lines) if re.match(r'^---: ', l)), None)
+    if k is None:                                # no description: after the leading attributes
+        k = 0
+        while k < len(lines) and lines[k].startswith('---'):
+            k += 1
+            while k < len(lines) and lines[k].startswith(' '):
+                k += 1
+        return lines[:k] + as_attr + lines[k:]
+    k += 1
+    while k < len(lines) and (lines[k].startswith(' ') or lines[k].strip() == ''):
+        if lines[k].strip() == '' and not (k + 1 < len(lines) and lines[k + 1].startswith(' ')):
+            break
+        k += 1
+    return lines[:k] + as_attr + lines[k:]
+
+
+def harvest_requirements(md_text, where='source'):
+    lines = md_text.split('\n')
+    heads, fences, fence = [], [], None          # heads: (line, level, text); fences: (open, close)
+    for k, l in enumerate(lines):
+        if fence is None:
+            if re.match(r'^```', l):
+                fence = (k, l.startswith('```' + FENCE))
+                continue
+            h = _HEADING_RE.match(l)
+            if h:
+                heads.append((k, len(h.group(1)), h.group(2)))
+        elif re.match(r'^```[ \t]*$', l):
+            if fence[1]:
+                fences.append((fence[0], k))
+            fence = None
+    cuts, injects = [], {}
+    for n, (k, level, text) in enumerate(heads):
+        if text != _REQ_HEADING:
+            continue
+        parent = next((h for h in reversed(heads[:n]) if h[1] < level), None)
+        if parent is None:
+            raise LoweringError(f'{where}: line {k + 1}: `{_REQ_HEADING}` has no parent heading')
+        end = heads[n + 1][0] if n + 1 < len(heads) else len(lines)
+        target = [f for f in fences if parent[0] < f[0] < k]
+        if not target:
+            raise LoweringError(f'{where}: line {k + 1}: `{_REQ_HEADING}` under `{parent[2]}` has no '
+                                f'```{FENCE} block to belong to')
+        # the declaration's FIRST block: where its leading attributes (and so its requirements) sit
+        if target[0] in injects:
+            raise LoweringError(f'{where}: line {k + 1}: a second `{_REQ_HEADING}` for one block')
+        injects[target[0]] = _req_items(lines[k + 1:end], where, k + 1)
+        cuts.append((k, end))
+    if not cuts:
+        return md_text
+    out, k = [], 0
+    cut_at = {a: b for a, b in cuts}
+    fence_at = {a: b for a, b in injects}
+    while k < len(lines):
+        if k in cut_at:
+            k = cut_at[k]; continue
+        if k in fence_at:
+            close = fence_at[k]
+            items = injects[(k, close)]
+            out.append(lines[k])
+            out.extend(_inject_requirements(lines[k + 1:close], items))
+            out.append(lines[close])
+            k = close + 1; continue
+        out.append(lines[k]); k += 1
+    return '\n'.join(out)
+
+
 def lower_literate(md_text, where='source'):
     """The literate source with attribute lines -> the legacy `///` form."""
+    md_text = harvest_requirements(md_text, where)
     segs, cur, fence = [], [], False
     for line in md_text.split('\n'):
         if not fence and re.match(r'^```' + re.escape(FENCE) + r'[ \t]*$', line):
