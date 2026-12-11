@@ -88,6 +88,17 @@ impl<S: BdpScope> Server<S> {
     /// `:verb` survives ONLY for the surfaces the OpenAPI does not bind (discovery, `apply`,
     /// `eval`, `resolve-alias`), which are this subject's own and not spec'd (see `route.rs`).
     pub async fn handle(&self, req: HttpRequest) -> HttpResponse {
+        // Every response names the request's cause: the caller's `BDP-Cause`, or one minted here
+        // (core.lumen D.6).
+        let cause = req.header("bdp-cause").map(str::to_string).unwrap_or_else(mint_cause);
+        let resp = problem_content_type(self.dispatch(req).await);
+        if resp.header_value("BDP-Cause").is_some() {
+            return resp;
+        }
+        resp.header("BDP-Cause", &cause)
+    }
+
+    async fn dispatch(&self, req: HttpRequest) -> HttpResponse {
         use crate::route::Route;
         let (route, _style) = crate::route::parse_raw(&req.method, &req.raw_path, &req.path);
         match route {
@@ -1465,6 +1476,25 @@ fn opened_channel_ref(id: String) -> crate::wire::WireResourceId {
 /// the serial is what lets [`Server::pull_opened`] refuse a cursor minted for another channel.
 fn opened_cursor(serial: u64, position: usize) -> String {
     format!("{serial}.{position}")
+}
+
+/// A fault whose body is a `Problem` is served as `application/problem+json` (core.lumen D.8).
+/// Decided from the body, because a `call` fault may carry an `Outcome` instead.
+fn problem_content_type(mut resp: HttpResponse) -> HttpResponse {
+    let is_problem = resp.status >= 400
+        && serde_json::from_slice::<serde_json::Value>(&resp.body)
+            .map(|v| v["code"].is_string() && v["status"] == resp.status)
+            .unwrap_or(false);
+    if is_problem {
+        resp.headers.retain(|(k, _)| !k.eq_ignore_ascii_case("content-type"));
+        resp = resp.header("content-type", "application/problem+json");
+    }
+    resp
+}
+
+fn mint_cause() -> String {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    format!("cause-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
 }
 
 fn intrinsic_not_pinnable() -> HttpResponse {
