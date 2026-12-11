@@ -619,6 +619,8 @@ export async function serveFixture(mutation = "none") {
         if (mutation === "export-truncated") records.pop();
         if (mutation === "export-state") records[1] = { ...records[1], body: { title: "changed" } };
         value = `${records.map(JSON.stringify).join("\n")}\n`;
+      } else if (url.pathname === "/bdp/openapi" && mutation !== "unserved-openapi") {
+        value = mutation === "not-openapi" ? {} : { openapi: "3.1.0" };
       } else if (url.pathname === "/") {
         // GET / is the discovery signpost (ServiceDescriptor), not the collection.
         value = {

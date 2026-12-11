@@ -659,3 +659,14 @@ for (const [mutation, row] of [
       await f.cleanup();
     }
   });
+
+for (const mutation of ["unserved-openapi", "not-openapi"])
+  test(`core.discovery dereferences an advertised service-desc: ${mutation}`, async () => {
+    const f = await serveFixture(mutation);
+    try {
+      const r = await runV02Provider(f);
+      assert.equal(r.obligations.find((x) => x.id === "core.discovery")?.state, "fail");
+    } finally {
+      await f.cleanup();
+    }
+  });
