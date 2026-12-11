@@ -28,7 +28,7 @@ export async function serveFixture(mutation = "none") {
       export: { revisions: false, selector: false },
     },
     scope: {
-      storageClasses: [{ kind: "durable" }],
+      storageClasses: ["durable"],
       revisionModel: "versioned",
       idModel: "permanent",
     },
@@ -62,7 +62,7 @@ export async function serveFixture(mutation = "none") {
     id: { id, rev: "1" },
     type,
     body,
-    storageClass: { kind },
+    storageClass: kind,
   });
   const a = wrap("a", "note", { title: "Alpha", priority: 10, tags: ["red"] }),
     b = wrap("b", "note/task", { title: "Beta", priority: 2, tags: ["blue"] }),
@@ -579,7 +579,7 @@ export async function serveFixture(mutation = "none") {
         // way, an Intrinsic resource exported or a Durable one left out, in both exports or only in
         // the history export.
         const history = url.searchParams.get("revisions") === "true";
-        let exported = data.filter((r) => r.storageClass.kind === "durable");
+        let exported = data.filter((r) => r.storageClass === "durable");
         if (
           mutation === "extended-export-intrinsic" ||
           (history && mutation === "extended-history-export-intrinsic")
@@ -603,7 +603,7 @@ export async function serveFixture(mutation = "none") {
               id: { id: mutation === "extended-export-tombstone" ? "gone" : "a", rev: "2" },
               type: "note",
               body: null,
-              storageClass: { kind: "durable" },
+              storageClass: "durable",
               retired: true,
             },
           ];

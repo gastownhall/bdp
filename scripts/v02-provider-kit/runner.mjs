@@ -311,7 +311,7 @@ export async function runV02Provider(target, options = {}) {
         core: Object.keys(caps.core),
         revisionModel: caps.scope.revisionModel,
         idModel: caps.scope.idModel,
-        storageClasses: caps.scope.storageClasses.map((v) => v.kind),
+        storageClasses: caps.scope.storageClasses,
       };
       resource(discovery, { revisionModel: caps.scope.revisionModel });
       // What the standard library offers is what is installed: an operation is offered where its
@@ -504,7 +504,7 @@ export async function runV02Provider(target, options = {}) {
           {
             kind: "contains",
             field: ["body", "scope", "storageClasses"],
-            value: { kind: "durable" },
+            value: "durable",
           },
         ],
         "contains-any": [
@@ -1049,7 +1049,7 @@ export async function runV02Provider(target, options = {}) {
       // Export includes only Durable resources (core.lumen.md#StorageClass): never an Ephemeral one, and never
       // an Intrinsic one, which is computed by the service and not stored. A resource that states
       // no storage class is taken as Durable.
-      const durable = (r) => (r.storageClass?.kind ?? "durable") === "durable";
+      const durable = (r) => (r.storageClass ?? "durable") === "durable";
       requireThat(lines.every(durable), "Export holds a resource that is not Durable");
       // A retired resource's current state is its tombstone, and a current-state export may carry
       // it (core.lumen.md#import: "a current-state import of a tombstone leaves the id retired"). `list` gives
@@ -1170,8 +1170,8 @@ export async function runV02Provider(target, options = {}) {
     "core.restart": async () => {
       requiredValue(caps, "discovery");
       const durable =
-        caps.scope.storageClasses.some((c) => c.kind === "durable") ||
-        (resources ?? []).some((r) => r.storageClass?.kind === "durable");
+        caps.scope.storageClasses.includes("durable") ||
+        (resources ?? []).some((r) => r.storageClass === "durable");
       ifOffered(durable, "No durable persistence is offered; intrinsic baseline is computed");
       if (!target.restart)
         throw new NotRun("Durable read-only data needs a provider restart witness");
