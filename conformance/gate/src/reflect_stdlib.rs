@@ -71,6 +71,12 @@ use std::collections::BTreeSet;
 pub const STDLIB_CALLABLES: &str =
     include_str!("../../../specs/generated/callables/stdlib.callables.json");
 
+/// The LIVE literate stdlib source — the authoritative requirement-ID set (gastownhall/bdp#785).
+/// Its requirements are id'd prose sections (```yaml / `type: requirement` / `id: req.<slug>`), the
+/// stable obligation identity that replaces the frozen `/// normative:` text key. Read for IDS only
+/// (not a structural signature re-parse), so no phantom-divergence hazard.
+pub const STDLIB_DOC: &str = include_str!("../../../specs/src/packages/stdlib/stdlib.lumen.md");
+
 /// The LEDGER source (`/// normative:` obligation prose): a FROZEN copy of stdlib as it stood on
 /// 2026-12-07, the last plain-`.lumen` authoring. The literate stdlib since states its requirements
 /// as id'd prose sections (`req.reflect-*`), not `/// normative:` lines, so this lane keys on the
@@ -180,6 +186,47 @@ pub fn stdlib_normative_surface() -> Vec<String> {
         .filter(|l| l.starts_with("/// normative:"))
         .map(|l| l["/// normative:".len()..].trim().to_string())
         .collect()
+}
+
+/// Every requirement id declared in the LIVE literate stdlib (`STDLIB_DOC`). A requirement is a
+/// ```yaml fence carrying BOTH `type: requirement` and an `id: req.<slug>`; the id is the stable
+/// obligation identity (#785). Fence-aware ON PURPOSE: the source carries one PROSE mention of
+/// `type: requirement` outside any fence, which this excludes — so the set is exactly the declared
+/// requirement blocks, not every textual occurrence. Pure id extraction: NO signature re-parse.
+pub fn stdlib_requirement_ids() -> BTreeSet<String> {
+    let mut ids = BTreeSet::new();
+    let mut in_yaml = false;
+    let mut fence_id: Option<String> = None;
+    let mut fence_is_req = false;
+    for line in STDLIB_DOC.lines() {
+        let t = line.trim();
+        if !in_yaml {
+            if t == "```yaml" {
+                in_yaml = true;
+                fence_id = None;
+                fence_is_req = false;
+            }
+            continue;
+        }
+        // inside a ```yaml fence
+        if t == "```" {
+            if fence_is_req {
+                if let Some(id) = fence_id.take() {
+                    ids.insert(id);
+                }
+            }
+            in_yaml = false;
+            fence_id = None;
+            fence_is_req = false;
+        } else if t == "type: requirement" {
+            fence_is_req = true;
+        } else if let Some(rest) = t.strip_prefix("id: ") {
+            if rest.starts_with("req.") {
+                fence_id = Some(rest.to_string());
+            }
+        }
+    }
+    ids
 }
 
 /// `reflect`'s registered obligations. `:457` Behavioural (witnessed by the cases below); `:458`
@@ -394,6 +441,28 @@ pub fn check_cases_ran(ran_ok: &BTreeSet<String>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The live literate stdlib declares exactly the current requirement-ID set, and the four
+    /// `req.reflect-*` ids (the #700 split of the old `:457`/`:458`) are among them. A pack that
+    /// adds or drops a requirement block reds this count pin — a new MUST needs triage, not a
+    /// silent pass. Fence-aware parse excludes the lone prose `type: requirement` mention.
+    #[test]
+    fn stdlib_declares_exactly_the_current_requirement_set() {
+        let ids = stdlib_requirement_ids();
+        assert_eq!(
+            ids.len(),
+            57,
+            "stdlib.lumen.md requirement-block count drifted from the pin (57); re-triage then bump"
+        );
+        for id in [
+            "req.reflect-pure",
+            "req.reflect-filters",
+            "req.reflect-result",
+            "req.reflect-addressing",
+        ] {
+            assert!(ids.contains(id), "missing reflect requirement id {id}");
+        }
+    }
 
     /// The catalog really declares `reflect` as the pinned 7 rows (surface half, at-merge-bound by
     /// check-generated.py).
