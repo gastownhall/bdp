@@ -2552,7 +2552,11 @@ mod tests {
         // document in `body` (#764): +1 on `Capabilities`, counted, not yet registered. The gate
         // already checks this shape (`the_capabilities_read_conforms_to_the_resource_schema`).
         // The denominator is unchanged.
-        const OBLIGATIONS: usize = 153;
+        //
+        // 153 -> 154: the core authority has a stated value, a pinned reference to the generated
+        // core document (#768): +1 on `Authority`, counted, not yet registered. The denominator
+        // is unchanged.
+        const OBLIGATIONS: usize = 154;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

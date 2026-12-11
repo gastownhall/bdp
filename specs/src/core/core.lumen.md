@@ -607,6 +607,13 @@ type Authority = ResourceRef
   duck-typed). A service SHOULD cache the well-known media types so content resolution need not
   reach IANA. A relative authority is a convenience for rapid iteration, not the expected form:
   whatever was given, every read and change event serves it absolute ([[core.lumen#TypeRef]]).
+- THE CORE AUTHORITY is a pinned reference to the core specification itself: `{ "scope": "uri",
+  "id": "https://github.com/gastownhall/bdp/blob/main/specs/generated/core.md", "rev": <the spec
+  revision> }`. The `id` names the generated core document, never a Lumen source file, so moving
+  a source file cannot change it. The `rev` is the spec revision the scope reports as
+  [[core.lumen#ServiceDescriptor]] `revision`. A scope that serves a Core type absolutely — a
+  `refines` or `supertypes` entry that reaches `rel`, the changefeed's `packageAuthority` —
+  writes this value.
 - FIXED CORE TYPE PATHS — reserved and STATED, not merely derivable. The core authority defines
   these bead types at these LITERAL type paths (each the single-`is` chain under the core
   authority; `is Bead` / `is PackageMember` contribute NO path segment, so no `core/` prefix — the
