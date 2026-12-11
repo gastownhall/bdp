@@ -2607,7 +2607,12 @@ mod tests {
         // (#873): +1, counted, not yet registered. `PackageMember`, `ParameterDeclaration`, a
         // `Record` property and `Signature.returns` gain optional `about`/`metadata` members;
         // no operation or declared status changes, so the denominator is unchanged.
-        const OBLIGATIONS: usize = 162;
+        //
+        // 162 -> 163: a `selector` refused by a scope that does not advertise it is refused
+        // whether or not the id exists, and that refusal takes precedence over `404` (#622):
+        // +1, counted, not yet registered (kit `core.absence` still expects `404`). The
+        // denominator is unchanged.
+        const OBLIGATIONS: usize = 163;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

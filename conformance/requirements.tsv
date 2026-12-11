@@ -12,6 +12,7 @@ d1f445dce9ae744c	partial	3	core.safe-reads,core.projection	-	`show` is safe and 
 c1a883f1904bc2dc	untestable	-	-	needs a second identity the kit does not have	A resource outside the caller's authorization view is reported exactly as a miss
 7f404b8564cec0ba	needs	2	-	pinned read on an unversioned scope	A pinned read — `?revision=` (or a ref that pins `rev`) — is meaningful only whe
 56e1b6e89f0495a9	tested	-	a_selector_on_get_is_refused_400_invalid_parameter	-	A `selector` on a scope advertising [[core.lumen#ShowCaps]] `selector: false` fa
+f018ff55139f512b	needs	2	-	selector refusal on a missing id (#622): kit core.absence still expects 404	That refusal does not depend on the resource: a `selector` on such a scope fault
 44706d27e7c27743	schema	-	-	-	A pin is a local Rev or an external Digest; since `Digest is Rev`, both satisfy 
 0040e553e14100ff	partial	2	core.discovery.call	a rev sent in a body is never tried	The unpinned positions are `pull`'s and `push`'s `channel`, the `resource` of `p
 829d05109932611f	tested	-	core.representations,the_get_200_body_conforms_to_the_resource_schema	-	The envelope members are fixed and closed — a domain type contributes only `body
