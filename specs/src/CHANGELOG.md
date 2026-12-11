@@ -11,6 +11,11 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **`StorageClass` is spelled as it travels: `"durable" | "ephemeral" | "intrinsic"`.** The source
+  named the arms `Durable` / `Ephemeral` / `Intrinsic`; the wire was already lowercase. No schema,
+  OpenAPI or catalog change. The two wire examples that showed `storageClass: Durable` now show
+  `"durable"`.
+
 - **A revive's details are settled (#811).** A revive is a full `put`, so it may change `type` or
   `authority`. The changefeed reports it as `Created` (its `inception` is `revive`), not
   `Updated`. A `precondition` sent with it is evaluated against the tombstone: `missing` matches
