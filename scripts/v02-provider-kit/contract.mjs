@@ -242,6 +242,7 @@ export const conditionKinds = [
   "contains-any",
   "excludes",
   "is-type",
+  "not",
 ];
 export const writeCapabilities = ["create", "put", "patch", "delete", "import", "push"];
 // Core 0.2.3's closed capability records (core.lumen.md#§3.3): for each primitive, its members

@@ -2567,7 +2567,11 @@ mod tests {
         // REWORDED to state the validator `rev` as the exception on an `unversioned` scope; §4
         // guarantee 5 is reworded the same way and re-pinned in `EXPECTED_GUARANTEES`. The
         // denominator is unchanged: `400` is already declared on `show` and `revisions`.
-        const OBLIGATIONS: usize = 156;
+        //
+        // 156 -> 157: `listCondition` gains `not`, which matches exactly when its one inner
+        // condition does not (#800): +1, counted, not yet registered. The denominator is
+        // unchanged.
+        const OBLIGATIONS: usize = 157;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

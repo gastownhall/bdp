@@ -1767,6 +1767,22 @@
             "match"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "condition": {
+              "$ref": "#/$defs/listCondition"
+            },
+            "kind": {
+              "const": "not"
+            }
+          },
+          "required": [
+            "kind",
+            "condition"
+          ],
+          "additionalProperties": false
         }
       ],
       "discriminator": {
@@ -2634,7 +2650,8 @@
         "contains",
         "contains-any",
         "excludes",
-        "is-type"
+        "is-type",
+        "not"
       ]
     },
     "PullCaps": {

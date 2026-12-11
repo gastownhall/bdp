@@ -505,6 +505,16 @@ export async function runV02Provider(target, options = {}) {
           { kind: "matches", field: ["type"], using: "glob", pattern: "*" },
         ],
         has: [{ kind: "has", field: ["body"] }],
+        // `not` matches exactly when its inner condition does not, so over an absent member it
+        // matches (core.lumen.md#listCondition).
+        not: [
+          { kind: "not", condition: { kind: "has", field: ["body"] } },
+          { kind: "not", condition: { kind: "has", field: ["metadata", "provider-kit-absent"] } },
+          {
+            kind: "not",
+            condition: { kind: "compare", field: ["id", "id"], op: "eq", value: r.id.id },
+          },
+        ],
         missing: [
           { kind: "missing", field: ["metadata", "provider-kit-absent"] },
           { kind: "missing", field: ["body", "constructor"] },

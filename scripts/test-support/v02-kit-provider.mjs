@@ -18,6 +18,7 @@ export async function serveFixture(mutation = "none") {
           "contains-any",
           "excludes",
           "is-type",
+          "not",
         ],
         selector: true,
         sort: false,
@@ -189,6 +190,8 @@ export async function serveFixture(mutation = "none") {
   ];
   // Kept separate from the checker reference evaluator. Tests below also assert literal results.
   function match(c, r) {
+    // `not` matches exactly when its one inner condition does not (core.lumen.md#listCondition).
+    if (c.kind === "not") return !match(c.condition, r);
     // isType takes a TypeRef and matches `exact` or `is-a` (core.lumen.md#listCondition); anything else is a
     // malformed filter. Mutation `extended-istype-prefix` scans the type path instead of reading
     // the declared supertypes, as a provider from before #653 did.
@@ -644,7 +647,9 @@ export async function serveFixture(mutation = "none") {
         // The first answer is a JSON Page: `transport` is `pull`'s alone, so one sent here is not
         // read (core.lumen.md#Transport).
         const where = JSON.parse(url.searchParams.get("where") ?? "[]");
-        if (where.some((c) => c.kind !== "is-type" && !Array.isArray(c.field))) fail();
+        const fielded = (c) =>
+          c.kind === "not" ? fielded(c.condition) : c.kind === "is-type" || Array.isArray(c.field);
+        if (!where.every(fielded)) fail();
         // core enumerate `sort` carries a [SortKey] — `SortKey = { field: root-addressed FieldPath,
         // direction?: "asc"|"desc" }` (core.lumen#SortKey), NOT stdlib query's `Sort` (which uses
         // `order`). A first segment outside the nine envelope roots, or a `direction` other than

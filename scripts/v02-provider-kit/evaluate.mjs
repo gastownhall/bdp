@@ -89,6 +89,9 @@ export function supertypesOf(r, resources = []) {
   return Array.isArray(declaration?.body.supertypes) ? declaration.body.supertypes : [];
 }
 export function condition(c, r, resources) {
+  // `not` matches exactly when its one inner condition does not (core.lumen.md#listCondition), so
+  // over a condition on an absent member it matches.
+  if (c.kind === "not") return !condition(c.condition, r, resources);
   if (c.kind === "is-type")
     return (
       names(c.type, r.authority, r.type) ||
@@ -234,10 +237,15 @@ export function validateCondition(value) {
     "contains-any": ["field", "values"],
     excludes: ["field", "value"],
     "is-type": ["type", "match"],
+    not: ["condition"],
   };
   requireThat(Object.hasOwn(spec, value.kind), "Unknown condition");
   const keys = spec[value.kind];
   record(value, ["kind", ...keys], ["kind", ...keys.filter((k) => k !== "match")]);
+  if (value.kind === "not") {
+    validateCondition(value.condition);
+    return;
+  }
   if (value.kind === "is-type") {
     typeRef(value.type);
     requireThat(

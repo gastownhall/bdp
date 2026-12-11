@@ -146,6 +146,7 @@ export const conditionKinds = [
   "contains-any",
   "excludes",
   "is-type",
+  "not",
 ];
 
 // CallerProvenance (core.lumen:351-361) and CallerPrincipal (core.lumen:363-371), RC3.1: the closed caller's part of provenance.

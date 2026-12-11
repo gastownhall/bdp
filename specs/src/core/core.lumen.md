@@ -3157,6 +3157,8 @@ type listCondition = union {
   ---: |
     Test a resource's type against `type`: by refinement membership (IS-A) or exact equality.
   isType      { type: TypeRef, match: "exact" | "is-a" = "is-a" }
+  ---: Negate one condition: matches exactly when `condition` does not.
+  not         { condition: listCondition }
 }
 ```
 
@@ -3181,6 +3183,13 @@ type listCondition = union {
   `excludes` — is a NO-MATCH for that resource. A member PRESENT with the value `null` is present,
   not absent: `has` matches it and `missing` does not. The same grammar, roots and absence table
   govern `enumerate`'s `where`, `export`'s `where`, and a write's `precondition`.
+- `not` wraps one condition and matches exactly when that condition does not (wire `kind`
+  `"not"`). So `not` over a condition on a member ABSENT from a resource MATCHES that resource,
+  since the inner condition is a no-match:
+  `{"kind":"not","condition":{"kind":"compare","field":["body","pinned"],"op":"eq","value":true}}`
+  selects a resource whose `pinned` is `false` or not there. It applies wherever the filter grammar does —
+  `enumerate`'s `where`, `export`'s `where` and a write's `precondition` — and a scope advertises
+  it in [[core.lumen#EnumerateCaps]] `conditions` like any other kind.
 - Wire encoding — every protocol DU is INTERNALLY-TAGGED with a `kind` discriminator = the arm
   name in kebab-case (the convention of [[core.lumen#Outcome]], [[core.lumen#ChangeEvent]]), NEVER
   externally-tagged (`{"compare":{…}}`). A condition is
@@ -4167,7 +4176,7 @@ One operator in the low-bar `enumerate` filter. The richer filter / query langua
 
 ```lumen!
 ---: One operator in the low-bar `enumerate` filter.
-type ConditionKind = "compare" | "matches" | "has" | "missing" | "contains" | "contains-any" | "excludes" | "is-type"
+type ConditionKind = "compare" | "matches" | "has" | "missing" | "contains" | "contains-any" | "excludes" | "is-type" | "not"
 ```
 
 ##### Requirements
