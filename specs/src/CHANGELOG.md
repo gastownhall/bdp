@@ -11,6 +11,11 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **A write's `BDP-Provenance` header is a closed `CallerProvenance` (#641).** The header on
+  `create`, `put`, `patch` and `delete` carries the same shape `call` takes: attested principals,
+  a message and metadata. Any other member, including a service-only field or a principal's
+  `basis`, is refused `400` (`invalid-parameter`). No fault surface moves; every write already
+  declares `400`.
 - **The read parameter `format` is renamed `transport`, and only `pull` takes it.** It takes a
   `Transport` (`page`, `jsonl` or `sse`), so the parameter now has its type's name. Wire change:
   the request header is `transport`, the optional query form is `?transport=`, the `ReadRequest`

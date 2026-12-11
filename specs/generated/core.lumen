@@ -216,8 +216,8 @@ type IdentityBasis = union {
 }
 
 ## CallerProvenance
-/// description: The caller-suppliable part of provenance, sent on `call` ([[core.lumen#Request]]).
-/// normative: A caller supplies only this shape. Its `principals` carry only caller-assertable fields ([[core.lumen#CallerPrincipal]]) — no `basis` (service-assigned) and no channel-auth `authority`; the service sets each principal's `basis` when it records the revision (`writer-supplied` for a caller-attested principal, `channel-authenticated` for one it authenticates itself). The input is closed: a member Core does not define here — including a service-only provenance field (`inception`, `committedAt`, `previousRevision`) — is refused `400` (`invalid-parameter`).
+/// description: The caller-suppliable part of provenance, sent on `call` and on every write.
+/// normative: A caller supplies only this shape. Its `principals` carry only caller-assertable fields ([[core.lumen#CallerPrincipal]]) — no `basis` (service-assigned) and no channel-auth `authority`; the service sets each principal's `basis` when it records the revision (`writer-supplied` for a caller-attested principal, `channel-authenticated` for one it authenticates itself). The input is closed: a member Core does not define here — including a service-only provenance field (`inception`, `committedAt`, `previousRevision`) — is refused `400` (`invalid-parameter`). The `BDP-Provenance` request header of `create`, `put`, `patch` and `delete` carries exactly this shape, as JSON (Appendix D.5), under the same closed rule and the same `400`; every write already declares `400`.
 type CallerProvenance = {
   /// description: The principals the caller attests took part. Optional — a caller may send only a `message`.
   principals?: [ CallerPrincipal ],
