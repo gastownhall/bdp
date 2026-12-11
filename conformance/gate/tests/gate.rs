@@ -3419,9 +3419,10 @@ async fn import_wrong_media_type_415(host: &str) -> Result<Vec<SurfaceId>, Strin
 /// The second condition of the same rule, as `patch_absent_media_type_415` pins it for `patch`:
 /// REQUIRED means present-or-fault, so omitting the header is not the lenient case.
 async fn import_absent_media_type_415(host: &str) -> Result<Vec<SurfaceId>, String> {
-    match raw_status(host, "POST", "/-/import", vec![], b"[]").await? {
-        415 => Ok(vec![fault("import", 415)]),
-        s => Err(format!(
+    match raw_problem(host, "POST", "/-/import", vec![], b"[]").await? {
+        (415, body) if body.contains("unsupported-media-type") => Ok(vec![fault("import", 415)]),
+        (415, body) => Err(format!("expected code unsupported-media-type on import's 415, got {body}")),
+        (s, _) => Err(format!(
             "expected 415 for an import with NO Content-Type (REQUIRED means present-or-fault), got {s}"
         )),
     }
