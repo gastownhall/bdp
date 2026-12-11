@@ -495,6 +495,135 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 
 ---
 
+## 11. From a package operation to a command
+
+A package declares OPERATIONS; the CLI exposes COMMANDS. This section says how one becomes the other: how an operation is named, how its name becomes a command, and the hints (`extern.cli`) that shape the command where the plain projection is not enough. The client reads all of it from discovery and ships no package knowledge (§6).
+
+### 11.1 Names
+
+- **The path comes from the module nesting.** A package source declares its operations inside Lumen `module` blocks: the package is the top-level module, and each folder below it is a nested module. The operation's path is the module names and its own name, joined by `/`. A `bdp.path` hint on the operation overrides the derived path.
+
+  ```lumen
+  module issue {
+    module gate {
+      ---: Add a waiter to a gate.
+      operation addWaiter(gate: ref<Issue>, waiter: string) -> rep<Issue>
+    }
+  }
+  ```
+
+  This is `issue.gate.addWaiter` in Lumen and `issue/gate/addWaiter` on the wire.
+- **The package prefix qualifies.** An operation is named by its path's last segment, so names are unique within a module, not within a package: `stdlib/kv/set` and `ops/config/set` are both `set`. A duplicate path is an error.
+- **The command is the path without its package, each segment lowered.** A segment is camelCase and lowers to the CLI word by splitting before each capital and joining with `-`: `issue/gate/addWaiter` is `gate add-waiter`. Acronyms are written as words (`getUrl`, not `getURL`), so every identifier round-trips. An `extern.cli.name` hint overrides the derived command. Two operations with the same command are an error.
+- **A package mounts at the root unless its front matter says otherwise** (`mount`). Commands from different packages may share a group: `stdlib/dep/relate` and `issue/dep/add` are both under `dep`.
+
+> **Open** — The module header form (`module issue` for a whole file) is not yet in Lumen, so a module block cannot span files or fences. Until it is, a package's operations sit in one fence per top-level module.
+
+### 11.2 The hints
+
+Every hint lives under `extern.cli`, written as an attribute line above what it shapes (`---extern.cli.short: t`). Each hint attaches to one place, and is said once there. A server serves the hints verbatim and never interprets them.
+
+| attaches to | hint | value | meaning |
+|---|---|---|---|
+| operation | `name` | command words | overrides the derived command |
+| operation | `aliases` | list of command paths | other commands that call this operation |
+| operation | `hidden` | bool | the command exists but is not listed in help |
+| operation | `modeOf` | `{ of, flag }` | this operation has no command of its own; see below |
+| parameter | `positional` | slot number from 0 | the parameter is the n-th positional argument |
+| parameter | `flag` | long flag name, no dashes | overrides the derived flag (the name, lowered) |
+| parameter | `short` | one letter | the short flag |
+| parameter | `default` | a value of the parameter's own type | shown in help; the client sends it when the flag is absent |
+| parameter | `hidden` | bool | the flag exists but is not listed in help |
+| parameter | `source` | `{ file?, stdin? }` | the value may come from a file or stdin; see below |
+| parameter | `filters` | `{ from }` | this `where` takes a type's filter flags; see below |
+| record property | `filters` | list of `{ flag, arm, op?, short? }` | flags that each add one condition on this property |
+| type | `selectors` | list of `{ flag, selector }` | flags that each send a selector in `select` |
+
+**Positional rest.** An array parameter in the last positional slot takes the rest of the arguments: `show a b c` sends `refs: ["a", "b", "c"]`. Positional slots are contiguous from 0.
+
+**Modes (`modeOf`).** `of` names an operation by path; `flag` is a flag word. The `of` operation's command gains `--<flag>`, and with it set the command calls this operation instead: `stdlib/createGraph` with `{ of: "stdlib/create", flag: "graph" }` is `create --graph`. Parameters whose names match on both operations share a flag; the rest exist only in the mode. `of` must name an operation in scope, the flag must not clash with a flag the `of` operation has, and two operations may not claim the same flag on one `of`. A mode operation gets no derived command.
+
+**Filter flags (`filters`).** Many flags fold into one `where`, combined by `and`. A record property declares its flags once: each names its arm of Core's condition union and, for `compare`, the operator, using the wire's own names (`{ flag: "priority-min", arm: "compare", op: "ge" }`). A flag on an arm that takes no value (`missing`, `has`) is a bool. A `where` parameter of type `QueryExpr` opts in by naming the type (`{ from: "issue/Issue" }`), so every operation that does gets the same flags. `from` must name a declared type, `arm` must be an arm of the union, and a filter flag may not share a name with one of the operation's own flags.
+
+**Selector flags (`selectors`).** A flag that changes what the service returns sends a selector: `{ flag: "brief", selector: { omit: [ "/body/description" ] } }`. The value is Core's [`selector`](core/core.lumen.md), verbatim, and the whole selector goes on the wire; the name is only the flag. Each path must name a real property of the type, and a flag may not be both a selector and a parameter. A flag that only changes printing is not a hint: it belongs to the client.
+
+**Input sourcing (`source`).** `file` names a flag that reads the parameter's value from a path; `stdin: true` lets `-` (or `--stdin`) read it from standard input. The server sees only the value. The `file` flag must not clash with another flag, and at most one parameter per operation may read stdin.
+
+### 11.3 The vocabulary, declared
+
+The hints above, as types. A generator checks each hint against these.
+
+> **Todo** — The callables generator states this vocabulary in its own code today. It reads it from these declarations once they are extracted.
+
+```lumen!
+---: The CLI hints on an operation.
+type CliOperationHints {
+  name?: string,
+  aliases?: [ string ],
+  hidden?: bool,
+  modeOf?: CliMode
+}
+
+---: This operation is a flag on another operation's command.
+type CliMode {
+  ---: The operation whose command gains the flag, by path.
+  of: string,
+  ---: The flag word.
+  flag: string
+}
+
+---: The CLI hints on a parameter.
+type CliParameterHints {
+  positional?: integer,
+  flag?: string,
+  short?: string,
+  default?: any,
+  hidden?: bool,
+  source?: CliSource,
+  filters?: CliFilterSource
+}
+
+---: Where a parameter's value may come from besides its flag.
+type CliSource {
+  ---: The flag that reads the value from a path.
+  file?: string,
+  ---: Whether `-` reads the value from standard input.
+  stdin?: bool
+}
+
+---: A `where` parameter takes this type's filter flags.
+type CliFilterSource {
+  ---: The type, by path.
+  from: string
+}
+
+---: The CLI hints on a record property.
+type CliPropertyHints {
+  filters?: [ CliFilter ]
+}
+
+---: One filter flag, which adds one condition on the property.
+type CliFilter {
+  flag: string,
+  ---: The arm of Core's condition union.
+  arm: string,
+  ---: The operator, for `compare`.
+  op?: string,
+  short?: string
+}
+
+---: The CLI hints on a type.
+type CliTypeHints {
+  selectors?: [ CliSelector ]
+}
+
+---: One selector flag.
+type CliSelector {
+  flag: string,
+  selector: selector
+}
+```
+
 ## Appendix A — beads 1.3.4 v0 HTTP protocol parity
 
 **Why this exists.** The end goal is `bd connect` speaking BDP alongside the `bdp` client, so
