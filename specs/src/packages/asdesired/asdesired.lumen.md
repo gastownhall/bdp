@@ -107,23 +107,30 @@ properties:
 
 **Ruled (Donna, 2026-12-11).** The test is whether the flag changes what comes back from the service.
 
-**It changes the data, so it is a select or expand that the service handles.** The type declares a named selector, and the flag asks for it:
+**It changes the data, so it is a select or expand that the service handles.** The type names a selector, and the flag sends it:
 - `--brief` means fewer fields, which is a select. bd trims the answer itself today only because the service takes no selector yet.
 - `--include-comments` is an expand.
 - `--head` and `--comments-tail` are a limit inside an expand.
 - `--watch` keeps reading as things change. Over BDP that is a feed (`pull`), not a format.
+
+**Settled spelling (Brianna and Rachel, 2026-12-11).** The value is core's own `selector` ([[core.lumen#selector]]), verbatim, so nothing new is spelled:
 
 ```yaml
 # on BeadType issue/Issue
 extern:
   cli:
     selectors:
-      - { flag: "brief", select: { omit: ["description", "design", "notes"] } }
+      - { flag: "brief",            selector: { omit: [ "/body/description", "/body/design", "/body/notes" ] } }
+      - { flag: "include-comments", selector: { expand: [ "comments" ] } }
 ```
 
-Sketch only: the selector's spelling follows core's `selector`, and it is settled with Rachel.
+- The generator checks each entry against core's `selector` and against the type's real properties. An `omit` path naming a property Issue doesn't have fails the build.
+- The client sends the whole selector on the wire. There is no named selector on the server and no Core change; the name is only the flag.
+- **Checker rule:** a flag that names both a selector and a parameter is an error, the same clash as G2's.
 
-**It only changes printing, so it stays in the client and the service never sees it:** `--local-time`, `--pretty`, `--tree`, `--flat`, `--no-pager`, `--max-rows`, and `--short` and `--id` (how ids are spelled). Whether the package lists these at all, just so the projection matches bd, is still open (Brianna and Rachel).
+**It only changes printing, so it stays in bd and out of the package entirely:** `--local-time`, `--pretty`, `--tree`, `--flat`, `--no-pager`, `--max-rows`, and `--short` and `--id` (how ids are spelled). Putting them in the package would make every client that isn't bd carry bd's display choices.
+
+They must not vanish from the projection check either. The checker reads a bd-owned list of printing-only flags, excludes them from the gap, and REPORTS their count on every run (for example "17 printing-only, excluded"). A list that hides a gap without counting it is how 112 becomes 0 without anyone noticing.
 
 "Applies to the type" includes its containers: a page or feed of Issue gets Issue's flags. Root flags (`--json`, `--quiet` …) stay bd's own and are not compared.
 
