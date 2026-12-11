@@ -1140,7 +1140,7 @@ command closeIssue(
     closeReason?: text,
     ---extern.cli.flag: force
     ---: Close even when the issue has open children or live blockers — the policy override.
-    force?:       bool = false
+    force:       bool = false
   )
   ---: The closed issue.
   -> Result<rep<Issue>, CloseError>

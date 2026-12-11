@@ -43,7 +43,7 @@ type AddDependenciesResponse {
 type AdvanceMoleculeRequest {
   /// jsonschema = { maxLength = 256, minLength = 1 }
   actor: SingleLineText,
-  auto_claim?: bool = false
+  auto_claim: bool = false
 }
 
 type AdvanceMoleculeResponse {
@@ -66,12 +66,12 @@ type AnchorEdgeCount {
 type ApplyBatchRequest {
   /// jsonschema = { maxLength = 256, minLength = 1 }
   actor: SingleLineText,
-  force_id_prefix?: bool = false,
+  force_id_prefix: bool = false,
   /// jsonschema = { minItems = 1, maxItems = 1000 }
   items: [ ApplyItem ],
   /// jsonschema = { maxLength = 255 }
   provenance?: string,
-  skip_per_edge_cycle_check?: bool = false
+  skip_per_edge_cycle_check: bool = false
 }
 
 type ApplyBatchResponse {
@@ -83,7 +83,7 @@ type ApplyBatchResponse {
 /// description: Closes one existing issue, under `POST /v0/beads/issues/{id}:close`'s rules including first-close-wins.
 type ApplyCloseItem {
   expected_version?: string,
-  force?: bool = false,
+  force: bool = false,
   /// jsonschema = { maxLength = 255 }
   reason?: string,
   /// jsonschema = { maxLength = 255 }
@@ -104,7 +104,7 @@ type ApplyCreateItem {
   description?: string,
   design?: string,
   due_at?: Timestamp,
-  ephemeral?: bool = false,
+  ephemeral: bool = false,
   estimated_minutes?: integer,
   /// jsonschema = { maxLength = 255 }
   external_ref?: string,
@@ -118,7 +118,7 @@ type ApplyCreateItem {
   labels?: [ string ],
   metadata?: MetadataValue,
   metadata_refs?: { ...: any },
-  no_history?: bool = false,
+  no_history: bool = false,
   notes?: string,
   /// jsonschema = { maxLength = 255 }
   owner?: string,
@@ -225,9 +225,9 @@ type ApplyUpdateItem {
   /// jsonschema = { maxLength = 255 }
   expected_status?: string,
   expected_version?: string,
-  force_assignee_transfer?: bool = false,
-  force_close_policy?: bool = false,
-  force_notes_overwrite?: bool = false,
+  force_assignee_transfer: bool = false,
+  force_close_policy: bool = false,
+  force_notes_overwrite: bool = false,
   patch: ApplyPatchBody,
   target: Ref
 }
@@ -242,8 +242,8 @@ type BatchCloseItem {
 type BatchCloseRequest {
   /// jsonschema = { maxLength = 256, minLength = 1 }
   actor: SingleLineText,
-  auto_close_molecule?: bool = false,
-  force?: bool = false,
+  auto_close_molecule: bool = false,
+  force: bool = false,
   /// jsonschema = { minItems = 1, maxItems = 100 }
   items: [ BatchCloseItem ],
   /// jsonschema = { maxLength = 255 }
@@ -487,9 +487,9 @@ type ClaimResponse {
 type CloseIssueRequest {
   /// jsonschema = { maxLength = 256, minLength = 1 }
   actor: SingleLineText,
-  auto_close_molecule?: bool = false,
+  auto_close_molecule: bool = false,
   expected_version?: string,
-  force?: bool = false,
+  force: bool = false,
   /// jsonschema = { maxLength = 255 }
   reason?: string,
   /// jsonschema = { maxLength = 255 }
@@ -566,7 +566,7 @@ type ContextResponse {
 /// description: One edge created with the issue.
 type CreateIssueDependency {
   metadata?: MetadataValue,
-  reverse?: bool = false,
+  reverse: bool = false,
   /// jsonschema = { maxLength = 255, minLength = 1 }
   target_id: string,
   /// jsonschema = { maxLength = 255, minLength = 1 }
@@ -590,20 +590,20 @@ type CreateIssueRequest {
   description?: string,
   design?: string,
   due_at?: Timestamp,
-  ephemeral?: bool = false,
+  ephemeral: bool = false,
   estimated_minutes?: integer,
   /// jsonschema = { maxLength = 255 }
   external_ref?: string,
-  force_id_prefix?: bool = false,
+  force_id_prefix: bool = false,
   /// jsonschema = { maxLength = 255, minLength = 1 }
   id?: string,
-  inherit_labels_from_parent?: bool = false,
+  inherit_labels_from_parent: bool = false,
   /// jsonschema = { maxLength = 255 }
   issue_type?: string,
   /// jsonschema = { items = { maxLength = 255 } }
   labels?: [ string ],
   metadata?: MetadataValue,
-  no_history?: bool = false,
+  no_history: bool = false,
   notes?: string,
   /// jsonschema = { maxLength = 255 }
   owner?: string,
@@ -657,10 +657,10 @@ type CyclesPage {
 type DeleteIssuesRequest {
   /// jsonschema = { maxLength = 256, minLength = 1 }
   actor?: SingleLineText,
-  cascade?: bool = false,
-  dry_run?: bool = false,
+  cascade: bool = false,
+  dry_run: bool = false,
   expected_version?: string,
-  force?: bool = false,
+  force: bool = false,
   /// jsonschema = { minItems = 1, maxItems = 1000 }
   ids: [ string ]
 }
@@ -1179,7 +1179,7 @@ type ReclaimIssuesRequest {
   actor: string,
   any_replica?: bool,
   assignees?: [ string ],
-  dry_run?: bool = false,
+  dry_run: bool = false,
   exclude_labels?: [ string ],
   /// jsonschema = { maxItems = 1000 }
   ids?: [ string ],
@@ -1223,7 +1223,7 @@ type ReleaseIssueRequest {
   /// jsonschema = { maxLength = 256, minLength = 1 }
   actor: SingleLineText,
   expected_assignee?: string,
-  force?: bool = false
+  force: bool = false
 }
 
 type ReleaseIssueResponse {
@@ -1332,12 +1332,12 @@ type SweepRequest {
   /// jsonschema = { maxLength = 256, minLength = 1 }
   actor?: SingleLineText,
   closed_before?: Timestamp,
-  dry_run?: bool = false,
+  dry_run: bool = false,
   limit?: Int64,
   pattern?: string,
-  protect_live_dependents?: bool = false,
-  protect_referenced?: bool = true,
-  retain_ids?: bool = false,
+  protect_live_dependents: bool = false,
+  protect_referenced: bool = true,
+  retain_ids: bool = false,
   tier: "ephemeral" | "durable" | "wisps-plane"
 }
 
@@ -1439,17 +1439,17 @@ type TreeNode {
 type UpdateIssueRequest {
   /// jsonschema = { maxLength = 256, minLength = 1 }
   actor: SingleLineText,
-  allow_template?: bool = false,
-  claim?: bool = false,
+  allow_template: bool = false,
+  claim: bool = false,
   /// jsonschema = { maxLength = 255 }
   expected_assignee?: string,
   /// jsonschema = { maxLength = 255 }
   expected_status?: string,
   expected_version?: string,
-  force_assignee_transfer?: bool = false,
-  force_claim_blocked?: bool = false,
-  force_close_policy?: bool = false,
-  force_notes_overwrite?: bool = false,
+  force_assignee_transfer: bool = false,
+  force_claim_blocked: bool = false,
+  force_close_policy: bool = false,
+  force_notes_overwrite: bool = false,
   patch: IssuePatchBody
 }
 
