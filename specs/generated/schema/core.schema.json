@@ -309,7 +309,7 @@
       ]
     },
     "CallerProvenance": {
-      "description": "The caller-suppliable part of provenance, sent on `call` ([[core.lumen#Request]]).",
+      "description": "The caller-suppliable part of provenance, sent on `call` and on every write.",
       "type": "object",
       "properties": {
         "principals": {

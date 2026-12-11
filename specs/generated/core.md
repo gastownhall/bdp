@@ -532,15 +532,15 @@ type IdentityBasis = union {
 | `"channel-authenticated"` | — | The channel authenticated the identity when the change arrived. |
 | `"unknown"` | — | The basis is not recorded. |
 
-The caller-suppliable part of provenance, sent on `call` ([Request](#Request)) — the principals the caller attests, a free-text message, and opaque metadata. The service-supplied fields of [Provenance](#Provenance) (`inception`, `committedAt`, `previousRevision`) are NEVER caller input and are absent here; the service composes the stored `Provenance` from this plus what it establishes.
+The caller-suppliable part of provenance, sent on `call` ([Request](#Request)) and in the `BDP-Provenance` request header of every write (`create`, `put`, `patch`, `delete`) — the principals the caller attests, a free-text message, and opaque metadata. The service-supplied fields of [Provenance](#Provenance) (`inception`, `committedAt`, `previousRevision`) are NEVER caller input and are absent here; the service composes the stored `Provenance` from this plus what it establishes.
 
 <a id="CallerProvenance"></a>
 
 ### `CallerProvenance`
 
-The caller-suppliable part of provenance, sent on `call` ([Request](#Request)).
+The caller-suppliable part of provenance, sent on `call` and on every write.
 
-> **Normative.** A caller supplies only this shape. Its `principals` carry only caller-assertable fields ([CallerPrincipal](#CallerPrincipal)) — no `basis` (service-assigned) and no channel-auth `authority`; the service sets each principal's `basis` when it records the revision (`writer-supplied` for a caller-attested principal, `channel-authenticated` for one it authenticates itself). The input is closed: a member Core does not define here — including a service-only provenance field (`inception`, `committedAt`, `previousRevision`) — is refused `400` (`invalid-parameter`).
+> **Normative.** A caller supplies only this shape. Its `principals` carry only caller-assertable fields ([CallerPrincipal](#CallerPrincipal)) — no `basis` (service-assigned) and no channel-auth `authority`; the service sets each principal's `basis` when it records the revision (`writer-supplied` for a caller-attested principal, `channel-authenticated` for one it authenticates itself). The input is closed: a member Core does not define here — including a service-only provenance field (`inception`, `committedAt`, `previousRevision`) — is refused `400` (`invalid-parameter`). The `BDP-Provenance` request header of `create`, `put`, `patch` and `delete` carries exactly this shape, as JSON (Appendix D.5), under the same closed rule and the same `400`; every write already declares `400`.
 
 ```lumen
 type CallerProvenance = {
@@ -3526,7 +3526,7 @@ regardless of what the origin would accept.
 | header | carries |
 |---|---|
 | `BDP-Cause` | a bare cause token |
-| `BDP-Provenance` | the caller's provenance part, as JSON (ASCII, escaped) |
+| `BDP-Provenance` | the caller's provenance part, a closed `CallerProvenance`, as JSON (ASCII, escaped), on `call` and every write |
 | `BDP-Metadata` | per-request metadata, as JSON |
 | `Idempotency-Key` | opaque client replay key for `create` (iff `CreateCaps.idempotencyKey`) |
 

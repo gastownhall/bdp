@@ -712,10 +712,10 @@ type IdentityBasis = union {
 
 #### `CallerProvenance`
 
-The caller-suppliable part of provenance, sent on `call` ([[core.lumen#Request]]) — the principals the caller attests, a free-text message, and opaque metadata. The service-supplied fields of [[core.lumen#Provenance]] (`inception`, `committedAt`, `previousRevision`) are NEVER caller input and are absent here; the service composes the stored `Provenance` from this plus what it establishes.
+The caller-suppliable part of provenance, sent on `call` ([[core.lumen#Request]]) and in the `BDP-Provenance` request header of every write (`create`, `put`, `patch`, `delete`) — the principals the caller attests, a free-text message, and opaque metadata. The service-supplied fields of [[core.lumen#Provenance]] (`inception`, `committedAt`, `previousRevision`) are NEVER caller input and are absent here; the service composes the stored `Provenance` from this plus what it establishes.
 
 ```lumen!
----: The caller-suppliable part of provenance, sent on `call` ([[core.lumen#Request]]).
+---: The caller-suppliable part of provenance, sent on `call` and on every write.
 type CallerProvenance = {
   ---: The principals the caller attests took part. Optional — a caller may send only a `message`.
   principals?: [ CallerPrincipal ],
@@ -733,7 +733,10 @@ type CallerProvenance = {
   the service sets each principal's `basis` when it records the revision (`writer-supplied` for a
   caller-attested principal, `channel-authenticated` for one it authenticates itself). The input is
   closed: a member Core does not define here — including a service-only provenance field
-  (`inception`, `committedAt`, `previousRevision`) — is refused `400` (`invalid-parameter`).
+  (`inception`, `committedAt`, `previousRevision`) — is refused `400` (`invalid-parameter`). The
+  `BDP-Provenance` request header of `create`, `put`, `patch` and `delete` carries exactly this
+  shape, as JSON (Appendix D.5), under the same closed rule and the same `400`; every write already
+  declares `400`.
 
 #### `CallerPrincipal`
 
@@ -4571,7 +4574,7 @@ regardless of what the origin would accept.
 | header | carries |
 |---|---|
 | `BDP-Cause` | a bare cause token |
-| `BDP-Provenance` | the caller's provenance part, as JSON (ASCII, escaped) |
+| `BDP-Provenance` | the caller's provenance part, a closed `CallerProvenance`, as JSON (ASCII, escaped), on `call` and every write |
 | `BDP-Metadata` | per-request metadata, as JSON |
 | `Idempotency-Key` | opaque client replay key for `create` (iff `CreateCaps.idempotencyKey`) |
 
