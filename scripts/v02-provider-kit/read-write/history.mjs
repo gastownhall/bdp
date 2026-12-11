@@ -736,7 +736,7 @@ export const historyObligations = [
     id: "core.export.revisions",
     needs: W,
     title:
-      "export ?revisions=true is a whole jsonl backup with every revision in commit order; it refuses where, page and from",
+      "export ?revisions=true is a whole jsonl backup with every revision in commit order; it refuses where, select and from, and ignores a sent transport",
     cites: [
       "core.lumen.md#export export (revisions emits every revision in order; refuses where/select; jsonl only)",
       "core.lumen.md#ExportRecord ExportRecord, ExportBegin, ExportEnd",
@@ -768,6 +768,14 @@ export const historyObligations = [
         400,
         BAD,
         "a revisions export with where",
+      );
+      ctx.fault(
+        await ctx.request("GET", "-/export", {
+          query: { revisions: "true", select: { include: ["/type"] } },
+        }),
+        400,
+        BAD,
+        "a revisions export with select",
       );
       // `export` takes no `transport` (only `pull` does): one sent is not read, and the answer is
       // still `jsonl` (core.lumen.md#Transport).
