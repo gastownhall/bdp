@@ -344,7 +344,11 @@ mod tests {
         // (core.lumen#ReadRequest) and an `after` that is not a cursor of that channel
         // (core.lumen#Cursor). Both `(400, "invalid-parameter")`, REGISTERED, so
         // `UNREGISTERED_SITES` does not move.
-        const SITES: usize = 34;
+        //
+        // 34 -> 33: `transport` became `pull`'s alone, so `refuse_format` (the `(400,
+        // "invalid-parameter")` refusal `enumerate`, `revisions` and `export` shared) is gone. A
+        // REGISTERED code, so `UNREGISTERED_SITES` does not move.
+        const SITES: usize = 33;
         assert!(
             sites.len() == SITES,
             "parsed {} `problem_body` call sites in the HTTP binding, expected {SITES}. {} Every \

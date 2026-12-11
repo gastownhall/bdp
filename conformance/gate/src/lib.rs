@@ -779,7 +779,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     // the in-memory subject is a loopback with no HTTP response headers, so there is no case
     // to key on today; the server-emits-`Vary` work and its shared-cache witness are #709.
     Registration {
-        text: "A response whose representation depends on a request header MUST name that header in `Vary` — at least `transport` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `transport=jsonl` refusal). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.",
+        text: "A response whose representation depends on a request header MUST name that header in `Vary` — at least `transport` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `jsonl` stream). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.",
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#709 — the in-memory subject is a loopback with no HTTP response headers, so there is no behavioural case; discharging needs the bdp-protocol server to emit `Vary` on a negotiated read plus a shared-cache witness (a plain GET warms the page, then the same URL with `transport: jsonl` must be refused, confirming `Vary: transport`)",
     },
@@ -3270,7 +3270,11 @@ mod tests {
         // (core.lumen#ReadRequest) and an `after` that is not a cursor of that channel
         // (core.lumen#Cursor). Both `(400, "invalid-parameter")`, REGISTERED, so
         // `DIRECT_CODES_NOT_REGISTERED` does not move.
-        const DIRECT_SITES: usize = 34;
+        //
+        // 34 -> 33: `transport` became `pull`'s alone, so `refuse_format` (the `(400,
+        // "invalid-parameter")` refusal `enumerate`, `revisions` and `export` shared) is gone. A
+        // REGISTERED code, so `DIRECT_CODES_NOT_REGISTERED` does not move.
+        const DIRECT_SITES: usize = 33;
         assert!(
             sites.len() == DIRECT_SITES,
             "the direct-producer scan found {} `problem_body` sites, expected {DIRECT_SITES}. {} \
