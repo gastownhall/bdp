@@ -160,6 +160,67 @@ Two smaller findings from the same trace:
 - **`queryIssues` and `listIssues` ask the same question in two spellings.** Both are "a predicate, an order, a page". In BDP both send one `where`: bd parses the query language into it, or builds it from list's filter flags (G2). They differ only in defaults: `list` hides closed issues, templates, gates and infra types, and pages with a cursor; `query` hides closed issues unless `all` is set or the expression tests status or close time. **Question for Donna:** are `queryResources` and `listResources` one operation, with `bd query` and `bd list` differing only in how bd builds `where`? `listResources` is one of the five fine-tuned designs, so this is asked, not assumed.
 - **`bd search`, `bd children` and `bd export` are `listIssues` calls in costume:** a text match, a parent filter, and "everything, paged". They stay as named operations while we bootstrap (*Recorded decisions*), and each lowers to the same read underneath.
 
+### Design jam: one read for `list` and `query`
+
+> **Open** — Donna and Brianna, 2026-12-11. Donna: "I've toyed with merging query and list. I think they both take the same query AST." This is the strawman.
+
+**The case for one operation.** Over BDP the two already send the same thing. `bd query "status=open OR type=bug"` parses its text into a `QueryExpr`. `bd list --status open --type bug` builds a `QueryExpr` from its flags (G2). Both then want an order, a projection and a page. `stdlib/query` today is already Core `enumerate` with a `QueryExpr` in place of the flat `Filter`, answering the same `ResourcePage`. Everything that differs between `bd list` and `bd query` is in how bd builds `where`, not in what the service does.
+
+```lumen
+---: The current resources in `scope` matching `where`, in `sort` order, projected by `select`: the first in the reply, and a channel holding them all.
+---extern.cli.name: "list"
+---extern.cli.aliases: [ "query" ]
+---bdp.path: stdlib/listResources
+readonly operation listResources(
+    ---: Where to look.
+    scope: Scope,
+
+    ---: |
+      Which resources. Absent lists every current resource. bd builds it from the
+      positional expression (bd's query language, parsed by the client) AND every filter
+      flag (G2), joined with `all`.
+    ---extern.cli.positional: 0
+    ---extern.cli.syntax: "query"
+    ---extern.cli.filters: { from: "issue/Issue" }
+    where?: QueryExpr,
+
+    ---: Sort keys, primary first, as Core's `SortKey`.
+    sort?: [ SortKey ],
+
+    ---: Projects each resource (G3: `--brief`, `--include-comments`).
+    select?: selector,
+
+    ---: The most resources in the reply; `0` sends none and opens the channel.
+    limit?: integer
+  )
+  ---: The first matching resources, and when more remain the channel holding them all.
+  -> ResourcePage
+```
+
+It is `stdlib/query` renamed, with `where` optional. `countResources` takes the same `where`, so `bd count` and `bd list` filter with one vocabulary.
+
+**What each bd flag becomes:**
+
+| bd flag | `list` | `query` | in the merged operation |
+|---|---|---|---|
+| the expression | — | positional | positional `where`, parsed by bd |
+| 60-odd filter flags | yes | — | G2 filters, ANDed into `where` |
+| `--all` | lifts the default hiding and the default limit | includes closed | one meaning: lifts the default hiding (Decision 3) |
+| `--include-gates`, `--include-infra`, `--include-templates`, `--include-ephemeral`, `--include-all-types` | yes | — | bd lowers them into `where`, as today |
+| `--sort`, `--reverse` | yes | yes | `sort` (Decision 4) |
+| `--limit` (default 50, `0` = unlimited) | yes | yes | `limit` (Decision 5) |
+| `--cursor` | yes | yes | a `pull` of the channel, not a parameter |
+| `--offset` | proxied only | proxied only | gone: not portable |
+| `--include-comments` | yes | — | `select` with `expand` (G3) |
+| `--long`, `--pretty`, `--parse-only` | printing | printing | stay in bd (G3) |
+
+**Decisions for Donna:**
+1. **One command or two.** Proposal: **one.** `bd list [expression]` takes the query language as an optional positional, ANDed with the flags, and `bd query` becomes an alias. Every old `bd query "…"` and `bd list --flags` keeps working, and `bd list "type=bug OR label=urgent" --status open` becomes possible. The other choice keeps two commands bound to one operation, which needs a way to give one operation two CLI bindings.
+2. **The query language belongs to the CLI.** The service never sees text, only a `QueryExpr`. The new hint `extern.cli.syntax: "query"` says "parse this positional with the CLI query language", which `bdp-cli.lumen.md` then defines, so the `bdp` client can parse it too. bd's parser already exists (`internal/bdproute/query.go`).
+3. **The default hiding lives in bd's lowering.** `bd list` hides closed issues, templates, gates and infra types, and `bd query` hides closed issues; neither is a service default. The operation has no defaults: absent `where` means everything. bd adds its hiding to `where` unless `--all` (or an `--include-*`) lifts it, and the expression testing status or close time lifts the closed part, as `bd query` does today. A generic client sees everything. That is issue meaning in the client, which is acceptable for 7 days; the alternative is a type-declared default filter, a later design.
+4. **Sort names.** bd's `--sort priority` names a field. Proposal: a property hint `extern.cli.sort: "priority"` on the Issue properties bd can sort by, plus a per-property default direction so `created`, `updated` and `closed` stay newest-first and `--reverse` flips it. asbuilt's closed sort list (`created`, `priority`) existed because its cursor was a keyset; a BDP channel holds the whole ordered sequence, so any `SortKey` pages correctly.
+5. **`--limit 0`.** In bd it means "no limit"; in BDP `0` means "send none, open the channel". bd maps its `0` to "no `limit`, then `pull` to the end". bd's default of 50 stays a client default.
+
 ## Recorded decisions (Donna, 2026-12-11)
 
 - **Relationships are a design tranche, not a mechanical translation.** The `dep *` commands need a generic counterpart for relationships between any resources. Bootstrap with BOTH in place: the dependency operations (in `issue`) and the relationship operations (in `stdlib`). The dependency-specific ones keep a few oddities of their own. This is real design work, owned by Brianna with the issue and dependency type hierarchy.
