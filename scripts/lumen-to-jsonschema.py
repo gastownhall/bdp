@@ -417,10 +417,10 @@ def lower_du(body):
     return {"oneOf": arms, "discriminator": {"propertyName": "kind"}}
 
 DEF_NAMES.update(d['name'] for d in decls)   # now the lowering can tell refs from nullary tags
-# `type Name = { … }` record bodies, by name, for inlining a `...Name` spread.
+# `type Name { … }` (or the retired `type Name = { … }`) record bodies, by name, for inlining a `...Name` spread.
 RECORD_BODIES = {}
 for _d in decls:
-    _m = re.match(r'^type\s+([A-Za-z_]\w*)\s*=\s*\{(.*)\}\s*$',
+    _m = re.match(r'^type\s+([A-Za-z_]\w*)\s*=?\s*\{(.*)\}\s*$',
                   '\n'.join(b.rstrip() for b in _d['body'] if b.strip()), re.S)
     if _m:
         RECORD_BODIES[_m.group(1)] = _m.group(2)
@@ -532,9 +532,16 @@ for d in decls:
     if op is None and rhs.startswith('{'):
         schema = lower_type(rhs)
     elif op == 'is':
-        # refinement: `is Base` (+ optional `{ narrowing }`) or scalar `is string`
+        # `type X is T` mints a nominal identity, and Lumen erases that on lowering: with one
+        # operand and no record body, X lowers exactly as T would (a union, a literal set, an
+        # array, an alias). Only `is Base { … }` and the relation form refine below.
         rm = re.match(r'^([A-Za-z_]\w*(?:<[^>]*>)?)\s*(\{.*\})?\s*$', rhs, re.S)
-        if rm and rm.group(1) in ('string', 'number', 'integer', 'bool', 'boolean', 'text'):
+        um = re.match(r'^union\s*\{(.*)\}\s*$', rhs, re.S)
+        if um:
+            schema = lower_du(um.group(1))
+        elif len(split_top(rhs, '|')) > 1 or (rm and not rm.group(2)):
+            schema = lower_type(rhs)
+        elif rm and rm.group(1) in ('string', 'number', 'integer', 'bool', 'boolean', 'text'):
             schema = lower_type(rhs)                       # scalar newtype
         elif rm:
             base = {"$ref": f"#/$defs/{re.sub('<.*>', '', rm.group(1))}"}

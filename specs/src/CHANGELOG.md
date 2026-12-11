@@ -11,6 +11,14 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Operations, parameters, properties and return clauses carry their description (#873).** A
+  package member (operation, type or channel), a `ParameterDeclaration`, a `BeadSchema` `Record`
+  property and the new `Signature.returns` each gain `about?: Markdown`; the last three also gain
+  `metadata?: Metadata`, an open bag for tool namespaces (`extern.*`). The description lives only in
+  `about`, never copied into `metadata.about`. A scope serves a package member's `about` and bags
+  verbatim and never interprets `extern`. New core type `Markdown` (a string). Additive: every new
+  member is optional. One new Core requirement.
+
 - **`StorageClass` is spelled as it travels: `"durable" | "ephemeral" | "intrinsic"`.** The source
   named the arms `Durable` / `Ephemeral` / `Intrinsic`; the wire was already lowercase. No schema,
   OpenAPI or catalog change. The two wire examples that showed `storageClass: Durable` now show
@@ -355,12 +363,12 @@ Draft changes toward the next release (pre-1.0, status: draft).
   - **`isType { type: TypeRef, match: "exact" | "is-a" = "is-a" }`** — a `list` filter
     condition (wire `kind` `is-type`) testing a resource's type by exact equality or by
     refinement membership. `is-a` reads the resource type's own frozen `supertypes`
-    locally — `is-a T` ⇔ `T ∈ (supertypes ∪ { leaf type })`, reflexive — never
+    locally — `is-a T` ⇔ `T` is the leaf type or is in `supertypes`, reflexive — never
     re-resolving cross-authority at query time. `TypeRef` is a type reference that MAY be
     cross-authority (carrying another package's `authority`).
   - **`BeadType.refines: TypeRef`; `supertypes` is a non-settable computed member** — a
     caller-supplied value is refused on `create` (`400`) and ignored on `put`, present on
-    read. `rel` is reflexive (`rel ∈ supertypes ∪ { self }`).
+    read. `rel` is reflexive (`rel` is the type itself or is in its `supertypes`).
   - **Reserved core system-type identities** — only the core authority's own
     `(authority, type)` identities (and their `/sys/` instances) are reserved; a client
     defining its own types/operations/channels under its own authority is unaffected.

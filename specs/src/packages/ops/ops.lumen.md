@@ -82,7 +82,7 @@ What `health` returns — overall status, optional per-stage timings (resolve / 
 
 ```lumen!
 ---: What `health` returns — overall status, optional per-stage timings (resolve / open / query).
-type HealthReport = {
+type HealthReport {
   ---: |
     `ok`, `degraded` or `down` (see [[#health-status]]).
   status:   "ok" | "degraded" | "down",
@@ -141,7 +141,7 @@ One configuration entry — its key, its string value, and where the effective v
 
 ```lumen!
 ---: One configuration entry — its key, its string value.
-type ConfigEntry = {
+type ConfigEntry {
   ---: The entry's `ConfigKey`.
   key:    ConfigKey,
 
@@ -266,7 +266,7 @@ Reclaim storage and compact internal history/state — the generic maintenance s
 ---bdp.path: ops/maintain
 command maintain(
     ---: Preview the sweep without changing anything.
-    dryRun?: bool = false,
+    dryRun: bool = false,
 
     ---: Limit the sweep to state older than this duration.
     olderThan?: Duration
@@ -299,7 +299,7 @@ What `maintain` reports — bytes reclaimed (when known), and a per-phase breakd
 
 ```lumen!
 ---: What `maintain` reports — bytes reclaimed (when known).
-type MaintenanceReport = {
+type MaintenanceReport {
   ---: Bytes reclaimed, when the engine can measure it.
   reclaimedBytes?: integer,
 
@@ -314,7 +314,7 @@ One phase's outcome.
 
 ```lumen!
 ---: One maintenance phase's outcome.
-type MaintenancePhase = {
+type MaintenancePhase {
   ---: The phase, in the engine's own terms (for example a GC pass or a log compaction).
   name:    string,
 
@@ -344,7 +344,7 @@ HARD-delete terminal/ephemeral resources (closed + ephemeral storage-class) and 
 ---bdp.path: ops/purge
 command purge(
     ---: Report the counts without deleting anything.
-    dryRun?: bool = false,
+    dryRun: bool = false,
 
     ---: Only purge resources older than this duration.
     olderThan?: Duration,
@@ -379,7 +379,7 @@ What `purge` removed (or, under `dryRun`, would remove).
 
 ```lumen!
 ---: What `purge` removed — the primary count plus cascaded dependent counts.
-type PurgeReport = {
+type PurgeReport {
   ---: Resources removed.
   purged:        integer,
 
@@ -420,7 +420,7 @@ command recompute(
     projection?: string,
 
     ---: Report how many rows *would* be corrected, without changing them.
-    dryRun?: bool = false
+    dryRun: bool = false
   )
   ---: A `RecomputeReport` with the number of rows corrected (or, under `dryRun`, that would be).
   -> RecomputeReport
@@ -444,7 +444,7 @@ What `recompute` reports.
 
 ```lumen!
 ---: How many projection rows were corrected (or would be, under `dryRun`).
-type RecomputeReport = {
+type RecomputeReport {
   ---: How many projection rows were corrected, or would be under `dryRun`.
   corrected: integer
 }

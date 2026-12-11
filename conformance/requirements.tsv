@@ -1,0 +1,146 @@
+# Every Core requirement (`/// normative:`) that has no entry in the gate's EXPECTED_OBLIGATIONS ledger.
+# gate/tests/requirements.rs fails when a requirement is in neither place, so a new one cannot land silently.
+# status: tested | partial | needs | schema (shape only, covered by the published schema) | untestable
+# rank, for partial and needs: 1 data lost or corrupted · 2 two servers disagree · 3 everything else
+# tests: provider-kit obligation ids (run against any server) and gate case names (our server only)
+# key: FNV-1a 64 of the requirement text, so a reworded requirement must be looked at again
+# key	status	rank	tests	note	opening words
+1faba9408de338c5	schema	-	-	-	A Scope is exactly one of — • `null` (equivalently, absent on the wire): the loc
+4f7afc7feb93c1a5	partial	1	core.put.round-trip,a_no_change_write_is_a_no_op	member order and numeric equality untested	A write leaves the state unchanged when the resource's representation (`type`, `
+e4569df4c921f9a5	schema	-	-	-	`Digest is Rev`, so a digest satisfies any `rev: Rev`; there is no Rev-vs-Digest
+d1f445dce9ae744c	partial	3	core.safe-reads,core.projection	-	`show` is safe and has no declared failure — it returns a `rep<T>` (the by-value
+c1a883f1904bc2dc	untestable	-	-	needs a second identity the kit does not have	A resource outside the caller's authorization view is reported exactly as a miss
+7f404b8564cec0ba	needs	2	-	pinned read on an unversioned scope	A pinned read — `?revision=` (or a ref that pins `rev`) — is meaningful only whe
+56e1b6e89f0495a9	tested	-	a_selector_on_get_is_refused_400_invalid_parameter	-	A `selector` on a scope advertising [[core.lumen#ShowCaps]] `selector: false` fa
+f018ff55139f512b	needs	2	-	selector refusal on a missing id (#622): kit core.absence still expects 404	That refusal does not depend on the resource: a `selector` on such a scope fault
+44706d27e7c27743	schema	-	-	-	A pin is a local Rev or an external Digest; since `Digest is Rev`, both satisfy 
+0040e553e14100ff	partial	2	core.discovery.call	a rev sent in a body is never tried	The unpinned positions are `pull`'s and `push`'s `channel`, the `resource` of `p
+829d05109932611f	tested	-	core.representations,the_get_200_body_conforms_to_the_resource_schema	-	The envelope members are fixed and closed — a domain type contributes only `body
+a903987c586fabc2	tested	-	core.create.closed,core.put.round-trip,core.patch.read-only	-	At most one access mode applies. `computed` ⇒ derived and revision-transparent (
+825cac1a8e906761	partial	1	core.put.round-trip	no large integer or exact-text probe	ROUND-TRIP FIDELITY. Core does not interpret `body` or `metadata`, but a scope t
+9bfb21bc7c8be349	tested	-	core.delete.tombstone,core.versions.pinned	-	A TOMBSTONE — the final revision [[core.lumen#delete]] mints — carries `retired:
+dedd6b1868a07318	partial	3	core.projection	nested partial members untested	`id` and `type` are present on every `ProjectedResource`; a `selector` never dro
+df3483ca4bd35fee	needs	3	-	package mounting under sys/packages	Two first path segments are reserved — `bdp` (the protocol's own fixed routes an
+dd36f9d965d6d98d	needs	1	-	writes under sys/ and bdp/ refused (#836)	WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT. A `create`, `put`, `patch` 
+b1824d91c3e4f7f9	needs	2	-	the /-/ fence on the raw path	A bare `-` segment is reserved everywhere as the ACTION FENCE: in any path the s
+2265ef8250d1963d	needs	2	-	a pinned authority stays frozen	The pair (authority, type) fully qualifies a type. `authority.rev` MAY pin the d
+450d24fbd4f7afe6	needs	3	-	authority on an unversioned scope	`Authority` is a `ResourceRef`, so it FOLLOWS THE SCOPE'S REVISION MODEL: under 
+f6adf8c56bbf905c	partial	2	a_create_preserves_the_package_authority	server resolution of an absent authority untested	`authority` MAY be caller-supplied (accepted as given); when absent on a write i
+fdd577df4acc66cf	needs	2	-	the Core authority value	THE CORE AUTHORITY is a pinned reference to the core specification itself: `{ "s
+4cbdaadec1dbd7f9	needs	2	-	the fixed Core type paths	FIXED CORE TYPE PATHS — reserved and STATED, not merely derivable. The core auth
+56d992845479e811	needs	2	-	an ad-hoc type is never a Core subtype	A type with no authority (an ad-hoc type) is never `is-a` a Core type, whatever 
+8934bc4fd8509915	partial	2	core.provenance	multi-revision requests untested	Provenance is data, not evidence — Core does not claim it is true. It describes 
+b84f8cc9eb9041c4	schema	-	-	-	Open union — a reader MUST tolerate an unrecognized basis, and the GENERATED JSO
+2396be4116a1bb78	tested	-	core.call.provenance	-	A caller supplies only this shape. Its `principals` carry only caller-assertable
+e94a524cbd418707	tested	-	core.rev.intrinsic,an_intrinsic_resource_is_not_pinnable	-	An `intrinsic` resource (computed, not stored — e.g. `/sys/capabilities` and the
+3868d647499af5f4	partial	3	core.discovery.versioned,core.rev.every-resource	versioned scopes only	Whether revisions are kept is a SCOPE-WIDE property, not per-resource: a scope's
+17db3869a31dde0c	schema	-	-	-	A `Duration` is an ISO 8601 duration in the grammar of RFC 3339 Appendix A, with
+9908824e153fd1c3	needs	1	-	integers beyond 2^53 survive a round trip	The wire value is an integer-valued JSON number with NO protocol-imposed magnitu
+de25cef1e6e12069	needs	2	-	creating a relationship leaves its endpoints' revisions alone	A relationship IS a resource (a bead — its authority is an authoritative body): 
+b14ada4c1c18a60c	partial	1	delete_restricted_by_dependent_409,delete_cascade_reaps_dependents,delete_with_dangle_dependent_succeeds	our server only	Nothing distinguishes a relationship but its structural `source`/`target` pair —
+7a99bcb31978bd1d	needs	2	-	unique relationships derive one id	`unique` is the optional uniqueness modifier — `unique rel<F, T>` keys the relat
+de07f16970a35d94	partial	1	core.alias.bind,core.transaction.shared	aliases in export untested	An `Alias` is an ordinary Bead at `sys/aliases/{name}` — STORED client data, nev
+2d5bbe920b1f989d	needs	2	-	alias names containing slashes, whole-id match	A NAME IS AN ID. `{name}` is everything after `sys/aliases/` and, like any id, M
+da6a18f7151b1730	tested	-	core.alias.resolve	-	THE OVERLAY (resolution, not an operation). When the scope advertises `aliases`,
+5b7e6f6fe9ccce71	tested	-	core.alias.single-hop,core.alias.resolve	-	SINGLE HOP, SAME SCOPE. `target` names a resource in the alias's own scope and M
+262fc5f6a722c429	tested	-	core.alias.unique	-	UNIQUENESS. A scope-root name is held by AT MOST ONE claimant — a resource OR an
+23850da5c3bc4002	schema	-	-	-	A `BeadSchema` value serializes as the discriminated union declared below (`Scal
+01f411b3ba178af4	schema	-	-	-	The union is CLOSED and fully structural but for the one advertised `JsonType` e
+2a59e4477a0ed766	schema	-	-	-	A `Record` property's `required: false` means the property MAY BE ABSENT — optio
+58706f25518c602f	untestable	-	-	the server's outbound fetches are not visible to a client	Exactly one source, by construction. `Inline` carries the JSON Schema document v
+4c9fa935d958fc12	schema	-	-	-	`authority` is OPTIONAL — a relative (same-document) reference omits it, as `ref
+106e6bab8f541582	needs	2	-	served type references are absolute	A TypeRef that is DISCOVERED or SERVED — carried in any type descriptor a scope 
+3cdce8c8ae07312b	needs	2	-	filtering on authority compares the served form	A filter condition on the `authority` member — in `enumerate`'s or `export`'s `w
+1ac8398592980bb1	partial	3	reflect_declares_and_serves_its_members	-	PackageMember is ABSTRACT. Its three refinements — [[core.lumen#BeadType]], [[co
+a628f127d85134f4	schema	-	-	-	`packageAuthority` + `memberName` are the member's own IDENTITY — WHO this membe
+ec298f43733f0944	needs	3	-	one name namespace per authority	All three members share ONE name namespace per authoritative body — the member-t
+a446a5fe67661c8f	needs	2	-	supertypes computed from refines	`refines` names the immediate parent type — a [[core.lumen#TypeRef]] that MAY be
+f603150581e627f8	needs	2	-	relationship types get a relationship descriptor	A relationship type is not a side-facet but a REFINEMENT — its descriptor is a [
+b23b91b7f4d00c98	needs	3	-	relationship fields inherit and narrow	A relationship type's lineage roots at core `rel` (a canonical [[core.lumen#Type
+8f2cb51b53b0ddfe	partial	2	pull_on_a_sink_is_not_pullable_405,a_cursor_below_the_retention_floor_expires_410	our server only	Valid on a `source`/`duplex` channel; a `sink`-only channel faults `channel-not-
+e056501b95be0637	partial	2	pull_of_an_absent_channel_404	retired channel untested	A channel is a resource (`rep<Channel>`, [[core.lumen#Channel]]), so its absence
+9260c1e5ea91fa59	tested	-	core.feed.channel	-	`pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([[core.lumen#PathStrin
+6e35622dd3b288a3	tested	-	core.enumerate.channel	-	WHERE A PULL STARTS. With neither `after` nor `from`, `pull` starts at the first
+7490714b7ae7dac4	partial	2	core.enumerate.channel,every_read_returns_a_page_and_a_walk_terminates	end of stream on sse and jsonl untested	THE END OF A FINITE CHANNEL. A read that delivers the last event of a finite cha
+ef671b6d44267817	tested	-	core.enumerate.json-only,core.export.revisions	-	The first answer of `enumerate` and `revisions` is a `Page` ([[core.lumen#Page]]
+b46d6098d0f95bce	needs	3	-	conflicting transport header and query	`transport` is carried as the request header `transport`. A scope MAY ALSO honou
+013611382f35e8a5	tested	-	core.feed.resume	-	On `pull` (of any channel), an OMITTED `transport` resolves to `page` BEFORE any
+47fbc467160915de	tested	-	core.feed.from,core.export.revisions,export_rejects_an_ordinal_resume_400	-	`from` (an Ordinal) applies ONLY to `pull` — a position in a monotonic stream. `
+be6092c89fa1e14f	needs	1	-	a resumed export keeps its filter and projection	A CURSOR CARRIES ITS SELECTION. On `export`, a cursor carries the selection of t
+9ffc5cc32e428049	partial	2	push_on_a_source_is_not_pushable_405,push_to_a_terminal_channel_409	our server only	Valid on a `sink`/`duplex` channel; a `source`-only channel faults `channel-not-
+717de5cae8c95860	needs	1	-	re-pushing an ordinal does not duplicate or overwrite	Append is idempotent on `(channel, ordinal)`. A keyed event — one carrying a pus
+7b758e092ef4280b	needs	1	-	deferred events are reported, not dropped	Backpressure rides the acknowledgement, not a reverse stream. The channel accept
+20c3457750d74fd0	partial	2	a_batch_over_max_batch_is_limit_exceeded_400	soft backpressure untested	Backpressure — a `PushAck` carrying `credit: 0` and a deferred tail — is soft an
+4657c89153daf23f	tested	-	core.feed.channel	-	`push` rides the ACTION FENCE at `POST /{channel}/-/push` ([[core.lumen#PathStri
+c76fafcfedbe657a	tested	-	core.feed.channel	-	`direction` and the two schemas are mutually constraining — `source` ⟺ pullSchem
+f6d2a531006081a6	needs	2	-	events do not revise the channel or reach the changefeed	A Channel bead's revision does NOT change when events arrive — the bead is not t
+4a09339967f0133b	partial	3	core.enumerate.channel	-	A channel is FINITE or INFINITE, fixed when it is created. An INFINITE channel h
+c21340aa625ef6dc	needs	3	-	effect markers are consistent	The effect markers (`pure`/`safe`/`idempotent`/`atomic`) are three-valued — pres
+8f687dc126d7d353	partial	3	reflect_declares_and_serves_its_members	-	An `Operation` is itself a RESOURCE — `rep<Operation>` ([[core.lumen#rep]]) at i
+21de42ff02d93284	schema	-	-	-	The `outcome`'s `T` and `E` are those declared by the target Operation's signatu
+f23baf71435bd4df	schema	-	-	-	The non-domain set (`fault` · `canceled`) is open — a reader MUST tolerate an un
+1aedd9a4d1ca0e73	schema	-	-	-	A present `outcome` means the invocation is settled, whichever arm it holds; a t
+6bed6a17ed5863cc	partial	2	call_success,call_declared_failure_409	fault and canceled arms untested	Wire encoding — `Result` and `Outcome` lower to an INTERNALLY-TAGGED JSON object
+ccf8d952f45eda5e	tested	-	core.problems,every_emittable_problem_code_is_registered	-	`type`, `title`, `status`, `detail` and `instance` are the RFC 9457 standard mem
+065c2e7e7894c392	tested	-	core.problems	-	The fault model. Every primitive returns its declared value on success or faults
+e6877bad0a74b119	tested	-	core.problems	-	The HTTP status line is the NORMATIVE status of a fault; `Problem.status` is a c
+5f89101e2417439b	partial	2	call_unresolvable_operation_never_ran,call_malformed_request_400	our server only	Dispatch rule — `call` is a primitive and may fault with a `Problem` like any pr
+00aaceef5479d91c	partial	2	reflect_round_trips_through_call	-	Addressing — `call` targets an Operation by its path-from-root (its resource id)
+75600a039342f0ab	partial	2	call_success	an operation that creates still answers 200	SUCCESS STATUS. A synchronous `call` that succeeds returns `200` carrying the `s
+4303d635a8424e94	untestable	-	-	the server's upstream credentials are not visible to a client	CALLER CREDENTIAL TERMINATES AT THE SERVICE. `call` does NOT forward the caller'
+02d3857a116c2c51	needs	2	-	an operation that returns a channel	AN OPERATION MAY RETURN A CHANNEL. An operation whose result is a sequence MAY d
+75b29daa70136fdd	needs	2	-	an ended channel stays readable until retired	ENDED IS NOT RETIRED. A finite channel that has ended stays readable until the s
+846bf681aed82668	tested	-	core.create.closed,core.create.requested-id,core.delete.permanent,core.alias.unique	-	`create` input is closed — an envelope member Core does not define is refused, n
+f62ec0f4a0ab9381	tested	-	core.create.idempotency	-	IDEMPOTENT CREATE. When `CreateCaps.idempotencyKey` is advertised, `create` hono
+7d5c91364536a8a4	tested	-	core.put.closed,core.put.round-trip	-	`put`'s input is CLOSED, as `create`'s is ([[core.lumen#create]]): an envelope m
+7783f45d257bb00e	tested	-	core.guard.if-match,core.guard.if-none-match,core.guard.precondition	-	WRITE GUARDS ARE PRECONDITIONS, NEVER BODY. A guard rides the request line (a he
+63803e02e8034226	needs	1	-	revive restores a deleted resource, and only when asked	REVIVE. `revive` (`?revive=true`, CLI `--revive`) brings a deleted resource back
+5a56e00eab14f497	needs	1	-	a failed patch test operation changes nothing (412)	A failed JSON Patch `test` operation faults `precondition-failed` (412) — a `tes
+17b9d31294f24302	tested	-	core.delete.tombstone	-	Delete is not erasure — a deleted resource's id stays accounted for, and its tom
+bcf1cd1c65a32b02	tested	-	core.delete.permanent	-	Whether the retired id may be minted again is the scope's declared id model ([[c
+673e6f87b5a363a2	tested	-	core.delete.tombstone,core.delete.guarded-idempotent,delete_never_existed_404	-	`delete` is idempotent on an EXISTING resource, not total. Deleting a resource t
+a96b8c6f84b79a53	needs	3	-	delete on a reusable scope	`delete`'s idempotency is UNCONDITIONAL; only its `404`'s reachability varies, a
+93f206ef79258f45	tested	-	core.delete.tombstone,put_tombstone_410,patch_tombstone_410	-	A write that TARGETS a retired resource faults `410 Gone`, so `put` and `patch` 
+9228805ce3700ccc	partial	1	delete_with_dangle_dependent_succeeds	our server only	Delete does not rewrite a resource holding a `dangle`-typed reference, so a `dan
+5e0b8b4b42fd6456	partial	1	delete_restricted_by_dependent_409,delete_cascade_reaps_dependents	the kit only checks that cascade can be declined	`cascade` chooses the fate of `cascade`-typed structural dependents ([[core.lume
+af2637671aaa7e79	partial	2	core.delete.dry-run,delete_dry_run_previews_without_committing	would-delete list untested	`dryRun: true` computes the full outcome WITHOUT committing — no tombstone is mi
+168fd497928d36ae	tested	-	core.enumerate.channel	-	A CHANNEL FACTORY. `enumerate` answers with a [[core.lumen#Page]]: the first mat
+31a11a4522ad92fa	needs	2	-	a channel keeps its filter, order and projection	THE SELECTION TRAVELS ONCE. `where`, `sort` and the projection are sent on the `
+70199283b0d762d1	tested	-	core.enumerate.channel	-	An `enumerate` answer MUST carry `Cache-Control: no-store`: each request opens i
+8eda9d8293a93bb5	tested	-	core.enumerate.channel	-	A scope that offers `enumerate` offers `pull` on the channels its enumerations o
+79d2712a50935876	partial	2	core.inventory	that deleted resources are left out is untested	The members are the scope's current resources; a retired resource is not one. Ea
+293956022cf4a008	needs	2	-	filter and sort on computed members	`where` and `sort` may name any member of the resource as it is read, `computed`
+835508cf8f5b72b5	needs	2	-	select refused where not advertised, on enumerate	A `select` on a scope advertising [[core.lumen#EnumerateCaps]] `selector: false`
+ef812b5a2afde504	tested	-	core.versions.history,core.versions.window	-	`revisions` is a channel factory, as `enumerate` is ([[core.lumen#enumerate]]), 
+8579359c8d0ec223	partial	2	core.projection	only omit is exercised	Query-string encoding — the three fields lower to the baseline params `?include=
+cacbfad00353edd6	needs	2	-	include and omit combined	COMBINE RULES. `include` applies first, then `omit` SUBTRACTS from the included 
+2e25c9674420349b	needs	2	-	unknown expand name is refused	An `expand` name is judged against the SCOPE, never against each resource read. 
+d17ac919e210cf48	needs	2	-	guard carried in the body envelope	Support is OPTIONAL and advertised ([[core.lumen#ScopeCapabilities]] `bodyFormSp
+7958b0ac01a9e8ab	partial	2	core.guard.precondition,core.enumerate-filter	-	Field paths are root-addressed `FieldPath` ARRAYS (`["body","status"]`, `["metad
+b1a27f734b67b6d0	partial	2	core.guard.precondition	unknown and empty roots	The filterable roots are EXACTLY that closed envelope. A first segment that is n
+d3c590d33df68fc2	needs	2	-	the not condition	`not` wraps one condition and matches exactly when that condition does not (wire
+e556f9985d11219f	partial	2	core.enumerate-filter	-	Wire encoding — every protocol DU is INTERNALLY-TAGGED with a `kind` discriminat
+d46d16b33160b080	partial	2	core.sorting,enumerate_sort_is_honored_and_a_bad_field_is_refused	typed ordering untested	COMPARISON IS BY THE VALUE'S INTRINSIC JSON TYPE — not by a declared field type,
+8bc5c86b0bc53a0e	tested	-	core.feed.every-write,core.cause,core.reply.transaction	-	One commit produces exactly one event per resource changed, however many times t
+f079b6f7d0cf309e	needs	3	-	call frames on the changefeed	CallEnter / CallLeave bound an operation's frame on the feed — the open carries 
+6f90b0cb88130866	tested	-	core.export.current,core.import.round-trip	-	`filtered: true` marks an export whose resource set was narrowed by `where`; eac
+a810bbb7b049a04d	tested	-	core.export.revisions,export_refuses_projection_parameters_400	-	`export` honors only `after` and `limit` of `request` ([[core.lumen#ReadRequest]
+4cb07d93254ce943	tested	-	core.export.revisions,core.export.current	-	`where`/`select` are the op's projection and are legal ONLY on a current-state e
+866e1b519ffee7c2	needs	2	-	export select refused where not advertised	`select` is honored iff the scope advertises it ([[core.lumen#ExportCaps]] `sele
+65f2d5fe9393425b	partial	1	core.import.retired-target	two failures at one id untested	A conflict is keyed on the stream `ordinal`, never on `id`. An id-keyed list can
+600f8bc993503ce3	tested	-	core.import.round-trip	-	`import` REFUSES (`400`) a stream whose opening `ExportBegin` carries `projected
+4835a6768278b5a6	needs	1	-	import never deletes what the stream leaves out	`import` never deletes a resource absent from the stream. A current-state import
+ccea6820951d0758	needs	1	-	a deferred import tail can be re-sent	`import` is CALLER-DRIVEN exactly as [[core.lumen#push]] is pusher-driven — the 
+35f4d7665abfb4f1	needs	1	-	chunked import, including a tombstone record	Across a chunked (resumed) import, `ExportBegin` appears only in the FIRST batch
+c81af33ab5a3a6f2	tested	-	core.discovery	-	`GET /` returns a ServiceDescriptor, not the scope's resource collection — the s
+db16ac85c5802754	partial	3	core.discovery	-	Relations — `service-desc` → `/bdp/openapi` (the static OpenAPI contract) and `s
+0be3377eae717188	tested	-	core.unoffered	-	Every scope offers `show` and a readable `/sys/capabilities`. A caller reads it 
+6fce8de72b36cef8	tested	-	core.discovery,the_capabilities_read_conforms_to_the_resource_schema	-	`GET /sys/capabilities` is a `show` of the `/sys/capabilities` bead, and answers
+9b2625be5a16eee7	partial	2	core.discovery.writes	checked for some capabilities, not all	An advertised capability value GOVERNS behaviour; it is not decorative. A scope 
+ec25a46ab9fae921	tested	-	core.discovery.permanent	-	THE SCOPE-WIDE TRAITS DO NOT COMBINE FREELY. `versioned` ([[core.lumen#RevisionM
+1c8177c58af4a8ee	partial	3	core.discovery.versioned,core.versions.pinned	versioned scopes only	`versioned` ⇒ the scope mints revisions; write refs are `pinned`, pinned-revisio
+46eac9ae6b99dff2	partial	1	core.delete.permanent	revive half untested	`permanent` ⇒ a retired id is never reused for a DIFFERENT resource; a deleted r
+39ac819c142c7512	tested	-	core.delete.permanent	-	The id model is declared, never inferred, and a scope states it outright like it
+bfe4e5642354c6cd	needs	2	-	a reusable scope offering delete advertises precondition	A scope declaring `reusable` and offering `delete` MUST advertise `precondition`
+ef6f6513b35bbb0e	partial	2	core.enumerate-filter	not every spelling is sent	Each value IS the wire `kind` discriminator — the kebab-cased [[core.lumen#listC
+4d68837919b92198	needs	2	-	a description is served verbatim from about	A declaration's description lives in ONE place, its `about`: a package member's

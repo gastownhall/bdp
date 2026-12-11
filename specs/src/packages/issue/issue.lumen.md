@@ -424,7 +424,7 @@ A molecule's coordination kind.
 
 ```lumen!
 ---: MolType — molecule coordination kind.
-type MolType = "swarm" | "patrol" | "work"
+type MolType is "swarm" | "patrol" | "work"
 ```
 
 #### `WorkType`
@@ -433,7 +433,7 @@ A molecule's assignment model.
 
 ```lumen!
 ---: WorkType — assignment model.
-type WorkType = "mutex" | "open_competition"
+type WorkType is "mutex" | "open_competition"
 ```
 
 #### `BondRef`
@@ -442,7 +442,7 @@ A reference to a constituent proto in a compound molecule's lineage.
 
 ```lumen!
 ---: BondRef — a reference to a constituent proto in a compound molecule's lineage.
-type BondRef = ref<Issue>
+type BondRef is ref<Issue>
 ```
 
 ### §1.1.2 Storage class: a wisp is ephemeral
@@ -804,7 +804,7 @@ The domain refusals of `claimIssue`.
 
 ```lumen!
 ---: Domain refusals of `claimIssue`.
-type ClaimError = union {
+type ClaimError is union {
   ---: Already claimed by another worker.
   alreadyClaimed
   ---: The issue is closed.
@@ -818,7 +818,7 @@ The domain refusal of `claimNextIssue`.
 
 ```lumen!
 ---: Domain refusal of `claimNextIssue`.
-type ClaimNextError = union {
+type ClaimNextError is union {
   ---: No issue is ready to claim.
   noneReady
 }
@@ -830,7 +830,7 @@ The domain refusals of `releaseIssue`.
 
 ```lumen!
 ---: Domain refusals of `releaseIssue`.
-type ReleaseError = union {
+type ReleaseError is union {
   ---: The issue is not claimed.
   notClaimed
   ---: The caller is not the current owner.
@@ -844,7 +844,7 @@ The domain refusals of `heartbeatIssue`.
 
 ```lumen!
 ---: Domain refusals of `heartbeatIssue`.
-type HeartbeatError = union {
+type HeartbeatError is union {
   ---: The issue is not claimed.
   notClaimed
   ---: The caller is not the current owner.
@@ -862,7 +862,7 @@ Domain refusals of `closeIssue`. `notClosable` carries the count of open childre
 
 ```lumen!
 ---: Domain refusals of `closeIssue`.
-type CloseError = union {
+type CloseError is union {
   ---: The issue is already closed.
   alreadyClosed
   ---: |
@@ -880,7 +880,7 @@ The domain refusal of `reopenIssue`.
 
 ```lumen!
 ---: Domain refusal of `reopenIssue`.
-type ReopenError = union {
+type ReopenError is union {
   ---: The issue is not closed.
   notClosed
 }
@@ -892,7 +892,7 @@ The domain refusals of `advanceMolecule`.
 
 ```lumen!
 ---: Domain refusals of `advanceMolecule`.
-type AdvanceError = union {
+type AdvanceError is union {
   ---: The issue is not a molecule.
   notAMolecule
   ---: There is no next step.
@@ -908,7 +908,7 @@ The domain refusal of `compareAndSetMetadata`, under optimistic concurrency.
 
 ```lumen!
 ---: Domain refusal of `compareAndSetMetadata` (optimistic concurrency).
-type CasError = union {
+type CasError is union {
   ---: The expected value did not match the current one.
   expectationMismatch
 }
@@ -920,7 +920,7 @@ The domain refusals of `addDependency`.
 
 ```lumen!
 ---: Domain refusals of `addDependency`.
-type DepAddError = union {
+type DepAddError is union {
   ---: The edge would create a cycle in an acyclic graph.
   wouldCycle    { source: ref<Issue>, blocker: ref<Issue>, blockerIsAncestor: bool }
   ---: A Dependency already exists between this pair.
@@ -1140,7 +1140,7 @@ command closeIssue(
     closeReason?: text,
     ---extern.cli.flag: force
     ---: Close even when the issue has open children or live blockers — the policy override.
-    force?:       bool = false
+    force:       bool = false
   )
   ---: The closed issue.
   -> Result<rep<Issue>, CloseError>

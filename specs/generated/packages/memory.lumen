@@ -58,25 +58,25 @@ type Subrequirement is Requires, acyclic rel<Constraint, Constraint> {}
 type SubjectTo is rel<Bead, Constraint> {}
 
 /// description: MemorySummary — the lean row view of a Memory for lists and traversals.
-type MemorySummary = { ref: ResourceRef, title?: string, status?: string }
+type MemorySummary { ref: ResourceRef, title?: string, status?: string }
 
 /// description: MemoryView — the lean single-Memory view.
-type MemoryView = { title?: string, status?: string, body: markdown }
+type MemoryView { title?: string, status?: string, body: markdown }
 
 /// description: Domain refusals of `createReference`.
-type ReferenceError      = "ineligible-endpoints" | "self-link"
+type ReferenceError is "ineligible-endpoints" | "self-link"
 
 /// description: Domain refusals of `supersedeMemory`.
-type SupersedeError      = "existing-successor" | "would-cycle" | "ineligible-endpoint"
+type SupersedeError is "existing-successor" | "would-cycle" | "ineligible-endpoint"
 
 /// description: Domain refusals of `createRequires`.
-type RequiresError       = "ineligible-endpoints" | "self-link"
+type RequiresError is "ineligible-endpoints" | "self-link"
 
 /// description: Domain refusals of `createSubrequirement` (≤1 incoming; acyclic).
-type SubrequirementError = "existing-parent" | "would-cycle" | "ineligible-endpoints"
+type SubrequirementError is "existing-parent" | "would-cycle" | "ineligible-endpoints"
 
 /// description: Domain refusals of `createSubjectTo`.
-type SubjectToError      = "ineligible-target" | "self-link" | "ownership-unsupported"
+type SubjectToError is "ineligible-target" | "self-link" | "ownership-unsupported"
 
 /// description: Create a References Link between a Memory and any resource (the Memory on either end; unowned; §1.3.1).
 /// extern.cli.name: "reference"

@@ -225,7 +225,7 @@ The full query predicate — the rich form of `enumerate`'s flat [[core.lumen#Fi
 
 ```lumen!
 ---: The full query predicate — the rich form of `enumerate`'s flat [[core.lumen#Filter]].
-type QueryExpr = union {
+type QueryExpr is union {
   ---: Conjunction — every sub-expression must hold (an empty `of` is vacuously true).
   all  { of: [ QueryExpr ] }
   ---: Disjunction — at least one sub-expression must hold.
@@ -372,7 +372,7 @@ How a search matches — `lexical` (substring / full-text, the floor for any `se
 
 ```lumen!
 ---: How a search matches — `lexical` (substring / full-text, the floor for any `search` service).
-type SearchMode =
+type SearchMode is
   ---: Substring or full-text. This is the floor for any `search` service.
   "lexical"
   ---: Embedding similarity.
@@ -389,7 +389,7 @@ One ranked search result — the matched resource, its relevance score (higher =
 
 ```lumen!
 ---: One ranked search result — the matched resource.
-type SearchHit = {
+type SearchHit {
   ---: The matched resource.
   resource: ref<resource>,
 
@@ -426,7 +426,7 @@ fn search(
 
     ---: Lexical (the default), semantic or hybrid.
     ---extern.cli.flag: mode
-    mode?:   SearchMode = "lexical",
+    mode:   SearchMode = "lexical",
 
     ---: Expands each hit's resource inline.
     ---extern.cli.flag: select
@@ -466,7 +466,7 @@ One resource reached by a traversal.
 
 ```lumen!
 ---: One resource reached by a traversal, with the fewest hops from any root at which it was found.
-type GraphNode = {
+type GraphNode {
   ---: The resource.
   resource: ref<resource>,
 
@@ -483,7 +483,7 @@ One relationship traversed — the edge resource itself and its endpoints, denor
 
 ```lumen!
 ---: One relationship traversed — the edge resource itself and its endpoints.
-type GraphEdge = {
+type GraphEdge {
   ---: The edge resource.
   edge:   ref<resource>,
 
@@ -506,7 +506,7 @@ The result of a `graph` traversal — the reachable nodes and the edges among th
 
 ```lumen!
 ---: The result of a `graph` traversal — the reachable nodes and the edges among them.
-type Subgraph = { nodes: [ GraphNode ], edges: [ GraphEdge ] }
+type Subgraph { nodes: [ GraphNode ], edges: [ GraphEdge ] }
 ```
 
 A node appears once, at its lowest depth. An edge that closes a cycle is still reported, so the shape is the actual graph, not a spanning tree. Like `search`, it is a bounded structure, not a `Page`.
@@ -534,12 +534,12 @@ fn graph(
       `out` follows source to target (the default), `in` follows target to source, and `both`
       follows either.
     ---extern.cli.flag: direction
-    direction?: "out" | "in" | "both" = "out",
+    direction: "out" | "in" | "both" = "out",
 
     ---: The most hops to take (`-d`). The default is 1.
     ---extern.cli.short: d
     ---extern.cli.flag: depth
-    depth?:     integer = 1,
+    depth:     integer = 1,
 
     ---: Expands each node's resource inline.
     ---extern.cli.flag: select
@@ -575,7 +575,7 @@ One invocation inside a `batch` — the op to run (a primitive name like `create
 
 ```lumen!
 ---: One invocation inside a `batch` — the op to run and its `arguments`.
-type BatchItem = {
+type BatchItem {
   ---: A caller label, echoed on the matching result.
   id:        string,
 
@@ -605,7 +605,7 @@ The fate of one `BatchItem`, matched by `id`: the item's own `Outcome` (success,
 ---: |
   The fate of one `BatchItem`, correlated by `id` — the item's own `Outcome` (success / failure /
   fault / canceled).
-type BatchResult = {
+type BatchResult {
   ---: The item's caller label.
   id: string,
 
@@ -630,7 +630,7 @@ command batch(
 
     ---: |
       `false` (the default) runs the items independently and best-effort.
-    atomic?: bool = false
+    atomic: bool = false
   )
   ---: One `BatchResult` per item, in item order, each carrying that item's own `Outcome`.
   -> [ BatchResult ]
@@ -743,7 +743,7 @@ The result of [[stdlib.lumen#showMany]] — the hits (each tagged with the ref t
 ---: |
   The result of `showMany` — the hits, each tagged with the ref passed, and the refs that did not
   resolve.
-type ShowManyResult = {
+type ShowManyResult {
   ---: The resolved hits, in request order.
   found:   [ ShowManyHit ],
 
@@ -760,7 +760,7 @@ One resolved hit in [[stdlib.lumen#showMany]] — the input ref (so an alias res
 
 ```lumen!
 ---: One resolved hit in [[stdlib.lumen#showMany]].
-type ShowManyHit = {
+type ShowManyHit {
   ---: |
     The ref the caller passed (an alias name is preserved here, though `resource.id` is the
     canonical target).
@@ -777,7 +777,7 @@ One ref that did not resolve in [[#showMany]].
 
 ```lumen!
 ---: One ref that did not resolve in [[stdlib.lumen#showMany]].
-type MissingRef = {
+type MissingRef {
   ---: The ref that did not resolve.
   ref:      ref<any>,
 
@@ -916,7 +916,7 @@ A set of resources sharing identical content.
 
 ```lumen!
 ---: A set of resources sharing identical content.
-type DuplicateGroup = {
+type DuplicateGroup {
   ---: The duplicates.
   members: [ ref<resource> ],
 
@@ -942,7 +942,7 @@ fn similar(
     type: PathString,
 
     ---: The scorer. `lexical` is the default.
-    mode?: string = "lexical",
+    mode: string = "lexical",
 
     ---: The lowest score to report.
     threshold?: number,
@@ -976,7 +976,7 @@ One scored pair of similar resources.
 
 ```lumen!
 ---: One scored pair of similar resources.
-type SimilarPair = {
+type SimilarPair {
   ---: One resource of the pair.
   a: ref<resource>,
 
@@ -1049,7 +1049,7 @@ One resource's lint findings.
 ```lumen!
 ---: |
   One resource's lint findings — the resource and its list of issues (missing sections, warnings).
-type LintResult = {
+type LintResult {
   ---: The resource checked.
   resource: ref<resource>,
 
@@ -1077,10 +1077,10 @@ command deleteMany(
 
     ---: |
       Cascade intention, per target: `false`/absent restricts; `true` reaps dependents transitively.
-    cascade?:      bool = false,
+    cascade:      bool = false,
 
     ---: Compute the full outcome — every tombstone and cascade — without committing.
-    dryRun?:       bool = false,
+    dryRun:       bool = false,
 
     ---: Revision guard; SINGLE-ref only (faults `400` when `len(refs) ≠ 1`).
     ifRevision?:   Rev,
@@ -1118,7 +1118,7 @@ The fate of one requested target in [[#deleteMany]].
 
 ```lumen!
 ---: The fate of one requested target in [[stdlib.lumen#deleteMany]].
-type DeleteOutcome = {
+type DeleteOutcome {
   ---: The target this outcome is for.
   ref:      ref<any>,
 

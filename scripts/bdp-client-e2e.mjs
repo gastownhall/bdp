@@ -109,11 +109,11 @@ class Stack {
       await run(this.settings.dolt, ["config", "--global", "--add", name, value], {
         env: this.env,
       });
-    this.doltPort = await freePort();
-    this.spawn(this.settings.dolt, ["sql-server", "--host", "127.0.0.1", "--port", this.doltPort], {
-      cwd: this.data,
-    });
-    await this.waitPort(this.doltPort);
+    this.doltPort = await this.listenOnFreePort((port) =>
+      this.spawn(this.settings.dolt, ["sql-server", "--host", "127.0.0.1", "--port", port], {
+        cwd: this.data,
+      }),
+    );
     await run("git", ["init", "-q"], { cwd: this.work, env: this.env });
     await this.bd(
       "init",
@@ -148,16 +148,27 @@ class Stack {
     return run(this.settings.bd, args, { cwd: this.work, env: this.env, timeout: 120_000 });
   }
   async serve(extra = []) {
-    const port = await freePort();
-    this.spawn(this.settings.bd, ["serve", "--addr", `127.0.0.1:${port}`, ...extra], {
-      cwd: this.work,
-    });
-    await this.waitPort(port);
-    return port;
+    return this.listenOnFreePort((port) =>
+      this.spawn(this.settings.bd, ["serve", "--addr", `127.0.0.1:${port}`, ...extra], {
+        cwd: this.work,
+      }),
+    );
   }
-  async waitPort(port) {
+  // A free port is held by nobody until the child binds it, so another process can take it in
+  // between. These children cannot report a port they chose, so one that exits before listening is
+  // started again on another.
+  async listenOnFreePort(start) {
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      const port = await freePort();
+      if (await this.waitPort(port, start(port))) return port;
+    }
+    throw new Error("the server exited before listening, five times");
+  }
+  // True once something listens on `port`; false if `child` exits first.
+  async waitPort(port, child) {
     const deadline = Date.now() + 90_000;
     while (Date.now() < deadline) {
+      if (child.exitCode !== null || child.signalCode !== null) return false;
       const open = await new Promise((done) => {
         const socket = createNetServer();
         socket.close();
@@ -166,7 +177,7 @@ class Stack {
           (error) => done(!/ECONNREFUSED/.test(String(error.cause?.code ?? error.cause))),
         );
       });
-      if (open) return;
+      if (open && child.exitCode === null) return true;
       await sleep(200);
     }
     throw new Error(`nothing listened on ${port}`);

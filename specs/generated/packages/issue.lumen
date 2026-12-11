@@ -224,13 +224,13 @@ type Event is Issue {
 }
 
 /// description: MolType — molecule coordination kind.
-type MolType = "swarm" | "patrol" | "work"
+type MolType is "swarm" | "patrol" | "work"
 
 /// description: WorkType — assignment model.
-type WorkType = "mutex" | "open_competition"
+type WorkType is "mutex" | "open_competition"
 
 /// description: BondRef — a reference to a constituent proto in a compound molecule's lineage.
-type BondRef = ref<Issue>
+type BondRef is ref<Issue>
 
 /// description: Dependency — a relationship FROM an Issue, carried as a first-class edge resource.
 abstract type Dependency is unique rel<Issue, resource> {
@@ -306,7 +306,7 @@ type Validates is Dependency {}
 type DelegatedFrom is Dependency {}
 
 /// description: Domain refusals of `claimIssue`.
-type ClaimError = union {
+type ClaimError is union {
   /// description: Already claimed by another worker.
   alreadyClaimed
   /// description: The issue is closed.
@@ -314,13 +314,13 @@ type ClaimError = union {
 }
 
 /// description: Domain refusal of `claimNextIssue`.
-type ClaimNextError = union {
+type ClaimNextError is union {
   /// description: No issue is ready to claim.
   noneReady
 }
 
 /// description: Domain refusals of `releaseIssue`.
-type ReleaseError = union {
+type ReleaseError is union {
   /// description: The issue is not claimed.
   notClaimed
   /// description: The caller is not the current owner.
@@ -328,7 +328,7 @@ type ReleaseError = union {
 }
 
 /// description: Domain refusals of `heartbeatIssue`.
-type HeartbeatError = union {
+type HeartbeatError is union {
   /// description: The issue is not claimed.
   notClaimed
   /// description: The caller is not the current owner.
@@ -338,7 +338,7 @@ type HeartbeatError = union {
 }
 
 /// description: Domain refusals of `closeIssue`.
-type CloseError = union {
+type CloseError is union {
   /// description: The issue is already closed.
   alreadyClosed
   /// description: The issue has open children or a live blocker and `force` was not set; `openChildren` is how many blocked the close.
@@ -346,13 +346,13 @@ type CloseError = union {
 }
 
 /// description: Domain refusal of `reopenIssue`.
-type ReopenError = union {
+type ReopenError is union {
   /// description: The issue is not closed.
   notClosed
 }
 
 /// description: Domain refusals of `advanceMolecule`.
-type AdvanceError = union {
+type AdvanceError is union {
   /// description: The issue is not a molecule.
   notAMolecule
   /// description: There is no next step.
@@ -362,13 +362,13 @@ type AdvanceError = union {
 }
 
 /// description: Domain refusal of `compareAndSetMetadata` (optimistic concurrency).
-type CasError = union {
+type CasError is union {
   /// description: The expected value did not match the current one.
   expectationMismatch
 }
 
 /// description: Domain refusals of `addDependency`.
-type DepAddError = union {
+type DepAddError is union {
   /// description: The edge would create a cycle in an acyclic graph.
   wouldCycle    { source: ref<Issue>, blocker: ref<Issue>, blockerIsAncestor: bool }
   /// description: A Dependency already exists between this pair.
@@ -488,7 +488,7 @@ command closeIssue(
     closeReason?: text,
     /// extern.cli.flag: force
     /// description: Close even when the issue has open children or live blockers — the policy override.
-    force?:       bool = false
+    force:       bool = false
   ) -> Result<rep<Issue>, CloseError>
 
 /// description: Reopen a closed issue, recording a reason. (`issue/reopen`.)
