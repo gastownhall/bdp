@@ -1127,7 +1127,7 @@ On an infinite sequence every `Page` carries a `cursor` (and `head: true` once c
 
 - `pull` — the values of a channel, from where the caller resumes, in the pattern the caller picks.
 
-A primitive's declared type is the whole statement of which patterns it accepts: a `transport` outside it faults `400`. `pull` takes all three, and is the only primitive that offers `sse` or takes `from`, a starting ordinal. One Cursor spans the three patterns of a `feed<T>`: page in JSON, catch up in JSONL, then hand the same cursor to SSE to follow.
+A primitive's declared type is the whole statement of which patterns it answers in. `pull` takes all three, chosen with `transport`, and is the only primitive that offers `sse` or takes `from`, a starting ordinal. Every other sequence read has exactly one pattern and takes no `transport`. One Cursor spans the three patterns of a `feed<T>`: page in JSON, catch up in JSONL, then hand the same cursor to SSE to follow.
 
 Takes values out of a Channel — the changefeed (well-known `/sys/changes`) or a declared stream — as a `feed<T>` of its `pullSchema` values. `transport` picks the pattern (`page` windowed, `jsonl` bulk, `sse` live); one Cursor spans all three. `pull` is the one primitive that offers `sse`.
 
@@ -1169,7 +1169,7 @@ How many requests a pull takes follows the pattern:
 
 The end of a finite channel is marked in each pattern's own terms (the table in §2.2).
 
-Choosing between `page<T>`, `jsonl<T>` and `sse<T>`. The transport encoding a caller selects (the `--transport` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. Which a primitive accepts is its declared type (§2.2.1): `pull` takes all three, and `export` takes `jsonl` (§2.2.2). `enumerate` and `revisions` answer in JSON; the channels they open are `pull`ed like any other.
+Choosing between `page<T>`, `jsonl<T>` and `sse<T>`. The transport encoding a caller selects (the `--transport` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. Only `pull` takes a `transport` (§2.2.1); every other sequence read has one pattern: `export` answers in `jsonl` (§2.2.2), and `enumerate` and `revisions` answer with a `Page`, opening channels that are `pull`ed like any other.
 
 <a id="Transport"></a>
 
@@ -1177,21 +1177,21 @@ Choosing between `page<T>`, `jsonl<T>` and `sse<T>`. The transport encoding a ca
 
 The transport encoding a caller selects (the `--transport` arm).
 
-> **Normative.** `sse` transport is valid ONLY on `pull`; `enumerate`, `revisions` and `export` refuse `transport=sse` and fault `400`.
+> **Normative.** `transport` is a parameter of `pull` only. `enumerate`, `revisions` and `export` take none: each has one pattern, and a `transport` sent to one of them is not read.
 
-> **Normative.** The first answer of `enumerate` and `revisions` is JSON only — they refuse `transport=jsonl` (and `sse`) and fault `400`; they answer with a `Page` ([Page](#Page)), and the `pull` of the channel they open takes any pattern `pull` offers.
+> **Normative.** The first answer of `enumerate` and `revisions` is a `Page` ([Page](#Page)), and the `pull` of the channel they open takes any pattern `pull` offers. `export` answers in `jsonl`.
 
-> **Normative.** A response whose representation depends on a request header MUST name that header in `Vary` — at least `transport` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `transport=jsonl` refusal). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.
+> **Normative.** A response whose representation depends on a request header MUST name that header in `Vary` — at least `transport` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `jsonl` stream). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.
 
 > **Normative.** `transport` is carried as the request header `transport`. A scope MAY ALSO honour it as a `?transport=` query parameter; where it does, the header and the query form are ONE parameter — a request supplying both with CONFLICTING values is malformed and faults `400` (`invalid-parameter`). The header is the declared carrier; a client cannot assume the query form is accepted unless it is the one it sent.
 
-> **Normative.** An OMITTED `transport` resolves to the read's default BEFORE any capability check, so a request that names no transport MUST NOT fault on transport. The default is `page` on `enumerate`, `revisions` and `pull` (of any channel): `page` is the pattern every one of them offers, the floor no scope advertises, so a scope that offers neither `jsonl` nor `sse` still answers. On `export`, which is `jsonl` only, the default is `jsonl`.
+> **Normative.** On `pull` (of any channel), an OMITTED `transport` resolves to `page` BEFORE any capability check, so a pull that names no transport MUST NOT fault on transport. `page` is the floor no scope advertises, so a scope that offers neither `jsonl` nor `sse` still answers.
 
 ```lumen
 type Transport = "page" | "jsonl" | "sse"
 ```
 
-The input to every primitive that returns a sequence — where to resume, how much, the pattern, and per-item shaping. ONE request type for both ([pull](#pull), [export](#export)), and so for the `pull` of a channel `enumerate` or `revisions` opened; the valid `transport` set is the primitive's declared type (§2.2.1). `after` (a cursor) xor `from` (a fresh ordinal) are mutually exclusive. The target is the op's first parameter, not restated here.
+The input to every primitive that returns a sequence — where to resume, how much, the pattern, and per-item shaping. ONE request type for both ([pull](#pull), [export](#export)), and so for the `pull` of a channel `enumerate` or `revisions` opened; only `pull` reads `transport` (§2.2.1). `after` (a cursor) xor `from` (a fresh ordinal) are mutually exclusive. The target is the op's first parameter, not restated here.
 
 <a id="ReadRequest"></a>
 
@@ -1221,7 +1221,7 @@ type ReadRequest = {
 | `after?` | `Cursor` | Resume at an opaque cursor (exact). |
 | `from?` | `Ordinal` | Start at a known ordinal (xor `after`). |
 | `limit?` | `integer` | Cap the window size. |
-| `transport?` | `Transport` | The transport encoding (`page`/`jsonl`/`sse`); `sse` only on `pull`. |
+| `transport?` | `Transport` | The pattern `pull` answers in (`page`/`jsonl`/`sse`); no other read takes one. |
 | `filter?` | `Filter` | Filter the stream. |
 | `select?` | `selector` | Project each event. |
 
@@ -2564,7 +2564,7 @@ type ExportEnd = {
 | `kind` | `"export-end"` | The discriminator that marks the closing line. |
 | `count` | `integer` | The number of resource records — lets a reader detect a truncated file. |
 
-Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource line each, `ExportEnd`); `export` is the one read that is not windowed, so `transport` other than `jsonl` faults `400`. Current state by default, `--revisions` emits every revision in order (a true backup: createdAt, every committedAt, the previousRevision chain survive). Selection ⊆ Filter. Reads from the authoritative revision store, so it is a backup even when the live changefeed is compacted. Consistent as of a cut Cursor.
+Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource line each, `ExportEnd`); `export` is the one read that is not windowed, and it always answers in `jsonl`. Current state by default, `--revisions` emits every revision in order (a true backup: createdAt, every committedAt, the previousRevision chain survive). Selection ⊆ Filter. Reads from the authoritative revision store, so it is a backup even when the live changefeed is compacted. Consistent as of a cut Cursor.
 
 <a id="export"></a>
 
@@ -2572,7 +2572,7 @@ Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource li
 
 Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource line each, `ExportEnd`).
 
-> **Normative.** `export` honors only `after`, `limit` and `transport` of `request` ([ReadRequest](#ReadRequest)); `request.filter`, `request.select` and `request.from` are rejected `400` — filtering and projection are the op's own `where`/`select`, and `export` resumes by cut `Cursor`, not a fresh ordinal. The success media type is `application/jsonl` — `export` is jsonl-native, self-framed by `ExportBegin`/`ExportEnd`; `transport` other than `jsonl` (including `page`) faults `400`, since a backup is a stream, not a windowed `Page`.
+> **Normative.** `export` honors only `after` and `limit` of `request` ([ReadRequest](#ReadRequest)); `request.filter`, `request.select` and `request.from` are rejected `400` — filtering and projection are the op's own `where`/`select`, and `export` resumes by cut `Cursor`, not a fresh ordinal. It takes no `transport`. The success media type is `application/jsonl` — `export` is jsonl-native, self-framed by `ExportBegin`/`ExportEnd`, since a backup is a stream, not a windowed `Page`.
 
 > **Normative.** `where`/`select` are the op's projection and are legal ONLY on a current-state export. A `--revisions` (history) export REFUSES either (`400`): a true backup is neither filtered nor projected, so every revision and the `previousRevision` chain survive intact. A current-state export that carries `where`/`select` IS a projection, not a faithful backup, so its `ExportBegin` sets `partial: true` ([ExportBegin](#ExportBegin)); an unprojected current-state export, and every `--revisions` export, omits `partial`.
 
@@ -2603,7 +2603,7 @@ fn export(
 - `where` — Restrict the export to matching resources — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `partial` (see [Filter](#Filter), [ExportBegin](#ExportBegin)).
 - `select` — Project each exported resource — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `partial` ([ExportBegin](#ExportBegin)). Honored iff the scope advertises [ExportCaps](#ExportCaps) `selector`; a scope advertising `selector: false` faults `400`.
 - `revisions` — Emit every revision in order (a true backup) instead of current state. A `--revisions` export refuses `where`/`select` (`400`) and never sets `partial`.
-- `request` — Streaming controls — resume cursor, limit, and the transport (`jsonl` only — `export` is a bulk backup stream, not a windowed read). See [ReadRequest](#ReadRequest).
+- `request` — Streaming controls — resume cursor and limit (`export` always answers in `jsonl`: it is a bulk backup stream, not a windowed read). See [ReadRequest](#ReadRequest).
 
 <a id="ImportStrategy"></a>
 

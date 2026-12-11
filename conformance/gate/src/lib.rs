@@ -649,13 +649,15 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         evidence: "gastownhall/bdp#430 item 4",
     },
     Registration {
-        // RE-REGISTERED against its reworded text when Core retired `list`: `enumerate` takes its
-        // place in the refusal and its `400` row takes the place of `op/list/fault/400`. The evidence
-        // carries over unchanged in kind — `the_format_header_refusals` sends `transport: sse` to the
-        // opening request of each read (`/-/enumerate`, `/{id}/-/revisions`, `/-/export`).
-        text: "`sse` transport is valid ONLY on `pull`; `enumerate`, `revisions` and `export` refuse `transport=sse` and fault `400`.",
-        disposition: Disposition::SurfaceBearing,
-        evidence: "op/enumerate/fault/400, op/export/fault/400, op/revisions/fault/400",
+        // RE-REGISTERED when Core narrowed `transport` to `pull`. It was SurfaceBearing on the three
+        // reads' `400` rows, because they REFUSED a stream transport; they no longer refuse, so the
+        // rows no longer carry it. Now Behavioural: `the_transport_is_read_only_by_pull` sends every
+        // value (and none) to `/-/enumerate`, `/{id}/-/revisions` and `/-/export` and asserts each
+        // answers 200 in its one pattern, and `pull_is_the_one_read_that_admits_sse` covers the half
+        // where `pull` reads it.
+        text: "`transport` is a parameter of `pull` only. `enumerate`, `revisions` and `export` take none: each has one pattern, and a `transport` sent to one of them is not read.",
+        disposition: Disposition::Behavioural,
+        evidence: "the_transport_is_read_only_by_pull — every transport value (and none) to enumerate, revisions and export answers 200 in that read's one pattern (a Page; a Page; jsonl), and the pull side is pinned by the pull sse case.",
     },
     Registration {
         text: "Supplying both `after` and `from` is malformed and faults `400`.",
@@ -727,8 +729,8 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     // partial is what sent me looking, and `after` turned out to be dropped at FOUR layers of this
     // binding (the store ignored it, the server never parsed it, the client never sent it, and
     // there was no envelope to return the position), each failure looking like a correct first
-    // page. `transport`'s REFUSAL side is now covered — a snapshot read (list/revisions) refuses a
-    // non-`page` transport (`jsonl`, `sse`) with `400`, by `the_format_header_refusals`. What is
+    // page. `transport` now belongs to `pull` alone, so the single-pattern reads no longer refuse
+    // it (`the_transport_is_read_only_by_pull` pins that they answer their one pattern). What is
     // still uncovered is the POSITIVE honor of `transport`: a LIVE source ENCODING in the selected
     // transport (pull with `transport=sse`). Refusal is not honor — that clause rides as a HEADER on
     // the reads, which is why it was easy to miss while every other control sits on the request
@@ -742,7 +744,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     Registration {
         text: "A service offering a read MUST HONOR the floor controls it accepts — not merely declare them: `after` (resume from the cursor), `limit` (window the result), and `transport` (encode in the selected transport) — and MUST fault `400` on a malformed value. Silently ignoring a resume cursor or a transport selector — returning the whole set from the start, or the default encoding, as if the param were absent — is NON-CONFORMANT (the silent-failure class, like a dropped `where`). A declared floor param is a promise to act on it.",
         disposition: Disposition::Waived,
-        evidence: "PARTIAL, kept Waived. gastownhall/bdp#430 item 14 for the obligation. The malformed-value clause is covered by an_invalid_limit_is_an_invalid_parameter_400 (grounding op/enumerate/fault/400 and op/revisions/fault/400; was op/list/fault/400 before Core retired `list`); MUST-HONOR-after/limit by every_read_returns_a_page_and_a_walk_terminates, which walks the channel an `enumerate` opens to exhaustion by `pull` with `after`/`limit` and asserts the windows reconstruct the set exactly; and the REFUSAL side of `transport` -- the first answer of a channel factory (enumerate/revisions) refusing a non-`page` transport (`jsonl`, `sse`) with `400` -- by the_format_header_refusals. What remains is the POSITIVE honor of `transport`: a LIVE source actually ENCODING in the selected transport (pull with `transport=sse`). Refusal is not honor, so that clause is still unexercised -- tracked gastownhall/bdp#647 (the #451 refuse-vs-encode split; the refusal question #643 is closed, this is its residual). Kept Waived because honoring the selected transport is the clause's core and only its refusal complement is proven",
+        evidence: "PARTIAL, kept Waived. gastownhall/bdp#430 item 14 for the obligation. The malformed-value clause is covered by an_invalid_limit_is_an_invalid_parameter_400 (grounding op/enumerate/fault/400 and op/revisions/fault/400; was op/list/fault/400 before Core retired `list`); MUST-HONOR-after/limit by every_read_returns_a_page_and_a_walk_terminates, which walks the channel an `enumerate` opens to exhaustion by `pull` with `after`/`limit` and asserts the windows reconstruct the set exactly; `transport` is now read only by `pull` (the single-pattern reads answer their one pattern, pinned by the_transport_is_read_only_by_pull). What remains is the POSITIVE honor of `transport`: a LIVE source actually ENCODING in the selected transport (pull with `transport=sse`). Refusal is not honor, so that clause is still unexercised -- tracked gastownhall/bdp#647 (the #451 refuse-vs-encode split; the refusal question #643 is closed, this is its residual). Kept Waived because honoring the selected transport on `pull` is the clause's core and is not yet proven",
     },
         // A DISTINCT trigger from item 9's missing terminator, and deliberately NOT SurfaceBearing
         // on `op/import/fault/400`: one truncation case citing that row would discharge this
@@ -828,12 +830,11 @@ pub const OBLIGATION_CASE_BINDINGS: &[(&str, &[&str])] = &[
         "records no provenance, and produces no event",
         &["a no-change write keeps the revision (obligation, no new row)"],
     ),
-    // "`sse` … `enumerate`, `revisions` and `export` refuse `transport=sse` and fault `400`."
-    // The refusal half is the case that WALKS enumerate/revisions/export with `transport=sse`,
-    // not any case that merely hits one of those op/…/fault/400 rows for another reason.
+    // "`transport` is a parameter of `pull` only. `enumerate`, `revisions` and `export` take none"
+    // — bound to the case that WALKS those three with every value and asserts each one's pattern.
     (
-        "`enumerate`, `revisions` and `export` refuse",
-        &["transport header refusals"],
+        "`enumerate`, `revisions` and `export` take none",
+        &["transport is read only by pull"],
     ),
     // "Supplying both `after` and `from` is malformed and faults `400`." — bound to the case that
     // actually sends BOTH resume points, not the invalid-limit case that also colours op/pull/fault/400.

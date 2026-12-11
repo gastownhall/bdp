@@ -445,11 +445,11 @@ fn pull(
 
 ## Transport
 /// description: The transport encoding a caller selects (the `--transport` arm).
-/// normative: `sse` transport is valid ONLY on `pull`; `enumerate`, `revisions` and `export` refuse `transport=sse` and fault `400`.
-/// normative: The first answer of `enumerate` and `revisions` is JSON only — they refuse `transport=jsonl` (and `sse`) and fault `400`; they answer with a `Page` ([[core.lumen#Page]]), and the `pull` of the channel they open takes any pattern `pull` offers.
-/// normative: A response whose representation depends on a request header MUST name that header in `Vary` — at least `transport` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `transport=jsonl` refusal). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.
+/// normative: `transport` is a parameter of `pull` only. `enumerate`, `revisions` and `export` take none: each has one pattern, and a `transport` sent to one of them is not read.
+/// normative: The first answer of `enumerate` and `revisions` is a `Page` ([[core.lumen#Page]]), and the `pull` of the channel they open takes any pattern `pull` offers. `export` answers in `jsonl`.
+/// normative: A response whose representation depends on a request header MUST name that header in `Vary` — at least `transport` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `jsonl` stream). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.
 /// normative: `transport` is carried as the request header `transport`. A scope MAY ALSO honour it as a `?transport=` query parameter; where it does, the header and the query form are ONE parameter — a request supplying both with CONFLICTING values is malformed and faults `400` (`invalid-parameter`). The header is the declared carrier; a client cannot assume the query form is accepted unless it is the one it sent.
-/// normative: An OMITTED `transport` resolves to the read's default BEFORE any capability check, so a request that names no transport MUST NOT fault on transport. The default is `page` on `enumerate`, `revisions` and `pull` (of any channel): `page` is the pattern every one of them offers, the floor no scope advertises, so a scope that offers neither `jsonl` nor `sse` still answers. On `export`, which is `jsonl` only, the default is `jsonl`.
+/// normative: On `pull` (of any channel), an OMITTED `transport` resolves to `page` BEFORE any capability check, so a pull that names no transport MUST NOT fault on transport. `page` is the floor no scope advertises, so a scope that offers neither `jsonl` nor `sse` still answers.
 type Transport = "page" | "jsonl" | "sse"
 
 ## ReadRequest
@@ -464,7 +464,7 @@ type ReadRequest = {
   from?:      Ordinal,
   /// description: Cap the window size.
   limit?:     integer,
-  /// description: The transport encoding (`page`/`jsonl`/`sse`); `sse` only on `pull`.
+  /// description: The pattern `pull` answers in (`page`/`jsonl`/`sse`); no other read takes one.
   transport?: Transport,
   /// description: Filter the stream.
   filter?:    Filter,
@@ -1086,11 +1086,11 @@ type ExportEnd = {
 ## export
 /// bdp = { kind = "primitive", primitive = "export" }
 /// description: Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource line each, `ExportEnd`).
-/// normative: `export` honors only `after`, `limit` and `transport` of `request` ([[core.lumen#ReadRequest]]); `request.filter`, `request.select` and `request.from` are rejected `400` — filtering and projection are the op's own `where`/`select`, and `export` resumes by cut `Cursor`, not a fresh ordinal. The success media type is `application/jsonl` — `export` is jsonl-native, self-framed by `ExportBegin`/`ExportEnd`; `transport` other than `jsonl` (including `page`) faults `400`, since a backup is a stream, not a windowed `Page`.
+/// normative: `export` honors only `after` and `limit` of `request` ([[core.lumen#ReadRequest]]); `request.filter`, `request.select` and `request.from` are rejected `400` — filtering and projection are the op's own `where`/`select`, and `export` resumes by cut `Cursor`, not a fresh ordinal. It takes no `transport`. The success media type is `application/jsonl` — `export` is jsonl-native, self-framed by `ExportBegin`/`ExportEnd`, since a backup is a stream, not a windowed `Page`.
 /// normative: `where`/`select` are the op's projection and are legal ONLY on a current-state export. A `--revisions` (history) export REFUSES either (`400`): a true backup is neither filtered nor projected, so every revision and the `previousRevision` chain survive intact. A current-state export that carries `where`/`select` IS a projection, not a faithful backup, so its `ExportBegin` sets `partial: true` ([[core.lumen#ExportBegin]]); an unprojected current-state export, and every `--revisions` export, omits `partial`.
 /// normative: `select` is honored iff the scope advertises it ([[core.lumen#ExportCaps]] `selector`), exactly as `show`/`enumerate`/`pull` advertise their own selector per-op — selector support MAY differ across reads. A scope advertising `selector: false` faults a `select` request `400` (`invalid-parameter`): the capability is advertised, so a client reads it and omits `select` rather than being refused.
 /// normative: An export CUT ACROSS REQUESTS by `limit`/`after` (resumed by cut `Cursor` — NOT a windowed `Page`, since `export` is jsonl and never paged) frames its chunks as a resumable `import` reassembles them ([[core.lumen#ExportEnd]]): `ExportBegin` opens the FIRST chunk only; a non-final chunk hands its resume point to the next in the `BDP-Cursor` response header (Appendix D.6) — the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7), since a jsonl stream has no envelope to hold it — and omits `ExportEnd`; the FINAL chunk carries `ExportEnd` and no `BDP-Cursor`, its `count` the WHOLE export (every Resource line across all chunks), which is the figure a reassembling reader validates `count` against. An intermediate chunk is a PREFIX: no `ExportBegin`, no `ExportEnd`, re-offered from by `after`.
-/// openapi = { operationId = "export", method = "GET", pathItem = "scope", tags = ["Core"], params = { where = { in = "query", schema = "Filter", required = false }, select = { in = "query", schema = "selector", required = false }, revisions = { in = "query", schema = "bool", required = false }, after = { in = "query", schema = "Cursor", required = false }, limit = { in = "query", schema = "number", required = false }, transport = { in = "header", name = "transport", schema = "Transport", required = false } }, success = { status = 200 }, problem = { status = [400] } }
+/// openapi = { operationId = "export", method = "GET", pathItem = "scope", tags = ["Core"], params = { where = { in = "query", schema = "Filter", required = false }, select = { in = "query", schema = "selector", required = false }, revisions = { in = "query", schema = "bool", required = false }, after = { in = "query", schema = "Cursor", required = false }, limit = { in = "query", schema = "number", required = false } }, success = { status = 200 }, problem = { status = [400] } }
 fn export(
     /// description: The scope to back up.
     scope:      Scope,

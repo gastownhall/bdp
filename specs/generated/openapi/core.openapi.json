@@ -856,14 +856,6 @@
             "schema": {
               "type": "number"
             }
-          },
-          {
-            "name": "transport",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/Transport"
-            }
           }
         ],
         "responses": {
