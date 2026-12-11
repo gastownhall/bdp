@@ -667,5 +667,27 @@
         }
       }
     }
+  ],
+  "types": [
+    {
+      "type": "Memory",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "properties": {
+              "title": {
+                "flag": "title"
+              },
+              "body": {
+                "flag": "body"
+              },
+              "status": {
+                "flag": "status"
+              }
+            }
+          }
+        }
+      }
+    }
   ]
 }

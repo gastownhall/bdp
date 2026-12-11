@@ -214,29 +214,65 @@ def cli_hints(op, params):
         if key not in OP_HINTS:
             fail(f"line {line}: `extern.cli.{key}` is not an operation hint (one of {sorted(OP_HINTS)})")
         out[key] = hint_value(key, raw, f"line {line}")
-    if mount and out:
-        out['mount'] = mount
-    types = {p['name']: p['type'] for p in params}
+    if mount:
+        out['mount'] = mount      # on every operation, so placement never depends on other hints
+    ps = param_block(f"operation {op['name']}", op['param_hints'],
+                     {p['name']: p['type'] for p in params}, 'parameter')
+    if ps:
+        out['parameters'] = ps
+    return out
+
+def param_block(owner, hinted, types, kind):
+    """`{name: {hint: value}}` for hinted parameters or properties, with typed defaults and
+    contiguous positional slots from 0."""
     ps, slots = {}, []
-    for pname, hs in op['param_hints'].items():
+    for pname, hs in hinted.items():
         if pname not in types:
-            fail(f"operation {op['name']}: CLI hints on `{pname}`, which is not a parameter")
+            fail(f"{owner}: CLI hints on `{pname}`, which is not a {kind}")
         h = {}
         for key, (raw, line) in hs.items():
             if key not in PARAM_HINTS:
-                fail(f"line {line}: `extern.cli.{key}` is not a parameter hint (one of {sorted(PARAM_HINTS)})")
-            h[key] = (typed_default(unquote(raw) if raw.startswith('"') else raw, types[pname], f"line {line}")
-                      if key == 'default' else hint_value(key, raw, f"line {line}"))
+                fail(f"line {line}: `extern.cli.{key}` is not a {kind} hint (one of {sorted(PARAM_HINTS)})")
+            h[key] = (typed_default(raw, types[pname], f"line {line}") if key == 'default'
+                      else hint_value(key, raw, f"line {line}"))
             if key == 'positional':
                 slots.append(h[key])
         ps[pname] = h
     if sorted(slots) != list(range(len(slots))):
-        fail(f"operation {op['name']}: positional slots {sorted(slots)} are not contiguous and unique from 0")
-    if ps:
-        out['parameters'] = ps
-        if mount and 'mount' not in out:
-            out['mount'] = mount
-    return out
+        fail(f"{owner}: positional slots {sorted(slots)} are not contiguous and unique from 0")
+    return ps
+
+# --- type-level hints: a record's field hints go on its BeadType bead's
+# `metadata.extern.cli.properties`, keyed by property name (bdp#699) -----------------------
+TYPE_RE = re.compile(r'^(?:abstract\s+)?type\s+([A-Za-z_]\w*)\b[^{=]*(?:=\s*)?\{\s*$')
+FIELD_RE = re.compile(r'^\s*(?:(?:computed|readonly|initOnly|serviceManaged)\s+)*([A-Za-z_]\w*)\??\s*:\s*(.+?)\s*,?\s*$')
+type_hints = []
+i = 0
+while i < n:
+    tm = TYPE_RE.match(src[i].strip())
+    if not tm:
+        i += 1; continue
+    tname, fields, hinted, pending, depth = tm.group(1), {}, {}, {}, 1
+    i += 1
+    while i < n and depth > 0:
+        ln = src[i]
+        hm = HINT_RE.match(ln)
+        if hm:
+            pending[hm.group(1)] = (hm.group(2), i + 1)
+        elif not ln.strip().startswith('//') and ln.strip():
+            fm = FIELD_RE.match(ln) if depth == 1 else None
+            if fm:
+                fields[fm.group(1)] = split_top(fm.group(2), '=')[0].strip()
+                if pending:
+                    hinted[fm.group(1)] = pending
+                pending = {}
+            depth += ln.count('{') - ln.count('}')
+        i += 1
+    if pending:
+        fail(f"type {tname}: CLI hints {sorted(pending)} are not followed by a property")
+    if hinted:
+        type_hints.append({"type": tname, "metadata": {"extern": {"cli": {
+            "properties": param_block(f"type {tname}", hinted, fields, 'property')}}}})
 
 catalog = {"pack": pack, "callables": []}
 for op in ops:
@@ -267,6 +303,8 @@ for op in ops:
         entry["metadata"] = {"extern": {"cli": hints}}
     catalog["callables"].append(entry)
 
+if type_hints:
+    catalog["types"] = type_hints
 text = json.dumps(catalog, indent=2, ensure_ascii=False) + '\n'
 if out_path:
     open(out_path, 'w', encoding='utf-8').write(text)

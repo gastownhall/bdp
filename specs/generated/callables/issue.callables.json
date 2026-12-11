@@ -881,5 +881,54 @@
         }
       }
     }
+  ],
+  "types": [
+    {
+      "type": "Issue",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "properties": {
+              "title": {
+                "positional": 0
+              },
+              "status": {
+                "short": "s",
+                "default": "open"
+              },
+              "priority": {
+                "short": "p",
+                "default": 2
+              },
+              "description": {
+                "short": "d"
+              },
+              "acceptanceCriteria": {
+                "flag": "acceptance"
+              },
+              "assignee": {
+                "short": "a"
+              },
+              "estimatedMinutes": {
+                "short": "e",
+                "flag": "estimate"
+              },
+              "specId": {
+                "flag": "spec-id"
+              },
+              "externalRef": {
+                "flag": "external-ref"
+              },
+              "deferUntil": {
+                "flag": "defer"
+              },
+              "dueAt": {
+                "flag": "due"
+              }
+            }
+          }
+        }
+      }
+    }
   ]
 }
