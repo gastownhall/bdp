@@ -622,17 +622,16 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         disposition: Disposition::Behavioural,
         evidence: "a_no_change_write_is_a_no_op — PARTIAL, and the case names what it leaves. Succeeds, keeps the revision and records no provenance are asserted (no new revision means no provenance row, since they are the same append). Produces no event is unobservable, as above. The reply carries no `transaction` would pass VACUOUSLY: this subject never carries one on a write reply under any circumstances, so the assertion could not fail and is deliberately absent — a probe that cannot fail is not evidence",
     },
-    // THE UNPINNED REV-ABSENCE RULE (#586). RC4 fixes the contradictory `rev: null` refinement by
-    // dropping it: `unpinned<T> is ref<T>`, rev-absence carried in PROSE, `unpinned<T>` left
-    // SATISFIABLE. There is no enforceable RC4 wire obligation to discharge — a `rev`-bearing ref
-    // still validates against `unpinned<T>` — so this is Waived, not Behavioural: no case can
-    // exercise "left satisfiable". The dischargeable tightening (structurally FORBID `rev` via a
-    // `not`-present / `rev: false` lowering) is tracked for 0.2.4 at #639; when it lands this moves
-    // to a case asserting a `rev`-bearing ref is REJECTED as `unpinned<T>`.
+    // THE UNPINNED REV-ABSENCE RULE (#586, tightened by #639). RC4 dropped the contradictory
+    // required `rev: null` and carried absence in prose. #639 makes it structural with existing
+    // syntax: `unpinned<T> is ref<T> { rev?: null }` lowers `rev` to `allOf: [Rev, {type: null}]`,
+    // which nothing satisfies, so `rev` can only be absent. Still Waived HERE, re-keyed to the new
+    // text: the case asserting a `rev`-bearing ref is REJECTED as `unpinned<T>` is the conformance
+    // lane's half of #639 and has not landed yet.
     Registration {
-        text: "An unpinned reference carries NO `rev`: it is a `ref<T>` with `rev` absent, so it resolves to the current revision. It is deliberately not a `rev: null` refinement — the base `rev` is a string-valued `Rev`, so a required `null` is unsatisfiable (`{id}` fails the pin while `{id, rev: null}` fails the base). Structurally FORBIDDING `rev` (a `not`-present / `rev: false` lowering) is a later tightening tracked for 0.2.4; here the absence is carried in prose and `unpinned<T>` is left satisfiable.",
+        text: "An unpinned reference carries NO `rev`: it is a `ref<T>` with `rev` absent, so it resolves to the current revision. `rev` is STRUCTURALLY FORBIDDEN: the optional `rev?: null` narrows the base string-valued `Rev`, and no value satisfies both, so `rev` can only be absent. `rev: null` is refused too, never read as absent. A `rev` where an unpinned reference is expected faults `400` (`invalid-parameter`): it is declined, never ignored.",
         disposition: Disposition::Waived,
-        evidence: "gastownhall/bdp#639 — the dischargeable tightening (structurally forbid `rev` on `unpinned<T>`) is deferred to 0.2.4; RC4 carries absence in prose and leaves the type satisfiable, so there is no RC4 wire obligation a case can assert",
+        evidence: "gastownhall/bdp#639 — the schema now forbids `rev` on `unpinned<T>` (`$defs/unpinned`), but no case yet asserts a `rev`-bearing ref is rejected as `unpinned<T>`; that case is the conformance lane's half of #639",
     },
     Registration {
         text: "A `Rev` is opaque: compared for equality only, never parsed or inspected.",
@@ -2556,7 +2555,11 @@ mod tests {
         // 153 -> 154: the core authority has a stated value, a pinned reference to the generated
         // core document (#768): +1 on `Authority`, counted, not yet registered. The denominator
         // is unchanged.
-        const OBLIGATIONS: usize = 154;
+        //
+        // 154 -> 155: `unpinned<T>` structurally forbids `rev` (#639). The `unpinned` line is
+        // REWORDED (re-keyed above, still Waived until its case lands); +1 naming every unpinned
+        // position. Counted, not yet registered. The denominator is unchanged.
+        const OBLIGATIONS: usize = 155;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

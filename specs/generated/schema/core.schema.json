@@ -113,7 +113,29 @@
     },
     "unpinned": {
       "description": "An unpinned reference (`rev` absent) — floats to the current revision.",
-      "$ref": "#/$defs/ref"
+      "type": "object",
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "id": {
+          "type": "string"
+        },
+        "rev": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/Rev"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
     },
     "rep": {
       "description": "The representation of a versioned resource — the protocol envelope around a typed `body: T`.",
