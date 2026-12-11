@@ -3820,12 +3820,12 @@ The bounded discovery signpost returned by `GET /` (a scope's base URL) — a TH
   `Link`-header mirror, RFC 8288) are an OPTIONAL relation-following convenience over those paths —
   the body is authoritative; the `Link` header is a hint and MAY relocate the `base`.
 type ServiceDescriptor = {
-  ---: |
-    The BDP protocol version this scope speaks — a full SemVer (e.g. `"0.2.3"`); negotiation reads
-    `major.minor.patch`.
+  ---: The BDP version this service speaks — a full SemVer (e.g. `"0.2.3"`, `"0.2.3-rc5"`).
   version:   SemVer,
-  ---: The exact spec commit/tag this scope was built against.
+  ---: The spec revision behind `version` — the commit of the spec text this service was built against.
   revision?: Rev,
+  ---: Every BDP version this service can speak, one entry each. See [[core.lumen#SupportedVersion]].
+  supportedVersions?: [ SupportedVersion ],
   ---: |
     The scope's identity, echoed for confirmation. Absent on a base URL that fronts no single scope.
   scope?: BdpScope,
@@ -3836,7 +3836,25 @@ type ServiceDescriptor = {
 }
 ```
 
-- `revision` — The exact spec commit/tag this scope was built against — finer-grained provenance, diagnostic only, never used for compatibility.
+- `version` — the BDP version this response speaks: the full SemVer, `major.minor.patch` plus an optional pre-release suffix. A pre-release suffix marks a version still in development.
+- `revision` — the spec revision behind `version`: the commit of the specification text the service was built against. It is the per-commit axis: a development line keeps one `version` across many commits, and `revision` tells those commits apart. It is provenance only, never a compatibility input.
+- `supportedVersions` — optional; one [[core.lumen#SupportedVersion]] per BDP version the service can speak, `version` among them. It is informative: this response is in `version` whatever the list holds. Absent, the service speaks exactly `version`. Each entry is an object, so later fields can be added without changing the shape of the list.
+
+> **Open** — how a client asks for one of the `supportedVersions` (a request header) is not yet specified.
+
+#### `SupportedVersion`
+
+One BDP version a service can speak, and where its specification text is published. A SemVer alone does not say which commit of a development line is meant, so `spec` pins it: the URL may name a commit or a release tag, as a repository's links do, and then it names exactly one text.
+
+```lumen!
+---: One BDP version a service can speak, and where its specification text is published.
+type SupportedVersion = {
+  ---: The BDP version — a full SemVer (`major.minor.patch`, optional pre-release suffix).
+  version: SemVer,
+  ---: Where that version's specification text is published; may name a commit or a release tag.
+  spec:    AbsoluteHttpUrl
+}
+```
 
 #### `ServiceLinks`
 

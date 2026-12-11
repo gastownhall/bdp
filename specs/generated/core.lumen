@@ -1204,16 +1204,27 @@ command import(
 /// description: The bounded discovery signpost returned by `GET /` (a scope's base URL).
 /// normative: `GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope's resources are enumerated at `/-/enumerate`. The MANDATORY floor is two ALWAYS-SERVED routes — `GET /` (this descriptor) and `GET /sys/capabilities`; every scope answers both. `GET /bdp/openapi` is an OPTIONAL route (advertised by `serviceDesc?`; absent ⇒ not offered), NOT part of the mandatory floor. All three are nonetheless FIXED well-known PATHS a client MAY hardcode as stable addresses: path STABILITY (these addresses are never discovered) is distinct from route EXISTENCE (only the two floor routes are guaranteed to answer; `/bdp/openapi` answers only where offered). The `links` (and their `Link`-header mirror, RFC 8288) are an OPTIONAL relation-following convenience over those paths — the body is authoritative; the `Link` header is a hint and MAY relocate the `base`.
 type ServiceDescriptor = {
-  /// description: The BDP protocol version this scope speaks — a full SemVer (e.g. `"0.2.3"`); negotiation reads `major.minor.patch`.
+  /// description: The BDP version this service speaks — a full SemVer (e.g. `"0.2.3"`, `"0.2.3-rc5"`).
   version:   SemVer,
-  /// description: The exact spec commit/tag this scope was built against.
+  /// description: The spec revision behind `version` — the commit of the spec text this service was built against.
   revision?: Rev,
+  /// description: Every BDP version this service can speak, one entry each. See [[core.lumen#SupportedVersion]].
+  supportedVersions?: [ SupportedVersion ],
   /// description: The scope's identity, echoed for confirmation. Absent on a base URL that fronts no single scope.
   scope?: BdpScope,
   /// description: The scope's base URL, echoed so a client can confirm the origin it reached.
   base?:  AbsoluteHttpUrl,
   /// description: Typed links to the rest of the service. See [[core.lumen#ServiceLinks]].
   links:  ServiceLinks
+}
+
+## SupportedVersion
+/// description: One BDP version a service can speak, and where its specification text is published.
+type SupportedVersion = {
+  /// description: The BDP version — a full SemVer (`major.minor.patch`, optional pre-release suffix).
+  version: SemVer,
+  /// description: Where that version's specification text is published; may name a commit or a release tag.
+  spec:    AbsoluteHttpUrl
 }
 
 ## ServiceLinks

@@ -3350,6 +3350,12 @@
           "revision": {
             "$ref": "#/components/schemas/Rev"
           },
+          "supportedVersions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportedVersion"
+            }
+          },
           "scope": {
             "$ref": "#/components/schemas/BdpScope"
           },
@@ -3363,6 +3369,23 @@
         "required": [
           "version",
           "links"
+        ],
+        "additionalProperties": false
+      },
+      "SupportedVersion": {
+        "description": "One BDP version a service can speak, and where its specification text is published.",
+        "type": "object",
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/SemVer"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/AbsoluteHttpUrl"
+          }
+        },
+        "required": [
+          "version",
+          "spec"
         ],
         "additionalProperties": false
       },

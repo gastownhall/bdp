@@ -11,6 +11,15 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **The service descriptor says which BDP versions a service speaks (#720).** New
+  optional `ServiceDescriptor.supportedVersions?: [ SupportedVersion ]` lists every BDP
+  version the service can speak; each `SupportedVersion` carries the `version` (SemVer)
+  and a `spec` link to where that version's text is published, which may name a commit or
+  a release tag. Entries are objects so later fields are additive. `version` is the full
+  SemVer this response speaks, a pre-release suffix included; `revision` is the spec
+  commit behind it, the per-commit axis that tells apart commits sharing one `version`.
+  Additive only: no field becomes required, and a descriptor without `supportedVersions`
+  is unchanged. How a client asks for a version is left open here.
 - **`list` becomes `enumerate`, a channel factory at the scope root.** `GET /-/enumerate?where=…&sort=…&select=…`
   (with `POST` to the same address when the parameters outgrow the URL) answers with a
   `Page`: the first matching resources in `items` and, when more remain, a finite,

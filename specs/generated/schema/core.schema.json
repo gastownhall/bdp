@@ -2379,6 +2379,12 @@
         "revision": {
           "$ref": "#/$defs/Rev"
         },
+        "supportedVersions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SupportedVersion"
+          }
+        },
         "scope": {
           "$ref": "#/$defs/BdpScope"
         },
@@ -2392,6 +2398,23 @@
       "required": [
         "version",
         "links"
+      ],
+      "additionalProperties": false
+    },
+    "SupportedVersion": {
+      "description": "One BDP version a service can speak, and where its specification text is published.",
+      "type": "object",
+      "properties": {
+        "version": {
+          "$ref": "#/$defs/SemVer"
+        },
+        "spec": {
+          "$ref": "#/$defs/AbsoluteHttpUrl"
+        }
+      },
+      "required": [
+        "version",
+        "spec"
       ],
       "additionalProperties": false
     },
