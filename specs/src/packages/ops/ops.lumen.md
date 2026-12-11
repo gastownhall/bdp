@@ -266,7 +266,7 @@ Reclaim storage and compact internal history/state — the generic maintenance s
 ---bdp.path: ops/maintain
 command maintain(
     ---: Preview the sweep without changing anything.
-    dryRun?: bool = false,
+    dryRun: bool = false,
 
     ---: Limit the sweep to state older than this duration.
     olderThan?: Duration
@@ -344,7 +344,7 @@ HARD-delete terminal/ephemeral resources (closed + ephemeral storage-class) and 
 ---bdp.path: ops/purge
 command purge(
     ---: Report the counts without deleting anything.
-    dryRun?: bool = false,
+    dryRun: bool = false,
 
     ---: Only purge resources older than this duration.
     olderThan?: Duration,
@@ -420,7 +420,7 @@ command recompute(
     projection?: string,
 
     ---: Report how many rows *would* be corrected, without changing them.
-    dryRun?: bool = false
+    dryRun: bool = false
   )
   ---: A `RecomputeReport` with the number of rows corrected (or, under `dryRun`, that would be).
   -> RecomputeReport

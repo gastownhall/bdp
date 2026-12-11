@@ -165,7 +165,7 @@ type PathString = string
 /// normative: `Authority` is a `ResourceRef`, so it FOLLOWS THE SCOPE'S REVISION MODEL: under an `unversioned` scope it relaxes to `unpinned` exactly as other write refs do ([[core.lumen#RevisionModel]]) — an unversioned scope does not force a pinned authority. A content-`Digest` authority still pins regardless (it is content-addressed — `Digest is Rev`, independent of scope revisions), so a type frozen by digest stays frozen. This is the ref-relaxation rule already in the spec, not a new concept.
 /// normative: `authority` MAY be caller-supplied (accepted as given); when absent on a write it is server-resolved from `type` — an installed default authority (the standard types) is consulted before a registry like IANA, and a `type` that resolves to neither is ad-hoc (authority absent / duck-typed). A service SHOULD cache the well-known media types so content resolution need not reach IANA. A relative authority is a convenience for rapid iteration, not the expected form: whatever was given, every read and change event serves it absolute ([[core.lumen#TypeRef]]).
 /// normative: THE CORE AUTHORITY is a pinned reference to the core specification itself: `{ "scope": "uri", "id": "https://github.com/gastownhall/bdp/blob/main/specs/generated/core.md", "rev": <the spec revision> }`. The `id` names the generated core document, never a Lumen source file, so moving a source file cannot change it. The `rev` is the spec revision the scope reports as [[core.lumen#ServiceDescriptor]] `revision`. A scope that serves a Core type absolutely — a `refines` or `supertypes` entry that reaches `rel`, the changefeed's `packageAuthority` — writes this value.
-/// normative: FIXED CORE TYPE PATHS — reserved and STATED, not merely derivable. The core authority defines these bead types at these LITERAL type paths (each the single-`is` chain under the core authority; `is Bead` / `is PackageMember` contribute NO path segment, so no `core/` prefix — the authority is the `authority` field, never a path segment): `rel`, `beadtype`, `beadtype/relationship-type` (the concrete [[core.lumen#RelationshipType]] refinement), `operation`, `channel`, `alias`, `capabilities`, `content`. (`Bead` and `PackageMember` are abstract roots with NO type — they never name a resource.) The system-resource INSTANCES are `Intrinsic` ([[core.lumen#StorageClass]]) and service-managed: `/sys/capabilities` (type `capabilities`) and the changefeed at `/sys/changes` (type `channel`). These `(core-authority, type)` identities are RESERVED: a client `create` / `put` that would mint a resource whose resolved `(authority, type)` equals a reserved core system type is refused `invalid-parameter` (400), so an `isType` over a core system type ([[core.lumen#listCondition]]) whose `type` carries the core authority never mixes in client data. ONE reserved type is client-written, and only in its own namespace: an `alias` is bound by a client at `sys/aliases/{name}` on a scope that advertises `aliases` ([[core.lumen#Alias]]) and is refused everywhere else, so every resource of type `alias` is a real binding. A client's OWN same-named type under its OWN authority is a DISTINCT TypeRef and is allowed; a client DEFINING its own bead types, operations, or channels is likewise unaffected — those carry the client's own `authority`, so ONLY the core authority's own `(authority, type)` identities (and their `/sys/` system-resource instances) are reserved, never the act of authoring a meta-resource. The reservation is on the core authority's paths, which is why the literal path alone (no authority) was ambiguous (`capabilities` vs `core/capabilities`): the `core/` form is wrong, the authority carries that role.
+/// normative: FIXED CORE TYPE PATHS — reserved and STATED, not merely derivable. The core authority defines these bead types at these LITERAL type paths (each the single-`is` chain under the core authority; `is Bead` / `is PackageMember` contribute NO path segment, so no `core/` prefix — the authority is the `authority` field, never a path segment): `rel`, `beadtype`, `beadtype/relationship-type` (the concrete [[core.lumen#RelationshipType]] refinement), `operation`, `channel`, `alias`, `capabilities`, `content`. (`Bead` and `PackageMember` are abstract roots with NO type — they never name a resource.) The system-resource INSTANCES are `intrinsic` ([[core.lumen#StorageClass]]) and service-managed: `/sys/capabilities` (type `capabilities`) and the changefeed at `/sys/changes` (type `channel`). These `(core-authority, type)` identities are RESERVED: a client `create` / `put` that would mint a resource whose resolved `(authority, type)` equals a reserved core system type is refused `invalid-parameter` (400), so an `isType` over a core system type ([[core.lumen#listCondition]]) whose `type` carries the core authority never mixes in client data. ONE reserved type is client-written, and only in its own namespace: an `alias` is bound by a client at `sys/aliases/{name}` on a scope that advertises `aliases` ([[core.lumen#Alias]]) and is refused everywhere else, so every resource of type `alias` is a real binding. A client's OWN same-named type under its OWN authority is a DISTINCT TypeRef and is allowed; a client DEFINING its own bead types, operations, or channels is likewise unaffected — those carry the client's own `authority`, so ONLY the core authority's own `(authority, type)` identities (and their `/sys/` system-resource instances) are reserved, never the act of authoring a meta-resource. The reservation is on the core authority's paths, which is why the literal path alone (no authority) was ambiguous (`capabilities` vs `core/capabilities`): the `core/` form is wrong, the authority carries that role.
 /// normative: A type with no authority (an ad-hoc type) is never `is-a` a Core type, whatever its path: a bare `channel/custom` does not refine `channel`. A type is a Core type's subtype only through a declared `refines`, never by path prefix alone; the path-prefix reading holds only within one authority ([[core.lumen#BeadType]]).
 type Authority = ResourceRef
 
@@ -245,17 +245,17 @@ type CallerPrincipal = {
 
 ## StorageClass
 /// description: How a Resource is kept — whether it is persisted, not whether it is versioned (that is the scope's revision model).
-/// normative: Export (the primitive) includes only `Durable` resources; `StorageClass` is per-resource, so a `Durable` scope MAY hold individual `Ephemeral` resources, and an `Ephemeral` resource is local state that is NEVER included in an export stream; `Intrinsic` is computed by the service, not stored.
-/// normative: An `Intrinsic` resource (computed, not stored — e.g. `/sys/capabilities` and the changefeed `/sys/changes`; an `Alias` is NOT Intrinsic — it is stored client data, [[core.lumen#Alias]]) carries a CONTENT-DERIVED validator `rev`, so a conditional `show` / `If-None-Match` on it is meaningful — that is the intended way to detect a change (e.g. a capability change). That `rev` is NOT a revision: an Intrinsic keeps no `revisions` history and is not pinnable through a pinned read. The validator `rev` is present even on an `unversioned` scope; it is the one stated exception to `rev` being absent there ([[core.lumen#RevisionModel]]). Intrinsic changes are NOT emitted on the changefeed (`/sys/changes` is the stored-resource stream); a client POLLS / conditional-`GET`s instead. A scope MAY surface Intrinsic resources in an enumeration of the scope, but a client MUST NOT depend on their presence or absence there. (Interim — first-class versioning of Intrinsics stays available if a later need appears.)
-/// normative: The wire answers for an `Intrinsic` resource are fixed. A `show` pinned to a `rev` (by `?revision=` or a ref that pins `rev`) faults `400` (`invalid-parameter`), at any `rev`, the current one included. `revisions` of it faults `400` (`invalid-parameter`) too. A reference to an Intrinsic never carries `rev`. A conditional `show` with `If-None-Match: "<rev>"` answers `304 Not Modified` when the validator is unchanged, and the current representation otherwise.
+/// normative: Export (the primitive) includes only `durable` resources; `StorageClass` is per-resource, so a `durable` scope MAY hold individual `ephemeral` resources, and an `ephemeral` resource is local state that is NEVER included in an export stream; `intrinsic` is computed by the service, not stored.
+/// normative: An `intrinsic` resource (computed, not stored — e.g. `/sys/capabilities` and the changefeed `/sys/changes`; an `Alias` is NOT Intrinsic — it is stored client data, [[core.lumen#Alias]]) carries a CONTENT-DERIVED validator `rev`, so a conditional `show` / `If-None-Match` on it is meaningful — that is the intended way to detect a change (e.g. a capability change). That `rev` is NOT a revision: an Intrinsic keeps no `revisions` history and is not pinnable through a pinned read. The validator `rev` is present even on an `unversioned` scope; it is the one stated exception to `rev` being absent there ([[core.lumen#RevisionModel]]). Intrinsic changes are NOT emitted on the changefeed (`/sys/changes` is the stored-resource stream); a client POLLS / conditional-`GET`s instead. A scope MAY surface Intrinsic resources in an enumeration of the scope, but a client MUST NOT depend on their presence or absence there. (Interim — first-class versioning of Intrinsics stays available if a later need appears.)
+/// normative: The wire answers for an `intrinsic` resource are fixed. A `show` pinned to a `rev` (by `?revision=` or a ref that pins `rev`) faults `400` (`invalid-parameter`), at any `rev`, the current one included. `revisions` of it faults `400` (`invalid-parameter`) too. A reference to an Intrinsic never carries `rev`. A conditional `show` with `If-None-Match: "<rev>"` answers `304 Not Modified` when the validator is unchanged, and the current representation otherwise.
 /// normative: Whether revisions are kept is a SCOPE-WIDE property, not per-resource: a scope's `revisionModel` ([[core.lumen#RevisionModel]], advertised in discovery) is `versioned` (mints revisions; write refs `pinned`) or `unversioned` (mints none; write refs relax to `unpinned`). StorageClass is orthogonal — it says only whether a resource is persisted.
 type StorageClass = union {
   /// description: Replicated and exported (persisted).
-  Durable
+  "durable"
   /// description: Local and never exported.
-  Ephemeral
+  "ephemeral"
   /// description: Computed by the service, not stored.
-  Intrinsic
+  "intrinsic"
 }
 
 ## Timestamp
@@ -299,7 +299,7 @@ type rel<F, T> is Bead { source: ref<F>, target: ref<T>, ...: any }
 
 ## Alias
 /// description: A named pointer — a second name for a resource.
-/// normative: An `Alias` is an ordinary Bead at `sys/aliases/{name}` — STORED client data, never `Intrinsic` ([[core.lumen#StorageClass]]): it is exported, its changes appear on the changefeed, and under `versioned` repointing mints a revision, so an alias carries its own history. It is managed entirely through the existing primitives, addressed directly at `sys/aliases/{name}` — `create` with an EXACT `requestedId` binds a new name (fail-if-exists, as everywhere: `identity-taken` on a live name), `put` binds or repoints it (a bare `put` is the upsert; under `If-None-Match: *` it binds only when the name is free and faults `identity-taken` on a live name — UNIQUENESS below; [[core.lumen#put]]), `patch` repoints it, `delete` removes it, `show` reads it, and `enumerate` (filtered to aliases and on `target`) finds the names that point at a resource. An alias's name is always chosen by the caller: a `create` under `sys/aliases/` with no `requestedId`, or with the `prefix` arm, is refused `invalid-parameter` (400). These are the only writes sanctioned under the reserved `sys` root ([[core.lumen#PathString]]), and only while the scope advertises `aliases`. `target` is a SOFT reference: a deleted target is not rewritten, so an unpinned alias then resolves to the target's tombstone and faults `410 Gone`.
+/// normative: An `Alias` is an ordinary Bead at `sys/aliases/{name}` — STORED client data, never `intrinsic` ([[core.lumen#StorageClass]]): it is exported, its changes appear on the changefeed, and under `versioned` repointing mints a revision, so an alias carries its own history. It is managed entirely through the existing primitives, addressed directly at `sys/aliases/{name}` — `create` with an EXACT `requestedId` binds a new name (fail-if-exists, as everywhere: `identity-taken` on a live name), `put` binds or repoints it (a bare `put` is the upsert; under `If-None-Match: *` it binds only when the name is free and faults `identity-taken` on a live name — UNIQUENESS below; [[core.lumen#put]]), `patch` repoints it, `delete` removes it, `show` reads it, and `enumerate` (filtered to aliases and on `target`) finds the names that point at a resource. An alias's name is always chosen by the caller: a `create` under `sys/aliases/` with no `requestedId`, or with the `prefix` arm, is refused `invalid-parameter` (400). These are the only writes sanctioned under the reserved `sys` root ([[core.lumen#PathString]]), and only while the scope advertises `aliases`. `target` is a SOFT reference: a deleted target is not rewritten, so an unpinned alias then resolves to the target's tombstone and faults `410 Gone`.
 /// normative: A NAME IS AN ID. `{name}` is everything after `sys/aliases/` and, like any id, MAY contain `/`: the binding at `sys/aliases/foo/bar/quux` makes `foo/bar/quux` a second name, so `GET /foo/bar/quux` resolves through it. Resolution matches the WHOLE id, never a prefix — an alias named `foo` does not capture `foo/bar`, and a resource at `foo/bar` does not block an alias named `foo`. A name whose first segment is reserved (`sys`, `bdp`) cannot be bound: it is refused `invalid-parameter` (400).
 /// normative: THE OVERLAY (resolution, not an operation). When the scope advertises `aliases`, id resolution gains one step: a bare scope-root id that names an `Alias` resolves THROUGH it to the alias's `target` before the operation runs. So `show`, `put`, `patch` and `delete` on an alias name act on the TARGET, and a read returns the target's `id`/`rev` — the alias leaves no trace in the result. A guard follows the same resolution: `If-Match` and `?precondition=` are judged against the TARGET, after the hop. The one exception is `put` under `If-None-Match: *`, which asserts that the NAME is free and is judged BEFORE resolution — a live alias holds the name, so it faults `identity-taken` (UNIQUENESS below). The primitives are unchanged; only id resolution carries the extra hop. The binding itself is addressed directly at `sys/aliases/{name}`, never through the overlay, so `delete sys/aliases/{name}` removes the name while `delete {name}` deletes the target. Because a dereferenced read never reveals that a name was an alias, the two interrogations are explicit: a `show` on `sys/aliases/{name}` (present ⇒ it is an alias) and the filtered `enumerate` (the names that point at a target).
 /// normative: SINGLE HOP, SAME SCOPE. `target` names a resource in the alias's own scope and MUST NOT name another `Alias` — binding an alias whose target is a live alias is refused `invalid-parameter` (`400`), so chains and cycles are unrepresentable. The overlay resolves by TRANSPARENT REWRITE (no `3xx`): `GET {name}` is served as `GET {target}` and the reply carries `Content-Location: /{target}` naming the target's canonical id (a cache still keys on the request target URI, not on this header; an unsafe request invalidates the named URI per RFC 9111 §4.4). The reverse lookup — `enumerate` filtered on `target` — matches `target` against the canonical id string.
@@ -573,7 +573,7 @@ type Retention = union {
 ## Operation
 /// description: An operation-descriptor bead body — the call contract and the behavioural guarantees. Its resource is `rep<Operation>`.
 /// normative: The effect markers (`pure`/`safe`/`idempotent`/`atomic`) are three-valued — present = a known guarantee, absent = unknown. `pure` ⟹ `safe`; `pure:true` + `safe:false` is a rejectable contradiction. The Lumen surface callable keywords lower to these fields (`fn` ⇒ pure).
-/// normative: An `Operation` is itself a RESOURCE — `rep<Operation>` ([[core.lumen#rep]]) at its path-from-root. `show` on that path yields this descriptor (the `signature` and effect markers), so resolving then reading a callable is meaningful and a scope offering `call` HOSTS its callable operations as resources. Such a callable is TYPICALLY [[core.lumen#StorageClass]] `Intrinsic` — computed, not an authored stored bead — but it is a resource with a readable representation, not a bare verb; a call-only scope still hosts show-able `Operation` resources, so its resource traits describe them honestly.
+/// normative: An `Operation` is itself a RESOURCE — `rep<Operation>` ([[core.lumen#rep]]) at its path-from-root. `show` on that path yields this descriptor (the `signature` and effect markers), so resolving then reading a callable is meaningful and a scope offering `call` HOSTS its callable operations as resources. Such a callable is TYPICALLY [[core.lumen#StorageClass]] `intrinsic` — computed, not an authored stored bead — but it is a resource with a readable representation, not a bare verb; a call-only scope still hosts show-able `Operation` resources, so its resource traits describe them honestly.
 type Operation is PackageMember {
   /// description: The call contract.
   signature:       Signature
@@ -707,7 +707,7 @@ type Problem = {
 /// normative: Addressing — `call` targets an Operation by its path-from-root (its resource id); `operation: ref<Operation>` resolves to that path, and the client does NOT materialize an Operation bead first. There is NO special short call form: any resolvable Operation is callable at its own path-from-root — an INSTALLED package member at its `/sys/packages/<binding>/<name…>` address ([[core.lumen#PathString]]), or a stored / transiently-created operation at its own id. A transient operation is callable the same way and by definition sits OUTSIDE `/sys/packages` (it is not installed), so `/sys/packages` is where installed packages live, never a precondition for `call`. (How a stored operation carries its mounted behaviour is deferred — the speculative `implementation` carrier was removed from [[core.lumen#Operation]] this increment, re-addable non-breaking once the stored-operation story is specced.)
 /// normative: SUCCESS STATUS. A synchronous `call` that succeeds returns `200` carrying the `success` `Outcome` — ALWAYS `200`, even when the operation mints a resource. An operation whose [[core.lumen#Operation]] `creates` is true returns the created resource (its `ref` / representation) INSIDE the success `Outcome`, never via a `201` / `Location`; `creates` is descriptive metadata, not a status selector. A client branches on the `Outcome` arm, not on `200`-vs-`201`. `call` never returns a `Location`.
 /// normative: CALLER CREDENTIAL TERMINATES AT THE SERVICE. `call` does NOT forward the caller's credential to a system the operation fronts: a BDP service authenticates to any upstream under its OWN identity. The caller's identity propagates only as attested [[core.lumen#CallerProvenance]] (the `provenance` part of a [[core.lumen#Request]]), never as a relayed token. Per-caller end-to-end delegation — passing the caller's own credential through to an upstream — is a future capability, deferred to 0.2.4.
-/// normative: AN OPERATION MAY RETURN A CHANNEL. An operation whose result is a sequence MAY deliver all or part of it through a channel the service creates for that call, naming the channel in its result with a `ref<Channel>`; the caller reads it with `pull` ([[core.lumen#pull]]). Such a channel is a `source`, is `finite` ([[core.lumen#Channel]]) and is `Ephemeral` ([[core.lumen#StorageClass]]), so it is never exported. A position it has delivered is fixed: a later read of that position delivers the same item, at the same place in the sequence.
+/// normative: AN OPERATION MAY RETURN A CHANNEL. An operation whose result is a sequence MAY deliver all or part of it through a channel the service creates for that call, naming the channel in its result with a `ref<Channel>`; the caller reads it with `pull` ([[core.lumen#pull]]). Such a channel is a `source`, is `finite` ([[core.lumen#Channel]]) and is `ephemeral` ([[core.lumen#StorageClass]]), so it is never exported. A position it has delivered is fixed: a later read of that position delivers the same item, at the same place in the sequence.
 /// normative: ENDED IS NOT RETIRED. A finite channel that has ended stays readable until the service retires it: a read after the end delivers nothing and carries no resume position (on `page`, an empty `Page` with no `cursor`). The service MAY retire a channel an operation returned once it has ended, or when it has gone unread for a time the service chooses; a `pull` of a retired channel faults `resource-erased` (`410`), and the caller invokes the operation again.
 
 /// openapi = { operationId = "call", method = "POST", pathItem = "operation", tags = ["Core"], request = { contentType = "application/json", schema = "Request" }, responses = [ { status = 200, schema = "Reply", description = "ok" }, { status = 409, schema = "Reply", description = "declared failure — branch on the arm" } ], problem = { status = [400,404,410] } }
@@ -830,7 +830,7 @@ idempotent command delete(
 ## enumerate
 /// bdp = { kind = "primitive", primitive = "enumerate" }
 /// description: Enumerate the scope — its first matching resources, and a channel holding them all.
-/// normative: A CHANNEL FACTORY. `enumerate` answers with a [[core.lumen#Page]]: the first matching members in `items` and, when more remain, a `channel` holding EVERY match from the first, read with `pull` ([[core.lumen#pull]]), with a `cursor`, the position in that channel just after `items`. The caller continues with `pull` and `after` set to that cursor; a `pull` with no `after` starts at the channel's first member. The channel is a `source`, is `finite` and is `Ephemeral`, as an operation's result channel is ([[core.lumen#call]]): a position it has delivered is fixed, and it ends after its last member. A `pull` after the end reads empty, and a `pull` from the beginning or from a cursor it issued reads as before, until the service retires the channel, after which a `pull` of it faults `410` (`resource-erased`). When every match fits in `items`, the answer names no channel and no cursor. `limit: 0` asks for no members: `items` is empty, the answer always names a channel, and it carries no cursor. The service SHOULD do no work for the channel until it is first read. The `channel` reference's `id` is the channel's resource id: the caller reads it at `/{id}/-/pull`.
+/// normative: A CHANNEL FACTORY. `enumerate` answers with a [[core.lumen#Page]]: the first matching members in `items` and, when more remain, a `channel` holding EVERY match from the first, read with `pull` ([[core.lumen#pull]]), with a `cursor`, the position in that channel just after `items`. The caller continues with `pull` and `after` set to that cursor; a `pull` with no `after` starts at the channel's first member. The channel is a `source`, is `finite` and is `ephemeral`, as an operation's result channel is ([[core.lumen#call]]): a position it has delivered is fixed, and it ends after its last member. A `pull` after the end reads empty, and a `pull` from the beginning or from a cursor it issued reads as before, until the service retires the channel, after which a `pull` of it faults `410` (`resource-erased`). When every match fits in `items`, the answer names no channel and no cursor. `limit: 0` asks for no members: `items` is empty, the answer always names a channel, and it carries no cursor. The service SHOULD do no work for the channel until it is first read. The `channel` reference's `id` is the channel's resource id: the caller reads it at `/{id}/-/pull`.
 /// normative: THE SELECTION TRAVELS ONCE. `where`, `sort` and the projection are sent on the `enumerate` request and checked there; a fault in any of them is raised by `enumerate`, never by a later `pull`. Every member the channel delivers matches that `where`, follows that order and carries that projection. A `pull` carries only a position and a window size.
 /// normative: An `enumerate` answer MUST carry `Cache-Control: no-store`: each request opens its own channel, so a cached answer would name a channel opened for another caller. `enumerate` changes no resource, so it is safe and is served by `GET`.
 /// normative: A scope that offers `enumerate` offers `pull` on the channels its enumerations open, even where it offers no other channel.
@@ -859,7 +859,7 @@ fn enumerate(
 ## revisions
 /// bdp = { kind = "primitive", primitive = "revisions" }
 /// description: The history of one resource — its first revisions, and a channel holding them all.
-/// normative: `revisions` is a channel factory, as `enumerate` is ([[core.lumen#enumerate]]), and follows its rules for the channel, the cursor and `limit` (`0` opens the channel only; below `0` faults `400` `invalid-parameter`): it answers with a [[core.lumen#ResourcePage]], the first revisions in `items` and, when more remain or `limit` is `0`, a finite, `Ephemeral` channel holding every revision from the first, read with `pull`, with a `cursor` where `items` stops. The projection travels once, on the `revisions` request; a `pull` carries only a position and a window size. The answer MUST carry `Cache-Control: no-store`.
+/// normative: `revisions` is a channel factory, as `enumerate` is ([[core.lumen#enumerate]]), and follows its rules for the channel, the cursor and `limit` (`0` opens the channel only; below `0` faults `400` `invalid-parameter`): it answers with a [[core.lumen#ResourcePage]], the first revisions in `items` and, when more remain or `limit` is `0`, a finite, `ephemeral` channel holding every revision from the first, read with `pull`, with a `cursor` where `items` stops. The projection travels once, on the `revisions` request; a `pull` carries only a position and a window size. The answer MUST carry `Cache-Control: no-store`.
 /// openapi = { operationId = "revisions", method = "GET", pathItem = "resource", tags = ["Core"], params = { include = { in = "query", schema = "[JsonPointer]", required = false }, omit = { in = "query", schema = "[JsonPointer]", required = false }, expand = { in = "query", schema = "[LocalName]", required = false }, select = { in = "query", schema = "selector", required = false }, limit = { in = "query", schema = "number", required = false } }, success = { status = 200, schema = "ResourcePage" }, problem = { status = [400,404] } }
 fn revisions(
     /// description: The resource whose history to read.
@@ -1015,54 +1015,54 @@ type ChangeEnvelope = {
 
 ## ResourceChange
 /// description: What the resource arms (Created / Updated / Deleted) add to [[core.lumen#ChangeEnvelope]].
-type ResourceChange = {
-  ...ChangeEnvelope,
+type ResourceChange is ChangeEnvelope {
   /// description: The changed resource — { scope, id, rev }; `rev` is the new (or tombstone) revision.
   subject:           ResourceId,
   /// description: The subject's type path (= `type.id`), denormalized for filtering.
   subjectType?:      PathString,
   /// description: The authoritative body that defines the subject's type — a document or registry, denormalized. Absent ⇒ ad-hoc.
-  subjectAuthority?: Authority
+  subjectAuthority?: Authority,
+  ...: any
 }
 
 ## Created
 /// description: A resource admitted. Full post-image; its provenance is the representation's provenance.
-type Created = {
-  ...ResourceChange,
+type Created is ResourceChange {
   /// description: The full post-image of the new resource; its provenance is the change's provenance.
-  representation: Resource
+  representation: Resource,
+  ...: any
 }
 
 ## Updated
 /// description: A resource changed.
-type Updated = {
-  ...ResourceChange,
+type Updated is ResourceChange {
   /// description: The change payload — a full post-image or a patch delta (see [[core.lumen#ChangeContent]]).
-  content: ChangeContent
+  content: ChangeContent,
+  ...: any
 }
 
 ## Deleted
 /// description: A resource retired — the tombstone. No post-image, so provenance is explicit; `subject.rev` is the tombstone revision.
-type Deleted = {
-  ...ResourceChange,
+type Deleted is ResourceChange {
   /// description: Explicit provenance for the retirement — there is no post-image to carry it.
-  provenance: Provenance
+  provenance: Provenance,
+  ...: any
 }
 
 ## CallEnter
 /// description: An operation frame opened — the open boundary of an unsafe call on the changefeed.
-type CallEnter = {
-  ...ChangeEnvelope,
+type CallEnter is ChangeEnvelope {
   /// description: The operation whose frame opened.
-  operation: ref<Operation>
+  operation: ref<Operation>,
+  ...: any
 }
 
 ## CallLeave
 /// description: An operation frame closed — the close boundary of an unsafe call.
-type CallLeave = {
-  ...ChangeEnvelope,
+type CallLeave is ChangeEnvelope {
   /// description: How the call settled — the domain Result or a non-domain fate, with its value.
-  outcome: Outcome<any, any>
+  outcome: Outcome<any, any>,
+  ...: any
 }
 
 ## ChangeContent
@@ -1308,7 +1308,7 @@ type CoreCapabilities = {
 /// description: A scope's scope-wide traits — the capabilities that are not per-primitive.
 /// normative: THE SCOPE-WIDE TRAITS DO NOT COMBINE FREELY. `versioned` ([[core.lumen#RevisionModel]]) with `reusable` ([[core.lumen#IdModel]]) is FORBIDDEN, and a scope MUST NOT advertise that pair. Such a scope would keep a tombstone revision and then re-admit the id, so [[core.lumen#revisions]] at that id would answer with the history of TWO unrelated resources — contradicting its own definition, "the history of one resource" — and the `previousRevision` chain, the basis for compensation, would walk across the boundary into a resource the caller never named. A pinned `show` under `?revision=` would likewise resolve one id to two different resources. The prohibition is a consequence of what a revision chain MEANS, not of any implementation's behaviour. So `versioned` ⇒ `permanent`, and equivalently `reusable` ⇒ `unversioned`. The other three combinations are legal and each has its own read of `delete`'s `404` ([[core.lumen#delete]]): `versioned`+`permanent`, `unversioned`+`permanent`, `unversioned`+`reusable`.
 type ScopeCapabilities = {
-  /// description: Which persistence classes the scope can honor — a set over `Durable` / `Ephemeral`.
+  /// description: Which persistence classes the scope can honor — a set over `durable` / `ephemeral`.
   storageClasses: [StorageClass],
   /// description: Whether the scope mints revisions, scope-wide. See [[core.lumen#RevisionModel]].
   revisionModel:  RevisionModel,
