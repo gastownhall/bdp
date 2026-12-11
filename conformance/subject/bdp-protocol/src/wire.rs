@@ -962,16 +962,20 @@ pub struct WireCreateCaps {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WirePutCaps {
-    #[serde(rename = "ifMatch", default)] pub if_match: bool,
+    #[serde(rename = "ifRevision", default)] pub if_match: bool,
+    #[serde(default)] pub precondition: bool,
     #[serde(rename = "ifAbsent", default)] pub if_absent: bool,
+    #[serde(default)] pub revive: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WirePatchCaps {
-    #[serde(rename = "ifMatch", default)] pub if_match: bool,
+    #[serde(rename = "ifRevision", default)] pub if_match: bool,
+    #[serde(default)] pub precondition: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireDeleteCaps {
-    #[serde(rename = "ifMatch", default)] pub if_match: bool,
+    #[serde(rename = "ifRevision", default)] pub if_match: bool,
+    #[serde(default)] pub precondition: bool,
     // #515: referential-integrity is the whole feature's advertisement — a scope that enforces it at
     // all declares `referentialIntegrity: true`; `cascade`/`dryRun` are the two optional sub-modes a
     // caller may then request (RESTRICT is the default, needs no flag). A scope that advertises
@@ -1084,10 +1088,11 @@ impl WireCoreCapabilities {
                         idempotency_key: x.idempotency_key,
                     })
                 }
-                C::Put(x) => w.put = Some(WirePutCaps { if_match: x.if_match, if_absent: x.if_absent }),
-                C::Patch(x) => w.patch = Some(WirePatchCaps { if_match: x.if_match }),
+                C::Put(x) => w.put = Some(WirePutCaps { if_match: x.if_match, if_absent: x.if_absent, precondition: false, revive: false }),
+                C::Patch(x) => w.patch = Some(WirePatchCaps { if_match: x.if_match, precondition: false }),
                 C::Delete(x) => w.delete = Some(WireDeleteCaps {
                     if_match: x.if_match,
+                    precondition: false,
                     referential_integrity: x.referential_integrity,
                     cascade: x.cascade,
                     dry_run: x.dry_run,
@@ -1187,7 +1192,7 @@ impl WireCapabilitiesRep {
         let rev = format!("c{:016x}", std::hash::Hasher::finish(&hasher));
         Self {
             id: WireResourceId { scope: None, id: "sys/capabilities".to_string(), rev: Some(rev) },
-            r#type: "core/capabilities".to_string(),
+            r#type: "capabilities".to_string(),
             body,
             storage_class: "intrinsic".to_string(),
         }
