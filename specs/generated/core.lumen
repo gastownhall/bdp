@@ -173,6 +173,10 @@ type Authority is ResourceRef
 /// description: Opaque, open per-resource (or per-call) sidecar — data the protocol does not interpret.
 type Metadata { ...: any }
 
+## Markdown
+/// description: Human-readable text in Markdown (CommonMark), carried and never interpreted.
+type Markdown is string
+
 ## Provenance
 /// description: Who took part in the change that made a revision, how the Resource's present period began, and when.
 /// normative: Provenance is data, not evidence — Core does not claim it is true. It describes one change and is not copied forward (the sole exception is `inception`). `committedAt` and `inception` are server-supplied, never caller input; a request that changes nothing records none, and one request that mints several revisions records provenance on each. A service MUST NOT invent a principal to fill an absent role; a caller cannot supply `basis` (`channel-authenticated` is service-assigned only, and `authority` then names that service).
@@ -314,7 +318,11 @@ type Alias is Bead {
 type ParameterDeclaration {
   name:      string,
   type:      BeadSchema,
-  required?: bool
+  required?: bool,
+  /// description: What the parameter means, for a reader.
+  about?:    Markdown,
+  /// description: An open bag for tools (`extern.*` namespaces); BDP never interprets it.
+  metadata?: Metadata
 }
 
 ## BeadSchema
@@ -331,7 +339,8 @@ type BeadSchema is
                               pattern?: string, format?: string } }
   | Literal { value: any }
   | Record  { properties: [ { name: string, type: BeadSchema, required: bool,
-                              access?: "computed" | "readonly" } ], open: bool }
+                              access?: "computed" | "readonly",
+                              about?: Markdown, metadata?: Metadata } ], open: bool }
   | DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
   | Union   { options: [ BeadSchema ] }
   | Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
@@ -365,6 +374,7 @@ type TypeRef {
 
 ## PackageMember
 /// description: The abstract identity base shared by a package's three member kinds — a BeadType, an Operation, or a Channel.
+/// normative: A declaration's description lives in ONE place, its `about`: a package member's own `about`, a [[core.lumen#ParameterDeclaration]]'s, a `Record` property's ([[core.lumen#BeadSchema]]), and the return clause's ([[core.lumen#Signature]] `returns`). It is never copied into `metadata.about`. A `metadata` bag on any of them carries tool namespaces (`extern.*`) only. A scope serves a package member's `about` and every one of those bags VERBATIM, as the package declared them; BDP never interprets `extern`.
 /// normative: PackageMember is ABSTRACT. Its three refinements — [[core.lumen#BeadType]], [[core.lumen#Operation]] and [[core.lumen#Channel]] — are the MEMBER-TYPE axis (what `reflect`'s `--member-type` filter and an `isType` query key on); every member is one of the three, and types refine further BENEATH each (a relationship type, for one, is a [[core.lumen#RelationshipType]] `is BeadType`). Like [[core.lumen#Bead]] it is a VACUOUS marker that contributes NO type-path segment: a type `is PackageMember` roots its own path exactly as `is Bead` does, so `BeadType` / `Operation` / `Channel` keep the bare type-paths `"beadtype"` / `"operation"` / `"channel"` (the base adds no `"package-member/"` prefix).
 /// normative: `packageAuthority` + `memberName` are the member's own IDENTITY — WHO this member is, not a reference TO a type. A [[core.lumen#TypeRef]] that CITES this member carries the same values in its `(authority, type)`, but a TypeRef is a REFERENCE (a citation) while these are IDENTITY: the DISTINGUISHED names mark that difference so the two roles never collapse — identity is what the member IS, a TypeRef is a pointer to it. `packageAuthority` (the member's authoritative body — a URL; absent ⇒ relative / in-document) is likewise DISTINCT from the bead's ENVELOPE `authority`, which classifies the bead itself (type `"beadtype"` / `"operation"` / `"channel"` under the defining authority): the two are the one authority CONCEPT ([[core.lumen#Authority]]) borne by two different SUBJECTS — the member vs. the bead's own classification — not two kinds of authority. A member's local BeadID is its ADDRESS (rebindable); this identity is PORTABLE, and cross-scope references name it, never the local id.
 /// normative: All three members share ONE name namespace per authoritative body — the member-type (BeadType / Operation / Channel) is a FACET, not a path segment — so `packageAuthority` + `memberName` identify ANY member uniformly: for a BeadType `memberName` is the type-path a `ref<T>` resolves through; for an Operation / Channel it is the op / channel path in the same namespace.
@@ -373,6 +383,8 @@ type PackageMember is Bead {
   packageAuthority?: Authority
   /// description: The member's own hierarchical name within its authority — its IDENTITY, not a reference.
   memberName:        PathString
+  /// description: What the member is and does, for a reader.
+  about?:            Markdown
 }
 
 ## BeadType
@@ -596,6 +608,8 @@ type Signature {
   success?:    BeadSchema
   /// description: The declared failure type (E).
   failure?:    BeadSchema
+  /// description: The return clause as a whole — its description and tool bag.
+  returns?:    { about?: Markdown, metadata?: Metadata }
   /// description: Whether the operation mints a resource — informational metadata only.
   creates?:    bool
 }

@@ -1295,6 +1295,10 @@
         "properties": {},
         "additionalProperties": true
       },
+      "Markdown": {
+        "description": "Human-readable text in Markdown (CommonMark), carried and never interpreted.",
+        "type": "string"
+      },
       "Provenance": {
         "description": "Who took part in the change that made a revision, how the Resource's present period began, and when.",
         "type": "object",
@@ -1505,6 +1509,12 @@
           },
           "required": {
             "type": "boolean"
+          },
+          "about": {
+            "$ref": "#/components/schemas/Markdown"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/Metadata"
           }
         },
         "required": [
@@ -1607,6 +1617,12 @@
                         "computed",
                         "readonly"
                       ]
+                    },
+                    "about": {
+                      "$ref": "#/components/schemas/Markdown"
+                    },
+                    "metadata": {
+                      "$ref": "#/components/schemas/Metadata"
                     }
                   },
                   "required": [
@@ -1843,6 +1859,9 @@
           },
           "memberName": {
             "$ref": "#/components/schemas/PathString"
+          },
+          "about": {
+            "$ref": "#/components/schemas/Markdown"
           }
         },
         "required": [
@@ -1859,6 +1878,9 @@
           },
           "memberName": {
             "$ref": "#/components/schemas/PathString"
+          },
+          "about": {
+            "$ref": "#/components/schemas/Markdown"
           },
           "refines": {
             "$ref": "#/components/schemas/TypeRef"
@@ -1891,6 +1913,9 @@
           },
           "memberName": {
             "$ref": "#/components/schemas/PathString"
+          },
+          "about": {
+            "$ref": "#/components/schemas/Markdown"
           },
           "refines": {
             "$ref": "#/components/schemas/TypeRef"
@@ -2121,6 +2146,9 @@
           "memberName": {
             "$ref": "#/components/schemas/PathString"
           },
+          "about": {
+            "$ref": "#/components/schemas/Markdown"
+          },
           "pushSchema": {
             "$ref": "#/components/schemas/BeadSchema"
           },
@@ -2215,6 +2243,9 @@
           "memberName": {
             "$ref": "#/components/schemas/PathString"
           },
+          "about": {
+            "$ref": "#/components/schemas/Markdown"
+          },
           "signature": {
             "$ref": "#/components/schemas/Signature"
           },
@@ -2252,6 +2283,18 @@
           },
           "failure": {
             "$ref": "#/components/schemas/BeadSchema"
+          },
+          "returns": {
+            "type": "object",
+            "properties": {
+              "about": {
+                "$ref": "#/components/schemas/Markdown"
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/Metadata"
+              }
+            },
+            "additionalProperties": false
           },
           "creates": {
             "type": "boolean"

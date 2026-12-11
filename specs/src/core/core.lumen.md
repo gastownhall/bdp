@@ -653,6 +653,15 @@ type Authority is ResourceRef
 type Metadata { ...: any }
 ```
 
+#### `Markdown`
+
+Human-readable text in Markdown (CommonMark). Core carries it and never interprets it.
+
+```lumen!
+---: Human-readable text in Markdown (CommonMark), carried and never interpreted.
+type Markdown is string
+```
+
 #### `Provenance`
 
 Who took part in the change that made a revision, how the Resource's present period began, and when. `previousRevision` is the before-image pointer — the basis for compensation — and rides in the post-image, so a ChangeEvent carries it for free.
@@ -1124,14 +1133,18 @@ refinement vs union: refinement (`is`) = open type hierarchy, path-addressed;
 
 #### `ParameterDeclaration`
 
-One parameter of an operation — its name, its type, and whether it is required. A default value is NOT a core concern; it is a CLI surface hint carried outside the protocol.
+One parameter of an operation — its name, its type, whether it is required, its description, and an open bag for tools. A default value is NOT a core concern; it is a CLI surface hint, and a tool that wants one carries it in the parameter's `metadata`.
 
 ```lumen!
 ---: One parameter of an operation — its name, its type, and whether it is required.
 type ParameterDeclaration {
   name:      string,
   type:      BeadSchema,
-  required?: bool
+  required?: bool,
+  ---: What the parameter means, for a reader.
+  about?:    Markdown,
+  ---: An open bag for tools (`extern.*` namespaces); BDP never interprets it.
+  metadata?: Metadata
 }
 ```
 
@@ -1162,7 +1175,8 @@ type BeadSchema is
                               pattern?: string, format?: string } }
   | Literal { value: any }
   | Record  { properties: [ { name: string, type: BeadSchema, required: bool,
-                              access?: "computed" | "readonly" } ], open: bool }
+                              access?: "computed" | "readonly",
+                              about?: Markdown, metadata?: Metadata } ], open: bool }
   | DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
   | Union   { options: [ BeadSchema ] }
   | Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
@@ -1303,14 +1317,23 @@ type PackageMember is Bead {
   packageAuthority?: Authority
   ---: The member's own hierarchical name within its authority — its IDENTITY, not a reference.
   memberName:        PathString
+  ---: What the member is and does, for a reader.
+  about?:            Markdown
 }
 ```
 
 - `packageAuthority` — The member's authoritative body — a URL; the member's identity-authority (NOT the bead's envelope authority). Absent ⇒ relative / in-document.
 - `memberName` — The member's own hierarchical name within its authority — its IDENTITY, not a reference. For a BeadType this is the `type` a TypeRef cites.
+- `about` — What the member is and does, for a reader: an operation's, a type's or a channel's description.
 
 ##### Requirements
 
+- A declaration's description lives in ONE place, its `about`: a package member's own `about`, a
+  [[core.lumen#ParameterDeclaration]]'s, a `Record` property's ([[core.lumen#BeadSchema]]), and
+  the return clause's ([[core.lumen#Signature]] `returns`). It is never copied into
+  `metadata.about`. A `metadata` bag on any of them carries tool namespaces (`extern.*`) only.
+  A scope serves a package member's `about` and every one of those bags VERBATIM, as the package
+  declared them; BDP never interprets `extern`.
 - PackageMember is ABSTRACT. Its three refinements — [[core.lumen#BeadType]],
   [[core.lumen#Operation]] and [[core.lumen#Channel]] — are the MEMBER-TYPE axis (what `reflect`'s
   `--member-type` filter and an `isType` query key on); every member is one of the three, and
@@ -2047,11 +2070,14 @@ type Signature {
   success?:    BeadSchema
   ---: The declared failure type (E).
   failure?:    BeadSchema
+  ---: The return clause as a whole — its description and tool bag.
+  returns?:    { about?: Markdown, metadata?: Metadata }
   ---: Whether the operation mints a resource — informational metadata only.
   creates?:    bool
 }
 ```
 
+- `returns` — The return clause as a whole — its description and tool bag. For `Result<T, E>` it describes the outcome; each failure keeps its error type's own `about`.
 - `creates` — Whether the operation mints a resource — informational metadata only; the created resource is returned in the call's declared `success` `Outcome`, NOT via a `201`/`Location`. A `call` success is always `200`.
 
 **The call protocol: correlation, request/reply, result/outcome/problem.**

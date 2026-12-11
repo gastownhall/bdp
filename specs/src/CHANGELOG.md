@@ -11,6 +11,14 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Operations, parameters, properties and return clauses carry their description (#873).** A
+  package member (operation, type or channel), a `ParameterDeclaration`, a `BeadSchema` `Record`
+  property and the new `Signature.returns` each gain `about?: Markdown`; the last three also gain
+  `metadata?: Metadata`, an open bag for tool namespaces (`extern.*`). The description lives only in
+  `about`, never copied into `metadata.about`. A scope serves a package member's `about` and bags
+  verbatim and never interprets `extern`. New core type `Markdown` (a string). Additive: every new
+  member is optional. One new Core requirement.
+
 - **`StorageClass` is spelled as it travels: `"durable" | "ephemeral" | "intrinsic"`.** The source
   named the arms `Durable` / `Ephemeral` / `Intrinsic`; the wire was already lowercase. No schema,
   OpenAPI or catalog change. The two wire examples that showed `storageClass: Durable` now show

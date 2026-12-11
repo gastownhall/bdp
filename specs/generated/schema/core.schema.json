@@ -240,6 +240,10 @@
       "properties": {},
       "additionalProperties": true
     },
+    "Markdown": {
+      "description": "Human-readable text in Markdown (CommonMark), carried and never interpreted.",
+      "type": "string"
+    },
     "Provenance": {
       "description": "Who took part in the change that made a revision, how the Resource's present period began, and when.",
       "type": "object",
@@ -450,6 +454,12 @@
         },
         "required": {
           "type": "boolean"
+        },
+        "about": {
+          "$ref": "#/$defs/Markdown"
+        },
+        "metadata": {
+          "$ref": "#/$defs/Metadata"
         }
       },
       "required": [
@@ -552,6 +562,12 @@
                       "computed",
                       "readonly"
                     ]
+                  },
+                  "about": {
+                    "$ref": "#/$defs/Markdown"
+                  },
+                  "metadata": {
+                    "$ref": "#/$defs/Metadata"
                   }
                 },
                 "required": [
@@ -788,6 +804,9 @@
         },
         "memberName": {
           "$ref": "#/$defs/PathString"
+        },
+        "about": {
+          "$ref": "#/$defs/Markdown"
         }
       },
       "required": [
@@ -804,6 +823,9 @@
         },
         "memberName": {
           "$ref": "#/$defs/PathString"
+        },
+        "about": {
+          "$ref": "#/$defs/Markdown"
         },
         "refines": {
           "$ref": "#/$defs/TypeRef"
@@ -836,6 +858,9 @@
         },
         "memberName": {
           "$ref": "#/$defs/PathString"
+        },
+        "about": {
+          "$ref": "#/$defs/Markdown"
         },
         "refines": {
           "$ref": "#/$defs/TypeRef"
@@ -1066,6 +1091,9 @@
         "memberName": {
           "$ref": "#/$defs/PathString"
         },
+        "about": {
+          "$ref": "#/$defs/Markdown"
+        },
         "pushSchema": {
           "$ref": "#/$defs/BeadSchema"
         },
@@ -1160,6 +1188,9 @@
         "memberName": {
           "$ref": "#/$defs/PathString"
         },
+        "about": {
+          "$ref": "#/$defs/Markdown"
+        },
         "signature": {
           "$ref": "#/$defs/Signature"
         },
@@ -1197,6 +1228,18 @@
         },
         "failure": {
           "$ref": "#/$defs/BeadSchema"
+        },
+        "returns": {
+          "type": "object",
+          "properties": {
+            "about": {
+              "$ref": "#/$defs/Markdown"
+            },
+            "metadata": {
+              "$ref": "#/$defs/Metadata"
+            }
+          },
+          "additionalProperties": false
         },
         "creates": {
           "type": "boolean"
