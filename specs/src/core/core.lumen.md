@@ -4151,12 +4151,15 @@ type EnumerateCaps = {
     Whether the compact `?where=` dialect is accepted, in addition to the URL-encoded JSON Filter
     floor every scope accepts.
   compactFilter: bool,
+  ---: The `matches` modes the scope honours, when it says; absent, only `conditions` is known.
+  matchModes?: [ "substring" | "glob" | "regex" ],
   ---: The maximum page size, when capped.
   maxLimit?:  integer
 }
 ```
 
 - `sort` — Whether server-side `sort` (the `?sort=` ordering param, a `[SortKey]`) is offered. A scope advertising `false` faults `400` (`invalid-parameter`) on a `sort` request; one advertising `true` MUST honor the ordering and MUST NOT silently ignore it (the advertised-capability-governs-behaviour rule, [[core.lumen#CoreCapabilities]]).
+- `matchModes` — optional. Present, it lists exactly the `matches` modes (`using`) the scope honours, and a `matches` in an unlisted mode faults `400` (`invalid-parameter`). Absent, a client knows nothing beyond `conditions`: a scope advertising `matches` may still decline a mode. A write's `precondition` takes the same modes, because its operators are a subset of `conditions`. It is the one sub-option a scope may advertise (D.8's `400` row).
 
 #### `ConditionKind`
 
@@ -4703,7 +4706,9 @@ The body is the value alone; the context rides in the headers.
   under an advertised kind, a `select` on a read whose caps carry no `selector`, a per-op
   `filter` with no advertisement, an import `idRoot`. BDP deliberately does not advertise
   support at this sub-capability granularity — a client sends and may be declined rather
-  than discovery carrying every sub-option — so a missing advertisement does not change
+  than discovery carrying every sub-option — with ONE exception: a scope MAY list the
+  `matches` modes it honours in [[core.lumen#EnumerateCaps]] `matchModes`, and a mode it does
+  not list is declined the same way. A missing advertisement does not change
   the fault, only a client's ability to predict it: the option is IN the operation's
   vocabulary and simply unsupported, so it declines `invalid-parameter`, not malformed.
   ("Declared" means the operation's SIGNATURE — the normative source for an input; a

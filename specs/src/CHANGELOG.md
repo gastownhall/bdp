@@ -11,6 +11,13 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **A scope may advertise which `matches` modes it takes (#818).** New optional
+  `EnumerateCaps.matchModes?: [ "substring" | "glob" | "regex" ]`. Present, it lists exactly the
+  modes the scope honours, and a `matches` in an unlisted mode faults `400`
+  (`invalid-parameter`); absent, a client knows nothing beyond `conditions`, as before. A write's
+  `precondition` takes the same modes. D.8's `400` row names it as the one sub-option a scope may
+  advertise. Wire change: one optional capability member. The provider kit accepts it, skips row
+  probes in an unlisted mode, and checks that one unlisted mode is declined.
 - **`temporarily-unavailable` joins `ProblemCode` (#615).** D.8 named it as the shape for a
   deliberate backpressure 503, but the closed `ProblemCode` list did not hold it, so no 5xx body
   validated as a `Problem`. It is now a Core code with its own D.8 `503` row, still off-surface

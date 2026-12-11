@@ -253,6 +253,7 @@ const capabilityRecords = {
     selector: "bool",
     sort: "bool",
     compactFilter: "bool",
+    "matchModes?": "matchModes",
     "maxLimit?": "bound",
   }, // core.lumen.md#EnumerateCaps
   pull: { sse: "bool", jsonl: "bool", filter: "bool", selector: "bool" }, // core.lumen.md#PullCaps
@@ -300,6 +301,14 @@ export function capabilities(value) {
             new Set(v).size === v.length &&
             v.every((k) => conditionKinds.includes(k)),
           "Invalid enumerate condition advertisement",
+        );
+      // core.lumen.md#EnumerateCaps `matchModes`: the `matches` modes the scope honours.
+      if (kind === "matchModes")
+        requireThat(
+          Array.isArray(v) &&
+            new Set(v).size === v.length &&
+            v.every((m) => ["substring", "glob", "regex"].includes(m)),
+          "Invalid enumerate matchModes advertisement",
         );
     }
   }

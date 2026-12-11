@@ -3639,6 +3639,16 @@
           "compactFilter": {
             "type": "boolean"
           },
+          "matchModes": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "substring",
+                "glob",
+                "regex"
+              ]
+            }
+          },
           "maxLimit": {
             "type": "integer"
           }

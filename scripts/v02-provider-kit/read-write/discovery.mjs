@@ -115,7 +115,7 @@ export const coreObligations = [
         );
       closedRecord(
         caps.core.enumerate,
-        ["conditions", "selector", "sort", "compactFilter", "maxLimit"],
+        ["conditions", "selector", "sort", "compactFilter", "matchModes", "maxLimit"],
         ["conditions", "selector", "sort", "compactFilter"],
         "EnumerateCaps",
       );
