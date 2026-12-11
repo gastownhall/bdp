@@ -153,6 +153,13 @@ type Rev is string
 - A `Rev` is opaque: compared for equality only, never parsed or inspected.
 - The revision changes exactly when the resource's state changes; a write that would leave the
   state unchanged mints no new revision (and produces no event).
+- A write leaves the state unchanged when the resource's representation (`type`, `authority`,
+  `body`, `metadata`) is EQUAL AS A JSON VALUE to its current one: object members are compared
+  without regard to order, insignificant whitespace is ignored, numbers are compared by numeric
+  value, and strings by their characters. Service-set envelope members and `computed`/`readonly`
+  members are left out of the comparison, as `put`'s closed input ignores them
+  ([[core.lumen#put]]). Stored bytes never decide it: a re-serialization changes no state, so it
+  mints no revision and produces no event.
 
 #### `RevResult`
 
@@ -2514,6 +2521,9 @@ Note: a separate id proposal was folded into the `resource` ref. The guards
 (ifRevision/ifAbsent/precondition) are request metadata — headers and the query
 string — so the body is only ever the resource. See the guard rule above.
 
+Whether a write "changes nothing" is decided as [[core.lumen#Rev]] states: the
+representation is equal as a JSON value to the current one. Stored bytes never decide it.
+
 ##### Requirements
 
 - `put` replaces resource state wholesale (a full-state write), NOT a merge.
@@ -2603,6 +2613,10 @@ command patch(
 
 - `patch` — The JSON Patch to apply — root-addressed over the rep (`/body`, `/metadata`, `/type`, `/authority`; the rest is read-only). This IS the request payload (`application/json-patch+json`); the guards below are not part of it.
 - `precondition` — State guard → `?precondition=`. Apply only if the current resource satisfies this Filter; else `precondition-failed`. Rides the query string, not the body.
+
+A patch that leaves the representation equal as a JSON value to the current one changes
+nothing, so it mints no revision and produces no event ([[core.lumen#Rev]]). Stored bytes
+never decide it.
 
 ##### Requirements
 

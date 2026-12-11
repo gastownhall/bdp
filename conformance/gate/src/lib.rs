@@ -2530,7 +2530,11 @@ mod tests {
         // `export`) before any capability check (#815): +1, counted, not yet registered. #594
         // REWORDS listCondition's absence line (absence is operator-keyed: `missing` matches it),
         // so it does not move the count. The denominator is unchanged.
-        const OBLIGATIONS: usize = 146;
+        //
+        // 146 -> 147: "unchanged" is decided by JSON value equality, never stored bytes (#816):
+        // +1 on `Rev`, counted, not yet registered. `put` and `patch` point to it in prose, so
+        // their registered lines are untouched. The denominator is unchanged.
+        const OBLIGATIONS: usize = 147;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
