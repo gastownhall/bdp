@@ -25,7 +25,8 @@ Draft changes toward the next release (pre-1.0, status: draft).
     resources, each settled as its own `UpdateOutcome` (statuses spelled as `DeleteOutcome`'s:
     `not-found` for an absent or retired target); `deleteResources`' guards; not atomic.
   - **New: `listResources`** (§3.8, CLI `list`): one bounded answer, `{ items, truncated }`;
-    `limit` defaults to 50, and `0` means up to `maxLimit`.
+    `limit` is at least 1 and defaults to 50; above `maxLimit` it is clamped, and a scope with
+    no `maxLimit` has no ceiling.
   - **New: `showHistory`** (§3.9, CLI `history`, also used by `bd versions`): one resource's
     revisions, newest first, `{ revisions, recording, truncated }`; `recording` is false on an
     `unversioned` scope instead of a fault.
