@@ -2295,8 +2295,7 @@
             "required": [
               "kind",
               "problem"
-            ],
-            "additionalProperties": false
+            ]
           },
           {
             "type": "object",
@@ -2308,7 +2307,6 @@
                 "const": "canceled"
               }
             },
-            "additionalProperties": false,
             "required": [
               "kind"
             ]
