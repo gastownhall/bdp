@@ -459,6 +459,18 @@ Opaque, open per-resource (or per-call) sidecar — data the protocol does not i
 type Metadata { ...: any }
 ```
 
+Human-readable text in Markdown (CommonMark). Core carries it and never interprets it.
+
+<a id="Markdown"></a>
+
+### `Markdown`
+
+Human-readable text in Markdown (CommonMark), carried and never interpreted.
+
+```lumen
+type Markdown is string
+```
+
 Who took part in the change that made a revision, how the Resource's present period began, and when. `previousRevision` is the before-image pointer — the basis for compensation — and rides in the post-image, so a ChangeEvent carries it for free.
 
 <a id="Provenance"></a>
@@ -816,7 +828,7 @@ cross-module: a foreign name never enters the path. A cross-module `is` makes th
 
 refinement vs union: refinement (`is`) = open type hierarchy, path-addressed; `union` = closed value-level sum type.
 
-One parameter of an operation — its name, its type, and whether it is required. A default value is NOT a core concern; it is a CLI surface hint carried outside the protocol.
+One parameter of an operation — its name, its type, whether it is required, its description, and an open bag for tools. A default value is NOT a core concern; it is a CLI surface hint, and a tool that wants one carries it in the parameter's `metadata`.
 
 <a id="ParameterDeclaration"></a>
 
@@ -828,7 +840,9 @@ One parameter of an operation — its name, its type, and whether it is required
 type ParameterDeclaration {
   name:      string,
   type:      BeadSchema,
-  required?: bool
+  required?: bool,
+  about?:    Markdown,
+  metadata?: Metadata
 }
 ```
 
@@ -837,6 +851,8 @@ type ParameterDeclaration {
 | `name` | `string` |  |
 | `type` | `BeadSchema` |  |
 | `required?` | `bool` |  |
+| `about?` | `Markdown` | What the parameter means, for a reader. |
+| `metadata?` | `Metadata` | An open bag for tools (`extern.*` namespaces); BDP never interprets it. |
 
 ```
 REFLECTION-INCREMENT (docs/design/reflection-beadtype.md §1): dropped `Nominal`
@@ -876,7 +892,8 @@ type BeadSchema is
                               pattern?: string, format?: string } }
   | Literal { value: any }
   | Record  { properties: [ { name: string, type: BeadSchema, required: bool,
-                              access?: "computed" | "readonly" } ], open: bool }
+                              access?: "computed" | "readonly",
+                              about?: Markdown, metadata?: Metadata } ], open: bool }
   | DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
   | Union   { options: [ BeadSchema ] }
   | Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
@@ -889,7 +906,7 @@ type BeadSchema is
 |---|---|
 | `Scalar { of: "string" \| "number" \| "integer" \| "bool" \| "bytes", constraints?: { minimum?: number, maximum?: number, exclusiveMinimum?: number, exclusiveMaximum?: number, multipleOf?: number, minLength?: integer, maxLength?: integer, pattern?: string, format?: string } }` |  |
 | `Literal { value: any }` |  |
-| `Record { properties: [ { name: string, type: BeadSchema, required: bool, access?: "computed" \| "readonly" } ], open: bool }` |  |
+| `Record { properties: [ { name: string, type: BeadSchema, required: bool, access?: "computed" \| "readonly", about?: Markdown, metadata?: Metadata } ], open: bool }` |  |
 | `DU { arms: [ { tag: string, payload?: BeadSchema } ] }` |  |
 | `Union { options: [ BeadSchema ] }` |  |
 | `Array { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }` |  |
@@ -970,6 +987,8 @@ The abstract identity base shared by a package's three member kinds — a BeadTy
 
 The abstract identity base shared by a package's three member kinds — a BeadType, an Operation, or a Channel.
 
+> **Normative.** A declaration's description lives in ONE place, its `about`: a package member's own `about`, a [ParameterDeclaration](#ParameterDeclaration)'s, a `Record` property's ([BeadSchema](#BeadSchema)), and the return clause's ([Signature](#Signature) `returns`). It is never copied into `metadata.about`. A `metadata` bag on any of them carries tool namespaces (`extern.*`) only. A scope serves a package member's `about` and every one of those bags VERBATIM, as the package declared them; BDP never interprets `extern`.
+
 > **Normative.** PackageMember is ABSTRACT. Its three refinements — [BeadType](#BeadType), [Operation](#Operation) and [Channel](#Channel) — are the MEMBER-TYPE axis (what `reflect`'s `--member-type` filter and an `isType` query key on); every member is one of the three, and types refine further BENEATH each (a relationship type, for one, is a [RelationshipType](#RelationshipType) `is BeadType`). Like [Bead](#Bead) it is a VACUOUS marker that contributes NO type-path segment: a type `is PackageMember` roots its own path exactly as `is Bead` does, so `BeadType` / `Operation` / `Channel` keep the bare type-paths `"beadtype"` / `"operation"` / `"channel"` (the base adds no `"package-member/"` prefix).
 
 > **Normative.** `packageAuthority` + `memberName` are the member's own IDENTITY — WHO this member is, not a reference TO a type. A [TypeRef](#TypeRef) that CITES this member carries the same values in its `(authority, type)`, but a TypeRef is a REFERENCE (a citation) while these are IDENTITY: the DISTINGUISHED names mark that difference so the two roles never collapse — identity is what the member IS, a TypeRef is a pointer to it. `packageAuthority` (the member's authoritative body — a URL; absent ⇒ relative / in-document) is likewise DISTINCT from the bead's ENVELOPE `authority`, which classifies the bead itself (type `"beadtype"` / `"operation"` / `"channel"` under the defining authority): the two are the one authority CONCEPT ([Authority](#Authority)) borne by two different SUBJECTS — the member vs. the bead's own classification — not two kinds of authority. A member's local BeadID is its ADDRESS (rebindable); this identity is PORTABLE, and cross-scope references name it, never the local id.
@@ -980,6 +999,7 @@ The abstract identity base shared by a package's three member kinds — a BeadTy
 type PackageMember is Bead {
   packageAuthority?: Authority
   memberName:        PathString
+  about?:            Markdown
 }
 ```
 
@@ -987,9 +1007,11 @@ type PackageMember is Bead {
 |---|---|---|
 | `packageAuthority?` | `Authority` | The member's authoritative body — a URL; the member's identity-authority (NOT the bead's envelope authority). |
 | `memberName` | `PathString` | The member's own hierarchical name within its authority — its IDENTITY, not a reference. |
+| `about?` | `Markdown` | What the member is and does, for a reader. |
 
 - `packageAuthority` — The member's authoritative body — a URL; the member's identity-authority (NOT the bead's envelope authority). Absent ⇒ relative / in-document.
 - `memberName` — The member's own hierarchical name within its authority — its IDENTITY, not a reference. For a BeadType this is the `type` a TypeRef cites.
+- `about` — What the member is and does, for a reader: an operation's, a type's or a channel's description.
 
 A type DEFINITION, reflected as a bead — a definition in the classical sense: the written-down structure of a type (`bodySchema`) together with its place in the refinement hierarchy (`refines` — the single parent type it specializes, from which `supertypes` is computed). Its resource is `rep<BeadType>`. A relationship type is defined by the [RelationshipType](#RelationshipType) refinement below, which adds the edge structure.
 
@@ -1527,6 +1549,7 @@ type Signature {
   parameters?: [ ParameterDeclaration ]
   success?:    BeadSchema
   failure?:    BeadSchema
+  returns?:    { about?: Markdown, metadata?: Metadata }
   creates?:    bool
 }
 ```
@@ -1536,8 +1559,10 @@ type Signature {
 | `parameters?` | `[ ParameterDeclaration ]` | The input record — the operation's parameter declarations. |
 | `success?` | `BeadSchema` | The success type (T). |
 | `failure?` | `BeadSchema` | The declared failure type (E). |
+| `returns?` | `{ about?: Markdown, metadata?: Metadata }` | The return clause as a whole — its description and tool bag. |
 | `creates?` | `bool` | Whether the operation mints a resource — informational metadata only. |
 
+- `returns` — The return clause as a whole — its description and tool bag. For `Result<T, E>` it describes the outcome; each failure keeps its error type's own `about`.
 - `creates` — Whether the operation mints a resource — informational metadata only; the created resource is returned in the call's declared `success` `Outcome`, NOT via a `201`/`Location`. A `call` success is always `200`.
 
 **The call protocol: correlation, request/reply, result/outcome/problem.**
