@@ -3,8 +3,9 @@
 #
 # Each `command`/`fn` operation in a pack is a CALLABLE — invoked via the generic
 # `call` primitive at POST /{path}/-/call, not a REST route of its own. This emits a
-# catalog enumerating every callable with: its element path (the op's `bdp.path`
-# metadata — required, never read out of prose), cli name, summary,
+# catalog enumerating every callable with: its element path (the module blocks it is
+# declared in, joined by `/` with its name, or the op's `bdp.path` metadata where present;
+# never read out of prose), cli name, summary,
 # parameters (name / type / required), the success return type, the effect markers
 # (safe/idempotent), and the declared error set (the E of `Result<T, E>`). Types are
 # recorded as their Lumen form (resolvable against the generated schema bundles).
@@ -23,6 +24,60 @@ src_path = sys.argv[1]
 out_path = sys.argv[2] if len(sys.argv) > 2 else None
 pack = os.path.splitext(os.path.basename(src_path))[0]
 src = open(src_path, encoding='utf-8').read().split('\n')
+
+
+def _braces(line):
+    """Net `{`/`}` on a code line, ignoring strings, comments and attribute lines."""
+    st = line.strip()
+    if st.startswith('//') or st.startswith('---'):
+        return 0
+    depth, in_str, esc = 0, False, False
+    for ch in line:
+        if in_str:
+            if esc: esc = False
+            elif ch == '\\': esc = True
+            elif ch == '"': in_str = False
+            continue
+        if ch == '"': in_str = True
+        elif ch == '{': depth += 1
+        elif ch == '}': depth -= 1
+    return depth
+
+
+MODULE_RE = re.compile(r'^\s*module\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*\{\s*$')
+
+
+def unwrap_modules(lines, outer=()):
+    """Lift the contents of `module name { … }` blocks out to the top level, dedented, and
+    return (lines, module path of each line). A file with no module block comes back as is."""
+    out, where, i = [], [], 0
+    while i < len(lines):
+        m = MODULE_RE.match(lines[i])
+        if not m:
+            out.append(lines[i]); where.append(outer); i += 1
+            continue
+        depth, j = 1, i + 1
+        while j < len(lines):
+            depth += _braces(lines[j])
+            if depth == 0:
+                break
+            j += 1
+        if depth != 0:
+            sys.exit(f"{src_path}: line {i + 1}: `module {m.group(1)}` is not closed")
+        if lines[j].strip() != '}':
+            sys.exit(f"{src_path}: line {j + 1}: put a module block's closing `}}` on a line of its own")
+        body = lines[i + 1:j]
+        indents = [len(l) - len(l.lstrip()) for l in body if l.strip()]
+        cut = min(indents) if indents else 0
+        inner, inner_where = unwrap_modules([l[cut:] for l in body],
+                                            outer + tuple(m.group(1).split('.')))
+        out += [''] + inner + ['']
+        where += [outer] + inner_where + [outer]
+        i = j + 1
+    return out, where
+
+
+src, src_module = unwrap_modules(src)
 
 # the CLI hint vocabulary (bdp#699 ruling, Brianna's bdp-cli layout). Until
 # specs/src/bdp-cli.lumen.md declares it, it is stated here.
@@ -64,7 +119,7 @@ def typed_default(raw, typ, where):
     t = typ.strip()
     if t.endswith('?'):
         t = t[:-1].strip()
-    base = re.split(r'[\s{<]', t, 1)[0]
+    base = re.split(r'[\s{<]', t, maxsplit=1)[0]
     try:
         if base == 'integer':
             return int(raw)
@@ -106,7 +161,7 @@ def split_top(s, sep=','):
     parts.append(buf)
     return [p.strip() for p in parts]
 
-OP_RE = re.compile(r'^(idempotent\s+|safe\s+)?(command|fn)\s+([A-Za-z_]\w*)')
+OP_RE = re.compile(r'^((?:(?:idempotent|safe|readonly|cacheable|atomic)\s+)*)(command|fn|operation)\s+([A-Za-z_]\w*)')
 
 # --- collect op declarations with their preceding /// description --------------
 ops = []
@@ -131,6 +186,7 @@ while i < n:
         i += 1; continue
     om = OP_RE.match(s)
     if om:
+        start = i
         body, bdepth = [], 0
         param_hints, pending = {}, {}
         while i < n:
@@ -156,8 +212,17 @@ while i < n:
             i += 1
         if pending:
             fail(f"operation {om.group(3)}: CLI hints {sorted(pending)} are not followed by a parameter")
+        module = src_module[start]
+        path = path_meta or ('/'.join(module + (om.group(3),)) if module else None)
+        # Inside modules, the CLI command is the path without its package, each segment's
+        # camelCase lowered to a dashed word (`issue/gate/addWaiter` is `gate add-waiter`),
+        # unless the source names it.
+        if module and not cli_name and 'name' not in op_hints:
+            cli_name = ' '.join(re.sub(r'(?<!^)(?=[A-Z])', '-', seg).lower()
+                                for seg in module[1:] + (om.group(3),))
+            op_hints['name'] = (json.dumps(cli_name), start + 1)
         ops.append({'markers': om.group(1), 'kind': om.group(2), 'name': om.group(3),
-                    'desc': desc, 'cli': cli_name, 'path': path_meta, 'body': body,
+                    'desc': desc, 'cli': cli_name, 'path': path, 'body': body,
                     'op_hints': op_hints, 'param_hints': param_hints})
         desc, cli_name, path_meta, op_hints = None, None, None, {}
         continue
@@ -208,7 +273,18 @@ def return_and_errors(ret):
 # never inferred from prose or defaulted from the op name -----------------------------
 missing = [op['name'] for op in ops if not op['path']]
 if missing:
-    sys.exit(f"{src_path}: callable(s) without `bdp.path` metadata: {', '.join(missing)}")
+    sys.exit(f"{src_path}: callable(s) outside any module block and without `bdp.path` metadata: "
+             f"{', '.join(missing)}")
+seen = {}
+for op in ops:
+    if op['path'] in seen:
+        sys.exit(f"{src_path}: `{seen[op['path']]}` and `{op['name']}` share the path `{op['path']}`")
+    seen[op['path']] = op['name']
+clis = {}
+for op in ops:
+    if op['cli'] and op['cli'] in clis:
+        sys.exit(f"{src_path}: `{clis[op['cli']]}` and `{op['name']}` are both the command `{op['cli']}`")
+    clis[op['cli']] = op['name']
 
 def cli_hints(op, params):
     """The operation's `metadata.extern.cli` block: op-level hints, `mount`, and `parameters`
@@ -285,8 +361,8 @@ for op in ops:
     entry = {
         "path": op['path'],
         "operation": op['name'],
-        "safe": op['kind'] == 'fn' or (op['markers'] or '').strip() == 'safe',
-        "idempotent": (op['markers'] or '').strip() == 'idempotent',
+        "safe": op['kind'] == 'fn' or bool({'safe', 'readonly'} & set((op['markers'] or '').split())),
+        "idempotent": 'idempotent' in (op['markers'] or '').split(),
     }
     # A safe callable is idempotent by definition (RFC 9110 §9.2.2: safe methods are
     # idempotent): repeating a read changes nothing. Emitting `safe: true, idempotent: false`

@@ -32,7 +32,8 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const generator = path.join(root, "scripts", "lumen-to-callables.py");
 const PACKAGES = ["issue", "memory", "ops", "stdlib"];
 const HINT = /^\s*\/\/\/ extern\.cli\.([\w.]+):\s*(.*?)\s*$/;
-const OP = /^(?:idempotent\s+|safe\s+)?(?:command|fn)\s+([A-Za-z_]\w*)/;
+const OP =
+  /^(?:(?:idempotent|safe|readonly|cacheable|atomic)\s+)*(?:command|fn|operation)\s+([A-Za-z_]\w*)/;
 
 /** The operation, parameter and record-field hints a lowered package source declares. */
 function sourceHints(pkg) {
@@ -263,6 +264,81 @@ for (const [label, hints, params, message] of [
 ]) {
   test(`the generator refuses ${label}`, () => {
     const r = run(op(hints, params));
+    assert.notEqual(r.status, 0, `${label} was accepted`);
+    assert.match(r.stderr, message);
+  });
+}
+
+// Module blocks (Brianna's proposal, approved by Donna 2026-12-11): an operation's path is its
+// module nesting joined by `/` with its name, and its command is that path without the package,
+// each camelCase segment lowered to a dashed word. `bdp.path` and `extern.cli.name` still win.
+function runModules(source) {
+  const dir = mkdtempSync(path.join(tmpdir(), "cli-modules-"));
+  writeFileSync(path.join(dir, "p.lumen"), source);
+  writeFileSync(path.join(dir, "p.lumen.md"), "---\nextern.cli.mount: /\n---\n# p\n");
+  const r = spawnSync(
+    "python3",
+    [generator, path.join(dir, "p.lumen"), path.join(dir, "p.json"), path.join(dir, "p.lumen.md")],
+    { encoding: "utf8" },
+  );
+  const catalog =
+    r.status === 0 ? JSON.parse(readFileSync(path.join(dir, "p.json"), "utf8")) : null;
+  return { r, catalog };
+}
+
+test("module paths, derived commands, readonly, and the overrides", () => {
+  const { r, catalog } = runModules(
+    [
+      "module issue {",
+      "  module gate {",
+      "    /// description: Add a waiter.",
+      "    operation addWaiter(gate: string, waiter: string) -> any",
+      "",
+      "    /// description: List waiters.",
+      "    readonly operation listWaiters(gate: string) -> any",
+      "",
+      "    /// description: Check gates.",
+      "    /// bdp.path: issue/gate/evaluate",
+      '    /// extern.cli.name: "gate check"',
+      "    operation checkGates() -> any",
+      "  }",
+      "}",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const got = catalog.callables.map((c) => [c.path, c.cli, c.safe, c.metadata.extern.cli.name]);
+  assert.deepEqual(got, [
+    ["issue/gate/addWaiter", "gate add-waiter", false, "gate add-waiter"],
+    ["issue/gate/listWaiters", "gate list-waiters", true, "gate list-waiters"],
+    ["issue/gate/evaluate", "gate check", false, "gate check"],
+  ]);
+});
+
+for (const [label, source, message] of [
+  [
+    "an operation outside any module with no bdp.path",
+    "/// description: Loose.\noperation loose() -> any\n",
+    /outside any module block/,
+  ],
+  [
+    "two operations with one path",
+    "module p {\n  /// description: A.\n  operation a() -> any\n\n  /// description: B.\n  /// bdp.path: p/a\n  operation b() -> any\n}\n",
+    /share the path `p\/a`/,
+  ],
+  [
+    "two operations with one command",
+    'module p {\n  module x {\n    /// description: A.\n    operation y() -> any\n  }\n\n  /// description: B.\n  /// extern.cli.name: "x y"\n  operation z() -> any\n}\n',
+    /both the command `x y`/,
+  ],
+  [
+    "an unclosed module",
+    "module p {\n  /// description: A.\n  operation a() -> any\n",
+    /is not closed/,
+  ],
+]) {
+  test(`the generator refuses ${label}`, () => {
+    const { r } = runModules(source);
     assert.notEqual(r.status, 0, `${label} was accepted`);
     assert.match(r.stderr, message);
   });
