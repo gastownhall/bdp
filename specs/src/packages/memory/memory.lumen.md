@@ -11,7 +11,7 @@ It also models the five relationships that connect them, and a command surface d
 
 This file is the source of truth. The generators read the declarations in the ` ```lumen! ` fences below, extracted in document order by `scripts/lumen-md-extract.py`. Everything outside those fences is prose and is not extracted. Inside the fences, every attribute is a `---` line of YAML (donnabox/lumen#47): `---: text` is a description (Markdown), and `---key: value` (no space after `---`) carries keyed metadata such as CLI hints. When it extracts the fences, `scripts/lumen-md-extract.py` lowers them to the one-line `/// key: value` form the generators read. That lowered form is also committed, generated, at `specs/generated/packages/memory.lumen`, for anyone who generates from it.
 
-Each declaration follows one layout: a heading naming it; a sentence or two of prose introducing it; its fence, which opens with the declaration's own short `---:` description and in which each field, parameter, union option and return clause carries its own `---:` description; then free-form prose. What a conforming service must do is stated separately, in the **requirements** that follow. A requirement is a prose section introduced by a ` ```yaml ` block carrying its `id`, `type: requirement`, and `applies-to` (the declarations it governs). Each one names a single testable constraint.
+Each declaration follows one layout: a heading naming it; a sentence or two of prose introducing it; its fence, which opens with the declaration's own short `---:` description and in which each field, parameter, union option and return clause carries its own `---:` description; then free-form prose. What a conforming service must do is stated separately, in the declaration's **Requirements** section: one heading per requirement, reading `[id] Title`, with the requirement's text below it. The id is the requirement's stable name; rewording the title or the text keeps it. A Requirements section under a section heading rather than a declaration applies to the declarations of that section. Each requirement names a single testable constraint.
 
 ## Where this package comes from
 
@@ -75,30 +75,16 @@ type Memory is Bead {
   status?: string,
 
   ---: |
-    Computed: the Memory's successor, if it has one (see [[#req.memory-superseded-by-computed]]).
+    Computed: the Memory's successor, if it has one (see [[#memory-superseded-by-computed]]).
   computed supersededBy: ref<SupersededBy>,
 }
 ```
 
-```yaml
-id: req.memory-no-relationship-fields
-type: requirement
-applies-to: ["#Memory"]
-```
+##### Requirements
 
-#### A Memory holds no relationship fields
+###### [memory-no-relationship-fields] A Memory holds no relationship fields
 
 A Memory holds no relationship fields. Its context pointers, its replacement and (for the Constraint subtypes) its obligations are `rel<F, T>` links (§1.3), not fields here. `createdAt`, `revision` and provenance live on the core envelope, not in the body.
-
-```yaml
-id: req.memory-superseded-by-computed
-type: requirement
-applies-to: ["#Memory", "#SupersededBy"]
-```
-
-#### `supersededBy` is computed
-
-`supersededBy` is computed: it is the projection of this Memory's at most one outgoing `SupersededBy` link (§1.3.2). It is revision-transparent: reading it never advances the Memory's revision, emits no event, and never enters its content hash. It is absent when the Memory has no successor.
 
 ### §1.2 The Constraint family
 
@@ -115,20 +101,10 @@ Constraint — an obligation expressed as a Memory. Abstract: only the concrete 
 abstract type Constraint is Memory {
   ---: |
     Computed: the Constraint's parent, if it has one (see
-    [[#req.constraint-subrequirement-of-computed]]).
+    [[#constraint-subrequirement-of-computed]]).
   computed subrequirementOf: ref<Subrequirement>,
 }
 ```
-
-```yaml
-id: req.constraint-subrequirement-of-computed
-type: requirement
-applies-to: ["#Constraint", "#Subrequirement"]
-```
-
-#### `subrequirementOf` is computed
-
-`subrequirementOf` is computed: it is the at most one incoming `Subrequirement` link that nests this Constraint under a parent (§1.3.4). It is revision-transparent, and absent when the Constraint has no parent.
 
 #### The four concrete Constraints
 
@@ -185,43 +161,21 @@ type References is rel<resource, resource> {}
 
 The Memory can be on either end.
 
-```yaml
-id: req.references-endpoints
-type: requirement
-applies-to: ["#References"]
-```
+##### Requirements
 
-#### At least one end is a Memory
+###### [references-endpoints] At least one end is a Memory
 
 A reference is `rel<Memory, resource> | rel<resource, Memory>`: at least one endpoint is a Memory, and the other may be any resource, with the Memory on either side. The structural parent is the widest `rel<resource, resource>`. The writer enforces the one-end-a-Memory restriction, because the signature cannot narrow to it.
 
-```yaml
-id: req.references-parallel-and-cycles
-type: requirement
-applies-to: ["#References"]
-```
-
-#### Parallel references and cycles are allowed
+###### [references-parallel-and-cycles] Parallel references and cycles are allowed
 
 References is not `unique`. Parallel References over one pair coexist (separate calls do not deduplicate), and cycles are allowed.
 
-```yaml
-id: req.references-no-self-link
-type: requirement
-applies-to: ["#References"]
-```
-
-#### No self-references
+###### [references-no-self-link] No self-references
 
 A self-link (source and target the same identity) is refused.
 
-```yaml
-id: req.references-unowned
-type: requirement
-applies-to: ["#References"]
-```
-
-#### No source-revision guard
+###### [references-unowned] No source-revision guard
 
 References is unowned, so it takes no source-revision guard.
 
@@ -239,33 +193,13 @@ type SupersededBy is acyclic rel<Memory, Memory> {}
 
 The old Memory owns the link, so recording it revises the old Memory, not the new one. The two endpoints are distinct Memories.
 
-```yaml
-id: req.superseded-by-one-successor
-type: requirement
-applies-to: ["#SupersededBy", "#supersedeMemory"]
-```
+##### Requirements
 
-#### A Memory has at most one successor
-
-A source has at most one outgoing SupersededBy link. An existing one refuses a second, even when the second names the same new Memory. This is a per-source cardinality of one, not per-pair uniqueness, which is why `Memory.supersededBy` (§1.1) projects it as a single ref.
-
-```yaml
-id: req.superseded-by-acyclic
-type: requirement
-applies-to: ["#SupersededBy"]
-```
-
-#### The replacement graph is acyclic
+###### [superseded-by-acyclic] The replacement graph is acyclic
 
 The replacement graph is acyclic.
 
-```yaml
-id: req.superseded-by-no-side-effects
-type: requirement
-applies-to: ["#SupersededBy"]
-```
-
-#### Superseding changes nothing else
+###### [superseded-by-no-side-effects] Superseding changes nothing else
 
 Recording succession does not approve the new Memory, change status, rewrite SubjectTo declarations, or erase history. The old Memory stays readable, and its References are unchanged.
 
@@ -282,33 +216,13 @@ type Requires is rel<Constraint, Constraint> {}
 
 Stating the dependency neither executes either Constraint nor proves it is satisfied.
 
-```yaml
-id: req.requires-cycles
-type: requirement
-applies-to: ["#Requires", "#listRequirements"]
-```
+##### Requirements
 
-#### Requires cycles are permitted
-
-A Requires cycle through distinct Constraints is permitted. A read must stop repeated expansion while keeping the edges it selected.
-
-```yaml
-id: req.requires-no-self-link
-type: requirement
-applies-to: ["#Requires"]
-```
-
-#### No self-requirement
+###### [requires-no-self-link] No self-requirement
 
 A same-identity self-link is refused.
 
-```yaml
-id: req.requires-owned-guard
-type: requirement
-applies-to: ["#Requires"]
-```
-
-#### Requires accepts a source-revision guard
+###### [requires-owned-guard] Requires accepts a source-revision guard
 
 Requires is owned, so a source-revision guard is accepted.
 
@@ -328,43 +242,13 @@ It refines `Requires`, since a subrequirement is a necessary dependency, and it 
 
 The declaration restates `acyclic rel<Constraint, Constraint>` alongside `is Requires`, because acyclicity is the part `Requires` does not have.
 
-```yaml
-id: req.subrequirement-is-requires
-type: requirement
-applies-to: ["#Subrequirement", "#Requires"]
-```
+##### Requirements
 
-#### A Subrequirement is a Requires
-
-A Subrequirement link is a Requires link for family reads (`is Requires`).
-
-```yaml
-id: req.subrequirement-one-parent
-type: requirement
-applies-to: ["#Subrequirement", "#createSubrequirement"]
-```
-
-#### A Constraint has at most one parent
-
-A child has at most one live incoming Subrequirement link. A second is refused, even from the same parent. So `Constraint.subrequirementOf` (§1.2) projects it as a single ref, and subrequirements form a tree of any depth.
-
-```yaml
-id: req.subrequirement-acyclic
-type: requirement
-applies-to: ["#Subrequirement"]
-```
-
-#### The Subrequirement graph is acyclic
+###### [subrequirement-acyclic] The Subrequirement graph is acyclic
 
 The Subrequirement graph is acyclic.
 
-```yaml
-id: req.subrequirement-not-exhaustive
-type: requirement
-applies-to: ["#Subrequirement"]
-```
-
-#### Children do not replace the parent
+###### [subrequirement-not-exhaustive] Children do not replace the parent
 
 Nesting children does not claim they cover all of the parent's obligations. The parent's own body still applies.
 
@@ -379,45 +263,35 @@ SubjectTo — a declaration that SUBJECT (source) is governed by CONSTRAINT (tar
 type SubjectTo is rel<Bead, Constraint> {}
 ```
 
-```yaml
-id: req.subject-to-endpoints
-type: requirement
-applies-to: ["#SubjectTo", "#createSubjectTo"]
-```
+##### Requirements
 
-#### Who can be subject to a Constraint
-
-The source is a Bead that declares ownership support (for example, native Issue support in the Issue type and writer). The target is a Constraint or an admitted refinement.
-
-```yaml
-id: req.subject-to-no-self-link
-type: requirement
-applies-to: ["#SubjectTo"]
-```
-
-#### No self-subjection
+###### [subject-to-no-self-link] No self-subjection
 
 A same-identity self-link is refused.
 
-```yaml
-id: req.subject-to-no-side-effects
-type: requirement
-applies-to: ["#SubjectTo"]
-```
-
-#### Declaring governance changes nothing else
+###### [subject-to-no-side-effects] Declaring governance changes nothing else
 
 Recording a declaration neither executes the Constraint, establishes compliance, nor changes readiness.
 
-```yaml
-id: req.subject-to-owned-guard
-type: requirement
-applies-to: ["#SubjectTo"]
-```
-
-#### SubjectTo accepts a source-revision guard
+###### [subject-to-owned-guard] SubjectTo accepts a source-revision guard
 
 SubjectTo is owned, so a source-revision guard is accepted where ownership is installed.
+
+#### Requirements
+
+##### [subrequirement-is-requires] A Subrequirement is a Requires
+
+A Subrequirement link is a Requires link for family reads (`is Requires`).
+
+### Requirements
+
+#### [memory-superseded-by-computed] `supersededBy` is computed
+
+`supersededBy` is computed: it is the projection of this Memory's at most one outgoing `SupersededBy` link (§1.3.2). It is revision-transparent: reading it never advances the Memory's revision, emits no event, and never enters its content hash. It is absent when the Memory has no successor.
+
+#### [constraint-subrequirement-of-computed] `subrequirementOf` is computed
+
+`subrequirementOf` is computed: it is the at most one incoming `Subrequirement` link that nests this Constraint under a parent (§1.3.4). It is revision-transparent, and absent when the Constraint has no parent.
 
 ## §2. The command surface
 
@@ -1006,3 +880,21 @@ fn memories(
   ---: The matching Memories, as `MemorySummary` rows.
   -> [ MemorySummary ]
 ```
+
+## Requirements
+
+### [superseded-by-one-successor] A Memory has at most one successor
+
+A source has at most one outgoing SupersededBy link. An existing one refuses a second, even when the second names the same new Memory. This is a per-source cardinality of one, not per-pair uniqueness, which is why `Memory.supersededBy` (§1.1) projects it as a single ref.
+
+### [requires-cycles] Requires cycles are permitted
+
+A Requires cycle through distinct Constraints is permitted. A read must stop repeated expansion while keeping the edges it selected.
+
+### [subrequirement-one-parent] A Constraint has at most one parent
+
+A child has at most one live incoming Subrequirement link. A second is refused, even from the same parent. So `Constraint.subrequirementOf` (§1.2) projects it as a single ref, and subrequirements form a tree of any depth.
+
+### [subject-to-endpoints] Who can be subject to a Constraint
+
+The source is a Bead that declares ownership support (for example, native Issue support in the Issue type and writer). The target is a Constraint or an admitted refinement.

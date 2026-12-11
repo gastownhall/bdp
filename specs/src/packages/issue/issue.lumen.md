@@ -6,7 +6,7 @@ The `issue` package models a unit of work (an **Issue**) and the dependency grap
 
 This file is the source of truth. The generators read the declarations in the ` ```lumen! ` fences below, extracted in document order by `scripts/lumen-md-extract.py`. Everything outside those fences is prose and is not extracted. Inside the fences, every attribute is a `---` line of YAML (donnabox/lumen#47): `---: text` is a description (Markdown), and `---key: value` (no space after `---`) carries keyed metadata such as CLI hints. When it extracts the fences, `scripts/lumen-md-extract.py` lowers them to the one-line `/// key: value` form the generators read. That lowered form is also committed, generated, at `specs/generated/packages/issue.lumen`, for anyone who generates from it.
 
-Each declaration follows one layout: a heading naming it; a sentence or two of prose introducing it; its fence, which opens with the declaration's own short `---:` description and in which each field, parameter, union option and return clause carries its own `---:` description; then free-form prose. What a conforming service must do is stated separately, in the **requirements** that follow. A requirement is a prose section introduced by a ` ```yaml ` block carrying its `id`, `type: requirement`, and `applies-to` (the declarations it governs). Each one names a single testable constraint.
+Each declaration follows one layout: a heading naming it; a sentence or two of prose introducing it; its fence, which opens with the declaration's own short `---:` description and in which each field, parameter, union option and return clause carries its own `---:` description; then free-form prose. What a conforming service must do is stated separately, in the declaration's **Requirements** section: one heading per requirement, reading `[id] Title`, with the requirement's text below it. The id is the requirement's stable name; rewording the title or the text keeps it. A Requirements section under a section heading rather than a declaration applies to the declarations of that section. Each requirement names a single testable constraint.
 
 ## Design principles
 
@@ -194,33 +194,13 @@ type Issue is Bead {
 
 **Elided from the model.** Internal routing and hydration state never reaches the wire: `contentHash`, `rowVersion` (surfaced instead as the Resource `revision`), `sourceRepo`, `idPrefix`, `prefixOverride`, `wispPlaneOverride`, `originalSize` and `isLitePartial`.
 
-```yaml
-id: req.issue-no-edge-fields
-type: requirement
-applies-to: ["#Issue", "#Dependency"]
-```
+##### Requirements
 
-#### An issue holds no dependency edges as fields
-
-An Issue holds NO dependency edges as fields. A dependency is a `Dependency` relationship resource (§1.2).
-
-```yaml
-id: req.issue-blocked-facts-computed
-type: requirement
-applies-to: ["#Issue"]
-```
-
-#### The blocked facts are computed and revision-transparent
+###### [issue-blocked-facts-computed] The blocked facts are computed and revision-transparent
 
 The blocked facts (`isBlocked`, `blockedByCount`) are COMPUTED from the Dependency graph and are revision-transparent: reading or recomputing one never advances the Issue's revision, emits no change event, and never enters its content hash.
 
-```yaml
-id: req.issue-annotations-not-fields
-type: requirement
-applies-to: ["#Issue"]
-```
-
-#### Labels and comments are annotations, not fields
+###### [issue-annotations-not-fields] Labels and comments are annotations, not fields
 
 Labels and comments are rev-neutral annotation resources ([[stdlib.lumen#Annotation]]) that point AT an Issue; they are not fields of it. `labels` surfaces `stdlib` `Label` and `comments` surfaces `stdlib` `Comment`, each a reverse lookup on `target = this issue`.
 
@@ -505,35 +485,19 @@ abstract type Dependency is unique rel<Issue, resource> {
 
 **One edge per pair.** `unique` keys the edge by its natural key `(source, target)`: there is at most ONE Dependency between a given pair, whatever its type. Its id derives deterministically from that pair, and `type` is a non-key attribute of that single edge. There is no in-place retype; changing a type is remove and re-add.
 
-```yaml
-id: req.dependency-endpoint-revisions
-type: requirement
-applies-to: ["#Dependency"]
-```
+##### Requirements
 
-#### An edge never touches its endpoints' revisions
+###### [dependency-endpoint-revisions] An edge never touches its endpoints' revisions
 
 Creating a Dependency, changing its type (remove + re-add) or deleting it does NOT touch its endpoints' revisions; the edge carries its own identity and history.
 
-```yaml
-id: req.dependency-delete-tombstone
-type: requirement
-applies-to: ["#Dependency"]
-```
-
-#### Deleting an edge leaves a tombstone
+###### [dependency-delete-tombstone] Deleting an edge leaves a tombstone
 
 Deleting a Dependency is a tombstone (a terminal revision), not an erasure.
 
-```yaml
-id: req.dependency-target-resource
-type: requirement
-applies-to: ["#Dependency", "#ReadyAffecting"]
-```
+###### [dependency-default-dangle] Other edges survive a retired endpoint
 
-#### A dependency may point at any resource
-
-The parent target is `resource`, not `Issue`. Most edges point at Issues, but the attribution edges point at a principal (`AuthoredBy`, `AssignedTo`, `ApprovedBy`, `DelegatedFrom`), `Attests` at a skill or claim, and `CausedBy` at the triggering event. Only the homogeneous Issue→Issue subset (`ReadyAffecting` and below) narrows the target, and only a homogeneous graph can be `acyclic`.
+Outside the `ReadyAffecting` subtree, a `Dependency` keeps the default `dangle`: an attribution or pointer edge (`AuthoredBy`, `CausedBy`, …) survives a retired endpoint and resolves to its tombstone.
 
 ### §1.3 Readiness capabilities as abstract types
 
@@ -567,33 +531,13 @@ It carries `referential-integrity: cascade` ([[core.lumen#rel]]), inherited by `
 
 > **Open** — whether a refinement may narrow a parent rel's endpoints is a Lumen question. The intent is the conformance list `is Dependency rel<Issue, Issue>`.
 
-```yaml
-id: req.ready-affecting-cascade
-type: requirement
-applies-to: ["#ReadyAffecting"]
-```
+##### Requirements
 
-#### The ready-affecting graph does not outlive its issues
+###### [ready-affecting-cascade] The ready-affecting graph does not outlive its issues
 
 The ready-affecting Issue→Issue dependency graph does not outlive its issues: deleting an endpoint reaps these edges (or, without `cascade`, restricts the delete with `referential-integrity`).
 
-```yaml
-id: req.dependency-default-dangle
-type: requirement
-applies-to: ["#Dependency"]
-```
-
-#### Other edges survive a retired endpoint
-
-Outside the `ReadyAffecting` subtree, a `Dependency` keeps the default `dangle`: an attribution or pointer edge (`AuthoredBy`, `CausedBy`, …) survives a retired endpoint and resolves to its tombstone.
-
-```yaml
-id: req.ready-affecting-narrows
-type: requirement
-applies-to: ["#ReadyAffecting"]
-```
-
-#### Ready-affecting edges are Issue→Issue
+###### [ready-affecting-narrows] Ready-affecting edges are Issue→Issue
 
 `ReadyAffecting` narrows the parent target from `resource` to `Issue`.
 
@@ -622,13 +566,9 @@ type Blocks is HardBlocking, acyclic rel<Issue, Issue> {}
 
 It matches native `bd dep add <source> <target>`: the source is the blocked, dependent issue (`issue_id`), and the target is what it depends on (`depends_on_id`). It is acyclic, because a cycle is a deadlock.
 
-```yaml
-id: req.blocks-acyclic
-type: requirement
-applies-to: ["#Blocks"]
-```
+##### Requirements
 
-#### `Blocks` is acyclic and stays unique
+###### [blocks-acyclic] `Blocks` is acyclic and stays unique
 
 `acyclic` restipulates `rel<Issue, Issue>`; `unique` is inherited and preserved.
 
@@ -665,19 +605,15 @@ ParentChild — hierarchy: `source` is the parent of `target`. Ready-affecting a
 type ParentChild is ReadyAffecting, acyclic rel<Issue, Issue> {}
 ```
 
-```yaml
-id: req.parent-child-acyclic
-type: requirement
-applies-to: ["#ParentChild"]
-```
+##### Requirements
 
-#### `ParentChild` is acyclic
+###### [parent-child-acyclic] `ParentChild` is acyclic
 
 `acyclic` restipulates `rel<Issue, Issue>`.
 
 ### §1.4 The remaining dependency types
 
-These are plain edges, and their target stays `resource`. None affects ready work, and several point at non-Issue resources (see [[#req.dependency-target-resource]]).
+These are plain edges, and their target stays `resource`. None affects ready work, and several point at non-Issue resources (see [[#dependency-target-resource]]).
 
 #### `Related`
 
@@ -816,6 +752,16 @@ Work delegated from the target (a parent or principal); completion cascades up.
 ---: DelegatedFrom — work delegated from the target (a parent/principal); completion cascades up.
 type DelegatedFrom is Dependency {}
 ```
+
+### Requirements
+
+#### [issue-no-edge-fields] An issue holds no dependency edges as fields
+
+An Issue holds NO dependency edges as fields. A dependency is a `Dependency` relationship resource (§1.2).
+
+#### [dependency-target-resource] A dependency may point at any resource
+
+The parent target is `resource`, not `Issue`. Most edges point at Issues, but the attribution edges point at a principal (`AuthoredBy`, `AssignedTo`, `ApprovedBy`, `DelegatedFrom`), `Attests` at a skill or claim, and `CausedBy` at the triggering event. Only the homogeneous Issue→Issue subset (`ReadyAffecting` and below) narrows the target, and only a homogeneous graph can be `acyclic`.
 
 ## §2. The command surface, derived from §1
 

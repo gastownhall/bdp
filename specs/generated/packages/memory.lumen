@@ -20,13 +20,13 @@ type Memory is Bead {
   /// jsonschema: { minLength: 1 }
   status?: string,
 
-  /// description: Computed: the Memory's successor, if it has one (see [[#req.memory-superseded-by-computed]]).
+  /// description: Computed: the Memory's successor, if it has one (see [[#memory-superseded-by-computed]]).
   computed supersededBy: ref<SupersededBy>,
 }
 
 /// description: Constraint — an obligation expressed as a Memory.
 abstract type Constraint is Memory {
-  /// description: Computed: the Constraint's parent, if it has one (see [[#req.constraint-subrequirement-of-computed]]).
+  /// description: Computed: the Constraint's parent, if it has one (see [[#constraint-subrequirement-of-computed]]).
   computed subrequirementOf: ref<Subrequirement>,
 }
 
