@@ -547,8 +547,13 @@ export async function runV02Provider(target, options = {}) {
             ]),
         ],
       };
+      // A scope MAY list the `matches` modes it honours (core.lumen.md#EnumerateCaps `matchModes`);
+      // a mode it does not list is declined `400` `invalid-parameter`, so it is not probed for rows.
+      const modes = caps.core.enumerate.matchModes;
+      const honours = (mode) => modes === undefined || modes.includes(mode);
       for (const kind of caps.core.enumerate.conditions) {
         for (const c of probes[kind]) {
+          if (c.kind === "matches" && !honours(c.using)) continue;
           const where = caps.core.enumerate.conditions.includes("compare") ? [guard(), c] : [c];
           sameSet(
             await list(where),
@@ -556,9 +561,21 @@ export async function runV02Provider(target, options = {}) {
           );
         }
       }
+      if (caps.core.enumerate.conditions.includes("matches") && modes !== undefined) {
+        const unlisted = ["substring", "glob", "regex"].find((m) => !modes.includes(m));
+        if (unlisted !== undefined)
+          await fault(
+            `-/enumerate?where=${encodeURIComponent(
+              JSON.stringify([{ kind: "matches", field: ["type"], using: unlisted, pattern: "x" }]),
+            )}`,
+            [400],
+            "invalid-parameter",
+          );
+      }
       if (
         caps.core.enumerate.conditions.includes("matches") &&
-        caps.core.enumerate.conditions.includes("compare")
+        caps.core.enumerate.conditions.includes("compare") &&
+        honours("glob")
       ) {
         const textResource = restricted().find(
           (r) => typeof r.body?.text === "string" && r.body.text.length > 2000,

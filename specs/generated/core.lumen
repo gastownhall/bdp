@@ -1342,6 +1342,8 @@ type EnumerateCaps = {
   sort:       bool,
   /// description: Whether the compact `?where=` dialect is accepted, in addition to the URL-encoded JSON Filter floor every scope accepts.
   compactFilter: bool,
+  /// description: The `matches` modes the scope honours, when it says; absent, only `conditions` is known.
+  matchModes?: [ "substring" | "glob" | "regex" ],
   /// description: The maximum page size, when capped.
   maxLimit?:  integer
 }
