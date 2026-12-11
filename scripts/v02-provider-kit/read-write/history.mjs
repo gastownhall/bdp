@@ -1379,4 +1379,96 @@ export const historyObligations = [
       );
     },
   },
+  {
+    id: "core.put.revive",
+    needs: W,
+    title:
+      "put with revive brings a deleted resource back as a new live revision continuing its history; without revive it is still 410, and revive on a scope that does not advertise it is 400",
+    cites: [
+      "core.lumen.md#put put (REVIVE: a new live revision, previousRevision the tombstone, inception revive)",
+      "core.lumen.md#PutCaps PutCaps.revive (advertised false declines 400)",
+      "core.lumen.md#IdModel IdModel (a deleted resource may return only as itself, by a put with revive)",
+    ],
+    run: async (ctx) => {
+      const created = await ctx.create("revive", ctx.body(ctx.text("revive")));
+      const tomb = ctx.json(await ctx.delete(created.id), 200, "delete");
+      const again = ctx.writeBody(ctx.body(ctx.text("revived")));
+      if (!ctx.caps.core.put.revive) {
+        ctx.fault(
+          await ctx.put(created.id, again, { query: { revive: "true" } }),
+          400,
+          "invalid-parameter",
+          "put with revive where it is not advertised",
+        );
+        return;
+      }
+      ctx.fault(
+        await ctx.put(created.id, again),
+        410,
+        "resource-erased",
+        "put on a deleted id without revive",
+      );
+      const ref = ctx.okRef(
+        await ctx.put(created.id, again, { query: { revive: "true" } }),
+        "put with revive",
+      );
+      const { rep } = await ctx.read(created.id);
+      requireThat(
+        rep.retired !== true && rep.id.rev === ref.rev,
+        "A revived resource must read live at its new revision",
+      );
+      requireThat(
+        rep.provenance?.previousRevision === tomb.rev && rep.provenance?.inception === "revive",
+        "A revive continues the history from the tombstone and records inception revive",
+      );
+      const fresh = ctx.fresh("revive-unused");
+      ctx.json(
+        await ctx.put(fresh, again, { query: { revive: "true" } }),
+        [200, 201],
+        "put with revive at an unused id is an ordinary put",
+      );
+      ctx.created.add(fresh);
+    },
+  },
+  {
+    id: "core.patch.test-op",
+    needs: W,
+    title:
+      "A JSON Patch whose test operation fails is refused 412 precondition-failed and changes nothing; one whose test holds applies",
+    cites: [
+      "core.lumen.md#patch patch (a failed JSON Patch test operation faults precondition-failed, 412)",
+    ],
+    run: async (ctx) => {
+      const field = ctx.subject.textField;
+      const path = `/body/${esc(field)}`;
+      const body = ctx.body(ctx.text("patch-test"));
+      const created = await ctx.create("patch-test", body);
+      ctx.fault(
+        await ctx.patch(created.id, [
+          { op: "test", path, value: "not the stored text" },
+          { op: "replace", path, value: "never applied" },
+        ]),
+        412,
+        "precondition-failed",
+        "a patch whose test fails",
+      );
+      const { rep } = await ctx.read(created.id);
+      requireThat(
+        rep.id.rev === created.rev && ctx.sameAuthored(rep.body, body),
+        "A patch whose test failed changed the resource",
+      );
+      const next = ctx.text("patch-tested");
+      ctx.okRef(
+        await ctx.patch(created.id, [
+          { op: "test", path, value: body[field] },
+          { op: "replace", path, value: next },
+        ]),
+        "a patch whose test holds",
+      );
+      requireThat(
+        (await ctx.read(created.id)).rep.body[field] === next,
+        "A patch whose test holds did not apply",
+      );
+    },
+  },
 ];
