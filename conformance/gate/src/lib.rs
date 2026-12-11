@@ -655,13 +655,15 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         evidence: "gastownhall/bdp#430 item 4",
     },
     Registration {
-        // RE-REGISTERED against its reworded text when Core retired `list`: `enumerate` takes its
-        // place in the refusal and its `400` row takes the place of `op/list/fault/400`. The evidence
-        // carries over unchanged in kind — `the_format_header_refusals` sends `format: sse` to the
-        // opening request of each read (`/-/enumerate`, `/{id}/-/revisions`, `/-/export`).
-        text: "`sse` transport is valid ONLY on `pull`; `enumerate`, `revisions` and `export` refuse `format=sse` and fault `400`.",
-        disposition: Disposition::SurfaceBearing,
-        evidence: "op/enumerate/fault/400, op/export/fault/400, op/revisions/fault/400",
+        // RE-REGISTERED when Core narrowed `transport` to `pull`. It was SurfaceBearing on the three
+        // reads' `400` rows, because they REFUSED a stream transport; they no longer refuse, so the
+        // rows no longer carry it. Now Behavioural: `the_transport_is_read_only_by_pull` sends every
+        // value (and none) to `/-/enumerate`, `/{id}/-/revisions` and `/-/export` and asserts each
+        // answers 200 in its one pattern, and `pull_is_the_one_read_that_admits_sse` covers the half
+        // where `pull` reads it.
+        text: "`transport` is a parameter of `pull` only. `enumerate`, `revisions` and `export` take none: each has one pattern, and a `transport` sent to one of them is not read.",
+        disposition: Disposition::Behavioural,
+        evidence: "the_transport_is_read_only_by_pull — every transport value (and none) to enumerate, revisions and export answers 200 in that read's one pattern (a Page; a Page; jsonl), and the pull side is pinned by the pull sse case.",
     },
     Registration {
         text: "Supplying both `after` and `from` is malformed and faults `400`.",
@@ -733,10 +735,10 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     // partial is what sent me looking, and `after` turned out to be dropped at FOUR layers of this
     // binding (the store ignored it, the server never parsed it, the client never sent it, and
     // there was no envelope to return the position), each failure looking like a correct first
-    // page. `format`'s REFUSAL side is now covered — a snapshot read (list/revisions) refuses a
-    // non-`page` transport (`jsonl`, `sse`) with `400`, by `the_format_header_refusals`. What is
-    // still uncovered is the POSITIVE honor of `format`: a LIVE source ENCODING in the selected
-    // transport (pull with `format=sse`). Refusal is not honor — that clause rides as a HEADER on
+    // page. `transport` now belongs to `pull` alone, so the single-pattern reads no longer refuse
+    // it (`the_transport_is_read_only_by_pull` pins that they answer their one pattern). What is
+    // still uncovered is the POSITIVE honor of `transport`: a LIVE source ENCODING in the selected
+    // transport (pull with `transport=sse`). Refusal is not honor — that clause rides as a HEADER on
     // the reads, which is why it was easy to miss while every other control sits on the request
     // line, and it is tracked at #647 (the #451 refuse-vs-encode split; the refusal question #643 is
     // closed). The honor-side of one of three clauses is still open, so Waived stands.
@@ -746,9 +748,9 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     // true of clause 1 alone. A PARTIALLY DISCHARGED obligation is a real state and this ledger has
     // no word for it. Recorded rather than rounded to whichever bucket flattered the count.
     Registration {
-        text: "A service offering a read MUST HONOR the floor controls it accepts — not merely declare them: `after` (resume from the cursor), `limit` (window the result), and `format` (encode in the selected transport) — and MUST fault `400` on a malformed value. Silently ignoring a resume cursor or a transport selector — returning the whole set from the start, or the default encoding, as if the param were absent — is NON-CONFORMANT (the silent-failure class, like a dropped `where`). A declared floor param is a promise to act on it.",
+        text: "A service offering a read MUST HONOR the floor controls it accepts — not merely declare them: `after` (resume from the cursor), `limit` (window the result), and `transport` (encode in the selected transport) — and MUST fault `400` on a malformed value. Silently ignoring a resume cursor or a transport selector — returning the whole set from the start, or the default encoding, as if the param were absent — is NON-CONFORMANT (the silent-failure class, like a dropped `where`). A declared floor param is a promise to act on it.",
         disposition: Disposition::Waived,
-        evidence: "PARTIAL, kept Waived. gastownhall/bdp#430 item 14 for the obligation. The malformed-value clause is covered by an_invalid_limit_is_an_invalid_parameter_400 (grounding op/enumerate/fault/400 and op/revisions/fault/400; was op/list/fault/400 before Core retired `list`); MUST-HONOR-after/limit by every_read_returns_a_page_and_a_walk_terminates, which walks the channel an `enumerate` opens to exhaustion by `pull` with `after`/`limit` and asserts the windows reconstruct the set exactly; and the REFUSAL side of `format` -- the first answer of a channel factory (enumerate/revisions) refusing a non-`page` transport (`jsonl`, `sse`) with `400` -- by the_format_header_refusals. What remains is the POSITIVE honor of `format`: a LIVE source actually ENCODING in the selected transport (pull with `format=sse`). Refusal is not honor, so that clause is still unexercised -- tracked gastownhall/bdp#647 (the #451 refuse-vs-encode split; the refusal question #643 is closed, this is its residual). Kept Waived because honoring the selected transport is the clause's core and only its refusal complement is proven",
+        evidence: "PARTIAL, kept Waived. gastownhall/bdp#430 item 14 for the obligation. The malformed-value clause is covered by an_invalid_limit_is_an_invalid_parameter_400 (grounding op/enumerate/fault/400 and op/revisions/fault/400; was op/list/fault/400 before Core retired `list`); MUST-HONOR-after/limit by every_read_returns_a_page_and_a_walk_terminates, which walks the channel an `enumerate` opens to exhaustion by `pull` with `after`/`limit` and asserts the windows reconstruct the set exactly; `transport` is now read only by `pull` (the single-pattern reads answer their one pattern, pinned by the_transport_is_read_only_by_pull). What remains is the POSITIVE honor of `transport`: a LIVE source actually ENCODING in the selected transport (pull with `transport=sse`). Refusal is not honor, so that clause is still unexercised -- tracked gastownhall/bdp#647 (the #451 refuse-vs-encode split; the refusal question #643 is closed, this is its residual). Kept Waived because honoring the selected transport on `pull` is the clause's core and is not yet proven",
     },
         // A DISTINCT trigger from item 9's missing terminator, and deliberately NOT SurfaceBearing
         // on `op/import/fault/400`: one truncation case citing that row would discharge this
@@ -783,9 +785,9 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     // the in-memory subject is a loopback with no HTTP response headers, so there is no case
     // to key on today; the server-emits-`Vary` work and its shared-cache witness are #709.
     Registration {
-        text: "A response whose representation depends on a request header MUST name that header in `Vary` — at least `format` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `format=jsonl` refusal). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.",
+        text: "A response whose representation depends on a request header MUST name that header in `Vary` — at least `transport` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `jsonl` stream). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.",
         disposition: Disposition::Waived,
-        evidence: "gastownhall/bdp#709 — the in-memory subject is a loopback with no HTTP response headers, so there is no behavioural case; discharging needs the bdp-protocol server to emit `Vary` on a negotiated read plus a shared-cache witness (a plain GET warms the page, then the same URL with `format: jsonl` must be refused, confirming `Vary: format`)",
+        evidence: "gastownhall/bdp#709 — the in-memory subject is a loopback with no HTTP response headers, so there is no behavioural case; discharging needs the bdp-protocol server to emit `Vary` on a negotiated read plus a shared-cache witness (a plain GET warms the page, then the same URL with `transport: jsonl` must be refused, confirming `Vary: transport`)",
     },
     // #630 item 4 — how an export CUT ACROSS REQUESTS frames its chunks: begin-on-first,
     // `BDP-Cursor` carrying the resume point on every non-final chunk, end-on-last with the whole
@@ -834,12 +836,11 @@ pub const OBLIGATION_CASE_BINDINGS: &[(&str, &[&str])] = &[
         "records no provenance, and produces no event",
         &["a no-change write keeps the revision (obligation, no new row)"],
     ),
-    // "`sse` … `enumerate`, `revisions` and `export` refuse `format=sse` and fault `400`."
-    // The refusal half is the case that WALKS enumerate/revisions/export with `format=sse`,
-    // not any case that merely hits one of those op/…/fault/400 rows for another reason.
+    // "`transport` is a parameter of `pull` only. `enumerate`, `revisions` and `export` take none"
+    // — bound to the case that WALKS those three with every value and asserts each one's pattern.
     (
-        "`enumerate`, `revisions` and `export` refuse",
-        &["format header refusals"],
+        "`enumerate`, `revisions` and `export` take none",
+        &["transport is read only by pull"],
     ),
     // "Supplying both `after` and `from` is malformed and faults `400`." — bound to the case that
     // actually sends BOTH resume points, not the invalid-limit case that also colours op/pull/fault/400.
@@ -1097,7 +1098,7 @@ pub const UNCARRIED_INPUTS: &[(&str, &str, &str)] = &[];
 /// `conformance/gate` or the repo's CI scripts uses `\s` in either tool (checked).
 ///
 /// A `request?: ReadRequest` parameter is EXCLUDED as the documented expansion into
-/// `after`/`from`/`limit`/`format`. The type is what decides that, never the name: `call` also has
+/// `after`/`from`/`limit`/`transport`. The type is what decides that, never the name: `call` also has
 /// a parameter called `request` and its type is `Request`, the invocation payload, which has to be
 /// carried like any other input. Matching on the name alone hid `call` when this was first written.
 pub fn input_lowering() -> Vec<InputLowering> {
@@ -1976,7 +1977,7 @@ mod tests {
             let l = lowering.iter().find(|l| l.op == op).expect(op);
             assert!(
                 !l.declared.iter().any(|d| d == "request"),
-                "`{op}`'s `request?: ReadRequest` lowers to after/from/limit/format and must not \
+                "`{op}`'s `request?: ReadRequest` lowers to after/from/limit/transport and must not \
                  be counted as an uncarried input"
             );
         }
@@ -2418,14 +2419,14 @@ mod tests {
         // items here; their disposition (Behavioural-vs-Waived) is separate triage, deliberately
         // NOT ruled unmeasured in this land (the half-true-Behavioural trap, cf. the import line).
         // 108 -> 109: #631/#602 add ONE `/// normative:` line to Transport — a response MUST name
-        // in `Vary` the request headers its representation depends on (`format`/`Accept`), or a
+        // in `Vary` the request headers its representation depends on (`transport`/`Accept`), or a
         // shared cache keyed on the URI serves one request's representation to another. Registered
         // WAIVED (gastownhall/bdp#709): the in-memory subject is loopback with no HTTP response
         // headers, so no behavioural case keys on it yet. No denominator row moves — `Vary` is a
         // response-header rule, not a new op or fault.
         //
-        // 109 -> 110: #630 item 5 adds ONE `/// normative:` line to Transport — `format` MAY also
-        // be carried as `?format=`, header and query are one parameter, a CONFLICT faults 400.
+        // 109 -> 110: #630 item 5 adds ONE `/// normative:` line to Transport — `transport` MAY also
+        // be carried as `?transport=`, header and query are one parameter, a CONFLICT faults 400.
         // Left UNREGISTERED (joins the backlog, not strict-blocking): an optional query-form
         // convenience the loopback subject does not exercise; named here so the +1 is not silent.
         // (#630 items 1/2 reword existing `//`/normative lines — clamp-not-fault on an over-maxLimit
@@ -2521,7 +2522,7 @@ mod tests {
         // the seven new lines join the backlog. The denominator moves with it: `op/list` and
         // `op/list/fault/400` leave, `op/enumerate` and `op/enumerate/fault/400` arrive (46 rows).
         //
-        // 145 -> 146: an omitted `format` resolves to the read's default (`page`; `jsonl` on
+        // 145 -> 146: an omitted `transport` resolves to the read's default (`page`; `jsonl` on
         // `export`) before any capability check (#815): +1, counted, not yet registered. #594
         // REWORDS listCondition's absence line (absence is operator-keyed: `missing` matches it),
         // so it does not move the count. The denominator is unchanged.
@@ -3275,7 +3276,11 @@ mod tests {
         // (core.lumen#ReadRequest) and an `after` that is not a cursor of that channel
         // (core.lumen#Cursor). Both `(400, "invalid-parameter")`, REGISTERED, so
         // `DIRECT_CODES_NOT_REGISTERED` does not move.
-        const DIRECT_SITES: usize = 34;
+        //
+        // 34 -> 33: `transport` became `pull`'s alone, so `refuse_format` (the `(400,
+        // "invalid-parameter")` refusal `enumerate`, `revisions` and `export` shared) is gone. A
+        // REGISTERED code, so `DIRECT_CODES_NOT_REGISTERED` does not move.
+        const DIRECT_SITES: usize = 33;
         assert!(
             sites.len() == DIRECT_SITES,
             "the direct-producer scan found {} `problem_body` sites, expected {DIRECT_SITES}. {} \

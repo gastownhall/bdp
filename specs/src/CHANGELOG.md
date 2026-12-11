@@ -11,10 +11,17 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
-- **An omitted `format` means `page` (#815).** On `enumerate`, `revisions` and `pull` a request
-  with no `format` is answered as a `Page`; on `export`, which is `jsonl` only, it means `jsonl`.
-  The default is applied before any capability check, so a request that names no transport
-  never faults on transport. One new Core requirement.
+- **The read parameter `format` is renamed `transport`, and only `pull` takes it.** It takes a
+  `Transport` (`page`, `jsonl` or `sse`), so the parameter now has its type's name. Wire change:
+  the request header is `transport`, the optional query form is `?transport=`, the `ReadRequest`
+  member is `transport`, `pull`'s `Vary` names `transport`, and the CLI arm is `--transport`.
+  `enumerate`, `revisions` and `export` each have one pattern (a `Page`, a `Page`, `jsonl`) and
+  no longer take the parameter, so they no longer refuse a non-matching value with `400`: a
+  `transport` sent to them is not read. Entries below that describe those refusals are
+  superseded by this one.
+- **An omitted `transport` means `page` (#815).** A `pull` with no `transport` is answered as a
+  `Page`, and the default is applied before any capability check, so a pull that names no
+  transport never faults on transport. One new Core requirement.
 - **Filter absence is operator-keyed (#594).** An absent field is never a fault. `missing`
   matches it; every other field-bearing condition (`has`, `compare` with any `op`, `matches`,
   `contains`, `containsAny`, `excludes`) does not. A field present with the value `null` is
@@ -66,7 +73,7 @@ Draft changes toward the next release (pre-1.0, status: draft).
   - **A cursor carries its selection** on `list`, `revisions` and `export`. A request that resumes
     with `after` need not repeat `where`, `sort` or the projection (or `export`'s `revisions`), so
     `GET /-/list?after=<cursor>` is a whole next-page request. One that repeats them must repeat
-    them unchanged (equal as decoded JSON values), or it faults `400` (`invalid-parameter`). `limit` and `format` may change between pages. `list` stays a
+    them unchanged (equal as decoded JSON values), or it faults `400` (`invalid-parameter`). `limit` and `transport` may change between pages. `list` stays a
     primitive, readable by `GET` from a browser.
   - **A channel can end, and an operation can return one.** `Channel` gains an optional `finite`
     flag (absent or false: live). A read that delivers the last event of a finite channel says
@@ -330,7 +337,7 @@ Draft changes toward the next release (pre-1.0, status: draft).
   only in the final. A tombstone record is applied by minting the tombstone.
 - **`export` surfaces `request: ReadRequest`.** The stream is `jsonl`-native
   (self-framed by `ExportBegin` / `ExportEnd`, never a `Page`); a non-`jsonl`
-  `format` faults `400`. Honors only `after` / `limit` / `format`; `filter` /
+  `transport` faults `400`. Honors only `after` / `limit` / `transport`; `filter` /
   `select` / `from` are rejected `400` (projection is the op's own `where` /
   `select`).
 - **`Page<T>` / `PushEvent<T>` parameterized** (were `Page { items: [any] }` /
@@ -338,7 +345,7 @@ Draft changes toward the next release (pre-1.0, status: draft).
   `PushEvent<T>.body` widening (record → any) is intentional.
 - **Reads are page-framed; `export` is the one bulk stream.** `list` and `revisions`
   are page-only (`Page<T>`) — the `jsonl` / `sse` transports and their cursor headers
-  were dropped (a snapshot is windowed, not a live feed), so a non-`page` `format`
+  were dropped (a snapshot is windowed, not a live feed), so a non-`page` `transport`
   faults `400`. `export` is the inverse, `jsonl`-native (above). `pull` keeps all
   three transports (`page` windowed / `jsonl` bulk / `sse` live), one Cursor spanning
   them — it is the one live-feed read.
