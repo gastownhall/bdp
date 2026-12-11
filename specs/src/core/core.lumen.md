@@ -115,7 +115,7 @@ ResourceId follow from it.
 
 ```lumen!
 ---: The URL of a BDP scope (a store).
-type BdpScope = AbsoluteUri
+type BdpScope is AbsoluteUri
 ```
 
 #### `Scope`
@@ -126,7 +126,7 @@ The decoder ring for every id — the namespace an `id` resolves in, and so how 
 ---
 about: The decoder ring for every id — the namespace an `id` resolves in, and so how to read the `id`.
 ---
-type Scope =
+type Scope is
     null
   | BdpScope
   | "uri"
@@ -167,7 +167,7 @@ The wire body of a bare-`Rev` return (a `-> Rev` callable such as `removeDepende
 
 ```lumen!
 ---: The wire body of a bare-`Rev` return (a `-> Rev` callable such as `removeDependency`).
-type RevResult = {
+type RevResult {
   ---: The minted revision.
   rev: Rev
 }
@@ -179,7 +179,7 @@ The wire body of [[core.lumen#delete]] — a SUPERSET of [[core.lumen#RevResult]
 
 ```lumen!
 ---: The wire body of [[core.lumen#delete]] — a SUPERSET of [[core.lumen#RevResult]].
-type DeleteResult = {
+type DeleteResult {
   ---: The target's tombstone `Rev` — minted now, or the existing one on an idempotent re-delete.
   rev?:      Rev,
   ---: |
@@ -240,7 +240,7 @@ resource whose `body` is an `Issue`.
 
 ```lumen!
 ---: A reference to a resource is just its id.
-type ResourceRef = ResourceId
+type ResourceRef is ResourceId
 ```
 
 #### `ref`
@@ -249,7 +249,7 @@ A typed (phantom) reference — the by-reference form. `T` is the referenced res
 
 ```lumen!
 ---: A typed (phantom) reference — the by-reference form.
-type ref<T> = ResourceRef
+type ref<T> is ResourceRef
 ```
 
 #### `show`
@@ -392,7 +392,7 @@ The representation of a versioned resource — the protocol envelope around a ty
 ```lumen!
 ---: |
   The representation of a versioned resource — the protocol envelope around a typed `body: T`.
-type rep<T> = {
+type rep<T> {
   ---: The resource's identity (scope + id); on a representation `rev` is the resolved revision.
   id:            ResourceId
   ---: |
@@ -470,7 +470,7 @@ type rep<T> = {
 ---: |
   An untyped representation — `rep<any>`. Used where the body type is unknown or open (a mixed
   listing, a generic read).
-type Resource = rep<any>
+type Resource is rep<any>
 ```
 
 #### `ProjectedResource`
@@ -482,7 +482,7 @@ A possibly-projected representation — the read envelope whose payload MAY be o
   A possibly-projected representation — the read envelope whose payload MAY be omitted by a
   `selector`.
 ---jsonschema: { projected: true }
-type ProjectedResource = {
+type ProjectedResource {
   ---: The resource's identity — never dropped by a projection.
   id:            ResourceId,
   ---: |
@@ -546,7 +546,7 @@ A resource's type is a path, fully qualified by the authority that names it.
 
 ```lumen!
 ---: A slash-delimited path — `"issue/task"` (a bead type) or `"text/plain"` (a content media type).
-type PathString = string
+type PathString is string
 ```
 
 ##### Requirements
@@ -586,7 +586,7 @@ The reference and/or identifier of the authoritative body that defines and speci
 
 ```lumen!
 ---: The authoritative body that defines and specifies this type.
-type Authority = ResourceRef
+type Authority is ResourceRef
 ```
 
 ##### Requirements
@@ -650,7 +650,16 @@ type Authority = ResourceRef
 
 ```lumen!
 ---: Opaque, open per-resource (or per-call) sidecar — data the protocol does not interpret.
-type Metadata = { ...: any }
+type Metadata { ...: any }
+```
+
+#### `Markdown`
+
+Human-readable text in Markdown (CommonMark). Core carries it and never interprets it.
+
+```lumen!
+---: Human-readable text in Markdown (CommonMark), carried and never interpreted.
+type Markdown is string
 ```
 
 #### `Provenance`
@@ -661,7 +670,7 @@ Who took part in the change that made a revision, how the Resource's present per
 ---: |
   Who took part in the change that made a revision, how the Resource's present period began, and
   when.
-type Provenance = {
+type Provenance {
   ---: The principals who took part in the change. May be empty for observed or baseline revisions.
   principals:        [ Principal ],
   ---: How the Resource's present period began — freshly created, imported, revived, or unknown.
@@ -695,7 +704,7 @@ An identity that took part in a change — a person, agent or service account. A
 
 ```lumen!
 ---: An identity that took part in a change — a person, agent or service account.
-type Principal = {
+type Principal {
   ---: The principal's identity URI. Need not be resolvable.
   id:           AbsoluteUri,
   ---: A saved human label — never identity, never a matching key.
@@ -718,7 +727,7 @@ type Principal = {
 ```lumen!
 ---: How a service established a principal's identity.
 ---jsonschema: { open: true }
-type IdentityBasis = union {
+type IdentityBasis is union {
   ---: The writer asserted the identity; the service did not verify it.
   "writer-supplied"
   ---: The channel authenticated the identity when the change arrived.
@@ -741,7 +750,7 @@ The caller-suppliable part of provenance, sent on `call` ([[core.lumen#Request]]
 
 ```lumen!
 ---: The caller-suppliable part of provenance, sent on `call` and on every write.
-type CallerProvenance = {
+type CallerProvenance {
   ---: The principals the caller attests took part. Optional — a caller may send only a `message`.
   principals?: [ CallerPrincipal ],
   ---: An optional free-text note describing the change.
@@ -771,7 +780,7 @@ The caller-suppliable subset of [[core.lumen#Principal]] — an attested identit
 ---: |
   The caller-suppliable subset of [[core.lumen#Principal]] — an attested identity with its optional
   label and roles.
-type CallerPrincipal = {
+type CallerPrincipal {
   ---: The principal's identity URI. Need not be resolvable.
   id:           AbsoluteUri,
   ---: A saved human label — never identity, never a matching key.
@@ -791,7 +800,7 @@ How a Resource is kept — whether it is persisted, not whether it is versioned 
 ---: |
   How a Resource is kept — whether it is persisted, not whether it is versioned (that is the scope's
   revision model).
-type StorageClass = union {
+type StorageClass is union {
   ---: Replicated and exported (persisted).
   "durable"
   ---: Local and never exported.
@@ -1124,14 +1133,18 @@ refinement vs union: refinement (`is`) = open type hierarchy, path-addressed;
 
 #### `ParameterDeclaration`
 
-One parameter of an operation — its name, its type, and whether it is required. A default value is NOT a core concern; it is a CLI surface hint carried outside the protocol.
+One parameter of an operation — its name, its type, whether it is required, its description, and an open bag for tools. A default value is NOT a core concern; it is a CLI surface hint, and a tool that wants one carries it in the parameter's `metadata`.
 
 ```lumen!
 ---: One parameter of an operation — its name, its type, and whether it is required.
-type ParameterDeclaration = {
+type ParameterDeclaration {
   name:      string,
   type:      BeadSchema,
-  required?: bool
+  required?: bool,
+  ---: What the parameter means, for a reader.
+  about?:    Markdown,
+  ---: An open bag for tools (`extern.*` namespaces); BDP never interprets it.
+  metadata?: Metadata
 }
 ```
 
@@ -1153,7 +1166,7 @@ A type written down as a value — the structural, ref-preserving type represent
 
 ```lumen!
 ---: A type written down as a value — the structural, ref-preserving type representation.
-type BeadSchema =
+type BeadSchema is
     Scalar  { of: "string" | "number" | "integer" | "bool" | "bytes",
               constraints?: { minimum?: number, maximum?: number,
                               exclusiveMinimum?: number, exclusiveMaximum?: number,
@@ -1162,7 +1175,8 @@ type BeadSchema =
                               pattern?: string, format?: string } }
   | Literal { value: any }
   | Record  { properties: [ { name: string, type: BeadSchema, required: bool,
-                              access?: "computed" | "readonly" } ], open: bool }
+                              access?: "computed" | "readonly",
+                              about?: Markdown, metadata?: Metadata } ], open: bool }
   | DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
   | Union   { options: [ BeadSchema ] }
   | Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
@@ -1204,7 +1218,7 @@ Where a `JsonType`'s JSON Schema document comes from — carried by value or by 
 
 ```lumen!
 ---: Where a `JsonType`'s JSON Schema document comes from — carried by value or by URL.
-type JsonSchemaSource =
+type JsonSchemaSource is
     Inline { text: string }
   | Url    { url: string }
 ```
@@ -1240,7 +1254,7 @@ The immutable, portable, globally-unique identifier for a type — the same two 
 
 ```lumen!
 ---: The immutable, portable, globally-unique identifier for a type.
-type TypeRef = {
+type TypeRef {
   ---: The authoritative body that defines the type; absent ⇒ relative to the current document.
   authority?: Authority
   ---: The type path within `authority`'s namespace (the single-`is` chain).
@@ -1303,14 +1317,23 @@ type PackageMember is Bead {
   packageAuthority?: Authority
   ---: The member's own hierarchical name within its authority — its IDENTITY, not a reference.
   memberName:        PathString
+  ---: What the member is and does, for a reader.
+  about?:            Markdown
 }
 ```
 
 - `packageAuthority` — The member's authoritative body — a URL; the member's identity-authority (NOT the bead's envelope authority). Absent ⇒ relative / in-document.
 - `memberName` — The member's own hierarchical name within its authority — its IDENTITY, not a reference. For a BeadType this is the `type` a TypeRef cites.
+- `about` — What the member is and does, for a reader: an operation's, a type's or a channel's description.
 
 ##### Requirements
 
+- A declaration's description lives in ONE place, its `about`: a package member's own `about`, a
+  [[core.lumen#ParameterDeclaration]]'s, a `Record` property's ([[core.lumen#BeadSchema]]), and
+  the return clause's ([[core.lumen#Signature]] `returns`). It is never copied into
+  `metadata.about`. A `metadata` bag on any of them carries tool namespaces (`extern.*`) only.
+  A scope serves a package member's `about` and every one of those bags VERBATIM, as the package
+  declared them; BDP never interprets `extern`.
 - PackageMember is ABSTRACT. Its three refinements — [[core.lumen#BeadType]],
   [[core.lumen#Operation]] and [[core.lumen#Channel]] — are the MEMBER-TYPE axis (what `reflect`'s
   `--member-type` filter and an `isType` query key on); every member is one of the three, and
@@ -1367,8 +1390,8 @@ type BeadType is PackageMember {
   it is resolved when the type is DEFINED / installed (the ancestors' authorities MUST be
   reachable then) to compute `supertypes`. `supertypes` is the SERVICE-COMPUTED transitive
   `refines` chain to the root, each a frozen TypeRef — so an is-a membership query reads the
-  RESOURCE type's own frozen `supertypes` LOCALLY — a resource is-a `T` ⇔ `T` ∈ (`supertypes` ∪ {
-  the resource's leaf `type` }), reflexive — never re-resolving cross-authority at query time.
+  RESOURCE type's own frozen `supertypes` LOCALLY — a resource is-a `T` ⇔ `T` is the
+  resource's leaf `type` or is in its `supertypes`, reflexive — never re-resolving cross-authority at query time.
   (What happens when an ancestor's authority is NOT reachable at definition — fail the install vs.
   record a partial chain — is dependency-resolution policy, deferred to the 0.2.4 Package bead;
   see package.lumen `dependsOn` / `lock`.) `bodySchema` is the type's structure as a
@@ -1380,7 +1403,7 @@ type BeadType is PackageMember {
 - A relationship type is not a side-facet but a REFINEMENT — its descriptor is a
   [[core.lumen#RelationshipType]] (`is BeadType`), which a plain bead type is not. The service
   describes a type with a RelationshipType descriptor exactly when the type's lineage roots at
-  core [[core.lumen#rel]] (`rel` ∈ `supertypes` ∪ { self } — the root `rel` itself qualifies, its
+  core [[core.lumen#rel]] (`rel` is the type itself or is in its `supertypes` — the root `rel` itself qualifies, its
   own `supertypes` being empty); an ordinary type gets a plain BeadType descriptor. The
   RelationshipType carries the endpoints + graph / referential-integrity modifiers; the edge's own
   body-fields stay in `bodySchema` (a Record), not a second edge-metadata bag.
@@ -1428,7 +1451,7 @@ type RelationshipType is BeadType {
   inherited endpoints; `referentialIntegrity` absent ⇒ inherited, `dangle` at the root; a graph
   modifier absent ⇒ inherited / its default. The modifiers are exactly core `rel`'s: `unique`
   (natural key: the type that declares `unique`, `source`, `target`; deterministic id),
-  `acyclic` (a DAG; implies irreflexive), `symmetric`, `reflexive`. The descriptor-is-RelationshipType ⟺ `rel` ∈ `supertypes` ∪ { self }
+  `acyclic` (a DAG; implies irreflexive), `symmetric`, `reflexive`. The descriptor-is-RelationshipType ⟺ `rel` is the type itself or is in its `supertypes`
   correspondence is service-maintained.
 
 ### 2.2 Sequences, Channels, and pull/push
@@ -1480,7 +1503,7 @@ values of any type; in 0.2.3 the primitives that open a channel answer with reso
 
 ```lumen!
 ---: One window of a sequence — some values, and how to get the rest.
-type Page<T> = {
+type Page<T> {
   ---: The values in this window, in order (`ChangeEvent` for the changefeed).
   items:    [T],
   ---: Where the next `pull` of this sequence resumes (its `after`); opaque.
@@ -1509,7 +1532,7 @@ schema generator does not yet carry a generic type's argument into the schema: w
 
 ```lumen!
 ---: A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.
-type ResourcePage = {
+type ResourcePage {
   ---: |
     The resources in this window, each a (possibly projected) representation
     ([[core.lumen#ProjectedResource]]).
@@ -1640,7 +1663,7 @@ Choosing between `page<T>`, `jsonl<T>` and `sse<T>`. The transport encoding a ca
 
 ```lumen!
 ---: The transport encoding a caller selects (the `--transport` arm).
-type Transport = "page" | "jsonl" | "sse"
+type Transport is "page" | "jsonl" | "sse"
 ```
 
 ##### Requirements
@@ -1669,7 +1692,7 @@ The input to every primitive that returns a sequence — where to resume, how mu
 
 ```lumen!
 ---: The input to a primitive that returns a sequence — where to resume, how much, the pattern, and shaping.
-type ReadRequest = {
+type ReadRequest {
   ---: Resume at an opaque cursor (exact).
   after?:     Cursor,
   ---: Start at a known ordinal (xor `after`).
@@ -1867,7 +1890,7 @@ One event offered to [[core.lumen#push]]. `body` is the payload (the channel's `
 
 ```lumen!
 ---: One event offered to [[core.lumen#push]].
-type PushEvent<T> = {
+type PushEvent<T> {
   ---: |
     The pusher-assigned position, for a keyed (idempotent) append; absent, the channel assigns one.
   ordinal?: Ordinal,
@@ -1882,7 +1905,7 @@ What [[core.lumen#push]] returns — the high-water ordinal accepted, a per-even
 
 ```lumen!
 ---: What [[core.lumen#push]] returns — the high-water ordinal accepted, a per-event result.
-type PushAck = {
+type PushAck {
   ---: |
     The high-water ordinal durably appended by this call; the pusher re-offers from `acceptedThrough
     + 1`.
@@ -1904,7 +1927,7 @@ type PushAck = {
 
 ```lumen!
 ---: The fate of one offered event.
-type PushResult = union {
+type PushResult is union {
   ---: Appended at this ordinal.
   Accepted { ordinal: Ordinal }
   ---: Already present at this ordinal (idempotent re-push) — a benign no-op.
@@ -1962,7 +1985,7 @@ How far back a cursor can resume; below the floor a cursor faults `cursor-expire
 
 ```lumen!
 ---: How far back a cursor can resume; below the floor a cursor faults `cursor-expired`.
-type Retention = union {
+type Retention is union {
   ---: Every event is resumable; the stream is never trimmed.
   Forever
   ---: Resumable within a trailing window, bounded by time, count, or size.
@@ -2047,11 +2070,14 @@ type Signature {
   success?:    BeadSchema
   ---: The declared failure type (E).
   failure?:    BeadSchema
+  ---: The return clause as a whole — its description and tool bag.
+  returns?:    { about?: Markdown, metadata?: Metadata }
   ---: Whether the operation mints a resource — informational metadata only.
   creates?:    bool
 }
 ```
 
+- `returns` — The return clause as a whole — its description and tool bag. For `Result<T, E>` it describes the outcome; each failure keeps its error type's own `about`.
 - `creates` — Whether the operation mints a resource — informational metadata only; the created resource is returned in the call's declared `success` `Outcome`, NOT via a `201`/`Location`. A `call` success is always `200`.
 
 **The call protocol: correlation, request/reply, result/outcome/problem.**
@@ -2084,7 +2110,7 @@ type IdempotencyKey is string
 ---: |
   What a caller sends to `call`. `arguments` is a name/value list whose shape the Operation's
   `parameters` dictate.
-type Request = {
+type Request {
   ---: The positional-by-name arguments, shaped by the Operation's `parameters`.
   arguments:      [ { name: string, value: any } ],
   ---: The cause that triggered this call (correlation).
@@ -2109,7 +2135,7 @@ type Request = {
 ---: |
   What a `call` returns — flat, no context wrapper. `outcome` keeps the domain `Result` nested in
   `Outcome`.
-type Reply = {
+type Reply {
   ---: What happened — the domain Result or a non-domain fate.
   outcome:      Outcome<any, any>,
   ---: The cause this call ran under (correlation).
@@ -2132,7 +2158,7 @@ type Reply = {
 
 ```lumen!
 ---: A callable's own verdict — succeeded with a value, or failed with its declared error.
-type Result<T, E> = union {
+type Result<T, E> is union {
   ---: Succeeded, carrying the value.
   success { value: T }
   ---: Failed with the declared error (E).
@@ -2145,7 +2171,7 @@ type Result<T, E> = union {
 ```lumen!
 ---: What happened to an invocation — the domain Result, or a non-domain fate.
 ---jsonschema: { open: true }
-type Outcome<T, E> = union {
+type Outcome<T, E> is union {
   ---: The domain Result — success | failure.
   Result<T, E>
   ---: An undeclared failure (NOT an E) — carries a Problem.
@@ -2183,7 +2209,7 @@ The closed set of Core problem codes — Appendix D.9's registry AS A TYPE, so i
 
 ```lumen!
 ---: The closed set of Core problem codes — Appendix D.9's registry AS A TYPE.
-type ProblemCode = "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "channel-not-pullable" | "channel-not-pushable" | "temporarily-unavailable"
+type ProblemCode is "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "channel-not-pullable" | "channel-not-pushable" | "temporarily-unavailable"
 ```
 
 #### `Problem`
@@ -2192,7 +2218,7 @@ type ProblemCode = "malformed-request" | "invalid-parameter" | "unauthenticated"
 ---: |
   An RFC 9457 problem document — what a `fault` carries, and the body of a failing response from the
   data primitives.
-type Problem = {
+type Problem {
   ---: A URI naming the problem type.
   type:      AbsoluteUri,
   ---: A short human summary.
@@ -2394,7 +2420,7 @@ A caller-proposed identity at `create` ([[core.lumen#CreateCaps]] `clientPropose
 
 ```lumen!
 ---: A caller-proposed identity at `create` ([[core.lumen#CreateCaps]] `clientProposedId`).
-type RequestedId = {
+type RequestedId {
   ---: Which arm — `exact` proposes `value` as the id verbatim (fail-if-exists ⇒ `identity-taken`).
   kind:  "exact" | "prefix",
   ---: The exact id (`kind = "exact"`) or the prefix to mint a leaf under (`kind = "prefix"`).
@@ -3095,7 +3121,7 @@ One RFC 6902 operation. In `patch`, paths are root-addressed over the rep (`/bod
 
 ```lumen!
 ---: One RFC 6902 operation.
-type JsonPatchOp = {
+type JsonPatchOp {
   ---: The RFC 6902 operation to perform.
   op:     "add" | "remove" | "replace" | "move" | "copy" | "test",
   ---: The target location, as a JSON Pointer.
@@ -3111,7 +3137,7 @@ type JsonPatchOp = {
 
 ```lumen!
 ---: An ordered list of JSON Patch operations — the `patch` body, and a change-event patch payload.
-type JsonPatch = [ JsonPatchOp ]
+type JsonPatch is [ JsonPatchOp ]
 ```
 
 #### `WriteBody`
@@ -3120,7 +3146,7 @@ The request body of `create` and `put`. Its WRITABLE members are the representat
 
 ```lumen!
 ---: The request body of `create` and `put`.
-type WriteBody = {
+type WriteBody {
   type:          PathString,
   authority?:    Authority,
   body:          any,
@@ -3140,7 +3166,7 @@ The query-tier body-form envelope — the ONE place a write guard rides a body. 
 
 ```lumen!
 ---: The query-tier body-form envelope — the ONE place a write guard rides a body.
-type Envelope = {
+type Envelope {
   ---: The state-guard Filter (the `?precondition=` guard, relocated to the body when over-budget).
   precondition?:   Filter,
   ---: For `put` — the full representation to write (`{ type, authority?, body, metadata? }`).
@@ -3168,7 +3194,7 @@ The low-bar list filter — a flat conjunction (and) of simple field conditions,
 ---: |
   The low-bar list filter — a flat conjunction (and) of simple field conditions, exactly the
   query-string-expressible set.
-type Filter = [ listCondition ]
+type Filter is [ listCondition ]
 ```
 
 #### `listCondition`
@@ -3177,7 +3203,7 @@ One flat field condition. `isType` tests the resource's type — by refinement M
 
 ```lumen!
 ---: One flat field condition.
-type listCondition = union {
+type listCondition is union {
   ---: Compare a field to a value with a scalar operator (or set membership, `in`).
   compare     { field: FieldPath, op: "eq"|"ne"|"lt"|"le"|"gt"|"ge"|"in", value: any }
   ---: Match a field's text against a pattern (substring, glob, or regex).
@@ -3201,7 +3227,7 @@ type listCondition = union {
 ```
 
 - `missing` — The field is absent. It is the one arm an absent field MATCHES; on every other arm an absent field is a no-match, never a fault, and the same holds when the condition is a write's `precondition`.
-- `isType` — Test a resource's type against `type` — by refinement MEMBERSHIP (the "is it an issue?" test: the resource's type IS-A `type`) or by exact equality. IS-A reads the resource type's frozen `supertypes` ([[core.lumen#BeadType]]) — `type ∈ supertypes ∪ { leaf type }` — NOT a type-path prefix scan, so it sees cross-authority refinement a path prefix cannot. `type` is a [[core.lumen#TypeRef]] (authority optional). A `type` that carries an `authority` matches that authority only. A `type` that OMITS it (as a client naming a bare type sends) matches by type path under ANY authority — except that a resource whose type is ad-hoc (no authority) never matches a reserved core type path, so the reserved-type rule ([[core.lumen#Authority]]) still keeps client data out of a core-type query.
+- `isType` — Test a resource's type against `type` — by refinement MEMBERSHIP (the "is it an issue?" test: the resource's type IS-A `type`) or by exact equality. IS-A reads the resource type's frozen `supertypes` ([[core.lumen#BeadType]]) — `type` is the leaf type or is in `supertypes` — NOT a type-path prefix scan, so it sees cross-authority refinement a path prefix cannot. `type` is a [[core.lumen#TypeRef]] (authority optional). A `type` that carries an `authority` matches that authority only. A `type` that OMITS it (as a client naming a bare type sends) matches by type path under ANY authority — except that a resource whose type is ad-hoc (no authority) never matches a reserved core type path, so the reserved-type rule ([[core.lumen#Authority]]) still keeps client data out of a core-type query.
 
 ##### Requirements
 
@@ -3260,7 +3286,7 @@ type listCondition = union {
 
 ```lumen!
 ---: A field path as a segment array (disambiguates dotted keys); selector/patch keep JSON Pointer.
-type FieldPath = [ string ]
+type FieldPath is [ string ]
 ```
 
 #### `SortKey`
@@ -3269,7 +3295,7 @@ One ordering term for `enumerate` — a field to order by, and the direction. A 
 
 ```lumen!
 ---: One ordering term for `enumerate` — a field to order by, and the direction.
-type SortKey = {
+type SortKey {
   ---: |
     The field to order by — a root-addressed `FieldPath` (e.g. `["body","status"]`), as in a
     `Filter` condition.
@@ -3315,7 +3341,7 @@ Core's report of one committed change to one Resource — Created / Updated / De
 
 ```lumen!
 ---: Core's report of one committed change to one Resource — Created / Updated / Deleted.
-type ChangeEvent = union {
+type ChangeEvent is union {
   Created
   Updated
   Deleted
@@ -3357,7 +3383,7 @@ Fields common to EVERY arm — position, time, and the correlation tokens. No su
 
 ```lumen!
 ---: Fields common to EVERY arm — position, time, and the correlation tokens.
-type ChangeEnvelope = {
+type ChangeEnvelope {
   ---: Position in the changefeed, assigned on append.
   ordinal:      Ordinal,
   ---: When the event committed.
@@ -3463,7 +3489,7 @@ type CallLeave is ChangeEnvelope {
 
 ```lumen!
 ---: The change payload for Updated — full-vs-patch, the encoding axis (orthogonal to lifecycle).
-type ChangeContent = union {
+type ChangeContent is union {
   full  { representation: Resource }               // a post-image; provenance rides in it
   patch { patch: JsonPatch, provenance: Provenance }    // a PATCH delta; no post-image → provenance explicit
 }
@@ -3481,7 +3507,7 @@ One line of an export. The export is a strict in-order serialization, so a recor
 
 ```lumen!
 ---: One line of an export.
-type ExportRecord = ExportBegin | Resource | ExportEnd
+type ExportRecord is ExportBegin | Resource | ExportEnd
 ```
 
 #### `ExportBegin`
@@ -3492,7 +3518,7 @@ The opening line — the Scope and the cursor the export was cut at (where a con
 ---: |
   The opening line — the Scope and the cursor the export was cut at (where a consumer resumes the
   changefeed).
-type ExportBegin = {
+type ExportBegin {
   ---: The discriminator that tells a begin line from a resource line.
   kind:   "export-begin",
   ---: The scope this export covers.
@@ -3524,7 +3550,7 @@ The closing line — a count of the Resource records, so a truncated file (one e
 
 ```lumen!
 ---: The closing line — a count of the Resource records.
-type ExportEnd = {
+type ExportEnd {
   ---: The discriminator that marks the closing line.
   kind:  "export-end",
   ---: The number of resource records — lets a reader detect a truncated file.
@@ -3636,7 +3662,7 @@ fn export(
 
 ```lumen!
 ---: How `import` merges — strategy and id remap.
-type ImportStrategy = {
+type ImportStrategy {
   ---: Skip a record already present instead of faulting (idempotent re-import).
   dedup?:      bool,
   ---: Admit a record whose revision is behind the store's current one.
@@ -3654,7 +3680,7 @@ One rejected import record. Keyed on its stream `ordinal` (always present, alway
 
 ```lumen!
 ---: One rejected import record.
-type ImportConflict = {
+type ImportConflict {
   ---: The stream ordinal of the rejected record — its position in the export.
   ordinal:   Ordinal,
   ---: The resource id, when the record parsed far enough to carry one.
@@ -3680,7 +3706,7 @@ The import tally — counts and any conflicted records. It is the `tallies` of t
 
 ```lumen!
 ---: The import tally — counts and any conflicted records.
-type ImportReport = {
+type ImportReport {
   ---: How many records were written.
   imported:  integer,
   ---: How many records were skipped as already present (content `dedup`).
@@ -3698,7 +3724,7 @@ The fate of one offered export record, in stream order — mirrors [[core.lumen#
 
 ```lumen!
 ---: The fate of one offered export record, in stream order.
-type ImportResult = union {
+type ImportResult is union {
   ---: Applied (written) at this ordinal.
   Accepted   { ordinal: Ordinal }
   ---: A benign no-op — EITHER an idempotent resume re-offer (ordinal ≤ `acceptedThrough`).
@@ -3725,7 +3751,7 @@ What [[core.lumen#import]] returns — the push-style acknowledgement for a resu
 ---: |
   What [[core.lumen#import]] returns — the push-style acknowledgement for a resumable, backpressured
   bulk load.
-type ImportAck = {
+type ImportAck {
   ---: The high-water record ordinal PROCESSED (applied-or-rejected) by this call.
   acceptedThrough: Ordinal,
   ---: |
@@ -3918,7 +3944,7 @@ The bounded discovery signpost returned by `GET /` (a scope's base URL) — a TH
 
 ```lumen!
 ---: The bounded discovery signpost returned by `GET /` (a scope's base URL).
-type ServiceDescriptor = {
+type ServiceDescriptor {
   ---: The BDP version this service speaks — a full SemVer (e.g. `"0.2.3"`, `"0.2.3-rc5"`).
   version:   SemVer,
   ---: The spec revision behind `version` — the commit of the spec text this service was built against.
@@ -3959,7 +3985,7 @@ One BDP version a service can speak, and where its specification text is publish
 
 ```lumen!
 ---: One BDP version a service can speak, and where its specification text is published.
-type SupportedVersion = {
+type SupportedVersion {
   ---: The BDP version — a full SemVer (`major.minor.patch`, optional pre-release suffix).
   version: SemVer,
   ---: Where that version's specification text is published; may name a commit or a release tag.
@@ -3973,7 +3999,7 @@ The discovery link set — RFC 8631 web-service link relations to the service's 
 
 ```lumen!
 ---: The discovery link set — RFC 8631 web-service link relations to the service's other resources.
-type ServiceLinks = {
+type ServiceLinks {
   ---: RFC 8631 `service-desc` — the machine contract (the OpenAPI document, `/bdp/openapi`).
   serviceDesc?: AbsoluteHttpUrl,
   ---: RFC 8631 `service-meta` — the scope's live `Capabilities` (`/sys/capabilities`).
@@ -4029,7 +4055,7 @@ The `core` primitive capabilities, à la carte — a primitive is supported iff 
 
 ```lumen!
 ---: The `core` primitive capabilities, à la carte.
-type CoreCapabilities = {
+type CoreCapabilities {
   ---: Always present — point reads are the floor. See [[core.lumen#ShowCaps]].
   show:       ShowCaps,
   ---: Present iff `enumerate` is offered. See [[core.lumen#EnumerateCaps]].
@@ -4077,7 +4103,7 @@ A scope's scope-wide traits — the capabilities that are not per-primitive. Sto
 
 ```lumen!
 ---: A scope's scope-wide traits — the capabilities that are not per-primitive.
-type ScopeCapabilities = {
+type ScopeCapabilities {
   ---: Which persistence classes the scope can honor — a set over `durable` / `ephemeral`.
   storageClasses: [StorageClass],
   ---: Whether the scope mints revisions, scope-wide. See [[core.lumen#RevisionModel]].
@@ -4119,14 +4145,14 @@ Advertised for `aliases` — its presence signals that `Alias` resources under `
 ---: |
   Advertised for `aliases`: its presence signals that alias resources and the root overlay are
   active.
-type AliasCaps = { ...: any }
+type AliasCaps { ...: any }
 ```
 
 #### `RevisionModel`
 
 ```lumen!
 ---: A scope's revision model — a scope-wide trait, stated outright (no implicit default).
-type RevisionModel = "versioned" | "unversioned"
+type RevisionModel is "versioned" | "unversioned"
 ```
 
 ##### Requirements
@@ -4146,7 +4172,7 @@ A scope's id model — a scope-wide trait, stated outright (no implicit default)
 
 ```lumen!
 ---: A scope's id model — a scope-wide trait, stated outright (no implicit default).
-type IdModel = "permanent" | "reusable"
+type IdModel is "permanent" | "reusable"
 ```
 
 ##### Requirements
@@ -4187,7 +4213,7 @@ type IdModel = "permanent" | "reusable"
 
 ```lumen!
 ---: Limits advertised for `show`.
-type ShowCaps = {
+type ShowCaps {
   ---: Whether a `select` projection is honored on a read.
   selector: bool
 }
@@ -4197,7 +4223,7 @@ type ShowCaps = {
 
 ```lumen!
 ---: Limits advertised for `enumerate`.
-type EnumerateCaps = {
+type EnumerateCaps {
   ---: The list-condition operators the low-bar filter supports.
   conditions: [ConditionKind],
   ---: Whether a `select` projection is honored.
@@ -4224,7 +4250,7 @@ One operator in the low-bar `enumerate` filter. The richer filter / query langua
 
 ```lumen!
 ---: One operator in the low-bar `enumerate` filter.
-type ConditionKind = "compare" | "matches" | "has" | "missing" | "contains" | "contains-any" | "excludes" | "is-type" | "not"
+type ConditionKind is "compare" | "matches" | "has" | "missing" | "contains" | "contains-any" | "excludes" | "is-type" | "not"
 ```
 
 ##### Requirements
@@ -4238,7 +4264,7 @@ type ConditionKind = "compare" | "matches" | "has" | "missing" | "contains" | "c
 
 ```lumen!
 ---: Limits advertised for `pull` (the changefeed and declared streams).
-type PullCaps = {
+type PullCaps {
   ---: Whether live `sse` transport is offered.
   sse:      bool,
   ---: Whether bulk `jsonl` transport is offered.
@@ -4254,7 +4280,7 @@ type PullCaps = {
 
 ```lumen!
 ---: Limits advertised for `create`.
-type CreateCaps = {
+type CreateCaps {
   ---: Whether the server will allocate the id (no `requestedId`).
   serverAllocatesId: bool,
   ---: Whether a caller-proposed id (`requestedId`) is honored.
@@ -4272,7 +4298,7 @@ Limits advertised for `put` — which write guards it honors. The `precondition`
 
 ```lumen!
 ---: Limits advertised for `put` — which write guards it honors.
-type PutCaps = {
+type PutCaps {
   ---: Whether the `ifRevision` (If-Match) guard is honored.
   ifRevision:   bool,
   ---: |
@@ -4291,7 +4317,7 @@ type PutCaps = {
 ---: |
   Limits advertised for `patch`. The `precondition` operator set is ⊆ [[core.lumen#EnumerateCaps]]
   `conditions`.
-type PatchCaps = {
+type PatchCaps {
   ---: Whether the `ifRevision` (If-Match) precondition is honored.
   ifRevision:   bool,
   ---: Whether the `?precondition=` state guard is honored.
@@ -4305,7 +4331,7 @@ type PatchCaps = {
 ---: |
   Limits advertised for `delete`. The `precondition` operator set is ⊆ [[core.lumen#EnumerateCaps]]
   `conditions`.
-type DeleteCaps = {
+type DeleteCaps {
   ---: Whether the `ifRevision` (If-Match) precondition is honored.
   ifRevision:            bool,
   ---: Whether the `?precondition=` state guard is honored.
@@ -4332,7 +4358,7 @@ type DeleteCaps = {
 ---: |
   Limits advertised for `revisions`; present only on a `versioned` scope (prior revisions are
   addressable).
-type RevisionsCaps = {
+type RevisionsCaps {
   ---: Whether a `select` projection is honored on `revisions`.
   selector: bool
 }
@@ -4344,7 +4370,7 @@ type RevisionsCaps = {
 
 ```lumen!
 ---: Limits advertised for `export`.
-type ExportCaps = {
+type ExportCaps {
   ---: Whether the export can include prior revisions (history), not only the current state.
   revisions: bool,
   ---: |
@@ -4358,7 +4384,7 @@ type ExportCaps = {
 
 ```lumen!
 ---: Limits advertised for `import`.
-type ImportCaps = {
+type ImportCaps {
   ---: Whether importing prior revisions (history restore) is honored.
   historyRestore: bool,
   ---: |
@@ -4374,7 +4400,7 @@ type ImportCaps = {
 
 ```lumen!
 ---: Limits advertised for `push`.
-type PushCaps = {
+type PushCaps {
   ---: The maximum number of events accepted in one batch, when capped.
   maxBatch?: integer,
   ---: |
@@ -4389,7 +4415,7 @@ Limits advertised for `call` — the invoke primitive. Presence here in [[core.l
 
 ```lumen!
 ---: Limits advertised for `call` — the invoke primitive.
-type CallCaps = { }
+type CallCaps { }
 ```
 
 ## 4. Conformance — what a Core service MUST provide

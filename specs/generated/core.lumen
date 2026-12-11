@@ -3,12 +3,12 @@
 
 ## BdpScope
 /// description: The URL of a BDP scope (a store).
-type BdpScope = AbsoluteUri
+type BdpScope is AbsoluteUri
 
 ## Scope
 /// description: The decoder ring for every id — the namespace an `id` resolves in, and so how to read the `id`.
 /// normative: A Scope is exactly one of — • `null` (equivalently, absent on the wire): the local BDP scope — `id` is a local name in the store you are talking to. • a BdpScope URL: another BDP store — `id` is relative to that URL (the wire URL is the scope URL ⊕ id). • the literal `"uri"`: NOT a BDP scope — `id` is itself an absolute URI, resolved by its scheme.
-type Scope =
+type Scope is
     null
   | BdpScope
   | "uri"
@@ -22,14 +22,14 @@ type Rev is string
 
 ## RevResult
 /// description: The wire body of a bare-`Rev` return (a `-> Rev` callable such as `removeDependency`).
-type RevResult = {
+type RevResult {
   /// description: The minted revision.
   rev: Rev
 }
 
 ## DeleteResult
 /// description: The wire body of [[core.lumen#delete]] — a SUPERSET of [[core.lumen#RevResult]].
-type DeleteResult = {
+type DeleteResult {
   /// description: The target's tombstone `Rev` — minted now, or the existing one on an idempotent re-delete.
   rev?:      Rev,
   /// description: The `cascade`-typed structural dependents reaped (transitively) because the target was retired under `cascade`.
@@ -56,11 +56,11 @@ type ResourceId {
 
 ## ResourceRef
 /// description: A reference to a resource is just its id.
-type ResourceRef = ResourceId
+type ResourceRef is ResourceId
 
 ## ref
 /// description: A typed (phantom) reference — the by-reference form.
-type ref<T> = ResourceRef
+type ref<T> is ResourceRef
 
 ## show
 /// bdp = { kind = "primitive", primitive = "show" }
@@ -94,7 +94,7 @@ type unpinned<T> is ref<T> { rev?: null }
 /// normative: At most one access mode applies. `computed` ⇒ derived and revision-transparent (never authored, never advances the revision, hash-excluded, surfaces read-only). `readonly` ⇒ set by the service, never a writer. All absent ⇒ an ordinary authored property. A NON-SETTABLE member — a body property marked `computed`/`readonly`, OR a SERVICE-SET envelope member (`createdAt`, `provenance`, `retired`, `storageClass`), each set by the service and never by a writer — supplied on `put` is IGNORED, never faulted, so a `show` → `put` round-trip of a whole representation is safe; supplied on `create` it is refused `400` (`invalid-parameter`), because `create` is a closed input and a writer MUST NOT forge such a value at birth. `id` joins this set — ignored on `put` (the URL is authoritative) and refused on `create` as a bare representation member — because the caller-proposed identity is carried instead by `create`'s `requestedId` ([[core.lumen#RequestedId]]), the one proposal channel. Refusing a bare `id` on `create` therefore does NOT break `clientProposedId` ([[core.lumen#CreateCaps]]): a client proposes through `requestedId`, not by forging an `id` into the representation.
 /// normative: ROUND-TRIP FIDELITY. Core does not interpret `body` or `metadata`, but a scope that stores and returns a `body` or `metadata` value MUST NOT ALTER it: a `show` → `put`/`create` of a representation returns the same `body` and `metadata` values it was given, preserving a scalar exactly (an integer's exact magnitude, a string's exact text). A scope that cannot preserve a value exactly MUST refuse the write `400` (`validation-failed`) rather than silently round or re-encode it — e.g. a store that parses body numbers as IEEE-754 doubles refuses an integer beyond its exact range instead of truncating it. Core adds no numeric interpretation or bound of its own; an ADVERTISED exact numeric bound (so a client learns the limit without failing) defers to 0.2.4 ([[core.lumen#integer]]; #611).
 /// normative: A TOMBSTONE — the final revision [[core.lumen#delete]] mints — carries `retired: true` and a `null` body, so it is an untyped [[core.lumen#Resource]] (`rep<any>`), never a typed representation. It is a real, pinnable revision: it appears in [[core.lumen#revisions]] (which yields `Resource`) and resolves through a pinned reference. A live revision has `retired` absent or false and a non-null body. An UNPINNED read of a retired resource faults `410 Gone`; the tombstone is still reachable by pinning its `rev`, so retirement is observable, not merely an error. `retired` is SERVICE-SET — minted only by `delete`, refused on `create` and ignored on `put`, and read-only to `patch` ([[core.lumen#patch]]); a write can neither forge nor clear a tombstone. A pinned `show<T>` of a tombstone revision therefore yields the untyped tombstone `rep<any>` (`body: null`), NOT a `rep<T>`; `show`'s effective return is `rep<T>` OR a tombstone `rep<any>`, and a typed client checks `retired` before relying on `body: T`.
-type rep<T> = {
+type rep<T> {
   /// description: The resource's identity (scope + id); on a representation `rev` is the resolved revision.
   id:            ResourceId
   /// description: The authoritative body that defines `type` — a bead's defining document, or a registry like IANA for content.
@@ -117,13 +117,13 @@ type rep<T> = {
 
 ## Resource
 /// description: An untyped representation — `rep<any>`. Used where the body type is unknown or open (a mixed listing, a generic read).
-type Resource = rep<any>
+type Resource is rep<any>
 
 ## ProjectedResource
 /// description: A possibly-projected representation — the read envelope whose payload MAY be omitted by a `selector`.
 /// normative: `id` and `type` are present on every `ProjectedResource`; a `selector` never drops them. Any other member, `body` included, MAY be absent because a projection omitted it — its absence here does NOT mean the resource lacks it. One level inward: a kept STRUCTURED member MAY itself be PARTIAL — a `selector` that keeps only a nested path (e.g. `include=/provenance/committedAt`) yields that member PRESENT but carrying only the kept sub-members, so a `ProjectedResource` asserts no structured member's full required-set; present sub-members keep their declared types, and the relaxation applies RECURSIVELY (through nested records and arrays of records). A read with no `selector` returns the full representation ([[core.lumen#rep]]), so `body` is then present and every kept member is complete.
 /// jsonschema = { projected = true }
-type ProjectedResource = {
+type ProjectedResource {
   /// description: The resource's identity — never dropped by a projection.
   id:            ResourceId,
   /// description: The authoritative body that defines `type`; absent ⇒ ad-hoc / duck-typed, or omitted by projection.
@@ -157,7 +157,7 @@ type Content {}
 /// normative: Two first path segments are reserved — `bdp` (the protocol's own fixed routes and artifacts, e.g. `/bdp/openapi`) and `sys` (in-band system resources, e.g. `/sys/changes`). Under `sys`, the `/sys/packages/<binding>/<name…>` subtree is where INSTALLED packages are mounted: each installed package binds under a locally-unique, rebindable binding segment, so an installed member's path-from-root address is `/sys/packages/<binding>/<memberName>` ([[core.lumen#PackageMember]]) — the installed surface a service enumerates by reflection. It does not constrain where a non-installed (stored or transient) operation is addressed.
 /// normative: WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT. A `create`, `put`, `patch` or `delete` whose id lies under a reserved first segment (`sys`, `bdp`) is refused `invalid-parameter` (400) unless the resource that owns that path SANCTIONS the verb there; a `create` whose `requestedId` (either arm) lies under a reserved root is covered by the same rule. Core sanctions exactly one family — the alias writes at `sys/aliases/{name}`, and only while the scope advertises `aliases` ([[core.lumen#Alias]]); on a scope that does not, a write under `sys/aliases/` is refused like any other. Nothing under `/sys/packages/` is sanctioned — Core defines no write that installs a package. `import` applies records as writes, so the rule holds PER RECORD: a record whose id lies under a reserved root that nothing sanctions — an alias record offered to a scope that does not advertise `aliases` — is rejected as `Conflicted` and the load continues ([[core.lumen#import]]); the names are not restored there. Reads are unaffected, and `call`, `pull` and `push` are not resource writes — each follows its own declaration.
 /// normative: A bare `-` segment is reserved everywhere as the ACTION FENCE: in any path the segment `-` separates a (possibly slash-bearing) resource id on its left from a protocol action or projection on its right (`/{id}/-/revisions`, `/-/enumerate`). The fence is matched on the RAW path, before percent-decoding, and is the LAST `/-/` in the path; the segment(s) to its right are validated against the closed, fence-free set of protocol actions (a right side that is not a known action faults `404`). No resource-id segment may be a bare `-`: a literal hyphen-only segment inside an id MUST be percent-encoded (`%2D`), and a write that would mint an id with an unencoded bare `-` segment is refused — so a crafted `%2D` never forges the fence and the id/action split is deterministic.
-type PathString = string
+type PathString is string
 
 ## Authority
 /// description: The authoritative body that defines and specifies this type.
@@ -167,16 +167,20 @@ type PathString = string
 /// normative: THE CORE AUTHORITY is a pinned reference to the core specification itself: `{ "scope": "uri", "id": "https://github.com/gastownhall/bdp/blob/main/specs/generated/core.md", "rev": <the spec revision> }`. The `id` names the generated core document, never a Lumen source file, so moving a source file cannot change it. The `rev` is the spec revision the scope reports as [[core.lumen#ServiceDescriptor]] `revision`. A scope that serves a Core type absolutely — a `refines` or `supertypes` entry that reaches `rel`, the changefeed's `packageAuthority` — writes this value.
 /// normative: FIXED CORE TYPE PATHS — reserved and STATED, not merely derivable. The core authority defines these bead types at these LITERAL type paths (each the single-`is` chain under the core authority; `is Bead` / `is PackageMember` contribute NO path segment, so no `core/` prefix — the authority is the `authority` field, never a path segment): `rel`, `beadtype`, `beadtype/relationship-type` (the concrete [[core.lumen#RelationshipType]] refinement), `operation`, `channel`, `alias`, `capabilities`, `content`. (`Bead` and `PackageMember` are abstract roots with NO type — they never name a resource.) The system-resource INSTANCES are `intrinsic` ([[core.lumen#StorageClass]]) and service-managed: `/sys/capabilities` (type `capabilities`) and the changefeed at `/sys/changes` (type `channel`). These `(core-authority, type)` identities are RESERVED: a client `create` / `put` that would mint a resource whose resolved `(authority, type)` equals a reserved core system type is refused `invalid-parameter` (400), so an `isType` over a core system type ([[core.lumen#listCondition]]) whose `type` carries the core authority never mixes in client data. ONE reserved type is client-written, and only in its own namespace: an `alias` is bound by a client at `sys/aliases/{name}` on a scope that advertises `aliases` ([[core.lumen#Alias]]) and is refused everywhere else, so every resource of type `alias` is a real binding. A client's OWN same-named type under its OWN authority is a DISTINCT TypeRef and is allowed; a client DEFINING its own bead types, operations, or channels is likewise unaffected — those carry the client's own `authority`, so ONLY the core authority's own `(authority, type)` identities (and their `/sys/` system-resource instances) are reserved, never the act of authoring a meta-resource. The reservation is on the core authority's paths, which is why the literal path alone (no authority) was ambiguous (`capabilities` vs `core/capabilities`): the `core/` form is wrong, the authority carries that role.
 /// normative: A type with no authority (an ad-hoc type) is never `is-a` a Core type, whatever its path: a bare `channel/custom` does not refine `channel`. A type is a Core type's subtype only through a declared `refines`, never by path prefix alone; the path-prefix reading holds only within one authority ([[core.lumen#BeadType]]).
-type Authority = ResourceRef
+type Authority is ResourceRef
 
 ## Metadata
 /// description: Opaque, open per-resource (or per-call) sidecar — data the protocol does not interpret.
-type Metadata = { ...: any }
+type Metadata { ...: any }
+
+## Markdown
+/// description: Human-readable text in Markdown (CommonMark), carried and never interpreted.
+type Markdown is string
 
 ## Provenance
 /// description: Who took part in the change that made a revision, how the Resource's present period began, and when.
 /// normative: Provenance is data, not evidence — Core does not claim it is true. It describes one change and is not copied forward (the sole exception is `inception`). `committedAt` and `inception` are server-supplied, never caller input; a request that changes nothing records none, and one request that mints several revisions records provenance on each. A service MUST NOT invent a principal to fill an absent role; a caller cannot supply `basis` (`channel-authenticated` is service-assigned only, and `authority` then names that service).
-type Provenance = {
+type Provenance {
   /// description: The principals who took part in the change. May be empty for observed or baseline revisions.
   principals:        [ Principal ],
   /// description: How the Resource's present period began — freshly created, imported, revived, or unknown.
@@ -193,7 +197,7 @@ type Provenance = {
 
 ## Principal
 /// description: An identity that took part in a change — a person, agent or service account.
-type Principal = {
+type Principal {
   /// description: The principal's identity URI. Need not be resolvable.
   id:           AbsoluteUri,
   /// description: A saved human label — never identity, never a matching key.
@@ -211,7 +215,7 @@ type Principal = {
 /// description: How a service established a principal's identity.
 /// normative: Open union — a reader MUST tolerate an unrecognized basis, and the GENERATED JSON Schema MUST admit one: a declared-open union lowers to an OPEN schema (an `oneOf` that validates an unknown arm — no closed `oneOf`/`enum`, no `unevaluatedProperties` gate), never a closed form that rejects the arm a reader MUST tolerate. New authentication bases are added without a breaking change.
 /// jsonschema = { open = true }
-type IdentityBasis = union {
+type IdentityBasis is union {
   /// description: The writer asserted the identity; the service did not verify it.
   "writer-supplied"
   /// description: The channel authenticated the identity when the change arrived.
@@ -223,7 +227,7 @@ type IdentityBasis = union {
 ## CallerProvenance
 /// description: The caller-suppliable part of provenance, sent on `call` and on every write.
 /// normative: A caller supplies only this shape. Its `principals` carry only caller-assertable fields ([[core.lumen#CallerPrincipal]]) — no `basis` (service-assigned) and no channel-auth `authority`; the service sets each principal's `basis` when it records the revision (`writer-supplied` for a caller-attested principal, `channel-authenticated` for one it authenticates itself). The input is closed: a member Core does not define here — including a service-only provenance field (`inception`, `committedAt`, `previousRevision`) — is refused `400` (`invalid-parameter`). The `BDP-Provenance` request header of `create`, `put`, `patch` and `delete` carries exactly this shape, as JSON (Appendix D.5), under the same closed rule and the same `400`; every write already declares `400`.
-type CallerProvenance = {
+type CallerProvenance {
   /// description: The principals the caller attests took part. Optional — a caller may send only a `message`.
   principals?: [ CallerPrincipal ],
   /// description: An optional free-text note describing the change.
@@ -234,7 +238,7 @@ type CallerProvenance = {
 
 ## CallerPrincipal
 /// description: The caller-suppliable subset of [[core.lumen#Principal]] — an attested identity with its optional label and roles.
-type CallerPrincipal = {
+type CallerPrincipal {
   /// description: The principal's identity URI. Need not be resolvable.
   id:           AbsoluteUri,
   /// description: A saved human label — never identity, never a matching key.
@@ -249,7 +253,7 @@ type CallerPrincipal = {
 /// normative: An `intrinsic` resource (computed, not stored — e.g. `/sys/capabilities` and the changefeed `/sys/changes`; an `Alias` is NOT Intrinsic — it is stored client data, [[core.lumen#Alias]]) carries a CONTENT-DERIVED validator `rev`, so a conditional `show` / `If-None-Match` on it is meaningful — that is the intended way to detect a change (e.g. a capability change). That `rev` is NOT a revision: an Intrinsic keeps no `revisions` history and is not pinnable through a pinned read. The validator `rev` is present even on an `unversioned` scope; it is the one stated exception to `rev` being absent there ([[core.lumen#RevisionModel]]). Intrinsic changes are NOT emitted on the changefeed (`/sys/changes` is the stored-resource stream); a client POLLS / conditional-`GET`s instead. A scope MAY surface Intrinsic resources in an enumeration of the scope, but a client MUST NOT depend on their presence or absence there. (Interim — first-class versioning of Intrinsics stays available if a later need appears.)
 /// normative: The wire answers for an `intrinsic` resource are fixed. A `show` pinned to a `rev` (by `?revision=` or a ref that pins `rev`) faults `400` (`invalid-parameter`), at any `rev`, the current one included. `revisions` of it faults `400` (`invalid-parameter`) too. A reference to an Intrinsic never carries `rev`. A conditional `show` with `If-None-Match: "<rev>"` answers `304 Not Modified` when the validator is unchanged, and the current representation otherwise.
 /// normative: Whether revisions are kept is a SCOPE-WIDE property, not per-resource: a scope's `revisionModel` ([[core.lumen#RevisionModel]], advertised in discovery) is `versioned` (mints revisions; write refs `pinned`) or `unversioned` (mints none; write refs relax to `unpinned`). StorageClass is orthogonal — it says only whether a resource is persisted.
-type StorageClass = union {
+type StorageClass is union {
   /// description: Replicated and exported (persisted).
   "durable"
   /// description: Local and never exported.
@@ -311,10 +315,14 @@ type Alias is Bead {
 
 ## ParameterDeclaration
 /// description: One parameter of an operation — its name, its type, and whether it is required.
-type ParameterDeclaration = {
+type ParameterDeclaration {
   name:      string,
   type:      BeadSchema,
-  required?: bool
+  required?: bool,
+  /// description: What the parameter means, for a reader.
+  about?:    Markdown,
+  /// description: An open bag for tools (`extern.*` namespaces); BDP never interprets it.
+  metadata?: Metadata
 }
 
 ## BeadSchema
@@ -322,7 +330,7 @@ type ParameterDeclaration = {
 /// normative: A `BeadSchema` value serializes as the discriminated union declared below (`Scalar { of }`, `Record { properties }`, `Ref { to? }`, `JsonType { jsonSchema }`, …) — that is its wire form, and a descriptor producer and consumer exchange THAT shape. Separately, an external tooling step PROJECTS a `BeadSchema` to a JSON Schema document (and an OpenAPI contract) for external consumers; it is that projection — not the `BeadSchema` value itself — that is DETERMINISTIC over a DEFINED STRUCTURAL SUBSET (the constraint facets below are exactly the JSON Schema validation keywords), so the v0.2.0 freeze is NOT reopened. A schema with features OUTSIDE that subset (e.g. a `description` annotation, `Set.on`) rides the `JsonType` escape, which carries the original JSON Schema document VERBATIM and lossless; no byte-identity is claimed beyond the structural subset. Only genuinely open data uses `{ ...: any }`; a written-down type uses this.
 /// normative: The union is CLOSED and fully structural but for the one advertised `JsonType` escape — a JSON Schema document carried by value or URL ([[core.lumen#JsonSchemaSource]]), the OPAQUE PASS-THROUGH an implementation falls back to when it cannot project the schema. There is NO nominal-type-as-value arm: a schema value is either a STRUCTURE (the structural arms) or a resource REFERENCE (`Ref`). Nominal refinement of a bead type lives on the bead (`BeadType.refines`), not here.
 /// normative: A `Record` property's `required: false` means the property MAY BE ABSENT — optionality (presence) — DISTINCT from a nullable type, which admits `null` while the property is PRESENT; absence and null are not the same, so a discovered definition distinguishes `title` (required) from `title?` (optional) by this flag. A `JsonType`'s `id` is a JSON Pointer in URI-fragment form (RFC 6901 §6 — a leading `#`, e.g. `#/$defs/ChangeEvent`) naming the referent definition inside the RESOLVED document; `#` or omitted ⇒ the whole document. An `id` that does not resolve to a schema node leaves the `JsonType` OPAQUE PASS-THROUGH ([[core.lumen#JsonSchemaSource]]), never a rejection.
-type BeadSchema =
+type BeadSchema is
     Scalar  { of: "string" | "number" | "integer" | "bool" | "bytes",
               constraints?: { minimum?: number, maximum?: number,
                               exclusiveMinimum?: number, exclusiveMaximum?: number,
@@ -331,7 +339,8 @@ type BeadSchema =
                               pattern?: string, format?: string } }
   | Literal { value: any }
   | Record  { properties: [ { name: string, type: BeadSchema, required: bool,
-                              access?: "computed" | "readonly" } ], open: bool }
+                              access?: "computed" | "readonly",
+                              about?: Markdown, metadata?: Metadata } ], open: bool }
   | DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
   | Union   { options: [ BeadSchema ] }
   | Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
@@ -342,7 +351,7 @@ type BeadSchema =
 ## JsonSchemaSource
 /// description: Where a `JsonType`'s JSON Schema document comes from — carried by value or by URL.
 /// normative: Exactly one source, by construction. `Inline` carries the JSON Schema document verbatim and self-contained. `Url` NAMES a document to resolve: resolution MUST be pinned and trusted (a known, vetted document), NEVER a blind fetch of a URL that arrived on the wire. The SAME rule binds every reference a schema document resolves, whichever arm carries it: a `$ref` / `$dynamicRef` / `$schema` (or a redirect) met while processing an `Inline` body OR a resolved `Url` document is followed ONLY to pinned, trusted, already-local documents — a reference to an unapproved target is NOT fetched, and no value that arrived on the wire steers an outbound network read. A scope that does not resolve a given `Url` (or does not support a given `Inline`, or meets an unapproved reference) treats the carrying `JsonType` as OPAQUE PASS-THROUGH — it carries the body unchanged on read/write, performs NO structural validation or projection, MUST NOT claim it validated, and never rejects the resource for it; support is capability-advertised. The `Url` arm is in the type from day one, so lighting up URL resolution later is NOT a wire change.
-type JsonSchemaSource =
+type JsonSchemaSource is
     Inline { text: string }
   | Url    { url: string }
 
@@ -356,7 +365,7 @@ type LocalName is string
 /// normative: `authority` is OPTIONAL — a relative (same-document) reference omits it, as `refines` does within one document. The ABSOLUTE form is what makes the pair globally unique and portable, and authority-PRESENT is NOT by itself absolute: the `authority` ([[core.lumen#Authority]]) is absolute only when it names its scope absolutely (an absolute BDP scope URL, or `scope: "uri"` + an absolute URI), NOT a bare scope id that resolves relative to some receiving scope. A resource's own type is this same pair unbundled into its `authority` + `type` envelope fields.
 /// normative: A TypeRef that is DISCOVERED or SERVED — carried in any type descriptor a scope returns through discovery or `reflect` (a [[core.lumen#BeadType]], a `Ref { to }`, a `refines` edge, a denormalized [[core.lumen#ChangeEnvelope]] `type`) — MUST carry its `authority` in that absolute form; a scope NORMALISES every served TypeRef to absolute at the discovery boundary. A relative or bare-scope authority is portable only within its own document: moving such a descriptor to another scope would re-resolve it against the receiving scope and silently change the type's identity, or resolve its property types against the wrong document. A nested relative TypeRef inside a served descriptor (a `refines` chain, a property's `Ref { to }`) INHERITS the enclosing descriptor's absolute authority as its resolution context — a consumer resolves it against that inherited authority, never against the consumer's own scope. The same rule covers a resource's own `authority` envelope member: every read (`show`, `enumerate`, `revisions`, `export`) and every change event serves it absolute, so a read and its event never show two forms. A scope MAY store it absolute or as given; only the served form is pinned.
 /// normative: A filter condition on the `authority` member — in `enumerate`'s or `export`'s `where`, or a write's `precondition` — compares against that SERVED form, never the stored one. A filter value that omits its scope, or names it by a bare scope id, is first resolved against the scope, as a served value is. An authority is a URI, not necessarily a URL: a value that is already absolute — `scope: "uri"` with a URN, a `tag:` URI, an `https:` URL or any other scheme, or an absolute BDP scope URL — is compared EXACTLY AS WRITTEN. It is never resolved as if it were a relative URL, and never rewritten.
-type TypeRef = {
+type TypeRef {
   /// description: The authoritative body that defines the type; absent ⇒ relative to the current document.
   authority?: Authority
   /// description: The type path within `authority`'s namespace (the single-`is` chain).
@@ -365,6 +374,7 @@ type TypeRef = {
 
 ## PackageMember
 /// description: The abstract identity base shared by a package's three member kinds — a BeadType, an Operation, or a Channel.
+/// normative: A declaration's description lives in ONE place, its `about`: a package member's own `about`, a [[core.lumen#ParameterDeclaration]]'s, a `Record` property's ([[core.lumen#BeadSchema]]), and the return clause's ([[core.lumen#Signature]] `returns`). It is never copied into `metadata.about`. A `metadata` bag on any of them carries tool namespaces (`extern.*`) only. A scope serves a package member's `about` and every one of those bags VERBATIM, as the package declared them; BDP never interprets `extern`.
 /// normative: PackageMember is ABSTRACT. Its three refinements — [[core.lumen#BeadType]], [[core.lumen#Operation]] and [[core.lumen#Channel]] — are the MEMBER-TYPE axis (what `reflect`'s `--member-type` filter and an `isType` query key on); every member is one of the three, and types refine further BENEATH each (a relationship type, for one, is a [[core.lumen#RelationshipType]] `is BeadType`). Like [[core.lumen#Bead]] it is a VACUOUS marker that contributes NO type-path segment: a type `is PackageMember` roots its own path exactly as `is Bead` does, so `BeadType` / `Operation` / `Channel` keep the bare type-paths `"beadtype"` / `"operation"` / `"channel"` (the base adds no `"package-member/"` prefix).
 /// normative: `packageAuthority` + `memberName` are the member's own IDENTITY — WHO this member is, not a reference TO a type. A [[core.lumen#TypeRef]] that CITES this member carries the same values in its `(authority, type)`, but a TypeRef is a REFERENCE (a citation) while these are IDENTITY: the DISTINGUISHED names mark that difference so the two roles never collapse — identity is what the member IS, a TypeRef is a pointer to it. `packageAuthority` (the member's authoritative body — a URL; absent ⇒ relative / in-document) is likewise DISTINCT from the bead's ENVELOPE `authority`, which classifies the bead itself (type `"beadtype"` / `"operation"` / `"channel"` under the defining authority): the two are the one authority CONCEPT ([[core.lumen#Authority]]) borne by two different SUBJECTS — the member vs. the bead's own classification — not two kinds of authority. A member's local BeadID is its ADDRESS (rebindable); this identity is PORTABLE, and cross-scope references name it, never the local id.
 /// normative: All three members share ONE name namespace per authoritative body — the member-type (BeadType / Operation / Channel) is a FACET, not a path segment — so `packageAuthority` + `memberName` identify ANY member uniformly: for a BeadType `memberName` is the type-path a `ref<T>` resolves through; for an Operation / Channel it is the op / channel path in the same namespace.
@@ -373,12 +383,14 @@ type PackageMember is Bead {
   packageAuthority?: Authority
   /// description: The member's own hierarchical name within its authority — its IDENTITY, not a reference.
   memberName:        PathString
+  /// description: What the member is and does, for a reader.
+  about?:            Markdown
 }
 
 ## BeadType
 /// description: A type DEFINITION, reflected as a bead — a definition in the classical sense.
-/// normative: `refines` names the immediate parent type — a [[core.lumen#TypeRef]] that MAY be cross-authority (carrying another package's `authority`); absent ⇒ a root type. `refines` is the BINDING edge: it is resolved when the type is DEFINED / installed (the ancestors' authorities MUST be reachable then) to compute `supertypes`. `supertypes` is the SERVICE-COMPUTED transitive `refines` chain to the root, each a frozen TypeRef — so an is-a membership query reads the RESOURCE type's own frozen `supertypes` LOCALLY — a resource is-a `T` ⇔ `T` ∈ (`supertypes` ∪ { the resource's leaf `type` }), reflexive — never re-resolving cross-authority at query time. (What happens when an ancestor's authority is NOT reachable at definition — fail the install vs. record a partial chain — is dependency-resolution policy, deferred to the 0.2.4 Package bead; see package.lumen `dependsOn` / `lock`.) `bodySchema` is the type's structure as a [[core.lumen#BeadSchema]] value. Refinement is SINGLE: `refines` is one parent, never a list (a type's lineage is the single-`is` chain) — the comma form a relationship type uses on the Lumen surface (`type Blocks is HardBlocking, acyclic rel<Issue,Issue>`) is ONE nominal parent plus a relationship-structure RESTIPULATION (the modifiers carried on its [[core.lumen#RelationshipType]] descriptor), not two parents.
-/// normative: A relationship type is not a side-facet but a REFINEMENT — its descriptor is a [[core.lumen#RelationshipType]] (`is BeadType`), which a plain bead type is not. The service describes a type with a RelationshipType descriptor exactly when the type's lineage roots at core [[core.lumen#rel]] (`rel` ∈ `supertypes` ∪ { self } — the root `rel` itself qualifies, its own `supertypes` being empty); an ordinary type gets a plain BeadType descriptor. The RelationshipType carries the endpoints + graph / referential-integrity modifiers; the edge's own body-fields stay in `bodySchema` (a Record), not a second edge-metadata bag.
+/// normative: `refines` names the immediate parent type — a [[core.lumen#TypeRef]] that MAY be cross-authority (carrying another package's `authority`); absent ⇒ a root type. `refines` is the BINDING edge: it is resolved when the type is DEFINED / installed (the ancestors' authorities MUST be reachable then) to compute `supertypes`. `supertypes` is the SERVICE-COMPUTED transitive `refines` chain to the root, each a frozen TypeRef — so an is-a membership query reads the RESOURCE type's own frozen `supertypes` LOCALLY — a resource is-a `T` ⇔ `T` is the resource's leaf `type` or is in its `supertypes`, reflexive — never re-resolving cross-authority at query time. (What happens when an ancestor's authority is NOT reachable at definition — fail the install vs. record a partial chain — is dependency-resolution policy, deferred to the 0.2.4 Package bead; see package.lumen `dependsOn` / `lock`.) `bodySchema` is the type's structure as a [[core.lumen#BeadSchema]] value. Refinement is SINGLE: `refines` is one parent, never a list (a type's lineage is the single-`is` chain) — the comma form a relationship type uses on the Lumen surface (`type Blocks is HardBlocking, acyclic rel<Issue,Issue>`) is ONE nominal parent plus a relationship-structure RESTIPULATION (the modifiers carried on its [[core.lumen#RelationshipType]] descriptor), not two parents.
+/// normative: A relationship type is not a side-facet but a REFINEMENT — its descriptor is a [[core.lumen#RelationshipType]] (`is BeadType`), which a plain bead type is not. The service describes a type with a RelationshipType descriptor exactly when the type's lineage roots at core [[core.lumen#rel]] (`rel` is the type itself or is in its `supertypes` — the root `rel` itself qualifies, its own `supertypes` being empty); an ordinary type gets a plain BeadType descriptor. The RelationshipType carries the endpoints + graph / referential-integrity modifiers; the edge's own body-fields stay in `bodySchema` (a Record), not a second edge-metadata bag.
 type BeadType is PackageMember {
   /// description: The immediate parent in the refinement hierarchy (MAY be cross-authority); absent ⇒ a root type.
   refines?:    TypeRef
@@ -392,7 +404,7 @@ type BeadType is PackageMember {
 
 ## RelationshipType
 /// description: A relationship-type DEFINITION — the BeadType refinement that describes a `rel<F, T>` type.
-/// normative: A relationship type's lineage roots at core `rel` (a canonical [[core.lumen#TypeRef]], `type: "rel"`), so its descriptor is a `RelationshipType` (`is BeadType`); `refines` (inherited from BeadType) names the immediate relationship-type parent, or is absent at the root `rel` itself. Each relationship field restates to NARROW and is otherwise INHERITED down `refines` (e.g. a parent's `source: resource` narrowed to `source: Issue` in a child): `source`/`target` absent ⇒ inherited endpoints; `referentialIntegrity` absent ⇒ inherited, `dangle` at the root; a graph modifier absent ⇒ inherited / its default. The modifiers are exactly core `rel`'s: `unique` (natural key: the type that declares `unique`, `source`, `target`; deterministic id), `acyclic` (a DAG; implies irreflexive), `symmetric`, `reflexive`. The descriptor-is-RelationshipType ⟺ `rel` ∈ `supertypes` ∪ { self } correspondence is service-maintained.
+/// normative: A relationship type's lineage roots at core `rel` (a canonical [[core.lumen#TypeRef]], `type: "rel"`), so its descriptor is a `RelationshipType` (`is BeadType`); `refines` (inherited from BeadType) names the immediate relationship-type parent, or is absent at the root `rel` itself. Each relationship field restates to NARROW and is otherwise INHERITED down `refines` (e.g. a parent's `source: resource` narrowed to `source: Issue` in a child): `source`/`target` absent ⇒ inherited endpoints; `referentialIntegrity` absent ⇒ inherited, `dangle` at the root; a graph modifier absent ⇒ inherited / its default. The modifiers are exactly core `rel`'s: `unique` (natural key: the type that declares `unique`, `source`, `target`; deterministic id), `acyclic` (a DAG; implies irreflexive), `symmetric`, `reflexive`. The descriptor-is-RelationshipType ⟺ `rel` is the type itself or is in its `supertypes` correspondence is service-maintained.
 type RelationshipType is BeadType {
   /// description: The source endpoint type F — the owning endpoint that asserts the relationship.
   source?:               TypeRef
@@ -412,7 +424,7 @@ type RelationshipType is BeadType {
 
 ## Page
 /// description: One window of a sequence — some values, and how to get the rest.
-type Page<T> = {
+type Page<T> {
   /// description: The values in this window, in order (`ChangeEvent` for the changefeed).
   items:    [T],
   /// description: Where the next `pull` of this sequence resumes (its `after`); opaque.
@@ -425,7 +437,7 @@ type Page<T> = {
 
 ## ResourcePage
 /// description: A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.
-type ResourcePage = {
+type ResourcePage {
   /// description: The resources in this window, each a (possibly projected) representation ([[core.lumen#ProjectedResource]]).
   items:    [ProjectedResource],
   /// description: Where the next `pull` of this sequence resumes (its `after`); opaque.
@@ -459,14 +471,14 @@ fn pull(
 /// normative: A response whose representation depends on a request header MUST name that header in `Vary` — at least `transport` and `Accept` on a content-negotiated read, and any `BDP-*` request header a scope reflects in the representation — so a shared cache keyed on the request URI cannot serve one request's representation (a page) in answer to another (a `jsonl` stream). Omitting `Vary` where the representation varies by a request header is NON-CONFORMANT, per RFC 9110 §12.5.5.
 /// normative: `transport` is carried as the request header `transport`. A scope MAY ALSO honour it as a `?transport=` query parameter; where it does, the header and the query form are ONE parameter — a request supplying both with CONFLICTING values is malformed and faults `400` (`invalid-parameter`). The header is the declared carrier; a client cannot assume the query form is accepted unless it is the one it sent.
 /// normative: On `pull` (of any channel), an OMITTED `transport` resolves to `page` BEFORE any capability check, so a pull that names no transport MUST NOT fault on transport. `page` is the floor no scope advertises, so a scope that offers neither `jsonl` nor `sse` still answers.
-type Transport = "page" | "jsonl" | "sse"
+type Transport is "page" | "jsonl" | "sse"
 
 ## ReadRequest
 /// description: The input to a primitive that returns a sequence — where to resume, how much, the pattern, and shaping.
 /// normative: Supplying both `after` and `from` is malformed and faults `400`.
 /// normative: `from` (an Ordinal) applies ONLY to `pull` — a position in a monotonic stream. `export`, and a `pull` of a channel `enumerate` or `revisions` opened, have no stable ordinals, so each REJECTS `from` with `400` (`invalid-parameter`) and resumes only by `after` (a Cursor). The code is `invalid-parameter`, not `malformed-request`: `from` is in the read's vocabulary TRANSITIVELY — a `ReadRequest` member the read's signature carries — so it is a declared input the op declines, even where the op's own param table omits it.
 /// normative: A service offering a read MUST HONOR the floor controls it accepts — not merely declare them: `after` (resume from the cursor), `limit` (window the result), and `transport` (encode in the selected transport) — and MUST fault `400` on a malformed value. Silently ignoring a resume cursor or a transport selector — returning the whole set from the start, or the default encoding, as if the param were absent — is NON-CONFORMANT (the silent-failure class, like a dropped `where`). A declared floor param is a promise to act on it.
-type ReadRequest = {
+type ReadRequest {
   /// description: Resume at an opaque cursor (exact).
   after?:     Cursor,
   /// description: Start at a known ordinal (xor `after`).
@@ -508,7 +520,7 @@ command push(
 
 ## PushEvent
 /// description: One event offered to [[core.lumen#push]].
-type PushEvent<T> = {
+type PushEvent<T> {
   /// description: The pusher-assigned position, for a keyed (idempotent) append; absent, the channel assigns one.
   ordinal?: Ordinal,
   /// description: The event payload — the channel's `pushSchema` type.
@@ -517,7 +529,7 @@ type PushEvent<T> = {
 
 ## PushAck
 /// description: What [[core.lumen#push]] returns — the high-water ordinal accepted, a per-event result.
-type PushAck = {
+type PushAck {
   /// description: The high-water ordinal durably appended by this call; the pusher re-offers from `acceptedThrough + 1`.
   acceptedThrough: Ordinal,
   /// description: Per offered event, in order — appended, deduped (idempotent re-push), or deferred under backpressure.
@@ -530,7 +542,7 @@ type PushAck = {
 
 ## PushResult
 /// description: The fate of one offered event.
-type PushResult = union {
+type PushResult is union {
   /// description: Appended at this ordinal.
   Accepted { ordinal: Ordinal }
   /// description: Already present at this ordinal (idempotent re-push) — a benign no-op.
@@ -561,7 +573,7 @@ type Channel is PackageMember {
 
 ## Retention
 /// description: How far back a cursor can resume; below the floor a cursor faults `cursor-expired`.
-type Retention = union {
+type Retention is union {
   /// description: Every event is resumable; the stream is never trimmed.
   Forever
   /// description: Resumable within a trailing window, bounded by time, count, or size.
@@ -596,6 +608,8 @@ type Signature {
   success?:    BeadSchema
   /// description: The declared failure type (E).
   failure?:    BeadSchema
+  /// description: The return clause as a whole — its description and tool bag.
+  returns?:    { about?: Markdown, metadata?: Metadata }
   /// description: Whether the operation mints a resource — informational metadata only.
   creates?:    bool
 }
@@ -616,7 +630,7 @@ type IdempotencyKey is string
 
 ## Request
 /// description: What a caller sends to `call`. `arguments` is a name/value list whose shape the Operation's `parameters` dictate.
-type Request = {
+type Request {
   /// description: The positional-by-name arguments, shaped by the Operation's `parameters`.
   arguments:      [ { name: string, value: any } ],
   /// description: The cause that triggered this call (correlation).
@@ -635,7 +649,7 @@ type Request = {
 ## Reply
 /// description: What a `call` returns — flat, no context wrapper. `outcome` keeps the domain `Result` nested in `Outcome`.
 /// normative: The `outcome`'s `T` and `E` are those declared by the target Operation's signature (`success` / `failure`); the envelope itself carries `Outcome<any, any>` and is narrowed only at the call site.
-type Reply = {
+type Reply {
   /// description: What happened — the domain Result or a non-domain fate.
   outcome:      Outcome<any, any>,
   /// description: The cause this call ran under (correlation).
@@ -650,7 +664,7 @@ type Reply = {
 
 ## Result
 /// description: A callable's own verdict — succeeded with a value, or failed with its declared error.
-type Result<T, E> = union {
+type Result<T, E> is union {
   /// description: Succeeded, carrying the value.
   success { value: T }
   /// description: Failed with the declared error (E).
@@ -663,7 +677,7 @@ type Result<T, E> = union {
 /// normative: A present `outcome` means the invocation is settled, whichever arm it holds; a transient state (running/waiting) is NOT an arm. Each arm is an open record — a reader MUST ignore a member it does not know. Only `success` means the operation went as intended.
 /// normative: Wire encoding — `Result` and `Outcome` lower to an INTERNALLY-TAGGED JSON object with a `kind` discriminator: `{ "kind": "success", "value": T }` · `{ "kind": "failure", "error": E }` · `{ "kind": "fault", "problem": Problem }` · `{ "kind": "canceled", "reason"?: string }`. The HTTP status aligns (200 success · 409 the domain failure · the Problem's own status for a fault), but `kind` is explicit in the body so a reader never infers the arm from the status alone.
 /// jsonschema = { open = true }
-type Outcome<T, E> = union {
+type Outcome<T, E> is union {
   /// description: The domain Result — success | failure.
   Result<T, E>
   /// description: An undeclared failure (NOT an E) — carries a Problem.
@@ -674,14 +688,14 @@ type Outcome<T, E> = union {
 
 ## ProblemCode
 /// description: The closed set of Core problem codes — Appendix D.9's registry AS A TYPE.
-type ProblemCode = "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "channel-not-pullable" | "channel-not-pushable" | "temporarily-unavailable"
+type ProblemCode is "malformed-request" | "invalid-parameter" | "unauthenticated" | "forbidden" | "resource-not-found" | "resource-erased" | "revision-mismatch" | "precondition-failed" | "identity-taken" | "referential-integrity" | "validation-failed" | "cursor-expired" | "request-too-large" | "unsupported-media-type" | "limit-exceeded" | "rate-limited" | "capability-not-supported" | "channel-not-pullable" | "channel-not-pushable" | "temporarily-unavailable"
 
 ## Problem
 /// description: An RFC 9457 problem document — what a `fault` carries, and the body of a failing response from the data primitives.
 /// normative: `type`, `title`, `status`, `detail` and `instance` are the RFC 9457 standard members; `code` and `retry` are BDP EXTENSION members (RFC 9457 permits extension members). `type` is a stable, machine-readable problem-type URI identifier (`tag:bdp.dev,2026:problem/<code>`, one per `code` — Appendix D.9), not a bare token. A `tag:` URI (RFC 4151) identifies without being dereferenceable, which RFC 9457 §3.1.1 permits.
 /// normative: The fault model. Every primitive returns its declared value on success or faults with a Problem — delivered out of band as the HTTP non-2xx response (RFC 9457), never part of the declared return type; a fault is orthogonal to the value. Only `call` additionally carries a declared failure (`Outcome.failure`, HTTP 409) — an operation's own "no". The data primitives have none: a read returns a `rep` or faults. A Problem is the universal fault channel, not the `E` of a `Result`.
 /// normative: The HTTP status line is the NORMATIVE status of a fault; `Problem.status` is a copy that MUST equal it, and where the two disagree the HTTP status governs — a conformance assertion about a fault's status reads the HTTP status line, not the body member.
-type Problem = {
+type Problem {
   /// description: A URI naming the problem type.
   type:      AbsoluteUri,
   /// description: A short human summary.
@@ -720,7 +734,7 @@ fn call(
 
 ## RequestedId
 /// description: A caller-proposed identity at `create` ([[core.lumen#CreateCaps]] `clientProposedId`).
-type RequestedId = {
+type RequestedId {
   /// description: Which arm — `exact` proposes `value` as the id verbatim (fail-if-exists ⇒ `identity-taken`).
   kind:  "exact" | "prefix",
   /// description: The exact id (`kind = "exact"`) or the prefix to mint a leaf under (`kind = "prefix"`).
@@ -890,7 +904,7 @@ type JsonPointer is string
 
 ## JsonPatchOp
 /// description: One RFC 6902 operation.
-type JsonPatchOp = {
+type JsonPatchOp {
   /// description: The RFC 6902 operation to perform.
   op:     "add" | "remove" | "replace" | "move" | "copy" | "test",
   /// description: The target location, as a JSON Pointer.
@@ -903,11 +917,11 @@ type JsonPatchOp = {
 
 ## JsonPatch
 /// description: An ordered list of JSON Patch operations — the `patch` body, and a change-event patch payload.
-type JsonPatch = [ JsonPatchOp ]
+type JsonPatch is [ JsonPatchOp ]
 
 ## WriteBody
 /// description: The request body of `create` and `put`.
-type WriteBody = {
+type WriteBody {
   type:          PathString,
   authority?:    Authority,
   body:          any,
@@ -923,7 +937,7 @@ type WriteBody = {
 ## Envelope
 /// description: The query-tier body-form envelope — the ONE place a write guard rides a body.
 /// normative: Support is OPTIONAL and advertised ([[core.lumen#ScopeCapabilities]] `bodyFormSpill`); a scope that does not offer it rejects an over-budget guard with `request-too-large`. Exactly one payload member by verb — `representation` for `put` (the FULL representation `{ type, authority?, body, metadata? }`, never a bare body), `patch` for `patch` (the raw RFC 6902 array carried as a JSON value governed by THIS envelope's media type, not `application/json-patch+json`), and none for `delete`. `precondition` is the optional state-guard Filter; the `If-Match` / `If-None-Match` guards keep riding their headers even in body-form.
-type Envelope = {
+type Envelope {
   /// description: The state-guard Filter (the `?precondition=` guard, relocated to the body when over-budget).
   precondition?:   Filter,
   /// description: For `put` — the full representation to write (`{ type, authority?, body, metadata? }`).
@@ -934,7 +948,7 @@ type Envelope = {
 
 ## Filter
 /// description: The low-bar list filter — a flat conjunction (and) of simple field conditions, exactly the query-string-expressible set.
-type Filter = [ listCondition ]
+type Filter is [ listCondition ]
 
 ## listCondition
 /// description: One flat field condition.
@@ -943,7 +957,7 @@ type Filter = [ listCondition ]
 /// normative: `not` wraps one condition and matches exactly when that condition does not (wire `kind` `"not"`). So `not` over a condition on a member ABSENT from a resource MATCHES that resource, since the inner condition is a no-match: `{"kind":"not","condition":{"kind":"compare","field":["body","pinned"],"op":"eq","value":true}}` selects a resource whose `pinned` is `false` or not there. It applies wherever the filter grammar does — `enumerate`'s `where`, `export`'s `where` and a write's `precondition` — and a scope advertises it in [[core.lumen#EnumerateCaps]] `conditions` like any other kind.
 /// normative: Wire encoding — every protocol DU is INTERNALLY-TAGGED with a `kind` discriminator = the arm name in kebab-case (the convention of [[core.lumen#Outcome]], [[core.lumen#ChangeEvent]]), NEVER externally-tagged (`{"compare":{…}}`). A condition is `{"kind":"compare","field":["body","status"],"op":"eq","value":…}`; a flat `Filter` is a JSON array of them. `enumerate` and the stdlib `query` share this one encoding. On the query string the baseline floor every scope accepts is the URL-encoded JSON of this `Filter` array — for both `?where=` (enumerate) and `?precondition=` (the write state guard). For `?where=` ONLY, a scope MAY ALSO advertise ([[core.lumen#EnumerateCaps]] `compactFilter`) a compact `field op value` dialect (comma-separated conditions, `/`-separated field paths) for the common `compare`/`has`/`missing` subset — a human-typable convenience, never required, with the gnarly arms (`matches`, `contains*`, array-valued `in`) staying JSON or going to the stdlib `query`. `?precondition=` is JSON-only — it is machine-generated, never the compact dialect.
 /// normative: COMPARISON IS BY THE VALUE'S INTRINSIC JSON TYPE — not by a declared field type, and not lexically — so `body` stays uninterpreted ([[core.lumen#rep]]). `eq`/`ne` compare by JSON VALUE: for a scalar this is type-AND-value (`1` the number ≠ `"1"` the string), for a structured value it is deep JSON equality. `sort` ([[core.lumen#SortKey]]) uses ONE JSON-SCALAR TOTAL ORDER, since it must place every resource: `null` < `false` < `true` < number < string, where numbers order NUMERICALLY (`2 < 10`, on the exact value the round-trip guarantee preserves, [[core.lumen#rep]]) and strings order by UNICODE CODE POINT. The ordering operators `lt`/`le`/`gt`/`ge` use the same order WITHIN ONE JSON TYPE ONLY: they match only a field value of the operand's JSON type — a number against numbers, a string against strings, a boolean against booleans. A field value of any other JSON type is a NO-MATCH, so `published lt "2020"` never selects a `null`, a boolean or a number. A structured value (object or array) is UNORDERED — it NO-MATCHES an ordering operator, and `sort` places it consistently. `eq`, `ne` and `in` are unchanged: they compare by JSON value. This holds identically for `enumerate`'s `where`, a write `precondition`, and the stdlib `query`. Locale-aware collation is a future ADVERTISED capability, never the baseline.
-type listCondition = union {
+type listCondition is union {
   /// description: Compare a field to a value with a scalar operator (or set membership, `in`).
   compare     { field: FieldPath, op: "eq"|"ne"|"lt"|"le"|"gt"|"ge"|"in", value: any }
   /// description: Match a field's text against a pattern (substring, glob, or regex).
@@ -966,12 +980,12 @@ type listCondition = union {
 
 ## FieldPath
 /// description: A field path as a segment array (disambiguates dotted keys); selector/patch keep JSON Pointer.
-type FieldPath = [ string ]
+type FieldPath is [ string ]
 
 ## SortKey
 /// description: One ordering term for `enumerate` — a field to order by, and the direction.
 /// normative: `field` is a root-addressed `FieldPath` over the resource envelope, exactly as a `Filter` condition's `field`; a first segment that is not an envelope field faults `400` (`invalid-parameter`), the same malformed-field rule as `Filter`. Ordering uses the JSON-scalar total order defined for `listCondition`'s ordering operators ([[core.lumen#listCondition]]) — `null` < `false` < `true` < number (NUMERICALLY) < string (by code point); a structured value is unordered. A resource MISSING the `field`, or carrying a structured value there, is ordered consistently and sorts BEFORE all present scalar values under `asc` (and after them under `desc`); it does not fault.
-type SortKey = {
+type SortKey {
   /// description: The field to order by — a root-addressed `FieldPath` (e.g. `["body","status"]`), as in a `Filter` condition.
   field:      FieldPath,
   /// description: Ascending (the default) or descending.
@@ -986,7 +1000,7 @@ type RelativeId is string
 /// description: Core's report of one committed change to one Resource — Created / Updated / Deleted.
 /// normative: One commit produces exactly one event per resource changed, however many times the request touched it; a failed request and a no-change request produce no resource event. An event is durable with its change — never committed without its event, never published for a change that did not commit — and recording the commit is a FLOOR obligation, read back through the resource's own provenance and through `export` where offered. The CHANGEFEED STREAM at `/sys/changes` that carries these events, by contrast, is offered only with `pull` ([[core.lumen#CoreCapabilities]]): WHERE `pull` is offered, every commit — replicated changes included — MUST appear on the feed, with the full (post-image) encoding required there and the patch encoding optional (a reader that meets a patch it cannot apply re-reads the resource). A scope that does not offer `pull` still records each commit durably but exposes no changefeed to stream it from.
 /// normative: CallEnter / CallLeave bound an operation's frame on the feed — the open carries the operation, the close its outcome. They are emitted for an UNSAFE or unspecified operation only (the `safe` marker on [[core.lumen#Operation]] is the gate); a safe operation makes no change and leaves no frame — its boundaries are read from the Request/Reply pair, which already carries the same callId / cause / transaction and the outcome. So an unsafe operation that changes nothing is still visible — its enter and leave bracket no resource events — while a read leaves the feed untouched.
-type ChangeEvent = union {
+type ChangeEvent is union {
   Created
   Updated
   Deleted
@@ -996,7 +1010,7 @@ type ChangeEvent = union {
 
 ## ChangeEnvelope
 /// description: Fields common to EVERY arm — position, time, and the correlation tokens.
-type ChangeEnvelope = {
+type ChangeEnvelope {
   /// description: Position in the changefeed, assigned on append.
   ordinal:      Ordinal,
   /// description: When the event committed.
@@ -1067,19 +1081,19 @@ type CallLeave is ChangeEnvelope {
 
 ## ChangeContent
 /// description: The change payload for Updated — full-vs-patch, the encoding axis (orthogonal to lifecycle).
-type ChangeContent = union {
+type ChangeContent is union {
   full  { representation: Resource }               // a post-image; provenance rides in it
   patch { patch: JsonPatch, provenance: Provenance }    // a PATCH delta; no post-image → provenance explicit
 }
 
 ## ExportRecord
 /// description: One line of an export.
-type ExportRecord = ExportBegin | Resource | ExportEnd
+type ExportRecord is ExportBegin | Resource | ExportEnd
 
 ## ExportBegin
 /// description: The opening line — the Scope and the cursor the export was cut at (where a consumer resumes the changefeed).
 /// normative: `filtered: true` marks an export whose resource set was narrowed by `where`; each record is still a whole resource. `projected: true` marks an export whose records were cut down by `select`. Both may be set. A true backup omits both: the default current-state export with no `where`/`select`, and every `--revisions` export. A consumer reads them from this opening line before applying any record; [[core.lumen#import]] accepts a `filtered` stream and REFUSES a `projected` one (`400`), since a cut-down record would overwrite the whole resource.
-type ExportBegin = {
+type ExportBegin {
   /// description: The discriminator that tells a begin line from a resource line.
   kind:   "export-begin",
   /// description: The scope this export covers.
@@ -1096,7 +1110,7 @@ type ExportBegin = {
 /// description: The closing line — a count of the Resource records.
 /// normative: The completed read is the truncation conformance point: a whole export — a one-shot reader's entire file, or a resumable import AT the call that consumes `ExportEnd` (the ack bearing `complete`) — MUST end with an `ExportEnd`, and a reader that takes a whole export lacking it refuses it (`400`). An intermediate resume chunk is a PREFIX by design: it is acked (`acceptedThrough`, not `complete`) and re-offered from, never refused for want of a terminator.
 /// normative: A reader refuses (`400`) an `ExportEnd` whose `count` disagrees with the Resource records it closes over — this is what tells a whole file from two exports concatenated (each ending in its own `ExportEnd`), which the implicit record-ordinal (stream position) cannot distinguish.
-type ExportEnd = {
+type ExportEnd {
   /// description: The discriminator that marks the closing line.
   kind:  "export-end",
   /// description: The number of resource records — lets a reader detect a truncated file.
@@ -1126,7 +1140,7 @@ fn export(
 
 ## ImportStrategy
 /// description: How `import` merges — strategy and id remap.
-type ImportStrategy = {
+type ImportStrategy {
   /// description: Skip a record already present instead of faulting (idempotent re-import).
   dedup?:      bool,
   /// description: Admit a record whose revision is behind the store's current one.
@@ -1140,7 +1154,7 @@ type ImportStrategy = {
 ## ImportConflict
 /// description: One rejected import record.
 /// normative: A conflict is keyed on the stream `ordinal`, never on `id`. An id-keyed list cannot represent two distinct records that fail at one id, nor a record malformed before its id is parsed (which has no id to key on); the stream ordinal is the only total, always-present key, so `id`/`revision` ride as optional context when known. This is a property of what the list must represent, independent of any implementation.
-type ImportConflict = {
+type ImportConflict {
   /// description: The stream ordinal of the rejected record — its position in the export.
   ordinal:   Ordinal,
   /// description: The resource id, when the record parsed far enough to carry one.
@@ -1153,7 +1167,7 @@ type ImportConflict = {
 
 ## ImportReport
 /// description: The import tally — counts and any conflicted records.
-type ImportReport = {
+type ImportReport {
   /// description: How many records were written.
   imported:  integer,
   /// description: How many records were skipped as already present (content `dedup`).
@@ -1164,7 +1178,7 @@ type ImportReport = {
 
 ## ImportResult
 /// description: The fate of one offered export record, in stream order.
-type ImportResult = union {
+type ImportResult is union {
   /// description: Applied (written) at this ordinal.
   Accepted   { ordinal: Ordinal }
   /// description: A benign no-op — EITHER an idempotent resume re-offer (ordinal ≤ `acceptedThrough`).
@@ -1177,7 +1191,7 @@ type ImportResult = union {
 
 ## ImportAck
 /// description: What [[core.lumen#import]] returns — the push-style acknowledgement for a resumable, backpressured bulk load.
-type ImportAck = {
+type ImportAck {
   /// description: The high-water record ordinal PROCESSED (applied-or-rejected) by this call.
   acceptedThrough: Ordinal,
   /// description: How many more records the scope will accept right now (admission credit); `0` means hold and retry.
@@ -1225,7 +1239,7 @@ command import(
 ## ServiceDescriptor
 /// description: The bounded discovery signpost returned by `GET /` (a scope's base URL).
 /// normative: `GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope's resources are enumerated at `/-/enumerate`. The MANDATORY floor is two ALWAYS-SERVED routes — `GET /` (this descriptor) and `GET /sys/capabilities`; every scope answers both. `GET /bdp/openapi` is an OPTIONAL route (advertised by `serviceDesc?`; absent ⇒ not offered), NOT part of the mandatory floor. All three are nonetheless FIXED well-known PATHS a client MAY hardcode as stable addresses: path STABILITY (these addresses are never discovered) is distinct from route EXISTENCE (only the two floor routes are guaranteed to answer; `/bdp/openapi` answers only where offered). The `links` (and their `Link`-header mirror, RFC 8288) are an OPTIONAL relation-following convenience over those paths — the body is authoritative; the `Link` header is a hint and MAY relocate the `base`.
-type ServiceDescriptor = {
+type ServiceDescriptor {
   /// description: The BDP version this service speaks — a full SemVer (e.g. `"0.2.3"`, `"0.2.3-rc5"`).
   version:   SemVer,
   /// description: The spec revision behind `version` — the commit of the spec text this service was built against.
@@ -1242,7 +1256,7 @@ type ServiceDescriptor = {
 
 ## SupportedVersion
 /// description: One BDP version a service can speak, and where its specification text is published.
-type SupportedVersion = {
+type SupportedVersion {
   /// description: The BDP version — a full SemVer (`major.minor.patch`, optional pre-release suffix).
   version: SemVer,
   /// description: Where that version's specification text is published; may name a commit or a release tag.
@@ -1252,7 +1266,7 @@ type SupportedVersion = {
 ## ServiceLinks
 /// description: The discovery link set — RFC 8631 web-service link relations to the service's other resources.
 /// normative: Relations — `service-desc` → `/bdp/openapi` (the static OpenAPI contract) and `service-meta` → `/sys/capabilities` (live, per-deployment capabilities) are the RFC 8631 registered relations (the OpenAPI location is advertised the traditional way, `Link: </bdp/openapi>; rel="service-desc"`); `service-doc` → human documentation. The changefeed is NOT an IANA relation, so it uses the BDP extension relation URI `tag:bdp.dev,2026:rel/changes` → `/sys/changes` (a bare `changes` token is never emitted in the `Link` header). The split is deliberate: `/bdp/openapi` is the STATIC contract, `/sys/capabilities` is LIVE per-deployment state.
-type ServiceLinks = {
+type ServiceLinks {
   /// description: RFC 8631 `service-desc` — the machine contract (the OpenAPI document, `/bdp/openapi`).
   serviceDesc?: AbsoluteHttpUrl,
   /// description: RFC 8631 `service-meta` — the scope's live `Capabilities` (`/sys/capabilities`).
@@ -1277,7 +1291,7 @@ type Capabilities is Bead {
 ## CoreCapabilities
 /// description: The `core` primitive capabilities, à la carte.
 /// normative: An advertised capability value GOVERNS behaviour; it is not decorative. A scope MUST act on what it advertises — honour an option it advertises support for, and decline the request `400` when it advertises `false` — and MUST NOT silently ignore the parameter and return an unqualified success. A discovery flag a client cannot rely on to predict the outcome is a conformance defect, not a nicety.
-type CoreCapabilities = {
+type CoreCapabilities {
   /// description: Always present — point reads are the floor. See [[core.lumen#ShowCaps]].
   show:       ShowCaps,
   /// description: Present iff `enumerate` is offered. See [[core.lumen#EnumerateCaps]].
@@ -1307,7 +1321,7 @@ type CoreCapabilities = {
 ## ScopeCapabilities
 /// description: A scope's scope-wide traits — the capabilities that are not per-primitive.
 /// normative: THE SCOPE-WIDE TRAITS DO NOT COMBINE FREELY. `versioned` ([[core.lumen#RevisionModel]]) with `reusable` ([[core.lumen#IdModel]]) is FORBIDDEN, and a scope MUST NOT advertise that pair. Such a scope would keep a tombstone revision and then re-admit the id, so [[core.lumen#revisions]] at that id would answer with the history of TWO unrelated resources — contradicting its own definition, "the history of one resource" — and the `previousRevision` chain, the basis for compensation, would walk across the boundary into a resource the caller never named. A pinned `show` under `?revision=` would likewise resolve one id to two different resources. The prohibition is a consequence of what a revision chain MEANS, not of any implementation's behaviour. So `versioned` ⇒ `permanent`, and equivalently `reusable` ⇒ `unversioned`. The other three combinations are legal and each has its own read of `delete`'s `404` ([[core.lumen#delete]]): `versioned`+`permanent`, `unversioned`+`permanent`, `unversioned`+`reusable`.
-type ScopeCapabilities = {
+type ScopeCapabilities {
   /// description: Which persistence classes the scope can honor — a set over `durable` / `ephemeral`.
   storageClasses: [StorageClass],
   /// description: Whether the scope mints revisions, scope-wide. See [[core.lumen#RevisionModel]].
@@ -1322,30 +1336,30 @@ type ScopeCapabilities = {
 
 ## AliasCaps
 /// description: Advertised for `aliases`: its presence signals that alias resources and the root overlay are active.
-type AliasCaps = { ...: any }
+type AliasCaps { ...: any }
 
 ## RevisionModel
 /// description: A scope's revision model — a scope-wide trait, stated outright (no implicit default).
 /// normative: `versioned` ⇒ the scope mints revisions; write refs are `pinned`, pinned-revision (time-travel) `show` resolves, and the changefeed carries revisions. It also constrains the id model: `versioned` REQUIRES `permanent`, since a revision chain may not span two resources under one id ([[core.lumen#ScopeCapabilities]]). `unversioned` ⇒ the scope mints no revisions; `rev` is absent everywhere except an Intrinsic's validator `rev`, which is not a revision ([[core.lumen#StorageClass]]); write refs relax to `unpinned`, and every revision-dependent behaviour relaxes scope-wide. `unversioned` leaves the id model free — both `permanent` and `reusable` are legal with it.
-type RevisionModel = "versioned" | "unversioned"
+type RevisionModel is "versioned" | "unversioned"
 
 ## IdModel
 /// description: A scope's id model — a scope-wide trait, stated outright (no implicit default).
 /// normative: `permanent` ⇒ a retired id is never reused for a DIFFERENT resource; a deleted resource may return only as itself, by a `put` with `revive` ([[core.lumen#put]]). While it is deleted, an unpinned inbound reference to it resolves to the tombstone and faults `410 Gone`; once it is revived the reference resolves again, and pinned references reach their revisions throughout. `create` at that id faults `identity-taken`, and so does a `put` under `ifAbsent`, which asserts the id is free; a bare `put` (no `revive`) instead TARGETS the retired resource and faults `410` — rooting cannot discriminate, since every `put` is id-rooted, so the guard is what does ([[core.lumen#put]]). Where the scope is also `versioned`, a client that wants to read what the resource WAS pins a revision; the id alone only reaches the tombstone. `reusable` ⇒ a retired id MAY be minted again, and REQUIRES `unversioned` ([[core.lumen#ScopeCapabilities]]). `show` of a retired id faults `404`, a later `create` at that id succeeds, and an unpinned inbound reference MAY therefore resolve to an UNRELATED resource. Pinning is NOT the remedy here and must not be offered as one: a `reusable` scope mints no revisions, so there is no pinned form of the reference to hold. On such a scope a reference cannot be made to survive a delete at all, and a client that needs one must carry identity the scope's ids do not supply.
 /// normative: The id model is declared, never inferred, and a scope states it outright like its revision model. `permanent` is not a floor every provider can hold: a scope projecting an existing system whose id allocation it does not control is expected to state `reusable` rather than claim a guarantee it cannot keep. Stating `reusable` is conformant; claiming `permanent` and reusing an id is not.
 /// normative: A scope declaring `reusable` and offering `delete` MUST advertise `precondition` ON `delete` — `precondition` true in [[core.lumen#DeleteCaps]]. It cannot discharge this with `ifRevision`: `reusable` requires `unversioned` ([[core.lumen#ScopeCapabilities]]), so no revision exists for `If-Match` to carry, and `precondition` is the only guard such a scope can offer at all. That it pins by CONTENT rather than by revision is what makes the requirement reachable: a projection with no revision identity can still satisfy it. The guard must be on `delete` specifically, not merely somewhere among the writes — the hazard is a `delete` RETRY against a recycled id, so a scope guarding `put` while leaving `delete` unguarded would satisfy a looser rule and remain unsafe. Without a guard a client has no safe way to retry a `delete` at all, and cannot learn that from a failure, because the unsafe retry SUCCEEDS.
-type IdModel = "permanent" | "reusable"
+type IdModel is "permanent" | "reusable"
 
 ## ShowCaps
 /// description: Limits advertised for `show`.
-type ShowCaps = {
+type ShowCaps {
   /// description: Whether a `select` projection is honored on a read.
   selector: bool
 }
 
 ## EnumerateCaps
 /// description: Limits advertised for `enumerate`.
-type EnumerateCaps = {
+type EnumerateCaps {
   /// description: The list-condition operators the low-bar filter supports.
   conditions: [ConditionKind],
   /// description: Whether a `select` projection is honored.
@@ -1363,11 +1377,11 @@ type EnumerateCaps = {
 ## ConditionKind
 /// description: One operator in the low-bar `enumerate` filter.
 /// normative: Each value IS the wire `kind` discriminator — the kebab-cased [[core.lumen#listCondition]] arm name (e.g. the `containsAny` arm is advertised and sent as `contains-any`, `isType` as `is-type`), per the internally-tagged DU encoding ([[core.lumen#Filter]]). A scope advertises and accepts the same spelling.
-type ConditionKind = "compare" | "matches" | "has" | "missing" | "contains" | "contains-any" | "excludes" | "is-type" | "not"
+type ConditionKind is "compare" | "matches" | "has" | "missing" | "contains" | "contains-any" | "excludes" | "is-type" | "not"
 
 ## PullCaps
 /// description: Limits advertised for `pull` (the changefeed and declared streams).
-type PullCaps = {
+type PullCaps {
   /// description: Whether live `sse` transport is offered.
   sse:      bool,
   /// description: Whether bulk `jsonl` transport is offered.
@@ -1380,7 +1394,7 @@ type PullCaps = {
 
 ## CreateCaps
 /// description: Limits advertised for `create`.
-type CreateCaps = {
+type CreateCaps {
   /// description: Whether the server will allocate the id (no `requestedId`).
   serverAllocatesId: bool,
   /// description: Whether a caller-proposed id (`requestedId`) is honored.
@@ -1391,7 +1405,7 @@ type CreateCaps = {
 
 ## PutCaps
 /// description: Limits advertised for `put` — which write guards it honors.
-type PutCaps = {
+type PutCaps {
   /// description: Whether the `ifRevision` (If-Match) guard is honored.
   ifRevision:   bool,
   /// description: Whether the `ifAbsent` (If-None-Match: *) create-if-absent guard is honored.
@@ -1404,7 +1418,7 @@ type PutCaps = {
 
 ## PatchCaps
 /// description: Limits advertised for `patch`. The `precondition` operator set is ⊆ [[core.lumen#EnumerateCaps]] `conditions`.
-type PatchCaps = {
+type PatchCaps {
   /// description: Whether the `ifRevision` (If-Match) precondition is honored.
   ifRevision:   bool,
   /// description: Whether the `?precondition=` state guard is honored.
@@ -1413,7 +1427,7 @@ type PatchCaps = {
 
 ## DeleteCaps
 /// description: Limits advertised for `delete`. The `precondition` operator set is ⊆ [[core.lumen#EnumerateCaps]] `conditions`.
-type DeleteCaps = {
+type DeleteCaps {
   /// description: Whether the `ifRevision` (If-Match) precondition is honored.
   ifRevision:            bool,
   /// description: Whether the `?precondition=` state guard is honored.
@@ -1428,14 +1442,14 @@ type DeleteCaps = {
 
 ## RevisionsCaps
 /// description: Limits advertised for `revisions`; present only on a `versioned` scope (prior revisions are addressable).
-type RevisionsCaps = {
+type RevisionsCaps {
   /// description: Whether a `select` projection is honored on `revisions`.
   selector: bool
 }
 
 ## ExportCaps
 /// description: Limits advertised for `export`.
-type ExportCaps = {
+type ExportCaps {
   /// description: Whether the export can include prior revisions (history), not only the current state.
   revisions: bool,
   /// description: Whether a `select` projection is honored on the export — advertised per-op, as the other reads advertise their own.
@@ -1444,7 +1458,7 @@ type ExportCaps = {
 
 ## ImportCaps
 /// description: Limits advertised for `import`.
-type ImportCaps = {
+type ImportCaps {
   /// description: Whether importing prior revisions (history restore) is honored.
   historyRestore: bool,
   /// description: The admission window — how many export records the scope will accept before backpressure, when bounded.
@@ -1453,7 +1467,7 @@ type ImportCaps = {
 
 ## PushCaps
 /// description: Limits advertised for `push`.
-type PushCaps = {
+type PushCaps {
   /// description: The maximum number of events accepted in one batch, when capped.
   maxBatch?: integer,
   /// description: The admission window — how many events the channel will take before backpressure, when bounded.
@@ -1462,7 +1476,7 @@ type PushCaps = {
 
 ## CallCaps
 /// description: Limits advertised for `call` — the invoke primitive.
-type CallCaps = { }
+type CallCaps { }
 
 /// id: d8-400
 

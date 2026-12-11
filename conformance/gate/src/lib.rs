@@ -1367,7 +1367,8 @@ pub fn required_caps_fields() -> Vec<(String, Vec<String>)> {
     for line in CORE_LUMEN.lines() {
         let t = line.trim_start();
         if let Some(rest) = t.strip_prefix("type ") {
-            if let Some((name, _)) = rest.split_once(" = {") {
+            // `type XCaps { … }` (nominal record) or the retired `type XCaps = { … }`
+            if let Some((name, _)) = rest.split_once(" = {").or_else(|| rest.split_once(" {")) {
                 let name = name.trim();
                 if let Some(stem) = name.strip_suffix("Caps") {
                     if !stem.is_empty() {
@@ -2600,7 +2601,13 @@ mod tests {
         // (URN, `tag:`, any scheme) is compared as written, never resolved (#794): +1, counted,
         // not yet registered. The REVIVE line (#811), ROUND-TRIP FIDELITY (#793) and `isType`'s
         // description (#747) are REWORDED. The denominator is unchanged.
-        const OBLIGATIONS: usize = 161;
+        //
+        // 161 -> 162: a declaration's description lives only in its `about`, and a scope serves
+        // a package member's `about` and `metadata` bags verbatim, never interpreting `extern`
+        // (#873): +1, counted, not yet registered. `PackageMember`, `ParameterDeclaration`, a
+        // `Record` property and `Signature.returns` gain optional `about`/`metadata` members;
+        // no operation or declared status changes, so the denominator is unchanged.
+        const OBLIGATIONS: usize = 162;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

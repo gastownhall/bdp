@@ -322,7 +322,7 @@ MemorySummary — the lean row view of a Memory for lists and traversals: its re
 
 ```lumen!
 ---: MemorySummary — the lean row view of a Memory for lists and traversals.
-type MemorySummary = { ref: ResourceRef, title?: string, status?: string }
+type MemorySummary { ref: ResourceRef, title?: string, status?: string }
 ```
 
 #### `MemoryView`
@@ -333,7 +333,7 @@ MemoryView — the lean single-Memory view: the `body` content and the `title`/`
 
 ```lumen!
 ---: MemoryView — the lean single-Memory view.
-type MemoryView = { title?: string, status?: string, body: markdown }
+type MemoryView { title?: string, status?: string, body: markdown }
 ```
 
 ### §2.A Generic verbs render core primitives
@@ -371,7 +371,7 @@ Each creating command has its own refusal set:
 
 ```lumen!
 ---: Domain refusals of `createReference`.
-type ReferenceError      =
+type ReferenceError is
   ---: Neither end is a Memory.
   "ineligible-endpoints"
   ---: Both ends are the same resource.
@@ -380,7 +380,7 @@ type ReferenceError      =
 
 ```lumen!
 ---: Domain refusals of `supersedeMemory`.
-type SupersedeError      =
+type SupersedeError is
   ---: |
     `old` already has a successor.
   "existing-successor"
@@ -392,7 +392,7 @@ type SupersedeError      =
 
 ```lumen!
 ---: Domain refusals of `createRequires`.
-type RequiresError       =
+type RequiresError is
   ---: An endpoint is not a Constraint.
   "ineligible-endpoints"
   ---: Both ends are the same Constraint.
@@ -401,7 +401,7 @@ type RequiresError       =
 
 ```lumen!
 ---: Domain refusals of `createSubrequirement` (≤1 incoming; acyclic).
-type SubrequirementError =
+type SubrequirementError is
   ---: |
     `child` already has a parent.
   "existing-parent"
@@ -413,7 +413,7 @@ type SubrequirementError =
 
 ```lumen!
 ---: Domain refusals of `createSubjectTo`.
-type SubjectToError      =
+type SubjectToError is
   ---: |
     `constraint` is not a Constraint.
   "ineligible-target"

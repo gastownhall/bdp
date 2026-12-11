@@ -47,6 +47,10 @@ on:
       - "specs/generated/core.lumen"
       - "specs/generated/schema/core.schema.json"
       - "apps/bdptest/src/**"
+      - "scripts/current-provider-kit.mjs"
+      - "scripts/v02-provider-kit.mjs"
+      - "scripts/v02-provider-kit/**"
+      - "scripts/kit-against-subject.mjs"
   push:
     branches: [main]
     paths:
@@ -57,6 +61,10 @@ on:
       - "specs/generated/core.lumen"
       - "specs/generated/schema/core.schema.json"
       - "apps/bdptest/src/**"
+      - "scripts/current-provider-kit.mjs"
+      - "scripts/v02-provider-kit.mjs"
+      - "scripts/v02-provider-kit/**"
+      - "scripts/kit-against-subject.mjs"
 
 jobs:
   gate:
@@ -72,3 +80,8 @@ jobs:
         run: cargo test -p bdp-ref --locked
       - name: Run the tier-1 conformance gate (denominator + wire cases)
         run: cargo test -p bdp-gate --locked
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+      - name: Run the provider kit against the reference server
+        run: node ../scripts/kit-against-subject.mjs
