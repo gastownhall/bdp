@@ -259,6 +259,12 @@ it("hosts exact captured local schema bytes and validates real HTTP writes with 
 });
 
 it("closes the actual owner when listener startup cleanup fails and preserves both causes", async () => {
+  // The reopen has to rebind the port the failed start released, and another process can take it in
+  // between. When that happens the whole scenario runs again on a fresh port.
+  for (let attempt = 1; !(await failedStartThenReopen(attempt === 5)); attempt += 1);
+});
+
+async function failedStartThenReopen(lastAttempt: boolean): Promise<boolean> {
   const options = {
     directory: directory(),
     port: 0,
@@ -275,7 +281,6 @@ it("closes the actual owner when listener startup cleanup fails and preserves bo
   // bound port, so the reopen has to rebind the port the failed start took.
   // Read that port from the bind itself: a port chosen before any bind is held
   // by nobody until one, and the operating system may give it away in between.
-  // Only this test's own close-then-reopen window remains.
   let boundPort = 0;
   const listen = Server.prototype.listen as (this: Server, ...args: unknown[]) => Server;
   vi.spyOn(Server.prototype, "listen").mockImplementationOnce(function (
@@ -304,14 +309,29 @@ it("closes the actual owner when listener startup cleanup fails and preserves bo
   expect((failure as AggregateError).errors).toEqual([original, cleanup]);
   vi.restoreAllMocks();
   expect(boundPort).toBeGreaterThan(0);
-  const reopened = await runtime.startDevelopmentReferenceRuntime({
-    ...options,
-    port: boundPort,
-    create: false,
-  });
+  let reopened: Awaited<ReturnType<typeof runtime.startDevelopmentReferenceRuntime>>;
+  try {
+    reopened = await runtime.startDevelopmentReferenceRuntime({
+      ...options,
+      port: boundPort,
+      create: false,
+    });
+  } catch (error) {
+    if (lastAttempt || (await portIsFree(boundPort))) throw error;
+    return false;
+  }
   expect(reopened.listenUrl).toBe(`http://127.0.0.1:${boundPort}/`);
   await reopened.close();
-});
+  return true;
+}
+
+function portIsFree(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const probe = new Server();
+    probe.once("error", () => resolve(false));
+    probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
+  });
+}
 
 it("refuses a second owner and changed installation but permits distinct live policy on a later reopen", async () => {
   const config = helpers.referenceConfiguration(directory(), 0, token);
