@@ -260,10 +260,12 @@ type pinned<T>   is ref<T> { rev: Rev }
 
 An unpinned reference (`rev` absent) — floats to the current revision.
 
-> **Normative.** An unpinned reference carries NO `rev`: it is a `ref<T>` with `rev` absent, so it resolves to the current revision. It is deliberately not a `rev: null` refinement — the base `rev` is a string-valued `Rev`, so a required `null` is unsatisfiable (`{id}` fails the pin while `{id, rev: null}` fails the base). Structurally FORBIDDING `rev` (a `not`-present / `rev: false` lowering) is a later tightening tracked for 0.2.4; here the absence is carried in prose and `unpinned<T>` is left satisfiable.
+> **Normative.** An unpinned reference carries NO `rev`: it is a `ref<T>` with `rev` absent, so it resolves to the current revision. `rev` is STRUCTURALLY FORBIDDEN: the optional `rev?: null` narrows the base string-valued `Rev`, and no value satisfies both, so `rev` can only be absent. `rev: null` is refused too, never read as absent. A `rev` where an unpinned reference is expected faults `400` (`invalid-parameter`): it is declined, never ignored.
+
+> **Normative.** The unpinned positions are `pull`'s and `push`'s `channel`, the `resource` of `put`, `patch`, `delete` and `revisions`, and the stdlib `deleteMany`'s `refs`. Over HTTP the core primitives take the resource from the path, which cannot carry a `rev`, so the refusal reaches only a reference sent in a body: through `call`, the CLI, or `deleteMany`'s `refs`.
 
 ```lumen
-type unpinned<T> is ref<T>
+type unpinned<T> is ref<T> { rev?: null }
 ```
 
 ## 1.4 The representation — rep<T> — and the type markers
@@ -1905,7 +1907,7 @@ idempotent command put(
 
 | Parameter | Type | Description |
 |---|---|---|
-| `resource` | `unpinned<any>` | The resource to write (its id; `rev` ignored — `put` targets the current resource). |
+| `resource` | `unpinned<any>` | The resource to write — its id; a `rev` here faults `400` (`invalid-parameter`), never ignored. |
 | `type` | `PathString` | The bead's type path. |
 | `authority?` | `Authority` | The authoritative body that defines `type`. Caller may supply; absent, the server resolves it from `type`. |
 | `body` | `any` | The full new body — `put` replaces state wholesale (`any` at core; typed `body: T` at the extension level). |
@@ -3441,7 +3443,7 @@ The lowering is deterministic and structure-preserving: a Lumen declaration and 
 | `union { Ref  Tag {…} }` (mixed) | `oneOf` of the `$ref`'d schema + the tagged arms |
 | open union (`Outcome`, `IdentityBasis`) | the same `oneOf`, no closed/unevaluated gate — a reader MUST tolerate an unrecognized arm |
 | `ref<T>` | `{ "$ref": "#/…/ResourceRef" }` (`T` erases) |
-| `pinned<T>` / `unpinned<T>` | `ResourceRef` with `"rev"` required / null |
+| `pinned<T>` / `unpinned<T>` | `ResourceRef` with `"rev"` required / forbidden (`rev?: null` narrows `Rev`, so `"rev"` can only be absent) |
 | `Resource { fields }` | `Resource` with `"body"` = the fields' schema (firewall) |
 
 ```

@@ -356,17 +356,20 @@ type pinned<T>   is ref<T> { rev: Rev }
 
 ```lumen!
 ---: An unpinned reference (`rev` absent) — floats to the current revision.
-type unpinned<T> is ref<T>
+type unpinned<T> is ref<T> { rev?: null }
 ```
 
 ##### Requirements
 
 - An unpinned reference carries NO `rev`: it is a `ref<T>` with `rev` absent, so it resolves to the
-  current revision. It is deliberately not a `rev: null` refinement — the base `rev` is a
-  string-valued `Rev`, so a required `null` is unsatisfiable (`{id}` fails the pin while `{id, rev:
-  null}` fails the base). Structurally FORBIDDING `rev` (a `not`-present / `rev: false` lowering) is
-  a later tightening tracked for 0.2.4; here the absence is carried in prose and `unpinned<T>` is
-  left satisfiable.
+  current revision. `rev` is STRUCTURALLY FORBIDDEN: the optional `rev?: null` narrows the base
+  string-valued `Rev`, and no value satisfies both, so `rev` can only be absent. `rev: null` is
+  refused too, never read as absent. A `rev` where an unpinned reference is expected faults `400`
+  (`invalid-parameter`): it is declined, never ignored.
+- The unpinned positions are `pull`'s and `push`'s `channel`, the `resource` of `put`, `patch`,
+  `delete` and `revisions`, and the stdlib `deleteMany`'s `refs`. Over HTTP the core primitives
+  take the resource from the path, which cannot carry a `rev`, so the refusal reaches only a
+  reference sent in a body: through `call`, the CLI, or `deleteMany`'s `refs`.
 
 ### 1.4 The representation — rep<T> — and the type markers
 
@@ -2503,7 +2506,7 @@ openapi:
     status: [400, 409, 410, 412]
 ---
 idempotent command put(
-    ---: The resource to write (its id; `rev` ignored — `put` targets the current resource).
+    ---: The resource to write — its id; a `rev` here faults `400` (`invalid-parameter`), never ignored.
     resource:    unpinned<any>,
     ---: The bead's type path.
     type:        PathString,
@@ -4502,7 +4505,7 @@ carries only `type` (a path), never its Lumen type name.
 | `union { Ref  Tag {…} }` (mixed) | `oneOf` of the `$ref`'d schema + the tagged arms |
 | open union (`Outcome`, `IdentityBasis`) | the same `oneOf`, no closed/unevaluated gate — a reader MUST tolerate an unrecognized arm |
 | `ref<T>` | `{ "$ref": "#/…/ResourceRef" }` (`T` erases) |
-| `pinned<T>` / `unpinned<T>` | `ResourceRef` with `"rev"` required / null |
+| `pinned<T>` / `unpinned<T>` | `ResourceRef` with `"rev"` required / forbidden (`rev?: null` narrows `Rev`, so `"rev"` can only be absent) |
 | `Resource { fields }` | `Resource` with `"body"` = the fields' schema (firewall) |
 
 **Operations → OpenAPI.** An operation carrying `---bdp: { kind: "primitive" }` and

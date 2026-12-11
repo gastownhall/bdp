@@ -11,6 +11,14 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **`unpinned<T>` structurally forbids `rev` (#639).** `type unpinned<T> is ref<T> { rev?: null }`:
+  the optional `null` narrows the base `Rev`, nothing satisfies both, so `rev` can only be absent.
+  `rev: null` is refused too. A `rev` where an unpinned reference is expected faults `400`
+  (`invalid-parameter`), never ignored; `put`'s `resource` no longer says "`rev` ignored". One new
+  requirement names every unpinned position. Over HTTP the core primitives take the resource from
+  the path, so the refusal reaches only a reference sent in a body (`call`, the CLI, the stdlib
+  `deleteMany`'s `refs`). Wire: no message shape changes; only `$defs/unpinned` tightens. One new
+  Core requirement.
 - **An ordering comparison matches only a value of its operand's JSON type (#766).** `lt`, `le`,
   `gt` and `ge` compare a number only with numbers, a string only with strings and a boolean only
   with booleans; a field value of any other JSON type is a no-match. Before this, the one total
