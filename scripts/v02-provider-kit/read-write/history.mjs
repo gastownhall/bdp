@@ -166,11 +166,15 @@ export const historyObligations = [
         ),
         "Paging revisions with limit=1 does not yield the same sequence",
       );
-      ctx.fault(
-        await ctx.request("GET", `${idPath(seq.id)}/-/revisions`, { headers: { format: "jsonl" } }),
-        400,
-        BAD,
-        "revisions with format jsonl",
+      // `revisions` takes no `transport` (only `pull` does): one sent is not read, and the answer
+      // is still a JSON Page (core.lumen.md#Transport).
+      ctx.json(
+        await ctx.request("GET", `${idPath(seq.id)}/-/revisions`, {
+          headers: { transport: "jsonl" },
+          query: { limit: "1" },
+        }),
+        200,
+        "revisions with transport jsonl",
       );
       // `revisions` takes no position; the channel it opens is resumed only by `after`. A
       // `limit` of 0 opens it (that answer's shape is core.versions.window's to check).
@@ -765,11 +769,13 @@ export const historyObligations = [
         BAD,
         "a revisions export with where",
       );
-      ctx.fault(
-        await ctx.request("GET", "-/export", { headers: { format: "page" } }),
-        400,
-        BAD,
-        "export with format page",
+      // `export` takes no `transport` (only `pull` does): one sent is not read, and the answer is
+      // still `jsonl` (core.lumen.md#Transport).
+      const unread = await ctx.request("GET", "-/export", { headers: { transport: "page" } });
+      requireThat(unread.status === 200, `export with transport page answered ${unread.status}`);
+      requireThat(
+        mediaType(unread) === "application/jsonl",
+        "export with transport page must still answer application/jsonl",
       );
       ctx.fault(
         await ctx.request("GET", "-/export", { query: { from: "1" } }),

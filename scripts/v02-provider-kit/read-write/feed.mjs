@@ -45,7 +45,7 @@ async function until(stream, found, what) {
 const live = (ctx, query, headers = {}) =>
   ctx.http.stream(PULL, {
     query,
-    headers: { format: "sse", Accept: "text/event-stream", ...headers },
+    headers: { transport: "sse", Accept: "text/event-stream", ...headers },
   });
 const openStream = (s, what) => {
   requireThat(s.status === 200, `${what} answered ${s.status}`);
@@ -138,30 +138,30 @@ export const feedObligations = [
       "pull encodes in jsonl when PullCaps.jsonl says so (the same events, resumable from the same cursor), and refuses it 400 otherwise",
     cites: [
       "core.lumen.md#Transport Transport (jsonl serves the bulk reads, pull among them)",
-      "core.lumen.md#ReadRequest ReadRequest (MUST HONOR format; 400 on a value not offered)",
+      "core.lumen.md#ReadRequest ReadRequest (MUST HONOR transport; 400 on a value not offered)",
       "core.lumen.md#PullCaps PullCaps.jsonl",
       "core.lumen.md#D.7 D.7 application/jsonl",
     ],
     run: async (ctx) => {
       const r = await ctx.request("GET", PULL, {
-        headers: { format: "jsonl" },
+        headers: { transport: "jsonl" },
         query: { after: undefined },
       });
       if (!ctx.caps.core.pull.jsonl) {
-        ctx.fault(r, 400, BAD, "pull with format jsonl where PullCaps.jsonl is false");
+        ctx.fault(r, 400, BAD, "pull with transport jsonl where PullCaps.jsonl is false");
         return;
       }
       const start = await ctx.headCursor();
       const created = await ctx.create("jsonl", ctx.body(ctx.text("jsonl")));
       const { events } = await ctx.pullToHead(start);
       const bulk = await ctx.request("GET", PULL, {
-        headers: { format: "jsonl" },
+        headers: { transport: "jsonl" },
         query: { after: start },
       });
-      requireThat(bulk.status === 200, `pull with format jsonl answered ${bulk.status}`);
+      requireThat(bulk.status === 200, `pull with transport jsonl answered ${bulk.status}`);
       requireThat(
         mediaType(bulk) === "application/jsonl",
-        "pull with format jsonl must be application/jsonl",
+        "pull with transport jsonl must be application/jsonl",
       );
       const lines = parseJsonl(bulk.text, "jsonl pull");
       for (const e of lines) shape.changeEvent(e);
@@ -188,7 +188,7 @@ export const feedObligations = [
     cites: [
       "core.lumen.md#§2.2 the streaming model (sse is live-only; one Cursor spans page, jsonl and sse)",
       "core.lumen.md#Transport Transport (sse only on a source)",
-      "core.lumen.md#ReadRequest ReadRequest (MUST HONOR format)",
+      "core.lumen.md#ReadRequest ReadRequest (MUST HONOR transport)",
       "core.lumen.md#pull pull (sse is valid here)",
       "core.lumen.md#PullCaps PullCaps.sse",
       "core.lumen.md#D.7 D.7 text/event-stream (the SSE event id is the cursor; Last-Event-ID resumes exactly as after)",
@@ -196,16 +196,16 @@ export const feedObligations = [
     run: async (ctx) => {
       if (!ctx.caps.core.pull.sse) {
         ctx.fault(
-          await ctx.request("GET", PULL, { headers: { format: "sse" } }),
+          await ctx.request("GET", PULL, { headers: { transport: "sse" } }),
           400,
           BAD,
-          "pull with format sse where PullCaps.sse is false",
+          "pull with transport sse where PullCaps.sse is false",
         );
         return;
       }
       ctx.fault(
         await ctx.request("GET", PULL, {
-          headers: { format: "sse" },
+          headers: { transport: "sse" },
           query: { after: "conformance-not-a-cursor" },
         }),
         400,
@@ -214,7 +214,7 @@ export const feedObligations = [
       );
       // A page cursor opens the stream (one Cursor), and a write made while it is open arrives on it.
       const start = await ctx.headCursor();
-      const stream = openStream(await live(ctx, { after: start }), "pull with format sse");
+      const stream = openStream(await live(ctx, { after: start }), "pull with transport sse");
       let first;
       try {
         const created = await ctx.create("live", ctx.body(ctx.text("live")));
@@ -274,9 +274,9 @@ export const feedObligations = [
     id: "core.enumerate.json-only",
     needs: W,
     title:
-      "the first answer of enumerate and revisions is JSON only: jsonl and sse are refused 400, page is served",
+      "the first answer of enumerate and revisions is a JSON Page: they take no transport, and one sent is not read",
     cites: [
-      "core.lumen.md#Transport Transport (enumerate and revisions answer JSON; they refuse jsonl and sse 400)",
+      "core.lumen.md#Transport Transport (`transport` is a parameter of `pull` only; enumerate and revisions take none)",
       "core.lumen.md#enumerate enumerate (answers with a Page)",
       "core.lumen.md#revisions revisions (answers with a Page)",
     ],
@@ -286,18 +286,15 @@ export const feedObligations = [
         ["enumerate", "-/enumerate"],
         ["revisions", `${idPath(created.id)}/-/revisions`],
       ]) {
-        for (const format of ["jsonl", "sse"])
-          ctx.fault(
-            await ctx.request("GET", path, { headers: { format } }),
-            400,
-            BAD,
-            `${what} with format ${format}`,
+        for (const transport of [undefined, "page", "jsonl", "sse"])
+          ctx.json(
+            await ctx.request("GET", path, {
+              headers: transport === undefined ? {} : { transport },
+              query: { limit: "1" },
+            }),
+            200,
+            `${what} with transport ${transport ?? "omitted"}`,
           );
-        ctx.json(
-          await ctx.request("GET", path, { headers: { format: "page" }, query: { limit: "1" } }),
-          200,
-          `${what} with format page`,
-        );
       }
     },
   },

@@ -668,10 +668,16 @@ export async function runV02Provider(target, options = {}) {
       requiredValue(caps, "discovery");
       ifOffered(caps.core.enumerate, "Enumerate is not offered");
       requiredValue(resources, "inventory");
-      // The first answer of `enumerate` is JSON only: it refuses `format=jsonl` and `sse` with 400
-      // (core.lumen.md#Transport); the channel it opens is pulled in any pattern `pull` offers.
-      await fault("-/enumerate", [400], "invalid-parameter", { headers: { format: "jsonl" } });
-      await fault("-/enumerate", [400], undefined, { headers: { format: "sse" } });
+      // The first answer of `enumerate` is a JSON Page. `transport` is a parameter of `pull` only, so
+      // one sent to `enumerate` is not read (core.lumen.md#Transport); the channel it opens is
+      // pulled in any pattern `pull` offers.
+      for (const transport of ["jsonl", "sse"]) {
+        const p = decoded(await request("-/enumerate", { headers: { transport } }));
+        requireThat(
+          Array.isArray(p.items),
+          "enumerate must answer a Page whatever transport is sent",
+        );
+      }
     },
     "core.descriptors": async () => {
       requiredValue(caps, "discovery");
@@ -957,7 +963,7 @@ export async function runV02Provider(target, options = {}) {
       page(again);
       if (caps.core.pull.jsonl) {
         const stream = await request(
-          `${PULL}?format=jsonl&after=${encodeURIComponent(initialFeed)}`,
+          `${PULL}?transport=jsonl&after=${encodeURIComponent(initialFeed)}`,
           { headers: { Accept: "application/jsonl" } },
         );
         requireThat(
@@ -976,7 +982,7 @@ export async function runV02Provider(target, options = {}) {
       }
 
       if (!caps.core.pull.sse)
-        await fault(`${PULL}?format=sse`, [400, 406, 422], "capability-not-supported");
+        await fault(`${PULL}?transport=sse`, [400, 406, 422], "capability-not-supported");
     },
     "core.live": async () => {
       ifOffered(caps.core.pull?.sse || options.requiredSse, "SSE not offered");
@@ -984,7 +990,7 @@ export async function runV02Provider(target, options = {}) {
       const cursor = requiredValue(initialFeed, "feed cursor");
       for (const init of [
         {
-          path: `${PULL}?format=sse&after=${encodeURIComponent(cursor)}`,
+          path: `${PULL}?transport=sse&after=${encodeURIComponent(cursor)}`,
           headers: { Accept: "text/event-stream" },
         },
         { path: PULL, headers: { Accept: "text/event-stream", "Last-Event-ID": cursor } },
@@ -1011,14 +1017,14 @@ export async function runV02Provider(target, options = {}) {
           }
         }
       }
-      await fault(`${PULL}?format=sse&after=invalid-cursor`, [400, 410, 422], undefined, {
+      await fault(`${PULL}?transport=sse&after=invalid-cursor`, [400, 410, 422], undefined, {
         headers: { Accept: "text/event-stream" },
       });
     },
     "core.export": async () => {
       requiredValue(caps, "discovery");
       ifOffered(caps.core.export, "Export is not offered");
-      const r = await request("-/export?format=jsonl", {
+      const r = await request("-/export", {
         headers: { Accept: "application/jsonl" },
       });
       requireThat(
@@ -1069,7 +1075,7 @@ export async function runV02Provider(target, options = {}) {
         page(p);
       }
       if (caps.core.export.revisions) {
-        const history = await request("-/export?format=jsonl&revisions=true", {
+        const history = await request("-/export?revisions=true", {
           headers: { Accept: "application/jsonl" },
         });
         requireThat(history.status === 200, "History export unavailable");
