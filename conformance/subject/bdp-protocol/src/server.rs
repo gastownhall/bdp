@@ -1,8 +1,8 @@
 //! The SERVER: wraps any `impl BdpScope` and exposes its primitives over HTTP per the pinned
 //! wire mapping (inline `/// openapi` markers in `bdp.lumen` @ b555931c).
 //!
-//! Mapped: get / create / put / patch / delete / list / export / revisions / call / apply /
-//! discovery. Still answering `501`: pull, push, eval, import.
+//! Mapped: get / create / put / patch / delete / enumerate / export / revisions / call / apply /
+//! discovery / pull. Still answering `501`: eval, and the transports `pull` does not implement.
 //!
 //! Generic over `S: BdpScope` (not `dyn`): the trait's `async fn`s are not dyn-safe without
 //! boxing, and a spike needs no runtime polymorphism.
@@ -23,11 +23,42 @@ pub struct Server<S: BdpScope> {
     /// The scope's public base URL (e.g. "http://127.0.0.1:PORT"). When set, `create` emits an
     /// ABSOLUTE `Location` (the ratified form); absent, it falls back to the relative spike form.
     public_base: Option<String>,
+    /// The channels `enumerate` and `revisions` have opened. See [`OpenedChannels`].
+    channels: std::sync::Mutex<OpenedChannels>,
+}
+
+/// Where an opened channel's id lives. Under the reserved `sys` root (core.lumen#PathString), so no
+/// client-written id can collide with one: a client write under `sys/` is refused except an alias.
+const OPENED_CHANNEL_ROOT: &str = "sys/channels/";
+
+/// The finite channels this binding's `enumerate` and `revisions` open (core.lumen#enumerate: "A
+/// CHANNEL FACTORY").
+///
+/// THE BINDING HOLDS THEM, NOT THE STORE. A channel's values are wire representations, and the
+/// store has no wire form; the store's windowed `list`/`revisions` reads are what the channel is
+/// opened OVER. So the factory lives where the wire form does.
+///
+/// EACH CHANNEL IS A SNAPSHOT TAKEN WHEN IT IS OPENED, which is what makes "a position it has
+/// delivered is fixed" (core.lumen#call, the result channel `enumerate` cites) true by
+/// construction: the first answer's `items` ARE the channel's first members, and a later write to
+/// the scope cannot move them. That trades away core.lumen#enumerate's "The service SHOULD do no
+/// work for the channel until it is first read" — a SHOULD, and the only way a lazy channel could
+/// keep the first answer and the channel's head equal would be to hold the store still.
+///
+/// NEVER RETIRED. The spec lets a service retire an ended or unread channel (core.lumen#call
+/// "ENDED IS NOT RETIRED"), after which `pull` faults `410`; this subject does not, so a channel
+/// stays readable for the life of the server and its `410` is never produced here.
+#[derive(Default)]
+struct OpenedChannels {
+    /// The serial the next channel takes. It names the channel AND binds its cursors to it.
+    next: u64,
+    /// Channel id -> (serial, every value it holds, first to last).
+    by_id: std::collections::HashMap<String, (u64, Vec<serde_json::Value>)>,
 }
 
 impl<S: BdpScope> Server<S> {
     pub fn new(scope: S) -> Self {
-        Self { scope, public_base: None }
+        Self { scope, public_base: None, channels: std::sync::Mutex::new(OpenedChannels::default()) }
     }
 
     /// Set the scope's public base URL so `create` can emit an absolute `Location`.
@@ -69,7 +100,7 @@ impl<S: BdpScope> Server<S> {
             Route::ScopeCapabilities => self.do_capabilities(),
             Route::ServiceDescriptor => self.do_service_descriptor(),
             Route::ScopeResolveAlias => self.do_resolve_alias(&req).await,
-            Route::ScopeList => self.do_list(&req).await,
+            Route::ScopeEnumerate => self.do_enumerate(&req).await,
             Route::ScopeExport => self.do_export(&req).await,
             Route::ScopeEval => unmapped("eval not mapped in the spike"),
             Route::ScopeImport => self.do_import(&req).await,
@@ -374,66 +405,205 @@ impl<S: BdpScope> Server<S> {
         }
     }
 
-    /// `GET /-/list` — the scope's current resources as a JSON array of refs.
+    /// `GET /-/enumerate` — a CHANNEL FACTORY over the scope's current resources
+    /// (core.lumen#enumerate).
     ///
-    /// A `where` FILTER IS REFUSED, NOT IGNORED. `list` declares `where` as a query param
-    /// (`schema = "Filter"`), and `InMemScope::list` really does evaluate conditions — but this
-    /// binding has no wire encoding for a `Filter`, and the spec does not pin one. Accepting the
-    /// parameter and listing everything would hand back an unfiltered answer to a caller who
-    /// believes they filtered: the same defect as `do_put` reading no `If-Match` (#419) and as
-    /// treating an unknown `If-None-Match` as `*`. So an un-encodable filter is an un-offered
-    /// capability, and the spec is explicit that "an optional feature is never half-present".
+    /// The answer is a `Page` (`ResourcePage`): the first matches in `items` and, when more remain,
+    /// a `channel` holding EVERY match from the first, with a `cursor` just after `items`. When
+    /// every match fits, neither. `limit: 0` sends no items and ALWAYS names a channel, with no
+    /// cursor. The answer carries `Cache-Control: no-store`, because each request opens its own
+    /// channel. See [`OpenedChannels`] for what the channel is and why it is a snapshot.
     ///
-    /// `RemoteScope` therefore advertises `ListCaps { conditions: [] }` over this binding, so a
-    /// client learns from discovery not to send one rather than learning from a 501.
-    async fn do_list(&self, req: &HttpRequest) -> HttpResponse {
-        if let Some(r) = refuse_format(req, &["page"], "list") {
+    /// THE SELECTION TRAVELS ONCE (core.lumen#enumerate): `where`, `sort` and the projection are
+    /// checked HERE, and a fault in any of them is raised by `enumerate`, never by a later `pull`.
+    ///
+    /// A `where` FILTER IS REFUSED, NOT IGNORED. `InMemScope::list` really does evaluate
+    /// conditions — but this binding has no wire encoding for a `Filter`. Accepting the parameter
+    /// and enumerating everything would hand back an unfiltered answer to a caller who believes
+    /// they filtered: the same defect as `do_put` reading no `If-Match` (#419). So an un-encodable
+    /// filter is an un-offered capability, and `RemoteScope` advertises
+    /// `EnumerateCaps { conditions: [] }` over this binding, so a client learns that from
+    /// discovery rather than from a 501.
+    ///
+    /// A PROJECTION IS REFUSED for the same reason, and it was silently dropped while this read was
+    /// `list`: nothing here read `select`/`include`/`omit`/`expand`. This subject implements no
+    /// projection, so a scope advertising `EnumerateCaps.selector: false` declines it `400`, the
+    /// advertised-false rule `export` states (core.lumen#export).
+    async fn do_enumerate(&self, req: &HttpRequest) -> HttpResponse {
+        // JSON ONLY: core.lumen#Transport, "The first answer of `enumerate` and `revisions` is JSON
+        // only — they refuse `format=jsonl` (and `sse`) and fault `400`".
+        if let Some(r) = refuse_format(req, &["page"], "enumerate") {
             return r;
         }
         if req.query.contains_key("where") {
             return unmapped(
-                "list `where` filtering is not carried by this binding — no wire encoding for a \
-                 Filter is pinned, so the capability is not offered here rather than ignored",
+                "enumerate `where` filtering is not carried by this binding — no wire encoding for \
+                 a Filter is pinned, so the capability is not offered here rather than ignored",
             );
         }
-        let page = p::Page {
-            // `?after=` IS READ, and it was pinned to `None` here. That made the cursor
-            // undeliverable no matter what the store or the client did: FOUR layers had to agree on
-            // this one read — the store honoring `after`, the server parsing it, the client sending
-            // it, and an envelope to hand the position back — and none of them did. Each failure
-            // looked like a correct first page.
-            after: req.query.get("after").map(|c| p::Cursor(bytes::Bytes::from(c.clone().into_bytes()))),
-            from: None,
-            limit: match parse_limit(req) {
-                Ok(l) => l,
-                Err(resp) => return resp,
-            },
+        let limit = match parse_limit(req) {
+            Ok(l) => l,
+            Err(resp) => return resp,
         };
         // `?sort=` IS CARRIED, unlike `where`. #548 pins `sort` as a request parameter a scope
-        // advertises (`ListCaps.sort`), and the capability already rides discovery, so this binding
-        // offers the ordering rather than declining it. A bad field reaches the scope and faults
-        // there (even on an empty scope); a malformed `sort` value faults in `parse_sort`.
+        // advertises (`EnumerateCaps.sort`), and the capability already rides discovery, so this
+        // binding offers the ordering rather than declining it. A bad field reaches the scope and
+        // faults there (even on an empty scope); a malformed `sort` value faults in `parse_sort`.
         let sort = match parse_sort(req) {
             Ok(s) => s,
             Err(resp) => return resp,
         };
-        match self.scope.list(&p::ListFilter(vec![]), &sort, page).await {
-            Ok(res) if res.not_implemented => unmapped("list not implemented by this scope"),
-            Ok(res) => match res.value {
-                Some(reps) => {
-                    // THE PAGE ENVELOPE of REPRESENTATIONS, not refs. #487 pins `list` success as
-                    // `ResourcePage` — a `Page` whose items are `Resource` representations — so
-                    // `list` now pages the same element `do_revisions` does, and the store's `list`
-                    // yields representations rather than ids.
-                    let items: Vec<WireRepresentation> =
-                        reps.iter().map(WireRepresentation::from_trait).collect();
-                    let page = crate::wire::WirePage::of(items, &res.protocol);
-                    attach(HttpResponse::json(200, serde_json::to_vec(&page).unwrap()), &res.protocol)
-                }
-                None => unmapped("list returned no value"),
-            },
-            Err(e) => problem_response(&e),
+        let caps = self.enumerate_caps();
+        if selector_from(req).is_some() {
+            return if caps.as_ref().is_some_and(|c| c.selector) {
+                unmapped("enumerate advertises a projection this binding cannot carry")
+            } else {
+                unadvertised(
+                    "enumerate",
+                    "selector",
+                    "`EnumerateCaps.selector` is advertised false: this scope does not project, \
+                     so a `select` on `enumerate` is declined rather than answered unprojected",
+                )
+            };
         }
+        // EVERY MATCH, walked to the end of the store's own windows: the channel holds the whole
+        // sequence from its first value, so the first answer is cut from it rather than the other
+        // way round.
+        let mut values: Vec<serde_json::Value> = Vec::new();
+        let mut after: Option<p::Cursor> = None;
+        loop {
+            let page = p::Page { after: after.clone(), from: None, limit: None };
+            match self.scope.list(&p::ListFilter(vec![]), &sort, page).await {
+                Ok(res) if res.not_implemented => return unmapped("enumerate not implemented by this scope"),
+                Ok(res) => {
+                    let Some(reps) = res.value else { return unmapped("enumerate returned no value") };
+                    let empty = reps.is_empty();
+                    values.extend(reps.iter().map(|r| {
+                        serde_json::to_value(WireRepresentation::from_trait(r)).expect("a representation serializes")
+                    }));
+                    match res.protocol.cursor {
+                        // An empty window that still claims a cursor would loop for ever.
+                        Some(c) if !empty => after = Some(c),
+                        _ => break,
+                    }
+                }
+                Err(e) => return problem_response(&e),
+            }
+        }
+        self.first_answer(values, limit, caps.and_then(|c| c.max_limit))
+    }
+
+    /// This scope's `EnumerateCaps`, if `enumerate` is advertised at all.
+    fn enumerate_caps(&self) -> Option<p::EnumerateCaps> {
+        self.scope.capabilities().into_iter().find_map(|c| match c {
+            p::PrimitiveCapabilities::Enumerate(e) => Some(e),
+            _ => None,
+        })
+    }
+
+    /// The first answer of a channel factory, cut from EVERY value the channel will hold.
+    ///
+    /// Three shapes, each stated by core.lumen#enumerate:
+    ///   - `limit: 0` — "`items` is empty, the answer always names a channel, and it carries no
+    ///     cursor"; a `pull` with no `after` then starts at the first value.
+    ///   - every value fits — "the answer names no channel and no cursor".
+    ///   - more remain — the first `limit` values, the channel, and the `cursor` "just after
+    ///     `items`".
+    ///
+    /// An absent `limit` is the service's choice, bounded by `maxLimit` when one is advertised
+    /// (core.lumen#Page, "Windows"); this subject chooses everything up to that bound.
+    fn first_answer(
+        &self,
+        values: Vec<serde_json::Value>,
+        limit: Option<u32>,
+        max_limit: Option<u32>,
+    ) -> HttpResponse {
+        let total = values.len();
+        let window = match (limit, max_limit) {
+            (Some(l), Some(m)) => l.min(m) as usize,
+            (Some(l), None) => l as usize,
+            (None, Some(m)) => m as usize,
+            (None, None) => total,
+        };
+        let page = if limit == Some(0) {
+            let (id, _) = self.open_channel(values);
+            crate::wire::WirePage::<serde_json::Value> {
+                items: Vec::new(),
+                cursor: None,
+                channel: Some(opened_channel_ref(id)),
+                head: None,
+            }
+        } else if window >= total {
+            crate::wire::WirePage { items: values, cursor: None, channel: None, head: None }
+        } else {
+            let items = values[..window].to_vec();
+            let (id, serial) = self.open_channel(values);
+            crate::wire::WirePage {
+                items,
+                cursor: Some(opened_cursor(serial, window)),
+                channel: Some(opened_channel_ref(id)),
+                head: None,
+            }
+        };
+        HttpResponse::json(200, serde_json::to_vec(&page).unwrap()).header("cache-control", "no-store")
+    }
+
+    /// Open a channel over `values`: its id, and the serial its cursors are bound to.
+    fn open_channel(&self, values: Vec<serde_json::Value>) -> (String, u64) {
+        let mut table = self.channels.lock().unwrap();
+        let serial = table.next;
+        table.next += 1;
+        let id = format!("{OPENED_CHANNEL_ROOT}{serial}");
+        table.by_id.insert(id.clone(), (serial, values));
+        (id, serial)
+    }
+
+    /// `pull` of a channel `enumerate` or `revisions` opened, or `None` when `channel` is not one,
+    /// so the changefeed and the declared streams fall through to the scope's own `pull`.
+    ///
+    /// A `pull` carries ONLY A POSITION AND A WINDOW SIZE (core.lumen#enumerate): `after` and
+    /// `limit`. Each window is a `Page` carrying a `cursor` while the channel continues and NONE
+    /// once it delivers the last value (core.lumen#pull, "THE END OF A FINITE CHANNEL"); a read at
+    /// the end delivers nothing and carries no cursor (core.lumen#call, "ENDED IS NOT RETIRED").
+    /// With no `after` it starts at the channel's first value ("WHERE A PULL STARTS") — every time,
+    /// because a delivered position is fixed. `from` is refused: core.lumen#ReadRequest, "a `pull`
+    /// of a channel `enumerate` or `revisions` opened ... REJECTS `from` with `400`
+    /// (`invalid-parameter`)".
+    fn pull_opened(&self, req: &HttpRequest, channel: &str) -> Option<HttpResponse> {
+        let bad = |detail: String| HttpResponse::json(400, problem_body(400, "invalid-parameter", &detail));
+        let table = self.channels.lock().unwrap();
+        let (serial, values) = table.by_id.get(channel)?;
+        if req.query.contains_key("from") {
+            return Some(bad(format!(
+                "`{channel}` was opened by `enumerate` or `revisions` and has no stable ordinals: it \
+                 resumes only by `after`, so `from` is declined"
+            )));
+        }
+        // A CURSOR IS BOUND TO ITS CHANNEL (core.lumen#Cursor: "bound to one stream ... refused
+        // elsewhere"), so one minted for another channel, or naming no position this one has, is a
+        // malformed value — never read as the start.
+        let start = match req.query.get("after") {
+            None => 0,
+            Some(raw) => match raw.split_once('.').and_then(|(s, n)| Some((s.parse::<u64>().ok()?, n.parse::<usize>().ok()?))) {
+                Some((s, n)) if s == *serial && n <= values.len() => n,
+                _ => return Some(bad(format!("`after` is not a cursor of `{channel}`; got `{raw}`"))),
+            },
+        };
+        let limit = match parse_limit(req) {
+            Ok(l) => l,
+            Err(resp) => return Some(resp),
+        };
+        let end = match limit {
+            Some(l) => start.saturating_add(l as usize).min(values.len()),
+            None => values.len(),
+        };
+        let page = crate::wire::WirePage {
+            items: values[start..end].to_vec(),
+            cursor: (end < values.len()).then(|| opened_cursor(*serial, end)),
+            channel: None,
+            head: None,
+        };
+        Some(HttpResponse::json(200, serde_json::to_vec(&page).unwrap()))
     }
 
     /// `GET /-/export` — the scope as JSONL. `?revisions=true` emits every revision in order.
@@ -504,6 +674,11 @@ impl<S: BdpScope> Server<S> {
                     ),
                 )
             }
+        }
+        // A channel this binding's `enumerate` or `revisions` opened is read here; anything else is
+        // the scope's own (the changefeed and the declared streams).
+        if let Some(resp) = self.pull_opened(req, channel_seg) {
+            return resp;
         }
         // `after` (an opaque cursor) and `from` (a fresh changefeed ordinal) are TWO resume points,
         // and the spec names them MUTUALLY EXCLUSIVE: core.lumen#ReadRequest holds "Supplying both
@@ -810,42 +985,53 @@ impl<S: BdpScope> Server<S> {
         }
     }
 
-    /// `GET /{id}/-/revisions` — one resource's history as a JSON array of representations.
+    /// `GET /{id}/-/revisions` — one resource's history, oldest first, as a CHANNEL FACTORY: the
+    /// first revisions in a `Page` and, when more remain or `limit` is `0`, the channel holding
+    /// every revision (core.lumen#revisions). The same first-answer rules as `enumerate`.
     ///
     /// The id is taken from the path and NOT from a `?revision=` pin: a pinned read is `get`'s job
     /// and asking for the history *of one revision* is incoherent. So `revisions` deliberately
     /// ignores that query parameter rather than honouring it.
     ///
-    /// `limit` is the one `ReadRequest` control wired here. `after` / `from` (cursor resumption)
-    /// are not: this scope's history is a snapshot read out of RAM in one pass, and a cursor that
-    /// cannot expire is not a cursor. Returning one would advertise resumability that nothing
-    /// backs, which is the same mistake as `storage_classes: [Durable]` on an in-memory store.
+    /// `limit` is the one window control the opening request takes; `revisions` no longer takes
+    /// `after`, because the rest of the history is `pull`ed from the channel it opens.
     async fn do_revisions(&self, req: &HttpRequest, id_seg: &str) -> HttpResponse {
         if let Some(r) = refuse_format(req, &["page"], "revisions") {
             return r;
         }
         let rid = resource_id_from(id_seg, None);
-        let page = p::Page {
-            after: req.query.get("after").map(|c| p::Cursor(bytes::Bytes::from(c.clone().into_bytes()))),
-            from: None,
-            limit: match parse_limit(req) {
-                Ok(l) => l,
-                Err(resp) => return resp,
-            },
+        let limit = match parse_limit(req) {
+            Ok(l) => l,
+            Err(resp) => return resp,
         };
-        match self.scope.revisions(&rid, None, page).await {
-            Ok(res) if res.not_implemented => unmapped("revisions not implemented by this scope"),
-            Ok(res) => match res.value {
-                Some(reps) => {
-                    let items: Vec<WireRepresentation> =
-                        reps.iter().map(WireRepresentation::from_trait).collect();
-                    let page = crate::wire::WirePage::of(items, &res.protocol);
-                    attach(HttpResponse::json(200, serde_json::to_vec(&page).unwrap()), &res.protocol)
+        // THE PROJECTION TRAVELS ONCE, on the `revisions` request (core.lumen#revisions), so it is
+        // handed to the scope here and refused there when `RevisionsCaps.selector` is false. It was
+        // dropped on this path before, answering a projected request with full representations.
+        let selector = selector_from(req);
+        // A CHANNEL FACTORY, as `enumerate` is (core.lumen#revisions): every revision, oldest
+        // first, walked to the end of the store's own windows, then the first answer cut from it.
+        let mut values: Vec<serde_json::Value> = Vec::new();
+        let mut after: Option<p::Cursor> = None;
+        loop {
+            let page = p::Page { after: after.clone(), from: None, limit: None };
+            match self.scope.revisions(&rid, selector.as_ref(), page).await {
+                Ok(res) if res.not_implemented => return unmapped("revisions not implemented by this scope"),
+                Ok(res) => {
+                    let Some(reps) = res.value else { return unmapped("revisions returned no value") };
+                    let empty = reps.is_empty();
+                    values.extend(reps.iter().map(|r| {
+                        serde_json::to_value(WireRepresentation::from_trait(r)).expect("a representation serializes")
+                    }));
+                    match res.protocol.cursor {
+                        Some(c) if !empty => after = Some(c),
+                        _ => break,
+                    }
                 }
-                None => unmapped("revisions returned no value"),
-            },
-            Err(e) => problem_response(&e),
+                Err(e) => return problem_response(&e),
+            }
         }
+        // `RevisionsCaps` carries no `maxLimit`, so the first answer is bounded by `limit` alone.
+        self.first_answer(values, limit, None)
     }
 
     /// `POST /{opPath}/-/call`.
@@ -1268,6 +1454,18 @@ fn write_result_wire(res: &p::BdpResult<p::ResourceId>) -> (WireResourceId, Stri
     (wire, loc)
 }
 
+/// An opened channel as the `ref<Channel>` a first answer names — a `ResourceId`, `{id}` on the wire
+/// (core.lumen#ref), read at `/{id}/-/pull`.
+fn opened_channel_ref(id: String) -> crate::wire::WireResourceId {
+    crate::wire::WireResourceId { scope: None, id, rev: None }
+}
+
+/// An opened channel's cursor: its serial and a position. Opaque to a caller (core.lumen#Cursor);
+/// the serial is what lets [`Server::pull_opened`] refuse a cursor minted for another channel.
+fn opened_cursor(serial: u64, position: usize) -> String {
+    format!("{serial}.{position}")
+}
+
 fn problem_response(e: &p::BdpError) -> HttpResponse {
     let (status, prob) = WireProblem::from_error(e);
     HttpResponse::json(status, serde_json::to_vec(&prob).unwrap())
@@ -1276,9 +1474,9 @@ fn problem_response(e: &p::BdpError) -> HttpResponse {
 /// The `format` (Transport) header refusals that #457 and #458 made normative.
 ///
 /// WINDOWED READS vs THE ONE STREAM. #458 carved `export` out of the return-unified resolution:
-/// the windowed reads (`list`, `revisions`) return a `Page`, and `export` is the single exception —
-/// a self-framed jsonl backup stream. So the two refusals are mirror images:
-///   - `list` / `revisions` refuse `jsonl` and `sse`, and serve `page` or an absent header.
+/// the channel factories (`enumerate`, `revisions`) answer with a `Page`, and `export` is the single
+/// exception — a self-framed jsonl backup stream. So the two refusals are mirror images:
+///   - `enumerate` / `revisions` refuse `jsonl` and `sse`, and serve `page` or an absent header.
 ///   - `export` refuses everything that is not `jsonl`, `page` INCLUDED, "since a backup is a
 ///     stream, not a windowed `Page`".
 ///
@@ -1416,8 +1614,8 @@ fn parse_import_jsonl(body: &[u8]) -> Result<Vec<p::ExportRecord>, String> {
 /// EVERY CALLER USED `.and_then(|s| s.parse().ok())`, which SILENTLY DROPPED a bad value and
 /// answered 200 over the caller's whole collection. That is the same defect as a silently dropped
 /// selector and worse than refusing: `?limit=abc` meant "give me everything" instead of "that is
-/// not a number". It also left `list/400` and `revisions/400` with no producer — two declared fault
-/// rows whose only reachable path had been turned into a success.
+/// not a number". It also left `list/400` (now `enumerate/400`) and `revisions/400` with no
+/// producer — two declared fault rows whose only reachable path had been turned into a success.
 /// The selector a read asks for, from any of the four query params that carry one.
 ///
 /// THEY ARE ONE CAPABILITY, SO THEY ARE CARRIED TOGETHER. core.lumen#selector: the three selector
@@ -1429,7 +1627,7 @@ fn parse_import_jsonl(body: &[u8]) -> Result<Vec<p::ExportRecord>, String> {
 ///
 /// PRESENCE IS THE SIGNAL, not content. `?include=` with an empty value still asked for a
 /// projection, so it still produces a selector; refusing is the safe direction here, the same one
-/// `do_list` takes for an un-encodable `where`.
+/// `do_enumerate` takes for an un-encodable `where`.
 ///
 /// WHAT THIS REACHES: `InMemScope::get` already answers
 /// `InvalidParameter { capability: "get.selector" }` for a selector it does not advertise, and the
