@@ -76,8 +76,8 @@ One row per asdesired operation: the bd command it serves, the asbuilt operation
 | `types` | `listSettings` | `stdlib/types` | — |
 | `update` | `updateIssue` | `stdlib/update` | — |
 | `versions` | — | `stdlib/versions` | — |
-| (hidden) | `compareAndSetMetadata` | `stdlib/metadata/compareAndSet` | `issue/metadata/compare-and-set` |
 | (hidden) | — | `stdlib/relationships` | — |
+| (hidden) | `compareAndSetMetadata` | `stdlib/metadata/compareAndSet` | `issue/metadata/compare-and-set` |
 | `assign` | `updateIssue` | `issue/assign` | — |
 | `blocked` | `listBlockedIssues`, `listBlockingAnnotations` | `issue/blocked` | `issue/blocked`, `issue/blocking-annotations` |
 | `close` (`done`) | `batchCloseIssues`, `closeIssue` | `issue/close` | `issue/close` |
@@ -442,6 +442,11 @@ extern:
 - **The package prefix qualifies.** An operation is named by its path's last segment: `stdlib/show`, not `showResources`. Names are unique per folder, not per package (`stdlib/kv/set` and `ops/config/set` are both `set`); the path is the unique id.
 - **Identifiers are camelCase and lower to the CLI word** by splitting before each capital: `issue/gate/addWaiter` is `bd gate add-waiter`. Acronyms are written as words (`getUrl`), so every identifier round-trips.
 - **Every package mounts at the root, so a path IS its bd command.** No operation declares `extern.cli.name`; only aliases and modes name a command.
+- **The path comes from Lumen modules** (Donna, 2026-12-11). Each package is one top-level `module` block and each folder a nested one, so `module issue { module gate { operation addWaiter … } }` is `issue.gate.addWaiter` in Lumen, `issue/gate/addWaiter` on the wire, and `bd gate add-waiter` at the CLI. No operation carries `bdp.path`. Two packages may share a CLI group: `stdlib.dep` (relate, unrelate) and `issue.dep` both mount under `bd dep`.
+
+> **Todo** — Rachel, two pieces:
+> - **Lumen's parser.** `lumen-parse` (lumen main @71c2247) accepts a module block but skips its body (`module_declaration`: `skip_balanced()`, TODO), so every module parses with `elements: []`. Taken out of their modules, all 89 operations parse.
+> - **The BDP generator.** `scripts/lumen-to-callables.py` requires `bdp.path` on every operation. It will derive the path from the module nesting, keeping `bdp.path` as an override, so existing package files are unchanged.
 
 **How a signature was drafted from bd's command:**
 - **Positionals** come from the command's `use` line. A trailing `[id...]` is `refs: [ ref<T> ]`, the last positional taking the rest (`[cli-positional-rest]`, a projection rule for `bdp-cli.lumen.md`). `T` is `Issue` in `issue`, `any` in `stdlib`.
@@ -457,975 +462,946 @@ extern:
 Generic operations: nothing in them needs to know what an issue is.
 
 ```lumen!
----: Show issue details.
----extern.cli.aliases: [ "view" ]
----bdp.path: stdlib/show
-readonly operation show(
-    ---: Where to look.
-    scope: Scope,
+module stdlib {
+  ---: Show issue details.
+  ---extern.cli.aliases: [ "view" ]
+  readonly operation show(
+      ---: Where to look.
+      scope: Scope,
 
-    ---: The ids, from the positional arguments and each `--id`.
-    ---extern.cli.positional: 0
-    ---extern.cli.flag: id
-    refs?: [ ref<any> ],
+      ---: The ids, from the positional arguments and each `--id`.
+      ---extern.cli.positional: 0
+      ---extern.cli.flag: id
+      refs?: [ ref<any> ],
 
-    ---: Show the caller's current issue instead: in progress and assigned to them, else hooked to them.
-    current?: bool,
+      ---: "Show the caller's current issue instead: in progress and assigned to them, else hooked to them."
+      current?: bool,
 
-    ---: Read each resource as it was at this revision.
-    asOf?: string,
+      ---: Read each resource as it was at this revision.
+      asOf?: string,
 
-    ---: Projects each resource. The selector flags and the text selector send it (G3).
-    select?: selector
-  )
-  -> ShowResult
+      ---: Projects each resource. The selector flags and the text selector send it (G3).
+      select?: selector
+    )
+    -> ShowResult
 
----: List issues.
----bdp.path: stdlib/list
-readonly operation list(
-    ---: Where to look.
-    scope: Scope,
+  ---: List issues.
+  readonly operation list(
+      ---: Where to look.
+      scope: Scope,
 
-    ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
+      ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+      ---extern.cli.filters: { from: "issue/Issue" }
+      where?: QueryExpr,
 
-    ---: Sort keys, primary first.
-    sort?: [ SortKey ],
+      ---: Sort keys, primary first.
+      sort?: [ SortKey ],
 
-    ---: The most resources in the reply.
-    ---extern.cli.short: n
-    ---extern.cli.default: 50
-    limit?: integer,
+      ---: The most resources in the reply.
+      ---extern.cli.short: n
+      ---extern.cli.default: 50
+      limit?: integer,
 
-    ---: Projects each resource. The selector flags and the text selector send it (G3).
-    select?: selector
-  )
-  -> ResourcePage
+      ---: Projects each resource. The selector flags and the text selector send it (G3).
+      select?: selector
+    )
+    -> ResourcePage
 
----: Query issues using a simple query language.
----bdp.path: stdlib/query
-readonly operation query(
-    ---: Where to look.
-    scope: Scope,
+  ---: Query issues using a simple query language.
+  readonly operation query(
+      ---: Where to look.
+      scope: Scope,
 
-    ---: The expression, in the query language, as typed. The service parses it.
-    ---extern.cli.positional: 0
-    q: string,
+      ---: The expression, in the query language, as typed. The service parses it.
+      ---extern.cli.positional: 0
+      q: string,
 
-    ---: Sort keys, primary first.
-    sort?: [ SortKey ],
+      ---: Sort keys, primary first.
+      sort?: [ SortKey ],
 
-    ---: The most resources in the reply.
-    ---extern.cli.short: n
-    ---extern.cli.default: 50
-    limit?: integer,
+      ---: The most resources in the reply.
+      ---extern.cli.short: n
+      ---extern.cli.default: 50
+      limit?: integer,
 
-    ---: Include closed resources even when the expression does not test status or close time.
-    ---extern.cli.short: a
-    all?: bool,
+      ---: Include closed resources even when the expression does not test status or close time.
+      ---extern.cli.short: a
+      all?: bool,
 
-    ---: Projects each resource. The selector flags and the text selector send it (G3).
-    select?: selector
-  )
-  -> ResourcePage
+      ---: Projects each resource. The selector flags and the text selector send it (G3).
+      select?: selector
+    )
+    -> ResourcePage
 
----: Count issues matching filters.
----bdp.path: stdlib/count
-readonly operation count(
-    ---: Where to look.
-    scope: Scope,
+  ---: Count issues matching filters.
+  readonly operation count(
+      ---: Where to look.
+      scope: Scope,
 
-    ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
+      ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+      ---extern.cli.filters: { from: "issue/Issue" }
+      where?: QueryExpr,
 
-    ---: Group the count by the value at this field (`--by-*`).
-    groupBy?: FieldPath
-  )
-  -> ResourceCount
+      ---: Group the count by the value at this field (`--by-*`).
+      groupBy?: FieldPath
+    )
+    -> ResourceCount
 
----: Create a new issue (or batch from markdown/graph JSON).
----extern.cli.aliases: [ "new" ]
----bdp.path: stdlib/create
-operation create(
-    ---: title.
-    ---extern.cli.positional: 0
-    title?: string,
+  ---: Create a new issue (or batch from markdown/graph JSON).
+  ---extern.cli.aliases: [ "new" ]
+  operation create(
+      ---: title.
+      ---extern.cli.positional: 0
+      title?: string,
 
-    ---: Acceptance criteria.
-    acceptance?: string,
+      ---: Acceptance criteria.
+      acceptance?: string,
 
-    ---: Allow empty description input from stdin or file.
-    allowEmptyDescription?: bool,
+      ---: Allow empty description input from stdin or file.
+      allowEmptyDescription?: bool,
 
-    ---: Append to existing notes (with newline separator).
-    appendNotes?: string,
+      ---: Append to existing notes (with newline separator).
+      appendNotes?: string,
 
-    ---: Assignee.
-    ---extern.cli.short: a
-    assignee?: string,
+      ---: Assignee.
+      ---extern.cli.short: a
+      assignee?: string,
 
-    ---: Alias for --description (GitHub CLI convention).
+      ---: Alias for --description (GitHub CLI convention).
+      ---extern.cli.hidden: true
+      body?: string,
+
+      ---: Read description from file (use - for stdin).
+      bodyFile?: string,
+
+      ---: Additional context for the issue.
+      context?: string,
+
+      ---: Defer until date (issue hidden from bd ready until then).
+      ---extern.cli.hidden: true
+      defer?: string,
+
+      ---: Issue description.
+      ---extern.cli.short: d
+      description?: string,
+
+      ---: Alias for --body-file.
+      ---extern.cli.hidden: true
+      descriptionFile?: string,
+
+      ---: Design notes.
+      design?: string,
+
+      ---: Read design from file (use - for stdin).
+      designFile?: string,
+
+      ---: Due date/time.
+      due?: string,
+
+      ---: Create as ephemeral (short-lived, subject to TTL compaction).
+      ephemeral?: bool,
+
+      ---: Time estimate in minutes (e.g., 60 for 1 hour).
+      ---extern.cli.short: e
+      estimate?: integer,
+
+      ---: Entity URI who caused this event (requires --type=event).
+      eventActor?: string,
+
+      ---: Event category (e.g., patrol.muted, agent.started) (requires --type=event).
+      eventCategory?: string,
+
+      ---: Event-specific JSON data (requires --type=event).
+      eventPayload?: string,
+
+      ---: Entity URI or bead ID affected (requires --type=event).
+      eventTarget?: string,
+
+      ---: External reference (e.g., 'gh-9', 'jira-ABC', Linear URL).
+      externalRef?: string,
+
+      ---: "Create one issue per ## heading (### fields attach to that issue)."
+      ---extern.cli.short: f
+      file?: string,
+
+      ---: Force creation even if prefix doesn't match database prefix.
+      force?: bool,
+
+      ---: Create a graph of issues with dependencies from JSON plan file.
+      graph?: string,
+
+      ---: Alias for --labels.
+      ---extern.cli.hidden: true
+      label?: [ string ],
+
+      ---: Labels (comma-separated).
+      ---extern.cli.short: l
+      labels?: [ string ],
+
+      ---: Alias for --description (git commit convention).
+      ---extern.cli.short: m
+      ---extern.cli.hidden: true
+      message?: string,
+
+      ---: Set custom metadata (JSON object, or @file.json to read from file).
+      metadata?: string,
+
+      ---: "Molecule type: swarm (multi-agent), patrol (recurring ops), work (default)."
+      molType?: string,
+
+      ---: Skip Dolt commit history without making GC-eligible (for permanent agent beads).
+      noHistory?: bool,
+
+      ---: Don't inherit labels from parent issue.
+      noInheritLabels?: bool,
+
+      ---: Notes.
+      notes?: string,
+
+      ---: Parent issue ID for hierarchical child (e.g., 'bd-a3f8e9').
+      parent?: string,
+
+      ---: Priority (0-4 or P0-P4, 0=highest).
+      ---extern.cli.short: p
+      ---extern.cli.default: "2"
+      priority?: string,
+
+      ---: Target repository for issue (overrides auto-routing).
+      repo?: string,
+
+      ---: Output only the issue ID (for scripting).
+      silent?: bool,
+
+      ---: Required skills for this issue.
+      skills?: string,
+
+      ---: Link to specification document.
+      specId?: string,
+
+      ---: Initial status.
+      ---extern.cli.short: s
+      status?: string,
+
+      ---: Read description from stdin (alias for --body-file -).
+      stdin?: bool,
+
+      ---: "Storage class: versioned, unversioned, or ephemeral (default: storage-class.<type> config, else versioned)."
+      storageClass?: string,
+
+      ---: Issue title (alternative to positional argument).
+      title?: string,
+
+      ---: Issue type (bug|feature|task|epic|chore|decision|spike|story|milestone).
+      ---extern.cli.short: t
+      ---extern.cli.default: "task"
+      type?: string,
+
+      ---: Validate description contains required sections for issue type.
+      validate?: bool,
+
+      ---: Spawner issue ID to wait for (creates waits-for dependency for fanout gate).
+      waitsFor?: string,
+
+      ---: "Gate type: all-children (wait for all) or any-children (wait for first)."
+      ---extern.cli.default: "all-children"
+      waitsForGate?: string,
+
+      ---: "Wisp type for TTL-based compaction: heartbeat, ping, patrol, gc_report, recovery, error, escalation."
+      wispType?: string
+    )
+    -> rep<any>
+
+  ---: Update one or more issues.
+  operation update(
+      ---: id.
+      ---extern.cli.positional: 0
+      refs?: [ ref<any> ],
+
+      ---: Acceptance criteria.
+      acceptance?: string,
+
+      ---: "DEPRECATED: use --acceptance."
+      ---extern.cli.hidden: true
+      acceptanceCriteria?: string,
+
+      ---: Add labels (repeatable).
+      ---extern.cli.short: l
+      addLabel?: [ string ],
+
+      ---: Allow empty description replacement when reading from stdin or file.
+      allowEmptyDescription?: bool,
+
+      ---: Append to existing notes (with newline separator).
+      appendNotes?: string,
+
+      ---: Assignee ('', '-' or whitespace-only text unassigns).
+      ---extern.cli.short: a
+      assignee?: string,
+
+      ---: Set gate await_id (e.g., GitHub run ID for gh:run gates).
+      awaitId?: string,
+
+      ---: Alias for --description (GitHub CLI convention).
+      ---extern.cli.hidden: true
+      body?: string,
+
+      ---: Read description from file (use - for stdin).
+      bodyFile?: string,
+
+      ---: Atomically claim the issue (sets assignee to you, status to in_progress.
+      claim?: bool,
+
+      ---: "Clear the notes field (--notes '' is refused: an empty value is usually a dead command substitution)."
+      clearNotes?: bool,
+
+      ---: Defer until date (empty to clear).
+      ---extern.cli.hidden: true
+      defer?: string,
+
+      ---: Issue description.
+      ---extern.cli.short: d
+      description?: string,
+
+      ---: Alias for --body-file.
+      ---extern.cli.hidden: true
+      descriptionFile?: string,
+
+      ---: Design notes.
+      design?: string,
+
+      ---: Read design from file (use - for stdin).
+      designFile?: string,
+
+      ---: Due date/time (empty to clear).
+      due?: string,
+
+      ---: Mark issue as ephemeral (wisp) - not exported to JSONL.
+      ephemeral?: bool,
+
+      ---: Time estimate in minutes (e.g., 60 for 1 hour).
+      ---extern.cli.short: e
+      estimate?: integer,
+
+      ---: External reference (e.g., 'gh-9', 'jira-ABC', Linear URL).
+      externalRef?: string,
+
+      ---: "Override refusals: let -a/--assignee overwrite another actor's live in_progress claim (use only for abandoned claims — crashed agent, expired lease."
+      force?: bool,
+
+      ---: Clear no-history flag (re-enable Dolt commit history).
+      history?: bool,
+
+      ---: Apply the update only if the current assignee equals this value (--if-assignee '' requires unassigned).
+      ifAssignee?: string,
+
+      ---: Apply the write only if the issue's current revision equals this value (the decimal int64 from `bd show --json`'s 'revision' field).
+      ifRevision?: string,
+
+      ---: Apply the update only if the current status equals this value.
+      ifStatus?: string,
+
+      ---: Alias for --description (git commit convention).
+      ---extern.cli.short: m
+      ---extern.cli.hidden: true
+      message?: string,
+
+      ---: Set custom metadata (JSON object, or @file.json to read from file).
+      metadata?: string,
+
+      ---: Mark issue as no-history (skip Dolt commits, not GC-eligible).
+      noHistory?: bool,
+
+      ---: Replace the notes field (requires --force over existing non-empty notes.
+      notes?: string,
+
+      ---: New parent issue ID (reparents the issue, use empty string to remove parent).
+      parent?: string,
+
+      ---: Mark issue as persistent (promote wisp to regular issue).
+      persistent?: bool,
+
+      ---: Priority (0-4 or P0-P4, 0=highest).
+      ---extern.cli.short: p
+      priority?: string,
+
+      ---: Remove labels (repeatable).
+      removeLabel?: [ string ],
+
+      ---: Claude Code session ID for status=closed (or set CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID env var).
+      session?: string,
+
+      ---: Set labels, replacing all existing (repeatable).
+      setLabels?: [ string ],
+
+      ---: Set metadata key=value (repeatable, e.g., --set-metadata team=platform).
+      setMetadata?: [ string ],
+
+      ---: Link to specification document.
+      specId?: string,
+
+      ---: New status.
+      ---extern.cli.short: s
+      status?: string,
+
+      ---: Read description from stdin (alias for --body-file -).
+      stdin?: bool,
+
+      ---: New title.
+      title?: string,
+
+      ---: "With --claim: the claim's lease expires this long from now (a Go duration such as 30m or 2h) instead of after the default lease length."
+      ---extern.cli.default: "0s"
+      ttl?: string,
+
+      ---: New type (bug|feature|task|epic|chore|decision|spike|story|milestone).
+      ---extern.cli.short: t
+      type?: string,
+
+      ---: Remove metadata key (repeatable, e.g., --unset-metadata team).
+      unsetMetadata?: [ string ]
+    )
+    -> [ rep<any> ]
+
+  ---: Delete one or more issues and clean up references.
+  operation delete(
+      ---: The ids, from the positional arguments.
+      ---extern.cli.positional: 0
+      refs: [ ref<any> ],
+
+      ---: Also delete parent-child descendants.
+      cascade?: bool,
+
+      ---: Actually delete (without this flag, shows preview).
+      ---extern.cli.short: f
+      force?: bool,
+
+      ---: Read issue IDs from file (one per line).
+      fromFile?: string,
+
+      ---: Apply the write only if the issue's current revision equals this value (the decimal int64 from `bd show --json`'s 'revision' field).
+      ifRevision?: string
+    )
+    -> DeleteResult
+
+  ---: Search issues by text query.
+  readonly operation search(
+      ---: Where to look.
+      scope: Scope,
+
+      ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+      ---extern.cli.filters: { from: "issue/Issue" }
+      where?: QueryExpr,
+
+      ---: The text to find in a title, or the start of an id.
+      ---extern.cli.positional: 0
+      text?: string,
+
+      ---: "Limit results (default: 50)."
+      ---extern.cli.short: n
+      ---extern.cli.default: 50
+      limit?: integer,
+
+      ---: Search query (alternative to positional argument).
+      query?: string,
+
+      ---: Invert the sort field's default direction (created/updated/closed default to newest-first, so --sort updated --reverse is oldest-first).
+      ---extern.cli.short: r
+      reverse?: bool,
+
+      ---: "Sort by field: priority, created, updated, closed, status, id, title, type, assignee."
+      sort?: string
+    )
+    -> ResourcePage
+
+  ---: Show stale issues (not updated recently).
+  readonly operation stale(
+      ---: Where to look.
+      scope: Scope,
+
+      ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+      ---extern.cli.filters: { from: "issue/Issue" }
+      where?: QueryExpr,
+
+      ---: Issues not updated in this many days.
+      ---extern.cli.short: d
+      ---extern.cli.default: 30
+      days?: integer,
+
+      ---: Maximum issues to show.
+      ---extern.cli.short: n
+      ---extern.cli.default: 50
+      limit?: integer
+    )
+    -> ResourcePage
+
+  ---: Find and optionally merge duplicate issues.
+  readonly operation duplicates(
+      ---: Where to look.
+      scope: Scope,
+
+      ---: Automatically merge all duplicates.
+      autoMerge?: bool
+    )
+    -> [ DuplicateGroup ]
+
+  ---: Find semantically similar issues using text analysis or AI.
+  ---extern.cli.aliases: [ "find-dups" ]
+  readonly operation findDuplicates(
+      ---: Where to look.
+      scope: Scope,
+
+      ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+      ---extern.cli.filters: { from: "issue/Issue" }
+      where?: QueryExpr,
+
+      ---: Maximum number of pairs to show.
+      ---extern.cli.short: n
+      ---extern.cli.default: 50
+      limit?: integer,
+
+      ---: "Detection method: mechanical, ai."
+      ---extern.cli.default: "mechanical"
+      method?: string,
+
+      ---: AI model to use (only with --method ai.
+      model?: string,
+
+      ---: Similarity threshold (0.0-1.0, lower = more results).
+      ---extern.cli.default: "0.5"
+      threshold?: string
+    )
+    -> [ SimilarPair ]
+
+  ---: Check issues for missing template sections.
+  readonly operation lint(
+      ---: Where to look.
+      scope: Scope,
+
+      ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+      ---extern.cli.filters: { from: "issue/Issue" }
+      where?: QueryExpr,
+
+      ---: issue-id.
+      ---extern.cli.positional: 0
+      refs?: [ ref<any> ]
+    )
+    -> [ LintFinding ]
+
+  ---: Display issue dependency graph.
+  readonly operation graph(
+      ---: Where to look.
+      scope: Scope,
+
+      ---: issue-id.
+      ---extern.cli.positional: 0
+      ref?: ref<any>,
+
+      ---: Show graph for all open issues.
+      all?: bool,
+
+      ---: "Output Graphviz DOT format (pipe to: dot -Tsvg > graph.svg)."
+      dot?: bool,
+
+      ---: Output self-contained interactive HTML (redirect to file).
+      html?: bool,
+
+      ---: Show only open issues (filters out closed/deferred), forces compact layer format.
+      open?: bool
+    )
+    -> Graph
+
+  ---: Show version history for an issue.
+  readonly operation history(
+      ---: Where to look.
+      scope: Scope,
+
+      ---: id.
+      ---extern.cli.positional: 0
+      ref: ref<any>,
+
+      ---: Show database audit events instead of commit snapshots.
+      events?: bool,
+
+      ---: Limit number of history entries (0 = all).
+      limit?: integer
+    )
+    -> ResourcePage
+
+  ---: List the recorded versions of a bead.
+  readonly operation versions(
+      ---: Where to look.
+      scope: Scope,
+
+      ---: id.
+      ---extern.cli.positional: 0
+      ref: ref<any>
+    )
+    -> ResourcePage
+
+  ---: List valid issue types.
+  readonly operation types(
+      ---: Where to look.
+      scope: Scope,
+
+      ---: Show required sections for each issue type.
+      sections?: bool
+    )
+    -> [ TypeSummary ]
+
+  ---: Add a comment to an issue.
+  ---extern.cli.aliases: [ "comments add" ]
+  operation comment(
+      ---: The resource to comment on.
+      ---extern.cli.positional: 0
+      target: ref<any>,
+
+      ---: The comment text.
+      ---extern.cli.source: { file: "file", stdin: true }
+      body: text
+    )
+    -> rep<Comment>
+
+  ---: View or manage comments on an issue.
+  readonly operation comments(
+      ---: Where to look.
+      scope: Scope,
+
+      ---: issue-id.
+      ---extern.cli.positional: 0
+      ref?: ref<any>
+    )
+    -> [ rep<Comment> ]
+
+  ---: Add a label to an issue.
+  operation tag(
+      ---: id.
+      ---extern.cli.positional: 0
+      ref: ref<any>,
+
+      ---: label.
+      ---extern.cli.positional: 1
+      label: string
+    )
+    -> LabelChange
+
+  ---: Edit an issue field in $EDITOR.
+  operation edit(
+      ---: id.
+      ---extern.cli.positional: 0
+      ref?: ref<any>,
+
+      ---: Edit the acceptance criteria.
+      acceptance?: bool,
+
+      ---: Edit the description (default).
+      description?: bool,
+
+      ---: Edit the design notes.
+      design?: bool,
+
+      ---: Edit the notes.
+      notes?: bool,
+
+      ---: Edit the title.
+      title?: bool
+    )
+    -> rep<any>
+
+  ---: Link two issues with a dependency.
+  operation link(
+      ---: One end.
+      ---extern.cli.positional: 0
+      from: ref<any>,
+
+      ---: The other end.
+      ---extern.cli.positional: 1
+      to: ref<any>,
+
+      ---: Dependency type (blocks|tracks|related|parent-child|discovered-from).
+      ---extern.cli.short: t
+      ---extern.cli.default: "blocks"
+      type?: string
+    )
+    -> Relationship
+
+  ---: List child beads of a parent.
+  readonly operation children(
+      ---: Where to look.
+      scope: Scope,
+
+      ---: parent-id.
+      ---extern.cli.positional: 0
+      parent: ref<any>
+    )
+    -> ResourcePage
+
+  ---: Identify orphaned issues (referenced in commits but still open).
+  readonly operation orphans(
+      ---: Where to look.
+      scope: Scope,
+
+      ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+      ---extern.cli.filters: { from: "issue/Issue" }
+      where?: QueryExpr,
+
+      ---: Show full commit information.
+      details?: bool,
+
+      ---: Close orphaned issues with confirmation.
+      ---extern.cli.short: f
+      fix?: bool
+    )
+    -> ResourcePage
+
+  ---: Export issues to JSONL format.
+  readonly operation export(
+      ---: Where to look.
+      scope: Scope,
+
+      ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+      ---extern.cli.filters: { from: "issue/Issue" }
+      where?: QueryExpr,
+
+      ---: Exclude issues created by this identity (repeatable.
+      excludeOwner?: [ string ],
+
+      ---: Include persistent memories (from 'bd remember') in the export.
+      includeMemories?: bool,
+
+      ---: On a BDP service, the most records one answer holds.
+      limit?: integer,
+
+      ---: "Exclude persistent memories (deprecated: now the default)."
+      ---extern.cli.hidden: true
+      noMemories?: bool,
+
+      ---: "Output file path (default: stdout)."
+      ---extern.cli.short: o
+      output?: string,
+
+      ---: On a BDP service, export every revision of every resource, not the current state.
+      revisions?: bool,
+
+      ---: Exclude test/pollution records.
+      scrub?: bool,
+
+      ---: Print filtered issue count when owners are excluded.
+      verbose?: bool
+    )
+    -> ExportStream
+
+  ---: Import issues from a JSONL file or stdin into the database.
+  operation import(
+      ---: The export stream. bd reads it from the file, or `-` for stdin.
+      ---extern.cli.source: { stdin: true }
+      data: text,
+
+      ---: Import rows even when older than the local issue (required to restore an older snapshot).
+      allowStale?: bool,
+
+      ---: Skip lines whose title matches an existing open issue.
+      dedup?: bool
+    )
+    -> ImportAck
+
+  ---: Run multiple write operations in a single database transaction.
+  operation batch(
+      ---: The writes. bd parses its line script into them.
+      ---extern.cli.source: { file: "file", stdin: true }
+      items: [ BatchItem ],
+
+      ---: "DOLT_COMMIT message (default: 'bd: batch N ops by <actor>')."
+      ---extern.cli.short: m
+      message?: string
+    )
+    -> [ BatchResult ]
+
+  ---: The relationships around resources.
+  ---extern.cli.hidden: true
+  readonly operation relationships(
+      ---: The resources.
+      refs: [ ref<any> ],
+
+      ---: Which relationships.
+      where?: QueryExpr
+    )
+    -> [ Relationship ]
+
+  ---: "Create resources and the relationships between them as one act: `bd create --graph`. Owned by the batch design."
+  ---extern.cli.modeOf: { of: "stdlib/create", flag: "graph" }
+  operation createGraph(
+      ---: "The plan: nodes and edges, joined by plan-local keys."
+      ---extern.cli.source: { file: "graph" }
+      plan: GraphPlan
+    )
+    -> GraphResult
+
+  module label {
+    ---: Add one or more labels to one or more issues.
+    operation add(
+        ---: The resources.
+        ---extern.cli.positional: 0
+        refs: [ ref<any> ],
+
+        ---: The labels, comma-separated.
+        ---extern.cli.positional: 1
+        labels: [ string ]
+      )
+      -> [ LabelChange ]
+
+    ---: Remove one or more labels from one or more issues.
+    operation remove(
+        ---: The resources.
+        ---extern.cli.positional: 0
+        refs: [ ref<any> ],
+
+        ---: The labels, comma-separated.
+        ---extern.cli.positional: 1
+        labels: [ string ],
+
+        ---: Remove every label matching this prefix instead of an exact label (e.g., 'pool:refused:' removes all pool:refused:* labels).
+        prefix?: string
+      )
+      -> [ LabelChange ]
+
+    ---: List labels for an issue.
+    readonly operation list(
+        ---: Where to look.
+        scope: Scope,
+
+        ---: issue-id.
+        ---extern.cli.positional: 0
+        ref?: ref<any>
+      )
+      -> [ string ]
+
+    ---: List all unique labels in the database.
+    readonly operation listAll(
+        ---: Where to look.
+        scope: Scope
+      )
+      -> [ LabelCount ]
+  }
+
+  module dep {
+    ---: Create a bidirectional relates_to link between issues.
+    operation relate(
+        ---: id1.
+        ---extern.cli.positional: 0
+        a: ref<any>,
+
+        ---: id2.
+        ---extern.cli.positional: 1
+        b: ref<any>
+      )
+      -> Relationship
+
+    ---: Remove a relates_to link between issues.
+    operation unrelate(
+        ---: id1.
+        ---extern.cli.positional: 0
+        a: ref<any>,
+
+        ---: id2.
+        ---extern.cli.positional: 1
+        b: ref<any>
+      )
+      -> Relationship
+  }
+
+  module kv {
+    ---: Get a value by key.
+    readonly operation get(
+        ---: Where to look.
+        scope: Scope,
+
+        ---: The key.
+        ---extern.cli.positional: 0
+        key: string
+      )
+      -> string
+
+    ---: Set a key-value pair.
+    operation set(
+        ---: The key.
+        ---extern.cli.positional: 0
+        key: string,
+
+        ---: The value.
+        ---extern.cli.positional: 1
+        value: string
+      )
+      -> KvEntry
+
+    ---: Delete a key-value pair.
+    operation clear(
+        ---: The key.
+        ---extern.cli.positional: 0
+        key: string
+      )
+      -> KvEntry
+
+    ---: List all key-value pairs.
+    readonly operation list(
+        ---: Where to look.
+        scope: Scope,
+
+        ---: List only keys starting with this prefix (filtered in SQL where supported).
+        prefix?: string
+      )
+      -> [ KvEntry ]
+  }
+
+  module events {
+    ---: Print journal records after a sequence number (JSON lines).
+    readonly operation tail(
+        ---: Where to look.
+        scope: Scope,
+
+        ---: With --follow, exit when stdin closes (for parent-process lifecycle tracking).
+        exitOnStdinEof?: bool,
+
+        ---: Keep printing new records as they are committed (Ctrl-C to stop).
+        follow?: bool,
+
+        ---: Maximum number of records to return (0 = no limit).
+        limit?: integer,
+
+        ---: Return records with seq greater than this value.
+        since?: integer
+      )
+      -> ChangePage
+
+    ---: Print the entire journal from the beginning (JSON lines).
+    readonly operation export(
+        ---: Where to look.
+        scope: Scope,
+
+        ---: Maximum number of records to return (0 = no limit).
+        limit?: integer
+      )
+      -> ChangePage
+  }
+
+  module metadata {
+    ---: Set a metadata value only if it still holds the expected one. No bd command calls it today.
     ---extern.cli.hidden: true
-    body?: string,
-
-    ---: Read description from file (use - for stdin).
-    bodyFile?: string,
-
-    ---: Additional context for the issue.
-    context?: string,
-
-    ---: Defer until date (issue hidden from bd ready until then).
-    ---extern.cli.hidden: true
-    defer?: string,
-
-    ---: Issue description.
-    ---extern.cli.short: d
-    description?: string,
-
-    ---: Alias for --body-file.
-    ---extern.cli.hidden: true
-    descriptionFile?: string,
-
-    ---: Design notes.
-    design?: string,
-
-    ---: Read design from file (use - for stdin).
-    designFile?: string,
-
-    ---: Due date/time.
-    due?: string,
-
-    ---: Create as ephemeral (short-lived, subject to TTL compaction).
-    ephemeral?: bool,
-
-    ---: Time estimate in minutes (e.g., 60 for 1 hour).
-    ---extern.cli.short: e
-    estimate?: integer,
-
-    ---: Entity URI who caused this event (requires --type=event).
-    eventActor?: string,
-
-    ---: Event category (e.g., patrol.muted, agent.started) (requires --type=event).
-    eventCategory?: string,
-
-    ---: Event-specific JSON data (requires --type=event).
-    eventPayload?: string,
-
-    ---: Entity URI or bead ID affected (requires --type=event).
-    eventTarget?: string,
-
-    ---: External reference (e.g., 'gh-9', 'jira-ABC', Linear URL).
-    externalRef?: string,
-
-    ---: Create one issue per ## heading (### fields attach to that issue).
-    ---extern.cli.short: f
-    file?: string,
-
-    ---: Force creation even if prefix doesn't match database prefix.
-    force?: bool,
-
-    ---: Create a graph of issues with dependencies from JSON plan file.
-    graph?: string,
-
-    ---: Alias for --labels.
-    ---extern.cli.hidden: true
-    label?: [ string ],
-
-    ---: Labels (comma-separated).
-    ---extern.cli.short: l
-    labels?: [ string ],
-
-    ---: Alias for --description (git commit convention).
-    ---extern.cli.short: m
-    ---extern.cli.hidden: true
-    message?: string,
-
-    ---: Set custom metadata (JSON object, or @file.json to read from file).
-    metadata?: string,
-
-    ---: Molecule type: swarm (multi-agent), patrol (recurring ops), work (default).
-    molType?: string,
-
-    ---: Skip Dolt commit history without making GC-eligible (for permanent agent beads).
-    noHistory?: bool,
-
-    ---: Don't inherit labels from parent issue.
-    noInheritLabels?: bool,
-
-    ---: Notes.
-    notes?: string,
-
-    ---: Parent issue ID for hierarchical child (e.g., 'bd-a3f8e9').
-    parent?: string,
-
-    ---: Priority (0-4 or P0-P4, 0=highest).
-    ---extern.cli.short: p
-    ---extern.cli.default: "2"
-    priority?: string,
-
-    ---: Target repository for issue (overrides auto-routing).
-    repo?: string,
-
-    ---: Output only the issue ID (for scripting).
-    silent?: bool,
-
-    ---: Required skills for this issue.
-    skills?: string,
-
-    ---: Link to specification document.
-    specId?: string,
-
-    ---: Initial status.
-    ---extern.cli.short: s
-    status?: string,
-
-    ---: Read description from stdin (alias for --body-file -).
-    stdin?: bool,
-
-    ---: Storage class: versioned, unversioned, or ephemeral (default: storage-class.<type> config, else versioned).
-    storageClass?: string,
-
-    ---: Issue title (alternative to positional argument).
-    title?: string,
-
-    ---: Issue type (bug|feature|task|epic|chore|decision|spike|story|milestone).
-    ---extern.cli.short: t
-    ---extern.cli.default: "task"
-    type?: string,
-
-    ---: Validate description contains required sections for issue type.
-    validate?: bool,
-
-    ---: Spawner issue ID to wait for (creates waits-for dependency for fanout gate).
-    waitsFor?: string,
-
-    ---: Gate type: all-children (wait for all) or any-children (wait for first).
-    ---extern.cli.default: "all-children"
-    waitsForGate?: string,
-
-    ---: Wisp type for TTL-based compaction: heartbeat, ping, patrol, gc_report, recovery, error, escalation.
-    wispType?: string
-  )
-  -> rep<any>
-
----: Update one or more issues.
----bdp.path: stdlib/update
-operation update(
-    ---: id.
-    ---extern.cli.positional: 0
-    refs?: [ ref<any> ],
-
-    ---: Acceptance criteria.
-    acceptance?: string,
-
-    ---: DEPRECATED: use --acceptance.
-    ---extern.cli.hidden: true
-    acceptanceCriteria?: string,
-
-    ---: Add labels (repeatable).
-    ---extern.cli.short: l
-    addLabel?: [ string ],
-
-    ---: Allow empty description replacement when reading from stdin or file.
-    allowEmptyDescription?: bool,
-
-    ---: Append to existing notes (with newline separator).
-    appendNotes?: string,
-
-    ---: Assignee ('', '-' or whitespace-only text unassigns).
-    ---extern.cli.short: a
-    assignee?: string,
-
-    ---: Set gate await_id (e.g., GitHub run ID for gh:run gates).
-    awaitId?: string,
-
-    ---: Alias for --description (GitHub CLI convention).
-    ---extern.cli.hidden: true
-    body?: string,
-
-    ---: Read description from file (use - for stdin).
-    bodyFile?: string,
-
-    ---: Atomically claim the issue (sets assignee to you, status to in_progress.
-    claim?: bool,
-
-    ---: Clear the notes field (--notes '' is refused: an empty value is usually a dead command substitution).
-    clearNotes?: bool,
-
-    ---: Defer until date (empty to clear).
-    ---extern.cli.hidden: true
-    defer?: string,
-
-    ---: Issue description.
-    ---extern.cli.short: d
-    description?: string,
-
-    ---: Alias for --body-file.
-    ---extern.cli.hidden: true
-    descriptionFile?: string,
-
-    ---: Design notes.
-    design?: string,
-
-    ---: Read design from file (use - for stdin).
-    designFile?: string,
-
-    ---: Due date/time (empty to clear).
-    due?: string,
-
-    ---: Mark issue as ephemeral (wisp) - not exported to JSONL.
-    ephemeral?: bool,
-
-    ---: Time estimate in minutes (e.g., 60 for 1 hour).
-    ---extern.cli.short: e
-    estimate?: integer,
-
-    ---: External reference (e.g., 'gh-9', 'jira-ABC', Linear URL).
-    externalRef?: string,
-
-    ---: Override refusals: let -a/--assignee overwrite another actor's live in_progress claim (use only for abandoned claims — crashed agent, expired lease.
-    force?: bool,
-
-    ---: Clear no-history flag (re-enable Dolt commit history).
-    history?: bool,
-
-    ---: Apply the update only if the current assignee equals this value (--if-assignee '' requires unassigned).
-    ifAssignee?: string,
-
-    ---: Apply the write only if the issue's current revision equals this value (the decimal int64 from `bd show --json`'s 'revision' field).
-    ifRevision?: string,
-
-    ---: Apply the update only if the current status equals this value.
-    ifStatus?: string,
-
-    ---: Alias for --description (git commit convention).
-    ---extern.cli.short: m
-    ---extern.cli.hidden: true
-    message?: string,
-
-    ---: Set custom metadata (JSON object, or @file.json to read from file).
-    metadata?: string,
-
-    ---: Mark issue as no-history (skip Dolt commits, not GC-eligible).
-    noHistory?: bool,
-
-    ---: Replace the notes field (requires --force over existing non-empty notes.
-    notes?: string,
-
-    ---: New parent issue ID (reparents the issue, use empty string to remove parent).
-    parent?: string,
-
-    ---: Mark issue as persistent (promote wisp to regular issue).
-    persistent?: bool,
-
-    ---: Priority (0-4 or P0-P4, 0=highest).
-    ---extern.cli.short: p
-    priority?: string,
-
-    ---: Remove labels (repeatable).
-    removeLabel?: [ string ],
-
-    ---: Claude Code session ID for status=closed (or set CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID env var).
-    session?: string,
-
-    ---: Set labels, replacing all existing (repeatable).
-    setLabels?: [ string ],
-
-    ---: Set metadata key=value (repeatable, e.g., --set-metadata team=platform).
-    setMetadata?: [ string ],
-
-    ---: Link to specification document.
-    specId?: string,
-
-    ---: New status.
-    ---extern.cli.short: s
-    status?: string,
-
-    ---: Read description from stdin (alias for --body-file -).
-    stdin?: bool,
-
-    ---: New title.
-    title?: string,
-
-    ---: With --claim: the claim's lease expires this long from now (a Go duration such as 30m or 2h) instead of after the default lease length.
-    ---extern.cli.default: "0s"
-    ttl?: string,
-
-    ---: New type (bug|feature|task|epic|chore|decision|spike|story|milestone).
-    ---extern.cli.short: t
-    type?: string,
-
-    ---: Remove metadata key (repeatable, e.g., --unset-metadata team).
-    unsetMetadata?: [ string ]
-  )
-  -> [ rep<any> ]
-
----: Delete one or more issues and clean up references.
----bdp.path: stdlib/delete
-operation delete(
-    ---: The ids, from the positional arguments.
-    ---extern.cli.positional: 0
-    refs: [ ref<any> ],
-
-    ---: Also delete parent-child descendants.
-    cascade?: bool,
-
-    ---: Actually delete (without this flag, shows preview).
-    ---extern.cli.short: f
-    force?: bool,
-
-    ---: Read issue IDs from file (one per line).
-    fromFile?: string,
-
-    ---: Apply the write only if the issue's current revision equals this value (the decimal int64 from `bd show --json`'s 'revision' field).
-    ifRevision?: string
-  )
-  -> DeleteResult
-
----: Search issues by text query.
----bdp.path: stdlib/search
-readonly operation search(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
-
-    ---: The text to find in a title, or the start of an id.
-    ---extern.cli.positional: 0
-    text?: string,
-
-    ---: Limit results (default: 50).
-    ---extern.cli.short: n
-    ---extern.cli.default: 50
-    limit?: integer,
-
-    ---: Search query (alternative to positional argument).
-    query?: string,
-
-    ---: Invert the sort field's default direction (created/updated/closed default to newest-first, so --sort updated --reverse is oldest-first).
-    ---extern.cli.short: r
-    reverse?: bool,
-
-    ---: Sort by field: priority, created, updated, closed, status, id, title, type, assignee.
-    sort?: string
-  )
-  -> ResourcePage
-
----: Show stale issues (not updated recently).
----bdp.path: stdlib/stale
-readonly operation stale(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
-
-    ---: Issues not updated in this many days.
-    ---extern.cli.short: d
-    ---extern.cli.default: 30
-    days?: integer,
-
-    ---: Maximum issues to show.
-    ---extern.cli.short: n
-    ---extern.cli.default: 50
-    limit?: integer
-  )
-  -> ResourcePage
-
----: Find and optionally merge duplicate issues.
----bdp.path: stdlib/duplicates
-readonly operation duplicates(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: Automatically merge all duplicates.
-    autoMerge?: bool
-  )
-  -> [ DuplicateGroup ]
-
----: Find semantically similar issues using text analysis or AI.
----extern.cli.aliases: [ "find-dups" ]
----bdp.path: stdlib/findDuplicates
-readonly operation findDuplicates(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
-
-    ---: Maximum number of pairs to show.
-    ---extern.cli.short: n
-    ---extern.cli.default: 50
-    limit?: integer,
-
-    ---: Detection method: mechanical, ai.
-    ---extern.cli.default: "mechanical"
-    method?: string,
-
-    ---: AI model to use (only with --method ai.
-    model?: string,
-
-    ---: Similarity threshold (0.0-1.0, lower = more results).
-    ---extern.cli.default: "0.5"
-    threshold?: string
-  )
-  -> [ SimilarPair ]
-
----: Check issues for missing template sections.
----bdp.path: stdlib/lint
-readonly operation lint(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
-
-    ---: issue-id.
-    ---extern.cli.positional: 0
-    refs?: [ ref<any> ]
-  )
-  -> [ LintFinding ]
-
----: Display issue dependency graph.
----bdp.path: stdlib/graph
-readonly operation graph(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: issue-id.
-    ---extern.cli.positional: 0
-    ref?: ref<any>,
-
-    ---: Show graph for all open issues.
-    all?: bool,
-
-    ---: Output Graphviz DOT format (pipe to: dot -Tsvg > graph.svg).
-    dot?: bool,
-
-    ---: Output self-contained interactive HTML (redirect to file).
-    html?: bool,
-
-    ---: Show only open issues (filters out closed/deferred), forces compact layer format.
-    open?: bool
-  )
-  -> Graph
-
----: Show version history for an issue.
----bdp.path: stdlib/history
-readonly operation history(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: id.
-    ---extern.cli.positional: 0
-    ref: ref<any>,
-
-    ---: Show database audit events instead of commit snapshots.
-    events?: bool,
-
-    ---: Limit number of history entries (0 = all).
-    limit?: integer
-  )
-  -> ResourcePage
-
----: List the recorded versions of a bead.
----bdp.path: stdlib/versions
-readonly operation versions(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: id.
-    ---extern.cli.positional: 0
-    ref: ref<any>
-  )
-  -> ResourcePage
-
----: List valid issue types.
----bdp.path: stdlib/types
-readonly operation types(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: Show required sections for each issue type.
-    sections?: bool
-  )
-  -> [ TypeSummary ]
-
----: Add a comment to an issue.
----extern.cli.aliases: [ "comments add" ]
----bdp.path: stdlib/comment
-operation comment(
-    ---: The resource to comment on.
-    ---extern.cli.positional: 0
-    target: ref<any>,
-
-    ---: The comment text.
-    ---extern.cli.source: { file: "file", stdin: true }
-    body: text
-  )
-  -> rep<Comment>
-
----: View or manage comments on an issue.
----bdp.path: stdlib/comments
-readonly operation comments(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: issue-id.
-    ---extern.cli.positional: 0
-    ref?: ref<any>
-  )
-  -> [ rep<Comment> ]
-
----: Add one or more labels to one or more issues.
----bdp.path: stdlib/label/add
-operation add(
-    ---: The resources.
-    ---extern.cli.positional: 0
-    refs: [ ref<any> ],
-
-    ---: The labels, comma-separated.
-    ---extern.cli.positional: 1
-    labels: [ string ]
-  )
-  -> [ LabelChange ]
-
----: Remove one or more labels from one or more issues.
----bdp.path: stdlib/label/remove
-operation remove(
-    ---: The resources.
-    ---extern.cli.positional: 0
-    refs: [ ref<any> ],
-
-    ---: The labels, comma-separated.
-    ---extern.cli.positional: 1
-    labels: [ string ],
-
-    ---: Remove every label matching this prefix instead of an exact label (e.g., 'pool:refused:' removes all pool:refused:* labels).
-    prefix?: string
-  )
-  -> [ LabelChange ]
-
----: List labels for an issue.
----bdp.path: stdlib/label/list
-readonly operation list(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: issue-id.
-    ---extern.cli.positional: 0
-    ref?: ref<any>
-  )
-  -> [ string ]
-
----: List all unique labels in the database.
----bdp.path: stdlib/label/listAll
-readonly operation listAll(
-    ---: Where to look.
-    scope: Scope
-  )
-  -> [ LabelCount ]
-
----: Add a label to an issue.
----bdp.path: stdlib/tag
-operation tag(
-    ---: id.
-    ---extern.cli.positional: 0
-    ref: ref<any>,
-
-    ---: label.
-    ---extern.cli.positional: 1
-    label: string
-  )
-  -> LabelChange
-
----: Edit an issue field in $EDITOR.
----bdp.path: stdlib/edit
-operation edit(
-    ---: id.
-    ---extern.cli.positional: 0
-    ref?: ref<any>,
-
-    ---: Edit the acceptance criteria.
-    acceptance?: bool,
-
-    ---: Edit the description (default).
-    description?: bool,
-
-    ---: Edit the design notes.
-    design?: bool,
-
-    ---: Edit the notes.
-    notes?: bool,
-
-    ---: Edit the title.
-    title?: bool
-  )
-  -> rep<any>
-
----: Link two issues with a dependency.
----bdp.path: stdlib/link
-operation link(
-    ---: One end.
-    ---extern.cli.positional: 0
-    from: ref<any>,
-
-    ---: The other end.
-    ---extern.cli.positional: 1
-    to: ref<any>,
-
-    ---: Dependency type (blocks|tracks|related|parent-child|discovered-from).
-    ---extern.cli.short: t
-    ---extern.cli.default: "blocks"
-    type?: string
-  )
-  -> Relationship
-
----: Create a bidirectional relates_to link between issues.
----bdp.path: stdlib/dep/relate
-operation relate(
-    ---: id1.
-    ---extern.cli.positional: 0
-    a: ref<any>,
-
-    ---: id2.
-    ---extern.cli.positional: 1
-    b: ref<any>
-  )
-  -> Relationship
-
----: Remove a relates_to link between issues.
----bdp.path: stdlib/dep/unrelate
-operation unrelate(
-    ---: id1.
-    ---extern.cli.positional: 0
-    a: ref<any>,
-
-    ---: id2.
-    ---extern.cli.positional: 1
-    b: ref<any>
-  )
-  -> Relationship
-
----: List child beads of a parent.
----bdp.path: stdlib/children
-readonly operation children(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: parent-id.
-    ---extern.cli.positional: 0
-    parent: ref<any>
-  )
-  -> ResourcePage
-
----: Identify orphaned issues (referenced in commits but still open).
----bdp.path: stdlib/orphans
-readonly operation orphans(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
-
-    ---: Show full commit information.
-    details?: bool,
-
-    ---: Close orphaned issues with confirmation.
-    ---extern.cli.short: f
-    fix?: bool
-  )
-  -> ResourcePage
-
----: Get a value by key.
----bdp.path: stdlib/kv/get
-readonly operation get(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: The key.
-    ---extern.cli.positional: 0
-    key: string
-  )
-  -> string
-
----: Set a key-value pair.
----bdp.path: stdlib/kv/set
-operation set(
-    ---: The key.
-    ---extern.cli.positional: 0
-    key: string,
-
-    ---: The value.
-    ---extern.cli.positional: 1
-    value: string
-  )
-  -> KvEntry
-
----: Delete a key-value pair.
----bdp.path: stdlib/kv/clear
-operation clear(
-    ---: The key.
-    ---extern.cli.positional: 0
-    key: string
-  )
-  -> KvEntry
-
----: List all key-value pairs.
----bdp.path: stdlib/kv/list
-readonly operation list(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: List only keys starting with this prefix (filtered in SQL where supported).
-    prefix?: string
-  )
-  -> [ KvEntry ]
-
----: Export issues to JSONL format.
----bdp.path: stdlib/export
-readonly operation export(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
-
-    ---: Exclude issues created by this identity (repeatable.
-    excludeOwner?: [ string ],
-
-    ---: Include persistent memories (from 'bd remember') in the export.
-    includeMemories?: bool,
-
-    ---: On a BDP service, the most records one answer holds.
-    limit?: integer,
-
-    ---: Exclude persistent memories (deprecated: now the default).
-    ---extern.cli.hidden: true
-    noMemories?: bool,
-
-    ---: Output file path (default: stdout).
-    ---extern.cli.short: o
-    output?: string,
-
-    ---: On a BDP service, export every revision of every resource, not the current state.
-    revisions?: bool,
-
-    ---: Exclude test/pollution records.
-    scrub?: bool,
-
-    ---: Print filtered issue count when owners are excluded.
-    verbose?: bool
-  )
-  -> ExportStream
-
----: Import issues from a JSONL file or stdin into the database.
----bdp.path: stdlib/import
-operation import(
-    ---: The export stream. bd reads it from the file, or `-` for stdin.
-    ---extern.cli.source: { stdin: true }
-    data: text,
-
-    ---: Import rows even when older than the local issue (required to restore an older snapshot).
-    allowStale?: bool,
-
-    ---: Skip lines whose title matches an existing open issue.
-    dedup?: bool
-  )
-  -> ImportAck
-
----: Run multiple write operations in a single database transaction.
----bdp.path: stdlib/batch
-operation batch(
-    ---: The writes. bd parses its line script into them.
-    ---extern.cli.source: { file: "file", stdin: true }
-    items: [ BatchItem ],
-
-    ---: DOLT_COMMIT message (default: 'bd: batch N ops by <actor>').
-    ---extern.cli.short: m
-    message?: string
-  )
-  -> [ BatchResult ]
-
----: Print journal records after a sequence number (JSON lines).
----bdp.path: stdlib/events/tail
-readonly operation tail(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: With --follow, exit when stdin closes (for parent-process lifecycle tracking).
-    exitOnStdinEof?: bool,
-
-    ---: Keep printing new records as they are committed (Ctrl-C to stop).
-    follow?: bool,
-
-    ---: Maximum number of records to return (0 = no limit).
-    limit?: integer,
-
-    ---: Return records with seq greater than this value.
-    since?: integer
-  )
-  -> ChangePage
-
----: Print the entire journal from the beginning (JSON lines).
----bdp.path: stdlib/events/export
-readonly operation export(
-    ---: Where to look.
-    scope: Scope,
-
-    ---: Maximum number of records to return (0 = no limit).
-    limit?: integer
-  )
-  -> ChangePage
-
----: Set a metadata value only if it still holds the expected one. No bd command calls it today.
----extern.cli.hidden: true
----bdp.path: stdlib/metadata/compareAndSet
-operation compareAndSet(
-    ---: The resource.
-    ref: ref<any>,
-
-    ---: The metadata key.
-    key: string,
-
-    ---: The value it must hold now; absent means it must be unset.
-    expected?: any,
-
-    ---: The value to set.
-    value: any
-  )
-  -> rep<any>
-
----: The relationships around resources.
----extern.cli.hidden: true
----bdp.path: stdlib/relationships
-readonly operation relationships(
-    ---: The resources.
-    refs: [ ref<any> ],
-
-    ---: Which relationships.
-    where?: QueryExpr
-  )
-  -> [ Relationship ]
-
----: Create resources and the relationships between them as one act: `bd create --graph`. Owned by the batch design.
----extern.cli.modeOf: { of: "stdlib/create", flag: "graph" }
----bdp.path: stdlib/createGraph
-operation createGraph(
-    ---: The plan: nodes and edges, joined by plan-local keys.
-    ---extern.cli.source: { file: "graph" }
-    plan: GraphPlan
-  )
-  -> GraphResult
+    operation compareAndSet(
+        ---: The resource.
+        ref: ref<any>,
+
+        ---: The metadata key.
+        key: string,
+
+        ---: The value it must hold now; absent means it must be unset.
+        expected?: any,
+
+        ---: The value to set.
+        value: any
+      )
+      -> rep<any>
+  }
+}
 ```
 
 ### `issue`
@@ -1433,671 +1409,644 @@ operation createGraph(
 Operations that need issue meaning: status and close, readiness, claims, blocking, gates, molecules, dependencies.
 
 ```lumen!
----: Show ready work (open, no active blockers).
----bdp.path: issue/ready
-readonly operation ready(
-    ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
+module issue {
+  ---: Show ready work (open, no active blockers).
+  readonly operation ready(
+      ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+      ---extern.cli.filters: { from: "issue/Issue" }
+      where?: QueryExpr,
 
-    ---: Atomically claim the first ready issue matching the filters.
-    claim?: bool,
+      ---: Atomically claim the first ready issue matching the filters.
+      claim?: bool,
 
-    ---: Show dependency-aware reasoning for why issues are ready or blocked.
-    explain?: bool,
+      ---: Show dependency-aware reasoning for why issues are ready or blocked.
+      explain?: bool,
 
-    ---: Find molecules ready for gate-resume dispatch.
-    gated?: bool,
+      ---: Find molecules ready for gate-resume dispatch.
+      gated?: bool,
 
-    ---: Include issues with future defer_until timestamps.
-    includeDeferred?: bool,
+      ---: Include issues with future defer_until timestamps.
+      includeDeferred?: bool,
 
-    ---: Maximum issues to show (use 0 for unlimited).
-    ---extern.cli.short: n
-    ---extern.cli.default: 100
-    limit?: integer,
+      ---: Maximum issues to show (use 0 for unlimited).
+      ---extern.cli.short: n
+      ---extern.cli.default: 100
+      limit?: integer,
 
-    ---: Filter to steps within a specific molecule.
-    mol?: string,
+      ---: Filter to steps within a specific molecule.
+      mol?: string,
 
-    ---: Display issues as a plain numbered list.
-    plain?: bool,
+      ---: Display issues as a plain numbered list.
+      plain?: bool,
 
-    ---: Sort policy: priority (default), hybrid, oldest.
-    ---extern.cli.short: s
-    ---extern.cli.default: "priority"
-    sort?: string,
+      ---: "Sort policy: priority (default), hybrid, oldest."
+      ---extern.cli.short: s
+      ---extern.cli.default: "priority"
+      sort?: string,
 
-    ---: With --claim: the claim's lease expires this long from now (a Go duration such as 30m or 2h) instead of after the default lease length.
-    ---extern.cli.default: "0s"
-    ttl?: string,
+      ---: "With --claim: the claim's lease expires this long from now (a Go duration such as 30m or 2h) instead of after the default lease length."
+      ---extern.cli.default: "0s"
+      ttl?: string,
 
-    ---: Projects each resource. The selector flags and the text selector send it (G3).
-    select?: selector
-  )
-  -> ResourcePage
+      ---: Projects each resource. The selector flags and the text selector send it (G3).
+      select?: selector
+    )
+    -> ResourcePage
 
----: Show blocked issues.
----bdp.path: issue/blocked
-readonly operation blocked(
-    ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
+  ---: Show blocked issues.
+  readonly operation blocked(
+      ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+      ---extern.cli.filters: { from: "issue/Issue" }
+      where?: QueryExpr,
 
-    ---: Print the blocked flag for each id read from stdin (one per line) instead of the listing.
-    flags?: bool,
+      ---: Print the blocked flag for each id read from stdin (one per line) instead of the listing.
+      flags?: bool,
 
-    ---: With --flags: the stored blocked column itself, without the external-dependency policy (an unsatisfied external: blocker does not set it).
-    raw?: bool
-  )
-  -> [ BlockedIssue ]
+      ---: "With --flags: the stored blocked column itself, without the external-dependency policy (an unsatisfied external: blocker does not set it)."
+      raw?: bool
+    )
+    -> [ BlockedIssue ]
 
----: Show issue database overview and statistics.
----extern.cli.aliases: [ "stats" ]
----bdp.path: issue/status
-readonly operation status(
-    ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
+  ---: Show issue database overview and statistics.
+  ---extern.cli.aliases: [ "stats" ]
+  readonly operation status(
+      ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+      ---extern.cli.filters: { from: "issue/Issue" }
+      where?: QueryExpr,
 
-    ---: Show issues assigned to current user.
-    assigned?: bool,
+      ---: Show issues assigned to current user.
+      assigned?: bool,
 
-    ---: Skip git activity summary (faster).
-    noActivity?: bool,
+      ---: Skip git activity summary (faster).
+      noActivity?: bool,
 
-    ---: Skip blocked-count computation (faster on large rigs.
-    noBlocked?: bool
-  )
-  -> IssueStatus
+      ---: Skip blocked-count computation (faster on large rigs.
+      noBlocked?: bool
+    )
+    -> IssueStatus
 
----: Close one or more issues.
----extern.cli.aliases: [ "done" ]
----bdp.path: issue/close
-operation close(
-    ---: id.
-    ---extern.cli.positional: 0
-    refs?: [ ref<Issue> ],
+  ---: Close one or more issues.
+  ---extern.cli.aliases: [ "done" ]
+  operation close(
+      ---: id.
+      ---extern.cli.positional: 0
+      refs?: [ ref<Issue> ],
 
-    ---: Automatically claim the next highest priority available issue.
-    claimNext?: bool,
+      ---: Automatically claim the next highest priority available issue.
+      claimNext?: bool,
 
-    ---: Alias for --reason.
+      ---: Alias for --reason.
+      ---extern.cli.hidden: true
+      comment?: string,
+
+      ---: Auto-advance to next step in molecule.
+      continue?: bool,
+
+      ---: Force close pinned issues or unsatisfied gates.
+      ---extern.cli.short: f
+      force?: bool,
+
+      ---: Apply the write only if the issue's current revision equals this value (the decimal int64 from `bd show --json`'s 'revision' field).
+      ifRevision?: string,
+
+      ---: Alias for --reason (git commit convention).
+      ---extern.cli.short: m
+      ---extern.cli.hidden: true
+      message?: string,
+
+      ---: With --continue, show next step but don't claim it.
+      noAuto?: bool,
+
+      ---: Reason for closing.
+      ---extern.cli.short: r
+      reason?: string,
+
+      ---: Read close reason from file (use - for stdin).
+      reasonFile?: string,
+
+      ---: Alias for --reason (Jira CLI convention).
+      ---extern.cli.hidden: true
+      resolution?: string,
+
+      ---: Claude Code session ID (or set CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID env var).
+      session?: string,
+
+      ---: Show newly unblocked issues after closing.
+      suggestNext?: bool
+    )
+    -> [ rep<Issue> ]
+
+  ---: Reopen one or more closed issues.
+  operation reopen(
+      ---: id.
+      ---extern.cli.positional: 0
+      refs?: [ ref<Issue> ],
+
+      ---: Apply the write only if the issue's current revision equals this value (the decimal int64 from `bd show --json`'s 'revision' field).
+      ifRevision?: string,
+
+      ---: Reason for reopening.
+      ---extern.cli.short: r
+      reason?: string
+    )
+    -> [ rep<Issue> ]
+
+  ---: Assign an issue to someone.
+  operation assign(
+      ---: The issue.
+      ---extern.cli.positional: 0
+      ref: ref<Issue>,
+
+      ---: Who to assign it to; empty clears it.
+      ---extern.cli.positional: 1
+      assignee: string,
+
+      ---: Allow overwriting another actor's live in_progress claim (use only for abandoned claims — crashed agent, expired lease.
+      force?: bool,
+
+      ---: Apply the write only if the issue's current revision equals this value (the decimal int64 from `bd show --json`'s 'revision' field).
+      ifRevision?: string
+    )
+    -> rep<Issue>
+
+  ---: Set the priority of an issue.
+  operation priority(
+      ---: The issue.
+      ---extern.cli.positional: 0
+      ref: ref<Issue>,
+
+      ---: The new priority, 0 (highest) to 4.
+      ---extern.cli.positional: 1
+      priority: integer
+    )
+    -> rep<Issue>
+
+  ---: "Quick capture: create issue and output only ID."
+  operation q(
+      ---: title.
+      ---extern.cli.positional: 0
+      title?: string,
+
+      ---: Labels.
+      ---extern.cli.short: l
+      labels?: [ string ],
+
+      ---: Parent issue ID for hierarchical child (e.g., 'bd-a3f8e9').
+      parent?: string,
+
+      ---: Priority (0-4 or P0-P4).
+      ---extern.cli.short: p
+      ---extern.cli.default: "2"
+      priority?: string,
+
+      ---: Issue type.
+      ---extern.cli.short: t
+      ---extern.cli.default: "task"
+      type?: string
+    )
+    -> rep<Issue>
+
+  ---: Append a note to an issue.
+  operation note(
+      ---: The issue.
+      ---extern.cli.positional: 0
+      ref: ref<Issue>,
+
+      ---: The text to append to its notes.
+      ---extern.cli.positional: 1
+      text: string,
+
+      ---: Read note text from file.
+      file?: string,
+
+      ---: Read note text from stdin.
+      stdin?: bool
+    )
+    -> rep<Issue>
+
+  ---: Defer one or more issues for later.
+  operation defer(
+      ---: id.
+      ---extern.cli.positional: 0
+      refs?: [ ref<Issue> ],
+
+      ---: Record why this issue is being deferred (appended to notes).
+      reason?: string,
+
+      ---: Defer until specific time (e.g., +1h, tomorrow, next monday).
+      until?: string
+    )
+    -> [ rep<Issue> ]
+
+  ---: Undefer one or more issues (restore to open).
+  operation undefer(
+      ---: id.
+      ---extern.cli.positional: 0
+      refs?: [ ref<Issue> ]
+    )
+    -> [ rep<Issue> ]
+
+  ---: Release a claimed issue.
+  operation unclaim(
+      ---: id.
+      ---extern.cli.positional: 0
+      refs?: [ ref<Issue> ],
+
+      ---: Release the claim even if held by a different actor (admin/reaper use).
+      force?: bool,
+
+      ---: Only release if still assigned to this assignee (atomic compare-and-swap.
+      ifAssignee?: string,
+
+      ---: Reason for unclaiming.
+      ---extern.cli.short: r
+      reason?: string
+    )
+    -> [ rep<Issue> ]
+
+  ---: Refresh the lease on an issue you hold in_progress.
+  ---extern.cli.aliases: [ "hb" ]
+  operation heartbeat(
+      ---: id.
+      ---extern.cli.positional: 0
+      ref: ref<Issue>,
+
+      ---: The refreshed lease expires this long from now (a Go duration such as 30m or 2h) instead of after the default lease length.
+      ---extern.cli.default: "0s"
+      ttl?: string
+    )
+    -> rep<Issue>
+
+  ---: Revert stale-lease in_progress issues back to ready (dead-worker recovery).
+  operation reclaim(
+      ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+      ---extern.cli.filters: { from: "issue/Issue" }
+      where?: QueryExpr,
+
+      ---: Also reclaim leases granted by ANOTHER replica (unsafe unless that replica is gone.
+      anyReplica?: bool,
+
+      ---: Only reclaim leases that expired at least this long ago (grace window).
+      ---extern.cli.default: "10m0s"
+      olderThan?: string
+    )
+    -> [ rep<Issue> ]
+
+  ---: Promote a wisp to a permanent bead.
+  operation promote(
+      ---: wisp-id.
+      ---extern.cli.positional: 0
+      ref: ref<Issue>,
+
+      ---: Reason for promotion.
+      ---extern.cli.short: r
+      reason?: string
+    )
+    -> rep<Issue>
+
+  ---: Set operational state (creates event + updates label).
+  operation setState(
+      ---: The issue.
+      ---extern.cli.positional: 0
+      ref: ref<Issue>,
+
+      ---: "`<dimension>=<value>`."
+      ---extern.cli.positional: 1
+      assignment: string,
+
+      ---: Reason for the state change (recorded in event).
+      reason?: string
+    )
+    -> StateChange
+
+  ---: Query the current value of a state dimension.
+  readonly operation state(
+      ---: issue-id.
+      ---extern.cli.positional: 0
+      ref: ref<Issue>,
+
+      ---: dimension.
+      ---extern.cli.positional: 1
+      dimension: string
+    )
+    -> string
+
+  ---: Delete closed ephemeral beads to reclaim space.
+  operation purge(
+      ---: Actually purge (without this, shows preview).
+      ---extern.cli.short: f
+      force?: bool,
+
+      ---: Purge at most N beads this run, oldest-closed first (0 = no limit).
+      limit?: integer,
+
+      ---: Only purge beads closed more than N ago (e.g., 7d, 2w, 30, 36h).
+      olderThan?: string,
+
+      ---: Only purge beads matching ID glob pattern (e.g., *-wisp-*).
+      pattern?: string,
+
+      ---: Retire every purged id with a permanent tombstone so it can never be created again (see --help).
+      retainIds?: bool,
+
+      ---: Select every closed row in the wisps table, including --no-history beads (requires --older-than or --pattern).
+      wispsPlane?: bool
+    )
+    -> PurgeResult
+
+  ---: "Claim an issue for the caller: `bd update --claim`."
+  ---extern.cli.modeOf: { of: "stdlib/update", flag: "claim" }
+  operation claim(
+      ---: The issue to claim.
+      ref: ref<Issue>
+    )
+    -> rep<Issue>
+
+  ---: How many issues are ready.
+  ---extern.cli.hidden: true
+  readonly operation readyCount(
+      ---: Which issues to consider.
+      where?: QueryExpr
+    )
+    -> integer
+
+  module epic {
+    ---: Show epic completion status.
+    readonly operation status(
+        ---: Show only epics eligible for closure.
+        eligibleOnly?: bool
+      )
+      -> [ EpicProgress ]
+  }
+
+  module dep {
+    ---: Add a dependency.
+    operation add(
+        ---: The issue that depends.
+        ---extern.cli.positional: 0
+        from: ref<Issue>,
+
+        ---: The issue it depends on.
+        ---extern.cli.positional: 1
+        to: ref<Issue>,
+
+        ---: Issue ID that blocks the first issue (alternative to positional arg).
+        blockedBy?: string,
+
+        ---: Issue ID that the first issue depends on (alias for --blocked-by).
+        dependsOn?: string,
+
+        ---: Read dependency edges from JSONL file, or '-' for stdin.
+        file?: string,
+
+        ---: On bulk --file adds, skip per-edge cycle checks and the post-add cycle warning (one final whole-graph check still runs before commit).
+        noCycleCheck?: bool,
+
+        ---: Dependency type (blocks|tracks|related|parent-child|discovered-from|until|caused-by|validates|relates-to|supersedes).
+        ---extern.cli.short: t
+        ---extern.cli.default: "blocks"
+        type?: string
+      )
+      -> Dependency
+
+    ---: Remove a dependency.
+    ---extern.cli.aliases: [ "dep rm" ]
+    operation remove(
+        ---: The issue that depends.
+        ---extern.cli.positional: 0
+        from: ref<Issue>,
+
+        ---: The issue it depended on.
+        ---extern.cli.positional: 1
+        to: ref<Issue>
+      )
+      -> Dependency
+
+    ---: List dependencies or dependents of one or more issues.
+    readonly operation list(
+        ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+        ---extern.cli.filters: { from: "issue/Issue" }
+        where?: QueryExpr,
+
+        ---: issue-id.
+        ---extern.cli.positional: 0
+        refs?: [ ref<Issue> ],
+
+        ---: "Direction: 'down' (dependencies), 'up' (dependents)."
+        ---extern.cli.default: "down"
+        direction?: string
+      )
+      -> [ Dependency ]
+
+    ---: Show dependency tree.
+    readonly operation tree(
+        ---: issue-id.
+        ---extern.cli.positional: 0
+        ref?: ref<Issue>,
+
+        ---: "Tree direction: 'down' (dependencies), 'up' (dependents), or 'both'."
+        direction?: string,
+
+        ---: Maximum tree depth to display (safety limit).
+        ---extern.cli.short: d
+        ---extern.cli.default: 50
+        maxDepth?: integer,
+
+        ---: "Show dependent tree (deprecated: use --direction=up)."
+        reverse?: bool,
+
+        ---: "Deprecated no-op: accepted and ignored."
+        showAllPaths?: bool,
+
+        ---: Filter to only show issues with this status (open, in_progress, blocked, deferred, closed).
+        status?: string
+      )
+      -> DependencyTree
+
+    ---: Detect dependency cycles.
+    readonly operation cycles(
+        ---: "Also walk 'tracks' edges: reports every cycle the default walk finds plus cycles that close through a tracks edge, never a loop made only of tracks edges (diagnostic for molecule-root deadlocks hidden by tracks-only propagation)."
+        ---extern.cli.hidden: true
+        includeTracks?: bool,
+
+        ---: Maximum cycles to print (0 = no limit).
+        ---extern.cli.default: 50
+        limit?: integer
+      )
+      -> [ [ ref<Issue> ] ]
+
+    ---: How many dependency edges match.
     ---extern.cli.hidden: true
-    comment?: string,
+    readonly operation count(
+        ---: Which edges to count.
+        where?: QueryExpr
+      )
+      -> integer
+  }
 
-    ---: Auto-advance to next step in molecule.
-    continue?: bool,
+  module gate {
+    ---: Create a gate that blocks an issue.
+    operation create(
+        ---: Condition identifier (run ID, PR number, etc.).
+        awaitId?: string,
 
-    ---: Force close pinned issues or unsatisfied gates.
-    ---extern.cli.short: f
-    force?: bool,
+        ---: Issue ID to block (required).
+        blocks?: string,
 
-    ---: Apply the write only if the issue's current revision equals this value (the decimal int64 from `bd show --json`'s 'revision' field).
-    ifRevision?: string,
+        ---: Reason for the gate.
+        ---extern.cli.short: r
+        reason?: string,
 
-    ---: Alias for --reason (git commit convention).
-    ---extern.cli.short: m
+        ---: GitHub repository the gh:run/gh:pr condition is checked in (OWNER/REPO or HOST/OWNER/REPO).
+        repo?: string,
+
+        ---: Timeout duration (e.g., 2h, 30m).
+        timeout?: string,
+
+        ---: "Custom gate title (default: 'Gate: <type>')."
+        title?: string,
+
+        ---: Gate type (human, timer, gh:run, gh:pr).
+        ---extern.cli.short: t
+        ---extern.cli.default: "human"
+        type?: string
+      )
+      -> rep<Issue>
+
+    ---: List gate issues.
+    readonly operation list(
+        ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+        ---extern.cli.filters: { from: "issue/Issue" }
+        where?: QueryExpr,
+
+        ---: issue-id.
+        ---extern.cli.positional: 0
+        ref?: ref<Issue>,
+
+        ---: Limit results (default 50).
+        ---extern.cli.short: n
+        ---extern.cli.default: 50
+        limit?: integer
+      )
+      -> ResourcePage
+
+    ---: Evaluate gates and close resolved ones.
+    operation check(
+        ---: Escalate failed/expired gates.
+        ---extern.cli.short: e
+        escalate?: bool,
+
+        ---: Limit results (default 100).
+        ---extern.cli.short: l
+        ---extern.cli.default: 100
+        limit?: integer,
+
+        ---: Gate type to check (gh, gh:run, gh:pr, timer, bead, all).
+        ---extern.cli.short: t
+        type?: string
+      )
+      -> [ GateCheck ]
+
+    ---: Add a waiter to a gate.
+    operation addWaiter(
+        ---: gate-id.
+        ---extern.cli.positional: 0
+        gate: ref<Issue>,
+
+        ---: waiter.
+        ---extern.cli.positional: 1
+        waiter: string
+      )
+      -> rep<Issue>
+  }
+
+  module mol {
+    ---: Delete a molecule without creating a digest.
+    operation burn(
+        ---: molecule-id.
+        ---extern.cli.positional: 0
+        ref: ref<Issue>,
+
+        ---: molecule-id.
+        ---extern.cli.positional: 1
+        refs?: [ ref<Issue> ],
+
+        ---: Skip confirmation prompt.
+        force?: bool,
+
+        ---: Alias for --force (skip confirmation).
+        ---extern.cli.short: y
+        ---extern.cli.hidden: true
+        yes?: bool
+      )
+      -> DeleteResult
+
+    ---: Show current position in molecule workflow.
+    readonly operation current(
+        ---: molecule-id.
+        ---extern.cli.positional: 0
+        ref?: ref<Issue>,
+
+        ---: Show molecules for a specific agent/assignee.
+        for?: string,
+
+        ---: Maximum number of steps to display (0 = auto, use 'all' threshold).
+        limit?: integer,
+
+        ---: Display specific step range (e.g., '1-50', '100-150').
+        range?: string
+      )
+      -> MoleculeProgress
+
+    ---: Extract a formula from an existing epic.
+    operation distill(
+        ---: epic-id.
+        ---extern.cli.positional: 0
+        epic: ref<Issue>,
+
+        ---: formula-name.
+        ---extern.cli.positional: 1
+        formula?: string,
+
+        ---: Output directory for formula file.
+        output?: string,
+
+        ---: Replace value with {{variable}} placeholder (variable=value).
+        var?: [ string ]
+      )
+      -> rep<Formula>
+
+    ---: Show molecule progress summary.
+    readonly operation progress(
+        ---: molecule-id.
+        ---extern.cli.positional: 0
+        ref?: ref<Issue>
+      )
+      -> MoleculeProgress
+
+    ---: Compress molecule execution into a digest.
+    operation squash(
+        ---: molecule-id.
+        ---extern.cli.positional: 0
+        ref: ref<Issue>,
+
+        ---: Don't delete ephemeral children after squash.
+        keepChildren?: bool,
+
+        ---: Agent-provided summary (bypasses auto-generation).
+        summary?: string
+      )
+      -> rep<Issue>
+
+    ---: Advance a molecule to its next step. No bd command calls it today.
     ---extern.cli.hidden: true
-    message?: string,
-
-    ---: With --continue, show next step but don't claim it.
-    noAuto?: bool,
-
-    ---: Reason for closing.
-    ---extern.cli.short: r
-    reason?: string,
-
-    ---: Read close reason from file (use - for stdin).
-    reasonFile?: string,
-
-    ---: Alias for --reason (Jira CLI convention).
-    ---extern.cli.hidden: true
-    resolution?: string,
-
-    ---: Claude Code session ID (or set CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID env var).
-    session?: string,
-
-    ---: Show newly unblocked issues after closing.
-    suggestNext?: bool
-  )
-  -> [ rep<Issue> ]
-
----: Reopen one or more closed issues.
----bdp.path: issue/reopen
-operation reopen(
-    ---: id.
-    ---extern.cli.positional: 0
-    refs?: [ ref<Issue> ],
-
-    ---: Apply the write only if the issue's current revision equals this value (the decimal int64 from `bd show --json`'s 'revision' field).
-    ifRevision?: string,
-
-    ---: Reason for reopening.
-    ---extern.cli.short: r
-    reason?: string
-  )
-  -> [ rep<Issue> ]
-
----: Assign an issue to someone.
----bdp.path: issue/assign
-operation assign(
-    ---: The issue.
-    ---extern.cli.positional: 0
-    ref: ref<Issue>,
-
-    ---: Who to assign it to; empty clears it.
-    ---extern.cli.positional: 1
-    assignee: string,
-
-    ---: Allow overwriting another actor's live in_progress claim (use only for abandoned claims — crashed agent, expired lease.
-    force?: bool,
-
-    ---: Apply the write only if the issue's current revision equals this value (the decimal int64 from `bd show --json`'s 'revision' field).
-    ifRevision?: string
-  )
-  -> rep<Issue>
-
----: Set the priority of an issue.
----bdp.path: issue/priority
-operation priority(
-    ---: The issue.
-    ---extern.cli.positional: 0
-    ref: ref<Issue>,
-
-    ---: The new priority, 0 (highest) to 4.
-    ---extern.cli.positional: 1
-    priority: integer
-  )
-  -> rep<Issue>
-
----: Quick capture: create issue and output only ID.
----bdp.path: issue/q
-operation q(
-    ---: title.
-    ---extern.cli.positional: 0
-    title?: string,
-
-    ---: Labels.
-    ---extern.cli.short: l
-    labels?: [ string ],
-
-    ---: Parent issue ID for hierarchical child (e.g., 'bd-a3f8e9').
-    parent?: string,
-
-    ---: Priority (0-4 or P0-P4).
-    ---extern.cli.short: p
-    ---extern.cli.default: "2"
-    priority?: string,
-
-    ---: Issue type.
-    ---extern.cli.short: t
-    ---extern.cli.default: "task"
-    type?: string
-  )
-  -> rep<Issue>
-
----: Append a note to an issue.
----bdp.path: issue/note
-operation note(
-    ---: The issue.
-    ---extern.cli.positional: 0
-    ref: ref<Issue>,
-
-    ---: The text to append to its notes.
-    ---extern.cli.positional: 1
-    text: string,
-
-    ---: Read note text from file.
-    file?: string,
-
-    ---: Read note text from stdin.
-    stdin?: bool
-  )
-  -> rep<Issue>
-
----: Defer one or more issues for later.
----bdp.path: issue/defer
-operation defer(
-    ---: id.
-    ---extern.cli.positional: 0
-    refs?: [ ref<Issue> ],
-
-    ---: Record why this issue is being deferred (appended to notes).
-    reason?: string,
-
-    ---: Defer until specific time (e.g., +1h, tomorrow, next monday).
-    until?: string
-  )
-  -> [ rep<Issue> ]
-
----: Undefer one or more issues (restore to open).
----bdp.path: issue/undefer
-operation undefer(
-    ---: id.
-    ---extern.cli.positional: 0
-    refs?: [ ref<Issue> ]
-  )
-  -> [ rep<Issue> ]
-
----: Release a claimed issue.
----bdp.path: issue/unclaim
-operation unclaim(
-    ---: id.
-    ---extern.cli.positional: 0
-    refs?: [ ref<Issue> ],
-
-    ---: Release the claim even if held by a different actor (admin/reaper use).
-    force?: bool,
-
-    ---: Only release if still assigned to this assignee (atomic compare-and-swap.
-    ifAssignee?: string,
-
-    ---: Reason for unclaiming.
-    ---extern.cli.short: r
-    reason?: string
-  )
-  -> [ rep<Issue> ]
-
----: Refresh the lease on an issue you hold in_progress.
----extern.cli.aliases: [ "hb" ]
----bdp.path: issue/heartbeat
-operation heartbeat(
-    ---: id.
-    ---extern.cli.positional: 0
-    ref: ref<Issue>,
-
-    ---: The refreshed lease expires this long from now (a Go duration such as 30m or 2h) instead of after the default lease length.
-    ---extern.cli.default: "0s"
-    ttl?: string
-  )
-  -> rep<Issue>
-
----: Revert stale-lease in_progress issues back to ready (dead-worker recovery).
----bdp.path: issue/reclaim
-operation reclaim(
-    ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
-
-    ---: Also reclaim leases granted by ANOTHER replica (unsafe unless that replica is gone.
-    anyReplica?: bool,
-
-    ---: Only reclaim leases that expired at least this long ago (grace window).
-    ---extern.cli.default: "10m0s"
-    olderThan?: string
-  )
-  -> [ rep<Issue> ]
-
----: Promote a wisp to a permanent bead.
----bdp.path: issue/promote
-operation promote(
-    ---: wisp-id.
-    ---extern.cli.positional: 0
-    ref: ref<Issue>,
-
-    ---: Reason for promotion.
-    ---extern.cli.short: r
-    reason?: string
-  )
-  -> rep<Issue>
-
----: Set operational state (creates event + updates label).
----bdp.path: issue/setState
-operation setState(
-    ---: The issue.
-    ---extern.cli.positional: 0
-    ref: ref<Issue>,
-
-    ---: `<dimension>=<value>`.
-    ---extern.cli.positional: 1
-    assignment: string,
-
-    ---: Reason for the state change (recorded in event).
-    reason?: string
-  )
-  -> StateChange
-
----: Query the current value of a state dimension.
----bdp.path: issue/state
-readonly operation state(
-    ---: issue-id.
-    ---extern.cli.positional: 0
-    ref: ref<Issue>,
-
-    ---: dimension.
-    ---extern.cli.positional: 1
-    dimension: string
-  )
-  -> string
-
----: Delete closed ephemeral beads to reclaim space.
----bdp.path: issue/purge
-operation purge(
-    ---: Actually purge (without this, shows preview).
-    ---extern.cli.short: f
-    force?: bool,
-
-    ---: Purge at most N beads this run, oldest-closed first (0 = no limit).
-    limit?: integer,
-
-    ---: Only purge beads closed more than N ago (e.g., 7d, 2w, 30, 36h).
-    olderThan?: string,
-
-    ---: Only purge beads matching ID glob pattern (e.g., *-wisp-*).
-    pattern?: string,
-
-    ---: Retire every purged id with a permanent tombstone so it can never be created again (see --help).
-    retainIds?: bool,
-
-    ---: Select every closed row in the wisps table, including --no-history beads (requires --older-than or --pattern).
-    wispsPlane?: bool
-  )
-  -> PurgeResult
-
----: Show epic completion status.
----bdp.path: issue/epic/status
-readonly operation status(
-    ---: Show only epics eligible for closure.
-    eligibleOnly?: bool
-  )
-  -> [ EpicProgress ]
-
----: Add a dependency.
----bdp.path: issue/dep/add
-operation add(
-    ---: The issue that depends.
-    ---extern.cli.positional: 0
-    from: ref<Issue>,
-
-    ---: The issue it depends on.
-    ---extern.cli.positional: 1
-    to: ref<Issue>,
-
-    ---: Issue ID that blocks the first issue (alternative to positional arg).
-    blockedBy?: string,
-
-    ---: Issue ID that the first issue depends on (alias for --blocked-by).
-    dependsOn?: string,
-
-    ---: Read dependency edges from JSONL file, or '-' for stdin.
-    file?: string,
-
-    ---: On bulk --file adds, skip per-edge cycle checks and the post-add cycle warning (one final whole-graph check still runs before commit).
-    noCycleCheck?: bool,
-
-    ---: Dependency type (blocks|tracks|related|parent-child|discovered-from|until|caused-by|validates|relates-to|supersedes).
-    ---extern.cli.short: t
-    ---extern.cli.default: "blocks"
-    type?: string
-  )
-  -> Dependency
-
----: Remove a dependency.
----extern.cli.aliases: [ "dep rm" ]
----bdp.path: issue/dep/remove
-operation remove(
-    ---: The issue that depends.
-    ---extern.cli.positional: 0
-    from: ref<Issue>,
-
-    ---: The issue it depended on.
-    ---extern.cli.positional: 1
-    to: ref<Issue>
-  )
-  -> Dependency
-
----: List dependencies or dependents of one or more issues.
----bdp.path: issue/dep/list
-readonly operation list(
-    ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
-
-    ---: issue-id.
-    ---extern.cli.positional: 0
-    refs?: [ ref<Issue> ],
-
-    ---: Direction: 'down' (dependencies), 'up' (dependents).
-    ---extern.cli.default: "down"
-    direction?: string
-  )
-  -> [ Dependency ]
-
----: Show dependency tree.
----bdp.path: issue/dep/tree
-readonly operation tree(
-    ---: issue-id.
-    ---extern.cli.positional: 0
-    ref?: ref<Issue>,
-
-    ---: Tree direction: 'down' (dependencies), 'up' (dependents), or 'both'.
-    direction?: string,
-
-    ---: Maximum tree depth to display (safety limit).
-    ---extern.cli.short: d
-    ---extern.cli.default: 50
-    maxDepth?: integer,
-
-    ---: Show dependent tree (deprecated: use --direction=up).
-    reverse?: bool,
-
-    ---: Deprecated no-op: accepted and ignored.
-    showAllPaths?: bool,
-
-    ---: Filter to only show issues with this status (open, in_progress, blocked, deferred, closed).
-    status?: string
-  )
-  -> DependencyTree
-
----: Detect dependency cycles.
----bdp.path: issue/dep/cycles
-readonly operation cycles(
-    ---: Also walk 'tracks' edges: reports every cycle the default walk finds plus cycles that close through a tracks edge, never a loop made only of tracks edges (diagnostic for molecule-root deadlocks hidden by tracks-only propagation).
-    ---extern.cli.hidden: true
-    includeTracks?: bool,
-
-    ---: Maximum cycles to print (0 = no limit).
-    ---extern.cli.default: 50
-    limit?: integer
-  )
-  -> [ [ ref<Issue> ] ]
-
----: Create a gate that blocks an issue.
----bdp.path: issue/gate/create
-operation create(
-    ---: Condition identifier (run ID, PR number, etc.).
-    awaitId?: string,
-
-    ---: Issue ID to block (required).
-    blocks?: string,
-
-    ---: Reason for the gate.
-    ---extern.cli.short: r
-    reason?: string,
-
-    ---: GitHub repository the gh:run/gh:pr condition is checked in (OWNER/REPO or HOST/OWNER/REPO).
-    repo?: string,
-
-    ---: Timeout duration (e.g., 2h, 30m).
-    timeout?: string,
-
-    ---: Custom gate title (default: 'Gate: <type>').
-    title?: string,
-
-    ---: Gate type (human, timer, gh:run, gh:pr).
-    ---extern.cli.short: t
-    ---extern.cli.default: "human"
-    type?: string
-  )
-  -> rep<Issue>
-
----: List gate issues.
----bdp.path: issue/gate/list
-readonly operation list(
-    ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-    ---extern.cli.filters: { from: "issue/Issue" }
-    where?: QueryExpr,
-
-    ---: issue-id.
-    ---extern.cli.positional: 0
-    ref?: ref<Issue>,
-
-    ---: Limit results (default 50).
-    ---extern.cli.short: n
-    ---extern.cli.default: 50
-    limit?: integer
-  )
-  -> ResourcePage
-
----: Evaluate gates and close resolved ones.
----bdp.path: issue/gate/check
-operation check(
-    ---: Escalate failed/expired gates.
-    ---extern.cli.short: e
-    escalate?: bool,
-
-    ---: Limit results (default 100).
-    ---extern.cli.short: l
-    ---extern.cli.default: 100
-    limit?: integer,
-
-    ---: Gate type to check (gh, gh:run, gh:pr, timer, bead, all).
-    ---extern.cli.short: t
-    type?: string
-  )
-  -> [ GateCheck ]
-
----: Add a waiter to a gate.
----bdp.path: issue/gate/addWaiter
-operation addWaiter(
-    ---: gate-id.
-    ---extern.cli.positional: 0
-    gate: ref<Issue>,
-
-    ---: waiter.
-    ---extern.cli.positional: 1
-    waiter: string
-  )
-  -> rep<Issue>
-
----: Delete a molecule without creating a digest.
----bdp.path: issue/mol/burn
-operation burn(
-    ---: molecule-id.
-    ---extern.cli.positional: 0
-    ref: ref<Issue>,
-
-    ---: molecule-id.
-    ---extern.cli.positional: 1
-    refs?: [ ref<Issue> ],
-
-    ---: Skip confirmation prompt.
-    force?: bool,
-
-    ---: Alias for --force (skip confirmation).
-    ---extern.cli.short: y
-    ---extern.cli.hidden: true
-    yes?: bool
-  )
-  -> DeleteResult
-
----: Show current position in molecule workflow.
----bdp.path: issue/mol/current
-readonly operation current(
-    ---: molecule-id.
-    ---extern.cli.positional: 0
-    ref?: ref<Issue>,
-
-    ---: Show molecules for a specific agent/assignee.
-    for?: string,
-
-    ---: Maximum number of steps to display (0 = auto, use 'all' threshold).
-    limit?: integer,
-
-    ---: Display specific step range (e.g., '1-50', '100-150').
-    range?: string
-  )
-  -> MoleculeProgress
-
----: Extract a formula from an existing epic.
----bdp.path: issue/mol/distill
-operation distill(
-    ---: epic-id.
-    ---extern.cli.positional: 0
-    epic: ref<Issue>,
-
-    ---: formula-name.
-    ---extern.cli.positional: 1
-    formula?: string,
-
-    ---: Output directory for formula file.
-    output?: string,
-
-    ---: Replace value with {{variable}} placeholder (variable=value).
-    var?: [ string ]
-  )
-  -> rep<Formula>
-
----: Show molecule progress summary.
----bdp.path: issue/mol/progress
-readonly operation progress(
-    ---: molecule-id.
-    ---extern.cli.positional: 0
-    ref?: ref<Issue>
-  )
-  -> MoleculeProgress
-
----: Compress molecule execution into a digest.
----bdp.path: issue/mol/squash
-operation squash(
-    ---: molecule-id.
-    ---extern.cli.positional: 0
-    ref: ref<Issue>,
-
-    ---: Don't delete ephemeral children after squash.
-    keepChildren?: bool,
-
-    ---: Agent-provided summary (bypasses auto-generation).
-    summary?: string
-  )
-  -> rep<Issue>
-
----: Claim an issue for the caller: `bd update --claim`.
----extern.cli.modeOf: { of: "stdlib/update", flag: "claim" }
----bdp.path: issue/claim
-operation claim(
-    ---: The issue to claim.
-    ref: ref<Issue>
-  )
-  -> rep<Issue>
-
----: How many issues are ready.
----extern.cli.hidden: true
----bdp.path: issue/readyCount
-readonly operation readyCount(
-    ---: Which issues to consider.
-    where?: QueryExpr
-  )
-  -> integer
-
----: How many dependency edges match.
----extern.cli.hidden: true
----bdp.path: issue/dep/count
-readonly operation count(
-    ---: Which edges to count.
-    where?: QueryExpr
-  )
-  -> integer
-
----: Advance a molecule to its next step. No bd command calls it today.
----extern.cli.hidden: true
----bdp.path: issue/mol/advance
-operation advance(
-    ---: The molecule.
-    ref: ref<Issue>
-  )
-  -> rep<Issue>
+    operation advance(
+        ---: The molecule.
+        ref: ref<Issue>
+      )
+      -> rep<Issue>
+  }
+}
 ```
 
 ### `memory`
@@ -2105,79 +2054,76 @@ operation advance(
 Memories. bd's commands for them are top-level (`bd remember`), so the package mounts at the root like the others.
 
 ```lumen!
----: Store a persistent memory.
----bdp.path: memory/remember
-operation remember(
-    ---: What to remember.
-    ---extern.cli.positional: 0
-    text: string,
+module memory {
+  ---: Store a persistent memory.
+  operation remember(
+      ---: What to remember.
+      ---extern.cli.positional: 0
+      text: string,
 
-    ---: Store even when the write would cross the memories.budget-chars corpus budget (no effect when the budget is unset).
-    force?: bool,
+      ---: Store even when the write would cross the memories.budget-chars corpus budget (no effect when the budget is unset).
+      force?: bool,
 
-    ---: Explicit key for the memory (auto-generated from content if not set).
-    key?: string
-  )
-  -> rep<Memory>
+      ---: Explicit key for the memory (auto-generated from content if not set).
+      key?: string
+    )
+    -> rep<Memory>
 
----: Remove a persistent memory.
----bdp.path: memory/forget
-operation forget(
-    ---: The memory's key.
-    ---extern.cli.positional: 0
-    key: string
-  )
-  -> DeleteResult
+  ---: Remove a persistent memory.
+  operation forget(
+      ---: The memory's key.
+      ---extern.cli.positional: 0
+      key: string
+    )
+    -> DeleteResult
 
----: List or search persistent memories.
----bdp.path: memory/memories
-readonly operation memories(
-    ---: search.
-    ---extern.cli.positional: 0
-    search?: string
-  )
-  -> [ rep<Memory> ]
+  ---: List or search persistent memories.
+  readonly operation memories(
+      ---: search.
+      ---extern.cli.positional: 0
+      search?: string
+    )
+    -> [ rep<Memory> ]
 
----: Retrieve a specific memory.
----bdp.path: memory/recall
-readonly operation recall(
-    ---: The memory's key.
-    ---extern.cli.positional: 0
-    key: string
-  )
-  -> rep<Memory>
+  ---: Retrieve a specific memory.
+  readonly operation recall(
+      ---: The memory's key.
+      ---extern.cli.positional: 0
+      key: string
+    )
+    -> rep<Memory>
 
----: Output AI-optimized workflow context.
----bdp.path: memory/prime
-readonly operation prime(
-    ---: Output default content (ignores PRIME.md override).
-    export?: bool,
+  ---: Output AI-optimized workflow context.
+  readonly operation prime(
+      ---: Output default content (ignores PRIME.md override).
+      export?: bool,
 
-    ---: Force full CLI output (ignore MCP detection).
-    full?: bool,
+      ---: Force full CLI output (ignore MCP detection).
+      full?: bool,
 
-    ---: Wrap output in the SessionStart hook JSON envelope (Claude Code, Gemini CLI, Codex).
-    hookJson?: bool,
+      ---: Wrap output in the SessionStart hook JSON envelope (Claude Code, Gemini CLI, Codex).
+      hookJson?: bool,
 
-    ---: Cap injected persistent memories to N entries (0 = unlimited.
-    maxMemories?: integer,
+      ---: Cap injected persistent memories to N entries (0 = unlimited.
+      maxMemories?: integer,
 
-    ---: Cap the total bytes of injected memory entries, at whole-memory boundaries.
-    maxMemoryChars?: integer,
+      ---: Cap the total bytes of injected memory entries, at whole-memory boundaries.
+      maxMemoryChars?: integer,
 
-    ---: Force MCP mode (minimal output).
-    mcp?: bool,
+      ---: Force MCP mode (minimal output).
+      mcp?: bool,
 
-    ---: Output only persistent memories for compact hook contexts.
-    memoriesOnly?: bool,
+      ---: Output only persistent memories for compact hook contexts.
+      memoriesOnly?: bool,
 
-    ---: Omit the persistent memories section (ignored when --memories-only is set, which wins).
-    noMemories?: bool,
+      ---: Omit the persistent memories section (ignored when --memories-only is set, which wins).
+      noMemories?: bool,
 
-    ---: Stealth mode (no git operations, flush only).
-    stealth?: bool
-  )
-  -> Prime
+      ---: Stealth mode (no git operations, flush only).
+      stealth?: bool
+    )
+    -> Prime
+}
 ```
 
 ### `ops`
@@ -2185,54 +2131,52 @@ readonly operation prime(
 Service operations: health, settings, maintenance.
 
 ```lumen!
----: Check database connectivity.
----bdp.path: ops/ping
-readonly operation ping()
-  -> Health
+module ops {
+  ---: Check database connectivity.
+  readonly operation ping()
+    -> Health
 
----: Recompute is_blocked for all issues (repairs stale flags after a pull).
----bdp.path: ops/recomputeBlocked
-operation recomputeBlocked()
-  -> RecomputeResult
+  ---: Recompute is_blocked for all issues (repairs stale flags after a pull).
+  operation recomputeBlocked()
+    -> RecomputeResult
 
----: List all configuration.
----bdp.path: ops/config/list
-readonly operation list()
-  -> [ Setting ]
+  module config {
+    ---: List all configuration.
+    readonly operation list()
+      -> [ Setting ]
 
----: Get a configuration value.
----bdp.path: ops/config/get
-readonly operation get(
-    ---: The setting's key.
-    ---extern.cli.positional: 0
-    key: string
-  )
-  -> Setting
+    ---: Get a configuration value.
+    readonly operation get(
+        ---: The setting's key.
+        ---extern.cli.positional: 0
+        key: string
+      )
+      -> Setting
 
----: Set a configuration value.
----bdp.path: ops/config/set
-operation set(
-    ---: The setting's key.
-    ---extern.cli.positional: 0
-    key: string,
+    ---: Set a configuration value.
+    operation set(
+        ---: The setting's key.
+        ---extern.cli.positional: 0
+        key: string,
 
-    ---: The value.
-    ---extern.cli.positional: 1
-    value: string,
+        ---: The value.
+        ---extern.cli.positional: 1
+        value: string,
 
-    ---: Allow writing secret keys to git-tracked config files (use with caution).
-    forceGitTracked?: bool
-  )
-  -> Setting
+        ---: Allow writing secret keys to git-tracked config files (use with caution).
+        forceGitTracked?: bool
+      )
+      -> Setting
 
----: Delete a configuration value.
----bdp.path: ops/config/unset
-operation unset(
-    ---: The setting's key.
-    ---extern.cli.positional: 0
-    key: string
-  )
-  -> Setting
+    ---: Delete a configuration value.
+    operation unset(
+        ---: The setting's key.
+        ---extern.cli.positional: 0
+        key: string
+      )
+      -> Setting
+  }
+}
 ```
 <!-- signatures: end -->
 
