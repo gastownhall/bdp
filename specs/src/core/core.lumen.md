@@ -2801,12 +2801,14 @@ requirement:
     members in `items` and, when more remain, a `channel` holding EVERY match from the first,
     read with `pull` ([[core.lumen#pull]]), with a `cursor`, the position in that channel just
     after `items`. The caller continues with `pull` and `after` set to that cursor; a `pull` with
-    no `after` starts at the channel's first member. The channel is a `source`, is `finite` and is `Ephemeral`, as an
-    operation's result channel is ([[core.lumen#call]]): a position it has delivered is fixed, it
-    ends after its last member, and once ended it reads empty until the service retires it, after
-    which a `pull` of it faults `410` (`resource-erased`). When every match fits in `items`, the
-    answer names no channel and no cursor. `limit: 0` asks for no members: `items` is empty, the
-    answer always names a channel, and it carries no cursor. The service SHOULD do no work for the channel until it is first read.
+    no `after` starts at the channel's first member. The channel is a `source`, is `finite` and
+    is `Ephemeral`, as an operation's result channel is ([[core.lumen#call]]): a position it has
+    delivered is fixed, and it ends after its last member. A `pull` after the end reads empty, and
+    a `pull` from the beginning or from a cursor it issued reads as before, until the service
+    retires the channel, after which a `pull` of it faults `410` (`resource-erased`). When every
+    match fits in `items`, the answer names no channel and no cursor. `limit: 0` asks for no
+    members: `items` is empty, the answer always names a channel, and it carries no cursor. The
+    service SHOULD do no work for the channel until it is first read.
     The `channel` reference's `id` is the channel's resource id: the caller reads it at
     `/{id}/-/pull`.
   - |
@@ -2901,11 +2903,13 @@ bdp:
 about: The history of one resource — its first revisions, and a channel holding them all.
 requirement:
   - |
-    `revisions` is a channel factory, as `enumerate` is ([[core.lumen#enumerate]]): it answers with
-    a [[core.lumen#ResourcePage]], the first revisions in `items` and, when more remain or
-    `limit` is `0`, a finite, `Ephemeral` channel holding every revision from the first, read with
-    `pull`, with a `cursor` where `items` stops. The projection travels once, on
-    the `revisions` request; a `pull` carries only a position and a window size. The answer MUST
+    `revisions` is a channel factory, as `enumerate` is ([[core.lumen#enumerate]]), and follows
+    its rules for the channel, the cursor and `limit` (`0` opens the channel only; below `0`
+    faults `400` `invalid-parameter`): it answers with a [[core.lumen#ResourcePage]], the first
+    revisions in `items` and, when more remain or `limit` is `0`, a finite, `Ephemeral` channel
+    holding every revision from the first, read with `pull`, with a `cursor` where `items` stops.
+    The projection travels once, on the `revisions` request; a `pull` carries only a position and
+    a window size. The answer MUST
     carry `Cache-Control: no-store`.
 openapi:
   operationId: revisions

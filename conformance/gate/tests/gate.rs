@@ -3641,14 +3641,14 @@ async fn an_invalid_limit_is_an_invalid_parameter_400(host: &str) -> Result<Vec<
     let target = ResourceId::head(Scope::This, Id("limit-400".into()));
     let mut covered = Vec::new();
 
-    // `limit=-1` on `enumerate` is the spec's own example: core.lumen#enumerate, "A `limit` below
-    // zero is refused with `400` (`invalid-parameter`)". `revisions` is held to the non-number only:
-    // it is "a channel factory, as `enumerate` is", but states no below-zero rule of its own, so
-    // this case does not read one into it.
+    // `limit=-1` is refused on both channel factories: core.lumen#enumerate's `limit` faults `400`
+    // (`invalid-parameter`) below zero, and core.lumen#revisions follows enumerate's `limit` rules
+    // and states the same fault.
     for (op_name, path, bad) in [
         ("enumerate", "/-/enumerate", "abc"),
         ("enumerate", "/-/enumerate", "-1"),
         ("revisions", "/limit-400/-/revisions", "abc"),
+        ("revisions", "/limit-400/-/revisions", "-1"),
     ] {
         let (status, code) =
             raw_problem(host, "GET", &format!("{path}?limit={bad}"), Vec::new(), b"").await?;
