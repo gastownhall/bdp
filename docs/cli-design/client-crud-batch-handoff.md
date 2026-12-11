@@ -53,7 +53,7 @@ not prescribed language-specific class or function names.
 | `link update REF` plus admitted endpoint/Type/object/guard/provenance flags | `updateLink`, `updateLinkRequest` | Discovered updateLink POST; mutationResult |
 | `link delete REF --force` plus admitted guard/provenance flags | `deleteLink`, `deleteLinkRequest` | Discovered deleteLink POST; mutationResult |
 
-The exact signatures and errors remain in [the canonical CLI](bdp-cli.md#commands).
+The exact signatures and errors remain in [the canonical CLI](../../specs/src/bdp-cli.lumen.md#commands).
 The singleton URL supplies operation kind; `operation`, `name`, an inner key and
 CLI display framing are not body members. Every applied write uses the selected
 media in Accept/Content-Type and one Idempotency-Key. The synthetic routes contain

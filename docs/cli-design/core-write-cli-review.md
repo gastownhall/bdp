@@ -9,7 +9,7 @@ command contract or an implementation assignment. The goal is a usable minimal
 CLI covering the selected BDP surface, with explicit translations from broader
 commands into that CLI. Implementation and release pins remain separate.
 
-The starting sources are the [canonical CLI draft](bdp-cli.md),
+The starting sources are the [canonical CLI draft](../../specs/src/bdp-cli.lumen.md),
 [retained Core](../../specs/profiles/core/retained-core.md),
 [retained Write](../../specs/profiles/write/retained-write.md), and
 [Preview 3 correspondence](preview3-alignment.md). The reviewed command sections

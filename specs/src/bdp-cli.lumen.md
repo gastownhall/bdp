@@ -10,10 +10,10 @@ The `bdp` CLI is a **generic, discovery-driven `rep<T>` client**. Two layers:
   because the connected scope advertises the Issue pack.
 
 This document is the **universal surface**: the primitives and the projection rules. The
-typed surface is specified by each pack ([issue.lumen.md](../../specs/src/packages/issue/issue.lumen.md),
-[stdlib.lumen.md](../../specs/src/packages/stdlib/stdlib.lumen.md)); §"Typed commands" pins how the
+typed surface is specified by each pack ([issue.lumen.md](packages/issue/issue.lumen.md),
+[stdlib.lumen.md](packages/stdlib/stdlib.lumen.md)); §"Typed commands" pins how the
 CLI renders it. The pre-v0.2 beads CLI (Links, History, Transfer, …) is archived in
-[legacy-beads-cli.md](legacy-beads-cli.md) and is NOT part of v0.2.3.
+[legacy-beads-cli.md](../../docs/cli-design/legacy-beads-cli.md) and is NOT part of v0.2.3.
 
 > **Deferred to a later pass** (noted but not specified here): stdin/`--file` input
 > mechanics, the full `--output-mode` mode set, and `pack install`/`uninstall`.
@@ -35,12 +35,12 @@ CLI renders it. The pre-v0.2 beads CLI (Links, History, Transfer, …) is archiv
 > `list`/`revisions` returning `ResourcePage` with full `rep` items. The reasoning that produced
 > the old `:verb` proposal was sound and is preserved in §3 — only its conclusion was overtaken.
 
-[core.lumen]: ../../specs/src/core/core.lumen.md
-[core.lumen#PathString]: ../../specs/src/core/core.lumen.md
-[core.lumen#ServiceDescriptor]: ../../specs/src/core/core.lumen.md
-[core.lumen#ResourcePage]: ../../specs/src/core/core.lumen.md
-[core.lumen#Capabilities]: ../../specs/src/core/core.lumen.md
-[core.lumen#Alias]: ../../specs/src/core/core.lumen.md
+[core.lumen]: core/core.lumen.md
+[core.lumen#PathString]: core/core.lumen.md
+[core.lumen#ServiceDescriptor]: core/core.lumen.md
+[core.lumen#ResourcePage]: core/core.lumen.md
+[core.lumen#Capabilities]: core/core.lumen.md
+[core.lumen#Alias]: core/core.lumen.md
 
 ---
 
@@ -172,7 +172,7 @@ internal scope *name* (`inmem`, …). `This`/absent and the base URL are the onl
 ## 5. Projection — read-shaping
 
 Every read (`show`, `list`, `revisions`, and the discovered `query`) accepts a **selector**
-that projects the `rep` before it is returned ([core.lumen#selector](../../specs/src/core/core.lumen.md)):
+that projects the `rep` before it is returned ([core.lumen#selector](core/core.lumen.md)):
 
 - `--include <json-pointer>` — keep only these subtrees (repeatable).
 - `--omit <json-pointer>` — drop these subtrees (repeatable).
@@ -366,7 +366,7 @@ A human-friendly name bound to a resource, kept in a well-known registry at
 `/sys/aliases/<name>` (a system resource, like `/sys/changes` / `/sys/capabilities`). An alias
 is a **single-hop, same-scope** pointer (never an alias of an alias, never cross-scope);
 resolving through it is a transparent rewrite — the reply carries `Content-Location` naming the
-target's canonical id. See [core.lumen#Alias](../../specs/src/core/core.lumen.md).
+target's canonical id. See [core.lumen#Alias](core/core.lumen.md).
 
 - `bdp alias <name> <target>` — bind; the shorthand for `set`. **Git-style precedence:** if the
   first argument is a known subcommand (`set`/`unset`/`show`/`list`) it dispatches there, so to
@@ -585,7 +585,7 @@ WIRE gap for Lydia is #498 (A-001). The rest is issue.lumen/CLI work I own, plus
 change), which is the established pattern and the default disposition for issue-workflow gaps. The core
 wire is frozen at 0.2.3-rc1; a genuine core-wire gap is rare and goes to Lydia for combined
 conformance-coverage-in-one-PR. New issue.lumen operations are authored under Donna's grant and landed
-through Lydia's `specs/src` combined-PR process. **`bdp-cli.md` itself is exempt from conformance
+through Lydia's `specs/src` combined-PR process. **`bdp-cli.lumen.md` itself is exempt from conformance
 tests for now (Donna, 2026-12-02)** — we iterate freely on it to shape the spec, and the conformance
 piece is built once the spec is good; only core wire + `specs/src` changes carry the coverage gate.
 
@@ -730,7 +730,7 @@ _End of Appendix A._
 
 ---
 
-## Appendix B — Trifecta convergence (`bd` 1.3.* ↔ `bdp-cli.md` ↔ `*.lumen`)
+## Appendix B — Trifecta convergence (`bd` 1.3.* ↔ `bdp-cli.lumen.md` ↔ `*.lumen`)
 
 **Why this exists.** Appendix A audited ONE direction — can BDP *express* every beads 1.3.* v0
 operation. Convergence is broader: the three surfaces that describe the same system must agree.
@@ -738,10 +738,10 @@ This appendix is the durable, complete registry of where they do and do not.
 
 1. **`bd` 1.3.* v0 HTTP** — the compatibility floor (38 operations; Appendix A).
 2. **`*.lumen`** — the normative pack specs: `core` (13 primitives) + `stdlib` + `issue` + `memory` + `ops`.
-3. **`bdp-cli.md`** — this document, the CLI surface.
+3. **`bdp-cli.lumen.md`** — this document, the CLI surface.
 
 Three axes of coherence: **(α)** every `bd` v0 op expressible over BDP — Appendix A, *done*;
-**(β)** every `*.lumen` operation *documented* in `bdp-cli.md`; **(γ)** every `bd` CLI flag
+**(β)** every `*.lumen` operation *documented* in `bdp-cli.lumen.md`; **(γ)** every `bd` CLI flag
 covered by a pack `cli` hint (§6 EXACT-correspondence). Appendix A settled α. **This appendix
 settles β and γ** — and β is where the newly-found disconnects live. Note the surfaces are not
 equal sets: `*.lumen` is a SUPERSET of `bd` v0 (BDP adds `search` / `graph` / `similar` / `lint` /
@@ -750,7 +750,7 @@ extras "coherence" means *documenting* them, not beads-parity.
 
 **Audit coordinate.** `gastownhall/bdp@6e3de3dd`; blobs `core bde5c748` · `stdlib be52af11` ·
 `issue 55517df3` · `memory 1c55d200` · `ops 1a8d7f3e`. Floor: `donnabox/beads@a60c4c3a` (v1.3.4).
-`bdp-cli.md` is conformance-exempt (Donna, 2026-12-02); only core-wire + `specs/src` carry the gate.
+`bdp-cli.lumen.md` is conformance-exempt (Donna, 2026-12-02); only core-wire + `specs/src` carry the gate.
 
 > **Triage is deferred (Donna, 2026-12-02).** Wire-change candidates are flagged (§B.4) but NOT
 > assigned to 0.2.3-vs-0.2.4 — that call waits until the whole list is in view. The core wire is
@@ -762,15 +762,15 @@ The three surfaces are **coherent on the core data plane** and diverge in three 
 
 - **Core primitives** (`get`/`list`/`create`/`put`/`patch`/`delete`/`revisions`/`pull`/`push`/`call`/`cancel`/`export`/`import`)
   — fully coherent across all three. `bd`'s point / collection / event ops map 1:1 (Appendix A);
-  `core.lumen` is the source; `bdp-cli.md §3` documents the route table. The only blemish is
+  `core.lumen` is the source; `bdp-cli.lumen.md §3` documents the route table. The only blemish is
   ordering (A-001).
 - **Cluster 1 — four known product gaps** (Appendix A, unchanged): **A-001** sort/ordering (wire,
   #498, 0.2.4) · **A-002** multi-id/cascade delete (wire, #515, in-flight) · **A-006** `closeIssue`
   not-closable + force (issue.lumen pack op) · **A-007** dep re-add refuse + cycle context
   (issue.lumen pack op + one ruling).
-- **Cluster 2 — three `bdp-cli.md` documentation gaps** (the β axis, NEW): the **stdlib**,
+- **Cluster 2 — three `bdp-cli.lumen.md` documentation gaps** (the β axis, NEW): the **stdlib**,
   **memory** and **ops** command surfaces exist in `*.lumen` with `cli` hints and render
-  *generically* via §6's discovery-driven mechanism, but `bdp-cli.md` never *documents* them. A
+  *generically* via §6's discovery-driven mechanism, but `bdp-cli.lumen.md` never *documents* them. A
   reader cannot see from this document that `bd query` / `bd memory remember` / `bd config set`
   exist, and the A/B-with-`bd` comparison (§6) cannot be drawn. **B-101 / B-102 / B-103.**
 - **Cluster 3 — one error-model decision** (B-104): typed `Result<_,E>` arms are bare strings;
@@ -780,13 +780,13 @@ The three surfaces are **coherent on the core data plane** and diverge in three 
 divergence across all three surfaces, exactly **two** touch the frozen core wire — **#498**
 (sort/ordering model) and **#515** (delete referential-integrity / cascade) — and both are already
 filed / in-flight. Everything else is either a **pack operation** authored on the `call` primitive
-(A-006, A-007, and the stdlib / memory / ops ops themselves) or a **`bdp-cli.md` documentation**
+(A-006, A-007, and the stdlib / memory / ops ops themselves) or a **`bdp-cli.lumen.md` documentation**
 pass (B-101 / B-102 / B-103). So "make all three coherent" is overwhelmingly pack-authoring +
 doc-writing, not wire surgery. (§B.4.)
 
 ### B.2 Surface convergence matrix
 
-| capability | `bd` 1.3.* v0 | `*.lumen` home | `bdp-cli.md` | convergence |
+| capability | `bd` 1.3.* v0 | `*.lumen` home | `bdp-cli.lumen.md` | convergence |
 |---|---|---|---|---|
 | point read | `issues.get` | core `get` | §3 `show` ✓ | **coherent** |
 | point write | `issues.create` / `.update` | core `create` / `patch`; `put` | §3 ✓ + §6 ✓ | **coherent** |
@@ -812,26 +812,26 @@ doc-writing, not wire surgery. (§B.4.)
 _Cluster-1 gaps keep their `A-NNN` ids (Appendix A). The β/model gaps below are new. Disposition
 vocabulary as A.2._
 
-**B-101 — the stdlib command surface is undocumented in `bdp-cli.md`.** _Axis β (doc). Severity:
+**B-101 — the stdlib command surface is undocumented in `bdp-cli.lumen.md`.** _Axis β (doc). Severity:
 degrades (discoverability + A/B parity), NOT behaviour. Disposition: fix-in-cli (new doc section)._
 `stdlib.lumen` declares `query` / `search` / `graph` / `batch` / `count` / `getMany` / `deleteResource`
 / `stale` / `duplicates` / `similar` / `lint` + the `KvEntry` type, each with `cli.mount:"/"` and a
 `cli.name` so the aggregate tree renders `bd query` / `bd search` / `bd graph` / `bd count` / … and
 the **arity-dispatch** rule (`bd get` / `bd delete` route a SINGLE id to the core primitive and
 MULTIPLE ids to `getMany` / `deleteResource`; `stdlib.lumen` L438–442). §6's discovery-driven
-rendering COVERS this behaviourally, but `bdp-cli.md` has no stdlib section, so the surface is
+rendering COVERS this behaviourally, but `bdp-cli.lumen.md` has no stdlib section, so the surface is
 invisible to a reader and un-A/B-able against `bd`. _Fix (I own): add a §"Standard-library
 commands" enumerating the stdlib verbs, their flags/positionals (from the `cli` hints), and the
 arity-dispatch. Post-triage authoring pass._
 
-**B-102 — the memory command surface is absent from `bdp-cli.md`; and A.1 mis-marked `memories.*`
+**B-102 — the memory command surface is absent from `bdp-cli.lumen.md`; and A.1 mis-marked `memories.*`
 "deferred".** _Axis β (doc) + an Appendix-A correction. Severity: degrades (doc). Disposition:
 fix-in-cli + A.1 corrected in this commit._ `memory.lumen` is landed with a real op surface:
 `remember` (upsert), `forget` (= `delete`, idempotent), `recall` (= `get`), `memories` (= `list`),
 `show` (= `get`), plus the relationship ops `createReference` / `supersedeMemory` / `createRequires`
 / `createDefines` / `createSubjectTo` and their reads. The beads v0 `memories.list`/`.get`/`.remember`/`.forget`
 map onto `list`/`get`/`remember`/`forget` over the `Memory` type — **not deferred**. The A.1 rows
-are corrected in this commit (phase `memory`, status `ok (doc B-102)`). `bdp-cli.md` documents none
+are corrected in this commit (phase `memory`, status `ok (doc B-102)`). `bdp-cli.lumen.md` documents none
 of it. _Fix (I own): a §"Memory commands" doc section (the canonical `remember`/`forget`/`recall`/`memories`
 spellings + the rel ops). (Supersedes the earlier "agent-memory plane held" belief — that hold was
 lifted 2026-11-25; memory.lumen HAS ops.)_
@@ -841,7 +841,7 @@ _Axis β (doc). Severity: degrades (doc). Disposition: fix-in-cli (new doc secti
 declares the CLIENT-side ops `getConfig` / `listConfig` / `setConfig` / `unsetConfig` (the v0
 `config.*` parity set, "ok" in A.1), plus `health` / `maintain` / `purge` / `recompute` (BDP-native
 admin, the generalisation of `bd compact`/`gc`/`purge`). These render `bd config get/set/list/unset`,
-`bd maintain`, `bd purge`, … via §6 — but `bdp-cli.md §9` only documents the SERVICE binary
+`bd maintain`, `bd purge`, … via §6 — but `bdp-cli.lumen.md §9` only documents the SERVICE binary
 (`bdpd serve`), so the client admin surface is undocumented. _Fix (I own): a §"Operational commands"
 section (config CRUD + maintain/purge/recompute/health), distinct from §9's service CLI._
 
@@ -871,14 +871,14 @@ markers (§5 sidebar). No new divergence — logged so the trifecta list is comp
 > beyond #498 — their wire-vs-prose split is the pending triage pass, not yet recorded here.
 
 The two divergences below are the only ones that touch the frozen core wire. Everything else in
-§B.3 and Cluster-1 is a pack op (authored on `call`) or a `bdp-cli.md` doc pass — **no core-wire
+§B.3 and Cluster-1 is a pack op (authored on `call`) or a `bdp-cli.lumen.md` doc pass — **no core-wire
 change**.
 
 - **#498 — ordering model (A-001).** Touches core `list` (no `sort` carrier on the wire) + the
   cursor order-tag that makes `after`-resume keyset-stable. Pack `query` already carries `sort?`, so
   the residual is the MANDATORY floor + the pagination model. _**Ruled 0.2.3** (Donna, 2026-12-02):
   take the `sort` param. Core `list` gains the wire carrier (grammar keyed to `ListCaps.sort`);
-  bdp-cli.md's `list` surface mirrors it once Lydia shapes it in `specs/src`._
+  bdp-cli.lumen.md's `list` surface mirrors it once Lydia shapes it in `specs/src`._
 - **#515 — delete referential integrity / cascade (A-002).** Touches core `delete`'s
   inbound-reference-tracking CAPABILITY (advertised) + the stdlib `deleteResource` facade
   (`onIncident` dangle/fail/sever/cascade, `dryRun`).
@@ -902,6 +902,6 @@ existing `put`/`create` mechanism, no new primitive ([core.lumen#Alias])._
   2026-12-02** (§B.4) · the remaining `area:core` backlog (#520–#525, #504, #499) wire-vs-prose
   triage is pending.
 - **Next authoring pass (post-triage, I own):** the stdlib / memory / ops command sections in
-  `bdp-cli.md` (B-101 / B-102 / B-103), making β coherent.
+  `bdp-cli.lumen.md` (B-101 / B-102 / B-103), making β coherent.
 
 _End of Appendix B._
