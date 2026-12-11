@@ -7,7 +7,7 @@ fn health() -> HealthReport
 
 /// description: What `health` returns — overall status, optional per-stage timings (resolve / open / query).
 type HealthReport = {
-  /// description: `ok`, `degraded` or `down` (see [[#req.health-status]]).
+  /// description: `ok`, `degraded` or `down` (see [[#health-status]]).
   status:   "ok" | "degraded" | "down",
 
   /// description: Optional milliseconds per stage, keyed by stage name (resolve, open, query).

@@ -8,7 +8,7 @@ It is deliberately narrow. Reading and writing resource data belongs to core and
 
 This file is the source of truth. The generators read the declarations in the ` ```lumen! ` fences below, extracted in document order by `scripts/lumen-md-extract.py`. Everything outside those fences is prose and is not extracted. Inside the fences, every attribute is a `---` line of YAML (donnabox/lumen#47): `---: text` is a description (Markdown), and `---key: value` (no space after `---`) carries keyed metadata such as CLI hints. When it extracts the fences, `scripts/lumen-md-extract.py` lowers them to the one-line `/// key: value` form the generators read. That lowered form is also committed, generated, at `specs/generated/packages/ops.lumen`, for anyone who generates from it.
 
-Each declaration follows one layout: a heading naming it; a sentence or two of prose introducing it; its fence, which opens with the declaration's own short `---:` description and in which each field, parameter, union option and return clause carries its own `---:` description; then free-form prose. What a conforming service must do is stated separately, in the **requirements** that follow. A requirement is a prose section introduced by a ` ```yaml ` block carrying its `id`, `type: requirement`, and `applies-to` (the declarations it governs). Each one names a single testable constraint.
+Each declaration follows one layout: a heading naming it; a sentence or two of prose introducing it; its fence, which opens with the declaration's own short `---:` description and in which each field, parameter, union option and return clause carries its own `---:` description; then free-form prose. What a conforming service must do is stated separately, in the declaration's **Requirements** section: one heading per requirement, reading `[id] Title`, with the requirement's text below it. The id is the requirement's stable name; rewording the title or the text keeps it. A Requirements section under a section heading rather than a declaration applies to the declarations of that section. Each requirement names a single testable constraint.
 
 ## Status: specified, not built
 
@@ -54,31 +54,17 @@ A liveness + latency probe — resolve the scope, open the store, run a trivial 
 ---: A liveness + latency probe — resolve the scope, open the store, run a trivial read.
 ---bdp.path: ops/health
 fn health()
----: A `HealthReport`, even when a stage fails (see [[#req.health-status]]).
+---: A `HealthReport`, even when a stage fails (see [[#health-status]]).
 -> HealthReport
 ```
 
 The CLI name is `health`, with `ping` as an alias for the native command it replaces.
 
-```yaml
-id: req.health-read-only
-type: requirement
-applies-to: ["#health"]
-```
+#### Requirements
 
-### Health is read-only and cheap
+##### [health-read-only] Health is read-only and cheap
 
 `health` is read-only, side-effect-free, and cheap.
-
-```yaml
-id: req.health-status
-type: requirement
-applies-to: ["#health", "#HealthReport"]
-```
-
-### Health reports failure instead of faulting
-
-`status` is `ok` when every stage succeeds, `degraded` when the scope answers but a stage is slow or a non-critical subsystem is down, and `down` when a critical stage fails. When a critical stage fails, the call still returns a report; it does not fault. Timings are in milliseconds.
 
 ### `HealthReport`
 
@@ -90,7 +76,7 @@ What `health` returns — overall status, optional per-stage timings (resolve / 
 ---: What `health` returns — overall status, optional per-stage timings (resolve / open / query).
 type HealthReport = {
   ---: |
-    `ok`, `degraded` or `down` (see [[#req.health-status]]).
+    `ok`, `degraded` or `down` (see [[#health-status]]).
   status:   "ok" | "degraded" | "down",
 
   ---: Optional milliseconds per stage, keyed by stage name (resolve, open, query).
@@ -103,6 +89,12 @@ type HealthReport = {
 
 - `timings` — Optional milliseconds per stage, keyed by stage name (resolve, open, query). The stage names are open, so a service can report its own stages.
 
+### Requirements
+
+#### [health-status] Health reports failure instead of faulting
+
+`status` is `ok` when every stage succeeds, `degraded` when the scope answers but a stage is slow or a non-critical subsystem is down, and `down` when a critical stage fails. When a critical stage fails, the call still returns a report; it does not fault. Timings are in milliseconds.
+
 ## §2. Scope configuration
 
 A scope's operational **settings**: a string key/value store under dotted namespaces. It holds integration pointers, policies, custom statuses and storage-class rules.
@@ -113,16 +105,6 @@ Configuration is distinct from two things it could be confused with:
 - resource **data** (beads).
 
 Natively, `config` and `kv` are two slices of one key/value table. BDP splits them. Arbitrary user data (`kv`) is a `stdlib` data capability. Operational settings (`config`) are this surface.
-
-```yaml
-id: req.config-kv-disjoint
-type: requirement
-applies-to: ["#ConfigKey"]
-```
-
-### Configuration and `kv` never share keys
-
-The `config` and `kv` surfaces MUST NOT overlap keys.
 
 ### `ConfigKey`
 
@@ -136,6 +118,12 @@ type ConfigKey is string
 ```
 
 Reserved and internal namespaces (`kv.*`, `memory.*`, `sync.*` and others) are refused here. That refusal is what keeps configuration from overlapping `kv` and the other surfaces that share the native table.
+
+#### Requirements
+
+##### [config-kv-disjoint] Configuration and `kv` never share keys
+
+The `config` and `kv` surfaces MUST NOT overlap keys.
 
 ### `ConfigEntry`
 
@@ -174,25 +162,11 @@ fn getConfig(
   -> ConfigEntry?
 ```
 
-```yaml
-id: req.config-get-missing
-type: requirement
-applies-to: ["#getConfig"]
-```
+#### Requirements
 
-### A missing key is an answer, not a fault
+##### [config-get-missing] A missing key is an answer, not a fault
 
 `getConfig` is read-or-fault, and a missing key returns absent rather than faulting.
-
-```yaml
-id: req.config-secret-redaction
-type: requirement
-applies-to: ["#getConfig", "#listConfig"]
-```
-
-### Secrets are redacted and never logged
-
-A secret-bearing key (credentials, tokens) MUST be redacted in any non-authenticated read, and its value is never logged.
 
 ### `listConfig`
 
@@ -230,23 +204,13 @@ command setConfig(
   -> ConfigEntry
 ```
 
-```yaml
-id: req.config-protected-namespace
-type: requirement
-applies-to: ["#setConfig"]
-```
+#### Requirements
 
-### Protected namespaces refuse writes
+##### [config-protected-namespace] Protected namespaces refuse writes
 
 A write to a reserved or protected namespace faults `config-key-protected`.
 
-```yaml
-id: req.config-secret-warning
-type: requirement
-applies-to: ["#setConfig"]
-```
-
-### A secret written to a git-tracked scope warns
+##### [config-secret-warning] A secret written to a git-tracked scope warns
 
 A value that looks like a live secret, written into a git-tracked scope, SHOULD warn (a safety check) rather than silently persist. Persisting it would commit the secret where others can read it.
 
@@ -265,6 +229,12 @@ command unsetConfig(
   ---: The revision of the change.
   -> Rev
 ```
+
+### Requirements
+
+#### [config-secret-redaction] Secrets are redacted and never logged
+
+A secret-bearing key (credentials, tokens) MUST be redacted in any non-authenticated read, and its value is never logged.
 
 ## §3. Storage maintenance
 
@@ -294,33 +264,17 @@ command maintain(
 
 The CLI name is `maintain`, with `gc` as an alias.
 
-```yaml
-id: req.maintain-preserves-resources
-type: requirement
-applies-to: ["#maintain"]
-```
+#### Requirements
 
-### Maintenance never changes resources
+##### [maintain-preserves-resources] Maintenance never changes resources
 
 `maintain` is mutating: it reclaims space, and it MAY rewrite internal history. It NEVER changes resource content, revisions, or identities.
 
-```yaml
-id: req.maintain-dry-run
-type: requirement
-applies-to: ["#maintain"]
-```
-
-### A dry run touches nothing
+##### [maintain-dry-run] A dry run touches nothing
 
 With `dryRun`, `maintain` previews the sweep without touching anything.
 
-```yaml
-id: req.maintain-refusals
-type: requirement
-applies-to: ["#maintain"]
-```
-
-### When maintenance is refused
+##### [maintain-refusals] When maintenance is refused
 
 `maintain` is refused on a read-only scope (`read-only`). A service that does not offer it faults `capability-not-supported`.
 
@@ -391,43 +345,17 @@ command purge(
   -> PurgeReport
 ```
 
-```yaml
-id: req.purge-no-tombstone
-type: requirement
-applies-to: ["#purge"]
-```
+#### Requirements
 
-### A purged id leaves no tombstone
+##### [purge-no-tombstone] A purged id leaves no tombstone
 
 `purge` is mutating and terminal. A purged id leaves no tombstone, so a later read is `404`, not the `410` a tombstone answers.
 
-```yaml
-id: req.purge-dry-run
-type: requirement
-applies-to: ["#purge", "#PurgeReport"]
-```
-
-### A dry run only counts
-
-With `dryRun`, `purge` previews the counts without deleting.
-
-```yaml
-id: req.purge-terminal-only
-type: requirement
-applies-to: ["#purge"]
-```
-
-### Only terminal resources can be purged
+##### [purge-terminal-only] Only terminal resources can be purged
 
 `purge` refuses to purge a non-terminal resource (open, or live and durable).
 
-```yaml
-id: req.purge-gates
-type: requirement
-applies-to: ["#purge"]
-```
-
-### Purge is confirm-gated and refused when read-only
+##### [purge-gates] Purge is confirm-gated and refused when read-only
 
 `purge` is confirm-gated at the CLI, and it is refused on a read-only scope.
 
@@ -455,6 +383,12 @@ type PurgeReport = {
 }
 ```
 
+### Requirements
+
+#### [purge-dry-run] A dry run only counts
+
+With `dryRun`, `purge` previews the counts without deleting.
+
 ## §5. Recompute: derived-state repair
 
 ### `recompute`
@@ -479,33 +413,13 @@ command recompute(
 
 Use it to repair a stale blocked flag or child count after an out-of-band change or a failed merge.
 
-```yaml
-id: req.recompute-corrects-only
-type: requirement
-applies-to: ["#recompute"]
-```
+#### Requirements
 
-### Recompute writes only to correct a divergence
+##### [recompute-corrects-only] Recompute writes only to correct a divergence
 
 `recompute` is mutating only where it corrects a divergence. A `computed` property is revision-transparent, so a correction mints no resource revision and emits no change event; it only realigns the stored projection with its derivation.
 
-```yaml
-id: req.recompute-scope
-type: requirement
-applies-to: ["#recompute", "#RecomputeReport"]
-```
-
-### What recompute covers, and its dry run
-
-With `projection` absent, `recompute` recomputes all projections. With `dryRun`, it reports the count that would be corrected.
-
-```yaml
-id: req.recompute-read-only
-type: requirement
-applies-to: ["#recompute"]
-```
-
-### Recompute is refused when read-only
+##### [recompute-read-only] Recompute is refused when read-only
 
 `recompute` is refused on a read-only scope.
 
@@ -520,3 +434,9 @@ type RecomputeReport = {
   corrected: integer
 }
 ```
+
+### Requirements
+
+#### [recompute-scope] What recompute covers, and its dry run
+
+With `projection` absent, `recompute` recomputes all projections. With `dryRun`, it reports the count that would be corrected.

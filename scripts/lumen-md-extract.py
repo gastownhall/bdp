@@ -539,6 +539,45 @@ def _req_items(body, where, at):
     return items
 
 
+# A requirement with an id (Donna 2026-12-10: "[name-of-req]"): one heading per requirement, one
+# level below `Requirements`, reading `[id] Title`; its body is the text up to the next heading.
+# The id is the requirement's stable name — rewording the title or the body keeps it. Ids are
+# lowercase words joined by `-`, unique within the document. In the extract the body folds to one
+# line (paragraphs joined by a space), as a `|` value would; the id and title stay in the
+# Markdown, where an id-keyed reader (the gate's ledger) reads them.
+_REQ_ID_HEADING = re.compile(r'^\[([a-z0-9]+(?:-[a-z0-9]+)*)\][ \t]+(\S.*)$')
+
+
+def _req_section(lines, k, end, level, sub, where, seen_ids):
+    """The requirements of the `Requirements` section at line k: a list, or one `[id]` heading each."""
+    if not sub:
+        return _req_items(lines[k + 1:end], where, k + 1)
+    lead = [l for l in lines[k + 1:sub[0][0]] if l.strip()]
+    if lead:
+        raise LoweringError(f'{where}: line {k + 1}: a `{_REQ_HEADING}` section holds either a list or '
+                            f'one `[id] Title` heading per requirement, not both: {lead[0].strip()[:60]!r}')
+    items = []
+    for m, (hk, hlevel, htext) in enumerate(sub):
+        if hlevel != level + 1:
+            raise LoweringError(f'{where}: line {hk + 1}: a requirement heading sits one level below '
+                                f'`{_REQ_HEADING}`: {htext[:60]!r}')
+        mm = _REQ_ID_HEADING.match(htext)
+        if not mm:
+            raise LoweringError(f'{where}: line {hk + 1}: a requirement heading reads `[id] Title` '
+                                f'(id: lowercase words joined by `-`): {htext[:60]!r}')
+        rid = mm.group(1)
+        if rid in seen_ids:
+            raise LoweringError(f'{where}: line {hk + 1}: requirement id `{rid}` is already used at '
+                                f'line {seen_ids[rid]}')
+        seen_ids[rid] = hk + 1
+        stop = sub[m + 1][0] if m + 1 < len(sub) else end
+        body = ' '.join(l.strip() for l in lines[hk + 1:stop] if l.strip())
+        if not body:
+            raise LoweringError(f'{where}: line {hk + 1}: requirement `{rid}` has no text')
+        items.append([body])
+    return items
+
+
 def _inject_requirements(fence_body, items):
     """Put `items` back into a fence as the `requirement` attribute, where the attribute form sits:
     inside a leading `---` block after its `about:` entry, else after the `---:` description."""
@@ -585,25 +624,27 @@ def harvest_requirements(md_text, where='source'):
             if fence[1]:
                 fences.append((fence[0], k))
             fence = None
-    cuts, injects = [], {}
+    cuts, injects, seen_ids = [], {}, {}
     for n, (k, level, text) in enumerate(heads):
         if text != _REQ_HEADING:
             continue
         parent = next((h for h in reversed(heads[:n]) if h[1] < level), None)
-        end = heads[n + 1][0] if n + 1 < len(heads) else len(lines)
+        # the section runs to the next heading at its own level or above; its requirement
+        # headings (one level down) are inside it
+        end = next((h[0] for h in heads[n + 1:] if h[1] <= level), len(lines))
+        sub = [h for h in heads[n + 1:] if h[0] < end]
+        items = _req_section(lines, k, end, level, sub, where, seen_ids)
         if parent is None:                       # top of the document: document-wide
-            _req_items(lines[k + 1:end], where, k + 1)
             continue
         # the parent's OWN blocks: those whose nearest heading above is the parent itself
         target = [f for f in fences if parent[0] < f[0] < k
                   and max(h[0] for h in heads if h[0] < f[0]) == parent[0]]
         if not target:
-            _req_items(lines[k + 1:end], where, k + 1)   # document-wide: validate, leave in place
-            continue
+            continue                             # document-wide: validated, left in place
         # the declaration's FIRST block: where its leading attributes (and so its requirements) sit
         if target[0] in injects:
             raise LoweringError(f'{where}: line {k + 1}: a second `{_REQ_HEADING}` for one block')
-        injects[target[0]] = _req_items(lines[k + 1:end], where, k + 1)
+        injects[target[0]] = items
         cuts.append((k, end))
     if not cuts:
         return md_text
@@ -674,7 +715,11 @@ def extract(md_text, source_name=None, lower=False, markers=False, attrs=False):
     name = source_name or 'the source .lumen.md'
     if attrs:
         md_text = lower_literate(md_text, name)
-    blocks = [m.group(1).rstrip('\n') for m in _FENCE_RE.finditer(md_text)]
+    else:
+        # The extract reads only the fences, so `Requirements` sections do not reach it on this
+        # path; their shape and ids are still checked, so a malformed one fails here too.
+        harvest_requirements(md_text, name)
+    blocks =[m.group(1).rstrip('\n') for m in _FENCE_RE.finditer(md_text)]
     if lower:
         blocks = [lower_doc_comments(b, name) for b in blocks]
     body = '\n\n'.join(blocks).rstrip('\n')

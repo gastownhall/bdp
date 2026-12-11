@@ -12,6 +12,11 @@ earlier history.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Requirements move to Markdown headings** (Donna, 2026-12-10). Each requirement is now a
+  `[id] Title` heading in its declaration's `Requirements` section, replacing the ` ```yaml `
+  block (`id` / `type: requirement` / `applies-to`). Ids drop the `req.` prefix:
+  `req.reflect-pure` is now `reflect-pure`. A requirement that governed two declarations sits in
+  its section's `Requirements`. Same 57 requirements, same text; no wire or schema change.
 - **`getMany` is renamed `showMany`, with CLI name `show`** (Donna, 2026-12-10), following core's
   `get` → `show`. The path is `stdlib/showMany`; `GetManyResult` and `GetManyHit` are now
   `ShowManyResult` and `ShowManyHit`, same members. `bd show <id>...` with several ids lands

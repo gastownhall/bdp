@@ -10,7 +10,7 @@ The `stdlib` package holds the shared types and cross-cutting operations that si
 
 This file is the source of truth. The generators read the declarations in the ` ```lumen! ` fences below, extracted in document order by `scripts/lumen-md-extract.py`. Everything outside those fences is prose and is not extracted. Inside the fences, every attribute is a `---` line of YAML (donnabox/lumen#47): `---: text` is a description (Markdown), and `---key: value` (no space after `---`) carries keyed metadata such as CLI hints. When it extracts the fences, `scripts/lumen-md-extract.py` lowers them to the one-line `/// key: value` form the generators read. That lowered form is also committed, generated, at `specs/generated/packages/stdlib.lumen`, for anyone who generates from it.
 
-Each declaration follows one layout: a heading naming it; a sentence or two of prose introducing it; its fence, which opens with the declaration's own short `---:` description and in which each field, parameter, union option and return clause carries its own `---:` description; then free-form prose. What a conforming service must do is stated separately, in the **requirements** that follow. A requirement is a prose section introduced by a ` ```yaml ` block carrying its `id`, `type: requirement`, and `applies-to` (the declarations it governs). Each one names a single testable constraint.
+Each declaration follows one layout: a heading naming it; a sentence or two of prose introducing it; its fence, which opens with the declaration's own short `---:` description and in which each field, parameter, union option and return clause carries its own `---:` description; then free-form prose. What a conforming service must do is stated separately, in the declaration's **Requirements** section: one heading per requirement, reading `[id] Title`, with the requirement's text below it. The id is the requirement's stable name; rewording the title or the text keeps it. A Requirements section under a section heading rather than a declaration applies to the declarations of that section. Each requirement names a single testable constraint.
 
 ## §1 background: where the annotation model comes from
 
@@ -71,43 +71,21 @@ abstract type Annotation is Bead {
 }
 ```
 
-```yaml
-id: req.annotation-rev-neutral
-type: requirement
-applies-to: ["#Annotation"]
-```
+#### Requirements
 
-### Annotations never touch their target's revision
+##### [annotation-rev-neutral] Annotations never touch their target's revision
 
 Writing, editing or removing an Annotation NEVER advances its `target`'s revision, emits NO change event on the target, and NEVER enters the target's content hash. This holds because the write does not touch the target: the Annotation is a separate resource, and the target does not name it.
 
-```yaml
-id: req.annotation-own-revision
-type: requirement
-applies-to: ["#Annotation"]
-```
-
-### An annotation has its own history
+##### [annotation-own-revision] An annotation has its own history
 
 The Annotation has its own identity, revision history and provenance. Its own revision advances normally, and its own write does emit a change event on the Annotation.
 
-```yaml
-id: req.annotation-soft-target
-type: requirement
-applies-to: ["#Annotation"]
-```
-
-### The target is a soft reference
+##### [annotation-soft-target] The target is a soft reference
 
 `target` is a soft reference ([[core.lumen#rel]]): a plain `ref<resource>` body property, not the structural `source`/`target` of a `rel<>`. It tolerates a retired target and resolves to the target's tombstone. An Annotation never cascades or restricts its target's retirement.
 
-```yaml
-id: req.annotation-computed-projection
-type: requirement
-applies-to: ["#Annotation"]
-```
-
-### A target sees its annotations by reverse lookup
+##### [annotation-computed-projection] A target sees its annotations by reverse lookup
 
 An Annotation is not a field on its target. A target's view of its annotations is a computed projection (see `issue`'s `labels` and `comments`), computed by walking `target` in reverse.
 
@@ -135,63 +113,29 @@ type Comment is Annotation {
 
 A target may carry many Comments. Threading is an overlay on the flat list: because a reply keeps pointing at the same target as its parent, a target's comments are still one reverse lookup on `target`.
 
-```yaml
-id: req.comment-author-computed
-type: requirement
-applies-to: ["#Comment"]
-```
+#### Requirements
 
-### The author comes from provenance
+##### [comment-author-computed] The author comes from provenance
 
 `author` is a computed projection of the creating actor, taken from the Comment's own provenance. It is server-attributed and read-only, and it is not a client write input: there is no `author` parameter on the create. The service records the authenticated actor and surfaces it here, mirroring `issue`'s computed `createdBy`.
 
-```yaml
-id: req.comment-no-natural-key
-type: requirement
-applies-to: ["#Comment"]
-```
-
-### Comments have no natural key
+##### [comment-no-natural-key] Comments have no natural key
 
 Two Comments on the same target are distinct resources, each with its own id and history.
 
-```yaml
-id: req.comment-edit-revision
-type: requirement
-applies-to: ["#Comment"]
-```
-
-### An edit is a new revision of the Comment
+##### [comment-edit-revision] An edit is a new revision of the Comment
 
 A Comment keeps its own revision stream, so an edit is observable as a new revision of the Comment (the "edited" affordance), while remaining rev-neutral to its target (principle 1).
 
-```yaml
-id: req.comment-reply-shares-target
-type: requirement
-applies-to: ["#Comment"]
-```
-
-### A reply shares its parent's target
+##### [comment-reply-shares-target] A reply shares its parent's target
 
 A reply keeps `target` pointing at the same target as its parent; a reply's parent MUST share that target. This MUST is a service-enforced input-defense invariant on the write path. Creating or annotating a `Comment` whose `inReplyTo` names a parent with a different `target` faults `invalid-parameter` (400). `addComment` exposes no `inReplyTo`, so it cannot violate this; the guard covers the generic create path.
 
-```yaml
-id: req.comment-reply-dangles
-type: requirement
-applies-to: ["#Comment"]
-```
-
-### A reply survives its parent
+##### [comment-reply-dangles] A reply survives its parent
 
 `inReplyTo` dangles like any soft ref: a reply survives its parent's retirement.
 
-```yaml
-id: req.comment-order
-type: requirement
-applies-to: ["#Comment"]
-```
-
-### Comments order by birth time, then id
+##### [comment-order] Comments order by birth time, then id
 
 Comments under one target order by the (`createdAt`, `id`) keyset. `createdAt` is birth time ([[core.lumen#rep]]), populated by the service, so it is always present and the keyset is total. It is fixed across edits, so editing a comment never reshuffles posting order; it is not the revision's commit time. `id` breaks ties between comments created at the same instant.
 
@@ -217,23 +161,13 @@ type Label is Annotation {
 
 **The 0.2.4 plan.** Core will gain a resource natural-key modifier, the resource analogue of rel `unique`. It derives the id deterministically from a declared key tuple, which may mix ref and value properties (for example `unique(target, name)`). That makes the key a core invariant and restores the replica guarantee. The key tuple is written explicitly here so the 0.2.4 switch is mechanical: the 0.2.3 package-layer guard simply retires once core carries the key.
 
-```yaml
-id: req.label-key-upsert
-type: requirement
-applies-to: ["#Label"]
-```
+#### Requirements
 
-### Adding an existing label upserts
+##### [label-key-upsert] Adding an existing label upserts
 
 Core has no resource-level natural-key primitive (`unique` is defined for `rel<>` only, deriving the id from `source` and `target`). So for 0.2.3 the at-most-one-per-(`target`, `name`) rule is enforced at the package and operation layer, not by a core-derived id. Adding a label with an existing (`target`, `name`) UPSERTS onto the existing Label rather than minting a second, and a service MUST NOT surface two Labels with the same (`target`, `name`) on one target.
 
-```yaml
-id: req.label-replica-gap
-type: requirement
-applies-to: ["#Label"]
-```
-
-### No same-key replica guarantee in 0.2.3
+##### [label-replica-gap] No same-key replica guarantee in 0.2.3
 
 Because the id is not derived from the key, 0.2.3 does NOT get the guarantee that rel `unique` gives `Dependency`, that the same key always resolves to one id. Concurrent adds of the same key on separate replicas may briefly produce two ids, which a later reconcile collapses.
 
@@ -309,13 +243,9 @@ The scope's `EnumerateCaps.conditions` ([[core.lumen#EnumerateCaps]]) bound the 
 
 A condition on a member a resource lacks does not match that resource ([[core.lumen#listCondition]]), and that holds for `ne` too. So `ne` never matches a resource without the member. To ask "is not", counting resources that lack the member, write `not` over `eq`.
 
-```yaml
-id: req.queryexpr-wire-encoding
-type: requirement
-applies-to: ["#QueryExpr"]
-```
+##### Requirements
 
-#### How a `QueryExpr` is encoded
+###### [queryexpr-wire-encoding] How a `QueryExpr` is encoded
 
 A `QueryExpr` is internally tagged with a `kind` discriminator, the convention of [[core.lumen#Outcome]] and [[core.lumen#listCondition]]: `{"kind":"all","of":[…]}`, `{"kind":"any","of":[…]}`, `{"kind":"not","expr":…}`, `{"kind":"cond","condition":<listCondition>}`, `{"kind":"via","edge":…,"direction":"out"|"in","where"?:…}`. `cond.condition` carries a core `listCondition` verbatim, in the same kind-tagged, root-addressed `FieldPath` array encoding. So a flat `where: Filter` [c₁, c₂] is exactly `{"kind":"all","of":[{"kind":"cond","condition":c₁},{"kind":"cond","condition":c₂}]}`.
 
@@ -395,93 +325,49 @@ GET /…the channel's id…/-/pull?after=…the cursor…&limit=50
 { "items": [ { …a resource… }, { …a resource… } ], "cursor": "…" }
 ```
 
-```yaml
-id: req.query-malformed
-type: requirement
-applies-to: ["#query"]
-```
+##### Requirements
 
-#### A malformed predicate faults
+###### [query-malformed] A malformed predicate faults
 
 `query` reads or faults: a malformed predicate faults `malformed-query`. There is no domain error.
 
-```yaml
-id: req.query-combinators
-type: requirement
-applies-to: ["#query", "#QueryExpr"]
-```
-
-#### Every combinator is accepted; `via` may be gated
-
-A service advertising `query` MUST accept every boolean combinator (`all`, `any`, `not`, `cond`). `via` traversal MAY be separately capability-gated, and faults `query-capability-unsupported` when the service does not offer it.
-
-```yaml
-id: req.query-checked-on-call
-type: requirement
-applies-to: ["#query"]
-```
-
-#### Arguments are checked on the call
+###### [query-checked-on-call] Arguments are checked on the call
 
 A malformed or unsupported argument faults on the **call**, and no channel is made. It never faults later, on a `pull`. A `scope` left out is `null`: the store being addressed.
 
-```yaml
-id: req.query-safe
-type: requirement
-applies-to: ["#query"]
-```
-
-#### The call is a read and may be retried
+###### [query-safe] The call is a read and may be retried
 
 The operation reads; the only thing it may make is its own channel. A client MAY send the call again after a lost reply. Each call makes its own channel, and a channel that is never read is the service's to retire.
 
-```yaml
-id: req.query-result
-type: requirement
-applies-to: ["#query"]
-```
-
-#### The reply carries the first resources, and a channel and cursor only when more remain
+###### [query-result] The reply carries the first resources, and a channel and cursor only when more remain
 
 `items` holds the first matching resources, in order, at most `limit`. The scope's `EnumerateCaps.maxLimit` ([[core.lumen#EnumerateCaps]]) bounds `limit`, and a call without `limit` gets the size core `enumerate` would give. `limit: 0` sends no resources and always opens the channel; a `limit` below `0` faults `invalid-parameter` (`400`) on the call.
 
 `channel` is present exactly when resources remain after `items`, or when `limit` is `0`. With it comes `cursor`, the position in the channel just after `items` (absent when `items` is empty), so the caller continues with `pull` and `after` set to it. An absent `channel` means `items` is the whole result, and the service makes no channel. A service SHOULD do no work for the channel until it is first read, since a caller that wanted only the first resources never reads it.
 
-```yaml
-id: req.query-channel
-type: requirement
-applies-to: ["#query"]
-```
-
-#### The channel carries the whole result, and ends
+###### [query-channel] The channel carries the whole result, and ends
 
 `channel` refers to a finite `source` channel that the service creates for the call, as Core allows an operation to return one ([[core.lumen#pull]]). It carries one event for each matching resource, in order, from the first, so its first events are the resources in `items` and the reply's `cursor` points just past them. Each event is the resource's representation itself, projected under `select`, with nothing wrapped around it, so the `items` of a `Page` of this channel are what the reply's `items` holds. The `Page` does not carry `head`. A `pull` with neither `after` nor `from` starts at the channel's first event. `EnumerateCaps.maxLimit` bounds `limit` on a `pull` of this channel too.
 
 The channel ends after its last event, as Core states for a finite channel ([[core.lumen#pull]]). The channel's id is the service's to choose and is opaque to the caller. A cursor of this channel means nothing without the channel's id: a client that hands a cursor to its user to resume with hands over both.
 
-```yaml
-id: req.query-fixed
-type: requirement
-applies-to: ["#query"]
-```
-
-#### A delivered position is fixed
+###### [query-fixed] A delivered position is fixed
 
 Once a position has been delivered it is fixed: a later read of that position delivers the same resource, at the same place in the order. The resources in the reply's `items` are delivered: a `pull` from the channel's beginning delivers them again, at the same positions. Positions not yet delivered are not fixed. So a service has a choice. It MAY settle the whole result at the call (the matching resources and their order) and project each page as it is read. Or it MAY work the result out as the caller reads, keeping only what it has delivered.
 
 A later read of a delivered position MAY carry the representation first delivered or the resource's current one. Whether a resource written while the read is in progress appears is not specified, as it is not for core `enumerate`.
 
-```yaml
-id: req.query-transient
-type: requirement
-applies-to: ["#query"]
-```
-
-#### The channel is transient
+###### [query-transient] The channel is transient
 
 The channel is `Ephemeral` ([[core.lumen#StorageClass]]), so it is never exported. An ended channel stays readable until the service retires it; the service MAY retire it once it has ended, or when it has gone unread for a time the service chooses. A `pull` of a retired channel faults `resource-erased` (`410`), and the caller invokes the operation again.
 
 The caller that made the channel can read it. Whether any other caller can is the service's choice; a read it refuses faults `forbidden` (`403`).
+
+#### Requirements
+
+##### [query-combinators] Every combinator is accepted; `via` may be gated
+
+A service advertising `query` MUST accept every boolean combinator (`all`, `any`, `not`, `cond`). `via` traversal MAY be separately capability-gated, and faults `query-capability-unsupported` when the service does not offer it.
 
 ### §2.2 `search`
 
@@ -563,35 +449,21 @@ fn search(
   -> [ SearchHit ]
 ```
 
-```yaml
-id: req.search-modes
-type: requirement
-applies-to: ["#search", "#SearchMode"]
-```
+##### Requirements
 
-#### Lexical is the floor
+###### [search-not-paged] Search is bounded, not paged
+
+`search` returns a ranked `[SearchHit]` bounded by `limit`. It is NOT a `feed<Resource>` sequence and does NOT use the `Page` cursor envelope, because a caller wants the top matches, not a resumable full stream. `graph`'s `Subgraph` is likewise a bounded structure, not a `Page`. The unified `Page` read envelope ([[core.lumen#Page]]) covers only the ordered, resumable reads (`list`, `query`, `pull`, `revisions`, `export`). Cursoring `search` is a possible future extension, not v0.
+
+#### Requirements
+
+##### [search-modes] Lexical is the floor
 
 `search` reads or faults, with no domain error. `lexical` is the floor every `search` service offers. Requesting a `mode` the service does not advertise faults `search-mode-unsupported`.
 
-```yaml
-id: req.search-score-scope
-type: requirement
-applies-to: ["#search", "#SearchHit"]
-```
-
-#### Scores rank one response only
+##### [search-score-scope] Scores rank one response only
 
 Scores order one response. They are not comparable across calls or services.
-
-```yaml
-id: req.search-not-paged
-type: requirement
-applies-to: ["#search"]
-```
-
-#### Search is bounded, not paged
-
-`search` returns a ranked `[SearchHit]` bounded by `limit`. It is NOT a `feed<Resource>` sequence and does NOT use the `Page` cursor envelope, because a caller wants the top matches, not a resumable full stream. `graph`'s `Subgraph` is likewise a bounded structure, not a `Page`. The unified `Page` read envelope ([[core.lumen#Page]]) covers only the ordered, resumable reads (`list`, `query`, `pull`, `revisions`, `export`). Cursoring `search` is a possible future extension, not v0.
 
 ### §2.3 `graph`
 
@@ -688,25 +560,17 @@ fn graph(
 
 `bd graph`.
 
-```yaml
-id: req.graph-breadth-first
-type: requirement
-applies-to: ["#graph", "#Subgraph"]
-```
+##### Requirements
 
-#### Traversal terminates on cycles
-
-`graph` reads or faults, with no domain error. Traversal is breadth-first and visits each node once, so a cyclic graph terminates, and a cycle-closing edge is still emitted.
-
-```yaml
-id: req.graph-depth-bound
-type: requirement
-applies-to: ["#graph"]
-```
-
-#### Too deep faults rather than truncating
+###### [graph-depth-bound] Too deep faults rather than truncating
 
 `depth` is bounded by the advertised `maxGraphDepth`. A request above it faults `graph-depth-exceeded` rather than silently truncating.
+
+#### Requirements
+
+##### [graph-breadth-first] Traversal terminates on cycles
+
+`graph` reads or faults, with no domain error. Traversal is breadth-first and visits each node once, so a cyclic graph terminates, and a cycle-closing edge is still emitted.
 
 ### §2.4 `batch`
 
@@ -736,13 +600,9 @@ type BatchItem = {
 
 - `arguments` — Its inputs, in the same name/value shape as [[core.lumen#Request]]. They carry every input, including the subject or target resource as a named value.
 
-```yaml
-id: req.batchitem-no-target-field
-type: requirement
-applies-to: ["#BatchItem"]
-```
+##### Requirements
 
-#### The target is an ordinary argument
+###### [batchitem-no-target-field] The target is an ordinary argument
 
 There is NO separate `target` field. A resource-targeted op names its subject as an ordinary argument (`{"name":"issue","value":{"id":"a"}}`), exactly as `call`'s `Request.arguments` does, so the generic router needs no per-op knowledge of which argument is the target. The CLI MAY map a positional target onto the right named argument using the op's `cli` hints.
 
@@ -786,55 +646,29 @@ command batch(
 
 - `atomic` — `false` (the default) runs the items independently and best-effort: each result stands alone, and partial success is normal. `true` runs them in one transaction: all commit or none.
 
-```yaml
-id: req.batch-transport-status
-type: requirement
-applies-to: ["#batch", "#BatchResult"]
-```
+##### Requirements
 
-#### The HTTP status describes the transport
-
-The call returns `200` with one `BatchResult` per item, keyed by `id`. The HTTP status reports the batch transport, never an item's fate; read each item's `outcome`.
-
-```yaml
-id: req.batch-atomic-rollback
-type: requirement
-applies-to: ["#batch"]
-```
-
-#### An atomic batch commits all or nothing
+###### [batch-atomic-rollback] An atomic batch commits all or nothing
 
 In an atomic batch, if any item settles as other than `success`, NOTHING commits. Every result reports either the triggering `failure` or `fault`, or, for the siblings rolled back, `canceled { reason: "rolled-back" }`. So "did the batch commit?" is exactly "is every outcome a success?".
 
-```yaml
-id: req.batch-whole-request-fault
-type: requirement
-applies-to: ["#batch"]
-```
-
-#### Whole-request faults are bare Problems
+###### [batch-whole-request-fault] Whole-request faults are bare Problems
 
 A whole-request fault (malformed, or past `maxBatch`) faults with a bare `Problem` and returns no results: past `maxBatch` is `limit-exceeded`, a nested `stdlib/batch` item is `nested-batch-unsupported`, and `atomic: true` before the atomic lowering lands is `atomic-unsupported`.
 
-```yaml
-id: req.batch-item-faults-wrapped
-type: requirement
-applies-to: ["#batch", "#BatchResult"]
-```
-
-#### Item faults are wrapped in an Outcome
-
-A failing item's `outcome` is the `fault`, `failure` or `canceled` arm (`{"kind":"fault","problem":…}`), because `batch`, like `call`, reports each result as an `Outcome`. This differs from a direct `fn` or primitive call, which faults out-of-band as a bare `Problem` with no `Outcome` envelope.
-
-```yaml
-id: req.batch-single-scope
-type: requirement
-applies-to: ["#batch"]
-```
-
-#### One scope per batch
+###### [batch-single-scope] One scope per batch
 
 In v0.2, items target one scope; cross-scope batching is out of scope.
+
+#### Requirements
+
+##### [batch-transport-status] The HTTP status describes the transport
+
+The call returns `200` with one `BatchResult` per item, keyed by `id`. The HTTP status reports the batch transport, never an item's fate; read each item's `outcome`.
+
+##### [batch-item-faults-wrapped] Item faults are wrapped in an Outcome
+
+A failing item's `outcome` is the `fault`, `failure` or `canceled` arm (`{"kind":"fault","problem":…}`), because `batch`, like `call`, reports each result as an `Outcome`. This differs from a direct `fn` or primitive call, which faults out-of-band as a bare `Problem` with no `Outcome` envelope.
 
 ### §2.5 `count`
 
@@ -862,13 +696,9 @@ fn count(
 
 It is the aggregate reduction of `query` and `enumerate`, and the op `issue` §2.A's `count` verb lowers to. `bd count`.
 
-```yaml
-id: req.count-predicate
-type: requirement
-applies-to: ["#count"]
-```
+##### Requirements
 
-#### What `count` accepts
+###### [count-predicate] What `count` accepts
 
 `count` reads or faults, with no domain error. `where` is the full `QueryExpr`. A service offering only base `enumerate` MAY accept a flat `Filter` (a degenerate `all` of `cond`s) and fault `query-capability-unsupported` on richer predicates.
 
@@ -905,41 +735,11 @@ A plain batch of `show`s loses which ids were absent, and loses which alias reso
 
 Its CLI name is `show`, so `bd show <id>...` with several ids lands here.
 
-```yaml
-id: req.getmany-partition
-type: requirement
-applies-to: ["#showMany", "#MissingRef"]
-```
+##### Requirements
 
-#### How a ref is partitioned
-
-A ref is partitioned by how it resolves, as [[core.lumen#show]] resolves it:
-
-- A ref that resolves is a `found` hit. That includes a pinned `rev` naming a tombstone revision, or a pinned earlier live revision.
-- An unpinned ref whose target is retired is `missing` with `retired: true` (the 410 case).
-- A ref that does not resolve (never existed, or a pinned `rev` that does not exist) is `missing` without `retired` (the 404 case).
-
-On a `reusable` or `unversioned` scope, retired and never-existed collapse, so `retired` is unreachable there, exactly as core `show`'s 410 is.
-
-```yaml
-id: req.getmany-whole-request-fault
-type: requirement
-applies-to: ["#showMany"]
-```
-
-#### Only whole-request errors fault
+###### [getmany-whole-request-fault] Only whole-request errors fault
 
 `showMany` raises a `Problem` only for a whole-request error: malformed input, past `maxBatch` (`limit-exceeded`), or a ref naming a scope other than the call's (`showMany` is single-scope). An absent or retired ref is NEVER a whole-request fault.
-
-```yaml
-id: req.getmany-order-and-snapshot
-type: requirement
-applies-to: ["#showMany", "#ShowManyResult"]
-```
-
-#### Order, duplicates and one snapshot
-
-`found` and `missing` preserve request order, and a duplicate ref resolves once and appears once. Every hit is read against one consistent snapshot. The read is not resumable, and it is bounded by `maxBatch`.
 
 #### `ShowManyResult`
 
@@ -996,6 +796,22 @@ type MissingRef = {
 
 - `retired` — True when the target is retired (a tombstone, unpinned 410); absent when the target or pinned revision does not exist (404).
 
+#### Requirements
+
+##### [getmany-partition] How a ref is partitioned
+
+A ref is partitioned by how it resolves, as [[core.lumen#show]] resolves it:
+
+- A ref that resolves is a `found` hit. That includes a pinned `rev` naming a tombstone revision, or a pinned earlier live revision.
+- An unpinned ref whose target is retired is `missing` with `retired: true` (the 410 case).
+- A ref that does not resolve (never existed, or a pinned `rev` that does not exist) is `missing` without `retired` (the 404 case).
+
+On a `reusable` or `unversioned` scope, retired and never-existed collapse, so `retired` is unreachable there, exactly as core `show`'s 410 is.
+
+##### [getmany-order-and-snapshot] Order, duplicates and one snapshot
+
+`found` and `missing` preserve request order, and a duplicate ref resolves once and appears once. Every hit is read against one consistent snapshot. The read is not resumable, and it is bounded by `maxBatch`.
+
 ## §3. Surface-coverage operations
 
 Named entry points for the generic, portable data and analysis commands that the native `bd serve` surface offers beyond core and `issue`. They were drafted from a handler-by-handler read.
@@ -1025,33 +841,17 @@ type KvEntry is Bead {
 
 It is modelled as a **resource**, so it needs no new ops. `show`, `put`, `enumerate` and `delete` are the generic primitives, and the CLI maps `kv get`, `kv set`, `kv list` and `kv clear` onto them. It is distinct from the `ops` package's `config`, which holds operational settings: `kv` is user data.
 
-```yaml
-id: req.kv-config-disjoint
-type: requirement
-applies-to: ["#KvEntry"]
-```
+#### Requirements
 
-### `kv` and configuration never share keys
+##### [kv-config-disjoint] `kv` and configuration never share keys
 
 `kv` and `ops` configuration MUST NOT share keys.
 
-```yaml
-id: req.kv-reserved-namespaces
-type: requirement
-applies-to: ["#KvEntry"]
-```
-
-### Reserved namespaces are refused
+##### [kv-reserved-namespaces] Reserved namespaces are refused
 
 The `id` is the key, and `value` is opaque text. Reserved key namespaces (`memory.*`, `sync.*`, `config.*` and others) are refused.
 
-```yaml
-id: req.kv-ordinary-resource
-type: requirement
-applies-to: ["#KvEntry"]
-```
-
-### A kv entry is an ordinary resource
+##### [kv-ordinary-resource] A kv entry is an ordinary resource
 
 A `KvEntry` is an ordinary resource, with its own revision and provenance. It is not ephemeral unless stored that way.
 
@@ -1082,13 +882,9 @@ fn stale(
 
 It is a named entry point over `query` that builds the `updatedAt`-age predicate, so callers need not write it by hand. It works over any resource that carries an `updatedAt`.
 
-```yaml
-id: req.stale-generic-predicate
-type: requirement
-applies-to: ["#stale"]
-```
+##### Requirements
 
-#### Only the age predicate lives here
+###### [stale-generic-predicate] Only the age predicate lives here
 
 `stale` reads or faults. The generic predicate is `updatedAt` age only. A package MAY refine it in its own `stale`-flavoured op; `issue`, for example, also excludes actively leased or claimed work and filters by status. Those refinements do not live here.
 
@@ -1121,26 +917,6 @@ fn duplicates(
   ---: The duplicate groups, each with at least two members.
   -> [ DuplicateGroup ]
 ```
-
-```yaml
-id: req.duplicates-grouping
-type: requirement
-applies-to: ["#duplicates", "#DuplicateGroup"]
-```
-
-#### What makes a duplicate group
-
-`duplicates` is read-only. It groups resources that share an identical tuple over `fields`, and a group has at least two members. `fields` is required unless the scoped type declares a content key.
-
-```yaml
-id: req.duplicates-never-merge
-type: requirement
-applies-to: ["#duplicates", "#similar"]
-```
-
-#### Detection never merges
-
-`duplicates` does not merge; merging is a package op.
 
 #### `DuplicateGroup`
 
@@ -1191,33 +967,13 @@ fn similar(
   -> [ SimilarPair ]
 ```
 
-```yaml
-id: req.similar-modes
-type: requirement
-applies-to: ["#similar"]
-```
+##### Requirements
 
-#### Lexical is the floor; unoffered modes fault
+###### [similar-modes] Lexical is the floor; unoffered modes fault
 
 `similar` is read-only. `mode` must be one of the service's advertised `similarityModes`: `lexical` is the floor, and `semantic` is available where offered. An unoffered mode faults `similarity-mode-unsupported`.
 
-```yaml
-id: req.similar-score-scope
-type: requirement
-applies-to: ["#similar", "#SimilarPair"]
-```
-
-#### Scores rank one response only
-
-Scores order one response only.
-
-```yaml
-id: req.similar-external-model
-type: requirement
-applies-to: ["#similar"]
-```
-
-#### A semantic mode may call out
+###### [similar-external-model] A semantic mode may call out
 
 A `semantic` mode MAY call an external model. A service that will not do that simply omits the mode.
 
@@ -1241,6 +997,20 @@ type SimilarPair = {
   reason?: string
 }
 ```
+
+#### Requirements
+
+##### [duplicates-grouping] What makes a duplicate group
+
+`duplicates` is read-only. It groups resources that share an identical tuple over `fields`, and a group has at least two members. `fields` is required unless the scoped type declares a content key.
+
+##### [duplicates-never-merge] Detection never merges
+
+`duplicates` does not merge; merging is a package op.
+
+##### [similar-score-scope] Scores rank one response only
+
+Scores order one response only.
 
 ### §3.4 `lint`
 
@@ -1268,23 +1038,13 @@ fn lint(
   -> [ LintResult ]
 ```
 
-```yaml
-id: req.lint-read-only
-type: requirement
-applies-to: ["#lint"]
-```
+##### Requirements
 
-#### Lint reports and never fixes
+###### [lint-read-only] Lint reports and never fixes
 
 `lint` is read-only: it reports and never mutates. A clean resource yields no findings.
 
-```yaml
-id: req.lint-rules-from-types
-type: requirement
-applies-to: ["#lint"]
-```
-
-#### Rules come from the types
+###### [lint-rules-from-types] Rules come from the types
 
 The rule source is type-declared metadata: a package ships its rules on its types. `stdlib` supplies the engine, not the rules.
 
@@ -1348,65 +1108,15 @@ The cascade behaviour and the guards are exactly `delete`'s ([[core.lumen#delete
 
 `refs` names the targets; the other parameters are described in the declaration.
 
-```yaml
-id: req.deletemany-per-target-delete
-type: requirement
-applies-to: ["#deleteMany"]
-```
+##### Requirements
 
-#### Each target is retired as by `delete`
+###### [deletemany-per-target-delete] Each target is retired as by `delete`
 
 Each target is retired as by [[core.lumen#delete]]: a tombstone revision (`retired: true`, `body: null`), idempotent, with the same `cascade` semantics applied per target ([[core.lumen#rel]], [[core.lumen#delete]]).
 
-```yaml
-id: req.deletemany-cascade
-type: requirement
-applies-to: ["#deleteMany", "#DeleteOutcome"]
-```
-
-#### Restrict by default; cascade reaps
-
-With `cascade` false or absent, each target is RESTRICTED: a target with a `cascade`-typed structural dependent settles `blocked` (reason `referential-integrity`), and does NOT abort its siblings. `cascade: true` reaps those dependents transitively, listed per target in `retired`. A `dangle`-typed reference is unaffected. There is NO soft-reference disposition: a `ref<T>` body property always dangles in 0.2.3 ([[core.lumen#rel]]).
-
-```yaml
-id: req.deletemany-guards
-type: requirement
-applies-to: ["#deleteMany"]
-```
-
-#### Guards apply to the requested refs only
+###### [deletemany-guards] Guards apply to the requested refs only
 
 The guards match the `delete` primitive, and apply to the explicitly requested `refs`, not to cascaded dependents. `precondition` filters each target. `ifRevision` is single-ref only: supplied with `len(refs) ≠ 1`, it faults `400` (malformed). A target failing `precondition` or `ifRevision` settles `blocked`; that is not a whole-request fault.
-
-```yaml
-id: req.deletemany-best-effort
-type: requirement
-applies-to: ["#deleteMany", "#DeleteOutcome"]
-```
-
-#### One outcome per target, best-effort
-
-The call settles each ref as a `DeleteOutcome` (`200`, one per requested target, in request order). It is best-effort: a `blocked` or `not-found` target does not abort its siblings, so partial commit is normal; read each outcome's `status`. That is unlike its sibling [[#batch]], whose `atomic` form is all-or-nothing. `DeleteOutcome` is a deliberate per-ref lifecycle shape, not an `Outcome`.
-
-```yaml
-id: req.deletemany-dry-run
-type: requirement
-applies-to: ["#deleteMany", "#DeleteOutcome"]
-```
-
-#### A dry run computes everything and commits nothing
-
-`dryRun: true` computes the full outcome WITHOUT committing. A target that would be retired reports `would-delete`, with the set it would reap in `retired`. Others report `blocked`, `skipped` or `not-found`.
-
-```yaml
-id: req.deletemany-not-found
-type: requirement
-applies-to: ["#deleteMany", "#DeleteOutcome"]
-```
-
-#### A never-existed target is `not-found`
-
-A target that never existed settles `not-found`. On a `reusable` or `unversioned` scope it is indistinguishable from `skipped`, just as core `delete`'s 404 is unreachable there.
 
 #### `DeleteOutcome`
 
@@ -1443,6 +1153,24 @@ type DeleteOutcome = {
 
 `bd show` and `bd delete` route a **single** id to the core primitive (`show` returns `rep`, `delete` returns `DeleteResult`), and **multiple** ids to these `stdlib` ops (`showMany` returns `ShowManyResult`, `deleteMany` returns `[DeleteOutcome]`). The output shape follows the number of ids. A client whose scope does not advertise `stdlib` fans the multi-id form out to one core call per id, and builds the partition or outcome list itself.
 
+#### Requirements
+
+##### [deletemany-cascade] Restrict by default; cascade reaps
+
+With `cascade` false or absent, each target is RESTRICTED: a target with a `cascade`-typed structural dependent settles `blocked` (reason `referential-integrity`), and does NOT abort its siblings. `cascade: true` reaps those dependents transitively, listed per target in `retired`. A `dangle`-typed reference is unaffected. There is NO soft-reference disposition: a `ref<T>` body property always dangles in 0.2.3 ([[core.lumen#rel]]).
+
+##### [deletemany-best-effort] One outcome per target, best-effort
+
+The call settles each ref as a `DeleteOutcome` (`200`, one per requested target, in request order). It is best-effort: a `blocked` or `not-found` target does not abort its siblings, so partial commit is normal; read each outcome's `status`. That is unlike its sibling [[#batch]], whose `atomic` form is all-or-nothing. `DeleteOutcome` is a deliberate per-ref lifecycle shape, not an `Outcome`.
+
+##### [deletemany-dry-run] A dry run computes everything and commits nothing
+
+`dryRun: true` computes the full outcome WITHOUT committing. A target that would be retired reports `would-delete`, with the set it would reap in `retired`. Others report `blocked`, `skipped` or `not-found`.
+
+##### [deletemany-not-found] A never-existed target is `not-found`
+
+A target that never existed settles `not-found`. On a `reusable` or `unversioned` scope it is indistinguishable from `skipped`, just as core `delete`'s 404 is unreachable there.
+
 ### §3.6 `reflect`
 
 The member-introspection surface. It is the one new op in this increment. Everything it reads (the `PackageMember` base, its three refinements, and `isType` as membership) landed in core. The Package **bead** (install, `dependsOn`, `lock`) stays deferred to 0.2.4 (`experimental/package.lumen`).
@@ -1471,43 +1199,21 @@ fn reflect(
 
 It is a named entry point over `enumerate` of [[core.lumen#PackageMember]]. `memberType` is an `isType` filter over the three refinements, with absent meaning all three. `authority` filters on each member's own `packageAuthority` ([[core.lumen#PackageMember]]), so it does not depend on bindings: it catches every binding of one authoritative body. It is pure and safe, and rides [[core.lumen#call]] with no new wire. `bd reflect`.
 
-```yaml
-id: req.reflect-pure
-type: requirement
-applies-to: ["#reflect"]
-```
+##### Requirements
 
-#### Reflect only reads
+###### [reflect-pure] Reflect only reads
 
 `reflect` reads or faults, and is PURE: it reads member beads only, and writes nothing.
 
-```yaml
-id: req.reflect-filters
-type: requirement
-applies-to: ["#reflect"]
-```
-
-#### How the filters lower
+###### [reflect-filters] How the filters lower
 
 `memberType` selects the refinement: `"type"` is BeadType, `"operation"` is Operation, and `"channel"` is Channel. It lowers to a core `isType { type: <that refinement>, match: "is-a" }` condition ([[core.lumen#listCondition]]); absent returns all PackageMembers. `authority`, when given, is matched against each member's `packageAuthority` (an [[core.lumen#Authority]] URL); absent returns every authority in scope.
 
-```yaml
-id: req.reflect-result
-type: requirement
-applies-to: ["#reflect"]
-```
-
-#### Results are whole member beads
+###### [reflect-result] Results are whole member beads
 
 The result carries whole [[core.lumen#PackageMember]] beads. The caller reads `memberName` and, depending on the refinement, `bodySchema`, `signature` or the channel schemas. A `select?` projection rides the generic `enumerate` path and is not re-declared here.
 
-```yaml
-id: req.reflect-addressing
-type: requirement
-applies-to: ["#reflect"]
-```
-
-#### Where a member is addressed
+###### [reflect-addressing] Where a member is addressed
 
 A reflected member is addressed at `/sys/packages/<binding>/<name…>`. `<binding>` is a local, rebindable alias for an authoritative body; it is NOT identity, since a member's identity is its `memberName`. `<name…>` is the hierarchical `memberName`. Two bindings are RESERVED: `-` (the local, ad-hoc authority, for unbound in-scope declarations) and `content` (IANA media types, exact match).
 
