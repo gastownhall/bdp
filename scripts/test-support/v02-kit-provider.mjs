@@ -492,7 +492,7 @@ export async function serveFixture(mutation = "none") {
       if (bytes > (mutation === "context-floor" ? 4095 : 4096)) fail(413, "request-too-large");
       if (!["GET", "HEAD", "POST"].includes(method)) fail(405, "capability-not-supported");
       const format =
-        url.searchParams.get("format") ??
+        url.searchParams.get("transport") ??
         (req.headers.accept === "application/jsonl"
           ? "jsonl"
           : req.headers.accept === "text/event-stream"
@@ -637,8 +637,8 @@ export async function serveFixture(mutation = "none") {
       } else if (url.pathname === "/-/enumerate") {
         // The scope's resources are enumerated behind the action fence (/-/enumerate).
         if (mutation === "extended-no-inventory") fail(503, "unavailable");
-        // The first answer is JSON only: `format=jsonl` and `sse` are refused (core.lumen.md#Transport).
-        if (["jsonl", "sse"].includes(req.headers.format ?? format)) fail(400, "invalid-parameter");
+        // The first answer is a JSON Page: `transport` is `pull`'s alone, so one sent here is not
+        // read (core.lumen.md#Transport).
         const where = JSON.parse(url.searchParams.get("where") ?? "[]");
         if (where.some((c) => c.kind !== "is-type" && !Array.isArray(c.field))) fail();
         // core enumerate `sort` carries a [SortKey] — `SortKey = { field: root-addressed FieldPath,

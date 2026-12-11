@@ -17,10 +17,10 @@
 //   projectionDropsIdentity  drops `id` and `type` when a selector omits them
 //   callerProvenanceOpen accepts a call's provenance carrying service-only fields and a principal's basis
 //   bareChannelPull      answers a bare GET of /sys/changes with the feed's events, not the channel (#649)
-//   jsonlIgnored         answers pull with format jsonl as a JSON page
-//   sseNotLive           answers pull with format sse as a JSON page
+//   jsonlIgnored         answers pull with transport jsonl as a JSON page
+//   sseNotLive           answers pull with transport sse as a JSON page
 //   sseIgnoresLastEventId  resumes a reconnect from the URL's after, not its Last-Event-ID
-//   enumerateJsonl       answers enumerate with format jsonl as JSON lines (#614)
+//   enumerateJsonl       answers enumerate with transport jsonl as JSON lines (#614)
 //   patchLiteralPaths    checks only the paths a patch names, not the representation it produces (#593)
 //   importRetiredFault   refuses a whole import 410 for one record onto a retired id (#452)
 //   oneShotPartial       advertises a window of 100, applies part of a one-shot import past it, then refuses it
@@ -320,9 +320,6 @@ export async function startReference({ variant } = {}) {
   const firstAnswerGuards = (req, url) => {
     if (url.searchParams.has("from"))
       fail(400, "invalid-parameter", "`from` applies only to a changefeed");
-    const format = req.headers.format;
-    if (format !== undefined && format !== "page")
-      fail(400, "invalid-parameter", "The first answer is JSON only");
   };
   // pull of a channel enumerate or revisions opened: page, jsonl or a finite sse stream; `after`
   // resumes, no `after` starts at the first value, `from` is refused (core.lumen.md#ReadRequest).
@@ -338,7 +335,7 @@ export async function startReference({ variant } = {}) {
       if (of !== n || !/^\d+$/.test(at ?? "")) fail(400, "invalid-parameter", "Unknown cursor");
       start = Number(at);
     }
-    const format = req.headers.format ?? "page";
+    const format = req.headers.transport ?? "page";
     if (format === "jsonl")
       return {
         status: 200,
@@ -772,7 +769,7 @@ export async function startReference({ variant } = {}) {
     };
   };
   const enumerate = (req, url, _p) => {
-    if (v("enumerateJsonl") && req.headers.format === "jsonl") {
+    if (v("enumerateJsonl") && req.headers.transport === "jsonl") {
       return {
         status: 200,
         type: "application/jsonl",
@@ -826,7 +823,7 @@ export async function startReference({ variant } = {}) {
     if (url.searchParams.has("after") && url.searchParams.has("from"))
       fail(400, "malformed-request", "`after` and `from` are exclusive");
     const format =
-      req.headers.format ?? (req.headers.accept === "text/event-stream" ? "sse" : "page");
+      req.headers.transport ?? (req.headers.accept === "text/event-stream" ? "sse" : "page");
     if (!["page", "jsonl", "sse"].includes(format))
       fail(400, "invalid-parameter", "Unknown transport");
     let start = 0;
@@ -879,9 +876,6 @@ export async function startReference({ variant } = {}) {
     };
   };
   const exportScope = (req, url, _p) => {
-    const format = req.headers.format;
-    if (format !== undefined && format !== "jsonl")
-      fail(400, "invalid-parameter", "export is jsonl only");
     if (url.searchParams.has("from"))
       fail(400, "invalid-parameter", "`from` applies only to a changefeed");
     if (url.searchParams.has("select"))
