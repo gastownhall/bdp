@@ -3800,7 +3800,7 @@ openapi:
     status: 200
     schema: ImportAck
   problem:
-    status: [400]
+    status: [400, 415]
 ---
 command import(
     ---: The scope to import into.
@@ -3851,8 +3851,10 @@ command import(
   cause), never a request-level fault — INCLUDING a non-tombstone record whose target id is
   RETIRED in the scope (the unpinned write a bare `put` would alone fault `410`): under `import`
   it is one `Conflicted` result and the load continues. A TOMBSTONE record is the distinct case —
-  it is APPLIED by minting the tombstone (below). So `import`'s only request-level fault stays
-  `400` — a malformed stream or a static-bound breach, not a per-record apply failure.
+  it is APPLIED by minting the tombstone (below). So `import`'s request-level faults stay
+  `400` — a malformed stream or a static-bound breach, not a per-record apply failure — and `415`
+  (`unsupported-media-type`) for a body that is not `application/jsonl`, including one that omits
+  `Content-Type` (present-or-fault, as for a direct `patch`; Appendix D.7).
 - TWO idempotencies ride import and MUST NOT be conflated. Resume-idempotency is protocol-level: a
   re-offered ordinal ≤ `acceptedThrough` is a no-op, independent of content. Content `dedup`
   ([[core.lumen#ImportStrategy]]) is a merge strategy: a record whose resource is already present
@@ -4745,7 +4747,7 @@ The body is the value alone; the context rides in the headers.
 | media type | used for |
 |---|---|
 | `application/json` | a value / one windowed page; a ServiceDescriptor |
-| `application/jsonl` | bulk stream (pull / export; push / import body) |
+| `application/jsonl` | bulk stream (pull / export; push / import body). For the `import` body it is REQUIRED, PRESENT-OR-FAULT as for a direct `patch`: an `import` whose `Content-Type` names another media type, or omits the header, faults `415` |
 | `text/event-stream` | live pull (SSE); the SSE event id is the cursor, so a reconnect's `Last-Event-ID` resumes exactly as `after`. A finite channel ends with an event named `end` ([[core.lumen#pull]]) |
 | `application/json-patch+json` | the direct `patch` body (RFC 6902). REQUIRED means PRESENT-OR-FAULT: a direct `patch` whose `Content-Type` names another media type, OR OMITS THE HEADER, faults `415`. Absence is not the lenient case — a requirement that bites only when you declare something else can be evaded by declaring nothing, and an omission must never downgrade a guarantee. The guarantee here is that RFC 7396 merge-patch is never silently applied; one mistake gets one fault, so a wrong OR missing media type is `415`. |
 | `application/vnd.bdp.envelope+json` | the OPTIONAL body-form spill body ([[core.lumen#Envelope]]): a POST `/{id}/-/{put\|patch\|delete}` carrying an over-budget guard |
@@ -4825,7 +4827,8 @@ The body is the value alone; the context rides in the headers.
 
 - **415** — `unsupported-media-type` — a direct `patch` body whose media type is not
   `application/json-patch+json`, or that omits `Content-Type` (a body-form patch under
-  `application/vnd.bdp.envelope+json` is exempt)
+  `application/vnd.bdp.envelope+json` is exempt); an `import` body whose media type is not
+  `application/jsonl`, or that omits `Content-Type`
 - **404** — `resource-not-found` — `show` of an absent resource, or `pull` of an absent channel; an unknown action to the right of the `/-/` fence
 
 ```lumen!

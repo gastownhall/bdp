@@ -716,7 +716,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     // whole-line Behavioural would be the half-true registration this ledger exists to stop (cf. the
     // no-change note above, and item 14's sibling partial below). The residual stays #430 item 12.
     Registration {
-        text: "`acceptedThrough` is the last PROCESSED record — applied OR rejected — NOT the last success. A `Conflicted` record counts toward `acceptedThrough`, so resume SKIPS it and never re-offers it; a dropped-and-resumed import converges to the same per-record fates as one uninterrupted call. A record the scope cannot apply is rejected PER-RECORD as `Conflicted` (`reason` naming the cause), never a request-level fault — INCLUDING a non-tombstone record whose target id is RETIRED in the scope (the unpinned write a bare `put` would alone fault `410`): under `import` it is one `Conflicted` result and the load continues. A TOMBSTONE record is the distinct case — it is APPLIED by minting the tombstone (below). So `import`'s only request-level fault stays `400` — a malformed stream or a static-bound breach, not a per-record apply failure.",
+        text: "`acceptedThrough` is the last PROCESSED record — applied OR rejected — NOT the last success. A `Conflicted` record counts toward `acceptedThrough`, so resume SKIPS it and never re-offers it; a dropped-and-resumed import converges to the same per-record fates as one uninterrupted call. A record the scope cannot apply is rejected PER-RECORD as `Conflicted` (`reason` naming the cause), never a request-level fault — INCLUDING a non-tombstone record whose target id is RETIRED in the scope (the unpinned write a bare `put` would alone fault `410`): under `import` it is one `Conflicted` result and the load continues. A TOMBSTONE record is the distinct case — it is APPLIED by minting the tombstone (below). So `import`'s request-level faults stay `400` — a malformed stream or a static-bound breach, not a per-record apply failure — and `415` (`unsupported-media-type`) for a body that is not `application/jsonl`, including one that omits `Content-Type` (present-or-fault, as for a direct `patch`; Appendix D.7).",
         disposition: Disposition::Waived,
         evidence: "PARTIAL, kept Waived. gastownhall/bdp#430 item 12 for the whole line. gastownhall/bdp#452 ruled the retired-target arm -- a non-tombstone record onto a RETIRED id is one `Conflicted` result, never a request-level `410` -- and that arm is now behaviourally exercised by import_retired_target_is_per_record_conflicted (id_model=Permanent only; it retires an id, confirms it reads back Erased, imports a live record onto it, and asserts a client 200 not a 410, a `conflicted` result whose `reason` names the erased target, the load CONTINUED past the conflict (an `accepted` arm plus the live record reads back), and tallies.conflicts records the id). NOT flipped to Behavioural because the line is five clauses and the case reaches ~one-and-a-half: acceptedThrough-is-last-PROCESSED, a Conflicted record COUNTS toward acceptedThrough so resume SKIPS it, a dropped-and-resumed import CONVERGES to the same per-record fates, a TOMBSTONE record is APPLIED by minting, and apply-failure for causes OTHER than a retired target are all unexercised. A whole-line Behavioural is the half-true registration this ledger exists to stop; the residual stays #430 item 12",
     },
@@ -2101,7 +2101,7 @@ mod tests {
         ("delete", &[400, 404, 409, 412]),
         ("export", &[400]),
         ("show", &[400, 404, 410]),
-        ("import", &[400]),
+        ("import", &[400, 415]),
         // `list` RETIRED: Core replaced it with `enumerate`, a channel factory at `/-/enumerate`
         // declaring the same single `400` (a bad `limit`, `sort` field or refused transport).
         ("enumerate", &[400]),
@@ -2163,7 +2163,9 @@ mod tests {
                 if removed.is_empty() { "(none)".into() } else { removed.join(", ") },
             );
         }
-        assert_eq!(actual.len(), 46, "the v0.2.3 surface is 46 rows (12 ops + 34 faults)");
+        // 46 -> 47: `import` declares `415` (`unsupported-media-type`), present-or-fault as for a
+        // direct `patch` (ruled 2026-12-11, #759 follow-up). Claimed by `import_wrong_media_type_415`.
+        assert_eq!(actual.len(), 47, "the v0.2.3 surface is 47 rows (12 ops + 35 faults)");
     }
 
     /// The STANDING GENERATOR WITNESS: the surface derived from the normative `core.lumen` source must

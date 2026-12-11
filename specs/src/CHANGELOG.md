@@ -15,6 +15,9 @@ Draft changes toward the next release (pre-1.0, status: draft).
   `authority`. The changefeed reports it as `Created` (its `inception` is `revive`), not
   `Updated`. A `precondition` sent with it is evaluated against the tombstone: `missing` matches
   a body field, and every other arm faults `412`.
+- **`import` declares `415` (#759).** An `import` body that is not `application/jsonl`, or that
+  omits `Content-Type`, faults `415` (`unsupported-media-type`), present-or-fault as for a direct
+  `patch`. The tier-1 surface gains one row (46 → 47).
 - **Round-trip fidelity covers `metadata` too (#793).** A scope returns `metadata` values exactly
   as given, or refuses the write `400` (`validation-failed`), as it already did for `body`.
 - **A filter on `authority` compares the served form (#794).** A filter value with no scope or a
