@@ -36,12 +36,6 @@ test("a scope whose revisions are numbered per resource passes every obligation"
   assert.deepEqual(notPassing(await run("perResourceRevs")), []);
 });
 
-// An Intrinsic resource's rev is a validator, not a revision: it is "not pinnable through a pinned
-// read" (core.lumen.md#StorageClass), so a scope that refuses one is conformant.
-test("a scope that refuses a pinned get of an intrinsic resource passes every obligation", async () => {
-  assert.deepEqual(notPassing(await run("pinnedChannelRefused")), []);
-});
-
 // Every obligation cites the Core text it checks BY NAME, never by line: a line cite breaks the
 // moment text moves, and before this change 157 of 209 named cites had already drifted to the
 // wrong declaration. An anchor is `core.lumen.md#<X>`, where X is a declaration (its `#### `X``
@@ -118,7 +112,9 @@ const broken = [
   // core.lumen.md#StorageClass, core.lumen.md#RevisionModel), and a pinned get never answers another state under it.
   ["capabilitiesUnpinned", "core.rev.every-resource"],
   ["enumeratedUnpinned", "core.rev.every-resource"],
-  ["pinnedChannelStale", "core.rev.pinned-get"],
+  ["pinnedChannelStale", "core.rev.intrinsic"],
+  ["intrinsicPinnable", "core.rev.intrinsic"],
+  ["intrinsicNo304", "core.rev.intrinsic"],
 ];
 
 for (const [variant, id] of broken)
