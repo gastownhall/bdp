@@ -1051,14 +1051,14 @@ A channel is a sequence of values. The values may be the members of a collection
 - `enumerate` — the current resources in this scope ([enumerate](#enumerate)).
 - `revisions` — the kept revisions of one resource ([revisions](#revisions)).
 
-Each answers in JSON with a `Page`: the first values in `items` and, only when more remain, a `channel` that holds the rest. The first values come back in the first response, so the caller can begin processing after one round trip, and a short result needs no more.
+Each answers in JSON with a `Page`: the first values in `items` and, when more remain, a `channel` that holds the whole sequence, from its first value, with a `cursor` that marks where `items` stops. The first values come back in the first response, so the caller can begin processing after one round trip, and a short result needs no more. Asked for `limit: 0`, a primitive sends no values and always opens the channel, for a caller that will hand the channel to other code.
 
 One window of a sequence: some values, and how to get the rest. It is the one answer shape for values handed back a window at a time, by a primitive or by an operation (§2.2.5):
 
-- **From `enumerate`, `revisions` or an operation,** a `Page` carries `channel` when more values remain. The caller `pull`s that channel for the rest, starting just after `items`.
+- **From `enumerate`, `revisions` or an operation,** a `Page` carries `channel` when more values remain, or when the caller asked for `limit: 0`. The channel holds the whole sequence, from its first value, and `cursor` marks where `items` stops. The caller continues with `pull` and `after` set to that cursor, exactly as for every later window. Code handed only the `channel` `pull`s it with no `after` and starts at the beginning.
 - **From `pull`,** a `Page` carries `cursor` while the channel continues: the next `pull` sends it as `after`. On an infinite channel it also carries `head: true` once caught up.
 
-A `Page` never carries both `cursor` and `channel`. With neither, nothing more follows. Its items may be values of any type; in 0.2.3 the primitives that open a channel answer with resources (`ResourcePage`).
+`cursor` means one thing everywhere: where the next `pull` of this sequence resumes. `channel` appears only on a first answer. With neither, nothing more follows. A `Page`'s items may be values of any type; in 0.2.3 the primitives that open a channel answer with resources (`ResourcePage`).
 
 <a id="Page"></a>
 
@@ -1078,12 +1078,12 @@ type Page<T> = {
 | Member | Type | Description |
 |---|---|---|
 | `items` | `[T]` | The values in this window, in order (`ChangeEvent` for the changefeed). |
-| `cursor?` | `Cursor` | Where the next `pull` resumes (its `after`); opaque. Never with `channel`. |
-| `channel?` | `ref<Channel>` | The channel holding the rest, read with `pull`; on a first answer only. Never with `cursor`. |
+| `cursor?` | `Cursor` | Where the next `pull` of this sequence resumes (its `after`); opaque. |
+| `channel?` | `ref<Channel>` | The channel holding the whole sequence from its first value, read with `pull`; on a first answer only. |
 | `head?` | `bool` | Caught up with an infinite sequence? |
 
 - `cursor` — Where the next `pull` resumes; opaque, bound to this stream and selection. Present while the sequence continues; ABSENT at the end of a finite sequence ([pull](#pull)); an infinite sequence always carries one.
-- `channel` — Present on the first answer of `enumerate`, `revisions` or an operation when values remain beyond `items`; absent when `items` holds them all.
+- `channel` — Present on the first answer of `enumerate`, `revisions` or an operation when values remain beyond `items`, or when `limit` is `0`; it holds the whole sequence from its first value. Absent when `items` holds every value.
 
 A `Page` whose items are (possibly projected) representations ([ProjectedResource](#ProjectedResource)), each shaped by the projection the opening request carried (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). It is the answer of `enumerate` and `revisions`, and each window of the channels they open. It means `Page<ProjectedResource>`, spelled out, because the schema generator does not yet carry a generic type's argument into the schema: written as `Page<ProjectedResource>`, its `items` would accept any value.
 
@@ -1107,8 +1107,8 @@ type ResourcePage = {
 | Member | Type | Description |
 |---|---|---|
 | `items` | `[ProjectedResource]` | The resources in this window, each a (possibly projected) representation ([ProjectedResource](#ProjectedResource)). |
-| `cursor?` | `Cursor` | Where the next `pull` resumes (its `after`); opaque. Never with `channel`. |
-| `channel?` | `ref<Channel>` | The channel holding the rest, read with `pull`; on a first answer only. Never with `cursor`. |
+| `cursor?` | `Cursor` | Where the next `pull` of this sequence resumes (its `after`); opaque. |
+| `channel?` | `ref<Channel>` | The channel holding the whole sequence from its first value, read with `pull`; on a first answer only. |
 | `head?` | `bool` | Caught up with an infinite sequence? |
 
 **Sequence types.** The values of a channel travel in one of three PATTERNS, each with exactly one wire shape:
@@ -1142,6 +1142,8 @@ Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stre
 > **Normative.** A channel is a resource (`rep<Channel>`, [Channel](#Channel)), so its absence and retirement resolve as `show`'s do: `pull` of an ABSENT channel faults `404` (`resource-not-found`), and `pull` of a RETIRED channel faults `410` (`resource-erased`) — distinct from `cursor-expired`, the other `410` (below the retention floor). Offering `pull` advertises the operation, not a channel inventory; which channels exist is discovered per-channel.
 
 > **Normative.** `pull` rides the ACTION FENCE at `GET /{channel}/-/pull` ([PathString](#PathString)), consistent with `call`. This disambiguates it from `show`: a bare `GET /{channel}` is a `show` that reads the channel's DESCRIPTOR (`rep<Channel>`), while `GET /{channel}/-/pull` reads the channel's EVENTS (its `feed<T>`). Because a Channel is a `show`-addressable resource, the descriptor read and the event read would otherwise be the same HTTP request; the fence separates them.
+
+> **Normative.** WHERE A PULL STARTS. With neither `after` nor `from`, `pull` starts at the first value the channel still holds: the beginning of a channel `enumerate`, `revisions` or an operation opened, and the oldest value still retained on the changefeed or a declared stream.
 
 > **Normative.** THE END OF A FINITE CHANNEL. A read that delivers the last event of a finite channel ([Channel](#Channel)) says so in its pattern's own terms, and nothing follows it. On `page` the `Page` carries NO `cursor`, as any finite sequence's last page does ([Page](#Page)). On `jsonl` the response carries no `BDP-Cursor` (D.6). On `sse` the service sends a final event named `end`, with no data, and closes the stream; a client that receives it does not reconnect. Until the channel has ended, and always on an infinite channel, a read carries its resume position: the `Page` has a `cursor`, and a `jsonl` response has `BDP-Cursor`.
 
@@ -1249,8 +1251,9 @@ type Ordinal is integer
 **Windows.** On the `page` pattern every response is a `Page` window `{ items, cursor?, channel?, head? }`:
 the sequence is the logical whole, and `Page` is its one-request window, so `pull` returns a
 Page, never a bare array. `enumerate` and `revisions` answer with a
-[[core.lumen#Page]] too, whose `channel` names the rest, and the later windows of that
-channel are `pull`ed as Pages, so every window has one shape. `export` is the exception: a bulk backup, it is a `jsonl` stream
+[[core.lumen#Page]] too, whose `channel` names the sequence and whose `cursor` marks where
+`items` stops; the later windows of that channel are `pull`ed as Pages, so every window has one
+shape. `export` is the exception: a bulk backup, it is a `jsonl` stream
 framed by `ExportBegin` and `ExportEnd`. A `cursor` resumes AFTER the window's last item
 (exclusive and opaque); it is ABSENT at the end of a finite sequence, never a `null` sentinel,
 and an infinite one always carries it. With `limit` absent a request returns the whole current
@@ -1451,7 +1454,7 @@ type Retention = union {
 
 An operation (§2.3) answers through `call`, and `call` carries one JSON value each way: the arguments in, the outcome out. A sequence type is a wire pattern, not a JSON value, so an operation does not declare `page<T>`, `jsonl<T>`, `sse<T>` or `feed<T>`, as its result or as a parameter: it never returns or receives JSONL, or any other sequence, directly. Those are for primitives.
 
-An operation with a sequence to hand back answers as `enumerate` does: it makes a finite channel that holds the sequence, and answers with a [Page](#Page): the first values and, when more remain, the channel (§2.2.1). The caller pulls the rest. An operation that takes a sequence in takes a `ref<Channel>` and pulls from it.
+An operation with a sequence to hand back answers as `enumerate` does: it makes a finite channel that holds the sequence, and answers with a [Page](#Page): the first values and, when more remain, the channel and the `cursor` where those values stop (§2.2.1). The caller pulls on from the cursor, or hands the channel to other code, which pulls it from the beginning. An operation that takes a sequence in takes a `ref<Channel>` and pulls from it.
 
 So an operation can:
 
@@ -1765,7 +1768,7 @@ So `GET /` is free to be the discovery signpost, and nothing collides with an id
 | discovery | `GET` | `/sys/capabilities` | live, per-deployment `Capabilities` (a `show` on a `/sys` bead) |
 | discovery | `GET` | `/bdp/openapi` | the static OpenAPI contract (RFC 8631 `service-desc`) |
 | show | `GET` | `/{id}` | `?include=`/`?omit=`/`?expand=` (or `?select=`) projection; `?revision=` time-travel |
-| enumerate | `GET` | `/-/enumerate` | enumerate the scope → a `Page` (the first resources + a channel for the rest) |
+| enumerate | `GET` | `/-/enumerate` | enumerate the scope → a `Page` (the first resources, the channel holding them all, and where they stop) |
 | create | `POST` | `/-/create` | body = the rep (`body: any`); fail-if-exists → `identity-taken` |
 | put | `PUT` | `/{id}` | `If-Match` (OCC) · `If-None-Match: *` (create-if-absent) · `?precondition=` (state guard) |
 | patch | `PATCH` | `/{id}` | `json-patch+json` body · `If-Match` · `?precondition=` |
@@ -1994,15 +1997,15 @@ return (`retired: true`, `body: null`) and is reachable by pinning that `Rev`.
 
 > **Open** — the CLIENT side of the recycled-id retry. A `reusable` scope must now > advertise a guard on `delete` ([IdModel](#IdModel)), so the mechanism is always > there; what is not yet stated is whether a client retrying a `delete` under `reusable` > MUST use it. Offering a guard does not oblige anyone to reach for it, and an unguarded > retry stays unsafe: A deletes X, the response is lost, B legitimately takes the freed > id, and A's retry destroys B's resource — reporting success, so A cannot learn it from > the result. `delete`'s idempotency makes the STATUS stable, never the effect. The > obligation would sit beside the reference rule in [IdModel](#IdModel). Note that on a > `reusable` scope the guard is the ONLY such instrument: the parallel safety net for a > reference, a pinned revision, does not exist there, because `reusable` requires > `unversioned` ([ScopeCapabilities](#ScopeCapabilities)). That makes the question sharper, not > softer — there is nothing else for a careful client to reach for.
 
-Enumerate the scope: its first current resources matching `where`, ordered by `sort` and projected by `select`, and a channel for the rest. `GET /-/enumerate`, with `POST` to the same address when the parameters outgrow the URL. Beside `GET /` (discovery), it is the scope's bootstrap read.
+Enumerate the scope: its first current resources matching `where`, ordered by `sort` and projected by `select`, and a channel holding them all. `GET /-/enumerate`, with `POST` to the same address when the parameters outgrow the URL. Beside `GET /` (discovery), it is the scope's bootstrap read.
 
 <a id="enumerate"></a>
 
 ### `enumerate`
 
-Enumerate the scope — its first matching resources, and a channel for the rest.
+Enumerate the scope — its first matching resources, and a channel holding them all.
 
-> **Normative.** A CHANNEL FACTORY. `enumerate` answers with a [Page](#Page): the first matching members in `items` and, when more remain, a `channel` holding the rest, read with `pull` ([pull](#pull)). The channel is a `source`, is `finite` and is `Ephemeral`, as an operation's result channel is ([call](#call)): a position it has delivered is fixed, it ends after its last member, and once ended it reads empty until the service retires it, after which a `pull` of it faults `410` (`resource-erased`). When every match fits in `items`, the answer names no channel. The service SHOULD do no work for the channel until it is first read. The `channel` reference's `id` is the channel's resource id: the caller reads it at `/{id}/-/pull`.
+> **Normative.** A CHANNEL FACTORY. `enumerate` answers with a [Page](#Page): the first matching members in `items` and, when more remain, a `channel` holding EVERY match from the first, read with `pull` ([pull](#pull)), with a `cursor`, the position in that channel just after `items`. The caller continues with `pull` and `after` set to that cursor; a `pull` with no `after` starts at the channel's first member. The channel is a `source`, is `finite` and is `Ephemeral`, as an operation's result channel is ([call](#call)): a position it has delivered is fixed, it ends after its last member, and once ended it reads empty until the service retires it, after which a `pull` of it faults `410` (`resource-erased`). When every match fits in `items`, the answer names no channel and no cursor. `limit: 0` asks for no members: `items` is empty, the answer always names a channel, and it carries no cursor. The service SHOULD do no work for the channel until it is first read. The `channel` reference's `id` is the channel's resource id: the caller reads it at `/{id}/-/pull`.
 
 > **Normative.** THE SELECTION TRAVELS ONCE. `where`, `sort` and the projection are sent on the `enumerate` request and checked there; a fault in any of them is raised by `enumerate`, never by a later `pull`. Every member the channel delivers matches that `where`, follows that order and carries that projection. A `pull` carries only a position and a window size.
 
@@ -2024,19 +2027,19 @@ fn enumerate(
 Resolved: yes — put / patch / delete accept a state guard, carried as a `precondition` Filter on the request line (`?precondition=`), NOT in the body; it reuses this flat-AND `Filter` grammar and faults `precondition-failed`. See the guard rule on `put`.
 
 - `sort` — Server-side ordering — an ordered list of sort keys, primary first, each next breaking ties (offered iff `EnumerateCaps.sort`); a `sort` on a scope advertising `sort: false` faults `400` (`invalid-parameter`).
-- `limit` — The most members `items` carries, at least 1, and bounded by the advertised `maxLimit`; absent, the service chooses. The channel's own pages are sized by each `pull`'s `limit`.
+- `limit` — The most members `items` carries, bounded by the advertised `maxLimit`; absent, the service chooses. `0` sends none and always opens the channel; below `0` faults `400` (`invalid-parameter`). The channel's own pages are sized by each `pull`'s `limit`.
 
 ```
-The history of one resource, oldest first: its first revisions, and a channel for the rest. `GET /{id}/-/revisions`. `select` controls payload (ids-only vs full representations).
+The history of one resource, oldest first: its first revisions, and a channel holding them all. `GET /{id}/-/revisions`. `select` controls payload (ids-only vs full representations).
 ```
 
 <a id="revisions"></a>
 
 ### `revisions`
 
-The history of one resource — its first revisions, and a channel for the rest.
+The history of one resource — its first revisions, and a channel holding them all.
 
-> **Normative.** `revisions` is a channel factory, as `enumerate` is ([enumerate](#enumerate)): it answers with a [ResourcePage](#ResourcePage), the first revisions in `items` and, when more remain, a finite, `Ephemeral` channel holding the rest, read with `pull`. The projection travels once, on the `revisions` request; a `pull` carries only a position and a window size. The answer MUST carry `Cache-Control: no-store`.
+> **Normative.** `revisions` is a channel factory, as `enumerate` is ([enumerate](#enumerate)): it answers with a [ResourcePage](#ResourcePage), the first revisions in `items` and, when more remain or `limit` is `0`, a finite, `Ephemeral` channel holding every revision from the first, read with `pull`, with a `cursor` where `items` stops. The projection travels once, on the `revisions` request; a `pull` carries only a position and a window size. The answer MUST carry `Cache-Control: no-store`.
 
 ```lumen
 fn revisions(
@@ -2050,7 +2053,7 @@ fn revisions(
 |---|---|---|
 | `resource` | `unpinned<any>` | The resource whose history to read. |
 | `select?` | `selector` | Projection per revision — ids-only vs full representations. |
-| `limit?` | `integer` | The most revisions `items` carries; at least 1. The rest ride the channel. |
+| `limit?` | `integer` | The most revisions `items` carries; `0` sends none and always opens the channel. |
 
 **Returns** `Page<ProjectedResource>` — One window of a sequence — some values, and how to get the rest.
 

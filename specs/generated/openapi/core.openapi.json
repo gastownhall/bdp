@@ -654,7 +654,7 @@
     "/-/enumerate": {
       "get": {
         "operationId": "enumerate",
-        "summary": "Enumerate the scope — its first matching resources, and a channel for the rest.",
+        "summary": "Enumerate the scope — its first matching resources, and a channel holding them all.",
         "tags": [
           "Core"
         ],
@@ -735,7 +735,7 @@
     "/{id}/-/revisions": {
       "get": {
         "operationId": "revisions",
-        "summary": "The history of one resource — its first revisions, and a channel for the rest.",
+        "summary": "The history of one resource — its first revisions, and a channel holding them all.",
         "tags": [
           "Core"
         ],

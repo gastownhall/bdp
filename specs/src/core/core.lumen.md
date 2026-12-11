@@ -1387,9 +1387,12 @@ returns (§2.2.2).
 - `enumerate` — the current resources in this scope ([[core.lumen#enumerate]]).
 - `revisions` — the kept revisions of one resource ([[core.lumen#revisions]]).
 
-Each answers in JSON with a `Page`: the first values in `items` and, only when more remain, a
-`channel` that holds the rest. The first values come back in the first response, so the caller
-can begin processing after one round trip, and a short result needs no more.
+Each answers in JSON with a `Page`: the first values in `items` and, when more remain, a
+`channel` that holds the whole sequence, from its first value, with a `cursor` that marks where
+`items` stops. The first values come back in the first response, so the caller can begin
+processing after one round trip, and a short result needs no more. Asked for `limit: 0`, a
+primitive sends no values and always opens the channel, for a caller that will hand the channel
+to other code.
 
 #### `Page`
 
@@ -1397,22 +1400,26 @@ One window of a sequence: some values, and how to get the rest. It is the one an
 values handed back a window at a time, by a primitive or by an operation (§2.2.5):
 
 - **From `enumerate`, `revisions` or an operation,** a `Page` carries `channel` when more values
-  remain. The caller `pull`s that channel for the rest, starting just after `items`.
+  remain, or when the caller asked for `limit: 0`. The channel holds the whole sequence, from its
+  first value, and `cursor` marks where `items` stops. The caller continues with `pull` and
+  `after` set to that cursor, exactly as for every later window. Code handed only the `channel`
+  `pull`s it with no `after` and starts at the beginning.
 - **From `pull`,** a `Page` carries `cursor` while the channel continues: the next `pull` sends
   it as `after`. On an infinite channel it also carries `head: true` once caught up.
 
-A `Page` never carries both `cursor` and `channel`. With neither, nothing more follows. Its
-items may be values of any type; in 0.2.3 the primitives that open a channel answer with
-resources (`ResourcePage`).
+`cursor` means one thing everywhere: where the next `pull` of this sequence resumes. `channel`
+appears only on a first answer. With neither, nothing more follows. A `Page`'s items may be
+values of any type; in 0.2.3 the primitives that open a channel answer with resources
+(`ResourcePage`).
 
 ```lumen!
 ---: One window of a sequence — some values, and how to get the rest.
 type Page<T> = {
   ---: The values in this window, in order (`ChangeEvent` for the changefeed).
   items:    [T],
-  ---: Where the next `pull` resumes (its `after`); opaque. Never with `channel`.
+  ---: Where the next `pull` of this sequence resumes (its `after`); opaque.
   cursor?:  Cursor,
-  ---: The channel holding the rest, read with `pull`; on a first answer only. Never with `cursor`.
+  ---: The channel holding the whole sequence from its first value, read with `pull`; on a first answer only.
   channel?: ref<Channel>,
   ---: Caught up with an infinite sequence?
   head?:    bool
@@ -1420,7 +1427,7 @@ type Page<T> = {
 ```
 
 - `cursor` — Where the next `pull` resumes; opaque, bound to this stream and selection. Present while the sequence continues; ABSENT at the end of a finite sequence ([[core.lumen#pull]]); an infinite sequence always carries one.
-- `channel` — Present on the first answer of `enumerate`, `revisions` or an operation when values remain beyond `items`; absent when `items` holds them all.
+- `channel` — Present on the first answer of `enumerate`, `revisions` or an operation when values remain beyond `items`, or when `limit` is `0`; it holds the whole sequence from its first value. Absent when `items` holds every value.
 
 #### `ResourcePage`
 
@@ -1441,9 +1448,9 @@ type ResourcePage = {
     The resources in this window, each a (possibly projected) representation
     ([[core.lumen#ProjectedResource]]).
   items:    [ProjectedResource],
-  ---: Where the next `pull` resumes (its `after`); opaque. Never with `channel`.
+  ---: Where the next `pull` of this sequence resumes (its `after`); opaque.
   cursor?:  Cursor,
-  ---: The channel holding the rest, read with `pull`; on a first answer only. Never with `cursor`.
+  ---: The channel holding the whole sequence from its first value, read with `pull`; on a first answer only.
   channel?: ref<Channel>,
   ---: Caught up with an infinite sequence?
   head?:    bool
@@ -1505,6 +1512,10 @@ requirement:
     channel's EVENTS (its `feed<T>`). Because a Channel is a `show`-addressable resource, the
     descriptor read and the event read would otherwise be the same HTTP request; the fence separates
     them.
+  - |
+    WHERE A PULL STARTS. With neither `after` nor `from`, `pull` starts at the first value the
+    channel still holds: the beginning of a channel `enumerate`, `revisions` or an operation opened,
+    and the oldest value still retained on the changefeed or a declared stream.
   - |
     THE END OF A FINITE CHANNEL. A read that delivers the last event of a finite channel
     ([[core.lumen#Channel]]) says so in its pattern's own terms, and nothing follows it. On `page`
@@ -1664,8 +1675,9 @@ type Ordinal is integer
 **Windows.** On the `page` pattern every response is a `Page` window `{ items, cursor?, channel?, head? }`:
 the sequence is the logical whole, and `Page` is its one-request window, so `pull` returns a
 Page, never a bare array. `enumerate` and `revisions` answer with a
-[[core.lumen#Page]] too, whose `channel` names the rest, and the later windows of that
-channel are `pull`ed as Pages, so every window has one shape. `export` is the exception: a bulk backup, it is a `jsonl` stream
+[[core.lumen#Page]] too, whose `channel` names the sequence and whose `cursor` marks where
+`items` stops; the later windows of that channel are `pull`ed as Pages, so every window has one
+shape. `export` is the exception: a bulk backup, it is a `jsonl` stream
 framed by `ExportBegin` and `ExportEnd`. A `cursor` resumes AFTER the window's last item
 (exclusive and opaque); it is ABSENT at the end of a finite sequence, never a `null` sentinel,
 and an infinite one always carries it. With `limit` absent a request returns the whole current
@@ -1910,8 +1922,9 @@ parameter: it never returns or receives JSONL, or any other sequence, directly. 
 primitives.
 
 An operation with a sequence to hand back answers as `enumerate` does: it makes a finite channel
-that holds the sequence, and answers with a [[core.lumen#Page]]: the first values and,
-when more remain, the channel (§2.2.1). The caller pulls the rest. An operation that takes a
+that holds the sequence, and answers with a [[core.lumen#Page]]: the first values and, when
+more remain, the channel and the `cursor` where those values stop (§2.2.1). The caller pulls on
+from the cursor, or hands the channel to other code, which pulls it from the beginning. An operation that takes a
 sequence in takes a `ref<Channel>` and pulls from it.
 
 So an operation can:
@@ -2275,7 +2288,7 @@ So `GET /` is free to be the discovery signpost, and nothing collides with an id
 | discovery | `GET` | `/sys/capabilities` | live, per-deployment `Capabilities` (a `show` on a `/sys` bead) |
 | discovery | `GET` | `/bdp/openapi` | the static OpenAPI contract (RFC 8631 `service-desc`) |
 | show | `GET` | `/{id}` | `?include=`/`?omit=`/`?expand=` (or `?select=`) projection; `?revision=` time-travel |
-| enumerate | `GET` | `/-/enumerate` | enumerate the scope → a `Page` (the first resources + a channel for the rest) |
+| enumerate | `GET` | `/-/enumerate` | enumerate the scope → a `Page` (the first resources, the channel holding them all, and where they stop) |
 | create | `POST` | `/-/create` | body = the rep (`body: any`); fail-if-exists → `identity-taken` |
 | put | `PUT` | `/{id}` | `If-Match` (OCC) · `If-None-Match: *` (create-if-absent) · `?precondition=` (state guard) |
 | patch | `PATCH` | `/{id}` | `json-patch+json` body · `If-Match` · `?precondition=` |
@@ -2774,23 +2787,26 @@ return (`retired: true`, `body: null`) and is reachable by pinning that `Rev`.
 
 #### `enumerate`
 
-Enumerate the scope: its first current resources matching `where`, ordered by `sort` and projected by `select`, and a channel for the rest. `GET /-/enumerate`, with `POST` to the same address when the parameters outgrow the URL. Beside `GET /` (discovery), it is the scope's bootstrap read.
+Enumerate the scope: its first current resources matching `where`, ordered by `sort` and projected by `select`, and a channel holding them all. `GET /-/enumerate`, with `POST` to the same address when the parameters outgrow the URL. Beside `GET /` (discovery), it is the scope's bootstrap read.
 
 ```lumen!
 ---
 bdp:
   kind: primitive
   primitive: enumerate
-about: Enumerate the scope — its first matching resources, and a channel for the rest.
+about: Enumerate the scope — its first matching resources, and a channel holding them all.
 requirement:
   - |
     A CHANNEL FACTORY. `enumerate` answers with a [[core.lumen#Page]]: the first matching
-    members in `items` and, when more remain, a `channel` holding the rest, read with `pull`
-    ([[core.lumen#pull]]). The channel is a `source`, is `finite` and is `Ephemeral`, as an
+    members in `items` and, when more remain, a `channel` holding EVERY match from the first,
+    read with `pull` ([[core.lumen#pull]]), with a `cursor`, the position in that channel just
+    after `items`. The caller continues with `pull` and `after` set to that cursor; a `pull` with
+    no `after` starts at the channel's first member. The channel is a `source`, is `finite` and is `Ephemeral`, as an
     operation's result channel is ([[core.lumen#call]]): a position it has delivered is fixed, it
     ends after its last member, and once ended it reads empty until the service retires it, after
     which a `pull` of it faults `410` (`resource-erased`). When every match fits in `items`, the
-    answer names no channel. The service SHOULD do no work for the channel until it is first read.
+    answer names no channel and no cursor. `limit: 0` asks for no members: `items` is empty, the
+    answer always names a channel, and it carries no cursor. The service SHOULD do no work for the channel until it is first read.
     The `channel` reference's `id` is the channel's resource id: the caller reads it at
     `/{id}/-/pull`.
   - |
@@ -2865,29 +2881,30 @@ fn enumerate(
     select?: selector,
     ---: Server-side ordering — an ordered list of sort keys, primary first.
     sort?:   [ SortKey ],
-    ---: The most members `items` carries; at least 1. The rest ride the channel.
+    ---: The most members `items` carries; `0` sends none and always opens the channel.
     limit?:  integer
   ) -> Page<ProjectedResource>
 ```
 
 - `sort` — Server-side ordering — an ordered list of sort keys, primary first, each next breaking ties (offered iff `EnumerateCaps.sort`); a `sort` on a scope advertising `sort: false` faults `400` (`invalid-parameter`).
-- `limit` — The most members `items` carries, at least 1, and bounded by the advertised `maxLimit`; absent, the service chooses. The channel's own pages are sized by each `pull`'s `limit`.
+- `limit` — The most members `items` carries, bounded by the advertised `maxLimit`; absent, the service chooses. `0` sends none and always opens the channel; below `0` faults `400` (`invalid-parameter`). The channel's own pages are sized by each `pull`'s `limit`.
 
 #### `revisions`
 
-The history of one resource, oldest first: its first revisions, and a channel for the rest. `GET /{id}/-/revisions`. `select` controls payload (ids-only vs full representations).
+The history of one resource, oldest first: its first revisions, and a channel holding them all. `GET /{id}/-/revisions`. `select` controls payload (ids-only vs full representations).
 
 ```lumen!
 ---
 bdp:
   kind: primitive
   primitive: revisions
-about: The history of one resource — its first revisions, and a channel for the rest.
+about: The history of one resource — its first revisions, and a channel holding them all.
 requirement:
   - |
     `revisions` is a channel factory, as `enumerate` is ([[core.lumen#enumerate]]): it answers with
-    a [[core.lumen#ResourcePage]], the first revisions in `items` and, when more remain, a
-    finite, `Ephemeral` channel holding the rest, read with `pull`. The projection travels once, on
+    a [[core.lumen#ResourcePage]], the first revisions in `items` and, when more remain or
+    `limit` is `0`, a finite, `Ephemeral` channel holding every revision from the first, read with
+    `pull`, with a `cursor` where `items` stops. The projection travels once, on
     the `revisions` request; a `pull` carries only a position and a window size. The answer MUST
     carry `Cache-Control: no-store`.
 openapi:
@@ -2927,7 +2944,7 @@ fn revisions(
     resource: unpinned<any>,
     ---: Projection per revision — ids-only vs full representations.
     select?:  selector,
-    ---: The most revisions `items` carries; at least 1. The rest ride the channel.
+    ---: The most revisions `items` carries; `0` sends none and always opens the channel.
     limit?:   integer
   ) -> Page<ProjectedResource>
 ```

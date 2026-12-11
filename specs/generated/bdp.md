@@ -265,8 +265,9 @@ patterns, and each primitive's declared type says which it accepts. Windowed JSO
 returns one page at a time and is the floor every service offers. Bulk JSONL returns
 the whole sequence, one item per line. Live SSE follows the sequence as it grows.
 `pull` accepts all three, and the bulk backup path, `export`, is JSONL. The channel
-factories, `enumerate` and `revisions`, answer first in JSON (the first members, and a
-channel for the rest, `pull`ed like any other). One [Cursor](core.md#Cursor) spans a
+factories, `enumerate` and `revisions`, answer first in JSON (the first members, a
+channel holding them all from the first, and a cursor where those members stop, so the
+next `pull` looks like every later one). One [Cursor](core.md#Cursor) spans a
 channel's three patterns: page through in JSON, catch up in JSONL, then hand the same
 cursor to SSE to follow.
 
@@ -342,9 +343,9 @@ user-defined callable. A service advertises which it offers.
 - [show](core.md#show), [enumerate](core.md#enumerate) and [revisions](core.md#revisions) are the
   reads — one resource, a scope's current resources (`GET /-/enumerate`, beside
   `GET /` for discovery), and one resource's history. `enumerate`
-  and `revisions` are channel factories: they answer with the first members and a
-  channel holding the rest, so the selection is sent once and every later page is a
-  `pull`.
+  and `revisions` are channel factories: they answer with the first members, a
+  channel holding them all, and a cursor where they stop, so the selection is sent once
+  and every later page is a `pull`.
 
 The write operations take guards, and every guard rides the request line — a
 header or the query string — never the body, so a `put` body stays exactly the

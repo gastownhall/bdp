@@ -20,13 +20,16 @@ Draft changes toward the next release (pre-1.0, status: draft).
   `EnumerateCaps`, advertised as `Capabilities.core.enumerate`. A scope offering `enumerate` offers
   `pull` on the channels it opens.
   - **`revisions` is a channel factory too**: `GET /{id}/-/revisions` answers with the first
-    revisions and a channel for the rest; it no longer takes `after`.
+    revisions and a channel holding them all; it no longer takes `after`.
   - **The cursor-carries-selection rule now covers `export` alone**; `enumerate` and `revisions`
     need no such rule.
   - **stdlib `query` answers in the same shape** (`ResourcePage`; `items` replaces
     `initial`). stdlib `reflect` is unchanged.
-  - **One answer shape, `Page`.** `Page` gains `channel?`: a first answer that opens a channel
-    carries `channel`, a `pull` window carries `cursor`, never both. No separate `Enumeration` type.
+  - **One answer shape, `Page`.** `Page` gains `channel?`. No separate `Enumeration` type. A first
+    answer that opens a channel carries `channel`, which holds the whole sequence from its first
+    value, and `cursor`, where `items` stops; the next request is `pull` with `after`, like every
+    later one, and a `pull` with no `after` starts at the beginning, so the bare channel can be
+    handed to other code. `limit: 0` sends no values and always opens the channel.
   - **A hard cutover, as `get`→`show` was:** `/-/list` and `Capabilities.core.list` are removed,
     not aliased.
 - **The `get` primitive is renamed `show`.** "BDP get" and HTTP `GET` were hard to tell apart in

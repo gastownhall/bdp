@@ -51,7 +51,7 @@ type Sort = {
   order: "asc" | "desc" = "asc"
 }
 
-/// description: The full query — `enumerate`'s rich sibling: the first matches in the reply, and a channel for the rest.
+/// description: The full query — `enumerate`'s rich sibling: the first matches, and a channel holding them all.
 /// bdp.path: stdlib/query
 fn query(
     /// description: Where to look.
@@ -66,7 +66,7 @@ fn query(
     /// description: Projects each resource.
     select?: selector,
 
-    /// description: The most resources to return in the reply itself; at least `1`.
+    /// description: The most resources in the reply itself; `0` sends none and always opens the channel.
     limit?: integer
   ) -> ResourcePage
 
