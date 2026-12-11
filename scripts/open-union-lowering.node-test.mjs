@@ -156,7 +156,11 @@ test("an open RECORD union (Fate) keeps strict known arms + a kind-excluding fal
     assert.equal("additionalProperties" in arm, false, "the union's own arms are open records");
   }
   // The `$ref` arm keeps its declaration's lowering: Inner is a closed union of its own.
-  assert.equal(ok({ kind: "ok", v: "x", ext: 1 }), false, "the closed referenced union stays closed");
+  assert.equal(
+    ok({ kind: "ok", v: "x", ext: 1 }),
+    false,
+    "the closed referenced union stays closed",
+  );
   assert.equal(ok({ problem: "p" }), false, "an object with no discriminator is rejected");
 });
 
