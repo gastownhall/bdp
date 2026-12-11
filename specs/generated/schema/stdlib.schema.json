@@ -164,27 +164,6 @@
         "propertyName": "kind"
       }
     },
-    "Sort": {
-      "description": "One sort key over the result set; `sort` is an ordered list (the first key is primary).",
-      "type": "object",
-      "properties": {
-        "field": {
-          "$ref": "core.schema.json#/$defs/FieldPath"
-        },
-        "order": {
-          "enum": [
-            "asc",
-            "desc"
-          ],
-          "default": "asc"
-        }
-      },
-      "required": [
-        "field",
-        "order"
-      ],
-      "additionalProperties": false
-    },
     "SearchMode": {
       "description": "How a search matches — `lexical` (substring / full-text, the floor for any `search` service).",
       "enum": [
