@@ -4,7 +4,16 @@ This is the Stage 2 working file (donnabox/beads#392). It sits beside `asbuilt.l
 
 The list is measured, not hand-written, by `scripts/stage2-audit/` on donnabox/beads#392 (`replay.py`, then `analyze.py`, then `gen_asdesired.py`). Every command shape gc and its packs issue (the served corpus), plus probes for the commands the corpus misses, was replayed over BDP against `bd serve`, and a proxy recorded each call. `getContext` is left out: it opens nearly every command, and its replacement is designed separately (see *Before the first operation*).
 
-> **Todo** — This skeleton carries no declarations yet. A section gains a ` ```lumen! ` draft only where its operation is new or changes; where an existing package operation already fits, the section links to it. Approved drafts move to their package file.
+## Ground rules (Donna, 2026-12-11)
+
+This file ships in 7 days, so the rules are ruthless:
+- **Everything goes in this file.** It holds the new definition of every operation and type this exercise touches, standard library and issue alike. `bdp-cli.lumen.md` holds the projection rules. Where things finally live is decided only after implementation proves this file out.
+- **The package files are directional, not binding.** `stdlib`, `issue` and the rest hold real design decisions but are somewhat speculative. Start from them and adjust. Sticking closer to asbuilt than to them is fine.
+- **No new primitives.**
+- **Generalize the bulk import.** The v0 surface came in as `*Issue*` operations. The main job is finding which ones are really generic (issue → resource). A generic operation is a standard-library `<verb>Resources` operation; one that needs issue meaning stays issue-specific (`issueReady`).
+- **Respect the five fine-tuned designs, and do them LAST:** `showResources` (was `showMany`, getMany), `listResources`, `deleteResources` (was `deleteMany`), `createResource` and `updateResource`. Create, get and update for Issue versus Resource is a hard problem; it is not front-loaded.
+- **Easy wins first, to prime the pump:** `count` and `show`. `query` is not an early one.
+- **Brianna owns the issue and dependency type hierarchy.** Start from `issue.lumen.md`'s types and copy them here; they are malleable.
 
 ## How to read a section
 
@@ -19,7 +28,7 @@ The list is measured, not hand-written, by `scripts/stage2-audit/` on donnabox/b
 
 ## Generic or issue-specific: the categorization
 
-> **Open** — First cut by Brianna, 2026-12-11. Donna's rule: the v0 surface was bulk-imported as `*Issue*` operations, but many are generic. A generic operation becomes a standard-library operation named `<verb>Resources` (`countIssues` → `countResources`, `queryIssues` → `queryResources`). An operation that is really about issues stays in `issue` (`issueReady`).
+> **Open** — First cut by Brianna, 2026-12-11; three calls ruled below. Donna's rule: the v0 surface was bulk-imported as `*Issue*` operations, but many are generic. A generic operation becomes a standard-library operation named `<verb>Resources` (`countIssues` → `countResources`, `queryIssues` → `queryResources`). An operation that is really about issues stays in `issue` (`issueReady`).
 
 **Generic: replaced by a standard-library `*Resources` operation (or a Core primitive).** Each of these works on any resource; nothing in it needs issue semantics.
 
@@ -43,10 +52,10 @@ The list is measured, not hand-written, by `scripts/stage2-audit/` on donnabox/b
 
 **Other packages:** `memory` (`rememberMemory`, `forgetMemory`, `listMemories`, `getMemory`) and `ops` (`health`, `listSettings`, `getSetting`, `setSetting`, `unsetSetting`).
 
-**Calls to check with Donna:**
-- `addComment`: an issue's comment thread today, but comments could annotate any resource.
-- The dependency family: a dependency is a relationship, which is generic. Blocking (what `ready` and `blocked` read) is issue meaning. The split may be generic edges plus issue rules on top.
-- Names: whether the existing stdlib operations (`query`, `count`, `showMany`, `deleteMany`, `graph`, `batch`, and also `search`, `stale`, `duplicates`, `similar`, `lint`) all take the `<verb>Resources` form, and what issue-specific names look like (`issueReady`?).
+**Ruled (Donna, 2026-12-11):**
+- **`addComment` targets a resource, not an issue.** In `bd serve`'s CI there are only issues, so it just works there. On arbitrary beads, the general implementation needs Comment/Annotation types; that is a second pass, on Shelly's side.
+- **Dependencies: the dependency operations only, for now.** The issue and dependency types are Brianna's, copied here from `issue.lumen.md` and malleable.
+- **Names: this file gives everything its new definition**, standard library included, starting from what `stdlib` and the other packages have.
 
 ## Before the first operation: the operation-signature read
 
@@ -185,6 +194,113 @@ extern:
 - `file` names the flag that reads the parameter from a path. `stdin: true` lets `-` (or `--stdin`, where bd already has it) read it from standard input.
 - The server sees only the value.
 - **Checker rule:** at most one parameter per operation may read stdin.
+
+## Designed operations
+
+> **Open** — Drafts by Brianna, 2026-12-11, for Donna's review. The keyword follows the B2 ruling (lumen#49): `readonly operation` for a read, `operation` for a write. This file is excluded from the generators (`scripts/pack_sources.py`), so these fences are checked by review, not by the build, until the file is proven out.
+
+### `countResources` (replaces `countIssues` and `stdlib/count`)
+
+How many resources match, and, when asked, how many fall in each group. It is generic: nothing in it needs to know what an issue is. `bd count` calls it.
+
+It starts from asbuilt `countIssues`, not from `stdlib/count`, in three ways:
+- **It can group.** asbuilt answers `{total, groups}`; `stdlib/count` answers a bare integer and cannot group. bd's `--by-*` flags need groups, so `groupBy` is back, as a field path rather than a closed list of names.
+- **`total` is not the sum of the groups.** A field that holds a list (labels, later) puts one resource in several groups. The service counts `total` once.
+- **The filters are one `where`, not 33 parameters.** bd turns its filter flags into a `QueryExpr` (G2: the flags come from the counted type's property hints). The service sees one predicate.
+
+```lumen!
+---: How many current resources in `scope` match `where`, and with `groupBy`, how many in each group.
+---extern.cli.name: "count"
+---bdp.path: stdlib/countResources
+readonly operation countResources(
+    ---: Where to count.
+    scope: Scope,
+
+    ---: |
+      Which resources to count. Absent counts every current resource in `scope`. bd builds it
+      from the counted type's filter flags (G2), so `bd count --status open` sends a `compare`.
+    ---extern.cli.flag: where
+    ---extern.cli.filters: { from: "issue/Issue" }
+    where?: QueryExpr,
+
+    ---: |
+      Group the count by the value at this field. Absent, the answer carries `total` only.
+    ---extern.cli.hidden: true
+    groupBy?: FieldPath
+  )
+  ---: The count.
+  -> ResourceCount
+
+---: The size of a matching set, and its groups when `groupBy` asked for them.
+type ResourceCount {
+  ---: How many resources match. Never the sum of `groups`: a list field puts one resource in several groups.
+  total: integer,
+
+  ---: |
+    One entry per distinct value at `groupBy`, present exactly when `groupBy` was sent. A value
+    no matching resource holds is absent, not zero. A resource with no value at the field is
+    counted under `key: null`.
+  groups?: [ CountGroup ]
+}
+
+---: One group of a grouped count.
+type CountGroup {
+  ---: The value at `groupBy`, as stored. bd names it as it always has (`P1`, `(unassigned)`).
+  key: any,
+  ---: How many matching resources hold it.
+  count: integer
+}
+```
+
+**How bd's flags reach it.** Every flag of `bd count` either builds `where`, picks `groupBy`, or only prints:
+
+| bd flags | reach the operation as | status |
+|---|---|---|
+| `--status`, `--priority`, `--type`, `--assignee`, `--id`, `--title` | a `compare` filter from an Issue property (G2) | ready |
+| `--title-contains`, `--desc-contains`, `--notes-contains` | a `matches` filter, substring | ready; bd's are case-insensitive and `matches` has no case option (Decision 3) |
+| `--priority-min`, `--priority-max`, `--created-*`, `--updated-*`, `--closed-*` | `compare` `ge` / `le` filters; bd normalizes the dates first | ready |
+| `--no-assignee`, `--empty-description` | a `missing` filter | ready |
+| `--exclude-status`, `--exclude-type` | `not` around an `in` filter | needs a negation hint on `CliFilter` (Decision 2) |
+| `--include-ephemeral`, `--include-infra` | bd's own default exclusions, lowered into `where`; the operation has no defaults | ready: bd already does this |
+| `--label`, `--label-any`, `--no-labels`, `--parent`, `--no-parent` | a filter across a relationship | waits on the issue type hierarchy (below) |
+| `--metadata-field`, `--has-metadata-key` | a filter whose field comes from the value (`key=value`) | open: a hint that takes the field from the value |
+| `--by-status`, `--by-priority`, `--by-type`, `--by-assignee` | `groupBy` with that property's path | needs a group-flag hint (Decision 1) |
+| `--by-label` | — | refused over BDP until labels are a field: bd already refuses it |
+| `--output-mode` | — | printing only (G3) |
+
+**bd today.** bd already sends `stdlib/count` with `where`, and already sends `groupBy` with a field path as a trial behind the setting `bdp.count-groupby`, reading `{total, groups: [{key, count}]}`. This draft makes the trial the design. The client change is the operation's name and dropping the setting.
+
+**Decisions for Donna:**
+1. **A group flag.** `groupBy` takes a field path, but bd spells it as one flag per property (`--by-status`). Proposal: a property hint `extern.cli.groupFlag: "by-status"` on the Issue properties that can group, read the way G2 reads filters. The alternative is a single `--group-by status` flag, which changes bd's surface.
+2. **Negated filters.** `--exclude-status a,b` is `not (status in [a, b])`. Proposal: `CliFilter` gains `negate: true`, so the flag is declared as a filter like the others.
+3. **Case.** bd's `--title-contains` ignores case. Proposal: `matches` with `using: "substring"` is case-insensitive for counting and querying alike; the other choice is a case option on `matches`, which is a Core change.
+
+### `addComment` (replaces asbuilt `addComment` and `issue/comment`)
+
+Adds a comment to a resource. Ruled 2026-12-11: the target is a resource, not an issue. In `bd serve`'s CI every resource is an issue, so it works there as is. On arbitrary resources it needs the Comment/Annotation types, which is a second pass on Shelly's side.
+
+```lumen!
+---: Add a comment to a resource.
+---extern.cli.name: "comment"
+---extern.cli.aliases: [ "comments add" ]
+---bdp.path: stdlib/addComment
+operation addComment(
+    ---: The resource to comment on.
+    ---extern.cli.positional: 0
+    target: ref<any>,
+
+    ---: The comment text. bd reads it from the rest of the line, from `--file`, or from `--stdin`.
+    ---extern.cli.positional: 1
+    ---extern.cli.source: { file: "file", stdin: "stdin" }
+    body: text
+  )
+  ---: The new comment.
+  -> rep<Comment>
+```
+
+- **No `author` parameter.** The author comes from the request's provenance, as `issue/comment` already says. asbuilt took an `author`; `bd comments add --author` is the only command that sets it, and over BDP it is refused until Donna says otherwise.
+- **The name stays `addComment`.** It acts on one resource, so `<verb>Resources` does not fit.
+- **`bd comment` and `bd comments add` are one operation.** `comments add` becomes an alias. Their flag spellings differ today (`-f` and `--author` on one, `--stdin` on the other); the projection gives both the union.
 
 <!-- generated by scripts/stage2-audit/gen_asdesired.py: begin -->
 
