@@ -90,7 +90,7 @@ export async function exportLines(ctx, query, headers = {}) {
   const end = lines.at(-1);
   shape.closedRecord(
     begin,
-    ["kind", "scope", "cursor", "partial"],
+    ["kind", "scope", "cursor", "filtered", "projected"],
     ["kind", "scope", "cursor"],
     "ExportBegin",
   );
@@ -755,7 +755,10 @@ export const historyObligations = [
       }
       const seq = await lifecycle(ctx, "export");
       const { begin, records } = await exportLines(ctx, { revisions: "true" });
-      requireThat(begin.partial === undefined, "A revisions export must omit partial");
+      requireThat(
+        begin.filtered === undefined && begin.projected === undefined,
+        "A revisions export must omit filtered and projected",
+      );
       const mine = records.filter((r) => r.id.id === seq.id).map((r) => r.id.rev);
       requireThat(
         isDeepStrictEqual(mine, seq.revs),
@@ -797,9 +800,9 @@ export const historyObligations = [
     id: "core.export.current",
     needs: W,
     title:
-      "A current-state export carries each resource at its current revision; a where makes it partial; its cursor resumes the feed",
+      "A current-state export carries each resource at its current revision; a where marks it filtered; its cursor resumes the feed",
     cites: [
-      "core.lumen.md#ExportBegin ExportBegin (partial marks a projection)",
+      "core.lumen.md#ExportBegin ExportBegin (filtered marks a where, projected a select)",
       "core.lumen.md#export export",
       "core.lumen.md#ExportBegin ExportBegin.cursor (where a consumer resumes the changefeed)",
       "core.lumen.md#§4 guarantee 12",
@@ -813,8 +816,8 @@ export const historyObligations = [
       );
       const whole = await exportLines(ctx, {});
       requireThat(
-        whole.begin.partial === undefined,
-        "An unprojected current-state export must omit partial",
+        whole.begin.filtered === undefined && whole.begin.projected === undefined,
+        "An unfiltered, unprojected current-state export must omit filtered and projected",
       );
       const mine = whole.records.filter((r) => r.id.id === created.id);
       requireThat(
@@ -825,8 +828,8 @@ export const historyObligations = [
         where: [ctx.eq(["body", ctx.subject.textField], `${text} v2`)],
       });
       requireThat(
-        filtered.begin.partial === true,
-        "A current-state export with where must set partial: true",
+        filtered.begin.filtered === true && filtered.begin.projected === undefined,
+        "A current-state export with where (and no select) must set filtered: true and omit projected",
       );
       requireThat(
         filtered.records.length === 1 && filtered.records[0].id.id === created.id,
@@ -844,10 +847,10 @@ export const historyObligations = [
     id: "core.import.round-trip",
     needs: W,
     title:
-      "An exported history imports under a new id and reads back the same; partial, truncated and miscounted streams are refused",
+      "An exported history imports under a new id and reads back the same; a filtered stream is accepted; projected, truncated and miscounted streams are refused",
     cites: [
       "core.lumen.md#import import (history replayed in commit order)",
-      "core.lumen.md#import import (refuses partial 400)",
+      "core.lumen.md#import import (refuses projected 400, accepts filtered)",
       "core.lumen.md#ExportEnd ExportEnd (truncated or miscounted refused 400)",
       "core.lumen.md#ImportAck ImportAck",
       "core.lumen.md#Provenance Provenance.inception (import)",
@@ -921,11 +924,25 @@ export const historyObligations = [
           "The restored history does not replay the source revisions in order",
         );
       }
+      // A filtered stream carries whole resources, so import accepts it (core.lumen.md#import).
+      if (!history) {
+        const fid = ctx.fresh("imported-filtered");
+        ctx.json(
+          await send([
+            { ...source.begin, filtered: true },
+            ...remap(mine, fid),
+            { kind: "export-end", count: mine.length },
+          ]),
+          200,
+          "import of a filtered stream",
+        );
+        ctx.created.add(fid);
+      }
       const refusals = [
         [
-          "a partial stream",
+          "a projected stream",
           (rid) => [
-            { ...source.begin, partial: true },
+            { ...source.begin, projected: true },
             ...remap(mine, rid),
             { kind: "export-end", count: mine.length },
           ],

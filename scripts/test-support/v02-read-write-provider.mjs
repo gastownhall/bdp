@@ -12,7 +12,7 @@
 //   patchMergeFallback   applies a patch sent without Content-Type as merge
 //   feedNoChangeEvent    emits an event for a put that changes nothing
 //   pinnedReturnsCurrent ignores ?revision=, answering with the current revision
-//   acceptPartialImport  imports a stream marked partial
+//   acceptProjectedImport  imports a stream marked projected
 //   camelConditions      advertises EnumerateCaps.conditions camelCased (`isType`)
 //   projectionDropsIdentity  drops `id` and `type` when a selector omits them
 //   callerProvenanceOpen accepts a call's provenance carrying service-only fields and a principal's basis
@@ -900,7 +900,7 @@ export async function startReference({ variant } = {}) {
         kind: "export-begin",
         scope: base,
         cursor: `c${feed.length}`,
-        ...(f ? { partial: true } : {}),
+        ...(f ? { filtered: true } : {}),
       },
       ...records,
       { kind: "export-end", count: records.length },
@@ -917,8 +917,8 @@ export async function startReference({ variant } = {}) {
     const records = lines.map((l) => readJson(l));
     if (records[0]?.kind !== "export-begin")
       fail(400, "malformed-request", "An import starts with export-begin");
-    if (records[0].partial === true && !v("acceptPartialImport"))
-      fail(400, "invalid-parameter", "A partial export cannot seed a scope");
+    if (records[0].projected === true && !v("acceptProjectedImport"))
+      fail(400, "invalid-parameter", "A projected export cannot seed a scope");
     const end = records.at(-1);
     if (end?.kind !== "export-end") fail(400, "malformed-request", "The stream is truncated");
     const body = records.slice(1, -1);

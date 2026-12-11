@@ -11,6 +11,14 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **`import` accepts a filtered export and refuses only a projected one (#814).**
+  `ExportBegin.partial` is replaced by two labels: `filtered` (`where` applied: whole resources, a
+  subset) and `projected` (`select` applied: cut-down resources). Both omitted means a complete,
+  unprojected export, byte-identical to today's unlabelled stream. `import` accepts a `filtered`
+  stream and refuses (`400`) a `projected` one, read off the first record. `import` now says it
+  never deletes a resource absent from the stream. So `export` with `where`, then `import`, round
+  trips. Wire change: `ExportBegin` loses `partial` and gains `filtered` and `projected`. The
+  provider kit and its fixture follow. One new Core requirement.
 - **The filter gains a `not` condition (#800).** `listCondition` gains `not { condition:
   listCondition }`, wire `kind` `"not"`, and `ConditionKind` gains `"not"`. It matches exactly when
   its inner condition does not, so `not` over a condition on an absent member matches: "`pinned`

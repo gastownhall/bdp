@@ -3461,21 +3461,24 @@ type ExportBegin = {
   scope:  AbsoluteHttpUrl,
   ---: The cut the export was taken at — where a consumer resumes the changefeed.
   cursor: Cursor,
-  ---: Present and `true` only when this export is a projection.
-  partial?: bool
+  ---: Present and `true` only when `where` was applied: whole resources, a subset.
+  filtered?:  bool,
+  ---: Present and `true` only when `select` was applied: cut-down resources.
+  projected?: bool
 }
 ```
 
-- `partial` — Present and `true` only when this export is a projection, not a faithful backup (the op's `where`/`select` was applied to a current-state read). Omitted ⇒ complete and unprojected, so an unlabelled stream is byte-identical to one taken without the field.
+- `filtered` — Present and `true` only when the op's `where` was applied to a current-state read: every record is a whole resource, and the set is a subset of the scope's.
+- `projected` — Present and `true` only when the op's `select` was applied to a current-state read: a record may be cut down. Both omitted ⇒ complete and unprojected, so an unlabelled stream is byte-identical to one taken without either field.
 
 ##### Requirements
 
-- `partial: true` marks an export that is NOT a faithful backup — a current-state projection (the
-  op's `where`/`select` applied), whose bodies may be narrowed and whose resource set may be
-  filtered. A true backup omits `partial`: the default current-state export with no
-  `where`/`select`, and every `--revisions` export. A consumer reads `partial` from this opening
-  line before applying any record; [[core.lumen#import]] REFUSES a `partial` stream as a source
-  (`400`), since a projected export cannot faithfully seed or restore a scope.
+- `filtered: true` marks an export whose resource set was narrowed by `where`; each record is still
+  a whole resource. `projected: true` marks an export whose records were cut down by `select`.
+  Both may be set. A true backup omits both: the default current-state export with no
+  `where`/`select`, and every `--revisions` export. A consumer reads them from this opening line
+  before applying any record; [[core.lumen#import]] accepts a `filtered` stream and REFUSES a
+  `projected` one (`400`), since a cut-down record would overwrite the whole resource.
 
 #### `ExportEnd`
 
@@ -3557,9 +3560,9 @@ fn export(
   ) -> jsonl<ExportRecord>
 ```
 
-- `where` — Restrict the export to matching resources — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `partial` (see [[core.lumen#Filter]], [[core.lumen#ExportBegin]]).
-- `select` — Project each exported resource — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `partial` ([[core.lumen#ExportBegin]]). Honored iff the scope advertises [[core.lumen#ExportCaps]] `selector`; a scope advertising `selector: false` faults `400`.
-- `revisions` — Emit every revision in order (a true backup) instead of current state. A `--revisions` export refuses `where`/`select` (`400`) and never sets `partial`.
+- `where` — Restrict the export to matching resources — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `filtered` (see [[core.lumen#Filter]], [[core.lumen#ExportBegin]]).
+- `select` — Project each exported resource — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `projected` ([[core.lumen#ExportBegin]]). Honored iff the scope advertises [[core.lumen#ExportCaps]] `selector`; a scope advertising `selector: false` faults `400`.
+- `revisions` — Emit every revision in order (a true backup) instead of current state. A `--revisions` export refuses `where`/`select` (`400`) and never sets `filtered` or `projected`.
 - `request` — Streaming controls — resume cursor and limit (`export` always answers in `jsonl`: it is a bulk backup stream, not a windowed read). See [[core.lumen#ReadRequest]].
 
 ##### Requirements
@@ -3573,9 +3576,9 @@ fn export(
 - `where`/`select` are the op's projection and are legal ONLY on a current-state export. A
   `--revisions` (history) export REFUSES either (`400`): a true backup is neither filtered nor
   projected, so every revision and the `previousRevision` chain survive intact. A current-state
-  export that carries `where`/`select` IS a projection, not a faithful backup, so its
-  `ExportBegin` sets `partial: true` ([[core.lumen#ExportBegin]]); an unprojected current-state
-  export, and every `--revisions` export, omits `partial`.
+  export that carries `where` sets `filtered: true` in its `ExportBegin`, and one that carries
+  `select` sets `projected: true` ([[core.lumen#ExportBegin]]); a current-state export with
+  neither, and every `--revisions` export, omits both.
 - `select` is honored iff the scope advertises it ([[core.lumen#ExportCaps]] `selector`), exactly
   as `show`/`enumerate`/`pull` advertise their own selector per-op — selector support MAY differ across
   reads. A scope advertising `selector: false` faults a `select` request `400`
@@ -3787,10 +3790,12 @@ command import(
 
 - `import` is a bulk WRITE (put/create), not a filter/read; a history file is replayed in commit
   order (history-restore), otherwise it sets current state.
-- `import` REFUSES (`400`) a stream whose opening `ExportBegin` carries `partial: true`
-  ([[core.lumen#ExportBegin]]) — a projected or filtered export is not a faithful source and
-  cannot seed or restore a scope. The refusal is read off the first record, before any resource is
-  applied.
+- `import` REFUSES (`400`) a stream whose opening `ExportBegin` carries `projected: true`
+  ([[core.lumen#ExportBegin]]): a cut-down record would overwrite the whole resource. It ACCEPTS
+  a `filtered` stream, whose records are whole resources. The refusal is read off the first
+  record, before any resource is applied.
+- `import` never deletes a resource absent from the stream. A current-state import sets the state
+  of the resources it carries and leaves every other resource as it was.
 - Import is RESUMABLE over ABSOLUTE record ordinals. A record's ordinal is `fromOrdinal + its
   index` in the delivered `records` array (`fromOrdinal` omitted ⇒ `1`), so the stream position
   survives chunking across requests even though each array restarts at index 0; `importId` names

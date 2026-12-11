@@ -92,7 +92,7 @@ const broken = [
   ["reuseTombstone", "core.delete.permanent"],
   ["feedNoChangeEvent", "core.feed.every-write"],
   ["pinnedReturnsCurrent", "core.versions.pinned"],
-  ["acceptPartialImport", "core.import.round-trip"],
+  ["acceptProjectedImport", "core.import.round-trip"],
   ["camelConditions", "core.discovery"],
   ["projectionDropsIdentity", "core.projection"],
   ["callerProvenanceOpen", "core.call.provenance"],
