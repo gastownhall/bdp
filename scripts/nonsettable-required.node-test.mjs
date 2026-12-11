@@ -53,6 +53,8 @@ test("the shipped core schema no longer requires BeadType.supertypes", () => {
   );
   const flat = JSON.stringify(core.$defs.BeadType);
   assert.ok(flat.includes('"supertypes"'), "supertypes is still a property");
-  const required = (core.$defs.BeadType.allOf ?? [core.$defs.BeadType]).flatMap((s) => s.required ?? []);
+  const required = (core.$defs.BeadType.allOf ?? [core.$defs.BeadType]).flatMap(
+    (s) => s.required ?? [],
+  );
   assert.equal(required.includes("supertypes"), false);
 });
