@@ -201,13 +201,14 @@ describe("E2E child supervision", () => {
         });
       `,
     );
-    const port = await freePort();
     let server;
     try {
-      server = await start(fixture, {
-        BDP_SCOPE_URL: `http://127.0.0.1:${port}/local-test/`,
-        BDP_SERVER_PORT: String(port),
-      });
+      server = await onFreePort((port) =>
+        start(fixture, {
+          BDP_SCOPE_URL: `http://127.0.0.1:${port}/local-test/`,
+          BDP_SERVER_PORT: String(port),
+        }),
+      );
 
       await stopServer(server);
 
@@ -229,26 +230,33 @@ describe("E2E child supervision", () => {
           "utf8",
         ),
       );
-      const port = await freePort();
-      const scope = `http://127.0.0.1:${port}/local-test/`;
-      const withdrawEvidence = establishReadConformanceEvidenceForTesting("bdptest");
-      const readServer = createReadServer({
-        scope,
-        target: "bdptest",
-        admittedProfile: admitReadServerProfile("read", "bdptest"),
-        port: createPortableReferenceFixturePort(scope, fixture),
-      });
-      const listener = createNodeHttpServer(readServer);
       let listenerFailure;
-      try {
-        await listenNodeHttpServer(listener, {
-          host: "127.0.0.1",
-          port,
-          onError: (error) => {
-            listenerFailure ??= error;
-          },
+      const { scope, listener, readServer, withdrawEvidence } = await onFreePort(async (port) => {
+        const scope = `http://127.0.0.1:${port}/local-test/`;
+        const withdrawEvidence = establishReadConformanceEvidenceForTesting("bdptest");
+        const readServer = createReadServer({
+          scope,
+          target: "bdptest",
+          admittedProfile: admitReadServerProfile("read", "bdptest"),
+          port: createPortableReferenceFixturePort(scope, fixture),
         });
-
+        const listener = createNodeHttpServer(readServer);
+        try {
+          await listenNodeHttpServer(listener, {
+            host: "127.0.0.1",
+            port,
+            onError: (error) => {
+              listenerFailure ??= error;
+            },
+          });
+        } catch (error) {
+          await readServer.close();
+          withdrawEvidence();
+          throw error;
+        }
+        return { scope, listener, readServer, withdrawEvidence };
+      });
+      try {
         const result = await ready(scope, true);
 
         expect(result.code).toBe(0);
@@ -288,6 +296,28 @@ async function processExists(pid) {
   } catch {
     return false;
   }
+}
+
+// A port from `freePort` is held by nobody until `use` binds it, so another process can take it in
+// between. When `use` fails and the port is occupied, that is what happened: try another one. Any
+// other failure is the test's and is thrown.
+async function onFreePort(use) {
+  for (let attempt = 1; ; attempt += 1) {
+    const port = await freePort();
+    try {
+      return await use(port);
+    } catch (error) {
+      if (attempt === 5 || (await portIsFree(port))) throw error;
+    }
+  }
+}
+
+function portIsFree(port) {
+  return new Promise((resolve) => {
+    const probe = createServer();
+    probe.once("error", () => resolve(false));
+    probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
+  });
 }
 
 async function freePort() {
