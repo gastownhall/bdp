@@ -10,7 +10,7 @@
 # ROUTES below) keyed by operationId — the `/// openapi` hint gives method + pathItem
 # (a category), not the literal path (that is the old bindings.json's job; folding it
 # into the hints is a later spec pass).
-import re, sys, json
+import os, re, sys, json
 
 src = open(sys.argv[1], encoding='utf-8').read().split('\n')
 out_path = sys.argv[2] if len(sys.argv) > 2 else None
@@ -231,10 +231,16 @@ try:
 except Exception:
     components_schemas = {"$comment": "run lumen-to-jsonschema.py first to populate schemas"}
 
+# the source the document is generated from, named as given: the literate source (argv[3]) when
+# there is one, else the plain source (argv[1]). Derived, not written in, so a source move cannot
+# leave the description naming a file that no longer exists (#768: it named the retired
+# `specs/src/core/core.lumen` after #751 moved core to `core.lumen.md`).
+source_name = (sys.argv[3] if len(sys.argv) > 3 else sys.argv[1]).replace(os.sep, '/')
+
 doc = {
     "openapi": "3.1.1",
     "info": {"title": "BDP Core", "version": ver,
-             "description": "Generated from specs/src/core/core.lumen (Appendix C lowering)."},
+             "description": f"Generated from {source_name} (Appendix C lowering)."},
     "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
     "paths": paths,
     "components": {"schemas": components_schemas},
