@@ -17,6 +17,37 @@ The list is measured, not hand-written, by `scripts/stage2-audit/` on donnabox/b
   - **workflow**: a real multi-step workflow. It needs its own designed operation.
 - **Successor:** the package operation the plan's ledger names for the asbuilt call that does the work. "none yet" means no package operation is declared for it.
 
+## Generic or issue-specific: the categorization
+
+> **Open** — First cut by Brianna, 2026-12-11. Donna's rule: the v0 surface was bulk-imported as `*Issue*` operations, but many are generic. A generic operation becomes a standard-library operation named `<verb>Resources` (`countIssues` → `countResources`, `queryIssues` → `queryResources`). An operation that is really about issues stays in `issue` (`issueReady`).
+
+**Generic: replaced by a standard-library `*Resources` operation (or a Core primitive).** Each of these works on any resource; nothing in it needs issue semantics.
+
+| asbuilt | becomes | today's stdlib name |
+|---|---|---|
+| `queryIssues` | `queryResources` | `query` |
+| `countIssues` | `countResources` | `count` |
+| `listIssues` | `listResources` | (none yet) |
+| `batchGetIssues` | `showResources` | `showMany` |
+| `deleteIssues` | `deleteResources` | `deleteMany` |
+| `listRelatedIssues` | `graphResources`? | `graph` |
+| `applyBatch`, `batchCreateIssues` | `batchResources`? | `batch` |
+| `compareAndSetMetadata` | a generic metadata compare-and-set: metadata is on every resource | (filed under `issue` today) |
+| `createIssue`, `getIssue`, `updateIssue` | Core `create`, `show`, `patch` (the primitive fallback, later) | — |
+| `listEvents` | Core `pull` on the changefeed | — |
+| `getContext` | gone: the operation-signature read replaces it | — |
+
+**Issue-specific: stays in `issue`.** Each needs what an issue means: status and close, readiness, claims, blocking dependencies, molecules.
+
+`listReadyWork` (`issueReady`), `countReadyWork`, `listBlockedIssues`, `claimIssue`, `releaseIssue`, `heartbeatIssue`, `claimNextIssue`, `reclaimIssues`, `closeIssue`, `reopenIssue`, `batchCloseIssues` (a batch of `close`), `advanceMolecule`, `getStats` (counts by issue status), `sweepIssues`, `listBlockingAnnotations`, and the dependency family: `addDependencies`, `removeDependency`, `listDependencies`, `countDependencyEdges`, `getDependencyTree`, `listDependencyCycles`.
+
+**Other packages:** `memory` (`rememberMemory`, `forgetMemory`, `listMemories`, `getMemory`) and `ops` (`health`, `listSettings`, `getSetting`, `setSetting`, `unsetSetting`).
+
+**Calls to check with Donna:**
+- `addComment`: an issue's comment thread today, but comments could annotate any resource.
+- The dependency family: a dependency is a relationship, which is generic. Blocking (what `ready` and `blocked` read) is issue meaning. The split may be generic edges plus issue rules on top.
+- Names: whether the existing stdlib operations (`query`, `count`, `showMany`, `deleteMany`, `graph`, `batch`, and also `search`, `stale`, `duplicates`, `similar`, `lint`) all take the `<verb>Resources` form, and what issue-specific names look like (`issueReady`?).
+
 ## Before the first operation: the operation-signature read
 
 Ruled 2026-12-11:
@@ -33,7 +64,7 @@ Ruled 2026-12-11:
   - a server serves `about` and the bags verbatim and never interprets `extern`;
   - CLI short help is the first sentence of `about`, derived by the client. The catalog's `summary` is dropped.
 
-## CLI attributes the projection lacks: strawmen G1–G4
+## CLI attributes the projection lacks: G1–G4 (ruled)
 
 Drafted by Brianna, reviewed by Rachel. **Ruled by Donna on 2026-12-11:**
 - G1 (a) now, for speed. The target folds the mode into the operation.
