@@ -389,6 +389,66 @@ export const writeObligations = [
     },
   },
   {
+    id: "core.write.reserved-roots",
+    needs: W,
+    title:
+      "A write under a reserved root nothing sanctions (sys/packages/, bdp/, and sys/aliases/ without aliases) is refused 400 invalid-parameter: put, patch, delete, and create with a requestedId",
+    cites: [
+      "core.lumen.md#PathString PathString (WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT: invalid-parameter unless the owning resource sanctions the verb; a create's requestedId, either arm, is covered; nothing under /sys/packages/ is sanctioned; sys/aliases/ only while the scope advertises aliases)",
+      "core.lumen.md#Alias Alias",
+    ],
+    run: async (ctx) => {
+      // Names that plainly belong to this run, so a scope that wrongly accepts one is left with
+      // nothing it cannot tell apart; and what it accepted is deleted again.
+      const token = ctx.fresh("reserved").replaceAll("/", "-");
+      const accepted = [];
+      const refused = async (r, id, what) => {
+        if (r.status >= 200 && r.status < 300) {
+          let created;
+          try {
+            created = JSON.parse(r.text)?.id;
+          } catch {
+            created = undefined;
+          }
+          accepted.push(typeof created === "string" ? created : id);
+        }
+        ctx.fault(r, 400, "invalid-parameter", what);
+      };
+      const body = ctx.writeBody(ctx.body(ctx.text("reserved")));
+      const probes = [
+        [`sys/packages/${token}/member`, "put under sys/packages/, which nothing sanctions"],
+        [`bdp/${token}`, "put under bdp/"],
+      ];
+      if (ctx.caps.scope.aliases === undefined)
+        probes.push([`sys/aliases/${token}`, "put under sys/aliases/ on a scope without aliases"]);
+      try {
+        for (const [id, what] of probes) await refused(await ctx.put(id, body), id, what);
+        // patch and delete are writes too: refused for the root, whether or not anything is there.
+        const id = `sys/packages/${token}/member`;
+        await refused(
+          await ctx.patch(id, [{ op: "add", path: "/body/conformance", value: 1 }]),
+          id,
+          "patch under sys/packages/",
+        );
+        ctx.fault(await ctx.delete(id), 400, "invalid-parameter", "delete under sys/packages/");
+        if (ctx.caps.core.create.clientProposedId) {
+          const id = `sys/packages/${token}/created`;
+          await refused(
+            await ctx.createRaw(
+              ctx.writeBody(ctx.body(ctx.text("reserved")), {
+                requestedId: { kind: "exact", value: id },
+              }),
+            ),
+            id,
+            "create with a requestedId under sys/packages/",
+          );
+        }
+      } finally {
+        for (const id of accepted) await ctx.delete(id).catch(() => undefined);
+      }
+    },
+  },
+  {
     id: "core.put.exact-scalars",
     needs: W,
     title:
