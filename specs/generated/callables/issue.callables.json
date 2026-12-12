@@ -590,7 +590,7 @@
           "cli": {
             "name": "purge",
             "aliases": [
-              "prune"
+              "/prune"
             ],
             "mount": "/"
           }

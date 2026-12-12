@@ -128,11 +128,10 @@ def _type_aliases(lines):
 
 
 # the CLI hint vocabulary: bdp-cli.lumen.md §6.1 (`CliOperationHints`, `CliParameterHints`,
-# `CliPropertyHints`, `CliTypeHints`), checked closed (`cli-hint-closed`). A property takes no
-# `default`: the value used when a flag is absent belongs to a parameter.
+# `CliPropertyHints`, `CliTypeHints`), checked closed (`cli-hint-closed`).
 OP_HINTS = {'name', 'aliases', 'hidden', 'modeOf'}
 PARAM_HINTS = {'positional', 'flag', 'short', 'default', 'hidden', 'filters', 'source', 'aliases'}
-PROPERTY_HINTS = {'positional', 'flag', 'short', 'hidden', 'filters', 'aliases'}
+PROPERTY_HINTS = {'positional', 'flag', 'short', 'default', 'hidden', 'filters', 'aliases'}
 TYPE_HINTS = {'selectors'}
 SELECTOR_KEYS = {'include', 'omit', 'expand'}
 LOCAL_NAME_RE = re.compile(r'[A-Za-z_]\w*')
