@@ -392,7 +392,7 @@ export const writeObligations = [
     id: "core.write.reserved-roots",
     needs: W,
     title:
-      "A write under a reserved root nothing sanctions (sys/packages/, bdp/, and sys/aliases/ without aliases) is refused 400 invalid-parameter: put, patch, delete, and create with a requestedId",
+      "A write under a reserved root nothing sanctions (sys/packages/, bdp/, and sys/aliases/ without aliases) is refused 400 invalid-parameter: put, patch, delete, and create with a requestedId of either arm",
     cites: [
       "core.lumen.md#PathString PathString (WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT: invalid-parameter unless the owning resource sanctions the verb; a create's requestedId, either arm, is covered; nothing under /sys/packages/ is sanctioned; sys/aliases/ only while the scope advertises aliases)",
       "core.lumen.md#Alias Alias",
@@ -431,18 +431,20 @@ export const writeObligations = [
           "patch under sys/packages/",
         );
         ctx.fault(await ctx.delete(id), 400, "invalid-parameter", "delete under sys/packages/");
-        if (ctx.caps.core.create.clientProposedId) {
-          const id = `sys/packages/${token}/created`;
-          await refused(
-            await ctx.createRaw(
-              ctx.writeBody(ctx.body(ctx.text("reserved")), {
-                requestedId: { kind: "exact", value: id },
-              }),
-            ),
-            id,
-            "create with a requestedId under sys/packages/",
-          );
-        }
+        // A create's requestedId under a reserved root is covered either arm; a scope that does not
+        // offer an arm declines it 400 invalid-parameter too (core.lumen.md#create).
+        if (ctx.caps.core.create.clientProposedId)
+          for (const [kind, value] of [
+            ["exact", `sys/packages/${token}/created`],
+            ["prefix", `sys/packages/${token}/`],
+          ])
+            await refused(
+              await ctx.createRaw(
+                ctx.writeBody(ctx.body(ctx.text("reserved")), { requestedId: { kind, value } }),
+              ),
+              value,
+              `create with a ${kind} requestedId under sys/packages/`,
+            );
       } finally {
         for (const id of accepted) await ctx.delete(id).catch(() => undefined);
       }

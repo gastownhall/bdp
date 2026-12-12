@@ -25,7 +25,8 @@
 //   numbersRounded       stores a JSON number as the nearest double, silently, instead of refusing it
 //   filterRounded        reads a filter's numbers as doubles, so an eq on 2^53 + 1 finds 2^53 instead
 //   textNormalized       stores strings NFC-normalized
-//   reservedRootsOpen    accepts writes under sys/packages/, which nothing sanctions
+//   reservedPutOpen, reservedPatchOpen, reservedDeleteOpen, reservedCreateOpen (exact requestedId),
+//   reservedCreatePrefixOpen (prefix requestedId)  each take that one write under sys/packages/, which nothing sanctions
 //   noAliases            advertises no aliases, so sys/aliases/ is an unsanctioned reserved root
 //   aliasesUnadvertisedWritable  advertises no aliases yet still takes writes under sys/aliases/
 //   supportedVersionsWithoutVersion  serves a supportedVersions list that leaves out its own version
@@ -193,10 +194,18 @@ export async function startReference({ variant } = {}) {
     !id.startsWith("/");
   // WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT (core.lumen.md#PathString): this scope
   // sanctions only the alias family, and only while it advertises aliases.
-  const reserved = (id) =>
+  // A variant opens sys/packages/ to one verb only, so each probe is shown to catch it alone.
+  const openVerb = {
+    put: "reservedPutOpen",
+    patch: "reservedPatchOpen",
+    delete: "reservedDeleteOpen",
+    exact: "reservedCreateOpen",
+    prefix: "reservedCreatePrefixOpen",
+  };
+  const reserved = (id, verb) =>
     (id.startsWith("bdp/") ||
       (id.startsWith("sys/") && !(id.startsWith("sys/aliases/") && !v("noAliases")))) &&
-    !(v("reservedRootsOpen") && id.startsWith("sys/packages/"));
+    !(v(openVerb[verb]) && id.startsWith("sys/packages/"));
   const strip = (body) => {
     if (!body || typeof body !== "object" || Array.isArray(body)) return body;
     const b = structuredClone(body);
@@ -489,8 +498,8 @@ export async function startReference({ variant } = {}) {
       else if (kind === "prefix")
         id = `${String(value).replace(/\/$/, "")}/${randomUUID().slice(0, 8)}`;
       else fail(400, "invalid-parameter", "Unknown requestedId arm");
-      if (!validId(id) && !reserved(id)) fail(400, "invalid-parameter", "Invalid id");
-      if (reserved(id)) fail(400, "invalid-parameter", "A reserved root");
+      if (!validId(id) && !reserved(id, kind)) fail(400, "invalid-parameter", "Invalid id");
+      if (reserved(id, kind)) fail(400, "invalid-parameter", "A reserved root");
     } else id = `n/${randomUUID().slice(0, 12)}`;
     const response = await withLock(id, async () => {
       const cur = current(id);
@@ -1353,8 +1362,9 @@ export async function startReference({ variant } = {}) {
     const id = decode(path);
     if (m === "GET") return get(req, url, p, id);
     const target = id.startsWith("sys/aliases/") ? id : (aliasTarget(id) ?? id);
-    if (!validId(target) && !reserved(target)) fail(400, "invalid-parameter", "Invalid id");
-    if (reserved(target)) fail(400, "invalid-parameter", "A reserved root");
+    const verb = m.toLowerCase();
+    if (!validId(target) && !reserved(target, verb)) fail(400, "invalid-parameter", "Invalid id");
+    if (reserved(target, verb)) fail(400, "invalid-parameter", "A reserved root");
     if (m === "PUT") return put(req, url, p, target, raw);
     if (m === "PATCH") return patch(req, url, p, target, raw);
     if (m === "DELETE") return del(req, url, p, target);
