@@ -597,3 +597,22 @@ test("the generator refuses a module header after a declaration", () => {
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /must come before every declaration/);
 });
+
+// bdp-cli `cli-own-flags`: a positional or source parameter has a flag when its `flag` hint names
+// one, and that flag joins the clash check.
+for (const [label, params] of [
+  [
+    "a positional parameter's explicit flag that clashes",
+    "  /// extern.cli.positional: 0\n  /// extern.cli.flag: id\n  ref: string,\n  /// extern.cli.aliases: [id]\n  other?: string",
+  ],
+  [
+    "a source parameter's explicit flag that clashes",
+    '  /// extern.cli.source: { file: "body-file" }\n  /// extern.cli.flag: description\n  body: string,\n  description?: string',
+  ],
+]) {
+  test(`the generator refuses ${label}`, () => {
+    const { r } = runModules(`/// description: S.\noperation p.s(\n${params}\n) -> any\n`);
+    assert.notEqual(r.status, 0, `${label} was accepted`);
+    assert.match(r.stderr, /comes from both/);
+  });
+}
