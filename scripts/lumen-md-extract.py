@@ -723,14 +723,17 @@ TYPE_QUALIFIER_RE = re.compile(r'\b(?:[a-z_]\w*\.)+(?=[A-Z])')
 
 
 HEADER_RE = re.compile(r'^module\s+core\s*$')
+# `using a.b [as X]` changes lookup only (modules.md, *Using names*). The generators read bare type
+# names already, so a `using` has nothing left to tell them; the extract drops it.
+USING_RE = re.compile(r'^\s*using\s+[A-Za-z_][\w.]*(?:\s+as\s+[A-Za-z_]\w*)?\s*$')
 
 
 def lower_module_names(text):
-    """Also drops a `module core` file header (Core is the prelude, so its names are bare). Any
+    """Also drops `using` lines and a `module core` file header (Core is the prelude, so its names are bare). Any
     other header stays: lumen-to-callables.py reads it as the module of every operation below."""
     out, dropped = [], False
     for line in text.split('\n'):
-        if HEADER_RE.match(line):
+        if HEADER_RE.match(line) or USING_RE.match(line):
             dropped = True
             continue
         if dropped and not line.strip():
