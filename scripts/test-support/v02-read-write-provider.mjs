@@ -354,7 +354,7 @@ export async function startReference({ variant } = {}) {
         type: "application/jsonl",
         text: items
           .slice(start)
-          .map((r) => `${JSON.stringify(r)}\n`)
+          .map((r) => `${toJson(r)}\n`)
           .join(""),
       };
     if (format === "sse")
@@ -363,7 +363,7 @@ export async function startReference({ variant } = {}) {
         type: "text/event-stream",
         text: items
           .slice(start)
-          .map((r, i) => `id: ${n}.${start + i + 1}\ndata: ${JSON.stringify(r)}\n\n`)
+          .map((r, i) => `id: ${n}.${start + i + 1}\ndata: ${toJson(r)}\n\n`)
           .join(""),
       };
     if (format !== "page") fail(400, "invalid-parameter", "Unknown transport");
@@ -378,6 +378,9 @@ export async function startReference({ variant } = {}) {
   };
 
   // --- write primitives ------------------------------------------------------
+  // Serializes a stored BigInt as its exact integer text.
+  const toJson = (x) =>
+    JSON.stringify(x, (_k, val) => (typeof val === "bigint" ? JSON.rawJSON(String(val)) : val));
   // A number's exact decimal value, from its JSON text: "1.0", "1e0" and "1" are one value.
   const exactDecimal = (text) => {
     const m = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text);
@@ -391,19 +394,22 @@ export async function startReference({ variant } = {}) {
     }
     return `${m[1]}${digits}e${exp}`;
   };
-  // ROUND-TRIP FIDELITY (core.lumen.md#rep): this store holds numbers as doubles, so it refuses a
-  // number it cannot give back exactly (400 validation-failed) rather than round it.
+  // ROUND-TRIP FIDELITY (core.lumen.md#rep): this store holds an integer beyond 2^53 exactly, as a
+  // BigInt (core.lumen.md#integer: no magnitude bound), and any other number as a double; it
+  // refuses a number it cannot give back exactly (400 validation-failed) rather than round it.
   const readJson = (raw) => {
     let inexact = false;
     let parsed;
     try {
       parsed = JSON.parse(raw, (_key, value, context) => {
-        if (
-          typeof value === "number" &&
-          !v("numbersRounded") &&
-          exactDecimal(context.source) !== exactDecimal(String(value))
-        )
+        if (typeof value === "number" && !v("numbersRounded")) {
+          const exact = exactDecimal(context.source);
+          if (exact === exactDecimal(String(value))) return value;
+          const [digits, exp] = exact.split("e");
+          if (exp !== undefined && Number(exp) >= 0)
+            return BigInt(digits + "0".repeat(Number(exp)));
           inexact = true;
+        }
         if (typeof value === "string" && v("textNormalized")) return value.normalize("NFC");
         return value;
       });
@@ -545,7 +551,7 @@ export async function startReference({ variant } = {}) {
         ...(w.metadata ? { metadata: w.metadata } : {}),
       };
       const same = v("noChangeByBytes")
-        ? JSON.stringify(stateOf(next)) === JSON.stringify(stateOf(cur ?? {}))
+        ? toJson(stateOf(next)) === toJson(stateOf(cur ?? {}))
         : isDeepStrictEqual(stateOf(next), stateOf(cur ?? {}));
       if (cur && !cur.retired && same) {
         if (v("feedNoChangeEvent")) {
@@ -815,7 +821,7 @@ export async function startReference({ variant } = {}) {
     const seen = resources.get(id)?.revs ?? [];
     if (!seen.length) fail(404, "resource-not-found", "No such resource");
     const sel = selectorOf(url);
-    if (v("latin1Cursors")) btoa(JSON.stringify({ r: id }));
+    if (v("latin1Cursors")) btoa(toJson({ r: id }));
     const window = new URL(url);
     if (v("revisionsLimitIgnored")) window.searchParams.delete("limit");
     return {
@@ -833,7 +839,7 @@ export async function startReference({ variant } = {}) {
         status: 200,
         type: "application/jsonl",
         text: `${currentAll()
-          .map((r) => JSON.stringify(r))
+          .map((r) => toJson(r))
           .join("\n")}\n`,
       };
     }
@@ -905,7 +911,7 @@ export async function startReference({ variant } = {}) {
             if (closed()) return;
             while (at < feed.length) {
               const e = eventAt(at++);
-              res.write(`id: c${at}\ndata: ${JSON.stringify(e)}\n\n`);
+              res.write(`id: c${at}\ndata: ${toJson(e)}\n\n`);
             }
             if (!closed()) waiting.add(send);
           };
@@ -927,7 +933,7 @@ export async function startReference({ variant } = {}) {
       return {
         status: 200,
         type: "application/jsonl",
-        text: items.map((e) => `${JSON.stringify(e)}\n`).join(""),
+        text: items.map((e) => `${toJson(e)}\n`).join(""),
       };
     return {
       status: 200,
@@ -1009,12 +1015,12 @@ export async function startReference({ variant } = {}) {
     return {
       status: 200,
       type: "application/jsonl",
-      text: `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`,
+      text: `${lines.map((l) => toJson(l)).join("\n")}\n`,
       ...(more
         ? {
             headers: {
               "BDP-Cursor": Buffer.from(
-                JSON.stringify({
+                toJson({
                   o: offset + chunk.length,
                   h: history,
                   w: where ?? null,
@@ -1214,7 +1220,7 @@ export async function startReference({ variant } = {}) {
       if (typeof args.text !== "string") fail(400, "invalid-parameter", "search takes text");
       const text = String(args.text ?? "");
       value = currentAll()
-        .filter((rep) => !rep.retired && JSON.stringify(rep.body).includes(text))
+        .filter((rep) => !rep.retired && toJson(rep.body).includes(text))
         .slice(0, args.limit ?? 20)
         .map((rep) => ({ resource: rep.id, score: 1 }));
     } else fail(404, "resource-not-found", "No such operation");
@@ -1357,7 +1363,7 @@ export async function startReference({ variant } = {}) {
       out.live(res, () => closed);
       return;
     }
-    const text = out.text ?? JSON.stringify(out.body);
+    const text = out.text ?? toJson(out.body);
     // The request's cause, always; its transaction where it made exactly one commit (core.lumen D.6).
     const txn = req.txns.size === 1 ? { "BDP-Transaction": [...req.txns][0] } : {};
     res.writeHead(out.status, {
