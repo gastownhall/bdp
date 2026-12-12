@@ -654,3 +654,51 @@ test("the generator refuses front matter `module:` beside a header", () => {
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /front matter already names/);
 });
+
+// A default is typed through a named type's declaration (Brianna, from Donna's playtest).
+function runCatalog(source) {
+  const dir = mkdtempSync(path.join(tmpdir(), "cli-named-"));
+  writeFileSync(path.join(dir, "p.lumen"), source);
+  writeFileSync(path.join(dir, "p.lumen.md"), "# p\n");
+  const r = spawnSync(
+    "python3",
+    [generator, path.join(dir, "p.lumen"), path.join(dir, "p.json"), path.join(dir, "p.lumen.md")],
+    { encoding: "utf8" },
+  );
+  return {
+    r,
+    catalog: r.status === 0 ? JSON.parse(readFileSync(path.join(dir, "p.json"), "utf8")) : null,
+  };
+}
+const named = (defaults) =>
+  `type Prio is integer\ntype Kind = "bug" | "task"\n${op(
+    "",
+    `    /// extern.cli.default: ${defaults.p}\n    p?: Prio,\n    /// extern.cli.default: ${defaults.k}\n    k?: Kind,\n    /// extern.cli.default: ${defaults.d}\n    d?: Duration`,
+  )}`;
+
+test("a default on a named type is typed through its declaration", () => {
+  const { r, catalog } = runCatalog(named({ p: 2, k: "task", d: "PT30M" }));
+  assert.equal(r.status, 0, r.stderr);
+  const text = JSON.stringify(catalog);
+  assert.ok(text.includes('"default":2'), text);
+  assert.ok(!text.includes('"default":"2"'), text);
+  assert.ok(text.includes('"default":"task"'), text);
+});
+
+test("a named enum default outside its values is refused", () => {
+  const { r } = runCatalog(named({ p: 2, k: "nope", d: "PT30M" }));
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /is not one of/);
+});
+
+test("a named integer default that is not an integer is refused", () => {
+  const { r } = runCatalog(named({ p: "high", k: "task", d: "PT30M" }));
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /does not type-check/);
+});
+
+test("a Duration default must be ISO 8601", () => {
+  const { r } = runCatalog(named({ p: 2, k: "task", d: "0s" }));
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /ISO 8601/);
+});

@@ -102,6 +102,31 @@ for k, line in enumerate(src):
         src[k] = ''
 src, src_module = unwrap_modules(src, file_module)
 
+
+def _type_aliases(lines):
+    """`{Name: right-hand side}` for each scalar or union type declaration (`type P is integer`,
+    `type T = "a" | "b"`, a union over several lines). Records (a `{` body) are left out."""
+    out, k = {}, 0
+    while k < len(lines):
+        m = re.match(r'^\s*(?:abstract\s+)?type\s+([A-Za-z_]\w*)\s*(?:is|=)\s*(.*?)\s*$', lines[k])
+        k += 1
+        if not m:
+            continue
+        rhs = m.group(2)
+        while k < len(lines) and (rhs.endswith(('|', '=')) or rhs == ''
+                                  or lines[k].lstrip().startswith('|')):
+            nxt = lines[k].strip()
+            if nxt.startswith('//'):
+                k += 1
+                continue
+            rhs = (rhs + ' ' + nxt).strip()
+            k += 1
+        if not rhs.endswith('{') and not re.match(r'^[A-Za-z_]\w*\s*\{', rhs):
+            out[m.group(1)] = rhs
+    return out
+
+
+
 # the CLI hint vocabulary (bdp#699 ruling, Brianna's bdp-cli layout). Until
 # specs/src/bdp-cli.lumen.md declares it, it is stated here.
 OP_HINTS = {'name', 'aliases', 'hidden', 'modeOf'}
@@ -109,6 +134,17 @@ PARAM_HINTS = {'positional', 'flag', 'short', 'default', 'hidden', 'filters', 's
 PROPERTY_HINTS = {'positional', 'flag', 'short', 'default', 'hidden', 'filters', 'aliases'}
 FLAG_RE = re.compile(r'[a-z0-9][a-z0-9-]*')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Named types a `default` is typed against: this source first, then the committed packages, then
+# Core (each bare: the extract has lowered module qualifiers away).
+TYPEDEFS = {}
+for _f in [os.path.join(ROOT, 'specs/generated/core.lumen')] + sorted(
+        glob.glob(os.path.join(ROOT, 'specs/generated/packages/*.lumen'))):
+    if not _f.endswith('/asbuilt.lumen'):
+        TYPEDEFS.update(_type_aliases(open(_f, encoding='utf-8').read().split('\n')))
+TYPEDEFS.update(_type_aliases(src))
+# ISO 8601 duration (`P1D`, `PT30M`, `P1DT2H`), the form Core's `Duration` carries.
+ISO_DURATION = re.compile(r'^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+(\.\d+)?S)?)?$')
 
 
 def _condition_arms():
@@ -212,6 +248,15 @@ def typed_default(raw, typ, where):
     if t.endswith('?'):
         t = t[:-1].strip()
     base = re.split(r'[\s{<]', t, maxsplit=1)[0]
+    # A named type is typed through its declaration: `Priority` is `integer`, `IssueType` is its
+    # literal union, and a `Duration` default must be an ISO 8601 duration.
+    seen = set()
+    while base in TYPEDEFS and base not in seen and base not in ('integer', 'number', 'bool', 'string'):
+        seen.add(base)
+        if base == 'Duration' and not ISO_DURATION.match(unquote(raw)):
+            fail(f"{where}: `default: {raw}` is not an ISO 8601 duration (`{typ}` is a Duration; e.g. P1D, PT30M)")
+        t = TYPEDEFS[base]
+        base = re.split(r'[\s{<]', t, maxsplit=1)[0]
     try:
         if base == 'integer':
             return int(raw)
