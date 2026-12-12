@@ -7,7 +7,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "show",
-      "summary": "Show issue details",
+      "summary": "Show resources",
       "parameters": [
         {
           "name": "scope",
@@ -60,7 +60,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "list",
-      "summary": "List issues",
+      "summary": "List resources",
       "parameters": [
         {
           "name": "scope",
@@ -115,7 +115,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "query",
-      "summary": "Query issues using a simple query language",
+      "summary": "Query resources using a simple query language",
       "parameters": [
         {
           "name": "scope",
@@ -176,7 +176,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "count",
-      "summary": "Count issues matching filters",
+      "summary": "Count resources matching filters",
       "parameters": [
         {
           "name": "scope",
@@ -728,12 +728,22 @@
       "safe": false,
       "idempotent": false,
       "cli": "delete",
-      "summary": "Delete one or more issues and clean up references",
+      "summary": "Delete one or more resources",
       "parameters": [
         {
           "name": "refs",
-          "type": "[ ref<any> ]",
+          "type": "[ unpinned<any> ]",
           "required": true
+        },
+        {
+          "name": "ifRevision",
+          "type": "Rev",
+          "required": false
+        },
+        {
+          "name": "precondition",
+          "type": "Filter",
+          "required": false
         },
         {
           "name": "cascade",
@@ -741,13 +751,8 @@
           "required": false
         },
         {
-          "name": "force",
+          "name": "dryRun",
           "type": "bool",
-          "required": false
-        },
-        {
-          "name": "ifRevision",
-          "type": "Rev",
           "required": false
         }
       ],
@@ -764,8 +769,8 @@
                   "file": "from-file"
                 }
               },
-              "force": {
-                "short": "f"
+              "dryRun": {
+                "default": true
               }
             }
           }
@@ -778,7 +783,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "search",
-      "summary": "Search issues by text query",
+      "summary": "Search resources by text",
       "parameters": [
         {
           "name": "scope",
@@ -894,99 +899,6 @@
       }
     },
     {
-      "path": "stdlib/duplicates",
-      "operation": "duplicates",
-      "safe": false,
-      "idempotent": false,
-      "cli": "duplicates",
-      "summary": "Find and optionally merge duplicate issues",
-      "parameters": [
-        {
-          "name": "autoMerge",
-          "type": "bool",
-          "required": false
-        }
-      ],
-      "returns": "[ DuplicateGroup ]",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "name": "duplicates",
-            "mount": "/"
-          }
-        }
-      }
-    },
-    {
-      "path": "stdlib/findDuplicates",
-      "operation": "findDuplicates",
-      "safe": true,
-      "idempotent": true,
-      "cli": "find-duplicates",
-      "summary": "Find semantically similar issues using text analysis or AI",
-      "parameters": [
-        {
-          "name": "scope",
-          "type": "Scope",
-          "required": true
-        },
-        {
-          "name": "where",
-          "type": "QueryExpr",
-          "required": false
-        },
-        {
-          "name": "limit",
-          "type": "integer",
-          "required": false
-        },
-        {
-          "name": "method",
-          "type": "\"mechanical\" | \"ai\"",
-          "required": false
-        },
-        {
-          "name": "model",
-          "type": "string",
-          "required": false
-        },
-        {
-          "name": "threshold",
-          "type": "number",
-          "required": false
-        }
-      ],
-      "returns": "[ SimilarPair ]",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "aliases": [
-              "find-dups"
-            ],
-            "name": "find-duplicates",
-            "mount": "/",
-            "parameters": {
-              "where": {
-                "filters": {
-                  "from": "issue/Issue"
-                }
-              },
-              "limit": {
-                "short": "n",
-                "default": 50
-              },
-              "method": {
-                "default": "mechanical"
-              },
-              "threshold": {
-                "default": 0.5
-              }
-            }
-          }
-        }
-      }
-    },
-    {
       "path": "stdlib/lint",
       "operation": "lint",
       "safe": true,
@@ -1054,16 +966,6 @@
           "required": false
         },
         {
-          "name": "dot",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "html",
-          "type": "bool",
-          "required": false
-        },
-        {
           "name": "open",
           "type": "bool",
           "required": false
@@ -1090,7 +992,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "history",
-      "summary": "Show version history for an issue",
+      "summary": "Show the version history of a resource",
       "parameters": [
         {
           "name": "scope",
@@ -1168,7 +1070,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "types",
-      "summary": "List valid issue types",
+      "summary": "List the types declared in the scope",
       "parameters": [
         {
           "name": "scope",
@@ -1197,7 +1099,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "comment",
-      "summary": "Add a comment to an issue",
+      "summary": "Add a comment to a resource",
       "parameters": [
         {
           "name": "target",
@@ -1241,7 +1143,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "comments",
-      "summary": "View or manage comments on an issue",
+      "summary": "View the comments on a resource",
       "parameters": [
         {
           "name": "scope",
@@ -1275,7 +1177,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "tag",
-      "summary": "Add a label to an issue",
+      "summary": "Add a label to a resource",
       "parameters": [
         {
           "name": "ref",
@@ -1300,60 +1202,6 @@
               },
               "label": {
                 "positional": 1
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "path": "stdlib/edit",
-      "operation": "edit",
-      "safe": false,
-      "idempotent": false,
-      "cli": "edit",
-      "summary": "Edit an issue field in $EDITOR",
-      "parameters": [
-        {
-          "name": "ref",
-          "type": "ref<any>",
-          "required": false
-        },
-        {
-          "name": "acceptance",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "description",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "design",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "notes",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "title",
-          "type": "bool",
-          "required": false
-        }
-      ],
-      "returns": "rep<any>",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "name": "edit",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
               }
             }
           }
@@ -1717,7 +1565,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "label add",
-      "summary": "Add one or more labels to one or more issues",
+      "summary": "Add one or more labels to one or more resources",
       "parameters": [
         {
           "name": "refs",
@@ -1754,7 +1602,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "label remove",
-      "summary": "Remove one or more labels from one or more issues",
+      "summary": "Remove one or more labels from one or more resources",
       "parameters": [
         {
           "name": "refs",
@@ -1796,7 +1644,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "label list",
-      "summary": "List labels for an issue",
+      "summary": "List the labels on a resource",
       "parameters": [
         {
           "name": "scope",
@@ -3795,6 +3643,171 @@
       }
     },
     {
+      "path": "issue/duplicates",
+      "operation": "duplicates",
+      "safe": false,
+      "idempotent": false,
+      "cli": "duplicates",
+      "summary": "Find and optionally merge duplicate issues",
+      "parameters": [
+        {
+          "name": "autoMerge",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "[ DuplicateGroup ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "duplicates",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/findDuplicates",
+      "operation": "findDuplicates",
+      "safe": true,
+      "idempotent": true,
+      "cli": "find-duplicates",
+      "summary": "Find semantically similar issues using text analysis or AI",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "method",
+          "type": "\"mechanical\" | \"ai\"",
+          "required": false
+        },
+        {
+          "name": "model",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "threshold",
+          "type": "number",
+          "required": false
+        }
+      ],
+      "returns": "[ SimilarPair ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "aliases": [
+              "find-dups"
+            ],
+            "name": "find-duplicates",
+            "mount": "/",
+            "parameters": {
+              "where": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              },
+              "limit": {
+                "short": "n",
+                "default": 50
+              },
+              "method": {
+                "default": "mechanical"
+              },
+              "threshold": {
+                "default": 0.5
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/edit",
+      "operation": "edit",
+      "safe": false,
+      "idempotent": false,
+      "cli": "edit",
+      "summary": "Edit an issue field in $EDITOR",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<any>",
+          "required": false
+        },
+        {
+          "name": "acceptance",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "description",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "design",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "notes",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "title",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "rep<any>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "edit",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/recomputeBlocked",
+      "operation": "recomputeBlocked",
+      "safe": false,
+      "idempotent": false,
+      "cli": "recompute-blocked",
+      "summary": "Recompute is_blocked for all issues (repairs stale flags after a pull)",
+      "parameters": [],
+      "returns": "RecomputeReport",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "recompute-blocked",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
       "path": "memory/remember",
       "operation": "remember",
       "safe": false,
@@ -3997,24 +4010,6 @@
         "extern": {
           "cli": {
             "name": "ping",
-            "mount": "/"
-          }
-        }
-      }
-    },
-    {
-      "path": "ops/recomputeBlocked",
-      "operation": "recomputeBlocked",
-      "safe": false,
-      "idempotent": false,
-      "cli": "recompute-blocked",
-      "summary": "Recompute is_blocked for all issues (repairs stale flags after a pull)",
-      "parameters": [],
-      "returns": "RecomputeReport",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "name": "recompute-blocked",
             "mount": "/"
           }
         }

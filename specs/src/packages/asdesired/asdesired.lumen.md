@@ -19,6 +19,41 @@ This file ships in 7 days, so the rules are ruthless:
 - **Easy wins first, to prime the pump:** `count` and `show`. `query` is not an early one.
 - **Brianna owns the issue and dependency type hierarchy.** Start from `issue.lumen.md`'s types and copy them here; they are malleable.
 
+## Open design work (Donna's review, 2026-12-12)
+
+Donna reviewed every operation outside `issue/` and left the questions below. The design questions are open; the clear ones were applied in place:
+- `duplicates`, `findDuplicates`, `edit` and `recomputeBlocked` moved to `issue`.
+- `stdlib/delete` now matches Core's `delete`, over several refs.
+- `graph`'s `--dot` and `--html` are printing-only.
+- stdlib's about text says resource, not issue.
+
+**Rule, from the review:** an operation in `stdlib` speaks of resources (or beads, where it is scoped to them), never issues. An about that still has to say "issue" is a sign the operation belongs in `issue`.
+
+1. **Which resources a generic read sees.** bd's hiding rules are issue rules: `list` hides closed issues, templates, gates and infra types, and `query` hides closed issues. What happens to beads that aren't issues: do they show up, or are they hidden by default too? This is a wire question and a CLI question, and the same one recurs in `query`, `count`, `search`, `stale`, `graph` (`--all`, `--open`), `children` and `orphans`, so it gets one answer applied to all of them. The options Donna named:
+   - a `stdlib/list` and `query` beside an `issue/list` and `query`, with a CLI binding that keeps `bd list` working;
+   - one `stdlib/list` and `query` with an "issue mode" parameter, plus a default setting that picks the behavior.
+
+   **A related pattern: a bd command that is a preset over a generic read.** Several commands look like a generic read with a fixed filter:
+   - `bd types`: Donna would answer with the type refs, which is a `list` whose ids are prefixed `/sys/packages` and whose type is the type declaration's type;
+   - `bd memories`: a `search` over memories;
+   - `bd recall`: a `show` of one memory.
+
+   If the CLI can bind a command to a generic operation with preset arguments, these need no operations of their own. **Next jam.**
+2. **create and update.**
+   - **The issue fields go in one record.** That makes the signature much cleaner, and it separates the intended design from what is there only for issue compatibility. The original design was an open record behind `--properties`, and Donna believes that still stands.
+   - **`authority` is missing** beside `type`.
+   - **The signature follows the target type.** `bd create …` calls the generic create with the issue affordances. `bd create <typename> …` reflects the named type's properties as flags, so help shows that type's own signature. Most people would use the second form, which is shorter.
+   - **The type-specific record as request metadata.** In principle the type-specific record would travel as request metadata, as designed for Core; it may not be specified or implemented. Donna isn't sure that's the right approach.
+   - **`update`** follows `create`, possibly without the type subcommand. **Next jam.**
+3. **What a write returns.** `memory/remember` returns `rep<Memory>`, where Donna expected `{ ref<Memory>, title, body, status }`. Should every operation that returns `rep<T>` answer with that kind of summary instead?
+4. **stdin, generically (G4).** Is there one generic way to read input from stdin, and should it use `call`'s argument structure? Today `extern.cli.source` fills one parameter from a file or stdin, per parameter. **Recommendation:** one generic form that reads the whole argument list from stdin in exactly the shape bd sends inside `call` (`{"arguments":[{"name":…,"value":…}]}`). Every operation would then take piped input without a hint, and a captured call replays verbatim. Per-parameter `source` stays for text fields like `--body-file`.
+5. **Second pass.**
+   - Dependencies versus generic relationships: `link`, `dep/*`, `children`, `orphans`, `relationships`. For `children` and `orphans`, parent/child either becomes a relationship on any resource, or they move to `issue`.
+   - `export` and `import`: the Lumen-to-BDP projection has no JSONL output format.
+   - `batch`, and `createGraph` once create is settled.
+   - `lint`, which is ill-defined, though its signature is fine.
+   - The data types.
+
 ## How to read a section
 
 - **Calls today:** the asbuilt operations the command calls, in order, one line per distinct sequence, with how many runs took it.
@@ -51,12 +86,9 @@ One row per asdesired operation: the bd command it serves, the asbuilt operation
 | `delete` | `deleteIssues` | `stdlib/delete` | `stdlib/deleteMany` |
 | `dep relate` | — | `stdlib/dep/relate` | — |
 | `dep unrelate` | — | `stdlib/dep/unrelate` | — |
-| `duplicates` | — | `stdlib/duplicates` | `stdlib/duplicates` |
-| `edit` | — | `stdlib/edit` | — |
 | `events export` | — | `stdlib/events/export` | — |
 | `events tail` | `listEvents`, `watchEvents` | `stdlib/events/tail` | — |
 | `export` | `listIssues`, `listDependencies`, `listMemories` | `stdlib/export` | — |
-| `find-duplicates` (`find-dups`) | — | `stdlib/findDuplicates` | `stdlib/similar` |
 | `graph` | `listDependencies` | `stdlib/graph` | `stdlib/graph` |
 | `history` | `getIssue` | `stdlib/history` | — |
 | `import` | — | `stdlib/import` | — |
@@ -91,7 +123,10 @@ One row per asdesired operation: the bd command it serves, the asbuilt operation
 | `dep list` | `listRelatedIssues`, `listDependencies` | `issue/dep/list` | `issue/dep/list` |
 | `dep remove` (`dep rm`) | `listDependencies`, `removeDependency` | `issue/dep/remove` | `issue/dep/remove` |
 | `dep tree` | `getDependencyTree` | `issue/dep/tree` | `issue/dep/tree` |
+| `duplicates` | — | `issue/duplicates` | `stdlib/duplicates` |
+| `edit` | — | `issue/edit` | — |
 | `epic status` | — | `issue/epic/status` | — |
+| `find-duplicates` (`find-dups`) | — | `issue/findDuplicates` | `stdlib/similar` |
 | `gate add-waiter` | `updateIssue` | `issue/gate/addWaiter` | — |
 | `gate check` | `queryIssues`, `closeIssue` | `issue/gate/check` | — |
 | `gate create` | `createIssue` | `issue/gate/create` | — |
@@ -109,6 +144,7 @@ One row per asdesired operation: the bd command it serves, the asbuilt operation
 | `q` | — | `issue/q` | — |
 | `ready` | `listReadyWork`, `batchGetIssues`, `listRelatedIssues`, `listDependencies`, `claimNextIssue` | `issue/ready` | `issue/ready`, `issue/claim-next` |
 | `reclaim` | `reclaimIssues` | `issue/reclaim` | `issue/reclaim` |
+| `recompute-blocked` | — | `issue/recomputeBlocked` | `ops/recompute` |
 | `reopen` | `reopenIssue` | `issue/reopen` | `issue/reopen` |
 | `set-state` | `createIssue`, `updateIssue` | `issue/setState` | — |
 | `state` | `getIssue` | `issue/state` | — |
@@ -129,7 +165,6 @@ One row per asdesired operation: the bd command it serves, the asbuilt operation
 | `config set` | `setSetting` | `ops/config/set` | `ops/config/set` |
 | `config unset` | `unsetSetting` | `ops/config/unset` | `ops/config/unset` |
 | `ping` | `health` | `ops/ping` | `ops/health` |
-| `recompute-blocked` | — | `ops/recomputeBlocked` | `ops/recompute` |
 
 <!-- command map: end -->
 
@@ -426,7 +461,6 @@ They must not vanish from the projection check either. The checker reads a bd-ow
 ### G4: input sourcing (a flag fills a parameter from a file or stdin)
 
 `--reason-file` fills `close`'s reason, `--body-file` and `--design-file` fill text fields, and `--stdin` reads a value from standard input.
-
 **Strawman:** one hint on the parameter's bag, `extern.cli.source`:
 
 ```yaml
@@ -461,7 +495,7 @@ extern:
 - **Left out:** printing-only flags (G3), the root's flags, `--cursor` and `--watch` (a `pull`), `--offset` (not portable), `--dry-run` (open: a parameter or a client preview), `--format` and `--deps` (text output, via `textSelector`), and the flags that say where the CLI writes the answer (`export --output`).
 - **Every read in `stdlib` takes a `scope`**, as stdlib's own `query` and `count` do.
 
-<!-- generated by scripts/stage2-audit/draft_signatures.py: begin -->
+<!-- Drafted by scripts/stage2-audit/draft_signatures.py (2026-12-11). Hand-maintained since Donna's review of 2026-12-12: edit here, and don't regenerate this section. -->
 
 ### `stdlib`
 
@@ -472,7 +506,7 @@ Generic operations: nothing in them needs to know what an issue is.
 `bd show`. Also `bd view`.
 
 ```lumen!
----: Show issue details.
+---: Show resources.
 ---extern.cli.aliases: [ "view" ]
 readonly operation stdlib.show(
   ---: Where to look.
@@ -495,12 +529,40 @@ readonly operation stdlib.show(
   -> ShowResult
 ```
 
+##### `ShowResult`
+
+What `stdlib.show` answers: the resources it found and the refs it did not. One missing id does not fail the read.
+
+```lumen!
+---: The resources found, in request order, and the refs that did not resolve.
+type stdlib.ShowResult = {
+  ---: The resolved resources, each tagged with the ref passed.
+  found: [ ShowHit ],
+
+  ---: "The refs that did not resolve: absent, or retired."
+  missing: [ MissingRef ]
+}
+```
+
+##### `ShowHit`
+
+```lumen!
+---: One resolved resource in a `show` answer.
+type stdlib.ShowHit = {
+  ---: The ref the caller passed. An alias stays as typed; `resource.id` is the canonical id.
+  ref: ref<any>,
+
+  ---: The resource, projected by `select`.
+  resource: ProjectedResource
+}
+```
+
 #### `stdlib/list`
 
 `bd list`.
 
 ```lumen!
----: List issues.
+---: List resources.
 readonly operation stdlib.list(
   ---: Where to look.
   scope: Scope,
@@ -528,7 +590,7 @@ readonly operation stdlib.list(
 `bd query`.
 
 ```lumen!
----: Query issues using a simple query language.
+---: Query resources using a simple query language.
 readonly operation stdlib.query(
   ---: Where to look.
   scope: Scope,
@@ -560,7 +622,7 @@ readonly operation stdlib.query(
 `bd count`.
 
 ```lumen!
----: Count issues matching filters.
+---: Count resources matching filters.
 readonly operation stdlib.count(
   ---: Where to look.
   scope: Scope,
@@ -575,9 +637,35 @@ readonly operation stdlib.count(
   -> ResourceCount
 ```
 
+##### `ResourceCount` and `CountGroup`
+
+What `stdlib.count` answers. Without `groupBy` there is only the total. With it, one group per distinct value at that field, and resources with no value there share one group whose `key` is absent.
+
+```lumen!
+---: How many resources match, in all and optionally per group.
+type stdlib.ResourceCount = {
+  ---: How many match.
+  total: integer,
+
+  ---: One entry per distinct value of `groupBy`; absent when the count is not grouped.
+  groups?: [ CountGroup ]
+}
+```
+
+```lumen!
+---: One group in a grouped count.
+type stdlib.CountGroup = {
+  ---: The value at the `groupBy` field; absent for the resources that have none.
+  key?: any,
+
+  ---: How many resources have it.
+  count: integer
+}
+```
+
 #### `stdlib/create`
 
-`bd create`. Also `bd new`.
+`bd create`. Also `bd new`. Under redesign: see *Open design work*, item 2.
 
 ```lumen!
 ---: Create a new issue (or batch from markdown/graph JSON).
@@ -720,9 +808,45 @@ operation stdlib.create(
   -> rep<any>
 ```
 
+##### `Priority`
+
+```lumen!
+---: An issue's priority, 0 (P0, the highest) to 4.
+---jsonschema: { minimum: 0, maximum: 4 }
+type issue.Priority is integer
+```
+
+##### `IssueStatus`
+
+A status is a provider-configured label, so this is a string, not a closed set. The built-in ones are `open`, `in_progress`, `blocked`, `deferred`, `closed`, `pinned` and `hooked`.
+
+```lumen!
+---: An issue's status label, such as `open` or `in_progress`; the provider may define more.
+---jsonschema: { minLength: 1 }
+type issue.IssueStatus is string
+```
+
+##### `IssueType`
+
+The CLI word for an issue's type. Each names the `issue` type of the same name: `bug` is `issue/Bug`.
+
+```lumen!
+---: The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).
+type issue.IssueType =
+  "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "spike" | "story" | "milestone"
+  | "message" | "molecule" | "gate" | "event"
+```
+
+##### `WispType`
+
+```lumen!
+---: An ephemeral issue's kind, which sets how long it lives before compaction.
+type issue.WispType = "heartbeat" | "ping" | "patrol" | "gc_report" | "recovery" | "error" | "escalation"
+```
+
 #### `stdlib/update`
 
-`bd update`.
+`bd update`. Under redesign with `create`: see *Open design work*, item 2.
 
 ```lumen!
 ---: Update one or more issues.
@@ -852,27 +976,56 @@ operation stdlib.update(
 
 The answer is one `UpdateOutcome` per id, in the order given. It is best-effort, like `stdlib/delete`: a blocked or failed id does not stop the others, so read each outcome's `status`. The call faults only for an error in the whole request (malformed input, or more ids than the scope's `maxBatch`). Carried over from gastownhall/bdp#820's `updateResources`.
 
-#### `stdlib/delete`
+##### `UpdateOutcome`
 
-`bd delete`.
+What `stdlib.update` answers for each id. `not-found` is spelled as in `DeleteOutcome`, and a retired target is `not-found` with `reason: "retired"`. #820 also had `would-update`, for a dry run; it comes back when `--dry-run` is decided.
+
+- `status` — `updated` (the change is applied, or it changed nothing and minted no revision), `not-found` (absent, or retired), `blocked` (a guard refused it: `--if-status`, `--if-assignee` or `--if-revision`), or `failed` (the write faulted for this id, and `problem` says how).
 
 ```lumen!
----: Delete one or more issues and clean up references.
+---: What happened to one id in a `stdlib.update` call.
+type stdlib.UpdateOutcome = {
+  ---: The id this outcome is for, as the caller passed it.
+  ref: ref<any>,
+
+  ---: What happened to the id.
+  status: "updated" | "not-found" | "blocked" | "failed",
+
+  ---: The id's revision after the call, when `updated`.
+  rev?: Rev,
+
+  ---: Why, when `blocked` (for example `precondition-failed`) or `not-found` (`retired` for a tombstone).
+  reason?: string,
+
+  ---: The fault this id's write raised, when `failed`.
+  problem?: Problem
+}
+```
+
+#### `stdlib/delete`
+
+`bd delete`. Core's `delete` ([[core.lumen#delete]]) over several refs: the same parameters, one `DeleteOutcome` per ref, best-effort. bd previews by default, so its `dryRun` defaults to true. bd's `--force` sends `dryRun: false`; that needs a negated-flag hint, which the CLI vocabulary doesn't have yet (*CLI attributes the projection lacks*).
+
+```lumen!
+---: Delete one or more resources.
 operation stdlib.delete(
-  ---: The ids, from the positional arguments.
+  ---: The resources to retire, from the positional arguments.
   ---extern.cli.positional: 0
   ---extern.cli.source: { file: "from-file" }
-  refs: [ ref<any> ],
+  refs: [ unpinned<any> ],
 
-  ---: Also delete parent-child descendants.
+  ---: Delete only if the current revision is this one. Only with a single ref.
+  ifRevision?: Rev,
+
+  ---: Delete only a resource that satisfies this filter; otherwise it is `precondition-failed`.
+  precondition?: Filter,
+
+  ---: Also retire the dependents that would otherwise block the delete.
   cascade?: bool,
 
-  ---: Actually delete (without this flag, shows preview).
-  ---extern.cli.short: f
-  force?: bool,
-
-  ---: Apply the write only if the issue's current revision equals this value.
-  ifRevision?: Rev
+  ---: Compute the outcome without committing anything.
+  ---extern.cli.default: true
+  dryRun?: bool
 )
   -> [ DeleteOutcome ]
 ```
@@ -882,7 +1035,7 @@ operation stdlib.delete(
 `bd search`.
 
 ```lumen!
----: Search issues by text query.
+---: Search resources by text.
 readonly operation stdlib.search(
   ---: Where to look.
   scope: Scope,
@@ -938,53 +1091,6 @@ readonly operation stdlib.stale(
   -> ResourcePage
 ```
 
-#### `stdlib/duplicates`
-
-`bd duplicates`.
-
-```lumen!
----: Find and optionally merge duplicate issues.
-operation stdlib.duplicates(
-  ---: Automatically merge all duplicates.
-  autoMerge?: bool
-)
-  -> [ DuplicateGroup ]
-```
-
-#### `stdlib/findDuplicates`
-
-`bd find-duplicates`. Also `bd find-dups`.
-
-```lumen!
----: Find semantically similar issues using text analysis or AI.
----extern.cli.aliases: [ "find-dups" ]
-readonly operation stdlib.findDuplicates(
-  ---: Where to look.
-  scope: Scope,
-
-  ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-  ---extern.cli.filters: { from: "issue/Issue" }
-  where?: QueryExpr,
-
-  ---: Maximum number of pairs to show.
-  ---extern.cli.short: n
-  ---extern.cli.default: 50
-  limit?: integer,
-
-  ---: "Detection method: mechanical, ai."
-  ---extern.cli.default: "mechanical"
-  method?: "mechanical" | "ai",
-
-  ---: AI model to use (only with --method ai; default from config ai.model).
-  model?: string,
-
-  ---: Similarity threshold (0.0-1.0, lower = more results).
-  ---extern.cli.default: 0.5
-  threshold?: number
-)
-  -> [ SimilarPair ]
-```
-
 #### `stdlib/lint`
 
 `bd lint`.
@@ -999,7 +1105,7 @@ readonly operation stdlib.lint(
   ---extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
-  ---: The issue id.
+  ---: The id.
   ---extern.cli.positional: 0
   refs?: [ ref<any> ]
 )
@@ -1008,7 +1114,7 @@ readonly operation stdlib.lint(
 
 #### `stdlib/graph`
 
-`bd graph`.
+`bd graph`. `--dot` and `--html` choose how bd prints the subgraph, so they never reach the wire (G3, printing-only). `--all` and `--open` choose which resources it covers: *Open design work*, item 1.
 
 ```lumen!
 ---: Display issue dependency graph.
@@ -1016,18 +1122,12 @@ readonly operation stdlib.graph(
   ---: Where to look.
   scope: Scope,
 
-  ---: The issue id.
+  ---: The id.
   ---extern.cli.positional: 0
   ref?: ref<any>,
 
   ---: Show graph for all open issues.
   all?: bool,
-
-  ---: "Output Graphviz DOT format (pipe to: dot -Tsvg > graph.svg)."
-  dot?: bool,
-
-  ---: Output self-contained interactive HTML (redirect to file).
-  html?: bool,
 
   ---: Show only open issues (filters out closed/deferred), forces compact layer format.
   open?: bool
@@ -1040,7 +1140,7 @@ readonly operation stdlib.graph(
 `bd history`.
 
 ```lumen!
----: Show version history for an issue.
+---: Show the version history of a resource.
 readonly operation stdlib.history(
   ---: Where to look.
   scope: Scope,
@@ -1080,7 +1180,7 @@ readonly operation stdlib.versions(
 `bd types`.
 
 ```lumen!
----: List valid issue types.
+---: List the types declared in the scope.
 readonly operation stdlib.types(
   ---: Where to look.
   scope: Scope,
@@ -1091,12 +1191,36 @@ readonly operation stdlib.types(
   -> [ TypeSummary ]
 ```
 
+##### `TypeSummary`
+
+What `stdlib.types` answers, one per resource type the scope knows.
+
+```lumen!
+---: One resource type the scope knows.
+type stdlib.TypeSummary = {
+  ---: The type path, such as `issue/Bug`.
+  type: PathString,
+
+  ---: The type's one-line description.
+  about?: text,
+
+  ---: The types it extends, nearest first.
+  supertypes?: [ PathString ],
+
+  ---: True for a type no resource can have directly, such as `issue/Dependency`.
+  abstract?: bool,
+
+  ---: How many live resources have it, when the scope counts them.
+  count?: integer
+}
+```
+
 #### `stdlib/comment`
 
 `bd comment`. Also `bd comments add`.
 
 ```lumen!
----: Add a comment to an issue.
+---: Add a comment to a resource.
 ---extern.cli.aliases: [ "comments add" ]
 operation stdlib.comment(
   ---: The resource to comment on.
@@ -1116,12 +1240,12 @@ operation stdlib.comment(
 `bd comments`.
 
 ```lumen!
----: View or manage comments on an issue.
+---: View the comments on a resource.
 readonly operation stdlib.comments(
   ---: Where to look.
   scope: Scope,
 
-  ---: The issue id.
+  ---: The id.
   ---extern.cli.positional: 0
   ref?: ref<any>
 )
@@ -1133,7 +1257,7 @@ readonly operation stdlib.comments(
 `bd tag`.
 
 ```lumen!
----: Add a label to an issue.
+---: Add a label to a resource.
 operation stdlib.tag(
   ---: The id.
   ---extern.cli.positional: 0
@@ -1146,33 +1270,31 @@ operation stdlib.tag(
   -> LabelChange
 ```
 
-#### `stdlib/edit`
-
-`bd edit`.
+##### `LabelChange` and `LabelCount`
 
 ```lumen!
----: Edit an issue field in $EDITOR.
-operation stdlib.edit(
-  ---: The id.
-  ---extern.cli.positional: 0
-  ref?: ref<any>,
+---: What happened to one label on one resource.
+type stdlib.LabelChange = {
+  ---: The resource.
+  target: ref<any>,
 
-  ---: Edit the acceptance criteria.
-  acceptance?: bool,
+  ---: The label.
+  label: text,
 
-  ---: Edit the description (default).
-  description?: bool,
+  ---: What changed. `unchanged` means it already had the label, or never had it.
+  change: "added" | "removed" | "unchanged"
+}
+```
 
-  ---: Edit the design notes.
-  design?: bool,
+```lumen!
+---: One label and how many resources carry it.
+type stdlib.LabelCount = {
+  ---: The label.
+  label: text,
 
-  ---: Edit the notes.
-  notes?: bool,
-
-  ---: Edit the title.
-  title?: bool
-)
-  -> rep<any>
+  ---: How many live resources carry it.
+  count: integer
+}
 ```
 
 #### `stdlib/link`
@@ -1196,6 +1318,18 @@ operation stdlib.link(
   type?: issue.DependencyType
 )
   -> GraphEdge
+```
+
+##### `DependencyType`
+
+The CLI word for a dependency's type. Each names the `issue` relationship type of the same name: `parent-child` is `issue/ParentChild`.
+
+```lumen!
+---: The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/Blocks`).
+type issue.DependencyType =
+  "blocks" | "conditional-blocks" | "waits-for" | "parent-child" | "related" | "discovered-from"
+  | "replies-to" | "relates-to" | "duplicates" | "supersedes" | "authored-by" | "assigned-to"
+  | "approved-by" | "attests" | "tracks" | "until" | "caused-by" | "validates" | "delegated-from"
 ```
 
 #### `stdlib/children`
@@ -1319,7 +1453,7 @@ operation stdlib.batch(
 
 #### `stdlib/relationships`
 
-No command: hidden.
+No command: hidden. New in this design, not a v0 operation: it is the generic read of the relationships around a set of resources, which `bd show`'s dependency and dependent lists need (*The three issue reads*). It has no bd command of its own because `bd show` and `bd dep list` reach it through `expand`. Second pass, with relationships.
 
 ```lumen!
 ---: The relationships around resources.
@@ -1351,12 +1485,72 @@ operation stdlib.createGraph(
 
 A graph plan's later nodes and edges use ids the plan creates. The general form is a `batch/run` batch, whose calls use earlier calls' results: see the batch package (`specs/src/packages/batch/batch.lumen.md`), *Batches: calls that use earlier results*. `batch/run` replaces `stdlib/batch` (Donna, 2026-12-12). `bd batch` moves to it when the batch package's blocks are generated; until then this file names `stdlib/batch`.
 
+##### `GraphPlan` and `GraphResult`
+
+The input and answer of `stdlib.createGraph` (`bd create --graph`). These carry what its callers use today (*Notes on the draft*); the batch design owns their final shape.
+
+```lumen!
+---: Resources to create and the relationships between them, joined by plan-local keys.
+type stdlib.GraphPlan = {
+  ---: The resources to create.
+  nodes: [ GraphPlanNode ],
+
+  ---: The relationships to create, each end a key from `nodes` or an existing id.
+  edges: [ GraphPlanEdge ]
+}
+```
+
+```lumen!
+---: One resource to create in a graph plan.
+type stdlib.GraphPlanNode = {
+  ---: The plan-local key; edges and the answer name the node by it.
+  key: string,
+
+  ---: The resource type, such as `issue/Task`.
+  type: PathString,
+
+  ---: The resource body.
+  body: any,
+
+  ---: The resource's metadata.
+  metadata?: Metadata
+}
+```
+
+```lumen!
+---: One relationship to create in a graph plan.
+type stdlib.GraphPlanEdge = {
+  ---: The relationship type, such as `issue/Blocks`.
+  type: PathString,
+
+  ---: "The source end: a node key, or the id of an existing resource."
+  source: string,
+
+  ---: "The target end: a node key, or the id of an existing resource."
+  target: string,
+
+  ---: The relationship's metadata.
+  metadata?: Metadata
+}
+```
+
+```lumen!
+---: "What a graph plan created: each node key with the id it got."
+type stdlib.GraphResult = {
+  ---: Each node key, with the id it got.
+  ids: { ...: ref<any> },
+
+  ---: The relationships created, in plan order.
+  edges: [ ref<any> ]
+}
+```
+
 #### `stdlib/label/add`
 
 `bd label add`.
 
 ```lumen!
----: Add one or more labels to one or more issues.
+---: Add one or more labels to one or more resources.
 operation stdlib.label.add(
   ---: The resources.
   ---extern.cli.positional: 0
@@ -1374,7 +1568,7 @@ operation stdlib.label.add(
 `bd label remove`.
 
 ```lumen!
----: Remove one or more labels from one or more issues.
+---: Remove one or more labels from one or more resources.
 operation stdlib.label.remove(
   ---: The resources.
   ---extern.cli.positional: 0
@@ -1395,12 +1589,12 @@ operation stdlib.label.remove(
 `bd label list`.
 
 ```lumen!
----: List labels for an issue.
+---: List the labels on a resource.
 readonly operation stdlib.label.list(
   ---: Where to look.
   scope: Scope,
 
-  ---: The issue id.
+  ---: The id.
   ---extern.cli.positional: 0
   ref?: ref<any>
 )
@@ -1637,6 +1831,15 @@ operation issue.ready(
   -> ResourcePage
 ```
 
+##### `ReadySort`
+
+`priority` puts the highest priority first, `hybrid` orders by priority and then by age within a priority, and `oldest` puts the oldest first.
+
+```lumen!
+---: How ready work is ordered.
+type issue.ReadySort = "priority" | "hybrid" | "oldest"
+```
+
 #### `issue/blocked`
 
 `bd blocked`.
@@ -1661,6 +1864,19 @@ readonly operation issue.blocked(
   -> [ BlockedIssue ]
 ```
 
+##### `BlockedIssue`
+
+```lumen!
+---: An issue that is blocked, and what blocks it.
+type issue.BlockedIssue = {
+  ---: The issue.
+  issue: rep<Issue>,
+
+  ---: The open issues it waits on.
+  blockedBy: [ ref<Issue> ]
+}
+```
+
 #### `issue/status`
 
 `bd status`. Also `bd stats`.
@@ -1683,6 +1899,42 @@ readonly operation issue.status(
   noBlocked?: bool
 )
   -> StatusSummary
+```
+
+##### `StatusSummary`
+
+What `issue.status` (`bd status`) answers. The status counts overlap the others: a closed gate is in `closed` and in `gates`.
+
+```lumen!
+---: How many issues there are, by status and by kind.
+type issue.StatusSummary = {
+  ---: Every issue, of every status.
+  total: integer,
+
+  ---: How many have each status, keyed by status label.
+  byStatus: { ...: integer },
+
+  ---: How many are ready to work; absent when blocking was not computed.
+  ready?: integer,
+
+  ---: How many are blocked; absent when blocking was not computed.
+  blocked?: integer,
+
+  ---: How many are pinned.
+  pinned: integer,
+
+  ---: How many epics have every child closed.
+  epicsCloseable: integer,
+
+  ---: How many are gates, of any status.
+  gates: integer,
+
+  ---: How many are templates, of any status.
+  templates: integer,
+
+  ---: The mean time from create to close, in hours.
+  averageLeadTimeHours?: number
+}
 ```
 
 #### `issue/close`
@@ -1977,6 +2229,28 @@ operation issue.setState(
   -> StateChange
 ```
 
+##### `StateChange`
+
+```lumen!
+---: One state dimension's change on an issue.
+type issue.StateChange = {
+  ---: The issue.
+  issue: ref<Issue>,
+
+  ---: The dimension, such as `patrol`.
+  dimension: text,
+
+  ---: The value before; absent when the dimension was unset.
+  before?: text,
+
+  ---: The value now.
+  after: text,
+
+  ---: The event that records the change.
+  event?: ref<Event>
+}
+```
+
 #### `issue/state`
 
 `bd state`.
@@ -2069,6 +2343,25 @@ readonly operation issue.epic.status(
   -> [ EpicProgress ]
 ```
 
+##### `EpicProgress`
+
+```lumen!
+---: An epic and how far its children are.
+type issue.EpicProgress = {
+  ---: The epic.
+  epic: rep<Epic>,
+
+  ---: How many children it has.
+  totalChildren: integer,
+
+  ---: How many of them are closed.
+  closedChildren: integer,
+
+  ---: True when every child is closed, so the epic can close.
+  closeable: bool
+}
+```
+
 #### `issue/dep/add`
 
 `bd dep add`.
@@ -2141,6 +2434,13 @@ readonly operation issue.dep.list(
   -> [ rep<Dependency> ]
 ```
 
+##### `DepDirection`
+
+```lumen!
+---: "Which way to walk dependencies: `down` to what an issue depends on, `up` to what depends on it."
+type issue.DepDirection = "down" | "up" | "both"
+```
+
 #### `issue/dep/tree`
 
 `bd dep tree`.
@@ -2170,6 +2470,33 @@ readonly operation issue.dep.tree(
   status?: IssueStatus
 )
   -> [ DependencyTreeNode ]
+```
+
+##### `DependencyTreeNode`
+
+`issue.dep.tree` answers its tree flat, depth first: each row names its parent row's issue and its depth.
+
+```lumen!
+---: One row of a dependency tree, depth first.
+type issue.DependencyTreeNode = {
+  ---: The issue at this row.
+  issue: rep<Issue>,
+
+  ---: Its depth; the root is 0.
+  depth: integer,
+
+  ---: The issue one level up; absent on the root.
+  parent?: ref<Issue>,
+
+  ---: The dependency type of the edge from the parent.
+  edge?: DependencyType,
+
+  ---: True when the walk stopped here at its depth limit.
+  truncated?: bool,
+
+  ---: True on a row for an issue already shown earlier; it has no rows below it.
+  repeated?: bool
+}
 ```
 
 #### `issue/dep/cycles`
@@ -2238,6 +2565,18 @@ operation issue.gate.create(
   -> rep<Gate>
 ```
 
+##### `GateType` and `GateCheckScope`
+
+```lumen!
+---: What a gate waits for.
+type issue.GateType = "human" | "timer" | "gh:run" | "gh:pr" | "mail"
+```
+
+```lumen!
+---: Which gates a check evaluates; `gh` is both GitHub kinds, `bead` a gate waiting on an issue.
+type issue.GateCheckScope = "gh" | "gh:run" | "gh:pr" | "timer" | "bead" | "all"
+```
+
 #### `issue/gate/list`
 
 `bd gate list`.
@@ -2282,6 +2621,22 @@ operation issue.gate.check(
   type?: GateCheckScope
 )
   -> [ GateCheck ]
+```
+
+##### `GateCheck`
+
+```lumen!
+---: What one gate check found.
+type issue.GateCheck = {
+  ---: The gate.
+  gate: ref<Gate>,
+
+  ---: The outcome.
+  result: "cleared" | "pending" | "expired" | "error",
+
+  ---: Why, in words, when the gate did not clear.
+  detail?: text
+}
 ```
 
 #### `issue/gate/addWaiter`
@@ -2344,6 +2699,50 @@ readonly operation issue.mol.current(
   -> [ MoleculeProgress ]
 ```
 
+##### `MoleculeProgress` and `MoleculeStep`
+
+What `issue.mol.current` answers: where each molecule's work stands, step by step.
+
+```lumen!
+---: Where a molecule's work stands, step by step.
+type issue.MoleculeProgress = {
+  ---: The molecule.
+  molecule: ref<Molecule>,
+
+  ---: Its title.
+  title: text,
+
+  ---: Who it is assigned to.
+  assignee?: string,
+
+  ---: The step in progress.
+  current?: ref<Issue>,
+
+  ---: The next step to work.
+  next?: ref<Issue>,
+
+  ---: Every step, in order.
+  steps: [ MoleculeStep ],
+
+  ---: How many steps are closed.
+  completed: integer,
+
+  ---: How many steps there are.
+  total: integer
+}
+```
+
+```lumen!
+---: One step of a molecule and where it stands.
+type issue.MoleculeStep = {
+  ---: The step.
+  issue: ref<Issue>,
+
+  ---: Where it stands.
+  state: "done" | "current" | "ready" | "blocked" | "pending"
+}
+```
+
 #### `issue/mol/distill`
 
 `bd mol distill`.
@@ -2365,6 +2764,23 @@ operation issue.mol.distill(
   -> Formula
 ```
 
+##### `Formula`
+
+What `issue.mol.distill` answers: a molecule turned into a reusable formula.
+
+> **Open** — A formula is a file in bd today, not a resource. Whether it becomes one is the formula design (`bd formula`, not measured yet). Until then the service hands back the formula's text and the CLI writes it.
+
+```lumen!
+---: A reusable formula, distilled from a molecule.
+type issue.Formula = {
+  ---: The formula's name.
+  name: text,
+
+  ---: The formula's source text.
+  source: text
+}
+```
+
 #### `issue/mol/progress`
 
 `bd mol progress`.
@@ -2377,6 +2793,39 @@ readonly operation issue.mol.progress(
   ref?: ref<Molecule>
 )
   -> MoleculeStats
+```
+
+##### `MoleculeStats`
+
+What `issue.mol.progress` answers: counts only, without loading the steps, for a molecule too large to list.
+
+```lumen!
+---: A molecule's progress as counts.
+type issue.MoleculeStats = {
+  ---: The molecule.
+  molecule: ref<Molecule>,
+
+  ---: Its title.
+  title: text,
+
+  ---: How many steps there are.
+  total: integer,
+
+  ---: How many are closed.
+  completed: integer,
+
+  ---: How many are in progress.
+  inProgress: integer,
+
+  ---: The first step in progress.
+  current?: ref<Issue>,
+
+  ---: When the first step closed.
+  firstClosedAt?: Timestamp,
+
+  ---: When the last step closed.
+  lastClosedAt?: Timestamp
+}
 ```
 
 #### `issue/mol/squash`
@@ -2411,6 +2860,93 @@ operation issue.mol.advance(
   ref: ref<Molecule>
 )
   -> rep<Molecule>
+```
+
+#### `issue/duplicates`
+
+`bd duplicates`. In `issue` (Donna, 2026-12-12): duplicates are judged on issue fields, so this is not a generic read.
+
+```lumen!
+---: Find and optionally merge duplicate issues.
+operation issue.duplicates(
+  ---: Automatically merge all duplicates.
+  autoMerge?: bool
+)
+  -> [ DuplicateGroup ]
+```
+
+#### `issue/findDuplicates`
+
+`bd find-duplicates`. Also `bd find-dups`. In `issue`, with `duplicates`.
+
+```lumen!
+---: Find semantically similar issues using text analysis or AI.
+---extern.cli.aliases: [ "find-dups" ]
+readonly operation issue.findDuplicates(
+  ---: Where to look.
+  scope: Scope,
+
+  ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  ---extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  ---: Maximum number of pairs to show.
+  ---extern.cli.short: n
+  ---extern.cli.default: 50
+  limit?: integer,
+
+  ---: "Detection method: mechanical, ai."
+  ---extern.cli.default: "mechanical"
+  method?: "mechanical" | "ai",
+
+  ---: AI model to use (only with --method ai; default from config ai.model).
+  model?: string,
+
+  ---: Similarity threshold (0.0-1.0, lower = more results).
+  ---extern.cli.default: 0.5
+  threshold?: number
+)
+  -> [ SimilarPair ]
+```
+
+#### `issue/edit`
+
+`bd edit`. In `issue` (Donna, 2026-12-12): every field it edits is an issue field.
+
+It is a one-field wrapper around `update`: bd opens `$EDITOR` on the field and sends what comes back as an update of that field. So nothing on the wire needs it; it stays an operation only if a client other than bd wants it. Otherwise it moves to *Not here* as a bd-only command.
+```lumen!
+---: Edit an issue field in $EDITOR.
+operation issue.edit(
+  ---: The id.
+  ---extern.cli.positional: 0
+  ref?: ref<any>,
+
+  ---: Edit the acceptance criteria.
+  acceptance?: bool,
+
+  ---: Edit the description (default).
+  description?: bool,
+
+  ---: Edit the design notes.
+  design?: bool,
+
+  ---: Edit the notes.
+  notes?: bool,
+
+  ---: Edit the title.
+  title?: bool
+)
+  -> rep<any>
+```
+
+#### `issue/recomputeBlocked`
+
+`bd recompute-blocked`. In `issue` (Donna, 2026-12-12): `is_blocked` is issue state.
+
+```lumen!
+---: Recompute is_blocked for all issues (repairs stale flags after a pull).
+operation issue.recomputeBlocked()
+  -> RecomputeReport
 ```
 
 ### `memory`
@@ -2516,6 +3052,16 @@ readonly operation memory.prime(
   -> Prime
 ```
 
+##### `Prime`
+
+```lumen!
+---: The context an agent loads at the start of a session.
+type memory.Prime = {
+  ---: The context, as Markdown.
+  context: markdown
+}
+```
+
 ### `ops`
 
 Service operations: health, settings, maintenance.
@@ -2528,16 +3074,6 @@ Service operations: health, settings, maintenance.
 ---: Check database connectivity.
 readonly operation ops.ping()
   -> HealthReport
-```
-
-#### `ops/recomputeBlocked`
-
-`bd recompute-blocked`.
-
-```lumen!
----: Recompute is_blocked for all issues (repairs stale flags after a pull).
-operation ops.recomputeBlocked()
-  -> RecomputeReport
 ```
 
 #### `ops/config/list`
@@ -2598,7 +3134,20 @@ operation ops.config.unset(
 )
   -> ConfigUnset
 ```
-<!-- signatures: end -->
+
+
+##### `ConfigUnset`
+
+```lumen!
+---: What unsetting a setting did.
+type ops.ConfigUnset = {
+  ---: The setting's key.
+  key: ConfigKey,
+
+  ---: True when it was set before.
+  removed: bool
+}
+```
 
 ### Notes on the draft
 
@@ -2656,6 +3205,8 @@ Input for the batch design (was: decisions for Donna):
 
 **How a type is named.** A dotted declaration name puts a type in its module, as it does an operation: `type issue.Priority` is `Priority` in module `issue` (Donna, 2026-12-11, donnabox/lumen#63). A signature names a type from its own module bare, and one from another module qualified: `stdlib.create` takes an `issue.Priority`. Core is the prelude, so Core's names are always bare: `Scope`, `Timestamp`, `rep<T>`. The module is not wire: every schema name is the bare name.
 
+**House style:** a type is declared right after the declaration that first uses it: after the operation that first names it, or after the type that first nests it. So the new types now sit in *The design*, beside their operations. This section keeps only where types live and how they are named.
+
 **The types the signatures name, by where they are declared:**
 
 | declared in | types |
@@ -2665,532 +3216,7 @@ Input for the batch design (was: decisions for Donna):
 | the `issue` package | `Issue`, `Epic`, `Gate`, `Molecule`, `Dependency`, `MolType` |
 | the `memory` package | `Memory`, `MemorySummary`, `MemoryView`, `markdown` |
 | the `ops` package | `HealthReport`, `ConfigKey`, `ConfigEntry`, `RecomputeReport`, `PurgeReport` |
-| this file, new | the 33 below |
-
-### `stdlib` types
-
-#### `ShowResult`
-
-What `stdlib.show` answers: the resources it found and the refs it did not. One missing id does not fail the read.
-
-```lumen!
----: The resources found, in request order, and the refs that did not resolve.
-type stdlib.ShowResult = {
-  ---: The resolved resources, each tagged with the ref passed.
-  found: [ ShowHit ],
-
-  ---: "The refs that did not resolve: absent, or retired."
-  missing: [ MissingRef ]
-}
-```
-
-#### `ShowHit`
-
-```lumen!
----: One resolved resource in a `show` answer.
-type stdlib.ShowHit = {
-  ---: The ref the caller passed. An alias stays as typed; `resource.id` is the canonical id.
-  ref: ref<any>,
-
-  ---: The resource, projected by `select`.
-  resource: ProjectedResource
-}
-```
-
-#### `UpdateOutcome`
-
-What `stdlib.update` answers for each id. `not-found` is spelled as in `DeleteOutcome`, and a retired target is `not-found` with `reason: "retired"`. #820 also had `would-update`, for a dry run; it comes back when `--dry-run` is decided.
-
-- `status` — `updated` (the change is applied, or it changed nothing and minted no revision), `not-found` (absent, or retired), `blocked` (a guard refused it: `--if-status`, `--if-assignee` or `--if-revision`), or `failed` (the write faulted for this id, and `problem` says how).
-
-```lumen!
----: What happened to one id in a `stdlib.update` call.
-type stdlib.UpdateOutcome = {
-  ---: The id this outcome is for, as the caller passed it.
-  ref: ref<any>,
-
-  ---: What happened to the id.
-  status: "updated" | "not-found" | "blocked" | "failed",
-
-  ---: The id's revision after the call, when `updated`.
-  rev?: Rev,
-
-  ---: Why, when `blocked` (for example `precondition-failed`) or `not-found` (`retired` for a tombstone).
-  reason?: string,
-
-  ---: The fault this id's write raised, when `failed`.
-  problem?: Problem
-}
-```
-
-#### `ResourceCount` and `CountGroup`
-
-What `stdlib.count` answers. Without `groupBy` there is only the total. With it, one group per distinct value at that field, and resources with no value there share one group whose `key` is absent.
-
-```lumen!
----: How many resources match, in all and optionally per group.
-type stdlib.ResourceCount = {
-  ---: How many match.
-  total: integer,
-
-  ---: One entry per distinct value of `groupBy`; absent when the count is not grouped.
-  groups?: [ CountGroup ]
-}
-```
-
-```lumen!
----: One group in a grouped count.
-type stdlib.CountGroup = {
-  ---: The value at the `groupBy` field; absent for the resources that have none.
-  key?: any,
-
-  ---: How many resources have it.
-  count: integer
-}
-```
-
-#### `TypeSummary`
-
-What `stdlib.types` answers, one per resource type the scope knows.
-
-```lumen!
----: One resource type the scope knows.
-type stdlib.TypeSummary = {
-  ---: The type path, such as `issue/Bug`.
-  type: PathString,
-
-  ---: The type's one-line description.
-  about?: text,
-
-  ---: The types it extends, nearest first.
-  supertypes?: [ PathString ],
-
-  ---: True for a type no resource can have directly, such as `issue/Dependency`.
-  abstract?: bool,
-
-  ---: How many live resources have it, when the scope counts them.
-  count?: integer
-}
-```
-
-#### `LabelChange` and `LabelCount`
-
-```lumen!
----: What happened to one label on one resource.
-type stdlib.LabelChange = {
-  ---: The resource.
-  target: ref<any>,
-
-  ---: The label.
-  label: text,
-
-  ---: What changed. `unchanged` means it already had the label, or never had it.
-  change: "added" | "removed" | "unchanged"
-}
-```
-
-```lumen!
----: One label and how many resources carry it.
-type stdlib.LabelCount = {
-  ---: The label.
-  label: text,
-
-  ---: How many live resources carry it.
-  count: integer
-}
-```
-
-#### `GraphPlan` and `GraphResult`
-
-The input and answer of `stdlib.createGraph` (`bd create --graph`). These carry what its callers use today (*Notes on the draft*); the batch design owns their final shape.
-
-```lumen!
----: Resources to create and the relationships between them, joined by plan-local keys.
-type stdlib.GraphPlan = {
-  ---: The resources to create.
-  nodes: [ GraphPlanNode ],
-
-  ---: The relationships to create, each end a key from `nodes` or an existing id.
-  edges: [ GraphPlanEdge ]
-}
-```
-
-```lumen!
----: One resource to create in a graph plan.
-type stdlib.GraphPlanNode = {
-  ---: The plan-local key; edges and the answer name the node by it.
-  key: string,
-
-  ---: The resource type, such as `issue/Task`.
-  type: PathString,
-
-  ---: The resource body.
-  body: any,
-
-  ---: The resource's metadata.
-  metadata?: Metadata
-}
-```
-
-```lumen!
----: One relationship to create in a graph plan.
-type stdlib.GraphPlanEdge = {
-  ---: The relationship type, such as `issue/Blocks`.
-  type: PathString,
-
-  ---: "The source end: a node key, or the id of an existing resource."
-  source: string,
-
-  ---: "The target end: a node key, or the id of an existing resource."
-  target: string,
-
-  ---: The relationship's metadata.
-  metadata?: Metadata
-}
-```
-
-```lumen!
----: "What a graph plan created: each node key with the id it got."
-type stdlib.GraphResult = {
-  ---: Each node key, with the id it got.
-  ids: { ...: ref<any> },
-
-  ---: The relationships created, in plan order.
-  edges: [ ref<any> ]
-}
-```
-
-### `issue` types
-
-#### `Priority`
-
-```lumen!
----: An issue's priority, 0 (P0, the highest) to 4.
----jsonschema: { minimum: 0, maximum: 4 }
-type issue.Priority is integer
-```
-
-#### `IssueStatus`
-
-A status is a provider-configured label, so this is a string, not a closed set. The built-in ones are `open`, `in_progress`, `blocked`, `deferred`, `closed`, `pinned` and `hooked`.
-
-```lumen!
----: An issue's status label, such as `open` or `in_progress`; the provider may define more.
----jsonschema: { minLength: 1 }
-type issue.IssueStatus is string
-```
-
-#### `IssueType`
-
-The CLI word for an issue's type. Each names the `issue` type of the same name: `bug` is `issue/Bug`.
-
-```lumen!
----: The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).
-type issue.IssueType =
-  "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "spike" | "story" | "milestone"
-  | "message" | "molecule" | "gate" | "event"
-```
-
-#### `DependencyType`
-
-The CLI word for a dependency's type. Each names the `issue` relationship type of the same name: `parent-child` is `issue/ParentChild`.
-
-```lumen!
----: The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/Blocks`).
-type issue.DependencyType =
-  "blocks" | "conditional-blocks" | "waits-for" | "parent-child" | "related" | "discovered-from"
-  | "replies-to" | "relates-to" | "duplicates" | "supersedes" | "authored-by" | "assigned-to"
-  | "approved-by" | "attests" | "tracks" | "until" | "caused-by" | "validates" | "delegated-from"
-```
-
-#### `DepDirection`
-
-```lumen!
----: "Which way to walk dependencies: `down` to what an issue depends on, `up` to what depends on it."
-type issue.DepDirection = "down" | "up" | "both"
-```
-
-#### `GateType` and `GateCheckScope`
-
-```lumen!
----: What a gate waits for.
-type issue.GateType = "human" | "timer" | "gh:run" | "gh:pr" | "mail"
-```
-
-```lumen!
----: Which gates a check evaluates; `gh` is both GitHub kinds, `bead` a gate waiting on an issue.
-type issue.GateCheckScope = "gh" | "gh:run" | "gh:pr" | "timer" | "bead" | "all"
-```
-
-#### `ReadySort`
-
-`priority` puts the highest priority first, `hybrid` orders by priority and then by age within a priority, and `oldest` puts the oldest first.
-
-```lumen!
----: How ready work is ordered.
-type issue.ReadySort = "priority" | "hybrid" | "oldest"
-```
-
-#### `WispType`
-
-```lumen!
----: An ephemeral issue's kind, which sets how long it lives before compaction.
-type issue.WispType = "heartbeat" | "ping" | "patrol" | "gc_report" | "recovery" | "error" | "escalation"
-```
-
-#### `BlockedIssue`
-
-```lumen!
----: An issue that is blocked, and what blocks it.
-type issue.BlockedIssue = {
-  ---: The issue.
-  issue: rep<Issue>,
-
-  ---: The open issues it waits on.
-  blockedBy: [ ref<Issue> ]
-}
-```
-
-#### `StatusSummary`
-
-What `issue.status` (`bd status`) answers. The status counts overlap the others: a closed gate is in `closed` and in `gates`.
-
-```lumen!
----: How many issues there are, by status and by kind.
-type issue.StatusSummary = {
-  ---: Every issue, of every status.
-  total: integer,
-
-  ---: How many have each status, keyed by status label.
-  byStatus: { ...: integer },
-
-  ---: How many are ready to work; absent when blocking was not computed.
-  ready?: integer,
-
-  ---: How many are blocked; absent when blocking was not computed.
-  blocked?: integer,
-
-  ---: How many are pinned.
-  pinned: integer,
-
-  ---: How many epics have every child closed.
-  epicsCloseable: integer,
-
-  ---: How many are gates, of any status.
-  gates: integer,
-
-  ---: How many are templates, of any status.
-  templates: integer,
-
-  ---: The mean time from create to close, in hours.
-  averageLeadTimeHours?: number
-}
-```
-
-#### `StateChange`
-
-```lumen!
----: One state dimension's change on an issue.
-type issue.StateChange = {
-  ---: The issue.
-  issue: ref<Issue>,
-
-  ---: The dimension, such as `patrol`.
-  dimension: text,
-
-  ---: The value before; absent when the dimension was unset.
-  before?: text,
-
-  ---: The value now.
-  after: text,
-
-  ---: The event that records the change.
-  event?: ref<Event>
-}
-```
-
-#### `EpicProgress`
-
-```lumen!
----: An epic and how far its children are.
-type issue.EpicProgress = {
-  ---: The epic.
-  epic: rep<Epic>,
-
-  ---: How many children it has.
-  totalChildren: integer,
-
-  ---: How many of them are closed.
-  closedChildren: integer,
-
-  ---: True when every child is closed, so the epic can close.
-  closeable: bool
-}
-```
-
-#### `DependencyTreeNode`
-
-`issue.dep.tree` answers its tree flat, depth first: each row names its parent row's issue and its depth.
-
-```lumen!
----: One row of a dependency tree, depth first.
-type issue.DependencyTreeNode = {
-  ---: The issue at this row.
-  issue: rep<Issue>,
-
-  ---: Its depth; the root is 0.
-  depth: integer,
-
-  ---: The issue one level up; absent on the root.
-  parent?: ref<Issue>,
-
-  ---: The dependency type of the edge from the parent.
-  edge?: DependencyType,
-
-  ---: True when the walk stopped here at its depth limit.
-  truncated?: bool,
-
-  ---: True on a row for an issue already shown earlier; it has no rows below it.
-  repeated?: bool
-}
-```
-
-#### `GateCheck`
-
-```lumen!
----: What one gate check found.
-type issue.GateCheck = {
-  ---: The gate.
-  gate: ref<Gate>,
-
-  ---: The outcome.
-  result: "cleared" | "pending" | "expired" | "error",
-
-  ---: Why, in words, when the gate did not clear.
-  detail?: text
-}
-```
-
-#### `MoleculeProgress` and `MoleculeStep`
-
-What `issue.mol.current` answers: where each molecule's work stands, step by step.
-
-```lumen!
----: Where a molecule's work stands, step by step.
-type issue.MoleculeProgress = {
-  ---: The molecule.
-  molecule: ref<Molecule>,
-
-  ---: Its title.
-  title: text,
-
-  ---: Who it is assigned to.
-  assignee?: string,
-
-  ---: The step in progress.
-  current?: ref<Issue>,
-
-  ---: The next step to work.
-  next?: ref<Issue>,
-
-  ---: Every step, in order.
-  steps: [ MoleculeStep ],
-
-  ---: How many steps are closed.
-  completed: integer,
-
-  ---: How many steps there are.
-  total: integer
-}
-```
-
-```lumen!
----: One step of a molecule and where it stands.
-type issue.MoleculeStep = {
-  ---: The step.
-  issue: ref<Issue>,
-
-  ---: Where it stands.
-  state: "done" | "current" | "ready" | "blocked" | "pending"
-}
-```
-
-#### `MoleculeStats`
-
-What `issue.mol.progress` answers: counts only, without loading the steps, for a molecule too large to list.
-
-```lumen!
----: A molecule's progress as counts.
-type issue.MoleculeStats = {
-  ---: The molecule.
-  molecule: ref<Molecule>,
-
-  ---: Its title.
-  title: text,
-
-  ---: How many steps there are.
-  total: integer,
-
-  ---: How many are closed.
-  completed: integer,
-
-  ---: How many are in progress.
-  inProgress: integer,
-
-  ---: The first step in progress.
-  current?: ref<Issue>,
-
-  ---: When the first step closed.
-  firstClosedAt?: Timestamp,
-
-  ---: When the last step closed.
-  lastClosedAt?: Timestamp
-}
-```
-
-#### `Formula`
-
-What `issue.mol.distill` answers: a molecule turned into a reusable formula.
-
-> **Open** — A formula is a file in bd today, not a resource. Whether it becomes one is the formula design (`bd formula`, not measured yet). Until then the service hands back the formula's text and the CLI writes it.
-
-```lumen!
----: A reusable formula, distilled from a molecule.
-type issue.Formula = {
-  ---: The formula's name.
-  name: text,
-
-  ---: The formula's source text.
-  source: text
-}
-```
-
-### `memory` types
-
-#### `Prime`
-
-```lumen!
----: The context an agent loads at the start of a session.
-type memory.Prime = {
-  ---: The context, as Markdown.
-  context: markdown
-}
-```
-
-### `ops` types
-
-#### `ConfigUnset`
-
-```lumen!
----: What unsetting a setting did.
-type ops.ConfigUnset = {
-  ---: The setting's key.
-  key: ConfigKey,
-
-  ---: True when it was set before.
-  removed: bool
-}
-```
+| this file, new | the 33 beside their first use, in *The design* |
 
 ### Changes to existing types
 
@@ -3210,22 +3236,23 @@ asdesired is a package source like the others: CI extracts it, generates its sch
 
 <!-- generated by scripts/stage2-audit/projection_check.py: begin -->
 
-Checked: 82 commands, 497 bd flags. 294 kept, 110 folded, 91 left out, 2 gap, 0 MISSING.
+Checked: 82 commands, 497 bd flags. 292 kept, 110 folded, 92 left out, 3 gap, 0 MISSING.
 
 | bd flags | how many |
 |---|---|
-| kept | 294 |
+| kept | 292 |
 | folded | 110 |
-| left out | 91 |
-| gap | 2 |
+| left out | 92 |
+| gap | 3 |
 | MISSING | 0 |
 
 **Missing: a bd flag the projection lost** (0).
 
-**Gaps: a second spelling no hint can say yet** (2):
+**Gaps: a second spelling no hint can say yet** (3):
 
 - `bd create --description-file`: a second spelling of `description`
 - `bd update --description-file`: a second spelling of `description`
+- `bd delete --force`: a second spelling of `dryRun, negated (no negated-flag hint yet)`
 
 **Short flags that clash: one short, two projected flags** (1):
 
@@ -3243,7 +3270,7 @@ Checked: 82 commands, 497 bd flags. 294 kept, 110 folded, 91 left out, 2 gap, 0 
 
 - `bd import`: bd takes 1 (file|-), the projection 0 (none)
 
-**New: a projected flag bd does not have** (28):
+**New: a projected flag bd does not have** (29):
 
 - `bd show --scope` (scope)
 - `bd show --select` (select)
@@ -3254,9 +3281,9 @@ Checked: 82 commands, 497 bd flags. 294 kept, 110 folded, 91 left out, 2 gap, 0 
 - `bd count --scope` (scope)
 - `bd count --group-by` (groupBy)
 - `bd create --plan` (plan (mode: stdlib/createGraph))
+- `bd delete --precondition` (precondition)
 - `bd search --scope` (scope)
 - `bd stale --scope` (scope)
-- `bd find-duplicates --scope` (scope)
 - `bd lint --scope` (scope)
 - `bd graph --scope` (scope)
 - `bd history --scope` (scope)
@@ -3273,13 +3300,13 @@ Checked: 82 commands, 497 bd flags. 294 kept, 110 folded, 91 left out, 2 gap, 0 
 - `bd events tail --scope` (scope)
 - `bd events export --scope` (scope)
 - `bd ready --select` (select)
+- `bd find-duplicates --scope` (scope)
 
 **New filter flags: a declared filter (G2) bd does not offer on this command** (13):
 
 - `bd count` (9): `--spec`, `--external-ref`, `--external-contains`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
 - `bd search` (11): `--title`, `--title-contains`, `--priority`, `--spec`, `--external-ref`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
 - `bd stale` (21): `--title`, `--title-contains`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
-- `bd find-duplicates` (21): `--title`, `--title-contains`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
 - `bd lint` (21): `--title`, `--title-contains`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
 - `bd orphans` (22): `--title`, `--title-contains`, `--status`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
 - `bd export` (22): `--title`, `--title-contains`, `--status`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
@@ -3289,6 +3316,7 @@ Checked: 82 commands, 497 bd flags. 294 kept, 110 folded, 91 left out, 2 gap, 0 
 - `bd reclaim` (21): `--title`, `--title-contains`, `--status`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
 - `bd dep list` (22): `--title`, `--title-contains`, `--status`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
 - `bd gate list` (22): `--title`, `--title-contains`, `--status`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
+- `bd find-duplicates` (21): `--title`, `--title-contains`, `--priority`, `--priority-min`, `--priority-max`, `--desc-contains`, `--empty-description`, `--notes-contains`, `--assignee`, `--no-assignee`, `--spec`, `--external-ref`, `--external-contains`, `--closed-after`, `--closed-before`, `--defer-after`, `--defer-before`, `--deferred`, `--due-after`, `--due-before`, `--pinned`
 
 <!-- projection: end -->
 

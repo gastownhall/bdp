@@ -1,7 +1,7 @@
 // GENERATED — do not edit. Derived from asdesired.lumen.md by
 // scripts/lumen-md-extract.py (extract of the ```lumen!``` fences).
 
-/// description: Show issue details.
+/// description: Show resources.
 /// extern.cli.aliases: [ "view" ]
 readonly operation stdlib.show(
   /// description: Where to look.
@@ -22,7 +22,25 @@ readonly operation stdlib.show(
   select?: selector
 ) -> ShowResult
 
-/// description: List issues.
+/// description: The resources found, in request order, and the refs that did not resolve.
+type ShowResult = {
+  /// description: The resolved resources, each tagged with the ref passed.
+  found: [ ShowHit ],
+
+  /// description: The refs that did not resolve: absent, or retired.
+  missing: [ MissingRef ]
+}
+
+/// description: One resolved resource in a `show` answer.
+type ShowHit = {
+  /// description: The ref the caller passed. An alias stays as typed; `resource.id` is the canonical id.
+  ref: ref<any>,
+
+  /// description: The resource, projected by `select`.
+  resource: ProjectedResource
+}
+
+/// description: List resources.
 readonly operation stdlib.list(
   /// description: Where to look.
   scope: Scope,
@@ -43,7 +61,7 @@ readonly operation stdlib.list(
   select?: selector
 ) -> ResourcePage
 
-/// description: Query issues using a simple query language.
+/// description: Query resources using a simple query language.
 readonly operation stdlib.query(
   /// description: Where to look.
   scope: Scope,
@@ -68,7 +86,7 @@ readonly operation stdlib.query(
   select?: selector
 ) -> ResourcePage
 
-/// description: Count issues matching filters.
+/// description: Count resources matching filters.
 readonly operation stdlib.count(
   /// description: Where to look.
   scope: Scope,
@@ -80,6 +98,24 @@ readonly operation stdlib.count(
   /// description: Group the count by the value at this field (`--by-*`).
   groupBy?: FieldPath
 ) -> ResourceCount
+
+/// description: How many resources match, in all and optionally per group.
+type ResourceCount = {
+  /// description: How many match.
+  total: integer,
+
+  /// description: One entry per distinct value of `groupBy`; absent when the count is not grouped.
+  groups?: [ CountGroup ]
+}
+
+/// description: One group in a grouped count.
+type CountGroup = {
+  /// description: The value at the `groupBy` field; absent for the resources that have none.
+  key?: any,
+
+  /// description: How many resources have it.
+  count: integer
+}
 
 /// description: Create a new issue (or batch from markdown/graph JSON).
 /// extern.cli.aliases: [ "new" ]
@@ -219,6 +255,22 @@ operation stdlib.create(
   wispType?: WispType
 ) -> rep<any>
 
+/// description: An issue's priority, 0 (P0, the highest) to 4.
+/// jsonschema: { minimum: 0, maximum: 4 }
+type Priority is integer
+
+/// description: An issue's status label, such as `open` or `in_progress`; the provider may define more.
+/// jsonschema: { minLength: 1 }
+type IssueStatus is string
+
+/// description: The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).
+type IssueType =
+  "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "spike" | "story" | "milestone"
+  | "message" | "molecule" | "gate" | "event"
+
+/// description: An ephemeral issue's kind, which sets how long it lives before compaction.
+type WispType = "heartbeat" | "ping" | "patrol" | "gc_report" | "recovery" | "error" | "escalation"
+
 /// description: Update one or more issues.
 operation stdlib.update(
   /// description: The id.
@@ -342,25 +394,46 @@ operation stdlib.update(
   unsetMetadata?: [ string ]
 ) -> [ UpdateOutcome ]
 
-/// description: Delete one or more issues and clean up references.
+/// description: What happened to one id in a `stdlib.update` call.
+type UpdateOutcome = {
+  /// description: The id this outcome is for, as the caller passed it.
+  ref: ref<any>,
+
+  /// description: What happened to the id.
+  status: "updated" | "not-found" | "blocked" | "failed",
+
+  /// description: The id's revision after the call, when `updated`.
+  rev?: Rev,
+
+  /// description: Why, when `blocked` (for example `precondition-failed`) or `not-found` (`retired` for a tombstone).
+  reason?: string,
+
+  /// description: The fault this id's write raised, when `failed`.
+  problem?: Problem
+}
+
+/// description: Delete one or more resources.
 operation stdlib.delete(
-  /// description: The ids, from the positional arguments.
+  /// description: The resources to retire, from the positional arguments.
   /// extern.cli.positional: 0
   /// extern.cli.source: { file: "from-file" }
-  refs: [ ref<any> ],
+  refs: [ unpinned<any> ],
 
-  /// description: Also delete parent-child descendants.
+  /// description: Delete only if the current revision is this one. Only with a single ref.
+  ifRevision?: Rev,
+
+  /// description: Delete only a resource that satisfies this filter; otherwise it is `precondition-failed`.
+  precondition?: Filter,
+
+  /// description: Also retire the dependents that would otherwise block the delete.
   cascade?: bool,
 
-  /// description: Actually delete (without this flag, shows preview).
-  /// extern.cli.short: f
-  force?: bool,
-
-  /// description: Apply the write only if the issue's current revision equals this value.
-  ifRevision?: Rev
+  /// description: Compute the outcome without committing anything.
+  /// extern.cli.default: true
+  dryRun?: bool
 ) -> [ DeleteOutcome ]
 
-/// description: Search issues by text query.
+/// description: Search resources by text.
 readonly operation stdlib.search(
   /// description: Where to look.
   scope: Scope,
@@ -407,39 +480,6 @@ readonly operation stdlib.stale(
   limit?: integer
 ) -> ResourcePage
 
-/// description: Find and optionally merge duplicate issues.
-operation stdlib.duplicates(
-  /// description: Automatically merge all duplicates.
-  autoMerge?: bool
-) -> [ DuplicateGroup ]
-
-/// description: Find semantically similar issues using text analysis or AI.
-/// extern.cli.aliases: [ "find-dups" ]
-readonly operation stdlib.findDuplicates(
-  /// description: Where to look.
-  scope: Scope,
-
-  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-  /// extern.cli.filters: { from: "issue/Issue" }
-  where?: QueryExpr,
-
-  /// description: Maximum number of pairs to show.
-  /// extern.cli.short: n
-  /// extern.cli.default: 50
-  limit?: integer,
-
-  /// description: Detection method: mechanical, ai.
-  /// extern.cli.default: "mechanical"
-  method?: "mechanical" | "ai",
-
-  /// description: AI model to use (only with --method ai; default from config ai.model).
-  model?: string,
-
-  /// description: Similarity threshold (0.0-1.0, lower = more results).
-  /// extern.cli.default: 0.5
-  threshold?: number
-) -> [ SimilarPair ]
-
 /// description: Check issues for missing template sections.
 readonly operation stdlib.lint(
   /// description: Where to look.
@@ -449,7 +489,7 @@ readonly operation stdlib.lint(
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
-  /// description: The issue id.
+  /// description: The id.
   /// extern.cli.positional: 0
   refs?: [ ref<any> ]
 ) -> [ LintResult ]
@@ -459,24 +499,18 @@ readonly operation stdlib.graph(
   /// description: Where to look.
   scope: Scope,
 
-  /// description: The issue id.
+  /// description: The id.
   /// extern.cli.positional: 0
   ref?: ref<any>,
 
   /// description: Show graph for all open issues.
   all?: bool,
 
-  /// description: Output Graphviz DOT format (pipe to: dot -Tsvg > graph.svg).
-  dot?: bool,
-
-  /// description: Output self-contained interactive HTML (redirect to file).
-  html?: bool,
-
   /// description: Show only open issues (filters out closed/deferred), forces compact layer format.
   open?: bool
 ) -> Subgraph
 
-/// description: Show version history for an issue.
+/// description: Show the version history of a resource.
 readonly operation stdlib.history(
   /// description: Where to look.
   scope: Scope,
@@ -502,7 +536,7 @@ readonly operation stdlib.versions(
   ref: ref<any>
 ) -> ResourcePage
 
-/// description: List valid issue types.
+/// description: List the types declared in the scope.
 readonly operation stdlib.types(
   /// description: Where to look.
   scope: Scope,
@@ -511,7 +545,25 @@ readonly operation stdlib.types(
   sections?: bool
 ) -> [ TypeSummary ]
 
-/// description: Add a comment to an issue.
+/// description: One resource type the scope knows.
+type TypeSummary = {
+  /// description: The type path, such as `issue/Bug`.
+  type: PathString,
+
+  /// description: The type's one-line description.
+  about?: text,
+
+  /// description: The types it extends, nearest first.
+  supertypes?: [ PathString ],
+
+  /// description: True for a type no resource can have directly, such as `issue/Dependency`.
+  abstract?: bool,
+
+  /// description: How many live resources have it, when the scope counts them.
+  count?: integer
+}
+
+/// description: Add a comment to a resource.
 /// extern.cli.aliases: [ "comments add" ]
 operation stdlib.comment(
   /// description: The resource to comment on.
@@ -524,17 +576,17 @@ operation stdlib.comment(
   body: text
 ) -> rep<Comment>
 
-/// description: View or manage comments on an issue.
+/// description: View the comments on a resource.
 readonly operation stdlib.comments(
   /// description: Where to look.
   scope: Scope,
 
-  /// description: The issue id.
+  /// description: The id.
   /// extern.cli.positional: 0
   ref?: ref<any>
 ) -> [ rep<Comment> ]
 
-/// description: Add a label to an issue.
+/// description: Add a label to a resource.
 operation stdlib.tag(
   /// description: The id.
   /// extern.cli.positional: 0
@@ -545,27 +597,26 @@ operation stdlib.tag(
   label: text
 ) -> LabelChange
 
-/// description: Edit an issue field in $EDITOR.
-operation stdlib.edit(
-  /// description: The id.
-  /// extern.cli.positional: 0
-  ref?: ref<any>,
+/// description: What happened to one label on one resource.
+type LabelChange = {
+  /// description: The resource.
+  target: ref<any>,
 
-  /// description: Edit the acceptance criteria.
-  acceptance?: bool,
+  /// description: The label.
+  label: text,
 
-  /// description: Edit the description (default).
-  description?: bool,
+  /// description: What changed. `unchanged` means it already had the label, or never had it.
+  change: "added" | "removed" | "unchanged"
+}
 
-  /// description: Edit the design notes.
-  design?: bool,
+/// description: One label and how many resources carry it.
+type LabelCount = {
+  /// description: The label.
+  label: text,
 
-  /// description: Edit the notes.
-  notes?: bool,
-
-  /// description: Edit the title.
-  title?: bool
-) -> rep<any>
+  /// description: How many live resources carry it.
+  count: integer
+}
 
 /// description: Link two issues with a dependency.
 operation stdlib.link(
@@ -582,6 +633,12 @@ operation stdlib.link(
   /// extern.cli.default: "blocks"
   type?: DependencyType
 ) -> GraphEdge
+
+/// description: The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/Blocks`).
+type DependencyType =
+  "blocks" | "conditional-blocks" | "waits-for" | "parent-child" | "related" | "discovered-from"
+  | "replies-to" | "relates-to" | "duplicates" | "supersedes" | "authored-by" | "assigned-to"
+  | "approved-by" | "attests" | "tracks" | "until" | "caused-by" | "validates" | "delegated-from"
 
 /// description: List child beads of a parent.
 readonly operation stdlib.children(
@@ -685,7 +742,55 @@ operation stdlib.createGraph(
   plan: GraphPlan
 ) -> GraphResult
 
-/// description: Add one or more labels to one or more issues.
+/// description: Resources to create and the relationships between them, joined by plan-local keys.
+type GraphPlan = {
+  /// description: The resources to create.
+  nodes: [ GraphPlanNode ],
+
+  /// description: The relationships to create, each end a key from `nodes` or an existing id.
+  edges: [ GraphPlanEdge ]
+}
+
+/// description: One resource to create in a graph plan.
+type GraphPlanNode = {
+  /// description: The plan-local key; edges and the answer name the node by it.
+  key: string,
+
+  /// description: The resource type, such as `issue/Task`.
+  type: PathString,
+
+  /// description: The resource body.
+  body: any,
+
+  /// description: The resource's metadata.
+  metadata?: Metadata
+}
+
+/// description: One relationship to create in a graph plan.
+type GraphPlanEdge = {
+  /// description: The relationship type, such as `issue/Blocks`.
+  type: PathString,
+
+  /// description: The source end: a node key, or the id of an existing resource.
+  source: string,
+
+  /// description: The target end: a node key, or the id of an existing resource.
+  target: string,
+
+  /// description: The relationship's metadata.
+  metadata?: Metadata
+}
+
+/// description: What a graph plan created: each node key with the id it got.
+type GraphResult = {
+  /// description: Each node key, with the id it got.
+  ids: { ...: ref<any> },
+
+  /// description: The relationships created, in plan order.
+  edges: [ ref<any> ]
+}
+
+/// description: Add one or more labels to one or more resources.
 operation stdlib.label.add(
   /// description: The resources.
   /// extern.cli.positional: 0
@@ -696,7 +801,7 @@ operation stdlib.label.add(
   labels: [ text ]
 ) -> [ LabelChange ]
 
-/// description: Remove one or more labels from one or more issues.
+/// description: Remove one or more labels from one or more resources.
 operation stdlib.label.remove(
   /// description: The resources.
   /// extern.cli.positional: 0
@@ -710,12 +815,12 @@ operation stdlib.label.remove(
   prefix?: string
 ) -> [ LabelChange ]
 
-/// description: List labels for an issue.
+/// description: List the labels on a resource.
 readonly operation stdlib.label.list(
   /// description: Where to look.
   scope: Scope,
 
-  /// description: The issue id.
+  /// description: The id.
   /// extern.cli.positional: 0
   ref?: ref<any>
 ) -> [ text ]
@@ -869,6 +974,9 @@ operation issue.ready(
   select?: selector
 ) -> ResourcePage
 
+/// description: How ready work is ordered.
+type ReadySort = "priority" | "hybrid" | "oldest"
+
 /// description: Show blocked issues.
 readonly operation issue.blocked(
   /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
@@ -886,6 +994,15 @@ readonly operation issue.blocked(
   raw?: bool
 ) -> [ BlockedIssue ]
 
+/// description: An issue that is blocked, and what blocks it.
+type BlockedIssue = {
+  /// description: The issue.
+  issue: rep<Issue>,
+
+  /// description: The open issues it waits on.
+  blockedBy: [ ref<Issue> ]
+}
+
 /// description: Show issue database overview and statistics.
 /// extern.cli.aliases: [ "stats" ]
 readonly operation issue.status(
@@ -902,6 +1019,36 @@ readonly operation issue.status(
   /// description: Skip blocked-count computation (faster on large rigs; not supported in proxied-server mode).
   noBlocked?: bool
 ) -> StatusSummary
+
+/// description: How many issues there are, by status and by kind.
+type StatusSummary = {
+  /// description: Every issue, of every status.
+  total: integer,
+
+  /// description: How many have each status, keyed by status label.
+  byStatus: { ...: integer },
+
+  /// description: How many are ready to work; absent when blocking was not computed.
+  ready?: integer,
+
+  /// description: How many are blocked; absent when blocking was not computed.
+  blocked?: integer,
+
+  /// description: How many are pinned.
+  pinned: integer,
+
+  /// description: How many epics have every child closed.
+  epicsCloseable: integer,
+
+  /// description: How many are gates, of any status.
+  gates: integer,
+
+  /// description: How many are templates, of any status.
+  templates: integer,
+
+  /// description: The mean time from create to close, in hours.
+  averageLeadTimeHours?: number
+}
 
 /// description: Close one or more issues.
 /// extern.cli.aliases: [ "done" ]
@@ -1104,6 +1251,24 @@ operation issue.setState(
   reason?: text
 ) -> StateChange
 
+/// description: One state dimension's change on an issue.
+type StateChange = {
+  /// description: The issue.
+  issue: ref<Issue>,
+
+  /// description: The dimension, such as `patrol`.
+  dimension: text,
+
+  /// description: The value before; absent when the dimension was unset.
+  before?: text,
+
+  /// description: The value now.
+  after: text,
+
+  /// description: The event that records the change.
+  event?: ref<Event>
+}
+
 /// description: Query the current value of a state dimension.
 readonly operation issue.state(
   /// description: The issue id.
@@ -1161,6 +1326,21 @@ readonly operation issue.epic.status(
   eligibleOnly?: bool
 ) -> [ EpicProgress ]
 
+/// description: An epic and how far its children are.
+type EpicProgress = {
+  /// description: The epic.
+  epic: rep<Epic>,
+
+  /// description: How many children it has.
+  totalChildren: integer,
+
+  /// description: How many of them are closed.
+  closedChildren: integer,
+
+  /// description: True when every child is closed, so the epic can close.
+  closeable: bool
+}
+
 /// description: Add a dependency.
 operation issue.dep.add(
   /// description: The issue that depends: the edge's source.
@@ -1212,6 +1392,9 @@ readonly operation issue.dep.list(
   direction?: DepDirection
 ) -> [ rep<Dependency> ]
 
+/// description: Which way to walk dependencies: `down` to what an issue depends on, `up` to what depends on it.
+type DepDirection = "down" | "up" | "both"
+
 /// description: Show dependency tree.
 readonly operation issue.dep.tree(
   /// description: The issue id.
@@ -1235,6 +1418,27 @@ readonly operation issue.dep.tree(
   /// description: Filter to only show issues with this status (open, in_progress, blocked, deferred, closed).
   status?: IssueStatus
 ) -> [ DependencyTreeNode ]
+
+/// description: One row of a dependency tree, depth first.
+type DependencyTreeNode = {
+  /// description: The issue at this row.
+  issue: rep<Issue>,
+
+  /// description: Its depth; the root is 0.
+  depth: integer,
+
+  /// description: The issue one level up; absent on the root.
+  parent?: ref<Issue>,
+
+  /// description: The dependency type of the edge from the parent.
+  edge?: DependencyType,
+
+  /// description: True when the walk stopped here at its depth limit.
+  truncated?: bool,
+
+  /// description: True on a row for an issue already shown earlier; it has no rows below it.
+  repeated?: bool
+}
 
 /// description: Detect dependency cycles.
 readonly operation issue.dep.cycles(
@@ -1281,6 +1485,12 @@ operation issue.gate.create(
   type?: GateType
 ) -> rep<Gate>
 
+/// description: What a gate waits for.
+type GateType = "human" | "timer" | "gh:run" | "gh:pr" | "mail"
+
+/// description: Which gates a check evaluates; `gh` is both GitHub kinds, `bead` a gate waiting on an issue.
+type GateCheckScope = "gh" | "gh:run" | "gh:pr" | "timer" | "bead" | "all"
+
 /// description: List gate issues.
 readonly operation issue.gate.list(
   /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
@@ -1312,6 +1522,18 @@ operation issue.gate.check(
   /// extern.cli.short: t
   type?: GateCheckScope
 ) -> [ GateCheck ]
+
+/// description: What one gate check found.
+type GateCheck = {
+  /// description: The gate.
+  gate: ref<Gate>,
+
+  /// description: The outcome.
+  result: "cleared" | "pending" | "expired" | "error",
+
+  /// description: Why, in words, when the gate did not clear.
+  detail?: text
+}
 
 /// description: Add a waiter to a gate.
 operation issue.gate.addWaiter(
@@ -1352,6 +1574,42 @@ readonly operation issue.mol.current(
   limit?: integer
 ) -> [ MoleculeProgress ]
 
+/// description: Where a molecule's work stands, step by step.
+type MoleculeProgress = {
+  /// description: The molecule.
+  molecule: ref<Molecule>,
+
+  /// description: Its title.
+  title: text,
+
+  /// description: Who it is assigned to.
+  assignee?: string,
+
+  /// description: The step in progress.
+  current?: ref<Issue>,
+
+  /// description: The next step to work.
+  next?: ref<Issue>,
+
+  /// description: Every step, in order.
+  steps: [ MoleculeStep ],
+
+  /// description: How many steps are closed.
+  completed: integer,
+
+  /// description: How many steps there are.
+  total: integer
+}
+
+/// description: One step of a molecule and where it stands.
+type MoleculeStep = {
+  /// description: The step.
+  issue: ref<Issue>,
+
+  /// description: Where it stands.
+  state: "done" | "current" | "ready" | "blocked" | "pending"
+}
+
 /// description: Extract a formula from an existing epic.
 operation issue.mol.distill(
   /// description: The epic id.
@@ -1366,12 +1624,48 @@ operation issue.mol.distill(
   var?: [ string ]
 ) -> Formula
 
+/// description: A reusable formula, distilled from a molecule.
+type Formula = {
+  /// description: The formula's name.
+  name: text,
+
+  /// description: The formula's source text.
+  source: text
+}
+
 /// description: Show molecule progress summary.
 readonly operation issue.mol.progress(
   /// description: The molecule id.
   /// extern.cli.positional: 0
   ref?: ref<Molecule>
 ) -> MoleculeStats
+
+/// description: A molecule's progress as counts.
+type MoleculeStats = {
+  /// description: The molecule.
+  molecule: ref<Molecule>,
+
+  /// description: Its title.
+  title: text,
+
+  /// description: How many steps there are.
+  total: integer,
+
+  /// description: How many are closed.
+  completed: integer,
+
+  /// description: How many are in progress.
+  inProgress: integer,
+
+  /// description: The first step in progress.
+  current?: ref<Issue>,
+
+  /// description: When the first step closed.
+  firstClosedAt?: Timestamp,
+
+  /// description: When the last step closed.
+  lastClosedAt?: Timestamp
+}
 
 /// description: Compress molecule execution into a digest.
 operation issue.mol.squash(
@@ -1392,6 +1686,64 @@ operation issue.mol.advance(
   /// description: The molecule.
   ref: ref<Molecule>
 ) -> rep<Molecule>
+
+/// description: Find and optionally merge duplicate issues.
+operation issue.duplicates(
+  /// description: Automatically merge all duplicates.
+  autoMerge?: bool
+) -> [ DuplicateGroup ]
+
+/// description: Find semantically similar issues using text analysis or AI.
+/// extern.cli.aliases: [ "find-dups" ]
+readonly operation issue.findDuplicates(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  /// description: Maximum number of pairs to show.
+  /// extern.cli.short: n
+  /// extern.cli.default: 50
+  limit?: integer,
+
+  /// description: Detection method: mechanical, ai.
+  /// extern.cli.default: "mechanical"
+  method?: "mechanical" | "ai",
+
+  /// description: AI model to use (only with --method ai; default from config ai.model).
+  model?: string,
+
+  /// description: Similarity threshold (0.0-1.0, lower = more results).
+  /// extern.cli.default: 0.5
+  threshold?: number
+) -> [ SimilarPair ]
+
+/// description: Edit an issue field in $EDITOR.
+operation issue.edit(
+  /// description: The id.
+  /// extern.cli.positional: 0
+  ref?: ref<any>,
+
+  /// description: Edit the acceptance criteria.
+  acceptance?: bool,
+
+  /// description: Edit the description (default).
+  description?: bool,
+
+  /// description: Edit the design notes.
+  design?: bool,
+
+  /// description: Edit the notes.
+  notes?: bool,
+
+  /// description: Edit the title.
+  title?: bool
+) -> rep<any>
+
+/// description: Recompute is_blocked for all issues (repairs stale flags after a pull).
+operation issue.recomputeBlocked() -> RecomputeReport
 
 /// description: Store a persistent memory.
 operation memory.remember(
@@ -1457,11 +1809,14 @@ readonly operation memory.prime(
   stealth?: bool
 ) -> Prime
 
+/// description: The context an agent loads at the start of a session.
+type Prime = {
+  /// description: The context, as Markdown.
+  context: markdown
+}
+
 /// description: Check database connectivity.
 readonly operation ops.ping() -> HealthReport
-
-/// description: Recompute is_blocked for all issues (repairs stale flags after a pull).
-operation ops.recomputeBlocked() -> RecomputeReport
 
 /// description: List all configuration.
 readonly operation ops.config.list() -> [ ConfigEntry ]
@@ -1493,364 +1848,6 @@ operation ops.config.unset(
   /// extern.cli.positional: 0
   key: string
 ) -> ConfigUnset
-
-/// description: The resources found, in request order, and the refs that did not resolve.
-type ShowResult = {
-  /// description: The resolved resources, each tagged with the ref passed.
-  found: [ ShowHit ],
-
-  /// description: The refs that did not resolve: absent, or retired.
-  missing: [ MissingRef ]
-}
-
-/// description: One resolved resource in a `show` answer.
-type ShowHit = {
-  /// description: The ref the caller passed. An alias stays as typed; `resource.id` is the canonical id.
-  ref: ref<any>,
-
-  /// description: The resource, projected by `select`.
-  resource: ProjectedResource
-}
-
-/// description: What happened to one id in a `stdlib.update` call.
-type UpdateOutcome = {
-  /// description: The id this outcome is for, as the caller passed it.
-  ref: ref<any>,
-
-  /// description: What happened to the id.
-  status: "updated" | "not-found" | "blocked" | "failed",
-
-  /// description: The id's revision after the call, when `updated`.
-  rev?: Rev,
-
-  /// description: Why, when `blocked` (for example `precondition-failed`) or `not-found` (`retired` for a tombstone).
-  reason?: string,
-
-  /// description: The fault this id's write raised, when `failed`.
-  problem?: Problem
-}
-
-/// description: How many resources match, in all and optionally per group.
-type ResourceCount = {
-  /// description: How many match.
-  total: integer,
-
-  /// description: One entry per distinct value of `groupBy`; absent when the count is not grouped.
-  groups?: [ CountGroup ]
-}
-
-/// description: One group in a grouped count.
-type CountGroup = {
-  /// description: The value at the `groupBy` field; absent for the resources that have none.
-  key?: any,
-
-  /// description: How many resources have it.
-  count: integer
-}
-
-/// description: One resource type the scope knows.
-type TypeSummary = {
-  /// description: The type path, such as `issue/Bug`.
-  type: PathString,
-
-  /// description: The type's one-line description.
-  about?: text,
-
-  /// description: The types it extends, nearest first.
-  supertypes?: [ PathString ],
-
-  /// description: True for a type no resource can have directly, such as `issue/Dependency`.
-  abstract?: bool,
-
-  /// description: How many live resources have it, when the scope counts them.
-  count?: integer
-}
-
-/// description: What happened to one label on one resource.
-type LabelChange = {
-  /// description: The resource.
-  target: ref<any>,
-
-  /// description: The label.
-  label: text,
-
-  /// description: What changed. `unchanged` means it already had the label, or never had it.
-  change: "added" | "removed" | "unchanged"
-}
-
-/// description: One label and how many resources carry it.
-type LabelCount = {
-  /// description: The label.
-  label: text,
-
-  /// description: How many live resources carry it.
-  count: integer
-}
-
-/// description: Resources to create and the relationships between them, joined by plan-local keys.
-type GraphPlan = {
-  /// description: The resources to create.
-  nodes: [ GraphPlanNode ],
-
-  /// description: The relationships to create, each end a key from `nodes` or an existing id.
-  edges: [ GraphPlanEdge ]
-}
-
-/// description: One resource to create in a graph plan.
-type GraphPlanNode = {
-  /// description: The plan-local key; edges and the answer name the node by it.
-  key: string,
-
-  /// description: The resource type, such as `issue/Task`.
-  type: PathString,
-
-  /// description: The resource body.
-  body: any,
-
-  /// description: The resource's metadata.
-  metadata?: Metadata
-}
-
-/// description: One relationship to create in a graph plan.
-type GraphPlanEdge = {
-  /// description: The relationship type, such as `issue/Blocks`.
-  type: PathString,
-
-  /// description: The source end: a node key, or the id of an existing resource.
-  source: string,
-
-  /// description: The target end: a node key, or the id of an existing resource.
-  target: string,
-
-  /// description: The relationship's metadata.
-  metadata?: Metadata
-}
-
-/// description: What a graph plan created: each node key with the id it got.
-type GraphResult = {
-  /// description: Each node key, with the id it got.
-  ids: { ...: ref<any> },
-
-  /// description: The relationships created, in plan order.
-  edges: [ ref<any> ]
-}
-
-/// description: An issue's priority, 0 (P0, the highest) to 4.
-/// jsonschema: { minimum: 0, maximum: 4 }
-type Priority is integer
-
-/// description: An issue's status label, such as `open` or `in_progress`; the provider may define more.
-/// jsonschema: { minLength: 1 }
-type IssueStatus is string
-
-/// description: The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).
-type IssueType =
-  "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "spike" | "story" | "milestone"
-  | "message" | "molecule" | "gate" | "event"
-
-/// description: The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/Blocks`).
-type DependencyType =
-  "blocks" | "conditional-blocks" | "waits-for" | "parent-child" | "related" | "discovered-from"
-  | "replies-to" | "relates-to" | "duplicates" | "supersedes" | "authored-by" | "assigned-to"
-  | "approved-by" | "attests" | "tracks" | "until" | "caused-by" | "validates" | "delegated-from"
-
-/// description: Which way to walk dependencies: `down` to what an issue depends on, `up` to what depends on it.
-type DepDirection = "down" | "up" | "both"
-
-/// description: What a gate waits for.
-type GateType = "human" | "timer" | "gh:run" | "gh:pr" | "mail"
-
-/// description: Which gates a check evaluates; `gh` is both GitHub kinds, `bead` a gate waiting on an issue.
-type GateCheckScope = "gh" | "gh:run" | "gh:pr" | "timer" | "bead" | "all"
-
-/// description: How ready work is ordered.
-type ReadySort = "priority" | "hybrid" | "oldest"
-
-/// description: An ephemeral issue's kind, which sets how long it lives before compaction.
-type WispType = "heartbeat" | "ping" | "patrol" | "gc_report" | "recovery" | "error" | "escalation"
-
-/// description: An issue that is blocked, and what blocks it.
-type BlockedIssue = {
-  /// description: The issue.
-  issue: rep<Issue>,
-
-  /// description: The open issues it waits on.
-  blockedBy: [ ref<Issue> ]
-}
-
-/// description: How many issues there are, by status and by kind.
-type StatusSummary = {
-  /// description: Every issue, of every status.
-  total: integer,
-
-  /// description: How many have each status, keyed by status label.
-  byStatus: { ...: integer },
-
-  /// description: How many are ready to work; absent when blocking was not computed.
-  ready?: integer,
-
-  /// description: How many are blocked; absent when blocking was not computed.
-  blocked?: integer,
-
-  /// description: How many are pinned.
-  pinned: integer,
-
-  /// description: How many epics have every child closed.
-  epicsCloseable: integer,
-
-  /// description: How many are gates, of any status.
-  gates: integer,
-
-  /// description: How many are templates, of any status.
-  templates: integer,
-
-  /// description: The mean time from create to close, in hours.
-  averageLeadTimeHours?: number
-}
-
-/// description: One state dimension's change on an issue.
-type StateChange = {
-  /// description: The issue.
-  issue: ref<Issue>,
-
-  /// description: The dimension, such as `patrol`.
-  dimension: text,
-
-  /// description: The value before; absent when the dimension was unset.
-  before?: text,
-
-  /// description: The value now.
-  after: text,
-
-  /// description: The event that records the change.
-  event?: ref<Event>
-}
-
-/// description: An epic and how far its children are.
-type EpicProgress = {
-  /// description: The epic.
-  epic: rep<Epic>,
-
-  /// description: How many children it has.
-  totalChildren: integer,
-
-  /// description: How many of them are closed.
-  closedChildren: integer,
-
-  /// description: True when every child is closed, so the epic can close.
-  closeable: bool
-}
-
-/// description: One row of a dependency tree, depth first.
-type DependencyTreeNode = {
-  /// description: The issue at this row.
-  issue: rep<Issue>,
-
-  /// description: Its depth; the root is 0.
-  depth: integer,
-
-  /// description: The issue one level up; absent on the root.
-  parent?: ref<Issue>,
-
-  /// description: The dependency type of the edge from the parent.
-  edge?: DependencyType,
-
-  /// description: True when the walk stopped here at its depth limit.
-  truncated?: bool,
-
-  /// description: True on a row for an issue already shown earlier; it has no rows below it.
-  repeated?: bool
-}
-
-/// description: What one gate check found.
-type GateCheck = {
-  /// description: The gate.
-  gate: ref<Gate>,
-
-  /// description: The outcome.
-  result: "cleared" | "pending" | "expired" | "error",
-
-  /// description: Why, in words, when the gate did not clear.
-  detail?: text
-}
-
-/// description: Where a molecule's work stands, step by step.
-type MoleculeProgress = {
-  /// description: The molecule.
-  molecule: ref<Molecule>,
-
-  /// description: Its title.
-  title: text,
-
-  /// description: Who it is assigned to.
-  assignee?: string,
-
-  /// description: The step in progress.
-  current?: ref<Issue>,
-
-  /// description: The next step to work.
-  next?: ref<Issue>,
-
-  /// description: Every step, in order.
-  steps: [ MoleculeStep ],
-
-  /// description: How many steps are closed.
-  completed: integer,
-
-  /// description: How many steps there are.
-  total: integer
-}
-
-/// description: One step of a molecule and where it stands.
-type MoleculeStep = {
-  /// description: The step.
-  issue: ref<Issue>,
-
-  /// description: Where it stands.
-  state: "done" | "current" | "ready" | "blocked" | "pending"
-}
-
-/// description: A molecule's progress as counts.
-type MoleculeStats = {
-  /// description: The molecule.
-  molecule: ref<Molecule>,
-
-  /// description: Its title.
-  title: text,
-
-  /// description: How many steps there are.
-  total: integer,
-
-  /// description: How many are closed.
-  completed: integer,
-
-  /// description: How many are in progress.
-  inProgress: integer,
-
-  /// description: The first step in progress.
-  current?: ref<Issue>,
-
-  /// description: When the first step closed.
-  firstClosedAt?: Timestamp,
-
-  /// description: When the last step closed.
-  lastClosedAt?: Timestamp
-}
-
-/// description: A reusable formula, distilled from a molecule.
-type Formula = {
-  /// description: The formula's name.
-  name: text,
-
-  /// description: The formula's source text.
-  source: text
-}
-
-/// description: The context an agent loads at the start of a session.
-type Prime = {
-  /// description: The context, as Markdown.
-  context: markdown
-}
 
 /// description: What unsetting a setting did.
 type ConfigUnset = {

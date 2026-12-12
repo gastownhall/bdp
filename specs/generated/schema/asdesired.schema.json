@@ -42,37 +42,6 @@
       ],
       "additionalProperties": false
     },
-    "UpdateOutcome": {
-      "description": "What happened to one id in a `stdlib.update` call.",
-      "type": "object",
-      "properties": {
-        "ref": {
-          "$ref": "core.schema.json#/$defs/ResourceRef"
-        },
-        "status": {
-          "enum": [
-            "updated",
-            "not-found",
-            "blocked",
-            "failed"
-          ]
-        },
-        "rev": {
-          "$ref": "core.schema.json#/$defs/Rev"
-        },
-        "reason": {
-          "type": "string"
-        },
-        "problem": {
-          "$ref": "core.schema.json#/$defs/Problem"
-        }
-      },
-      "required": [
-        "ref",
-        "status"
-      ],
-      "additionalProperties": false
-    },
     "ResourceCount": {
       "description": "How many resources match, in all and optionally per group.",
       "type": "object",
@@ -103,6 +72,78 @@
       },
       "required": [
         "count"
+      ],
+      "additionalProperties": false
+    },
+    "Priority": {
+      "description": "An issue's priority, 0 (P0, the highest) to 4.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "IssueStatus": {
+      "description": "An issue's status label, such as `open` or `in_progress`; the provider may define more.",
+      "type": "string",
+      "minLength": 1
+    },
+    "IssueType": {
+      "description": "The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).",
+      "enum": [
+        "bug",
+        "feature",
+        "task",
+        "epic",
+        "chore",
+        "decision",
+        "spike",
+        "story",
+        "milestone",
+        "message",
+        "molecule",
+        "gate",
+        "event"
+      ]
+    },
+    "WispType": {
+      "description": "An ephemeral issue's kind, which sets how long it lives before compaction.",
+      "enum": [
+        "heartbeat",
+        "ping",
+        "patrol",
+        "gc_report",
+        "recovery",
+        "error",
+        "escalation"
+      ]
+    },
+    "UpdateOutcome": {
+      "description": "What happened to one id in a `stdlib.update` call.",
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "status": {
+          "enum": [
+            "updated",
+            "not-found",
+            "blocked",
+            "failed"
+          ]
+        },
+        "rev": {
+          "$ref": "core.schema.json#/$defs/Rev"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "problem": {
+          "$ref": "core.schema.json#/$defs/Problem"
+        }
+      },
+      "required": [
+        "ref",
+        "status"
       ],
       "additionalProperties": false
     },
@@ -175,6 +216,30 @@
         "count"
       ],
       "additionalProperties": false
+    },
+    "DependencyType": {
+      "description": "The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/Blocks`).",
+      "enum": [
+        "blocks",
+        "conditional-blocks",
+        "waits-for",
+        "parent-child",
+        "related",
+        "discovered-from",
+        "replies-to",
+        "relates-to",
+        "duplicates",
+        "supersedes",
+        "authored-by",
+        "assigned-to",
+        "approved-by",
+        "attests",
+        "tracks",
+        "until",
+        "caused-by",
+        "validates",
+        "delegated-from"
+      ]
     },
     "GraphPlan": {
       "description": "Resources to create and the relationships between them, joined by plan-local keys.",
@@ -267,106 +332,12 @@
       ],
       "additionalProperties": false
     },
-    "Priority": {
-      "description": "An issue's priority, 0 (P0, the highest) to 4.",
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 4
-    },
-    "IssueStatus": {
-      "description": "An issue's status label, such as `open` or `in_progress`; the provider may define more.",
-      "type": "string",
-      "minLength": 1
-    },
-    "IssueType": {
-      "description": "The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).",
-      "enum": [
-        "bug",
-        "feature",
-        "task",
-        "epic",
-        "chore",
-        "decision",
-        "spike",
-        "story",
-        "milestone",
-        "message",
-        "molecule",
-        "gate",
-        "event"
-      ]
-    },
-    "DependencyType": {
-      "description": "The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/Blocks`).",
-      "enum": [
-        "blocks",
-        "conditional-blocks",
-        "waits-for",
-        "parent-child",
-        "related",
-        "discovered-from",
-        "replies-to",
-        "relates-to",
-        "duplicates",
-        "supersedes",
-        "authored-by",
-        "assigned-to",
-        "approved-by",
-        "attests",
-        "tracks",
-        "until",
-        "caused-by",
-        "validates",
-        "delegated-from"
-      ]
-    },
-    "DepDirection": {
-      "description": "Which way to walk dependencies: `down` to what an issue depends on, `up` to what depends on it.",
-      "enum": [
-        "down",
-        "up",
-        "both"
-      ]
-    },
-    "GateType": {
-      "description": "What a gate waits for.",
-      "enum": [
-        "human",
-        "timer",
-        "gh:run",
-        "gh:pr",
-        "mail"
-      ]
-    },
-    "GateCheckScope": {
-      "description": "Which gates a check evaluates; `gh` is both GitHub kinds, `bead` a gate waiting on an issue.",
-      "enum": [
-        "gh",
-        "gh:run",
-        "gh:pr",
-        "timer",
-        "bead",
-        "all"
-      ]
-    },
     "ReadySort": {
       "description": "How ready work is ordered.",
       "enum": [
         "priority",
         "hybrid",
         "oldest"
-      ]
-    },
-    "WispType": {
-      "description": "An ephemeral issue's kind, which sets how long it lives before compaction.",
-      "enum": [
-        "heartbeat",
-        "ping",
-        "patrol",
-        "gc_report",
-        "recovery",
-        "error",
-        "escalation"
       ]
     },
     "BlockedIssue": {
@@ -485,6 +456,14 @@
       ],
       "additionalProperties": false
     },
+    "DepDirection": {
+      "description": "Which way to walk dependencies: `down` to what an issue depends on, `up` to what depends on it.",
+      "enum": [
+        "down",
+        "up",
+        "both"
+      ]
+    },
     "DependencyTreeNode": {
       "description": "One row of a dependency tree, depth first.",
       "type": "object",
@@ -513,6 +492,27 @@
         "depth"
       ],
       "additionalProperties": false
+    },
+    "GateType": {
+      "description": "What a gate waits for.",
+      "enum": [
+        "human",
+        "timer",
+        "gh:run",
+        "gh:pr",
+        "mail"
+      ]
+    },
+    "GateCheckScope": {
+      "description": "Which gates a check evaluates; `gh` is both GitHub kinds, `bead` a gate waiting on an issue.",
+      "enum": [
+        "gh",
+        "gh:run",
+        "gh:pr",
+        "timer",
+        "bead",
+        "all"
+      ]
     },
     "GateCheck": {
       "description": "What one gate check found.",
@@ -603,6 +603,23 @@
       ],
       "additionalProperties": false
     },
+    "Formula": {
+      "description": "A reusable formula, distilled from a molecule.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "source"
+      ],
+      "additionalProperties": false
+    },
     "MoleculeStats": {
       "description": "A molecule's progress as counts.",
       "type": "object",
@@ -638,23 +655,6 @@
         "total",
         "completed",
         "inProgress"
-      ],
-      "additionalProperties": false
-    },
-    "Formula": {
-      "description": "A reusable formula, distilled from a molecule.",
-      "type": "object",
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "source": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "name",
-        "source"
       ],
       "additionalProperties": false
     },
