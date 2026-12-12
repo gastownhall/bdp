@@ -349,7 +349,7 @@ operation stdlib.update(
 
   /// description: Remove metadata key (repeatable, e.g., --unset-metadata team).
   unsetMetadata?: [ string ]
-) -> [ rep<any> ]
+) -> [ UpdateOutcome ]
 
 /// description: Delete one or more issues and clean up references.
 operation stdlib.delete(
@@ -1517,6 +1517,24 @@ type ShowHit = {
 
   /// description: The resource, projected by `select`.
   resource: ProjectedResource
+}
+
+/// description: What happened to one id in a `stdlib.update` call.
+type UpdateOutcome = {
+  /// description: The id this outcome is for, as the caller passed it.
+  ref: ref<any>,
+
+  /// description: What happened to the id.
+  status: "updated" | "not-found" | "blocked" | "failed",
+
+  /// description: The id's revision after the call, when `updated`.
+  rev?: Rev,
+
+  /// description: Why, when `blocked` (for example `precondition-failed`) or `not-found` (`retired` for a tombstone).
+  reason?: string,
+
+  /// description: The fault this id's write raised, when `failed`.
+  problem?: Problem
 }
 
 /// description: How many resources match, in all and optionally per group.

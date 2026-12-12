@@ -678,7 +678,7 @@
           "required": false
         }
       ],
-      "returns": "[ rep<any> ]",
+      "returns": "[ UpdateOutcome ]",
       "metadata": {
         "extern": {
           "cli": {

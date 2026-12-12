@@ -42,6 +42,37 @@
       ],
       "additionalProperties": false
     },
+    "UpdateOutcome": {
+      "description": "What happened to one id in a `stdlib.update` call.",
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "status": {
+          "enum": [
+            "updated",
+            "not-found",
+            "blocked",
+            "failed"
+          ]
+        },
+        "rev": {
+          "$ref": "core.schema.json#/$defs/Rev"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "problem": {
+          "$ref": "core.schema.json#/$defs/Problem"
+        }
+      },
+      "required": [
+        "ref",
+        "status"
+      ],
+      "additionalProperties": false
+    },
     "ResourceCount": {
       "description": "How many resources match, in all and optionally per group.",
       "type": "object",

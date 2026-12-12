@@ -852,8 +852,10 @@ operation stdlib.update(
   ---: Remove metadata key (repeatable, e.g., --unset-metadata team).
   unsetMetadata?: [ string ]
 )
-  -> [ rep<any> ]
+  -> [ UpdateOutcome ]
 ```
+
+The answer is one `UpdateOutcome` per id, in the order given. It is best-effort, like `stdlib/delete`: a blocked or failed id does not stop the others, so read each outcome's `status`. The call faults only for an error in the whole request (malformed input, or more ids than the scope's `maxBatch`). Carried over from gastownhall/bdp#820's `updateResources`.
 
 #### `stdlib/delete`
 
@@ -2664,7 +2666,7 @@ Input for the batch design (was: decisions for Donna):
 | the `issue` package | `Issue`, `Epic`, `Gate`, `Molecule`, `Dependency`, `MolType` |
 | the `memory` package | `Memory`, `MemorySummary`, `MemoryView`, `markdown` |
 | the `ops` package | `HealthReport`, `ConfigKey`, `ConfigEntry`, `RecomputeReport`, `PurgeReport` |
-| this file, new | the 32 below |
+| this file, new | the 33 below |
 
 ### `stdlib` types
 
@@ -2693,6 +2695,32 @@ type stdlib.ShowHit = {
 
   ---: The resource, projected by `select`.
   resource: ProjectedResource
+}
+```
+
+#### `UpdateOutcome`
+
+What `stdlib.update` answers for each id. `not-found` is spelled as in `DeleteOutcome`, and a retired target is `not-found` with `reason: "retired"`. #820 also had `would-update`, for a dry run; it comes back when `--dry-run` is decided.
+
+- `status` — `updated` (the change is applied, or it changed nothing and minted no revision), `not-found` (absent, or retired), `blocked` (a guard refused it: `--if-status`, `--if-assignee` or `--if-revision`), or `failed` (the write faulted for this id, and `problem` says how).
+
+```lumen!
+---: What happened to one id in a `stdlib.update` call.
+type stdlib.UpdateOutcome = {
+  ---: The id this outcome is for, as the caller passed it.
+  ref: ref<any>,
+
+  ---: What happened to the id.
+  status: "updated" | "not-found" | "blocked" | "failed",
+
+  ---: The id's revision after the call, when `updated`.
+  rev?: Rev,
+
+  ---: Why, when `blocked` (for example `precondition-failed`) or `not-found` (`retired` for a tombstone).
+  reason?: string,
+
+  ---: The fault this id's write raised, when `failed`.
+  problem?: Problem
 }
 ```
 
