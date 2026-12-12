@@ -127,11 +127,14 @@ def _type_aliases(lines):
 
 
 
-# the CLI hint vocabulary (bdp#699 ruling, Brianna's bdp-cli layout). Until
-# specs/src/bdp-cli.lumen.md declares it, it is stated here.
+# the CLI hint vocabulary: bdp-cli.lumen.md §6.1 (`CliOperationHints`, `CliParameterHints`,
+# `CliPropertyHints`, `CliTypeHints`), checked closed (`cli-hint-closed`).
 OP_HINTS = {'name', 'aliases', 'hidden', 'modeOf'}
 PARAM_HINTS = {'positional', 'flag', 'short', 'default', 'hidden', 'filters', 'source', 'aliases'}
 PROPERTY_HINTS = {'positional', 'flag', 'short', 'default', 'hidden', 'filters', 'aliases'}
+TYPE_HINTS = {'selectors'}
+SELECTOR_KEYS = {'include', 'omit', 'expand'}
+LOCAL_NAME_RE = re.compile(r'[A-Za-z_]\w*')
 FLAG_RE = re.compile(r'[a-z0-9][a-z0-9-]*')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -427,6 +430,13 @@ for op in ops:
     clis[op['cli']] = op['name']
 
 
+def command_path(v):
+    """An absolute `PathString` naming a command: a leading `/`, then non-empty segments, none of them
+    the reserved action fence `-` (core.lumen#PathString)."""
+    segs = v[1:].split('/') if v.startswith('/') else None
+    return bool(segs) and all(g and g != '-' and not re.search(r'\s', g) for g in segs)
+
+
 def cli_hints(op, params):
     """The operation's `metadata.extern.cli` block: op-level hints, `mount`, and `parameters`
     keyed by parameter name (only hinted parameters appear)."""
@@ -435,6 +445,12 @@ def cli_hints(op, params):
         if key not in OP_HINTS:
             fail(f"line {line}: `extern.cli.{key}` is not an operation hint (one of {sorted(OP_HINTS)})")
         out[key] = hint_value(key, raw, f"line {line}")
+        if key == 'aliases':
+            # `CliOperationHints.aliases: [ PathString ]`: more ABSOLUTE command paths (`/remember`)
+            bad = [a for a in out[key] if not command_path(a)]
+            if bad or not out[key]:
+                fail(f"line {line}: an operation's `aliases` are absolute command paths such as "
+                     f"`/remember`, got `{raw}`")
     if mount:
         out['mount'] = mount      # on every operation, so placement never depends on other hints
     ps = param_block(f"operation {op['name']}", op['param_hints'],
@@ -504,12 +520,88 @@ def param_block(owner, hinted, types, kind):
 # `metadata.extern.cli.properties`, keyed by property name (bdp#699) -----------------------
 TYPE_RE = re.compile(r'^(?:abstract\s+)?type\s+([A-Za-z_]\w*)\b[^{=]*(?:=\s*)?\{\s*$')
 FIELD_RE = re.compile(r'^\s*(?:(?:computed|readonly|initOnly|serviceManaged)\s+)*([A-Za-z_]\w*)\??\s*:\s*(.+?)\s*,?\s*$')
+def parse_flow(raw, where):
+    """A one-line YAML flow value: `{ k: v, … }`, `[ a, b ]`, or a scalar, nested to any depth."""
+    raw = raw.strip()
+    if raw.startswith('{') and raw.endswith('}'):
+        out = {}
+        for part in split_top(raw[1:-1]):
+            if not part:
+                continue
+            k, sep, v = part.partition(':')
+            k = k.strip()
+            if not sep or not k:
+                fail(f"{where}: `{part}` is not a `key: value` entry")
+            if k in out:
+                fail(f"{where}: `{k}` is given twice")
+            out[k] = parse_flow(v, where)
+        return out
+    if raw.startswith('[') and raw.endswith(']'):
+        return [parse_flow(p, where) for p in split_top(raw[1:-1]) if p]
+    return _scalar(raw, where)
+
+
+def _pointer_head(ptr):
+    """The first reference token of a JSON Pointer (RFC 6901); a leading `/` is optional (core.lumen#selector)."""
+    tok = ptr[1:] if ptr.startswith('/') else ptr
+    return tok.split('/', 1)[0].replace('~1', '/').replace('~0', '~')
+
+
+def type_selectors(raw, where, tname, fields, taken):
+    """`CliTypeHints.selectors`: `[ { flag, selector }, … ]` (bdp-cli §6.1 `CliSelector`). Each selector
+    is a Core `selector` whose `include`/`omit` pointers start at a property the type declares
+    (`cli-selector-checked`); no flag is given twice or clashes with the type's filter flags."""
+    items = parse_flow(raw, where)
+    if not isinstance(items, list) or not items:
+        fail(f"{where}: `selectors` must be a non-empty list of `{{ flag, selector }}`, got `{raw}`")
+    out = []
+    for it in items:
+        if not isinstance(it, dict) or set(it) != {'flag', 'selector'}:
+            fail(f"{where}: a selector hint is `{{ flag, selector }}`, got `{it}`")
+        flag, sel = it['flag'], it['selector']
+        if not isinstance(flag, str) or not FLAG_RE.fullmatch(flag):
+            fail(f"{where}: selector flag `{flag}` must be a bare long name")
+        if flag in taken:
+            fail(f"{where}: selector flag `--{flag}` clashes with `--{flag}` from {taken[flag]}")
+        taken[flag] = 'a selector'
+        if not isinstance(sel, dict) or not sel or set(sel) - SELECTOR_KEYS:
+            fail(f"{where}: `--{flag}`: a selector has only {sorted(SELECTOR_KEYS)}, got `{sel}`")
+        for k, v in sel.items():
+            if not isinstance(v, list) or not v or not all(isinstance(x, str) and x for x in v):
+                fail(f"{where}: `--{flag}`: selector `{k}` must be a non-empty list of names, got `{v}`")
+            if k == 'expand':
+                bad = [x for x in v if not LOCAL_NAME_RE.fullmatch(x)]
+                if bad:
+                    fail(f"{where}: `--{flag}`: `expand` takes names (LocalName), got {bad}")
+                continue
+            bad = [x for x in v if _pointer_head(x) not in fields]
+            if bad:
+                fail(f"{where}: `--{flag}`: `{k}` pointer(s) {bad} name no property of `{tname}` "
+                     f"(it declares {sorted(fields)})")
+        out.append({'flag': flag, 'selector': sel})
+    return out
+
+
+def preceding_hints(k):
+    """The `extern.cli` hints in the comment block directly above line k (a type's own hints)."""
+    hints, j = {}, k - 1
+    while j >= 0 and src[j].strip().startswith('//'):
+        hm = HINT_RE.match(src[j])
+        if hm:
+            hints.setdefault(hm.group(1), (hm.group(2), j + 1))
+        j -= 1
+    return hints
+
+
 type_hints = []
 i = 0
 while i < n:
     tm = TYPE_RE.match(src[i].strip())
     if not tm:
+        if re.match(r'^(?:abstract\s+)?type\s', src[i].strip()) and preceding_hints(i):
+            fail(f"line {i + 1}: CLI type hints {sorted(preceding_hints(i))} go on a record type")
         i += 1; continue
+    own_hints = preceding_hints(i)
     tname, fields, hinted, pending, depth = tm.group(1), {}, {}, {}, 1
     i += 1
     while i < n and depth > 0:
@@ -528,9 +620,17 @@ while i < n:
         i += 1
     if pending:
         fail(f"type {tname}: CLI hints {sorted(pending)} are not followed by a property")
+    cli = {}
     if hinted:
-        type_hints.append({"type": tname, "metadata": {"extern": {"cli": {
-            "properties": param_block(f"type {tname}", hinted, fields, 'property')}}}})
+        cli['properties'] = param_block(f"type {tname}", hinted, fields, 'property')
+    for key, (raw, line) in own_hints.items():
+        if key not in TYPE_HINTS:
+            fail(f"line {line}: `extern.cli.{key}` is not a type hint (one of {sorted(TYPE_HINTS)})")
+        taken = {f['flag']: f"the filter on `{pn}`" for pn, prop in cli.get('properties', {}).items()
+                 for f in prop.get('filters', [])}
+        cli['selectors'] = type_selectors(raw, f"line {line}", tname, fields, taken)
+    if cli:
+        type_hints.append({"type": tname, "metadata": {"extern": {"cli": cli}}})
 
 # --- checks across operations for the G1/G2/G4 hints (Donna, 2026-12-11) -----------------------
 def dashed(name):
@@ -541,13 +641,18 @@ def _hint(op, pname, key):
     return raw[0] if raw else None
 
 def own_flags(op):
-    """The long flags an operation's command has: each parameter that is not positional, not filled
-    from a source and not a filter bag, by its `flag` or its dashed name; and each `source.file`."""
+    """The long flags an operation's command has (bdp-cli `cli-own-flags`): each parameter that is not
+    positional and not filled from a source, by its `flag` or its dashed name; a positional or source
+    parameter only by an explicit `flag`; each alias and `source.file`. A filter `where` has none."""
     flags = {}
     for prm in op['params']:
         n = prm['name']
         src_raw, filt = _hint(op, n, 'source'), _hint(op, n, 'filters')
         explicit = _hint(op, n, 'flag')
+        if filt:
+            # a filter `where` contributes no own flag of any kind (bdp-cli `cli-own-flags`); its
+            # flags are its type's filter flags, checked against these below
+            continue
         if src_raw:
             f = hint_value('source', src_raw, f"operation {op['name']}").get('file')
             if f:
@@ -555,9 +660,9 @@ def own_flags(op):
                     fail(f"operation {op['name']}: `source.file: {f}` on `{n}` clashes with `--{f}` "
                          f"(from `{flags[f]}`)")
                 flags[f] = n
-        # A positional, source or filter parameter has a flag only when its `flag` hint names one
+        # A positional or source parameter has a flag only when its `flag` hint names one
         # (bdp-cli `cli-own-flags`); any other parameter's flag is its `flag` or its dashed name.
-        if src_raw or filt or _hint(op, n, 'positional') is not None:
+        if src_raw or _hint(op, n, 'positional') is not None:
             names = [unquote(explicit)] if explicit else []
         else:
             names = [unquote(explicit or dashed(n))]
@@ -586,7 +691,7 @@ for other in glob.glob(os.path.join(ROOT, 'specs/generated/packages/*.lumen')):
         tm = TYPE_RE.match(line.strip())
         if tm:
             declared_types.add(f"{name}/{tm.group(1)}")
-type_filter_flags = {t['type']: {f['flag'] for prop in t['metadata']['extern']['cli']['properties'].values()
+type_filter_flags = {t['type']: {f['flag'] for prop in t['metadata']['extern']['cli'].get('properties', {}).values()
                                  for f in prop.get('filters', [])}
                      for t in type_hints}
 

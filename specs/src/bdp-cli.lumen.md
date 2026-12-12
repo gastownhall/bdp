@@ -425,6 +425,8 @@ type CliPropertyHints {
   aliases?:    [ CliFlagName ],
   ---: The short flag.
   short?:      CliShortName,
+  ---: The value a create uses when the flag is absent, as a JSON value of the property's own type.
+  default?:    any,
   ---: Left out of help.
   hidden?:     bool,
   ---: The filter flags that test this property (G2).
