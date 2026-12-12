@@ -1,6 +1,7 @@
 // Independent reference semantics for the spec's Filter / QueryExpr wire AST.
 import { isDeepStrictEqual } from "node:util";
 import { requireThat, record, reference, string, typeRef } from "./contract.mjs";
+import { stringifyJson } from "./transport.mjs";
 export const canonical = (value) =>
   Array.isArray(value)
     ? `[${value.map(canonical).join(",")}]`
@@ -11,7 +12,7 @@ export const canonical = (value) =>
           .map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`)
           .join(",") +
         "}"
-      : JSON.stringify(value);
+      : stringifyJson(value);
 export function identity(ref, scope) {
   reference(ref);
   return ref.scope === "uri" ? ref.id : new URL(ref.id, ref.scope ?? scope).href;

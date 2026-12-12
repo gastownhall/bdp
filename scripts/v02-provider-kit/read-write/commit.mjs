@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { applicableIf, requireThat } from "./errors.mjs";
-import { idPath } from "./http.mjs";
+import { idPath, stringifyJson } from "./http.mjs";
 import * as shape from "./contract.mjs";
 import { W } from "./writes.mjs";
 import { bindAlias } from "./history.mjs";
@@ -24,7 +24,7 @@ const record = (ctx, id, text) => ({
 });
 const sendImport = (ctx, lines) =>
   ctx.request("POST", "-/import", {
-    body: `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`,
+    body: `${lines.map((l) => stringifyJson(l)).join("\n")}\n`,
     headers: { "Content-Type": "application/jsonl" },
   });
 // The claim a subject's write makes (its `claim`): a body that also binds sys/aliases/<name> in the same commit.
