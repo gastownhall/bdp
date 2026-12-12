@@ -1154,7 +1154,7 @@ type DeleteOutcome {
 
 #### Single id or many: how the CLI chooses
 
-`bd show` and `bd delete` route a **single** id to the core primitive (`show` returns `rep`, `delete` returns `DeleteResult`), and **multiple** ids to these `stdlib` ops (`showMany` returns `ShowManyResult`, `deleteMany` returns `[DeleteOutcome]`). The output shape follows the number of ids. A client whose scope does not advertise `stdlib` fans the multi-id form out to one core call per id, and builds the partition or outcome list itself.
+`bd show` and `bd delete` route a **single** id to the core primitive (`show` returns `rep`, `delete` returns `DeleteResult`), and **multiple** ids to these `stdlib` ops (`showMany` returns `ShowManyResult`, `deleteMany` returns `[DeleteOutcome]`). The output shape follows the number of ids. One command is one round trip, so a client never fans the multi-id form out to one core call per id. A client whose scope does not offer `showMany` or `deleteMany` refuses the multi-id form with `capability-not-supported` and says to pass one id.
 
 #### Requirements
 
