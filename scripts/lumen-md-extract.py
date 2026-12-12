@@ -711,6 +711,95 @@ def add_markers(lines):
     return out
 
 
+# Module names (donnabox/lumen modules.md: dotted declaration names, prelude modules; Donna
+# 2026-12-11). `type issue.gate.Gate` is `module issue { module gate { type Gate } }`, and `core` is
+# BDP's prelude, so `core.Scope` and `Scope` name one type. The generators read bare names, and a
+# module is not wire (a schema name stays bare), so the extract lowers module names away: every
+# `core.` qualifier goes (Core is the prelude), and so does any module qualifier in front of a type
+# name. A dotted OPERATION name stays dotted: lumen-to-callables.py turns it into the operation's
+# path. Comment lines and string literals are left alone. A source with no dotted names is unchanged.
+PRELUDE_RE = re.compile(r'\bcore\.(?=[A-Za-z_])')
+TYPE_QUALIFIER_RE = re.compile(r'\b(?:[a-z_]\w*\.)+(?=[A-Z])')
+
+
+HEADER_RE = re.compile(r'^module\s+core\s*$')
+# `using a.b [as X]` changes lookup only (modules.md, *Using names*). The generators read bare type
+# names already, so a `using` has nothing left to tell them; the extract drops it.
+USING_RE = re.compile(r'^\s*using\s+[A-Za-z_][\w.]*(?:\s+as\s+[A-Za-z_]\w*)?\s*$')
+
+
+def _lower_code(line):
+    """Lower module names in one line of code; string literals and a trailing `// …` comment stay."""
+    parts, out = re.split(r'("(?:[^"\\]|\\.)*")', line), []
+    for k, part in enumerate(parts):
+        if k % 2:
+            out.append(part)
+            continue
+        code, sep, comment = part.partition('//')
+        out.append(TYPE_QUALIFIER_RE.sub('', PRELUDE_RE.sub('', code)) + sep + comment)
+        if sep:                                  # the rest of the line is comment
+            out.extend(parts[k + 1:])
+            break
+    return ''.join(out)
+
+
+def lower_module_names(text):
+    """Also drops `using` lines and a `module core` file header (Core is the prelude, so its names are bare). Any
+    other header stays: lumen-to-callables.py reads it as the module of every operation below.
+    Prose is never rewritten: `//` comments, `///` doc comments, `---: text` descriptions (a `---: |`
+    with its more-indented continuation) and `---` metadata (a single line, or a `---` … `---` block)
+    pass through as written, so a `[[core.lumen#x]]` link in a description survives the extract."""
+    out, dropped, prose_indent, in_block = [], False, None, False
+    for line in text.split('\n'):
+        if in_block:                             # inside a `---` … `---` metadata block
+            out.append(line)
+            if re.match(r'^\s*---\s*$', line):
+                in_block = False
+            continue
+        if prose_indent is not None:             # continuation of a `---: |` description
+            if not line.strip() or len(line) - len(line.lstrip()) > prose_indent:
+                out.append(line)
+                continue
+            prose_indent = None
+        if HEADER_RE.match(line) or USING_RE.match(line):
+            dropped = True
+            continue
+        if dropped and not line.strip():
+            continue
+        dropped = False
+        stripped = line.lstrip()
+        if stripped.startswith('//'):
+            out.append(line)
+            continue
+        if stripped.startswith('---'):
+            out.append(line)
+            if re.match(r'^\s*---\s*$', line):
+                in_block = True
+            elif re.match(r'^\s*---:\s*\|\s*$', line):
+                prose_indent = len(line) - len(stripped)
+            continue
+        out.append(_lower_code(line))
+    return '\n'.join(out)
+
+
+def lower_fenced_module_names(md_text):
+    """`lower_module_names` on the body of each top-level ```lumen! fence of a literate source, for
+    a renderer that reads the literate text itself; prose is never touched."""
+    out, fence = [], None
+    for line in md_text.split('\n'):
+        if fence is None:
+            m = re.match(r'^(`{3,})lumen!\s*$', line)
+            if m:
+                fence = m.group(1)
+            out.append(line)
+        elif re.match(r'^' + fence + r'`*\s*$', line):
+            fence = None
+            out.append(line)
+        else:
+            out.append(lower_module_names(line))
+    return '\n'.join(out)
+
+
 def extract(md_text, source_name=None, lower=False, markers=False, attrs=False):
     name = source_name or 'the source .lumen.md'
     if attrs:
@@ -722,6 +811,7 @@ def extract(md_text, source_name=None, lower=False, markers=False, attrs=False):
     blocks =[m.group(1).rstrip('\n') for m in _FENCE_RE.finditer(md_text)]
     if lower:
         blocks = [lower_doc_comments(b, name) for b in blocks]
+    blocks = [lower_module_names(b) for b in blocks]
     body = '\n\n'.join(blocks).rstrip('\n')
     if markers:
         body = '\n'.join(add_markers(body.split('\n')))
