@@ -36,6 +36,7 @@ e94a524cbd418707	tested	-	core.rev.intrinsic,an_intrinsic_resource_is_not_pinnab
 3868d647499af5f4	partial	3	core.discovery.versioned,core.rev.every-resource	versioned scopes only	Whether revisions are kept is a SCOPE-WIDE property, not per-resource: a scope's
 17db3869a31dde0c	schema	-	-	-	A `Duration` is an ISO 8601 duration in the grammar of RFC 3339 Appendix A, with
 9908824e153fd1c3	tested	-	core.put.exact-scalars,core.filter.eq-large-integer	-	The wire value is an integer-valued JSON number with NO protocol-imposed magnitu
+a57a0423826624db	untestable	-	-	in 0.2.3 packages are fixed by service configuration at start; no wire install to probe (#888)	BDP admits no exact-decimal type. A package declaration whose type is, or contains, Lumen's `decimal` or `decimal128` is refused when the package is installed (in 0.2.3, when a service is configured with it at start). An exact quantity travels as a string type instead.
 de25cef1e6e12069	needs	2	-	creating a relationship leaves its endpoints' revisions alone	A relationship IS a resource (a bead — its authority is an authoritative body): 
 b14ada4c1c18a60c	partial	1	delete_restricted_by_dependent_409,delete_cascade_reaps_dependents,delete_with_dangle_dependent_succeeds	our server only	Nothing distinguishes a relationship but its structural `source`/`target` pair —
 7a99bcb31978bd1d	needs	2	-	unique relationships derive one id	`unique` is the optional uniqueness modifier — `unique rel<F, T>` keys the relat

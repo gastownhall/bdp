@@ -11,6 +11,11 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **BDP admits no exact-decimal type (#888, Donna 2026-12-11).** A package declaration whose type
+  is, or contains, Lumen's `decimal` or `decimal128` is refused when the package is installed; an
+  exact quantity travels as a string type. No package source uses either today, so no schema,
+  OpenAPI or catalog changes. One new Core requirement.
+
 - **Operations, parameters, properties and return clauses carry their description (#873).** A
   package member (operation, type or channel), a `ParameterDeclaration`, a `BeadSchema` `Record`
   property and the new `Signature.returns` each gain `about?: Markdown`; the last three also gain
