@@ -51,8 +51,7 @@
       },
       "required": [
         "key",
-        "value",
-        "source"
+        "value"
       ],
       "additionalProperties": false
     },
@@ -91,8 +90,7 @@
         }
       },
       "required": [
-        "name",
-        "skipped"
+        "name"
       ],
       "additionalProperties": false
     },
