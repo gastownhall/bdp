@@ -8,9 +8,9 @@ a sister to the `batch` package, kept apart the same way so the design can be it
 touching the packages that ship.
 
 Its declarations are in plain `lumen` blocks for now, so they generate nothing, and it is excluded
-from the generators (`scripts/pack_sources.py`). Nobody outside this repository and the Lumen
-repository is known to implement `QueryExpr` (code search, 2026-12-12; bdp-rs to confirm), so the
-reshape breaks no implementation.
+from the generators (`scripts/pack_sources.py`). No released implementation parses `QueryExpr`
+(code search, and bdp-rs main per Shelly, 2026-12-12). Two unmerged consumers emit today's shape;
+they are listed under *Folding into stdlib*.
 
 ## Why it changes
 
@@ -150,7 +150,11 @@ needs longer, Donna decides where it lands (Donna, 2026-12-12). That PR also upd
 - the conformance kit, which evaluates `QueryExpr`: `evaluate.mjs`, `readonly-operations.mjs`, its
   fixtures, and the read-only kit's document (Connie);
 - `scripts/lumen-to-callables.py`, if it names `cond` or `expr`;
-- bdp-rs and beads, if either speaks `stdlib/query` by then.
+- bdp-rs: its main branch doesn't parse `QueryExpr`, but draft donnabox/bdp-rs#52 emits the `cond`
+  shape for projected filter flags (`crates/bdp-cli/src/project.rs`), and its test fixture copies
+  the asdesired corpus (Shelly, 2026-12-12);
+- the asdesired test corpus in beads (gastownhall/beads#392), which expects the `cond` shape.
+Nothing anywhere depends on `not { expr }`.
 
 ## Open questions
 
