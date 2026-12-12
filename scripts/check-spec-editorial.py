@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # src -> generated drift/consistency gate that makes the generated reference load-bearing).
 CANONICAL = (
     "specs/generated/core.md",
-    "docs/cli-design/bdp-cli.md",
+    "specs/src/bdp-cli.lumen.md",
 )
 ENTRY_POINTS = ("README.md", "specs/README.md", "docs/spec-review/README.md")
 AUTHORING_DOCS = (

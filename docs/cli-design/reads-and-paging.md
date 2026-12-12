@@ -156,7 +156,7 @@ their own descriptors/contracts; this slice adopts none of their pagination/cove
 
 The CLI flags `--head`, `--if-match`, `--if-none-match`,
 `--if-modified-since` and `--if-unmodified-since` are
-[deferred](bdp-cli.md#deferred-http-read-conditions-and-metadata), not part of the
+[deferred](../../specs/src/bdp-cli.lumen.md#deferred-http-read-conditions-and-metadata), not part of the
 selected CLI grammar. The remaining paragraphs record proposed client behavior
 for later review; Core HTTP requirements remain selected independently.
 These are actual HTTP controls, never `expectedRevision`; no quoting a Resource
