@@ -9,6 +9,7 @@ it; the ` ```lumen! ` fences hold the declarations the generators read.
 | memory | `memory/memory.lumen.md` | `specs/generated/packages/memory.lumen` | |
 | ops | `ops/ops.lumen.md` | `specs/generated/packages/ops.lumen` | |
 | stdlib | `stdlib/stdlib.lumen.md` | `specs/generated/packages/stdlib.lumen` | `stdlib/CHANGELOG.md` beside it |
+| batch | `batch/batch.lumen.md` | none yet | **in development**, a peer of `stdlib`: plain `lumen` blocks, excluded from the generators (`scripts/pack_sources.py`) until they become `lumen!` |
 | asbuilt | `asbuilt/asbuilt.lumen.md` | `specs/generated/packages/asbuilt.lumen` | **generated, read-only**: written by `scripts/openapi-to-lumen-v0.py` from the beads v0 OpenAPI; checked by `scripts/v0-bridge-check.py` and `scripts/asbuilt-roundtrip.py` |
 
 **The plain `.lumen` form.** Each package is also committed in the older plain-`.lumen` form
