@@ -23,6 +23,7 @@
 //   reviveFeedUpdated    reports a revive on the changefeed as Updated
 //   reviveGuardsSkipped  skips If-Match and precondition on a revive, as it once did
 //   numbersRounded       stores a JSON number as the nearest double, silently, instead of refusing it
+//   filterRounded        reads a filter's numbers as doubles, so an eq on 2^53 + 1 finds 2^53 instead
 //   textNormalized       stores strings NFC-normalized
 //   supportedVersionsWithoutVersion  serves a supportedVersions list that leaves out its own version
 //   noChangeByBytes      decides a no-change write by serialized bytes, so member order counts
@@ -269,7 +270,12 @@ export async function startReference({ variant } = {}) {
   const parseFilter = (raw) => {
     let f;
     try {
-      f = JSON.parse(raw);
+      // A filter value is read as the store holds it, so an integer beyond 2^53 compares exactly.
+      f = JSON.parse(raw, (_key, value, context) =>
+        typeof value === "number" && !v("filterRounded")
+          ? (exactNumber(value, context.source) ?? value)
+          : value,
+      );
     } catch {
       fail(400, "invalid-parameter", "Filter is not JSON");
     }
@@ -398,17 +404,23 @@ export async function startReference({ variant } = {}) {
   // ROUND-TRIP FIDELITY (core.lumen.md#rep): this store holds an integer beyond 2^53 exactly, as a
   // BigInt (core.lumen.md#integer: no magnitude bound), and any other number as a double; it
   // refuses a number it cannot give back exactly (400 validation-failed) rather than round it.
+  // A JSON number as this store holds it: a double where that is exact, else a BigInt for an
+  // integer, else undefined (a non-integer no double holds exactly).
+  const exactNumber = (value, source) => {
+    const exact = exactDecimal(source);
+    if (exact === exactDecimal(String(value))) return value;
+    const [digits, exp] = exact.split("e");
+    if (exp !== undefined && Number(exp) >= 0) return BigInt(digits + "0".repeat(Number(exp)));
+    return undefined;
+  };
   const readJson = (raw) => {
     let inexact = false;
     let parsed;
     try {
       parsed = JSON.parse(raw, (_key, value, context) => {
         if (typeof value === "number" && !v("numbersRounded")) {
-          const exact = exactDecimal(context.source);
-          if (exact === exactDecimal(String(value))) return value;
-          const [digits, exp] = exact.split("e");
-          if (exp !== undefined && Number(exp) >= 0)
-            return BigInt(digits + "0".repeat(Number(exp)));
+          const held = exactNumber(value, context.source);
+          if (held !== undefined) return held;
           inexact = true;
         }
         if (typeof value === "string" && v("textNormalized")) return value.normalize("NFC");
