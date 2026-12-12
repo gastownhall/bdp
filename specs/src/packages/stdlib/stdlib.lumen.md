@@ -8,7 +8,7 @@ The `stdlib` package holds the shared types and cross-cutting operations that si
 
 - **§1, the annotation model** — `Annotation`, and its two concrete kinds, `Comment` and `Label`.
 - **§2, the standard operations** — `query`, `search`, `graph`, `batch`, `count` and `showMany`, which extend core's primitive floor (`show` and `enumerate`).
-- **§3, surface-coverage operations** — the generic data and analysis commands of the native `bd serve` surface that are not core or `issue`: `kv`, `stale`, duplicate detection, `lint`, `deleteMany` and `reflect`.
+- **§3, surface-coverage operations** — the generic data and analysis commands of the native `bd serve` surface that are not core or `issue`: `kv`, `stale`, duplicate detection, `lint`, `deleteMany` and `reflect`, plus the `alias` facade over core's alias bindings.
 
 ## How to read this file
 
@@ -209,9 +209,9 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 | `limit-exceeded` | A batch past `maxBatch`. This is core's existing `400` static-bound code ([[core.lumen#ProblemCode]]), not a new `batch-*` code. |
 | `nested-batch-unsupported` | A batch item whose op is `stdlib/batch`. |
 | `atomic-unsupported` | An atomic batch before the atomic lowering lands. |
-| `capability-not-supported` | A `deleteMany` with `cascade: true` against a scope that does not advertise `cascade` ([[core.lumen#DeleteCaps]]). |
+| `capability-not-supported` | A `deleteMany` with `cascade: true` against a scope that does not advertise `cascade` ([[core.lumen#DeleteCaps]]); also an `alias` operation against a scope that does not advertise `aliases` ([[core.lumen#AliasCaps]]). |
 
-`referential-integrity` is not a package code. It is a core `delete` fault ([[core.lumen#ProblemCode]]), surfaced here per target as a `blocked` `DeleteOutcome` carrying that `reason`.
+`referential-integrity` is not a package code. It is a core `delete` fault ([[core.lumen#ProblemCode]]), surfaced here per target as a `blocked` `DeleteOutcome` carrying that `reason`. Likewise the `alias` operations surface core's own `invalid-parameter` and `identity-taken` refusals ([[core.lumen#Alias]]); they add no package codes.
 
 ### §2.1 `query`
 
@@ -1222,3 +1222,136 @@ The result carries whole [[core.lumen#PackageMember]] beads. The caller reads `m
 A reflected member is addressed at `/sys/packages/<binding>/<name…>`. `<binding>` is a local, rebindable alias for an authoritative body; it is NOT identity, since a member's identity is its `memberName`. `<name…>` is the hierarchical `memberName`. Two bindings are RESERVED: `-` (the local, ad-hoc authority, for unbound in-scope declarations) and `content` (IANA media types, exact match).
 
 **Deferred to 0.2.4** (`experimental/package.lumen`): the binding node carrying `{ authority, version }`, resolution from binding to authority, and the full Package bead (install, `dependsOn`, `lock`). Until then, `<binding>` resolves on the client, and this op's `authority` filter takes the authority URL directly. The `typeof` and `istype` reflect verbs are likewise parked for 0.2.4.
+
+### §3.7 `alias`
+
+The alias facade: bind, read, remove and list the names in `sys/aliases`.
+
+Aliases are core resources at `sys/aliases/{name}` ([[core.lumen#Alias]]), and core defines no alias-specific primitive: a binding is written, read and removed with the ordinary primitives, and found with `enumerate` filtered on `target`. These four operations are the `stdlib` facade over those primitives that core names. A callable facade is not itself a primitive, the same as [[#deleteMany]].
+
+Each operation addresses the binding at `sys/aliases/{name}` directly, never through the scope-root overlay, so it acts on the alias and not on its target ([[core.lumen#Alias]]). Each returns a lean payload, `AliasBinding` or `RevResult`, never the `Alias` representation; the full resource, with its revision and provenance, is reached through core [[core.lumen#show]].
+
+#### `AliasBinding`
+
+The lean name-to-target payload the `alias` operations return.
+
+```lumen!
+---: The lean name-to-target payload the `alias` operations return.
+type AliasBinding {
+  ---: The alias name — its id under `sys/aliases/`.
+  name:   string,
+
+  ---: The canonical id of the resource the name stands for.
+  target: ResourceRef
+}
+```
+
+#### `aliasSet`
+
+Binds a name to a target, or repoints it: the `Alias` at `sys/aliases/{name}`.
+
+```lumen!
+---: Bind or repoint a name — the `Alias` at `sys/aliases/{name}`.
+---extern.cli.name: "alias set"
+---bdp.path: stdlib/alias/set
+command aliasSet(
+    ---: The name to bind.
+    name:   string,
+
+    ---: The resource the name stands for, in the same scope.
+    target: ref<any>
+  )
+  ---: The written binding.
+  -> AliasBinding
+```
+
+It is a facade over core [[core.lumen#put]] at the binding's id.
+
+##### Requirements
+
+###### [alias-set-upsert] Set binds or repoints
+
+`aliasSet` is an upsert of the binding: it binds a free name, or repoints a live one, minting a revision on a repoint ([[core.lumen#Alias]], [[core.lumen#put]]). It returns the written `AliasBinding`.
+
+###### [alias-set-refusals] Core's refusals surface unchanged
+
+`target` is a soft, single-hop, same-scope ref. A `target` naming another live `Alias`, or a `name` whose first segment is reserved (`sys`, `bdp`), is refused `invalid-parameter` (`400`); a `name` already held by a live resource id is refused `identity-taken`. These are core's faults ([[core.lumen#Alias]]), not package codes.
+
+#### `aliasShow`
+
+Reads a binding: what a name stands for.
+
+```lumen!
+---: Read a binding — what the name at `sys/aliases/{name}` stands for.
+---extern.cli.name: "alias show"
+---bdp.path: stdlib/alias/show
+fn aliasShow(
+    ---: The alias name to read.
+    name: string
+  )
+  ---: The binding, never the target's representation.
+  -> AliasBinding
+```
+
+It reads the binding directly, not through the overlay, so it reveals that `name` is an alias and names its `target`. To read the target itself, use core [[core.lumen#show]] on the name.
+
+##### Requirements
+
+###### [alias-show-direct] Show reads the binding and does not dereference
+
+`aliasShow` reads or faults over core [[core.lumen#show]] at `sys/aliases/{name}`, projected to `AliasBinding`. A name with no alias is a `404`: it is not an alias. It never returns the target's representation.
+
+#### `aliasUnset`
+
+Removes a binding, freeing the name. The target is untouched.
+
+```lumen!
+---: Remove a binding — delete the `Alias` at `sys/aliases/{name}`, freeing the name.
+---extern.cli.name: "alias unset"
+---bdp.path: stdlib/alias/unset
+command aliasUnset(
+    ---: The alias name to remove.
+    name: string
+  )
+  ---: The tombstone revision of the binding.
+  -> RevResult
+```
+
+##### Requirements
+
+###### [alias-unset-name-only] Unset deletes the name, not the target
+
+`aliasUnset` retires the binding over core [[core.lumen#delete]] at `sys/aliases/{name}`. It is idempotent and returns a bare [[core.lumen#RevResult]]. It deletes the name only; core `delete` on `{name}`, through the overlay, would delete the target instead ([[core.lumen#Alias]]).
+
+#### `aliasList`
+
+Lists bindings: every alias in the scope, or, with `target`, the names that point at one resource.
+
+```lumen!
+---: List bindings — every alias in the scope, or the names pointing at one `target`.
+---extern.cli.name: "alias list"
+---bdp.path: stdlib/alias/list
+fn aliasList(
+    ---: Only the names that point at this resource — the reverse lookup.
+    target?: ref<any>,
+
+    ---: Caps the result.
+    limit?:  integer
+  )
+  ---: The matching bindings.
+  -> [ AliasBinding ]
+```
+
+It is a facade over core [[core.lumen#enumerate]] of `sys/aliases`.
+
+##### Requirements
+
+###### [alias-list-reverse-lookup] The target filter is the reverse lookup
+
+`aliasList` reads or faults, projected to `[AliasBinding]`. With `target`, it returns the `Alias`es whose `target` matches that resource's canonical id, the reverse lookup ([[core.lumen#Alias]]); without it, every `Alias` in the scope.
+
+#### Requirements
+
+##### [alias-capability-gate] Every alias operation is gated on `aliases`
+
+Each `alias` operation requires the scope's `aliases` capability ([[core.lumen#AliasCaps]]). Against a scope that does not advertise it, each faults `capability-not-supported`.

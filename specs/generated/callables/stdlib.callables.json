@@ -483,6 +483,112 @@
           }
         }
       }
+    },
+    {
+      "path": "stdlib/alias/set",
+      "operation": "aliasSet",
+      "safe": false,
+      "idempotent": false,
+      "cli": "alias set",
+      "summary": "Bind or repoint a name — the `Alias` at `sys/aliases/{name}`",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "target",
+          "type": "ref<any>",
+          "required": true
+        }
+      ],
+      "returns": "AliasBinding",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "alias set",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/alias/show",
+      "operation": "aliasShow",
+      "safe": true,
+      "idempotent": true,
+      "cli": "alias show",
+      "summary": "Read a binding — what the name at `sys/aliases/{name}` stands for",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "returns": "AliasBinding",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "alias show",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/alias/unset",
+      "operation": "aliasUnset",
+      "safe": false,
+      "idempotent": false,
+      "cli": "alias unset",
+      "summary": "Remove a binding — delete the `Alias` at `sys/aliases/{name}`, freeing the name",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "returns": "RevResult",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "alias unset",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/alias/list",
+      "operation": "aliasList",
+      "safe": true,
+      "idempotent": true,
+      "cli": "alias list",
+      "summary": "List bindings — every alias in the scope, or the names pointing at one `target`",
+      "parameters": [
+        {
+          "name": "target",
+          "type": "ref<any>",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "returns": "[ AliasBinding ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "alias list",
+            "mount": "/"
+          }
+        }
+      }
     }
   ]
 }
