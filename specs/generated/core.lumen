@@ -425,6 +425,7 @@ type RelationshipType is BeadType {
 
 ## Page
 /// description: One window of a sequence — some values, and how to get the rest.
+/// extern.jsonschema.name: {T}Page
 type Page<T> {
   /// description: The values in this window, in order (`ChangeEvent` for the changefeed).
   items:    [T],
@@ -438,16 +439,7 @@ type Page<T> {
 
 ## ResourcePage
 /// description: A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.
-type ResourcePage {
-  /// description: The resources in this window, each a (possibly projected) representation ([[core.lumen#ProjectedResource]]).
-  items:    [ProjectedResource],
-  /// description: Where the next `pull` of this sequence resumes (its `after`); opaque.
-  cursor?:  Cursor,
-  /// description: The channel holding the whole sequence from its first value, read with `pull`; on a first answer only.
-  channel?: ref<Channel>,
-  /// description: Caught up with an infinite sequence?
-  head?:    bool
-}
+type ResourcePage is Page<ProjectedResource>
 
 ## pull
 /// bdp = { kind = "primitive", primitive = "pull" }

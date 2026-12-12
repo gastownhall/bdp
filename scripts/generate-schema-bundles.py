@@ -27,7 +27,10 @@ with tempfile.TemporaryDirectory(prefix="bdp-bundles-") as WORK:
         tmp = os.path.join(WORK, f"bdp-bundle-{name}.json")
         # earlier bundles (core first) are the bases a refinement here may build on (#757)
         bases = [x for n in bundles for x in ('--base', os.path.join(WORK, f"bdp-bundle-{n}.json"))]
-        r = subprocess.run([sys.executable, GEN, src, tmp] + bases, capture_output=True, text=True)
+        # core's templated generics (`extern.jsonschema.name`) and their aliases reach the packages,
+        # so a package's `Page<X>` names its schema as core's would
+        gsrc = [] if name == "core" else ['--generic-source', sources[0][1]]
+        r = subprocess.run([sys.executable, GEN, src, tmp] + bases + gsrc, capture_output=True, text=True)
         first = (r.stdout.strip().splitlines() or [r.stderr.strip()])[0]
         print(f"{name:9} {first}")
         bundles[name] = json.load(open(tmp, encoding='utf-8'))

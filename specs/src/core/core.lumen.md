@@ -1508,6 +1508,7 @@ values of any type; in 0.2.3 the primitives that open a channel answer with reso
 
 ```lumen!
 ---: One window of a sequence — some values, and how to get the rest.
+---extern.jsonschema.name: "{T}Page"
 type Page<T> {
   ---: The values in this window, in order (`ChangeEvent` for the changefeed).
   items:    [T],
@@ -1528,27 +1529,14 @@ type Page<T> {
 A `Page` whose items are (possibly projected) representations ([[core.lumen#ProjectedResource]]),
 each shaped by the projection the opening request carried (`select`/`include`/`omit`/`expand`;
 absent ⇒ the full representation). It is the answer of `enumerate` and `revisions`, and each
-window of the channels they open. It means `Page<ProjectedResource>`, spelled out, because the
-schema generator does not yet carry a generic type's argument into the schema: written as
-`Page<ProjectedResource>`, its `items` would accept any value.
+window of the channels they open.
 
-> **Todo** — once the generator expands a generic type's argument, declare `ResourcePage` as
-> `Page<ProjectedResource>`.
+It is a named use of `Page`, so its schema is `Page`'s with `items` typed as
+`[ProjectedResource]`, published under the name `ResourcePage` (Appendix C).
 
 ```lumen!
 ---: A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.
-type ResourcePage {
-  ---: |
-    The resources in this window, each a (possibly projected) representation
-    ([[core.lumen#ProjectedResource]]).
-  items:    [ProjectedResource],
-  ---: Where the next `pull` of this sequence resumes (its `after`); opaque.
-  cursor?:  Cursor,
-  ---: The channel holding the whole sequence from its first value, read with `pull`; on a first answer only.
-  channel?: ref<Channel>,
-  ---: Caught up with an infinite sequence?
-  head?:    bool
-}
+type ResourcePage is Page<ProjectedResource>
 ```
 
 **Sequence types.** The values of a channel travel in one of three PATTERNS, each with exactly
@@ -4615,6 +4603,9 @@ carries only `type` (a path), never its Lumen type name.
 | `union { Ref  Tag {…} }` (mixed) | `oneOf` of the `$ref`'d schema + the tagged arms |
 | open union (`Outcome`, `IdentityBasis`) | the same `oneOf`, no closed/unevaluated gate — a reader MUST tolerate an unrecognized arm |
 | `ref<T>` | `{ "$ref": "#/…/ResourceRef" }` (`T` erases) |
+| `G<A>`, where `G<T>` carries `---extern.jsonschema.name: "{T}G"` | `{ "$ref": "#/…/AG" }`: one named schema per use, the template with `{T}` replaced by `A`'s schema name, and `G`'s schema with `T` replaced by `A` |
+| `type X is G<A>`, `G` as above | `G`'s schema with `T` replaced by `A`, named `X`; every other use of `G<A>` refs `X` |
+| `G<A>`, where `G` carries no name template | `{ "$ref": "#/…/G" }` (the arguments erase) |
 | `pinned<T>` / `unpinned<T>` | `ResourceRef` with `"rev"` required / forbidden (`rev?: null` narrows `Rev`, so `"rev"` can only be absent) |
 | `Resource { fields }` | `Resource` with `"body"` = the fields' schema (firewall) |
 
