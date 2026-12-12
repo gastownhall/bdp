@@ -1,6 +1,6 @@
 # batch — plans that run as one request
 
-**In development, kept apart.** This package is where `stdlib/batch` grows into a plan runner
+**In development, kept apart.** This package is where batch grows into a plan runner, `batch/run`
 (donnabox/lumen#61: an operation body is a plan, and a plan runs as one `batch`). It is a peer of
 `stdlib` while the design is developed, so the work stays isolated from the packages that ship
 (Donna, 2026-12-12). Once it lands, it becomes part of `stdlib` or moves elsewhere; that placement
@@ -14,7 +14,8 @@ asked to offer them. When implementation starts (planned from about 2026-12-14),
 
 Today an item's `arguments` are literal values, so an item cannot use what an earlier item made:
 "create a resource, then attach things to it" works only when the caller proposes the id
-(gastownhall/bdp#738). A plan lifts that. It adds three things to `batch`:
+(gastownhall/bdp#738). A plan lifts that. It runs through its own operation, `batch/run`, so
+`stdlib/batch` stays exactly as declared (Donna, 2026-12-12). A plan adds three things to a batch:
 
 1. **Every item's result has a name:** its `id`, which later items refer to.
 2. **An argument can take its value from a source:** a path into an earlier item's result, or a
@@ -59,14 +60,54 @@ type PlanResult {
   ---: Resolved values to write into `value`, in order.
   splices?: [ Splice ]
 }
+
+---: One step of a plan: a `BatchItem` whose arguments may take resolved values.
+type PlanItem {
+  ---: The item's name: echoed on its result, and what a later `result` source names.
+  id:        string,
+  ---: The operation to run, as `BatchItem.op`.
+  op:        PathString,
+  ---: Its inputs, each a literal value with splices.
+  arguments: [ BatchArgument ]
+}
+
+---: What `batch/run` answers.
+type PlanResponse {
+  ---: One `BatchResult` per item, in item order, as `stdlib/batch` answers.
+  items:   [ BatchResult ],
+  ---: The plan's result, when the request declares one and every item it reads succeeded.
+  result?: any
+}
+
+---: Run a plan: many invocations in one request, where items may use earlier results.
+---bdp.path: batch/run
+command run(
+    ---: The plan's inputs, by name.
+    parameters: [ { name: string, value: any } ] = [],
+
+    ---: The steps, in the order they run.
+    items: [ PlanItem ],
+
+    ---: How to build the plan's result. Absent means the response has none.
+    result?: PlanResult,
+
+    ---: `false` (the default) runs the items best-effort; `true` commits all or nothing.
+    atomic: bool = false
+  ) -> PlanResponse
 ```
 
-A plan request is `batch`'s request with `arguments: [ BatchArgument ]` on each item, plus two members:
-`parameters` (the plan's inputs, in [[core.lumen#Request]]'s name/value shape) and `result?: PlanResult`.
-Its response carries each item's `BatchResult`, as today, and the plan's result when one is declared.
+`batch/run` takes `stdlib/batch`'s request and adds two members: `parameters`, the plan's inputs in
+[[core.lumen#Request]]'s name/value shape, and `result`, how to build the plan's result. Each item's
+arguments may carry splices. It answers an object: each item's `BatchResult`, exactly as
+`stdlib/batch` answers them, and the plan's result when one is declared.
 
-**Example.** Create an issue the service names, then give it an edge and a comment. Both read the
-new id from the `make` item; the scope and title are the plan's parameters:
+**`stdlib/batch` is a plan with nothing to resolve.** A `stdlib/batch` request is a `batch/run`
+request with no parameters, no splices and no result. Its answer is that response's `items`. So
+when this package lands, `stdlib/batch` can be defined as that plan, and the two never disagree.
+
+**Example.** A `batch/run` request that creates an issue the service names, then gives it an edge
+and a comment. Both read the new id from the `make` item; the scope and title are the plan's
+parameters:
 
 ```json
 { "atomic": true,
@@ -97,6 +138,10 @@ name the new issue by id alone, so neither is pinned to the revision `create` ma
 The rules a service follows once it offers plans. They are written as rules, not requirements, until
 then.
 
+- **`stdlib/batch`'s rules hold.** `[batch-atomic-rollback]`, `[batch-whole-request-fault]`,
+  `[batch-transport-status]` and `[batch-item-faults-wrapped]` apply to `batch/run` as written, with
+  `maxBatch` counting its items. An item whose `op` is `batch/run` or `stdlib/batch` faults the whole
+  request (`nested-batch-unsupported`).
 - **Names are unique and reach backward.** Item `id`s are unique in the request. A `result` source
   names an item EARLIER in `items`. A repeated `id`, an unknown name, or a name that reaches forward
   or names its own item faults the whole request with a bare `Problem` (`invalid-parameter`) before
@@ -121,7 +166,7 @@ then.
 - **The scope is settled before anything runs** (`[batch-single-scope]`). An argument whose parameter
   type is `Scope` takes a literal or a `parameter` source, never a `result` source. Every such
   argument is resolved before the first item runs, and each must name the scope the batch is
-  addressed to: `batch` takes no `scope` of its own, so that one scope is its address. Otherwise
+  addressed to: `batch/run` takes no `scope` of its own, so that one scope is its address. Otherwise
   the whole request faults with a bare `Problem` (`invalid-parameter`) and no item runs.
 
 **How asbuilt's `applyBatch` maps onto plans** (a note; asbuilt is unchanged). A create item's `key`
