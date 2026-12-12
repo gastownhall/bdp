@@ -341,7 +341,6 @@ operation stdlib.update(
   title?: string,
 
   /// description: With --claim: the claim's lease expires this long from now.
-  /// extern.cli.default: "0s"
   ttl?: Duration,
 
   /// description: New type (bug|feature|task|epic|chore|decision|spike|story|milestone).
@@ -875,7 +874,6 @@ readonly operation issue.ready(
   sort?: ReadySort,
 
   /// description: With --claim: the claim's lease expires this long from now.
-  /// extern.cli.default: "0s"
   ttl?: Duration,
 
   /// description: Projects each resource. The selector flags and the text selector send it (G3).
@@ -1075,7 +1073,6 @@ operation issue.heartbeat(
   ref: ref<Issue>,
 
   /// description: The refreshed lease expires this long from now.
-  /// extern.cli.default: "0s"
   ttl?: Duration
 ) -> rep<Issue>
 
@@ -1089,7 +1086,6 @@ operation issue.reclaim(
   anyReplica?: bool,
 
   /// description: Only reclaim leases that expired at least this long ago (grace window).
-  /// extern.cli.default: "10m0s"
   olderThan?: Duration
 ) -> [ rep<Issue> ]
 
@@ -1155,6 +1151,7 @@ operation issue.purge(
 /// extern.cli.modeOf: { of: "stdlib/update", flag: "claim" }
 operation issue.claim(
   /// description: The issue to claim.
+  /// extern.cli.positional: 0
   ref: ref<Issue>
 ) -> rep<Issue>
 
@@ -1407,7 +1404,7 @@ operation issue.mol.advance(
 operation memory.remember(
   /// description: What to remember.
   /// extern.cli.positional: 0
-  string: markdown,
+  text: markdown,
 
   /// description: Store even when the write would cross the memories.budget-chars corpus budget (no effect when the budget is unset).
   force?: bool,

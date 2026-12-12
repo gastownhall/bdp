@@ -729,9 +729,6 @@
               "status": {
                 "short": "s"
               },
-              "ttl": {
-                "default": "0s"
-              },
               "type": {
                 "short": "t"
               }
@@ -2267,9 +2264,6 @@
               "sort": {
                 "short": "s",
                 "default": "priority"
-              },
-              "ttl": {
-                "default": "0s"
               }
             }
           }
@@ -2831,9 +2825,6 @@
             "parameters": {
               "ref": {
                 "positional": 0
-              },
-              "ttl": {
-                "default": "0s"
               }
             }
           }
@@ -2875,9 +2866,6 @@
                 "filters": {
                   "from": "issue/Issue"
                 }
-              },
-              "olderThan": {
-                "default": "10m0s"
               }
             }
           }
@@ -3075,7 +3063,12 @@
               "of": "stdlib/update",
               "flag": "claim"
             },
-            "mount": "/"
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              }
+            }
           }
         }
       }
@@ -3816,7 +3809,7 @@
       "summary": "Store a persistent memory",
       "parameters": [
         {
-          "name": "string",
+          "name": "text",
           "type": "markdown",
           "required": true
         },
@@ -3838,7 +3831,7 @@
             "name": "remember",
             "mount": "/",
             "parameters": {
-              "string": {
+              "text": {
                 "positional": 0
               }
             }

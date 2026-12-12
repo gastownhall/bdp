@@ -843,7 +843,6 @@ operation stdlib.update(
   title?: string,
 
   ---: "With --claim: the claim's lease expires this long from now."
-  ---extern.cli.default: "0s"
   ttl?: Duration,
 
   ---: New type (bug|feature|task|epic|chore|decision|spike|story|milestone).
@@ -1633,7 +1632,6 @@ readonly operation issue.ready(
   sort?: ReadySort,
 
   ---: "With --claim: the claim's lease expires this long from now."
-  ---extern.cli.default: "0s"
   ttl?: Duration,
 
   ---: Projects each resource. The selector flags and the text selector send it (G3).
@@ -1917,7 +1915,6 @@ operation issue.heartbeat(
   ref: ref<Issue>,
 
   ---: The refreshed lease expires this long from now.
-  ---extern.cli.default: "0s"
   ttl?: Duration
 )
   -> rep<Issue>
@@ -1938,7 +1935,6 @@ operation issue.reclaim(
   anyReplica?: bool,
 
   ---: Only reclaim leases that expired at least this long ago (grace window).
-  ---extern.cli.default: "10m0s"
   olderThan?: Duration
 )
   -> [ rep<Issue> ]
@@ -2039,6 +2035,7 @@ Reached by `bd update --claim`.
 ---extern.cli.modeOf: { of: "stdlib/update", flag: "claim" }
 operation issue.claim(
   ---: The issue to claim.
+  ---extern.cli.positional: 0
   ref: ref<Issue>
 )
   -> rep<Issue>
@@ -2428,7 +2425,7 @@ Memories. bd's commands for them are top-level (`bd remember`), so the package m
 operation memory.remember(
   ---: What to remember.
   ---extern.cli.positional: 0
-  string: markdown,
+  text: markdown,
 
   ---: Store even when the write would cross the memories.budget-chars corpus budget (no effect when the budget is unset).
   force?: bool,
