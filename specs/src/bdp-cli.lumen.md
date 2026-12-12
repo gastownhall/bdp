@@ -387,6 +387,8 @@ type CliParameterHints {
   positional?: integer,
   ---: The long flag. Absent means the parameter's name in kebab case.
   flag?:       CliFlagName,
+  ---: More long flags for the same value, such as `--body` for `--description`.
+  aliases?:    [ CliFlagName ],
   ---: The short flag.
   short?:      CliShortName,
   ---: The value used when the flag is absent, as a JSON value of the parameter's own type.
@@ -419,6 +421,8 @@ type CliPropertyHints {
   positional?: integer,
   ---: The long flag that sets the property on a create or update.
   flag?:       CliFlagName,
+  ---: More long flags for the same property.
+  aliases?:    [ CliFlagName ],
   ---: The short flag.
   short?:      CliShortName,
   ---: Left out of help.
@@ -458,7 +462,7 @@ type CliSelector {
 
 - [cli-hint-closed] An `extern.cli` key that none of these types declares fails the build, and so does a value of the wrong type.
 - [cli-filter-arm] A `CliFilter` with `arm: "compare"` names an `op`. On any other arm, `op` is absent. A filter on an arm that takes no value (`has`, `missing`) is a bool flag.
-- [cli-flag-clash] On one command, no flag comes from two places: a parameter, a mode, a filter or a selector. A clash fails the build.
+- [cli-flag-clash] On one command, no flag comes from two places: a parameter (its flag, an alias or a `source.file`), a mode, a filter or a selector. A clash fails the build.
 - [cli-mode-unique] No two operations claim the same `modeOf` flag on the same operation.
 - [cli-stdin-once] At most one parameter of an operation sets `source.stdin`.
 - [cli-selector-checked] Every `CliSelector.selector` is a valid Core `selector`, and its `include` and `omit` pointers name properties the type declares.
@@ -497,7 +501,7 @@ module issue {
 - [cli-command-derived] An operation's command is its path without the package, each segment lowered to a dashed word, unless `extern.cli.name` gives one. Two operations with the same command fail the build.
 - [cli-mode-no-command] An operation with `modeOf` has no command of its own. It is reached only through its flag, and giving it a `name` as well fails the build.
 - [cli-positional-rest] An array parameter in the last positional slot takes the rest of the positional arguments: `show a b c` sends `refs: ["a", "b", "c"]`. Positional slots are contiguous from 0.
-- [cli-own-flags] An operation's own flags are its parameters that are not positional, not filled only from a `source`, and not a filter `where`. Each is spelled by its `flag` hint or its dashed name. Each `source.file` adds one more. `cli-flag-clash` is checked against these, plus the operation's filter and selector flags, plus the flags of the modes that target it.
+- [cli-own-flags] An operation's own flags come from its parameters, except a filter `where`. A parameter that is not positional and has no `source` has a flag, spelled by its `flag` hint or its dashed name. A positional parameter, or one with a `source`, has a flag only when its `flag` hint names one: `create --title` beside the title positional, `--description` beside `--body-file`. Each alias and each `source.file` adds one more. `cli-flag-clash` is checked against these, plus the operation's filter and selector flags, plus the flags of the modes that target it.
 
 ## 7. Introspection — `scope`, `type`, `pack`
 
