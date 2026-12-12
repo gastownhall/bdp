@@ -279,6 +279,28 @@ test("the kit finds the stdlib by its installed operations, with or without a pa
   }
 });
 
+// An enumerated Intrinsic is computed, not stored: a show pinned to its rev and `revisions` of it
+// are each 400 invalid-parameter (core.lumen.md#StorageClass). The kit samples it as Core answers
+// it, and fails a scope that pins or keeps history for one.
+for (const [mutation, id, expected] of [
+  ["extended", "core.point-read", "pass"],
+  ["extended", "core.history", "pass"],
+  ["extended-intrinsic-pinnable", "core.point-read", "fail"],
+  ["extended-intrinsic-has-history", "core.history", "fail"],
+])
+  test(`an enumerated Intrinsic is read as Core answers it: ${mutation} ${id}`, async () => {
+    const f = await serveFixture(mutation);
+    try {
+      const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+      const row = r.obligations.find((x) => x.id === id);
+      assert.equal(row?.state, expected, JSON.stringify(row));
+      const failing = r.obligations.filter((x) => x.state === "fail").map((x) => x.id);
+      assert.deepEqual(failing, expected === "fail" ? [id] : []);
+    } finally {
+      await f.cleanup();
+    }
+  });
+
 // ServiceDescriptor.supportedVersions is optional: one SupportedVersion per BDP version the service
 // speaks, `version` among them (core.lumen.md#ServiceDescriptor, core.lumen.md#SupportedVersion).
 for (const [mutation, expected] of [
