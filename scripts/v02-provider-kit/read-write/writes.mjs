@@ -392,7 +392,7 @@ export const writeObligations = [
     id: "core.put.exact-scalars",
     needs: W,
     title:
-      "A metadata scalar comes back exactly as written (the largest exact double integer, a long decimal, text that normalization or re-encoding would change), or the write is refused 400 validation-failed and changes nothing",
+      "A metadata scalar comes back exactly as written (integers at and beyond 2^53, a long decimal, text that normalization or re-encoding would change), or the write is refused 400 validation-failed and changes nothing",
     cites: [
       "core.lumen.md#rep rep (ROUND-TRIP FIDELITY: a stored body or metadata value is returned unaltered, an integer's exact magnitude, a string's exact text; a value the scope cannot preserve is refused 400 validation-failed)",
       "core.lumen.md#integer integer (no protocol-imposed magnitude bound; i64 is a mapping hint)",
@@ -401,10 +401,10 @@ export const writeObligations = [
     run: async (ctx) => {
       const created = await ctx.create("exact", ctx.body(ctx.text("exact")));
       let rev = created.rev;
-      // Integers beyond 2^53 are not probed here: once stored they reach the changefeed and
-      // exports, which the kit's strict parser refuses as beyond its lossless bounds.
       const values = [
         ["the largest exact double integer", "9007199254740991"],
+        ["the smallest integer a double cannot hold, 2^53 + 1", "9007199254740993"],
+        ["a 30-digit negative integer", "-123456789012345678901234567890"],
         ["a 36-digit decimal", "3.14159265358979323846264338327950288"],
         ["a decomposed accent", JSON.stringify("é and é")],
         ["an astral character", JSON.stringify("\u{1F600} \u{10FFFF}")],
