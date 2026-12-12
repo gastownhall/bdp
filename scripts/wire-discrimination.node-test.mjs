@@ -285,6 +285,7 @@ for (const [mutation, expected] of [
   ["none", "pass"],
   ["supported-versions-without-version", "fail"],
   ["supported-versions-bad-spec", "fail"],
+  ["supported-versions-duplicate", "fail"],
 ])
   test(`core.discovery reads ServiceDescriptor.supportedVersions: ${mutation}`, async () => {
     const f = await serveFixture(mutation);

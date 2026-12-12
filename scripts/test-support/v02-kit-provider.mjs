@@ -639,6 +639,14 @@ export async function serveFixture(mutation = "none") {
                   ? "core.lumen.md"
                   : "https://github.com/gastownhall/bdp/blob/main/specs/src/core/core.lumen.md",
             },
+            ...(mutation === "supported-versions-duplicate"
+              ? [
+                  {
+                    version: "0.2.3",
+                    spec: "https://github.com/gastownhall/bdp/blob/main/specs/src/core/core.lumen.md",
+                  },
+                ]
+              : []),
           ],
           base: `${origin}/`,
           links: {

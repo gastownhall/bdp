@@ -71,6 +71,11 @@ export const coreObligations = [
           signpost.supportedVersions.some((e) => e.version === signpost.version),
           "ServiceDescriptor.supportedVersions does not include its version",
         );
+        requireThat(
+          new Set(signpost.supportedVersions.map((e) => e.version)).size ===
+            signpost.supportedVersions.length,
+          "ServiceDescriptor.supportedVersions lists a version twice",
+        );
       }
       requireThat(
         /^0\.2\.3(?:[-+].*)?$/.test(signpost.version),

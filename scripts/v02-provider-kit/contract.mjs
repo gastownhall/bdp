@@ -606,6 +606,11 @@ export function serviceDescriptor(value, { linkHeader } = {}) {
       value.supportedVersions.some((e) => e.version === value.version),
       "ServiceDescriptor.supportedVersions does not include its version",
     );
+    requireThat(
+      new Set(value.supportedVersions.map((e) => e.version)).size ===
+        value.supportedVersions.length,
+      "ServiceDescriptor.supportedVersions lists a version twice",
+    );
   }
   if (value.revision !== undefined) string(value.revision);
   if (value.base !== undefined) uri(value.base);
