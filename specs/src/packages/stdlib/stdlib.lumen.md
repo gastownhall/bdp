@@ -190,7 +190,7 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 
 `exists` needs no op of its own: it is `count … > 0`. `showMany` has its own op, because a `batch` of `show`s loses which ids were absent, and native `bd show <id>...` wants one snapshot partitioned by misses.
 
-**How they are reached.** Each is an intrinsic operation (native, no stored implementation), addressed by its well-known path under this package (`stdlib/query`, …) and invoked through core `call` ([[core.lumen#call]]). A service lists the ops it offers in discovery, and one it does not advertise is simply absent. A floor service offers none of them, and `show` and `enumerate` still work.
+**How they are reached.** Each is an intrinsic operation (native, no stored implementation), named by its path in this package (`stdlib/query`, …). That name is not where it is called. An installed operation is called through core `call` at its path from the root, `/sys/packages/<binding>/<name>` ([[core.lumen#call]]): `<binding>` is the binding the package is installed under, `stdlib` unless the service rebinds it, so `query` is at `/sys/packages/stdlib/query` by default. There is no short `stdlib/<name>` address. A service lists the ops it offers in discovery, and one it does not advertise is simply absent. A floor service offers none of them, and `show` and `enumerate` still work.
 
 **CLI.** The package mounts its commands at the top of the `bd` tree (`extern.cli.mount: /`, in this file's front matter), and each op has a simple `extern.cli.name`. So the catalog renders `bd query`, `bd search`, `bd graph`, `bd batch` and `bd count` directly ([[core.lumen#discovery]]).
 

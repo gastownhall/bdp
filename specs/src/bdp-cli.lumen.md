@@ -491,6 +491,7 @@ module issue {
 
 - **The path comes from the module nesting.** A package source declares its operations inside Lumen `module` blocks. The top-level module is the package, and each nested module is a folder. The path is the module names and the operation's own name, joined by `/`. A `bdp.path` on the operation overrides it.
 - **The package prefix qualifies.** An operation is named by its path's last segment (`issue/close`, not `issue/closeIssues`). So names need only be unique within their module: `stdlib/kv/set` and `ops/config/set` are both `set`.
+- **The path is a name, not where the operation is called.** An installed operation is called at its path from the root, `/sys/packages/<binding>/<name>` ([core.lumen#call]): `<binding>` is the binding its package is installed under, the package's name unless the service rebinds it, and `<name>` is the path without its package. So `stdlib/query` is called at `/sys/packages/stdlib/query/-/call` by default, and never at `/stdlib/query/-/call`.
 - **The command is the path without its package, each segment lowered.** A segment is camelCase. It lowers to its command word by splitting before each capital, lowercasing, and joining with `-`: `addWaiter` is `add-waiter`. Each folder is a command group. `extern.cli.name` overrides the derived words.
 - **Packages mount at the root** unless their front matter names a `mount`. So commands from different packages may share a group: `stdlib/dep/relate` is `dep relate` and `issue/dep/add` is `dep add`.
 
