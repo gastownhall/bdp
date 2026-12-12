@@ -17,6 +17,11 @@
 //   reviveIgnored        answers put with revive on a deleted id 410, as without it
 //   importDeletesOthers  completing an import deletes every resource its stream did not carry
 //   resumeDropsFilter    resumes a cut export from the cursor's offset, forgetting the where unless it is sent again
+//   resumeDropsProjection  resumes a cut export forgetting the select unless it is sent again
+//   resumeDropsRevisions resumes a cut revisions export as a current-state one
+//   resumeAcceptsDifferentSelection  resumes a cut export under the selection sent, not refusing one that differs
+//   reviveFeedUpdated    reports a revive on the changefeed as Updated
+//   reviveGuardsSkipped  skips If-Match and precondition on a revive, as it once did
 //   camelConditions      advertises EnumerateCaps.conditions camelCased (`isType`)
 //   projectionDropsIdentity  drops `id` and `type` when a selector omits them
 //   callerProvenanceOpen accepts a call's provenance carrying service-only fields and a principal's basis
@@ -105,7 +110,7 @@ export async function startReference({ variant } = {}) {
       patch: { ifRevision: true, precondition: true },
       delete: { ifRevision: true, precondition: true, dryRun: true },
       revisions: v("closedRevisionsCaps") ? {} : { selector: true },
-      export: { revisions: true, selector: false },
+      export: { revisions: true, selector: true },
       import: v("oneShotPartial")
         ? { historyRestore: true, window: 100 }
         : { historyRestore: true },
@@ -499,7 +504,8 @@ export async function startReference({ variant } = {}) {
         (req.headers["if-match"] !== undefined || url.searchParams.has("precondition"))
       )
         fail(404, "resource-not-found", "No such resource");
-      checkGuards(req, url, cur, revive && cur?.retired === true);
+      if (!(v("reviveGuardsSkipped") && revive && cur?.retired))
+        checkGuards(req, url, cur, revive && cur?.retired === true);
       if (v("raceTwoWinners")) await gap();
       const next = {
         type: w.type,
@@ -541,6 +547,12 @@ export async function startReference({ variant } = {}) {
       const rep = reviving
         ? commit(id, next, "created", req, p, "revive", txn)
         : commit(id, next, cur ? "updated" : "created", req, p, "create", txn);
+      if (reviving && v("reviveFeedUpdated")) {
+        const { event } = feed.at(-1);
+        event.kind = "updated";
+        event.content = { kind: "full", representation: event.representation };
+        delete event.representation;
+      }
       if (name && !bound)
         commit(
           `sys/aliases/${name}`,
@@ -891,20 +903,45 @@ export async function startReference({ variant } = {}) {
   const exportScope = (req, url, _p) => {
     if (url.searchParams.has("from"))
       fail(400, "invalid-parameter", "`from` applies only to a changefeed");
-    if (url.searchParams.has("select"))
-      fail(400, "invalid-parameter", "export select is not offered");
-    // A cut export hands its resume point in BDP-Cursor; the cursor carries the selection.
+    // A cut export hands its resume point in BDP-Cursor; the cursor carries the selection (where,
+    // the projection and revisions). A resume need not repeat it; one that does must repeat it
+    // exactly, compared as decoded JSON, or it faults 400 (core.lumen.md#export).
     const after = url.searchParams.get("after");
     const cut = after === null ? {} : JSON.parse(Buffer.from(after, "base64url").toString());
-    const history = after === null ? url.searchParams.get("revisions") === "true" : cut.h;
-    const where =
+    const sentWhere = url.searchParams.get("where");
+    const sentSel = selectorOf(url);
+    const sentHistory = url.searchParams.has("revisions")
+      ? url.searchParams.get("revisions") === "true"
+      : undefined;
+    if (after !== null && !v("resumeAcceptsDifferentSelection")) {
+      const differs =
+        (sentWhere !== null &&
+          (cut.w === null || !isDeepStrictEqual(parseFilter(sentWhere), parseFilter(cut.w)))) ||
+        (sentSel !== undefined && !isDeepStrictEqual(sentSel, cut.s ?? undefined)) ||
+        (sentHistory !== undefined && sentHistory !== cut.h);
+      if (differs)
+        fail(400, "invalid-parameter", "A resume must carry the selection its cursor came from");
+    }
+    // resumeAcceptsDifferentSelection keeps the cursor's selection, but lets any part sent replace it.
+    const loose = v("resumeAcceptsDifferentSelection");
+    const history =
       after === null
-        ? url.searchParams.get("where")
-        : v("resumeDropsFilter")
-          ? url.searchParams.get("where")
-          : cut.w;
+        ? sentHistory === true
+        : v("resumeDropsRevisions")
+          ? false
+          : loose && sentHistory !== undefined
+            ? sentHistory
+            : cut.h;
+    const where =
+      after === null || v("resumeDropsFilter") || (loose && sentWhere !== null) ? sentWhere : cut.w;
+    const sel =
+      after === null || v("resumeDropsProjection") || (loose && sentSel !== undefined)
+        ? sentSel
+        : (cut.s ?? undefined);
     if (history && where !== null && where !== undefined)
       fail(400, "invalid-parameter", "A revisions export is never filtered");
+    if (history && sel !== undefined)
+      fail(400, "invalid-parameter", "A revisions export is never projected");
     const f = where === null || where === undefined ? undefined : parseFilter(where);
     let records;
     if (history) {
@@ -918,7 +955,7 @@ export async function startReference({ variant } = {}) {
     }
     const offset = cut.o ?? 0;
     const limit = url.searchParams.has("limit") ? Number(url.searchParams.get("limit")) : Infinity;
-    const chunk = records.slice(offset, offset + limit);
+    const chunk = records.slice(offset, offset + limit).map((rep) => project(rep, sel));
     const more = offset + chunk.length < records.length;
     const lines = [
       ...(after === null
@@ -928,6 +965,7 @@ export async function startReference({ variant } = {}) {
               scope: base,
               cursor: `c${feed.length}`,
               ...(f ? { filtered: true } : {}),
+              ...(sel ? { projected: true } : {}),
             },
           ]
         : []),
@@ -942,7 +980,12 @@ export async function startReference({ variant } = {}) {
         ? {
             headers: {
               "BDP-Cursor": Buffer.from(
-                JSON.stringify({ o: offset + chunk.length, h: history, w: where ?? null }),
+                JSON.stringify({
+                  o: offset + chunk.length,
+                  h: history,
+                  w: where ?? null,
+                  s: sel ?? null,
+                }),
               ).toString("base64url"),
             },
           }

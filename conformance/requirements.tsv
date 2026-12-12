@@ -66,7 +66,7 @@ ef671b6d44267817	tested	-	core.enumerate.json-only,core.export.revisions	-	The f
 b46d6098d0f95bce	needs	3	-	conflicting transport header and query	`transport` is carried as the request header `transport`. A scope MAY ALSO honou
 013611382f35e8a5	tested	-	core.feed.resume	-	On `pull` (of any channel), an OMITTED `transport` resolves to `page` BEFORE any
 47fbc467160915de	tested	-	core.feed.from,core.export.revisions,export_rejects_an_ordinal_resume_400	-	`from` (an Ordinal) applies ONLY to `pull` — a position in a monotonic stream. `
-be6092c89fa1e14f	partial	1	core.export.resume-keeps-selection	projection, revisions and differing-selection 400 untested	A CURSOR CARRIES ITS SELECTION. On `export`, a cursor carries the selection of t
+be6092c89fa1e14f	tested	-	core.export.resume-keeps-selection,core.export.resume-keeps-projection,core.export.resume-keeps-revisions,core.export.resume-differing-selection	-	A CURSOR CARRIES ITS SELECTION. On `export`, a cursor carries the selection of t
 9ffc5cc32e428049	partial	2	push_on_a_source_is_not_pushable_405,push_to_a_terminal_channel_409	our server only	Valid on a `sink`/`duplex` channel; a `source`-only channel faults `channel-not-
 717de5cae8c95860	needs	1	-	re-pushing an ordinal does not duplicate or overwrite	Append is idempotent on `(channel, ordinal)`. A keyed event — one carrying a pus
 7b758e092ef4280b	needs	1	-	deferred events are reported, not dropped	Backpressure rides the acknowledgement, not a reverse stream. The channel accept
@@ -94,7 +94,7 @@ e6877bad0a74b119	tested	-	core.problems	-	The HTTP status line is the NORMATIVE 
 f62ec0f4a0ab9381	tested	-	core.create.idempotency	-	IDEMPOTENT CREATE. When `CreateCaps.idempotencyKey` is advertised, `create` hono
 7d5c91364536a8a4	tested	-	core.put.closed,core.put.round-trip	-	`put`'s input is CLOSED, as `create`'s is ([[core.lumen#create]]): an envelope m
 7783f45d257bb00e	tested	-	core.guard.if-match,core.guard.if-none-match,core.guard.precondition	-	WRITE GUARDS ARE PRECONDITIONS, NEVER BODY. A guard rides the request line (a he
-63803e02e8034226	partial	1	core.put.revive	changefeed Created and precondition-against-tombstone untested	REVIVE. `revive` (`?revive=true`, CLI `--revive`) brings a deleted resource back
+63803e02e8034226	tested	-	core.put.revive	-	REVIVE. `revive` (`?revive=true`, CLI `--revive`) brings a deleted resource back
 5a56e00eab14f497	tested	-	core.patch.test-op	-	A failed JSON Patch `test` operation faults `precondition-failed` (412) — a `tes
 17b9d31294f24302	tested	-	core.delete.tombstone	-	Delete is not erasure — a deleted resource's id stays accounted for, and its tom
 bcf1cd1c65a32b02	tested	-	core.delete.permanent	-	Whether the retired id may be minted again is the scope's declared id model ([[c

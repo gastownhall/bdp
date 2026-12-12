@@ -10,6 +10,44 @@ import { PULL } from "./context.mjs";
 const BAD = ["malformed-request", "invalid-parameter", "validation-failed"];
 const esc = (k) => k.replaceAll("~", "~0").replaceAll("/", "~1");
 
+const JSONL = { Accept: "application/jsonl" };
+
+// Reads an export cut at limit 1, then follows BDP-Cursor resuming with `after` alone, a whole
+// next-chunk request (core.lumen.md#export), to export-end. Returns the first chunk's begin line,
+// its cursor, and every record of every chunk.
+async function resumedExport(ctx, query, what) {
+  const cut = await ctx.request("GET", "-/export", {
+    query: { ...query, limit: "1" },
+    headers: JSONL,
+  });
+  requireThat(cut.status === 200, `${what} with limit answered ${cut.status}`);
+  const first = parseJsonl(cut.text, "export chunk");
+  const begin = first[0];
+  requireThat(
+    begin?.kind === "export-begin",
+    `${what}: the first chunk must open with export-begin`,
+  );
+  const firstCursor = cut.headers["bdp-cursor"];
+  requireThat(
+    typeof firstCursor === "string" && firstCursor.length > 0,
+    `${what}: a chunk cut by limit must hand its BDP-Cursor`,
+  );
+  const records = first.slice(1).filter((l) => l.kind !== "export-end");
+  let ended = false;
+  let next = firstCursor;
+  for (let hops = 0; next && hops < 10000; hops += 1) {
+    const r = await ctx.request("GET", "-/export", { query: { after: next }, headers: JSONL });
+    requireThat(r.status === 200, `${what} resumed with after answered ${r.status}`);
+    for (const row of parseJsonl(r.text, "export chunk")) {
+      if (row.kind === "export-end") ended = true;
+      else records.push(row);
+    }
+    next = r.headers["bdp-cursor"];
+  }
+  requireThat(ended, `${what} resumed with after never reached export-end`);
+  return { begin, firstCursor, records };
+}
+
 async function expectCurrent(ctx, id, rev, what) {
   const r = await ctx.get(id);
   const rep = ctx.json(r, 200, `get after ${what}`);
@@ -1380,6 +1418,110 @@ export const historyObligations = [
     },
   },
   {
+    id: "core.export.resume-keeps-projection",
+    needs: W,
+    title:
+      "A projected export cut by limit resumes with after alone and keeps its select: every resumed record is projected",
+    cites: [
+      "core.lumen.md#export export (a cursor carries the selection of the read it came from: the projection as well as the where)",
+      "core.lumen.md#ExportCaps ExportCaps.selector",
+    ],
+    run: async (ctx) => {
+      applicableIf(ctx.caps.core.export.selector, "export does not advertise selector");
+      const marker = ctx.text("export-resume-projection");
+      await ctx.create("export-resume-projection-a", ctx.body(marker));
+      await ctx.create("export-resume-projection-b", ctx.body(marker));
+      const text = ctx.subject.textField;
+      const { begin, records } = await resumedExport(
+        ctx,
+        {
+          where: [ctx.eq(["body", text], marker)],
+          select: { omit: [`/body/${esc(text)}`] },
+        },
+        "a projected export",
+      );
+      requireThat(begin.projected === true, "A projected export must open with projected: true");
+      requireThat(records.length >= 2, "A projected export cut at limit 1 resumed nothing");
+      requireThat(
+        records.every((r) => !Object.hasOwn(r.body ?? {}, text)),
+        "A resumed export dropped its projection: a record carries the member its select omitted",
+      );
+    },
+  },
+  {
+    id: "core.export.resume-keeps-revisions",
+    needs: W,
+    title:
+      "A revisions export cut by limit resumes with after alone and stays a revisions export: every revision, in order",
+    cites: [
+      "core.lumen.md#export export (a cursor carries the selection of the read it came from: revisions as well as the where)",
+      "core.lumen.md#ExportCaps ExportCaps.revisions",
+    ],
+    run: async (ctx) => {
+      applicableIf(ctx.caps.core.export.revisions, "export does not advertise revisions");
+      const created = await ctx.create("export-resume-history", ctx.body(ctx.text("history-1")));
+      const second = ctx.okRef(
+        await ctx.put(created.id, ctx.writeBody(ctx.body(ctx.text("history-2")))),
+        "put",
+      );
+      const { records } = await resumedExport(ctx, { revisions: "true" }, "a revisions export");
+      const mine = records.filter((r) => r.id?.id === created.id).map((r) => r.id.rev);
+      requireThat(
+        isDeepStrictEqual(mine, [created.rev, second.rev]),
+        "A resumed export dropped revisions: the resource's two revisions are not both there, in order",
+      );
+    },
+  },
+  {
+    id: "core.export.resume-differing-selection",
+    needs: W,
+    title:
+      "A resume that repeats its cursor's selection is served; one that carries a different where, select or revisions faults 400 invalid-parameter",
+    cites: [
+      "core.lumen.md#export export (a resuming request that carries selection parameters MUST carry the selection the cursor came from; one that differs faults 400 invalid-parameter)",
+    ],
+    run: async (ctx) => {
+      const marker = ctx.text("export-resume-differ");
+      await ctx.create("export-resume-differ-a", ctx.body(marker));
+      await ctx.create("export-resume-differ-b", ctx.body(marker));
+      const where = [ctx.eq(["body", ctx.subject.textField], marker)];
+      const cut = await ctx.request("GET", "-/export", {
+        query: { where, limit: "1" },
+        headers: JSONL,
+      });
+      requireThat(cut.status === 200, `export with limit answered ${cut.status}`);
+      const after = cut.headers["bdp-cursor"];
+      requireThat(
+        typeof after === "string" && after.length > 0,
+        "A non-final chunk must hand its BDP-Cursor",
+      );
+      const same = await ctx.request("GET", "-/export", {
+        query: { after, where },
+        headers: JSONL,
+      });
+      requireThat(
+        same.status === 200,
+        `a resume repeating its cursor's where answered ${same.status}`,
+      );
+      const differing = [
+        [
+          "a different where",
+          { where: [ctx.eq(["body", ctx.subject.textField], `${marker}-other`)] },
+        ],
+        ["revisions", { revisions: "true" }],
+      ];
+      if (ctx.caps.core.export.selector)
+        differing.push(["a select", { select: { include: ["/type"] } }]);
+      for (const [what, query] of differing)
+        ctx.fault(
+          await ctx.request("GET", "-/export", { query: { after, ...query }, headers: JSONL }),
+          400,
+          "invalid-parameter",
+          `an export resumed with ${what}, unlike its cursor`,
+        );
+    },
+  },
+  {
     id: "core.put.revive",
     needs: W,
     title:
@@ -1388,6 +1530,8 @@ export const historyObligations = [
       "core.lumen.md#put put (REVIVE: a new live revision, previousRevision the tombstone, inception revive)",
       "core.lumen.md#PutCaps PutCaps.revive (advertised false declines 400)",
       "core.lumen.md#IdModel IdModel (a deleted resource may return only as itself, by a put with revive)",
+      "core.lumen.md#put put (REVIVE: the changefeed reports a revive as Created, not Updated)",
+      "core.lumen.md#put put (REVIVE: a precondition with revive is evaluated against the tombstone, whose body is null)",
     ],
     run: async (ctx) => {
       const created = await ctx.create("revive", ctx.body(ctx.text("revive")));
@@ -1408,9 +1552,20 @@ export const historyObligations = [
         "resource-erased",
         "put on a deleted id without revive",
       );
+      const start = await ctx.headCursor();
       const ref = ctx.okRef(
         await ctx.put(created.id, again, { query: { revive: "true" } }),
         "put with revive",
+      );
+      const { events } = await ctx.pullToHead(start);
+      const revived = events.filter((e) => e.subject?.id === created.id);
+      requireThat(
+        revived.length === 1 && revived[0].kind === "created" && revived[0].subject.rev === ref.rev,
+        "The changefeed must report a revive once, as Created, at the revived revision",
+      );
+      requireThat(
+        revived[0].representation?.provenance?.inception === "revive",
+        "A revive's Created event must carry the post-image, its inception revive",
       );
       const { rep } = await ctx.read(created.id);
       requireThat(
@@ -1428,6 +1583,41 @@ export const historyObligations = [
         "put with revive at an unused id is an ordinary put",
       );
       ctx.created.add(fresh);
+      // A precondition sent with revive is evaluated against the tombstone, whose body is null:
+      // missing on a body field matches, has and compare do not.
+      const conditions = ctx.caps.core.enumerate?.conditions ?? [];
+      if (
+        !ctx.caps.core.put.precondition ||
+        !conditions.includes("has") ||
+        !conditions.includes("missing")
+      )
+        return;
+      const text = ctx.text("revive-guard");
+      const guarded = await ctx.create("revive-guard", ctx.body(text));
+      ctx.json(await ctx.delete(guarded.id), 200, "delete");
+      const field = ["body", ctx.subject.textField];
+      for (const [what, cond] of [
+        ["has", { kind: "has", field }],
+        ["compare", ctx.eq(field, text)],
+      ])
+        ctx.fault(
+          await ctx.put(guarded.id, again, { query: { revive: "true", precondition: [cond] } }),
+          412,
+          "precondition-failed",
+          `put with revive and a ${what} precondition on a body field`,
+        );
+      ctx.fault(await ctx.get(guarded.id), 410, "resource-erased", "get after a refused revive");
+      const held = ctx.okRef(
+        await ctx.put(guarded.id, again, {
+          query: { revive: "true", precondition: [{ kind: "missing", field }] },
+        }),
+        "put with revive and a missing precondition on a body field",
+      );
+      const back = await ctx.read(guarded.id);
+      requireThat(
+        back.rep.retired !== true && back.rep.id.rev === held.rev,
+        "A revive whose missing precondition held must read live at its new revision",
+      );
     },
   },
   {
