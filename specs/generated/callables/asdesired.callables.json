@@ -1639,6 +1639,11 @@
           "required": true
         },
         {
+          "name": "atomic",
+          "type": "bool",
+          "required": false
+        },
+        {
           "name": "message",
           "type": "string",
           "required": false
@@ -1656,6 +1661,9 @@
                   "file": "file",
                   "stdin": true
                 }
+              },
+              "atomic": {
+                "default": true
               },
               "message": {
                 "short": "m"

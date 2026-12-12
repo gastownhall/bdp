@@ -673,6 +673,10 @@ operation stdlib.batch(
   /// extern.cli.source: { file: "file", stdin: true }
   items: [ BatchItem ],
 
+  /// description: All items commit, or none do.
+  /// extern.cli.default: true
+  atomic?: bool,
+
   /// description: DOLT_COMMIT message (default: 'bd: batch N ops by <actor>').
   /// extern.cli.short: m
   message?: string

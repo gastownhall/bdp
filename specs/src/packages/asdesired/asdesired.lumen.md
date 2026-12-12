@@ -1319,6 +1319,10 @@ operation stdlib.batch(
   ---extern.cli.source: { file: "file", stdin: true }
   items: [ BatchItem ],
 
+  ---: All items commit, or none do.
+  ---extern.cli.default: true
+  atomic?: bool,
+
   ---: "DOLT_COMMIT message (default: 'bd: batch N ops by <actor>')."
   ---extern.cli.short: m
   message?: string
@@ -3242,7 +3246,7 @@ Checked: 82 commands, 497 bd flags. 294 kept, 110 folded, 91 left out, 2 gap, 0 
 
 - `bd import`: bd takes 1 (file|-), the projection 0 (none)
 
-**New: a projected flag bd does not have** (28):
+**New: a projected flag bd does not have** (29):
 
 - `bd show --scope` (scope)
 - `bd show --select` (select)
@@ -3265,6 +3269,7 @@ Checked: 82 commands, 497 bd flags. 294 kept, 110 folded, 91 left out, 2 gap, 0 
 - `bd children --scope` (scope)
 - `bd orphans --scope` (scope)
 - `bd export --scope` (scope)
+- `bd batch --atomic` (atomic)
 - `bd label list --scope` (scope)
 - `bd label list-all --scope` (scope)
 - `bd kv get --scope` (scope)
