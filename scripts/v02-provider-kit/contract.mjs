@@ -88,8 +88,13 @@ export function beadSchema(value) {
       record(value, ["kind", "properties", "open"], ["kind", "properties", "open"]);
       list(value.properties);
       for (const p of value.properties) {
-        record(p, ["name", "type", "required", "access"], ["name", "type", "required"]);
+        record(
+          p,
+          ["name", "type", "required", "access", "about", "metadata"],
+          ["name", "type", "required"],
+        );
         string(p.name);
+        annotations(p, "A Record property");
         beadSchema(p.type);
         boolean(p.required);
         // core.lumen.md#rep: at most one access mode applies, so it is one member and not two flags.
@@ -434,7 +439,15 @@ export function reply(value, status = 200) {
 // The fixed type paths the core authority gives a package's member kinds (core.lumen.md#Authority): no
 // `core/` prefix, and a relationship type beneath `beadtype`.
 export const memberTypes = ["beadtype", "beadtype/relationship-type", "operation", "channel"];
-const memberIdentity = ["packageAuthority", "memberName"];
+const memberIdentity = ["packageAuthority", "memberName", "about"];
+// The annotations Core gives a declaration (#881): `about` is Markdown text, `metadata` an open
+// Metadata object (core.lumen.md#Metadata).
+function annotations(value, what) {
+  if (value.about !== undefined)
+    requireThat(typeof value.about === "string", `${what}'s about must be Markdown text`);
+  if (value.metadata !== undefined)
+    requireThat(object(value.metadata), `${what}'s metadata must be an object`);
+}
 export function descriptor(value) {
   // A package's assets may be arbitrary resources. Validate only declared descriptor bodies.
   const kind = memberTypes.includes(value.type)
@@ -460,6 +473,7 @@ export function descriptor(value) {
     requireThat(Object.hasOwn(body, "memberName"), "A package member must state its memberName");
     string(body.memberName);
     if (body.packageAuthority !== undefined) reference(body.packageAuthority);
+    annotations(body, "A package member");
   }
   if (kind === "beadtype" || kind === "beadtype/relationship-type") {
     // BeadType (core.lumen.md#BeadType): the type's structure as a BeadSchema, its single parent as a
@@ -521,15 +535,20 @@ export function descriptor(value) {
     for (const k of ["pure", "safe", "idempotent", "atomic"])
       if (body[k] !== undefined) boolean(body[k]);
     requireThat(!(body.pure === true && body.safe === false), "Contradictory pure/safe guarantees");
-    record(body.signature, ["parameters", "success", "failure", "creates"]);
+    record(body.signature, ["parameters", "success", "failure", "returns", "creates"]);
+    if (body.signature.returns !== undefined) {
+      record(body.signature.returns, ["about", "metadata"]);
+      annotations(body.signature.returns, "The return clause");
+    }
     for (const key of ["success", "failure"])
       if (body.signature[key] !== undefined) beadSchema(body.signature[key]);
     if (body.signature.creates !== undefined) boolean(body.signature.creates);
     if (body.signature.parameters !== undefined) {
       requireThat(Array.isArray(body.signature.parameters), "Parameters must be declarations");
       for (const p of body.signature.parameters) {
-        record(p, ["name", "type", "required"], ["name", "type"]);
+        record(p, ["name", "type", "required", "about", "metadata"], ["name", "type"]);
         string(p.name);
+        annotations(p, "A parameter");
         if (p.required !== undefined) boolean(p.required);
         beadSchema(p.type);
       }

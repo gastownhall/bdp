@@ -279,6 +279,25 @@ test("the kit finds the stdlib by its installed operations, with or without a pa
   }
 });
 
+// A package member, a parameter, a Record property and the return clause carry `about` (Markdown)
+// and the last three `metadata` (core.lumen.md#PackageMember, #ParameterDeclaration, #Signature;
+// #881). The kit reads them, and fails one that is not text or not an object.
+for (const [mutation, expected] of [
+  ["none", "pass"],
+  ["descriptor-about-not-text", "fail"],
+  ["descriptor-returns-metadata-not-object", "fail"],
+])
+  test(`core.descriptors reads about, returns and metadata: ${mutation}`, async () => {
+    const f = await serveFixture(mutation);
+    try {
+      const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+      const row = r.obligations.find((x) => x.id === "core.descriptors");
+      assert.equal(row?.state, expected, JSON.stringify(row));
+    } finally {
+      await f.cleanup();
+    }
+  });
+
 // An enumerated Intrinsic is computed, not stored: a show pinned to its rev and `revisions` of it
 // are each 400 invalid-parameter (core.lumen.md#StorageClass). The kit samples it as Core answers
 // it, and fails a scope that pins or keeps history for one.
