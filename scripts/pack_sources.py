@@ -27,11 +27,13 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+# asdesired is the Stage 2 design: the four packages' operations as bd's commands should call
+# them. It declares only types no package has, so it owns no name another bundle uses.
 EXCLUDE = {"asbuilt"}
 # Packages migrated to `///` doc comments + `---` metadata (Lumen metadata.md §1); their
 # extract is lowered to the legacy `/// key:` form the generators read. asbuilt and core
 # stay on the legacy form until their owners migrate them.
-DOC_COMMENTS = {"issue", "memory", "ops", "stdlib"}
+DOC_COMMENTS = {"asdesired", "issue", "memory", "ops", "stdlib"}
 
 
 def _extract():

@@ -23,6 +23,7 @@ _spec.loader.exec_module(mdx)
 # (source, extract options) — the same options the generators use
 SOURCES = {
     'specs/src/core/core.lumen.md': dict(attrs=True, markers=True),
+    'specs/src/packages/asdesired/asdesired.lumen.md': dict(lower=True),
     'specs/src/packages/issue/issue.lumen.md': dict(lower=True),
     'specs/src/packages/memory/memory.lumen.md': dict(lower=True),
     'specs/src/packages/ops/ops.lumen.md': dict(lower=True),

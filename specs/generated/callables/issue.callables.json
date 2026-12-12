@@ -890,40 +890,175 @@
           "cli": {
             "properties": {
               "title": {
-                "positional": 0
+                "positional": 0,
+                "filters": [
+                  {
+                    "flag": "title",
+                    "arm": "matches"
+                  },
+                  {
+                    "flag": "title-contains",
+                    "arm": "matches"
+                  }
+                ]
               },
               "status": {
                 "short": "s",
-                "default": "open"
+                "default": "open",
+                "filters": [
+                  {
+                    "flag": "status",
+                    "short": "s",
+                    "arm": "compare",
+                    "op": "in"
+                  }
+                ]
               },
               "priority": {
                 "short": "p",
-                "default": 2
+                "default": 2,
+                "filters": [
+                  {
+                    "flag": "priority",
+                    "short": "p",
+                    "arm": "compare",
+                    "op": "eq"
+                  },
+                  {
+                    "flag": "priority-min",
+                    "arm": "compare",
+                    "op": "ge"
+                  },
+                  {
+                    "flag": "priority-max",
+                    "arm": "compare",
+                    "op": "le"
+                  }
+                ]
               },
               "description": {
-                "short": "d"
+                "short": "d",
+                "filters": [
+                  {
+                    "flag": "desc-contains",
+                    "arm": "matches"
+                  },
+                  {
+                    "flag": "empty-description",
+                    "arm": "missing"
+                  }
+                ]
               },
               "acceptanceCriteria": {
                 "flag": "acceptance"
               },
+              "notes": {
+                "filters": [
+                  {
+                    "flag": "notes-contains",
+                    "arm": "matches"
+                  }
+                ]
+              },
               "assignee": {
-                "short": "a"
+                "short": "a",
+                "filters": [
+                  {
+                    "flag": "assignee",
+                    "short": "a",
+                    "arm": "compare",
+                    "op": "eq"
+                  },
+                  {
+                    "flag": "no-assignee",
+                    "arm": "missing"
+                  }
+                ]
               },
               "estimatedMinutes": {
                 "short": "e",
                 "flag": "estimate"
               },
               "specId": {
-                "flag": "spec-id"
+                "flag": "spec-id",
+                "filters": [
+                  {
+                    "flag": "spec",
+                    "arm": "compare",
+                    "op": "eq"
+                  }
+                ]
               },
               "externalRef": {
-                "flag": "external-ref"
+                "flag": "external-ref",
+                "filters": [
+                  {
+                    "flag": "external-ref",
+                    "arm": "compare",
+                    "op": "eq"
+                  },
+                  {
+                    "flag": "external-contains",
+                    "arm": "matches"
+                  }
+                ]
+              },
+              "closedAt": {
+                "filters": [
+                  {
+                    "flag": "closed-after",
+                    "arm": "compare",
+                    "op": "gt"
+                  },
+                  {
+                    "flag": "closed-before",
+                    "arm": "compare",
+                    "op": "lt"
+                  }
+                ]
               },
               "deferUntil": {
-                "flag": "defer"
+                "flag": "defer",
+                "filters": [
+                  {
+                    "flag": "defer-after",
+                    "arm": "compare",
+                    "op": "gt"
+                  },
+                  {
+                    "flag": "defer-before",
+                    "arm": "compare",
+                    "op": "lt"
+                  },
+                  {
+                    "flag": "deferred",
+                    "arm": "has"
+                  }
+                ]
               },
               "dueAt": {
-                "flag": "due"
+                "flag": "due",
+                "filters": [
+                  {
+                    "flag": "due-after",
+                    "arm": "compare",
+                    "op": "gt"
+                  },
+                  {
+                    "flag": "due-before",
+                    "arm": "compare",
+                    "op": "lt"
+                  }
+                ]
+              },
+              "pinned": {
+                "filters": [
+                  {
+                    "flag": "pinned",
+                    "arm": "compare",
+                    "op": "eq"
+                  }
+                ]
               }
             }
           }

@@ -1,0 +1,1862 @@
+// GENERATED — do not edit. Derived from asdesired.lumen.md by
+// scripts/lumen-md-extract.py (extract of the ```lumen!``` fences).
+
+/// description: Show issue details.
+/// extern.cli.aliases: [ "view" ]
+readonly operation stdlib.show(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: The ids, from the positional arguments and each `--id`.
+  /// extern.cli.positional: 0
+  /// extern.cli.flag: id
+  refs?: [ ref<any> ],
+
+  /// description: Show the caller's current issue instead: in progress and assigned to them, else hooked to them.
+  current?: bool,
+
+  /// description: Read each resource as it was at this revision.
+  asOf?: Rev,
+
+  /// description: Projects each resource. The selector flags and the text selector send it (G3).
+  select?: selector
+) -> ShowResult
+
+/// description: List issues.
+readonly operation stdlib.list(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  /// description: Sort keys, primary first.
+  sort?: [ SortKey ],
+
+  /// description: The most resources in the reply.
+  /// extern.cli.short: n
+  /// extern.cli.default: 50
+  limit?: integer,
+
+  /// description: Projects each resource. The selector flags and the text selector send it (G3).
+  select?: selector
+) -> ResourcePage
+
+/// description: Query issues using a simple query language.
+readonly operation stdlib.query(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: The expression, in the query language, as typed. The service parses it.
+  /// extern.cli.positional: 0
+  q: string,
+
+  /// description: Sort keys, primary first.
+  sort?: [ SortKey ],
+
+  /// description: The most resources in the reply.
+  /// extern.cli.short: n
+  /// extern.cli.default: 50
+  limit?: integer,
+
+  /// description: Include closed resources even when the expression does not test status or close time.
+  /// extern.cli.short: a
+  all?: bool,
+
+  /// description: Projects each resource. The selector flags and the text selector send it (G3).
+  select?: selector
+) -> ResourcePage
+
+/// description: Count issues matching filters.
+readonly operation stdlib.count(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  /// description: Group the count by the value at this field (`--by-*`).
+  groupBy?: FieldPath
+) -> ResourceCount
+
+/// description: Create a new issue (or batch from markdown/graph JSON).
+/// extern.cli.aliases: [ "new" ]
+operation stdlib.create(
+  /// description: The title.
+  /// extern.cli.positional: 0
+  /// extern.cli.flag: title
+  title?: string,
+
+  /// description: Acceptance criteria.
+  acceptance?: text,
+
+  /// description: Allow empty description input from stdin or file.
+  allowEmptyDescription?: bool,
+
+  /// description: Append to existing notes (with newline separator).
+  appendNotes?: text,
+
+  /// description: Assignee.
+  /// extern.cli.short: a
+  assignee?: string,
+
+  /// description: Additional context for the issue.
+  context?: text,
+
+  /// description: Defer until date (issue hidden from bd ready until then).
+  /// extern.cli.hidden: true
+  defer?: Timestamp,
+
+  /// description: Issue description.
+  /// extern.cli.short: d
+  /// extern.cli.source: { file: "body-file", stdin: true }
+  /// extern.cli.flag: description
+  /// extern.cli.aliases: [ "body", "message" ]
+  description?: text,
+
+  /// description: Design notes.
+  /// extern.cli.source: { file: "design-file" }
+  /// extern.cli.flag: design
+  design?: text,
+
+  /// description: Due date/time.
+  due?: Timestamp,
+
+  /// description: Create as ephemeral (short-lived, subject to TTL compaction).
+  ephemeral?: bool,
+
+  /// description: Time estimate in minutes (e.g., 60 for 1 hour).
+  /// extern.cli.short: e
+  estimate?: integer,
+
+  /// description: Entity URI who caused this event (requires --type=event).
+  eventActor?: text,
+
+  /// description: Event category (e.g., patrol.muted, agent.started) (requires --type=event).
+  eventCategory?: text,
+
+  /// description: Event-specific JSON data (requires --type=event).
+  eventPayload?: text,
+
+  /// description: Entity URI or bead ID affected (requires --type=event).
+  eventTarget?: text,
+
+  /// description: External reference (e.g., 'gh-9', 'jira-ABC', Linear URL).
+  externalRef?: string,
+
+  /// description: Create one issue per ## heading (### fields attach to that issue).
+  /// extern.cli.short: f
+  file?: string,
+
+  /// description: Force creation even if prefix doesn't match database prefix.
+  force?: bool,
+
+  /// description: Labels (comma-separated).
+  /// extern.cli.short: l
+  /// extern.cli.aliases: [ "label" ]
+  labels?: [ string ],
+
+  /// description: Set custom metadata (JSON object, or @file.json to read from file).
+  metadata?: Metadata,
+
+  /// description: Molecule type: swarm (multi-agent), patrol (recurring ops), work (default).
+  molType?: MolType,
+
+  /// description: Skip Dolt commit history without making GC-eligible (for permanent agent beads).
+  noHistory?: bool,
+
+  /// description: Don't inherit labels from parent issue.
+  noInheritLabels?: bool,
+
+  /// description: Notes.
+  notes?: text,
+
+  /// description: Parent issue ID for hierarchical child (e.g., 'bd-a3f8e9').
+  parent?: ref<Issue>,
+
+  /// description: Priority (0-4 or P0-P4, 0=highest).
+  /// extern.cli.short: p
+  /// extern.cli.default: 2
+  priority?: Priority,
+
+  /// description: Target repository for issue (overrides auto-routing).
+  repo?: string,
+
+  /// description: Output only the issue ID (for scripting).
+  silent?: bool,
+
+  /// description: Required skills for this issue.
+  skills?: [ text ],
+
+  /// description: Link to specification document.
+  specId?: string,
+
+  /// description: Initial status.
+  /// extern.cli.short: s
+  status?: IssueStatus,
+
+  /// description: Storage class: versioned, unversioned, or ephemeral (default: storage-class.<type> config, else versioned).
+  storageClass?: "versioned" | "unversioned" | "ephemeral",
+
+  /// description: Issue type (bug|feature|task|epic|chore|decision|spike|story|milestone).
+  /// extern.cli.short: t
+  /// extern.cli.default: "task"
+  type?: IssueType,
+
+  /// description: Validate description contains required sections for issue type.
+  validate?: bool,
+
+  /// description: Spawner issue ID to wait for (creates waits-for dependency for fanout gate).
+  waitsFor?: ref<Issue>,
+
+  /// description: Gate type: all-children (wait for all) or any-children (wait for first).
+  /// extern.cli.default: "all-children"
+  waitsForGate?: "all-children" | "any-children",
+
+  /// description: Wisp type for TTL-based compaction: heartbeat, ping, patrol, gc_report, recovery, error, escalation.
+  wispType?: WispType
+) -> rep<any>
+
+/// description: Update one or more issues.
+operation stdlib.update(
+  /// description: The id.
+  /// extern.cli.positional: 0
+  refs?: [ ref<any> ],
+
+  /// description: Acceptance criteria.
+  /// extern.cli.aliases: [ "acceptance-criteria" ]
+  acceptance?: text,
+
+  /// description: Add labels (repeatable).
+  /// extern.cli.short: l
+  addLabel?: [ string ],
+
+  /// description: Allow empty description replacement when reading from stdin or file.
+  allowEmptyDescription?: bool,
+
+  /// description: Append to existing notes (with newline separator).
+  appendNotes?: text,
+
+  /// description: Assignee ('', '-' or whitespace-only text unassigns).
+  /// extern.cli.short: a
+  assignee?: string,
+
+  /// description: Set gate await_id (e.g., GitHub run ID for gh:run gates).
+  awaitId?: string,
+
+  /// description: Clear the notes field (--notes '' is refused: an empty value is usually a dead command substitution).
+  clearNotes?: bool,
+
+  /// description: Defer until date (empty to clear).
+  /// extern.cli.hidden: true
+  defer?: Timestamp,
+
+  /// description: Issue description.
+  /// extern.cli.short: d
+  /// extern.cli.source: { file: "body-file", stdin: true }
+  /// extern.cli.flag: description
+  /// extern.cli.aliases: [ "body", "message" ]
+  description?: text,
+
+  /// description: Design notes.
+  /// extern.cli.source: { file: "design-file" }
+  /// extern.cli.flag: design
+  design?: text,
+
+  /// description: Due date/time (empty to clear).
+  due?: Timestamp,
+
+  /// description: Mark issue as ephemeral (wisp) - not exported to JSONL.
+  ephemeral?: bool,
+
+  /// description: Time estimate in minutes (e.g., 60 for 1 hour).
+  /// extern.cli.short: e
+  estimate?: integer,
+
+  /// description: External reference (e.g., 'gh-9', 'jira-ABC', Linear URL).
+  externalRef?: string,
+
+  /// description: Override refusals: let -a/--assignee overwrite another actor's live in_progress claim.
+  force?: bool,
+
+  /// description: Clear no-history flag (re-enable Dolt commit history).
+  history?: bool,
+
+  /// description: Apply the update only if the current assignee equals this value (--if-assignee '' requires unassigned).
+  ifAssignee?: string,
+
+  /// description: Apply the write only if the issue's current revision equals this value.
+  ifRevision?: Rev,
+
+  /// description: Apply the update only if the current status equals this value.
+  ifStatus?: IssueStatus,
+
+  /// description: Set custom metadata (JSON object, or @file.json to read from file).
+  metadata?: Metadata,
+
+  /// description: Mark issue as no-history (skip Dolt commits, not GC-eligible).
+  noHistory?: bool,
+
+  /// description: Replace the notes field (requires --force over existing non-empty notes; --clear-notes clears; --append-notes.
+  notes?: text,
+
+  /// description: New parent issue ID (reparents the issue, use empty string to remove parent).
+  parent?: ref<Issue>,
+
+  /// description: Mark issue as persistent (promote wisp to regular issue).
+  persistent?: bool,
+
+  /// description: Priority (0-4 or P0-P4, 0=highest).
+  /// extern.cli.short: p
+  priority?: Priority,
+
+  /// description: Remove labels (repeatable).
+  removeLabel?: [ string ],
+
+  /// description: Claude Code session ID for status=closed (or set CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID env var).
+  session?: text,
+
+  /// description: Set labels, replacing all existing (repeatable).
+  setLabels?: [ string ],
+
+  /// description: Set metadata key=value (repeatable, e.g., --set-metadata team=platform).
+  setMetadata?: [ string ],
+
+  /// description: Link to specification document.
+  specId?: string,
+
+  /// description: New status.
+  /// extern.cli.short: s
+  status?: IssueStatus,
+
+  /// description: New title.
+  title?: string,
+
+  /// description: New type (bug|feature|task|epic|chore|decision|spike|story|milestone).
+  /// extern.cli.short: t
+  type?: IssueType,
+
+  /// description: Remove metadata key (repeatable, e.g., --unset-metadata team).
+  unsetMetadata?: [ string ]
+) -> [ UpdateOutcome ]
+
+/// description: Delete one or more issues and clean up references.
+operation stdlib.delete(
+  /// description: The ids, from the positional arguments.
+  /// extern.cli.positional: 0
+  /// extern.cli.source: { file: "from-file" }
+  refs: [ ref<any> ],
+
+  /// description: Also delete parent-child descendants.
+  cascade?: bool,
+
+  /// description: Actually delete (without this flag, shows preview).
+  /// extern.cli.short: f
+  force?: bool,
+
+  /// description: Apply the write only if the issue's current revision equals this value.
+  ifRevision?: Rev
+) -> [ DeleteOutcome ]
+
+/// description: Search issues by text query.
+readonly operation stdlib.search(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  /// description: The text to find in a title, or the start of an id.
+  /// extern.cli.positional: 0
+  /// extern.cli.flag: query
+  text?: text,
+
+  /// description: Limit results (default: 50).
+  /// extern.cli.short: n
+  /// extern.cli.default: 50
+  limit?: integer,
+
+  /// description: Invert the sort field's default direction (created/updated/closed default to newest-first.
+  /// extern.cli.short: r
+  reverse?: bool,
+
+  /// description: Sort by field: priority, created, updated, closed, status, id, title, type, assignee.
+  sort?: [ SortKey ]
+) -> ResourcePage
+
+/// description: Show stale issues (not updated recently).
+readonly operation stdlib.stale(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  /// description: Issues not updated in this many days.
+  /// extern.cli.short: d
+  /// extern.cli.default: 30
+  days?: integer,
+
+  /// description: Maximum issues to show.
+  /// extern.cli.short: n
+  /// extern.cli.default: 50
+  limit?: integer
+) -> ResourcePage
+
+/// description: Find and optionally merge duplicate issues.
+operation stdlib.duplicates(
+  /// description: Automatically merge all duplicates.
+  autoMerge?: bool
+) -> [ DuplicateGroup ]
+
+/// description: Find semantically similar issues using text analysis or AI.
+/// extern.cli.aliases: [ "find-dups" ]
+readonly operation stdlib.findDuplicates(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  /// description: Maximum number of pairs to show.
+  /// extern.cli.short: n
+  /// extern.cli.default: 50
+  limit?: integer,
+
+  /// description: Detection method: mechanical, ai.
+  /// extern.cli.default: "mechanical"
+  method?: "mechanical" | "ai",
+
+  /// description: AI model to use (only with --method ai; default from config ai.model).
+  model?: string,
+
+  /// description: Similarity threshold (0.0-1.0, lower = more results).
+  /// extern.cli.default: 0.5
+  threshold?: number
+) -> [ SimilarPair ]
+
+/// description: Check issues for missing template sections.
+readonly operation stdlib.lint(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  /// description: The issue id.
+  /// extern.cli.positional: 0
+  refs?: [ ref<any> ]
+) -> [ LintResult ]
+
+/// description: Display issue dependency graph.
+readonly operation stdlib.graph(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: The issue id.
+  /// extern.cli.positional: 0
+  ref?: ref<any>,
+
+  /// description: Show graph for all open issues.
+  all?: bool,
+
+  /// description: Output Graphviz DOT format (pipe to: dot -Tsvg > graph.svg).
+  dot?: bool,
+
+  /// description: Output self-contained interactive HTML (redirect to file).
+  html?: bool,
+
+  /// description: Show only open issues (filters out closed/deferred), forces compact layer format.
+  open?: bool
+) -> Subgraph
+
+/// description: Show version history for an issue.
+readonly operation stdlib.history(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: The id.
+  /// extern.cli.positional: 0
+  ref: ref<any>,
+
+  /// description: Show database audit events instead of commit snapshots.
+  events?: bool,
+
+  /// description: Limit number of history entries (0 = all).
+  limit?: integer
+) -> ResourcePage
+
+/// description: List the recorded versions of a bead.
+readonly operation stdlib.versions(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: The id.
+  /// extern.cli.positional: 0
+  ref: ref<any>
+) -> ResourcePage
+
+/// description: List valid issue types.
+readonly operation stdlib.types(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: Show required sections for each issue type.
+  sections?: bool
+) -> [ TypeSummary ]
+
+/// description: Add a comment to an issue.
+/// extern.cli.aliases: [ "comments add" ]
+operation stdlib.comment(
+  /// description: The resource to comment on.
+  /// extern.cli.positional: 0
+  target: ref<any>,
+
+  /// description: The comment text.
+  /// extern.cli.positional: 1
+  /// extern.cli.source: { file: "file", stdin: true }
+  body: text
+) -> rep<Comment>
+
+/// description: View or manage comments on an issue.
+readonly operation stdlib.comments(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: The issue id.
+  /// extern.cli.positional: 0
+  ref?: ref<any>
+) -> [ rep<Comment> ]
+
+/// description: Add a label to an issue.
+operation stdlib.tag(
+  /// description: The id.
+  /// extern.cli.positional: 0
+  ref: ref<any>,
+
+  /// description: The label.
+  /// extern.cli.positional: 1
+  label: text
+) -> LabelChange
+
+/// description: Edit an issue field in $EDITOR.
+operation stdlib.edit(
+  /// description: The id.
+  /// extern.cli.positional: 0
+  ref?: ref<any>,
+
+  /// description: Edit the acceptance criteria.
+  acceptance?: bool,
+
+  /// description: Edit the description (default).
+  description?: bool,
+
+  /// description: Edit the design notes.
+  design?: bool,
+
+  /// description: Edit the notes.
+  notes?: bool,
+
+  /// description: Edit the title.
+  title?: bool
+) -> rep<any>
+
+/// description: Link two issues with a dependency.
+operation stdlib.link(
+  /// description: The edge's source.
+  /// extern.cli.positional: 0
+  source: ref<any>,
+
+  /// description: The edge's target.
+  /// extern.cli.positional: 1
+  target: ref<any>,
+
+  /// description: Dependency type (blocks|tracks|related|parent-child|discovered-from).
+  /// extern.cli.short: t
+  /// extern.cli.default: "blocks"
+  type?: DependencyType
+) -> GraphEdge
+
+/// description: List child beads of a parent.
+readonly operation stdlib.children(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: The parent id.
+  /// extern.cli.positional: 0
+  parent: ref<any>
+) -> ResourcePage
+
+/// description: Identify orphaned issues (referenced in commits but still open).
+operation stdlib.orphans(
+  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  /// description: Show full commit information.
+  details?: bool,
+
+  /// description: Close orphaned issues with confirmation.
+  /// extern.cli.short: f
+  fix?: bool
+) -> ResourcePage
+
+/// description: Export issues to JSONL format.
+readonly operation stdlib.export(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  /// description: Exclude issues created by this identity (repeatable; also reads export.exclude_owners config).
+  excludeOwner?: [ string ],
+
+  /// description: Include persistent memories (from 'bd remember') in the export.
+  includeMemories?: bool,
+
+  /// description: On a BDP service, the most records one answer holds.
+  limit?: integer,
+
+  /// description: Exclude persistent memories (deprecated: now the default).
+  /// extern.cli.hidden: true
+  noMemories?: bool,
+
+  /// description: On a BDP service, export every revision of every resource, not the current state.
+  revisions?: bool,
+
+  /// description: Exclude test/pollution records.
+  scrub?: bool,
+
+  /// description: Print filtered issue count when owners are excluded.
+  verbose?: bool
+) -> [ ExportRecord ]
+
+/// description: Import issues from a JSONL file or stdin into the database.
+operation stdlib.import(
+  /// description: The export stream. bd reads it from the file, or `-` for stdin.
+  /// extern.cli.source: { file: "input", stdin: true }
+  data: text,
+
+  /// description: Import rows even when older than the local issue (required to restore an older snapshot).
+  allowStale?: bool,
+
+  /// description: Skip lines whose title matches an existing open issue.
+  dedup?: bool
+) -> ImportAck
+
+/// description: Run multiple write operations in a single database transaction.
+operation stdlib.batch(
+  /// description: The writes. bd parses its line script into them.
+  /// extern.cli.source: { file: "file", stdin: true }
+  items: [ BatchItem ],
+
+  /// description: All items commit, or none do.
+  /// extern.cli.default: true
+  atomic?: bool,
+
+  /// description: DOLT_COMMIT message (default: 'bd: batch N ops by <actor>').
+  /// extern.cli.short: m
+  message?: string
+) -> [ BatchResult ]
+
+/// description: The relationships around resources.
+/// extern.cli.hidden: true
+readonly operation stdlib.relationships(
+  /// description: The resources.
+  refs: [ ref<any> ],
+
+  /// description: Which relationships.
+  where?: QueryExpr
+) -> [ GraphEdge ]
+
+/// description: Create resources and the relationships between them as one act: `bd create --graph`. Owned by the batch design.
+/// extern.cli.modeOf: { of: "stdlib/create", flag: "graph" }
+operation stdlib.createGraph(
+  /// description: The plan: nodes and edges, joined by plan-local keys.
+  /// extern.cli.source: { file: "graph" }
+  plan: GraphPlan
+) -> GraphResult
+
+/// description: Add one or more labels to one or more issues.
+operation stdlib.label.add(
+  /// description: The resources.
+  /// extern.cli.positional: 0
+  refs: [ ref<any> ],
+
+  /// description: The labels, comma-separated.
+  /// extern.cli.positional: 1
+  labels: [ text ]
+) -> [ LabelChange ]
+
+/// description: Remove one or more labels from one or more issues.
+operation stdlib.label.remove(
+  /// description: The resources.
+  /// extern.cli.positional: 0
+  refs: [ ref<any> ],
+
+  /// description: The labels, comma-separated.
+  /// extern.cli.positional: 1
+  labels: [ text ],
+
+  /// description: Remove every label matching this prefix instead of an exact label (e.g..
+  prefix?: string
+) -> [ LabelChange ]
+
+/// description: List labels for an issue.
+readonly operation stdlib.label.list(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: The issue id.
+  /// extern.cli.positional: 0
+  ref?: ref<any>
+) -> [ text ]
+
+/// description: List all unique labels in the database.
+readonly operation stdlib.label.listAll(
+  /// description: Where to look.
+  scope: Scope
+) -> [ LabelCount ]
+
+/// description: Create a bidirectional relates_to link between issues.
+operation stdlib.dep.relate(
+  /// description: The id1.
+  /// extern.cli.positional: 0
+  a: ref<any>,
+
+  /// description: The id2.
+  /// extern.cli.positional: 1
+  b: ref<any>
+) -> GraphEdge
+
+/// description: Remove a relates_to link between issues.
+operation stdlib.dep.unrelate(
+  /// description: The id1.
+  /// extern.cli.positional: 0
+  a: ref<any>,
+
+  /// description: The id2.
+  /// extern.cli.positional: 1
+  b: ref<any>
+) -> DeleteResult
+
+/// description: Get a value by key.
+readonly operation stdlib.kv.get(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: The key.
+  /// extern.cli.positional: 0
+  key: string
+) -> KvEntry
+
+/// description: Set a key-value pair.
+operation stdlib.kv.set(
+  /// description: The key.
+  /// extern.cli.positional: 0
+  key: string,
+
+  /// description: The value.
+  /// extern.cli.positional: 1
+  value: string
+) -> KvEntry
+
+/// description: Delete a key-value pair.
+operation stdlib.kv.clear(
+  /// description: The key.
+  /// extern.cli.positional: 0
+  key: string
+) -> DeleteResult
+
+/// description: List all key-value pairs.
+readonly operation stdlib.kv.list(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: List only keys starting with this prefix (filtered in SQL where supported).
+  prefix?: string
+) -> [ KvEntry ]
+
+/// description: Print journal records after a sequence number (JSON lines).
+readonly operation stdlib.events.tail(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: With --follow, exit when stdin closes (for parent-process lifecycle tracking).
+  exitOnStdinEof?: bool,
+
+  /// description: Keep printing new records as they are committed (Ctrl-C to stop).
+  follow?: bool,
+
+  /// description: Maximum number of records to return (0 = no limit).
+  limit?: integer,
+
+  /// description: Return records with seq greater than this value.
+  since?: integer
+) -> Page<ChangeEvent>
+
+/// description: Print the entire journal from the beginning (JSON lines).
+readonly operation stdlib.events.export(
+  /// description: Where to look.
+  scope: Scope,
+
+  /// description: Maximum number of records to return (0 = no limit).
+  limit?: integer
+) -> Page<ChangeEvent>
+
+/// description: Set a metadata value only if it still holds the expected one. No bd command calls it today.
+/// extern.cli.hidden: true
+operation stdlib.metadata.compareAndSet(
+  /// description: The resource.
+  ref: ref<any>,
+
+  /// description: The metadata key.
+  key: string,
+
+  /// description: The value it must hold now; absent means it must be unset.
+  expected?: any,
+
+  /// description: The value to set.
+  value: any
+) -> rep<any>
+
+/// description: Show ready work (open, no active blockers).
+operation issue.ready(
+  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  /// description: Atomically claim the first ready issue matching the filters.
+  claim?: bool,
+
+  /// description: Show dependency-aware reasoning for why issues are ready or blocked.
+  explain?: bool,
+
+  /// description: Find molecules ready for gate-resume dispatch.
+  gated?: bool,
+
+  /// description: Include issues with future defer_until timestamps.
+  includeDeferred?: bool,
+
+  /// description: Maximum issues to show (use 0 for unlimited).
+  /// extern.cli.short: n
+  /// extern.cli.default: 100
+  limit?: integer,
+
+  /// description: Filter to steps within a specific molecule.
+  mol?: ref<Molecule>,
+
+  /// description: Display issues as a plain numbered list.
+  plain?: bool,
+
+  /// description: Sort policy: priority (default), hybrid, oldest.
+  /// extern.cli.short: s
+  /// extern.cli.default: "priority"
+  sort?: ReadySort,
+
+  /// description: With --claim: the claim's lease expires this long from now.
+  ttl?: Duration,
+
+  /// description: Projects each resource. The selector flags and the text selector send it (G3).
+  select?: selector
+) -> ResourcePage
+
+/// description: Show blocked issues.
+readonly operation issue.blocked(
+  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  /// description: With --flags: the ids to test, one per line on stdin.
+  /// extern.cli.source: { stdin: true }
+  refs?: [ ref<Issue> ],
+
+  /// description: Print the blocked flag for each id read from stdin (one per line) instead of the listing.
+  flags?: bool,
+
+  /// description: With --flags: the stored blocked column itself, without the external-dependency policy (an unsatisfied external.
+  raw?: bool
+) -> [ BlockedIssue ]
+
+/// description: Show issue database overview and statistics.
+/// extern.cli.aliases: [ "stats" ]
+readonly operation issue.status(
+  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  /// description: Show issues assigned to current user.
+  assigned?: bool,
+
+  /// description: Skip git activity summary (faster).
+  noActivity?: bool,
+
+  /// description: Skip blocked-count computation (faster on large rigs; not supported in proxied-server mode).
+  noBlocked?: bool
+) -> StatusSummary
+
+/// description: Close one or more issues.
+/// extern.cli.aliases: [ "done" ]
+operation issue.close(
+  /// description: The id.
+  /// extern.cli.positional: 0
+  refs?: [ ref<Issue> ],
+
+  /// description: Automatically claim the next highest priority available issue.
+  claimNext?: bool,
+
+  /// description: Auto-advance to next step in molecule.
+  continue?: bool,
+
+  /// description: Force close pinned issues or unsatisfied gates.
+  /// extern.cli.short: f
+  force?: bool,
+
+  /// description: Apply the write only if the issue's current revision equals this value.
+  ifRevision?: Rev,
+
+  /// description: With --continue, show next step but don't claim it.
+  noAuto?: bool,
+
+  /// description: Reason for closing.
+  /// extern.cli.short: r
+  /// extern.cli.source: { file: "reason-file", stdin: true }
+  /// extern.cli.flag: reason
+  /// extern.cli.aliases: [ "comment", "message", "resolution" ]
+  reason?: text,
+
+  /// description: Claude Code session ID (or set CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID env var).
+  session?: text,
+
+  /// description: Show newly unblocked issues after closing.
+  suggestNext?: bool
+) -> [ rep<Issue> ]
+
+/// description: Reopen one or more closed issues.
+operation issue.reopen(
+  /// description: The id.
+  /// extern.cli.positional: 0
+  refs?: [ ref<Issue> ],
+
+  /// description: Apply the write only if the issue's current revision equals this value.
+  ifRevision?: Rev,
+
+  /// description: Reason for reopening.
+  /// extern.cli.short: r
+  reason?: text
+) -> [ rep<Issue> ]
+
+/// description: Assign an issue to someone.
+operation issue.assign(
+  /// description: The issue.
+  /// extern.cli.positional: 0
+  ref: ref<Issue>,
+
+  /// description: Who to assign it to; empty clears it.
+  /// extern.cli.positional: 1
+  assignee: string,
+
+  /// description: Allow overwriting another actor's live in_progress claim (use only for abandoned claims — crashed agent.
+  force?: bool,
+
+  /// description: Apply the write only if the issue's current revision equals this value.
+  ifRevision?: Rev
+) -> rep<Issue>
+
+/// description: Set the priority of an issue.
+operation issue.priority(
+  /// description: The issue.
+  /// extern.cli.positional: 0
+  ref: ref<Issue>,
+
+  /// description: The new priority.
+  /// extern.cli.positional: 1
+  priority: Priority
+) -> rep<Issue>
+
+/// description: Quick capture: create issue and output only ID.
+operation issue.q(
+  /// description: The title.
+  /// extern.cli.positional: 0
+  title?: string,
+
+  /// description: Labels.
+  /// extern.cli.short: l
+  labels?: [ string ],
+
+  /// description: Parent issue ID for hierarchical child (e.g., 'bd-a3f8e9').
+  parent?: ref<Issue>,
+
+  /// description: Priority (0-4 or P0-P4).
+  /// extern.cli.short: p
+  /// extern.cli.default: 2
+  priority?: Priority,
+
+  /// description: Issue type.
+  /// extern.cli.short: t
+  /// extern.cli.default: "task"
+  type?: IssueType
+) -> ref<Issue>
+
+/// description: Append a note to an issue.
+operation issue.note(
+  /// description: The issue.
+  /// extern.cli.positional: 0
+  ref: ref<Issue>,
+
+  /// description: The text to append to its notes.
+  /// extern.cli.positional: 1
+  /// extern.cli.source: { file: "file", stdin: true }
+  text: text
+) -> rep<Issue>
+
+/// description: Defer one or more issues for later.
+operation issue.defer(
+  /// description: The id.
+  /// extern.cli.positional: 0
+  refs?: [ ref<Issue> ],
+
+  /// description: Record why this issue is being deferred (appended to notes).
+  reason?: text,
+
+  /// description: Defer until specific time (e.g., +1h, tomorrow, next monday).
+  until?: Timestamp
+) -> [ rep<Issue> ]
+
+/// description: Undefer one or more issues (restore to open).
+operation issue.undefer(
+  /// description: The id.
+  /// extern.cli.positional: 0
+  refs?: [ ref<Issue> ]
+) -> [ rep<Issue> ]
+
+/// description: Release a claimed issue.
+operation issue.unclaim(
+  /// description: The id.
+  /// extern.cli.positional: 0
+  refs?: [ ref<Issue> ],
+
+  /// description: Release the claim even if held by a different actor (admin/reaper use).
+  force?: bool,
+
+  /// description: Only release if still assigned to this assignee.
+  ifAssignee?: string,
+
+  /// description: Reason for unclaiming.
+  /// extern.cli.short: r
+  reason?: text
+) -> [ rep<Issue> ]
+
+/// description: Refresh the lease on an issue you hold in_progress.
+/// extern.cli.aliases: [ "hb" ]
+operation issue.heartbeat(
+  /// description: The id.
+  /// extern.cli.positional: 0
+  ref: ref<Issue>,
+
+  /// description: The refreshed lease expires this long from now.
+  ttl?: Duration
+) -> rep<Issue>
+
+/// description: Revert stale-lease in_progress issues back to ready (dead-worker recovery).
+operation issue.reclaim(
+  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  /// description: Also reclaim leases granted by ANOTHER replica (unsafe unless that replica is gone; see 'Replicas and leases').
+  anyReplica?: bool,
+
+  /// description: Only reclaim leases that expired at least this long ago (grace window).
+  olderThan?: Duration
+) -> [ rep<Issue> ]
+
+/// description: Promote a wisp to a permanent bead.
+operation issue.promote(
+  /// description: The wisp id.
+  /// extern.cli.positional: 0
+  ref: ref<Issue>,
+
+  /// description: Reason for promotion.
+  /// extern.cli.short: r
+  reason?: text
+) -> rep<Issue>
+
+/// description: Set operational state (creates event + updates label).
+operation issue.setState(
+  /// description: The issue.
+  /// extern.cli.positional: 0
+  ref: ref<Issue>,
+
+  /// description: The dimension and its new value, as `<dimension>=<value>`.
+  /// extern.cli.positional: 1
+  assignment: string,
+
+  /// description: Reason for the state change (recorded in event).
+  reason?: text
+) -> StateChange
+
+/// description: Query the current value of a state dimension.
+readonly operation issue.state(
+  /// description: The issue id.
+  /// extern.cli.positional: 0
+  ref: ref<Issue>,
+
+  /// description: The dimension.
+  /// extern.cli.positional: 1
+  dimension: text
+) -> text
+
+/// description: Delete closed ephemeral beads to reclaim space.
+operation issue.purge(
+  /// description: Actually purge (without this, shows preview).
+  /// extern.cli.short: f
+  force?: bool,
+
+  /// description: Purge at most N beads this run, oldest-closed first (0 = no limit).
+  limit?: integer,
+
+  /// description: Only purge beads closed more than N ago (e.g., 7d, 2w, 30, 36h).
+  olderThan?: Duration,
+
+  /// description: Only purge beads matching ID glob pattern (e.g., *-wisp-*).
+  pattern?: string,
+
+  /// description: Retire every purged id with a permanent tombstone so it can never be created again (see --help).
+  retainIds?: bool,
+
+  /// description: Select every closed row in the wisps table, including --no-history beads (requires --older-than or --pattern).
+  wispsPlane?: bool
+) -> PurgeReport
+
+/// description: Claim an issue for the caller: `bd update --claim`.
+/// extern.cli.modeOf: { of: "stdlib/update", flag: "claim" }
+operation issue.claim(
+  /// description: The issue to claim.
+  /// extern.cli.positional: 0
+  ref: ref<Issue>,
+
+  /// description: The claim's lease expires this long from now, instead of after the default lease length.
+  ttl?: Duration
+) -> rep<Issue>
+
+/// description: How many issues are ready.
+/// extern.cli.hidden: true
+readonly operation issue.readyCount(
+  /// description: Which issues to consider.
+  where?: QueryExpr
+) -> integer
+
+/// description: Show epic completion status.
+readonly operation issue.epic.status(
+  /// description: Show only epics eligible for closure.
+  eligibleOnly?: bool
+) -> [ EpicProgress ]
+
+/// description: Add a dependency.
+operation issue.dep.add(
+  /// description: The issue that depends: the edge's source.
+  /// extern.cli.positional: 0
+  source: ref<Issue>,
+
+  /// description: The issue it depends on: the edge's target.
+  /// extern.cli.positional: 1
+  /// extern.cli.flag: blocked-by
+  /// extern.cli.aliases: [ "depends-on" ]
+  target: ref<Issue>,
+
+  /// description: Read dependency edges from JSONL file, or '-' for stdin.
+  file?: string,
+
+  /// description: On bulk --file adds, skip per-edge cycle checks and the post-add cycle warning.
+  noCycleCheck?: bool,
+
+  /// description: Dependency type (blocks|tracks|related|parent-child|discovered-from|until|caused-by|validates|relates-to|supersedes).
+  /// extern.cli.short: t
+  /// extern.cli.default: "blocks"
+  type?: DependencyType
+) -> rep<Dependency>
+
+/// description: Remove a dependency.
+/// extern.cli.aliases: [ "dep rm" ]
+operation issue.dep.remove(
+  /// description: The issue that depends: the edge's source.
+  /// extern.cli.positional: 0
+  source: ref<Issue>,
+
+  /// description: The issue it depended on: the edge's target.
+  /// extern.cli.positional: 1
+  target: ref<Issue>
+) -> DeleteResult
+
+/// description: List dependencies or dependents of one or more issues.
+readonly operation issue.dep.list(
+  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  /// description: The issue id.
+  /// extern.cli.positional: 0
+  refs?: [ ref<Issue> ],
+
+  /// description: Direction: 'down' (dependencies), 'up' (dependents).
+  /// extern.cli.default: "down"
+  direction?: DepDirection
+) -> [ rep<Dependency> ]
+
+/// description: Show dependency tree.
+readonly operation issue.dep.tree(
+  /// description: The issue id.
+  /// extern.cli.positional: 0
+  ref?: ref<Issue>,
+
+  /// description: Tree direction: 'down' (dependencies), 'up' (dependents), or 'both'.
+  direction?: DepDirection,
+
+  /// description: Maximum tree depth to display (safety limit).
+  /// extern.cli.short: d
+  /// extern.cli.default: 50
+  maxDepth?: integer,
+
+  /// description: Show dependent tree (deprecated: use --direction=up).
+  reverse?: bool,
+
+  /// description: Deprecated no-op: accepted and ignored.
+  showAllPaths?: bool,
+
+  /// description: Filter to only show issues with this status (open, in_progress, blocked, deferred, closed).
+  status?: IssueStatus
+) -> [ DependencyTreeNode ]
+
+/// description: Detect dependency cycles.
+readonly operation issue.dep.cycles(
+  /// description: Also walk 'tracks' edges: reports every cycle the default walk finds plus cycles that close through a tracks edge.
+  /// extern.cli.hidden: true
+  includeTracks?: bool,
+
+  /// description: Maximum cycles to print (0 = no limit).
+  /// extern.cli.default: 50
+  limit?: integer
+) -> [ [ ref<Issue> ] ]
+
+/// description: How many dependency edges match.
+/// extern.cli.hidden: true
+readonly operation issue.dep.count(
+  /// description: Which edges to count.
+  where?: QueryExpr
+) -> integer
+
+/// description: Create a gate that blocks an issue.
+operation issue.gate.create(
+  /// description: Condition identifier (run ID, PR number, etc.).
+  awaitId?: string,
+
+  /// description: Issue ID to block (required).
+  blocks?: ref<Issue>,
+
+  /// description: Reason for the gate.
+  /// extern.cli.short: r
+  reason?: text,
+
+  /// description: GitHub repository the gh:run/gh:pr condition is checked in (OWNER/REPO or HOST/OWNER/REPO).
+  repo?: string,
+
+  /// description: Timeout duration (e.g., 2h, 30m).
+  timeout?: Duration,
+
+  /// description: Custom gate title (default: 'Gate: <type>').
+  title?: string,
+
+  /// description: Gate type (human, timer, gh:run, gh:pr).
+  /// extern.cli.short: t
+  /// extern.cli.default: "human"
+  type?: GateType
+) -> rep<Gate>
+
+/// description: List gate issues.
+readonly operation issue.gate.list(
+  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  /// description: The issue id.
+  /// extern.cli.positional: 0
+  ref?: ref<Issue>,
+
+  /// description: Limit results (default 50).
+  /// extern.cli.short: n
+  /// extern.cli.default: 50
+  limit?: integer
+) -> ResourcePage
+
+/// description: Evaluate gates and close resolved ones.
+operation issue.gate.check(
+  /// description: Escalate failed/expired gates.
+  /// extern.cli.short: e
+  escalate?: bool,
+
+  /// description: Limit results (default 100).
+  /// extern.cli.short: l
+  /// extern.cli.default: 100
+  limit?: integer,
+
+  /// description: Gate type to check (gh, gh:run, gh:pr, timer, bead, all).
+  /// extern.cli.short: t
+  type?: GateCheckScope
+) -> [ GateCheck ]
+
+/// description: Add a waiter to a gate.
+operation issue.gate.addWaiter(
+  /// description: The gate id.
+  /// extern.cli.positional: 0
+  gate: ref<Gate>,
+
+  /// description: The waiter.
+  /// extern.cli.positional: 1
+  waiter: text
+) -> rep<Gate>
+
+/// description: Delete a molecule without creating a digest.
+operation issue.mol.burn(
+  /// description: The molecule id.
+  /// extern.cli.positional: 0
+  refs: [ ref<Molecule> ],
+
+  /// description: Skip confirmation prompt.
+  force?: bool,
+
+  /// description: Alias for --force (skip confirmation).
+  /// extern.cli.short: y
+  /// extern.cli.hidden: true
+  yes?: bool
+) -> [ DeleteOutcome ]
+
+/// description: Show current position in molecule workflow.
+readonly operation issue.mol.current(
+  /// description: The molecule id.
+  /// extern.cli.positional: 0
+  ref?: ref<Molecule>,
+
+  /// description: Show molecules for a specific agent/assignee.
+  for?: text,
+
+  /// description: Maximum number of steps to display (0 = auto, use 'all' threshold).
+  limit?: integer
+) -> [ MoleculeProgress ]
+
+/// description: Extract a formula from an existing epic.
+operation issue.mol.distill(
+  /// description: The epic id.
+  /// extern.cli.positional: 0
+  epic: ref<Epic>,
+
+  /// description: The formula name.
+  /// extern.cli.positional: 1
+  formula?: string,
+
+  /// description: Replace value with {{variable}} placeholder (variable=value).
+  var?: [ string ]
+) -> Formula
+
+/// description: Show molecule progress summary.
+readonly operation issue.mol.progress(
+  /// description: The molecule id.
+  /// extern.cli.positional: 0
+  ref?: ref<Molecule>
+) -> MoleculeStats
+
+/// description: Compress molecule execution into a digest.
+operation issue.mol.squash(
+  /// description: The molecule id.
+  /// extern.cli.positional: 0
+  ref: ref<Molecule>,
+
+  /// description: Don't delete ephemeral children after squash.
+  keepChildren?: bool,
+
+  /// description: Agent-provided summary (bypasses auto-generation).
+  summary?: text
+) -> rep<Issue>
+
+/// description: Advance a molecule to its next step. No bd command calls it today.
+/// extern.cli.hidden: true
+operation issue.mol.advance(
+  /// description: The molecule.
+  ref: ref<Molecule>
+) -> rep<Molecule>
+
+/// description: Store a persistent memory.
+operation memory.remember(
+  /// description: What to remember.
+  /// extern.cli.positional: 0
+  text: markdown,
+
+  /// description: Store even when the write would cross the memories.budget-chars corpus budget (no effect when the budget is unset).
+  force?: bool,
+
+  /// description: Explicit key for the memory (auto-generated from content if not set).
+  key?: string
+) -> rep<Memory>
+
+/// description: Remove a persistent memory.
+operation memory.forget(
+  /// description: The memory's key.
+  /// extern.cli.positional: 0
+  key: string
+) -> DeleteResult
+
+/// description: List or search persistent memories.
+readonly operation memory.memories(
+  /// description: The search.
+  /// extern.cli.positional: 0
+  search?: string
+) -> [ MemorySummary ]
+
+/// description: Retrieve a specific memory.
+readonly operation memory.recall(
+  /// description: The memory's key.
+  /// extern.cli.positional: 0
+  key: string
+) -> MemoryView
+
+/// description: Output AI-optimized workflow context.
+readonly operation memory.prime(
+  /// description: Output default content (ignores PRIME.md override).
+  export?: bool,
+
+  /// description: Force full CLI output (ignore MCP detection).
+  full?: bool,
+
+  /// description: Wrap output in the SessionStart hook JSON envelope (Claude Code, Gemini CLI, Codex).
+  hookJson?: bool,
+
+  /// description: Cap injected persistent memories to N entries (0 = unlimited; falls back to the prime.max-memories config key).
+  maxMemories?: integer,
+
+  /// description: Cap the total bytes of injected memory entries, at whole-memory boundaries.
+  maxMemoryChars?: integer,
+
+  /// description: Force MCP mode (minimal output).
+  mcp?: bool,
+
+  /// description: Output only persistent memories for compact hook contexts.
+  memoriesOnly?: bool,
+
+  /// description: Omit the persistent memories section (ignored when --memories-only is set, which wins).
+  noMemories?: bool,
+
+  /// description: Stealth mode (no git operations, flush only).
+  stealth?: bool
+) -> Prime
+
+/// description: Check database connectivity.
+readonly operation ops.ping() -> HealthReport
+
+/// description: Recompute is_blocked for all issues (repairs stale flags after a pull).
+operation ops.recomputeBlocked() -> RecomputeReport
+
+/// description: List all configuration.
+readonly operation ops.config.list() -> [ ConfigEntry ]
+
+/// description: Get a configuration value.
+readonly operation ops.config.get(
+  /// description: The setting's key.
+  /// extern.cli.positional: 0
+  key: string
+) -> ConfigEntry
+
+/// description: Set a configuration value.
+operation ops.config.set(
+  /// description: The setting's key.
+  /// extern.cli.positional: 0
+  key: string,
+
+  /// description: The value.
+  /// extern.cli.positional: 1
+  value: string,
+
+  /// description: Allow writing secret keys to git-tracked config files (use with caution).
+  forceGitTracked?: bool
+) -> ConfigEntry
+
+/// description: Delete a configuration value.
+operation ops.config.unset(
+  /// description: The setting's key.
+  /// extern.cli.positional: 0
+  key: string
+) -> ConfigUnset
+
+/// description: The resources found, in request order, and the refs that did not resolve.
+type ShowResult = {
+  /// description: The resolved resources, each tagged with the ref passed.
+  found: [ ShowHit ],
+
+  /// description: The refs that did not resolve: absent, or retired.
+  missing: [ MissingRef ]
+}
+
+/// description: One resolved resource in a `show` answer.
+type ShowHit = {
+  /// description: The ref the caller passed. An alias stays as typed; `resource.id` is the canonical id.
+  ref: ref<any>,
+
+  /// description: The resource, projected by `select`.
+  resource: ProjectedResource
+}
+
+/// description: What happened to one id in a `stdlib.update` call.
+type UpdateOutcome = {
+  /// description: The id this outcome is for, as the caller passed it.
+  ref: ref<any>,
+
+  /// description: What happened to the id.
+  status: "updated" | "not-found" | "blocked" | "failed",
+
+  /// description: The id's revision after the call, when `updated`.
+  rev?: Rev,
+
+  /// description: Why, when `blocked` (for example `precondition-failed`) or `not-found` (`retired` for a tombstone).
+  reason?: string,
+
+  /// description: The fault this id's write raised, when `failed`.
+  problem?: Problem
+}
+
+/// description: How many resources match, in all and optionally per group.
+type ResourceCount = {
+  /// description: How many match.
+  total: integer,
+
+  /// description: One entry per distinct value of `groupBy`; absent when the count is not grouped.
+  groups?: [ CountGroup ]
+}
+
+/// description: One group in a grouped count.
+type CountGroup = {
+  /// description: The value at the `groupBy` field; absent for the resources that have none.
+  key?: any,
+
+  /// description: How many resources have it.
+  count: integer
+}
+
+/// description: One resource type the scope knows.
+type TypeSummary = {
+  /// description: The type path, such as `issue/Bug`.
+  type: PathString,
+
+  /// description: The type's one-line description.
+  about?: text,
+
+  /// description: The types it extends, nearest first.
+  supertypes?: [ PathString ],
+
+  /// description: True for a type no resource can have directly, such as `issue/Dependency`.
+  abstract?: bool,
+
+  /// description: How many live resources have it, when the scope counts them.
+  count?: integer
+}
+
+/// description: What happened to one label on one resource.
+type LabelChange = {
+  /// description: The resource.
+  target: ref<any>,
+
+  /// description: The label.
+  label: text,
+
+  /// description: What changed. `unchanged` means it already had the label, or never had it.
+  change: "added" | "removed" | "unchanged"
+}
+
+/// description: One label and how many resources carry it.
+type LabelCount = {
+  /// description: The label.
+  label: text,
+
+  /// description: How many live resources carry it.
+  count: integer
+}
+
+/// description: Resources to create and the relationships between them, joined by plan-local keys.
+type GraphPlan = {
+  /// description: The resources to create.
+  nodes: [ GraphPlanNode ],
+
+  /// description: The relationships to create, each end a key from `nodes` or an existing id.
+  edges: [ GraphPlanEdge ]
+}
+
+/// description: One resource to create in a graph plan.
+type GraphPlanNode = {
+  /// description: The plan-local key; edges and the answer name the node by it.
+  key: string,
+
+  /// description: The resource type, such as `issue/Task`.
+  type: PathString,
+
+  /// description: The resource body.
+  body: any,
+
+  /// description: The resource's metadata.
+  metadata?: Metadata
+}
+
+/// description: One relationship to create in a graph plan.
+type GraphPlanEdge = {
+  /// description: The relationship type, such as `issue/Blocks`.
+  type: PathString,
+
+  /// description: The source end: a node key, or the id of an existing resource.
+  source: string,
+
+  /// description: The target end: a node key, or the id of an existing resource.
+  target: string,
+
+  /// description: The relationship's metadata.
+  metadata?: Metadata
+}
+
+/// description: What a graph plan created: each node key with the id it got.
+type GraphResult = {
+  /// description: Each node key, with the id it got.
+  ids: { ...: ref<any> },
+
+  /// description: The relationships created, in plan order.
+  edges: [ ref<any> ]
+}
+
+/// description: An issue's priority, 0 (P0, the highest) to 4.
+/// jsonschema: { minimum: 0, maximum: 4 }
+type Priority is integer
+
+/// description: An issue's status label, such as `open` or `in_progress`; the provider may define more.
+/// jsonschema: { minLength: 1 }
+type IssueStatus is string
+
+/// description: The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).
+type IssueType =
+  "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "spike" | "story" | "milestone"
+  | "message" | "molecule" | "gate" | "event"
+
+/// description: The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/Blocks`).
+type DependencyType =
+  "blocks" | "conditional-blocks" | "waits-for" | "parent-child" | "related" | "discovered-from"
+  | "replies-to" | "relates-to" | "duplicates" | "supersedes" | "authored-by" | "assigned-to"
+  | "approved-by" | "attests" | "tracks" | "until" | "caused-by" | "validates" | "delegated-from"
+
+/// description: Which way to walk dependencies: `down` to what an issue depends on, `up` to what depends on it.
+type DepDirection = "down" | "up" | "both"
+
+/// description: What a gate waits for.
+type GateType = "human" | "timer" | "gh:run" | "gh:pr" | "mail"
+
+/// description: Which gates a check evaluates; `gh` is both GitHub kinds, `bead` a gate waiting on an issue.
+type GateCheckScope = "gh" | "gh:run" | "gh:pr" | "timer" | "bead" | "all"
+
+/// description: How ready work is ordered.
+type ReadySort = "priority" | "hybrid" | "oldest"
+
+/// description: An ephemeral issue's kind, which sets how long it lives before compaction.
+type WispType = "heartbeat" | "ping" | "patrol" | "gc_report" | "recovery" | "error" | "escalation"
+
+/// description: An issue that is blocked, and what blocks it.
+type BlockedIssue = {
+  /// description: The issue.
+  issue: rep<Issue>,
+
+  /// description: The open issues it waits on.
+  blockedBy: [ ref<Issue> ]
+}
+
+/// description: How many issues there are, by status and by kind.
+type StatusSummary = {
+  /// description: Every issue, of every status.
+  total: integer,
+
+  /// description: How many have each status, keyed by status label.
+  byStatus: { ...: integer },
+
+  /// description: How many are ready to work; absent when blocking was not computed.
+  ready?: integer,
+
+  /// description: How many are blocked; absent when blocking was not computed.
+  blocked?: integer,
+
+  /// description: How many are pinned.
+  pinned: integer,
+
+  /// description: How many epics have every child closed.
+  epicsCloseable: integer,
+
+  /// description: How many are gates, of any status.
+  gates: integer,
+
+  /// description: How many are templates, of any status.
+  templates: integer,
+
+  /// description: The mean time from create to close, in hours.
+  averageLeadTimeHours?: number
+}
+
+/// description: One state dimension's change on an issue.
+type StateChange = {
+  /// description: The issue.
+  issue: ref<Issue>,
+
+  /// description: The dimension, such as `patrol`.
+  dimension: text,
+
+  /// description: The value before; absent when the dimension was unset.
+  before?: text,
+
+  /// description: The value now.
+  after: text,
+
+  /// description: The event that records the change.
+  event?: ref<Event>
+}
+
+/// description: An epic and how far its children are.
+type EpicProgress = {
+  /// description: The epic.
+  epic: rep<Epic>,
+
+  /// description: How many children it has.
+  totalChildren: integer,
+
+  /// description: How many of them are closed.
+  closedChildren: integer,
+
+  /// description: True when every child is closed, so the epic can close.
+  closeable: bool
+}
+
+/// description: One row of a dependency tree, depth first.
+type DependencyTreeNode = {
+  /// description: The issue at this row.
+  issue: rep<Issue>,
+
+  /// description: Its depth; the root is 0.
+  depth: integer,
+
+  /// description: The issue one level up; absent on the root.
+  parent?: ref<Issue>,
+
+  /// description: The dependency type of the edge from the parent.
+  edge?: DependencyType,
+
+  /// description: True when the walk stopped here at its depth limit.
+  truncated?: bool,
+
+  /// description: True on a row for an issue already shown earlier; it has no rows below it.
+  repeated?: bool
+}
+
+/// description: What one gate check found.
+type GateCheck = {
+  /// description: The gate.
+  gate: ref<Gate>,
+
+  /// description: The outcome.
+  result: "cleared" | "pending" | "expired" | "error",
+
+  /// description: Why, in words, when the gate did not clear.
+  detail?: text
+}
+
+/// description: Where a molecule's work stands, step by step.
+type MoleculeProgress = {
+  /// description: The molecule.
+  molecule: ref<Molecule>,
+
+  /// description: Its title.
+  title: text,
+
+  /// description: Who it is assigned to.
+  assignee?: string,
+
+  /// description: The step in progress.
+  current?: ref<Issue>,
+
+  /// description: The next step to work.
+  next?: ref<Issue>,
+
+  /// description: Every step, in order.
+  steps: [ MoleculeStep ],
+
+  /// description: How many steps are closed.
+  completed: integer,
+
+  /// description: How many steps there are.
+  total: integer
+}
+
+/// description: One step of a molecule and where it stands.
+type MoleculeStep = {
+  /// description: The step.
+  issue: ref<Issue>,
+
+  /// description: Where it stands.
+  state: "done" | "current" | "ready" | "blocked" | "pending"
+}
+
+/// description: A molecule's progress as counts.
+type MoleculeStats = {
+  /// description: The molecule.
+  molecule: ref<Molecule>,
+
+  /// description: Its title.
+  title: text,
+
+  /// description: How many steps there are.
+  total: integer,
+
+  /// description: How many are closed.
+  completed: integer,
+
+  /// description: How many are in progress.
+  inProgress: integer,
+
+  /// description: The first step in progress.
+  current?: ref<Issue>,
+
+  /// description: When the first step closed.
+  firstClosedAt?: Timestamp,
+
+  /// description: When the last step closed.
+  lastClosedAt?: Timestamp
+}
+
+/// description: A reusable formula, distilled from a molecule.
+type Formula = {
+  /// description: The formula's name.
+  name: text,
+
+  /// description: The formula's source text.
+  source: text
+}
+
+/// description: The context an agent loads at the start of a session.
+type Prime = {
+  /// description: The context, as Markdown.
+  context: markdown
+}
+
+/// description: What unsetting a setting did.
+type ConfigUnset = {
+  /// description: The setting's key.
+  key: ConfigKey,
+
+  /// description: True when it was set before.
+  removed: bool
+}

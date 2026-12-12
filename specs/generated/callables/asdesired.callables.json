@@ -1,0 +1,4142 @@
+{
+  "pack": "asdesired",
+  "callables": [
+    {
+      "path": "stdlib/show",
+      "operation": "show",
+      "safe": true,
+      "idempotent": true,
+      "cli": "show",
+      "summary": "Show issue details",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "refs",
+          "type": "[ ref<any> ]",
+          "required": false
+        },
+        {
+          "name": "current",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "asOf",
+          "type": "Rev",
+          "required": false
+        },
+        {
+          "name": "select",
+          "type": "selector",
+          "required": false
+        }
+      ],
+      "returns": "ShowResult",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "aliases": [
+              "view"
+            ],
+            "name": "show",
+            "mount": "/",
+            "parameters": {
+              "refs": {
+                "positional": 0,
+                "flag": "id"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/list",
+      "operation": "list",
+      "safe": true,
+      "idempotent": true,
+      "cli": "list",
+      "summary": "List issues",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        },
+        {
+          "name": "sort",
+          "type": "[ SortKey ]",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "select",
+          "type": "selector",
+          "required": false
+        }
+      ],
+      "returns": "ResourcePage",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "list",
+            "mount": "/",
+            "parameters": {
+              "where": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              },
+              "limit": {
+                "short": "n",
+                "default": 50
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/query",
+      "operation": "query",
+      "safe": true,
+      "idempotent": true,
+      "cli": "query",
+      "summary": "Query issues using a simple query language",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "q",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "sort",
+          "type": "[ SortKey ]",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "all",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "select",
+          "type": "selector",
+          "required": false
+        }
+      ],
+      "returns": "ResourcePage",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "query",
+            "mount": "/",
+            "parameters": {
+              "q": {
+                "positional": 0
+              },
+              "limit": {
+                "short": "n",
+                "default": 50
+              },
+              "all": {
+                "short": "a"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/count",
+      "operation": "count",
+      "safe": true,
+      "idempotent": true,
+      "cli": "count",
+      "summary": "Count issues matching filters",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        },
+        {
+          "name": "groupBy",
+          "type": "FieldPath",
+          "required": false
+        }
+      ],
+      "returns": "ResourceCount",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "count",
+            "mount": "/",
+            "parameters": {
+              "where": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/create",
+      "operation": "create",
+      "safe": false,
+      "idempotent": false,
+      "cli": "create",
+      "summary": "Create a new issue (or batch from markdown/graph JSON)",
+      "parameters": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "acceptance",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "allowEmptyDescription",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "appendNotes",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "assignee",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "context",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "defer",
+          "type": "Timestamp",
+          "required": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "design",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "due",
+          "type": "Timestamp",
+          "required": false
+        },
+        {
+          "name": "ephemeral",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "estimate",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "eventActor",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "eventCategory",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "eventPayload",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "eventTarget",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "externalRef",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "file",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "labels",
+          "type": "[ string ]",
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": "Metadata",
+          "required": false
+        },
+        {
+          "name": "molType",
+          "type": "MolType",
+          "required": false
+        },
+        {
+          "name": "noHistory",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "noInheritLabels",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "parent",
+          "type": "ref<Issue>",
+          "required": false
+        },
+        {
+          "name": "priority",
+          "type": "Priority",
+          "required": false
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "silent",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "skills",
+          "type": "[ text ]",
+          "required": false
+        },
+        {
+          "name": "specId",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "status",
+          "type": "IssueStatus",
+          "required": false
+        },
+        {
+          "name": "storageClass",
+          "type": "\"versioned\" | \"unversioned\" | \"ephemeral\"",
+          "required": false
+        },
+        {
+          "name": "type",
+          "type": "IssueType",
+          "required": false
+        },
+        {
+          "name": "validate",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "waitsFor",
+          "type": "ref<Issue>",
+          "required": false
+        },
+        {
+          "name": "waitsForGate",
+          "type": "\"all-children\" | \"any-children\"",
+          "required": false
+        },
+        {
+          "name": "wispType",
+          "type": "WispType",
+          "required": false
+        }
+      ],
+      "returns": "rep<any>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "aliases": [
+              "new"
+            ],
+            "name": "create",
+            "mount": "/",
+            "parameters": {
+              "title": {
+                "positional": 0,
+                "flag": "title"
+              },
+              "assignee": {
+                "short": "a"
+              },
+              "defer": {
+                "hidden": true
+              },
+              "description": {
+                "short": "d",
+                "source": {
+                  "file": "body-file",
+                  "stdin": true
+                },
+                "flag": "description",
+                "aliases": [
+                  "body",
+                  "message"
+                ]
+              },
+              "design": {
+                "source": {
+                  "file": "design-file"
+                },
+                "flag": "design"
+              },
+              "estimate": {
+                "short": "e"
+              },
+              "file": {
+                "short": "f"
+              },
+              "labels": {
+                "short": "l",
+                "aliases": [
+                  "label"
+                ]
+              },
+              "priority": {
+                "short": "p",
+                "default": 2
+              },
+              "status": {
+                "short": "s"
+              },
+              "type": {
+                "short": "t",
+                "default": "task"
+              },
+              "waitsForGate": {
+                "default": "all-children"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/update",
+      "operation": "update",
+      "safe": false,
+      "idempotent": false,
+      "cli": "update",
+      "summary": "Update one or more issues",
+      "parameters": [
+        {
+          "name": "refs",
+          "type": "[ ref<any> ]",
+          "required": false
+        },
+        {
+          "name": "acceptance",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "addLabel",
+          "type": "[ string ]",
+          "required": false
+        },
+        {
+          "name": "allowEmptyDescription",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "appendNotes",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "assignee",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "awaitId",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "clearNotes",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "defer",
+          "type": "Timestamp",
+          "required": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "design",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "due",
+          "type": "Timestamp",
+          "required": false
+        },
+        {
+          "name": "ephemeral",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "estimate",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "externalRef",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "history",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "ifAssignee",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "ifRevision",
+          "type": "Rev",
+          "required": false
+        },
+        {
+          "name": "ifStatus",
+          "type": "IssueStatus",
+          "required": false
+        },
+        {
+          "name": "metadata",
+          "type": "Metadata",
+          "required": false
+        },
+        {
+          "name": "noHistory",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "parent",
+          "type": "ref<Issue>",
+          "required": false
+        },
+        {
+          "name": "persistent",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "priority",
+          "type": "Priority",
+          "required": false
+        },
+        {
+          "name": "removeLabel",
+          "type": "[ string ]",
+          "required": false
+        },
+        {
+          "name": "session",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "setLabels",
+          "type": "[ string ]",
+          "required": false
+        },
+        {
+          "name": "setMetadata",
+          "type": "[ string ]",
+          "required": false
+        },
+        {
+          "name": "specId",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "status",
+          "type": "IssueStatus",
+          "required": false
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "type",
+          "type": "IssueType",
+          "required": false
+        },
+        {
+          "name": "unsetMetadata",
+          "type": "[ string ]",
+          "required": false
+        }
+      ],
+      "returns": "[ UpdateOutcome ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "update",
+            "mount": "/",
+            "parameters": {
+              "refs": {
+                "positional": 0
+              },
+              "acceptance": {
+                "aliases": [
+                  "acceptance-criteria"
+                ]
+              },
+              "addLabel": {
+                "short": "l"
+              },
+              "assignee": {
+                "short": "a"
+              },
+              "defer": {
+                "hidden": true
+              },
+              "description": {
+                "short": "d",
+                "source": {
+                  "file": "body-file",
+                  "stdin": true
+                },
+                "flag": "description",
+                "aliases": [
+                  "body",
+                  "message"
+                ]
+              },
+              "design": {
+                "source": {
+                  "file": "design-file"
+                },
+                "flag": "design"
+              },
+              "estimate": {
+                "short": "e"
+              },
+              "priority": {
+                "short": "p"
+              },
+              "status": {
+                "short": "s"
+              },
+              "type": {
+                "short": "t"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/delete",
+      "operation": "delete",
+      "safe": false,
+      "idempotent": false,
+      "cli": "delete",
+      "summary": "Delete one or more issues and clean up references",
+      "parameters": [
+        {
+          "name": "refs",
+          "type": "[ ref<any> ]",
+          "required": true
+        },
+        {
+          "name": "cascade",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "ifRevision",
+          "type": "Rev",
+          "required": false
+        }
+      ],
+      "returns": "[ DeleteOutcome ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "delete",
+            "mount": "/",
+            "parameters": {
+              "refs": {
+                "positional": 0,
+                "source": {
+                  "file": "from-file"
+                }
+              },
+              "force": {
+                "short": "f"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/search",
+      "operation": "search",
+      "safe": true,
+      "idempotent": true,
+      "cli": "search",
+      "summary": "Search issues by text query",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "reverse",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "sort",
+          "type": "[ SortKey ]",
+          "required": false
+        }
+      ],
+      "returns": "ResourcePage",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "search",
+            "mount": "/",
+            "parameters": {
+              "where": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              },
+              "text": {
+                "positional": 0,
+                "flag": "query"
+              },
+              "limit": {
+                "short": "n",
+                "default": 50
+              },
+              "reverse": {
+                "short": "r"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/stale",
+      "operation": "stale",
+      "safe": true,
+      "idempotent": true,
+      "cli": "stale",
+      "summary": "Show stale issues (not updated recently)",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        },
+        {
+          "name": "days",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "returns": "ResourcePage",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "stale",
+            "mount": "/",
+            "parameters": {
+              "where": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              },
+              "days": {
+                "short": "d",
+                "default": 30
+              },
+              "limit": {
+                "short": "n",
+                "default": 50
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/duplicates",
+      "operation": "duplicates",
+      "safe": false,
+      "idempotent": false,
+      "cli": "duplicates",
+      "summary": "Find and optionally merge duplicate issues",
+      "parameters": [
+        {
+          "name": "autoMerge",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "[ DuplicateGroup ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "duplicates",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/findDuplicates",
+      "operation": "findDuplicates",
+      "safe": true,
+      "idempotent": true,
+      "cli": "find-duplicates",
+      "summary": "Find semantically similar issues using text analysis or AI",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "method",
+          "type": "\"mechanical\" | \"ai\"",
+          "required": false
+        },
+        {
+          "name": "model",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "threshold",
+          "type": "number",
+          "required": false
+        }
+      ],
+      "returns": "[ SimilarPair ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "aliases": [
+              "find-dups"
+            ],
+            "name": "find-duplicates",
+            "mount": "/",
+            "parameters": {
+              "where": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              },
+              "limit": {
+                "short": "n",
+                "default": 50
+              },
+              "method": {
+                "default": "mechanical"
+              },
+              "threshold": {
+                "default": 0.5
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/lint",
+      "operation": "lint",
+      "safe": true,
+      "idempotent": true,
+      "cli": "lint",
+      "summary": "Check issues for missing template sections",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        },
+        {
+          "name": "refs",
+          "type": "[ ref<any> ]",
+          "required": false
+        }
+      ],
+      "returns": "[ LintResult ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "lint",
+            "mount": "/",
+            "parameters": {
+              "where": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              },
+              "refs": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/graph",
+      "operation": "graph",
+      "safe": true,
+      "idempotent": true,
+      "cli": "graph",
+      "summary": "Display issue dependency graph",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "ref",
+          "type": "ref<any>",
+          "required": false
+        },
+        {
+          "name": "all",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "dot",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "html",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "open",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "Subgraph",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "graph",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/history",
+      "operation": "history",
+      "safe": true,
+      "idempotent": true,
+      "cli": "history",
+      "summary": "Show version history for an issue",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "ref",
+          "type": "ref<any>",
+          "required": true
+        },
+        {
+          "name": "events",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "returns": "ResourcePage",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "history",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/versions",
+      "operation": "versions",
+      "safe": true,
+      "idempotent": true,
+      "cli": "versions",
+      "summary": "List the recorded versions of a bead",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "ref",
+          "type": "ref<any>",
+          "required": true
+        }
+      ],
+      "returns": "ResourcePage",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "versions",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/types",
+      "operation": "types",
+      "safe": true,
+      "idempotent": true,
+      "cli": "types",
+      "summary": "List valid issue types",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "sections",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "[ TypeSummary ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "types",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/comment",
+      "operation": "comment",
+      "safe": false,
+      "idempotent": false,
+      "cli": "comment",
+      "summary": "Add a comment to an issue",
+      "parameters": [
+        {
+          "name": "target",
+          "type": "ref<any>",
+          "required": true
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "returns": "rep<Comment>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "aliases": [
+              "comments add"
+            ],
+            "name": "comment",
+            "mount": "/",
+            "parameters": {
+              "target": {
+                "positional": 0
+              },
+              "body": {
+                "positional": 1,
+                "source": {
+                  "file": "file",
+                  "stdin": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/comments",
+      "operation": "comments",
+      "safe": true,
+      "idempotent": true,
+      "cli": "comments",
+      "summary": "View or manage comments on an issue",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "ref",
+          "type": "ref<any>",
+          "required": false
+        }
+      ],
+      "returns": "[ rep<Comment> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "comments",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/tag",
+      "operation": "tag",
+      "safe": false,
+      "idempotent": false,
+      "cli": "tag",
+      "summary": "Add a label to an issue",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<any>",
+          "required": true
+        },
+        {
+          "name": "label",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "returns": "LabelChange",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "tag",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              },
+              "label": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/edit",
+      "operation": "edit",
+      "safe": false,
+      "idempotent": false,
+      "cli": "edit",
+      "summary": "Edit an issue field in $EDITOR",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<any>",
+          "required": false
+        },
+        {
+          "name": "acceptance",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "description",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "design",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "notes",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "title",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "rep<any>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "edit",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/link",
+      "operation": "link",
+      "safe": false,
+      "idempotent": false,
+      "cli": "link",
+      "summary": "Link two issues with a dependency",
+      "parameters": [
+        {
+          "name": "source",
+          "type": "ref<any>",
+          "required": true
+        },
+        {
+          "name": "target",
+          "type": "ref<any>",
+          "required": true
+        },
+        {
+          "name": "type",
+          "type": "DependencyType",
+          "required": false
+        }
+      ],
+      "returns": "GraphEdge",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "link",
+            "mount": "/",
+            "parameters": {
+              "source": {
+                "positional": 0
+              },
+              "target": {
+                "positional": 1
+              },
+              "type": {
+                "short": "t",
+                "default": "blocks"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/children",
+      "operation": "children",
+      "safe": true,
+      "idempotent": true,
+      "cli": "children",
+      "summary": "List child beads of a parent",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "parent",
+          "type": "ref<any>",
+          "required": true
+        }
+      ],
+      "returns": "ResourcePage",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "children",
+            "mount": "/",
+            "parameters": {
+              "parent": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/orphans",
+      "operation": "orphans",
+      "safe": false,
+      "idempotent": false,
+      "cli": "orphans",
+      "summary": "Identify orphaned issues (referenced in commits but still open)",
+      "parameters": [
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        },
+        {
+          "name": "details",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "fix",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "ResourcePage",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "orphans",
+            "mount": "/",
+            "parameters": {
+              "where": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              },
+              "fix": {
+                "short": "f"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/export",
+      "operation": "export",
+      "safe": true,
+      "idempotent": true,
+      "cli": "export",
+      "summary": "Export issues to JSONL format",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        },
+        {
+          "name": "excludeOwner",
+          "type": "[ string ]",
+          "required": false
+        },
+        {
+          "name": "includeMemories",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "noMemories",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "revisions",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "scrub",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "verbose",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "[ ExportRecord ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "export",
+            "mount": "/",
+            "parameters": {
+              "where": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              },
+              "noMemories": {
+                "hidden": true
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/import",
+      "operation": "import",
+      "safe": false,
+      "idempotent": false,
+      "cli": "import",
+      "summary": "Import issues from a JSONL file or stdin into the database",
+      "parameters": [
+        {
+          "name": "data",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "allowStale",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "dedup",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "ImportAck",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "import",
+            "mount": "/",
+            "parameters": {
+              "data": {
+                "source": {
+                  "file": "input",
+                  "stdin": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/batch",
+      "operation": "batch",
+      "safe": false,
+      "idempotent": false,
+      "cli": "batch",
+      "summary": "Run multiple write operations in a single database transaction",
+      "parameters": [
+        {
+          "name": "items",
+          "type": "[ BatchItem ]",
+          "required": true
+        },
+        {
+          "name": "atomic",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "returns": "[ BatchResult ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "batch",
+            "mount": "/",
+            "parameters": {
+              "items": {
+                "source": {
+                  "file": "file",
+                  "stdin": true
+                }
+              },
+              "atomic": {
+                "default": true
+              },
+              "message": {
+                "short": "m"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/relationships",
+      "operation": "relationships",
+      "safe": true,
+      "idempotent": true,
+      "cli": "relationships",
+      "summary": "The relationships around resources",
+      "parameters": [
+        {
+          "name": "refs",
+          "type": "[ ref<any> ]",
+          "required": true
+        },
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        }
+      ],
+      "returns": "[ GraphEdge ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "hidden": true,
+            "name": "relationships",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/createGraph",
+      "operation": "createGraph",
+      "safe": false,
+      "idempotent": false,
+      "summary": "Create resources and the relationships between them as one act: `bd create --graph`",
+      "parameters": [
+        {
+          "name": "plan",
+          "type": "GraphPlan",
+          "required": true
+        }
+      ],
+      "returns": "GraphResult",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "modeOf": {
+              "of": "stdlib/create",
+              "flag": "graph"
+            },
+            "mount": "/",
+            "parameters": {
+              "plan": {
+                "source": {
+                  "file": "graph"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/label/add",
+      "operation": "add",
+      "safe": false,
+      "idempotent": false,
+      "cli": "label add",
+      "summary": "Add one or more labels to one or more issues",
+      "parameters": [
+        {
+          "name": "refs",
+          "type": "[ ref<any> ]",
+          "required": true
+        },
+        {
+          "name": "labels",
+          "type": "[ text ]",
+          "required": true
+        }
+      ],
+      "returns": "[ LabelChange ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "label add",
+            "mount": "/",
+            "parameters": {
+              "refs": {
+                "positional": 0
+              },
+              "labels": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/label/remove",
+      "operation": "remove",
+      "safe": false,
+      "idempotent": false,
+      "cli": "label remove",
+      "summary": "Remove one or more labels from one or more issues",
+      "parameters": [
+        {
+          "name": "refs",
+          "type": "[ ref<any> ]",
+          "required": true
+        },
+        {
+          "name": "labels",
+          "type": "[ text ]",
+          "required": true
+        },
+        {
+          "name": "prefix",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "returns": "[ LabelChange ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "label remove",
+            "mount": "/",
+            "parameters": {
+              "refs": {
+                "positional": 0
+              },
+              "labels": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/label/list",
+      "operation": "list",
+      "safe": true,
+      "idempotent": true,
+      "cli": "label list",
+      "summary": "List labels for an issue",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "ref",
+          "type": "ref<any>",
+          "required": false
+        }
+      ],
+      "returns": "[ text ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "label list",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/label/listAll",
+      "operation": "listAll",
+      "safe": true,
+      "idempotent": true,
+      "cli": "label list-all",
+      "summary": "List all unique labels in the database",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        }
+      ],
+      "returns": "[ LabelCount ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "label list-all",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/dep/relate",
+      "operation": "relate",
+      "safe": false,
+      "idempotent": false,
+      "cli": "dep relate",
+      "summary": "Create a bidirectional relates_to link between issues",
+      "parameters": [
+        {
+          "name": "a",
+          "type": "ref<any>",
+          "required": true
+        },
+        {
+          "name": "b",
+          "type": "ref<any>",
+          "required": true
+        }
+      ],
+      "returns": "GraphEdge",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "dep relate",
+            "mount": "/",
+            "parameters": {
+              "a": {
+                "positional": 0
+              },
+              "b": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/dep/unrelate",
+      "operation": "unrelate",
+      "safe": false,
+      "idempotent": false,
+      "cli": "dep unrelate",
+      "summary": "Remove a relates_to link between issues",
+      "parameters": [
+        {
+          "name": "a",
+          "type": "ref<any>",
+          "required": true
+        },
+        {
+          "name": "b",
+          "type": "ref<any>",
+          "required": true
+        }
+      ],
+      "returns": "DeleteResult",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "dep unrelate",
+            "mount": "/",
+            "parameters": {
+              "a": {
+                "positional": 0
+              },
+              "b": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/kv/get",
+      "operation": "get",
+      "safe": true,
+      "idempotent": true,
+      "cli": "kv get",
+      "summary": "Get a value by key",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "returns": "KvEntry",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "kv get",
+            "mount": "/",
+            "parameters": {
+              "key": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/kv/set",
+      "operation": "set",
+      "safe": false,
+      "idempotent": false,
+      "cli": "kv set",
+      "summary": "Set a key-value pair",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "returns": "KvEntry",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "kv set",
+            "mount": "/",
+            "parameters": {
+              "key": {
+                "positional": 0
+              },
+              "value": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/kv/clear",
+      "operation": "clear",
+      "safe": false,
+      "idempotent": false,
+      "cli": "kv clear",
+      "summary": "Delete a key-value pair",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "returns": "DeleteResult",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "kv clear",
+            "mount": "/",
+            "parameters": {
+              "key": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/kv/list",
+      "operation": "list",
+      "safe": true,
+      "idempotent": true,
+      "cli": "kv list",
+      "summary": "List all key-value pairs",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "prefix",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "returns": "[ KvEntry ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "kv list",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/events/tail",
+      "operation": "tail",
+      "safe": true,
+      "idempotent": true,
+      "cli": "events tail",
+      "summary": "Print journal records after a sequence number (JSON lines)",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "exitOnStdinEof",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "follow",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "since",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "returns": "Page<ChangeEvent>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "events tail",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/events/export",
+      "operation": "export",
+      "safe": true,
+      "idempotent": true,
+      "cli": "events export",
+      "summary": "Print the entire journal from the beginning (JSON lines)",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "returns": "Page<ChangeEvent>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "events export",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "stdlib/metadata/compareAndSet",
+      "operation": "compareAndSet",
+      "safe": false,
+      "idempotent": false,
+      "cli": "metadata compare-and-set",
+      "summary": "Set a metadata value only if it still holds the expected one",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<any>",
+          "required": true
+        },
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected",
+          "type": "any",
+          "required": false
+        },
+        {
+          "name": "value",
+          "type": "any",
+          "required": true
+        }
+      ],
+      "returns": "rep<any>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "hidden": true,
+            "name": "metadata compare-and-set",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/ready",
+      "operation": "ready",
+      "safe": false,
+      "idempotent": false,
+      "cli": "ready",
+      "summary": "Show ready work (open, no active blockers)",
+      "parameters": [
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        },
+        {
+          "name": "claim",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "explain",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "gated",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "includeDeferred",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "mol",
+          "type": "ref<Molecule>",
+          "required": false
+        },
+        {
+          "name": "plain",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "sort",
+          "type": "ReadySort",
+          "required": false
+        },
+        {
+          "name": "ttl",
+          "type": "Duration",
+          "required": false
+        },
+        {
+          "name": "select",
+          "type": "selector",
+          "required": false
+        }
+      ],
+      "returns": "ResourcePage",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "ready",
+            "mount": "/",
+            "parameters": {
+              "where": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              },
+              "limit": {
+                "short": "n",
+                "default": 100
+              },
+              "sort": {
+                "short": "s",
+                "default": "priority"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/blocked",
+      "operation": "blocked",
+      "safe": true,
+      "idempotent": true,
+      "cli": "blocked",
+      "summary": "Show blocked issues",
+      "parameters": [
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        },
+        {
+          "name": "refs",
+          "type": "[ ref<Issue> ]",
+          "required": false
+        },
+        {
+          "name": "flags",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "raw",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "[ BlockedIssue ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "blocked",
+            "mount": "/",
+            "parameters": {
+              "where": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              },
+              "refs": {
+                "source": {
+                  "stdin": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/status",
+      "operation": "status",
+      "safe": true,
+      "idempotent": true,
+      "cli": "status",
+      "summary": "Show issue database overview and statistics",
+      "parameters": [
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        },
+        {
+          "name": "assigned",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "noActivity",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "noBlocked",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "StatusSummary",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "aliases": [
+              "stats"
+            ],
+            "name": "status",
+            "mount": "/",
+            "parameters": {
+              "where": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/close",
+      "operation": "close",
+      "safe": false,
+      "idempotent": false,
+      "cli": "close",
+      "summary": "Close one or more issues",
+      "parameters": [
+        {
+          "name": "refs",
+          "type": "[ ref<Issue> ]",
+          "required": false
+        },
+        {
+          "name": "claimNext",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "continue",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "ifRevision",
+          "type": "Rev",
+          "required": false
+        },
+        {
+          "name": "noAuto",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "session",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "suggestNext",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "[ rep<Issue> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "aliases": [
+              "done"
+            ],
+            "name": "close",
+            "mount": "/",
+            "parameters": {
+              "refs": {
+                "positional": 0
+              },
+              "force": {
+                "short": "f"
+              },
+              "reason": {
+                "short": "r",
+                "source": {
+                  "file": "reason-file",
+                  "stdin": true
+                },
+                "flag": "reason",
+                "aliases": [
+                  "comment",
+                  "message",
+                  "resolution"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/reopen",
+      "operation": "reopen",
+      "safe": false,
+      "idempotent": false,
+      "cli": "reopen",
+      "summary": "Reopen one or more closed issues",
+      "parameters": [
+        {
+          "name": "refs",
+          "type": "[ ref<Issue> ]",
+          "required": false
+        },
+        {
+          "name": "ifRevision",
+          "type": "Rev",
+          "required": false
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": false
+        }
+      ],
+      "returns": "[ rep<Issue> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "reopen",
+            "mount": "/",
+            "parameters": {
+              "refs": {
+                "positional": 0
+              },
+              "reason": {
+                "short": "r"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/assign",
+      "operation": "assign",
+      "safe": false,
+      "idempotent": false,
+      "cli": "assign",
+      "summary": "Assign an issue to someone",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<Issue>",
+          "required": true
+        },
+        {
+          "name": "assignee",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "ifRevision",
+          "type": "Rev",
+          "required": false
+        }
+      ],
+      "returns": "rep<Issue>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "assign",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              },
+              "assignee": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/priority",
+      "operation": "priority",
+      "safe": false,
+      "idempotent": false,
+      "cli": "priority",
+      "summary": "Set the priority of an issue",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<Issue>",
+          "required": true
+        },
+        {
+          "name": "priority",
+          "type": "Priority",
+          "required": true
+        }
+      ],
+      "returns": "rep<Issue>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "priority",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              },
+              "priority": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/q",
+      "operation": "q",
+      "safe": false,
+      "idempotent": false,
+      "cli": "q",
+      "summary": "Quick capture: create issue and output only ID",
+      "parameters": [
+        {
+          "name": "title",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "labels",
+          "type": "[ string ]",
+          "required": false
+        },
+        {
+          "name": "parent",
+          "type": "ref<Issue>",
+          "required": false
+        },
+        {
+          "name": "priority",
+          "type": "Priority",
+          "required": false
+        },
+        {
+          "name": "type",
+          "type": "IssueType",
+          "required": false
+        }
+      ],
+      "returns": "ref<Issue>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "q",
+            "mount": "/",
+            "parameters": {
+              "title": {
+                "positional": 0
+              },
+              "labels": {
+                "short": "l"
+              },
+              "priority": {
+                "short": "p",
+                "default": 2
+              },
+              "type": {
+                "short": "t",
+                "default": "task"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/note",
+      "operation": "note",
+      "safe": false,
+      "idempotent": false,
+      "cli": "note",
+      "summary": "Append a note to an issue",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<Issue>",
+          "required": true
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "returns": "rep<Issue>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "note",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              },
+              "text": {
+                "positional": 1,
+                "source": {
+                  "file": "file",
+                  "stdin": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/defer",
+      "operation": "defer",
+      "safe": false,
+      "idempotent": false,
+      "cli": "defer",
+      "summary": "Defer one or more issues for later",
+      "parameters": [
+        {
+          "name": "refs",
+          "type": "[ ref<Issue> ]",
+          "required": false
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "until",
+          "type": "Timestamp",
+          "required": false
+        }
+      ],
+      "returns": "[ rep<Issue> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "defer",
+            "mount": "/",
+            "parameters": {
+              "refs": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/undefer",
+      "operation": "undefer",
+      "safe": false,
+      "idempotent": false,
+      "cli": "undefer",
+      "summary": "Undefer one or more issues (restore to open)",
+      "parameters": [
+        {
+          "name": "refs",
+          "type": "[ ref<Issue> ]",
+          "required": false
+        }
+      ],
+      "returns": "[ rep<Issue> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "undefer",
+            "mount": "/",
+            "parameters": {
+              "refs": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/unclaim",
+      "operation": "unclaim",
+      "safe": false,
+      "idempotent": false,
+      "cli": "unclaim",
+      "summary": "Release a claimed issue",
+      "parameters": [
+        {
+          "name": "refs",
+          "type": "[ ref<Issue> ]",
+          "required": false
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "ifAssignee",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": false
+        }
+      ],
+      "returns": "[ rep<Issue> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "unclaim",
+            "mount": "/",
+            "parameters": {
+              "refs": {
+                "positional": 0
+              },
+              "reason": {
+                "short": "r"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/heartbeat",
+      "operation": "heartbeat",
+      "safe": false,
+      "idempotent": false,
+      "cli": "heartbeat",
+      "summary": "Refresh the lease on an issue you hold in_progress",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<Issue>",
+          "required": true
+        },
+        {
+          "name": "ttl",
+          "type": "Duration",
+          "required": false
+        }
+      ],
+      "returns": "rep<Issue>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "aliases": [
+              "hb"
+            ],
+            "name": "heartbeat",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/reclaim",
+      "operation": "reclaim",
+      "safe": false,
+      "idempotent": false,
+      "cli": "reclaim",
+      "summary": "Revert stale-lease in_progress issues back to ready (dead-worker recovery)",
+      "parameters": [
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        },
+        {
+          "name": "anyReplica",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "olderThan",
+          "type": "Duration",
+          "required": false
+        }
+      ],
+      "returns": "[ rep<Issue> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "reclaim",
+            "mount": "/",
+            "parameters": {
+              "where": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/promote",
+      "operation": "promote",
+      "safe": false,
+      "idempotent": false,
+      "cli": "promote",
+      "summary": "Promote a wisp to a permanent bead",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<Issue>",
+          "required": true
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": false
+        }
+      ],
+      "returns": "rep<Issue>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "promote",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              },
+              "reason": {
+                "short": "r"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/setState",
+      "operation": "setState",
+      "safe": false,
+      "idempotent": false,
+      "cli": "set-state",
+      "summary": "Set operational state (creates event + updates label)",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<Issue>",
+          "required": true
+        },
+        {
+          "name": "assignment",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": false
+        }
+      ],
+      "returns": "StateChange",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "set-state",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              },
+              "assignment": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/state",
+      "operation": "state",
+      "safe": true,
+      "idempotent": true,
+      "cli": "state",
+      "summary": "Query the current value of a state dimension",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<Issue>",
+          "required": true
+        },
+        {
+          "name": "dimension",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "returns": "text",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "state",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              },
+              "dimension": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/purge",
+      "operation": "purge",
+      "safe": false,
+      "idempotent": false,
+      "cli": "purge",
+      "summary": "Delete closed ephemeral beads to reclaim space",
+      "parameters": [
+        {
+          "name": "force",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "olderThan",
+          "type": "Duration",
+          "required": false
+        },
+        {
+          "name": "pattern",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "retainIds",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "wispsPlane",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "PurgeReport",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "purge",
+            "mount": "/",
+            "parameters": {
+              "force": {
+                "short": "f"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/claim",
+      "operation": "claim",
+      "safe": false,
+      "idempotent": false,
+      "summary": "Claim an issue for the caller: `bd update --claim`",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<Issue>",
+          "required": true
+        },
+        {
+          "name": "ttl",
+          "type": "Duration",
+          "required": false
+        }
+      ],
+      "returns": "rep<Issue>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "modeOf": {
+              "of": "stdlib/update",
+              "flag": "claim"
+            },
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/readyCount",
+      "operation": "readyCount",
+      "safe": true,
+      "idempotent": true,
+      "cli": "ready-count",
+      "summary": "How many issues are ready",
+      "parameters": [
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        }
+      ],
+      "returns": "integer",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "hidden": true,
+            "name": "ready-count",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/epic/status",
+      "operation": "status",
+      "safe": true,
+      "idempotent": true,
+      "cli": "epic status",
+      "summary": "Show epic completion status",
+      "parameters": [
+        {
+          "name": "eligibleOnly",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "[ EpicProgress ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "epic status",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/dep/add",
+      "operation": "add",
+      "safe": false,
+      "idempotent": false,
+      "cli": "dep add",
+      "summary": "Add a dependency",
+      "parameters": [
+        {
+          "name": "source",
+          "type": "ref<Issue>",
+          "required": true
+        },
+        {
+          "name": "target",
+          "type": "ref<Issue>",
+          "required": true
+        },
+        {
+          "name": "file",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "noCycleCheck",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "type",
+          "type": "DependencyType",
+          "required": false
+        }
+      ],
+      "returns": "rep<Dependency>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "dep add",
+            "mount": "/",
+            "parameters": {
+              "source": {
+                "positional": 0
+              },
+              "target": {
+                "positional": 1,
+                "flag": "blocked-by",
+                "aliases": [
+                  "depends-on"
+                ]
+              },
+              "type": {
+                "short": "t",
+                "default": "blocks"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/dep/remove",
+      "operation": "remove",
+      "safe": false,
+      "idempotent": false,
+      "cli": "dep remove",
+      "summary": "Remove a dependency",
+      "parameters": [
+        {
+          "name": "source",
+          "type": "ref<Issue>",
+          "required": true
+        },
+        {
+          "name": "target",
+          "type": "ref<Issue>",
+          "required": true
+        }
+      ],
+      "returns": "DeleteResult",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "aliases": [
+              "dep rm"
+            ],
+            "name": "dep remove",
+            "mount": "/",
+            "parameters": {
+              "source": {
+                "positional": 0
+              },
+              "target": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/dep/list",
+      "operation": "list",
+      "safe": true,
+      "idempotent": true,
+      "cli": "dep list",
+      "summary": "List dependencies or dependents of one or more issues",
+      "parameters": [
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        },
+        {
+          "name": "refs",
+          "type": "[ ref<Issue> ]",
+          "required": false
+        },
+        {
+          "name": "direction",
+          "type": "DepDirection",
+          "required": false
+        }
+      ],
+      "returns": "[ rep<Dependency> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "dep list",
+            "mount": "/",
+            "parameters": {
+              "where": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              },
+              "refs": {
+                "positional": 0
+              },
+              "direction": {
+                "default": "down"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/dep/tree",
+      "operation": "tree",
+      "safe": true,
+      "idempotent": true,
+      "cli": "dep tree",
+      "summary": "Show dependency tree",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<Issue>",
+          "required": false
+        },
+        {
+          "name": "direction",
+          "type": "DepDirection",
+          "required": false
+        },
+        {
+          "name": "maxDepth",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "reverse",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "showAllPaths",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "status",
+          "type": "IssueStatus",
+          "required": false
+        }
+      ],
+      "returns": "[ DependencyTreeNode ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "dep tree",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              },
+              "maxDepth": {
+                "short": "d",
+                "default": 50
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/dep/cycles",
+      "operation": "cycles",
+      "safe": true,
+      "idempotent": true,
+      "cli": "dep cycles",
+      "summary": "Detect dependency cycles",
+      "parameters": [
+        {
+          "name": "includeTracks",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "returns": "[ [ ref<Issue> ] ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "dep cycles",
+            "mount": "/",
+            "parameters": {
+              "includeTracks": {
+                "hidden": true
+              },
+              "limit": {
+                "default": 50
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/dep/count",
+      "operation": "count",
+      "safe": true,
+      "idempotent": true,
+      "cli": "dep count",
+      "summary": "How many dependency edges match",
+      "parameters": [
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        }
+      ],
+      "returns": "integer",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "hidden": true,
+            "name": "dep count",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/gate/create",
+      "operation": "create",
+      "safe": false,
+      "idempotent": false,
+      "cli": "gate create",
+      "summary": "Create a gate that blocks an issue",
+      "parameters": [
+        {
+          "name": "awaitId",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "blocks",
+          "type": "ref<Issue>",
+          "required": false
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "timeout",
+          "type": "Duration",
+          "required": false
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "type",
+          "type": "GateType",
+          "required": false
+        }
+      ],
+      "returns": "rep<Gate>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "gate create",
+            "mount": "/",
+            "parameters": {
+              "reason": {
+                "short": "r"
+              },
+              "type": {
+                "short": "t",
+                "default": "human"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/gate/list",
+      "operation": "list",
+      "safe": true,
+      "idempotent": true,
+      "cli": "gate list",
+      "summary": "List gate issues",
+      "parameters": [
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false
+        },
+        {
+          "name": "ref",
+          "type": "ref<Issue>",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "returns": "ResourcePage",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "gate list",
+            "mount": "/",
+            "parameters": {
+              "where": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              },
+              "ref": {
+                "positional": 0
+              },
+              "limit": {
+                "short": "n",
+                "default": 50
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/gate/check",
+      "operation": "check",
+      "safe": false,
+      "idempotent": false,
+      "cli": "gate check",
+      "summary": "Evaluate gates and close resolved ones",
+      "parameters": [
+        {
+          "name": "escalate",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "type",
+          "type": "GateCheckScope",
+          "required": false
+        }
+      ],
+      "returns": "[ GateCheck ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "gate check",
+            "mount": "/",
+            "parameters": {
+              "escalate": {
+                "short": "e"
+              },
+              "limit": {
+                "short": "l",
+                "default": 100
+              },
+              "type": {
+                "short": "t"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/gate/addWaiter",
+      "operation": "addWaiter",
+      "safe": false,
+      "idempotent": false,
+      "cli": "gate add-waiter",
+      "summary": "Add a waiter to a gate",
+      "parameters": [
+        {
+          "name": "gate",
+          "type": "ref<Gate>",
+          "required": true
+        },
+        {
+          "name": "waiter",
+          "type": "text",
+          "required": true
+        }
+      ],
+      "returns": "rep<Gate>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "gate add-waiter",
+            "mount": "/",
+            "parameters": {
+              "gate": {
+                "positional": 0
+              },
+              "waiter": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/mol/burn",
+      "operation": "burn",
+      "safe": false,
+      "idempotent": false,
+      "cli": "mol burn",
+      "summary": "Delete a molecule without creating a digest",
+      "parameters": [
+        {
+          "name": "refs",
+          "type": "[ ref<Molecule> ]",
+          "required": true
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "yes",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "[ DeleteOutcome ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "mol burn",
+            "mount": "/",
+            "parameters": {
+              "refs": {
+                "positional": 0
+              },
+              "yes": {
+                "short": "y",
+                "hidden": true
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/mol/current",
+      "operation": "current",
+      "safe": true,
+      "idempotent": true,
+      "cli": "mol current",
+      "summary": "Show current position in molecule workflow",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<Molecule>",
+          "required": false
+        },
+        {
+          "name": "for",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false
+        }
+      ],
+      "returns": "[ MoleculeProgress ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "mol current",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/mol/distill",
+      "operation": "distill",
+      "safe": false,
+      "idempotent": false,
+      "cli": "mol distill",
+      "summary": "Extract a formula from an existing epic",
+      "parameters": [
+        {
+          "name": "epic",
+          "type": "ref<Epic>",
+          "required": true
+        },
+        {
+          "name": "formula",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "var",
+          "type": "[ string ]",
+          "required": false
+        }
+      ],
+      "returns": "Formula",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "mol distill",
+            "mount": "/",
+            "parameters": {
+              "epic": {
+                "positional": 0
+              },
+              "formula": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/mol/progress",
+      "operation": "progress",
+      "safe": true,
+      "idempotent": true,
+      "cli": "mol progress",
+      "summary": "Show molecule progress summary",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<Molecule>",
+          "required": false
+        }
+      ],
+      "returns": "MoleculeStats",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "mol progress",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/mol/squash",
+      "operation": "squash",
+      "safe": false,
+      "idempotent": false,
+      "cli": "mol squash",
+      "summary": "Compress molecule execution into a digest",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<Molecule>",
+          "required": true
+        },
+        {
+          "name": "keepChildren",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "summary",
+          "type": "text",
+          "required": false
+        }
+      ],
+      "returns": "rep<Issue>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "mol squash",
+            "mount": "/",
+            "parameters": {
+              "ref": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/mol/advance",
+      "operation": "advance",
+      "safe": false,
+      "idempotent": false,
+      "cli": "mol advance",
+      "summary": "Advance a molecule to its next step",
+      "parameters": [
+        {
+          "name": "ref",
+          "type": "ref<Molecule>",
+          "required": true
+        }
+      ],
+      "returns": "rep<Molecule>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "hidden": true,
+            "name": "mol advance",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "memory/remember",
+      "operation": "remember",
+      "safe": false,
+      "idempotent": false,
+      "cli": "remember",
+      "summary": "Store a persistent memory",
+      "parameters": [
+        {
+          "name": "text",
+          "type": "markdown",
+          "required": true
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "key",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "returns": "rep<Memory>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "remember",
+            "mount": "/",
+            "parameters": {
+              "text": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "memory/forget",
+      "operation": "forget",
+      "safe": false,
+      "idempotent": false,
+      "cli": "forget",
+      "summary": "Remove a persistent memory",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "returns": "DeleteResult",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "forget",
+            "mount": "/",
+            "parameters": {
+              "key": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "memory/memories",
+      "operation": "memories",
+      "safe": true,
+      "idempotent": true,
+      "cli": "memories",
+      "summary": "List or search persistent memories",
+      "parameters": [
+        {
+          "name": "search",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "returns": "[ MemorySummary ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "memories",
+            "mount": "/",
+            "parameters": {
+              "search": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "memory/recall",
+      "operation": "recall",
+      "safe": true,
+      "idempotent": true,
+      "cli": "recall",
+      "summary": "Retrieve a specific memory",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "returns": "MemoryView",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "recall",
+            "mount": "/",
+            "parameters": {
+              "key": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "memory/prime",
+      "operation": "prime",
+      "safe": true,
+      "idempotent": true,
+      "cli": "prime",
+      "summary": "Output AI-optimized workflow context",
+      "parameters": [
+        {
+          "name": "export",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "full",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "hookJson",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "maxMemories",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "maxMemoryChars",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "mcp",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "memoriesOnly",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "noMemories",
+          "type": "bool",
+          "required": false
+        },
+        {
+          "name": "stealth",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "Prime",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "prime",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "ops/ping",
+      "operation": "ping",
+      "safe": true,
+      "idempotent": true,
+      "cli": "ping",
+      "summary": "Check database connectivity",
+      "parameters": [],
+      "returns": "HealthReport",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "ping",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "ops/recomputeBlocked",
+      "operation": "recomputeBlocked",
+      "safe": false,
+      "idempotent": false,
+      "cli": "recompute-blocked",
+      "summary": "Recompute is_blocked for all issues (repairs stale flags after a pull)",
+      "parameters": [],
+      "returns": "RecomputeReport",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "recompute-blocked",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "ops/config/list",
+      "operation": "list",
+      "safe": true,
+      "idempotent": true,
+      "cli": "config list",
+      "summary": "List all configuration",
+      "parameters": [],
+      "returns": "[ ConfigEntry ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "config list",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "ops/config/get",
+      "operation": "get",
+      "safe": true,
+      "idempotent": true,
+      "cli": "config get",
+      "summary": "Get a configuration value",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "returns": "ConfigEntry",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "config get",
+            "mount": "/",
+            "parameters": {
+              "key": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "ops/config/set",
+      "operation": "set",
+      "safe": false,
+      "idempotent": false,
+      "cli": "config set",
+      "summary": "Set a configuration value",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "forceGitTracked",
+          "type": "bool",
+          "required": false
+        }
+      ],
+      "returns": "ConfigEntry",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "config set",
+            "mount": "/",
+            "parameters": {
+              "key": {
+                "positional": 0
+              },
+              "value": {
+                "positional": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "path": "ops/config/unset",
+      "operation": "unset",
+      "safe": false,
+      "idempotent": false,
+      "cli": "config unset",
+      "summary": "Delete a configuration value",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "returns": "ConfigUnset",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "config unset",
+            "mount": "/",
+            "parameters": {
+              "key": {
+                "positional": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
