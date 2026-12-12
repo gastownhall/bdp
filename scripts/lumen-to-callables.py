@@ -6,7 +6,8 @@
 # member's name, not its call address: installed, it is called at its path from the root,
 # POST /sys/packages/<binding>/<name>/-/call, where <binding> is the binding the package is
 # installed under (the package's name unless the service rebinds it) and <name> is the
-# element path without its package (core.lumen.md#call, gastownhall/bdp#727). This emits a
+# member's memberName (`query`), which is its element path without the package
+# (core.lumen.md#call, gastownhall/bdp#727). This emits a
 # catalog enumerating every callable with: its element path (the module blocks it is
 # declared in, joined by `/` with its name, or the op's `bdp.path` metadata where present;
 # never read out of prose), cli name, summary,
