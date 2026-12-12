@@ -114,6 +114,12 @@ intrinsics (F3) and a graph operator (F4). The shape on the right is what this p
 - **[query-one-not]** `QueryExpr` has exactly one `not` arm. A core `not` (whose `condition` is a
   `listCondition`) is a valid `QueryExpr` `not` and means the same. The lowering to JSON Schema has
   one branch for kind `not`, so a core `not` never matches two branches of a `oneOf`.
+- **[query-kinds-disjoint]** Without a `cond` wrapper, a query's own kinds and core's condition
+  kinds share one `kind` namespace. `all`, `any` and `via` never name a core condition kind
+  ([[core.lumen#ConditionKind]]), so core never adds a condition called `all`, `any` or `via`, and
+  every `kind` in a `QueryExpr` names exactly one arm. A new core condition kind is added to
+  `QueryExpr` in the same PR ([query-leaves-match-core]). An evaluator dispatches `not` once and
+  recurses into its `condition` as a `QueryExpr` (Connie, 2026-12-12).
 - **[query-floor]** A core `Filter` `[c₁, …, cₙ]` passed where a `QueryExpr` is expected means
   exactly `{"kind":"all","of":[c₁, …, cₙ]}`. A service that accepts a flat `Filter` as `where`
   treats it so.
@@ -169,7 +175,7 @@ Nothing anywhere depends on `not { expr }`.
   `edge` matches. Recommend adding `both`, and stating that `edge` matches by type-path prefix as
   `graph`'s `edgeTypes` do, in this reshape, since its wire changes anyway.
 - **O3. An empty `any`.** The draft makes `any { of: [] }` false, the identity for "or", as an
-  empty `all` is true. Today's text doesn't say.
+  empty `all` is true, matching core's empty `Filter`. Today's text doesn't say. Connie agrees.
 - **O4. An arm-spread form in Lumen.** If Lumen gains a way to spread a union's arms into another
   union (an additive Lumen 0.3.1 feature), the leaves here become one line and
   [query-leaves-match-core] becomes a fact of the source, not a rule to check.
