@@ -124,10 +124,19 @@ export async function serveFixture(mutation = "none") {
         "beadtype",
         {
           memberName,
+          about: `The kit's ${memberName} type.`,
           ...(parent ? { refines: { type: parent } } : {}),
           bodySchema: {
             kind: "record",
-            properties: [{ name: "title", type: { kind: "scalar", of: "string" }, required: true }],
+            properties: [
+              {
+                name: "title",
+                type: { kind: "scalar", of: "string" },
+                required: true,
+                about: "A short title.",
+                metadata: { "kit.ui": { label: "Title" } },
+              },
+            ],
             open: true,
           },
           supertypes: parent ? [{ type: parent }] : [],
@@ -156,7 +165,28 @@ export async function serveFixture(mutation = "none") {
       const operation = wrap(
         `sys/packages/stdlib/${name}`,
         "operation",
-        { memberName: name, signature: {}, safe: true },
+        {
+          memberName: name,
+          // A member, its parameters and its return clause carry `about` and `metadata` (#881).
+          about: mutation === "descriptor-about-not-text" ? 42 : `The standard library's ${name}.`,
+          signature: {
+            parameters: [
+              {
+                name: "kitProbe",
+                type: { kind: "scalar", of: "string" },
+                required: false,
+                about: "Never sent by the kit.",
+                metadata: { "kit.ui": { hidden: true } },
+              },
+            ],
+            returns: {
+              about: "The operation's answer.",
+              metadata:
+                mutation === "descriptor-returns-metadata-not-object" ? "x" : { "kit.ui": {} },
+            },
+          },
+          safe: true,
+        },
         "intrinsic",
       );
       if (mutation === "stdlib-on-operations")
