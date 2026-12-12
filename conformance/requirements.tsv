@@ -120,6 +120,7 @@ d17ac919e210cf48	needs	2	-	guard carried in the body envelope	Support is OPTIONA
 b1a27f734b67b6d0	partial	2	core.guard.precondition	unknown and empty roots	The filterable roots are EXACTLY that closed envelope. A first segment that is n
 d3c590d33df68fc2	needs	2	-	the not condition	`not` wraps one condition and matches exactly when that condition does not (wire
 e556f9985d11219f	partial	2	core.enumerate-filter	-	Wire encoding — every protocol DU is INTERNALLY-TAGGED with a `kind` discriminat
+77dbc2bbace7a49d	needs	2	-	sort query-string encoding (#901): no kit check yet	`sort` on the query string — `?sort=` carries the URL-encoded JSON of its `[Sort
 d46d16b33160b080	partial	2	core.sorting,enumerate_sort_is_honored_and_a_bad_field_is_refused	typed ordering untested	COMPARISON IS BY THE VALUE'S INTRINSIC JSON TYPE — not by a declared field type,
 8bc5c86b0bc53a0e	tested	-	core.feed.every-write,core.cause,core.reply.transaction	-	One commit produces exactly one event per resource changed, however many times t
 f079b6f7d0cf309e	needs	3	-	call frames on the changefeed	CallEnter / CallLeave bound an operation's frame on the feed — the open carries 
