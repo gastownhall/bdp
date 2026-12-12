@@ -956,7 +956,10 @@ export async function startReference({ variant } = {}) {
     let imported = 0;
     records.forEach((rec, i) => {
       const ordinal = from + i;
-      if (ordinal <= sess.through) return results.push({ kind: "deduped", ordinal });
+      if (ordinal <= sess.through) {
+        results.push({ kind: "deduped", ordinal });
+        return;
+      }
       if (rec.kind === "export-end") {
         if (rec.count !== sess.applied + conflicts.length)
           fail(400, "malformed-request", "export-end count disagrees");
