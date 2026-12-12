@@ -92,7 +92,7 @@ if sys.argv[1].endswith('.lumen.md'):
     import importlib.util
     _s = importlib.util.spec_from_file_location('lumen_md_extract', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lumen-md-extract.py'))
     _x = importlib.util.module_from_spec(_s); _s.loader.exec_module(_x)
-    src = from_literate(_x.lower_literate(src, os.path.basename(sys.argv[1])))
+    src = from_literate(_x.lower_fenced_module_names(_x.lower_literate(src, os.path.basename(sys.argv[1]))))
 else:
     src = src.split('\n')
 # A literate extract (lumen-md-extract.py) opens with a `// GENERATED — do not edit` header
