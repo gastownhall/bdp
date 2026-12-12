@@ -728,24 +728,57 @@ HEADER_RE = re.compile(r'^module\s+core\s*$')
 USING_RE = re.compile(r'^\s*using\s+[A-Za-z_][\w.]*(?:\s+as\s+[A-Za-z_]\w*)?\s*$')
 
 
+def _lower_code(line):
+    """Lower module names in one line of code; string literals and a trailing `// …` comment stay."""
+    parts, out = re.split(r'("(?:[^"\\]|\\.)*")', line), []
+    for k, part in enumerate(parts):
+        if k % 2:
+            out.append(part)
+            continue
+        code, sep, comment = part.partition('//')
+        out.append(TYPE_QUALIFIER_RE.sub('', PRELUDE_RE.sub('', code)) + sep + comment)
+        if sep:                                  # the rest of the line is comment
+            out.extend(parts[k + 1:])
+            break
+    return ''.join(out)
+
+
 def lower_module_names(text):
     """Also drops `using` lines and a `module core` file header (Core is the prelude, so its names are bare). Any
-    other header stays: lumen-to-callables.py reads it as the module of every operation below."""
-    out, dropped = [], False
+    other header stays: lumen-to-callables.py reads it as the module of every operation below.
+    Prose is never rewritten: `//` comments, `///` doc comments, `---: text` descriptions (a `---: |`
+    with its more-indented continuation) and `---` metadata (a single line, or a `---` … `---` block)
+    pass through as written, so a `[[core.lumen#x]]` link in a description survives the extract."""
+    out, dropped, prose_indent, in_block = [], False, None, False
     for line in text.split('\n'):
+        if in_block:                             # inside a `---` … `---` metadata block
+            out.append(line)
+            if re.match(r'^\s*---\s*$', line):
+                in_block = False
+            continue
+        if prose_indent is not None:             # continuation of a `---: |` description
+            if not line.strip() or len(line) - len(line.lstrip()) > prose_indent:
+                out.append(line)
+                continue
+            prose_indent = None
         if HEADER_RE.match(line) or USING_RE.match(line):
             dropped = True
             continue
         if dropped and not line.strip():
             continue
         dropped = False
-        if line.lstrip().startswith('//'):
+        stripped = line.lstrip()
+        if stripped.startswith('//'):
             out.append(line)
             continue
-        parts = re.split(r'("(?:[^"\\]|\\.)*")', line)
-        for k in range(0, len(parts), 2):
-            parts[k] = TYPE_QUALIFIER_RE.sub('', PRELUDE_RE.sub('', parts[k]))
-        out.append(''.join(parts))
+        if stripped.startswith('---'):
+            out.append(line)
+            if re.match(r'^\s*---\s*$', line):
+                in_block = True
+            elif re.match(r'^\s*---:\s*\|\s*$', line):
+                prose_indent = len(line) - len(stripped)
+            continue
+        out.append(_lower_code(line))
     return '\n'.join(out)
 
 
