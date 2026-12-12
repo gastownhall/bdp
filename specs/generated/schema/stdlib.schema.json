@@ -475,23 +475,6 @@
         "status"
       ],
       "additionalProperties": false
-    },
-    "AliasBinding": {
-      "description": "The lean name-to-target payload the `alias` operations return.",
-      "type": "object",
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "target": {
-          "$ref": "core.schema.json#/$defs/ResourceRef"
-        }
-      },
-      "required": [
-        "name",
-        "target"
-      ],
-      "additionalProperties": false
     }
   }
 }

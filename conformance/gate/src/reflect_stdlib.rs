@@ -467,8 +467,8 @@ mod tests {
         let ids = stdlib_requirement_ids();
         assert_eq!(
             ids.len(),
-            63,
-            "stdlib.lumen.md requirement-block count drifted from the pin (63); re-triage then bump"
+            57,
+            "stdlib.lumen.md requirement-block count drifted from the pin (57); re-triage then bump"
         );
         for id in [
             "reflect-pure",
