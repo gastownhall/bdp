@@ -530,6 +530,7 @@ test("the extract lowers core and type qualifiers away and keeps dotted operatio
         "type core.Scope is string",
         'type issue.gate.Gate { scope: core.Scope, owner: issue.Person, note: "core.Scope" }',
         "operation issue.gate.add(s: Scope) -> core.Rev",
+        "using issue.gate",
         "/// see core.lumen#Scope",
       ].join("\n"),
     },
