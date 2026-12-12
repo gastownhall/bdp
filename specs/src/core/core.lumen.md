@@ -1,5 +1,6 @@
 ---
 version: 0.2.3
+module: core
 ---
 
 # BDP Core
