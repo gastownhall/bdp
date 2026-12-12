@@ -943,7 +943,7 @@ export async function startReference({ variant } = {}) {
   const importSessions = new Map();
   // A resumable import: absolute ordinals, begin only in the first chunk, end only in the last.
   const importChunk = (req, url, p, raw, importId) => {
-    const sess = importSessions.get(importId) ?? { through: 0, applied: 0 };
+    const sess = importSessions.get(importId) ?? { through: 0, applied: 0, conflicted: 0 };
     importSessions.set(importId, sess);
     const from = Number(url.searchParams.get("fromOrdinal") ?? "1");
     const records = raw
@@ -961,13 +961,14 @@ export async function startReference({ variant } = {}) {
         return;
       }
       if (rec.kind === "export-end") {
-        if (rec.count !== sess.applied + conflicts.length)
+        if (rec.count !== sess.applied + sess.conflicted)
           fail(400, "malformed-request", "export-end count disagrees");
         complete = true;
       } else if (rec.kind !== "export-begin") {
         const id = rec.id.id;
         if (resources.has(id)) {
           conflicts.push({ ordinal, id: { id }, reason: "The id is taken" });
+          sess.conflicted += 1;
           results.push({ kind: "conflicted", ordinal, id: { id }, reason: "The id is taken" });
           sess.through = ordinal;
           return;
