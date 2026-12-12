@@ -44,6 +44,7 @@ def _braces(line):
     return depth
 
 
+OP_LINE_START = re.compile(r'^(?:(?:abstract|idempotent|safe|readonly|cacheable|atomic)\s+)*(?:type|command|fn|operation)\s')
 MODULE_RE = re.compile(r'^\s*module\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*\{\s*$')
 
 
@@ -77,7 +78,20 @@ def unwrap_modules(lines, outer=()):
     return out, where
 
 
-src, src_module = unwrap_modules(src)
+# A file-level header `module a.b` (no `{`, before every declaration; donnabox/lumen modules.md)
+# makes a.b the module of the whole file.
+HEADER_LINE_RE = re.compile(r'^module\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*$')
+file_module = ()
+for k, line in enumerate(src):
+    hm = HEADER_LINE_RE.match(line)
+    if hm:
+        if file_module:
+            sys.exit(f"{src_path}: line {k + 1}: a second file-level `module` header")
+        if any(OP_LINE_START.match(l.strip()) for l in src[:k]):
+            sys.exit(f"{src_path}: line {k + 1}: the file-level `module` header must come before every declaration")
+        file_module = tuple(hm.group(1).split('.'))
+        src[k] = ''
+src, src_module = unwrap_modules(src, file_module)
 
 # the CLI hint vocabulary (bdp#699 ruling, Brianna's bdp-cli layout). Until
 # specs/src/bdp-cli.lumen.md declares it, it is stated here.

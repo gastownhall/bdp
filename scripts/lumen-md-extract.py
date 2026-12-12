@@ -722,9 +722,20 @@ PRELUDE_RE = re.compile(r'\bcore\.(?=[A-Za-z_])')
 TYPE_QUALIFIER_RE = re.compile(r'\b(?:[a-z_]\w*\.)+(?=[A-Z])')
 
 
+HEADER_RE = re.compile(r'^module\s+core\s*$')
+
+
 def lower_module_names(text):
-    out = []
+    """Also drops a `module core` file header (Core is the prelude, so its names are bare). Any
+    other header stays: lumen-to-callables.py reads it as the module of every operation below."""
+    out, dropped = [], False
     for line in text.split('\n'):
+        if HEADER_RE.match(line):
+            dropped = True
+            continue
+        if dropped and not line.strip():
+            continue
+        dropped = False
         if line.lstrip().startswith('//'):
             out.append(line)
             continue

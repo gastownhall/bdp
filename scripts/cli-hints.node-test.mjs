@@ -575,3 +575,25 @@ for (const [label, params, message] of [
     assert.match(r.stderr, message);
   });
 }
+
+// A file-level module header (donnabox/lumen modules.md; Donna 2026-12-11): `module issue` before
+// every declaration makes `issue` the module of the whole file; dotted names are relative to it.
+test("a file-level module header is the module of every operation", () => {
+  const { r, catalog } = runModules(
+    "module issue\n\n/// description: Close.\noperation close(id: string) -> any\n\n/// description: Add.\noperation gate.add() -> any\n",
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(
+    catalog.callables.map((c) => [c.path, c.cli]),
+    [
+      ["issue/close", "close"],
+      ["issue/gate/add", "gate add"],
+    ],
+  );
+});
+
+test("the generator refuses a module header after a declaration", () => {
+  const { r } = runModules("/// description: A.\noperation p.a() -> any\n\nmodule issue\n");
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /must come before every declaration/);
+});
