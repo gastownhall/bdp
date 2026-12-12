@@ -2,6 +2,10 @@
 import { requireThat, resource, reference } from "./contract.mjs";
 import { canonical, identity, projected } from "./evaluate.mjs";
 import { stringifyJson } from "./transport.mjs";
+
+// The rev a reference to `r` carries: none for an Intrinsic, whose rev is a validator and never
+// rides a reference (core.lumen.md#StorageClass); the resource's own rev otherwise.
+const refRev = (r) => (r?.storageClass === "intrinsic" ? undefined : r?.id.rev);
 // Whole words only, punctuation excluded: a needle cut mid-word, or carrying a quote or a
 // bracket, asks a service to parse text the kit never meant as syntax.
 const searchWord = /[\p{L}\p{N}]{2,}/gu;
@@ -85,7 +89,7 @@ export async function searchCase({ stdlib, stdlibRoot, resources, scope, invoke,
       identity(hit.resource, scope) === identity(witness.id, scope),
       "Search ignored its QueryExpr prefilter",
     );
-    requireThat(hit.resource.rev === witness.id.rev, "Search reference lost revision");
+    requireThat(hit.resource.rev === refRev(witness), "Search reference lost revision");
     requireThat(Number.isFinite(hit.score), "Search score must be finite");
     if (hit.snippet !== undefined)
       requireThat(
@@ -289,7 +293,7 @@ export async function graphCase({ stdlib, stdlibRoot, resources, scope, invoke, 
           "Graph did not retain minimum BFS depth",
         );
         requireThat(
-          n.resource.rev === byKey.get(identity(n.resource, scope))?.id.rev,
+          n.resource.rev === refRev(byKey.get(identity(n.resource, scope))),
           "Graph node lost revision",
         );
       }
@@ -518,8 +522,14 @@ export async function historyCase({ caps, resources, scope, request, decoded, fa
     !!caps.core.revisions && caps.scope.revisionModel === "versioned",
     "Required versioned resource history capability is missing",
   );
-  const samples = [...new Map(resources.map((r) => [r.type, r])).values()].slice(0, 16);
+  // An Intrinsic keeps no history: `revisions` of one faults 400 invalid-parameter
+  // (core.lumen.md#StorageClass). The walk takes stored resources; one Intrinsic, if enumerated,
+  // is held to the refusal.
+  const stored = resources.filter((r) => r.storageClass !== "intrinsic");
+  const samples = [...new Map(stored.map((r) => [r.type, r])).values()].slice(0, 16);
   const pathOf = (r) => `${r.id.id.split("/").map(encodeURIComponent).join("/")}/-/revisions`;
+  const intrinsic = resources.find((r) => r.storageClass === "intrinsic");
+  if (intrinsic) await fault(`./${pathOf(intrinsic)}`, [400], "invalid-parameter");
   // Keep the HTTP request target valid: a proxy can reject invalid percent encoding before BDP
   // runs. A malformed `limit` reaches the history operation and must return a proper BDP Problem,
   // including reply context (core.lumen.md#ReadRequest: a malformed value faults 400).
