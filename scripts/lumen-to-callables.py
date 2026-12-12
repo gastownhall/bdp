@@ -81,10 +81,19 @@ def unwrap_modules(lines, outer=()):
 # A file-level header `module a.b` (no `{`, before every declaration; donnabox/lumen modules.md)
 # makes a.b the module of the whole file.
 HEADER_LINE_RE = re.compile(r'^module\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*$')
+# The front matter of the literate source (argv[3]) may name it instead, as `module: a.b`; never both.
 file_module = ()
+if len(sys.argv) > 3:
+    _fm = re.match(r'^---\n(.*?)\n---\n', open(sys.argv[3], encoding='utf-8').read(), re.S)
+    _mm = _fm and re.search(r'^module:\s*["\']?([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)["\']?\s*$', _fm.group(1), re.M)
+    if _mm:
+        file_module = tuple(_mm.group(1).split('.'))
+fm_module = bool(file_module)
 for k, line in enumerate(src):
     hm = HEADER_LINE_RE.match(line)
     if hm:
+        if fm_module:
+            sys.exit(f"{src_path}: line {k + 1}: the front matter already names this file's module")
         if file_module:
             sys.exit(f"{src_path}: line {k + 1}: a second file-level `module` header")
         if any(OP_LINE_START.match(l.strip()) for l in src[:k]):

@@ -617,3 +617,40 @@ for (const [label, params] of [
     assert.match(r.stderr, /comes from both/);
   });
 }
+
+// Front matter may name the file's module (`module: issue`) and its usings (donnabox/lumen
+// modules.md; Donna 2026-12-11); a header too is an error.
+function runWithFrontMatter(source, frontMatter) {
+  const dir = mkdtempSync(path.join(tmpdir(), "cli-fm-"));
+  writeFileSync(path.join(dir, "p.lumen"), source);
+  writeFileSync(path.join(dir, "p.lumen.md"), `---\n${frontMatter}\n---\n# p\n`);
+  const r = spawnSync(
+    "python3",
+    [generator, path.join(dir, "p.lumen"), path.join(dir, "p.json"), path.join(dir, "p.lumen.md")],
+    { encoding: "utf8" },
+  );
+  const catalog =
+    r.status === 0 ? JSON.parse(readFileSync(path.join(dir, "p.json"), "utf8")) : null;
+  return { r, catalog };
+}
+
+test("front matter `module:` is the module of every operation", () => {
+  const { r, catalog } = runWithFrontMatter(
+    "/// description: Close.\noperation close(id: string) -> any\n",
+    "extern.cli.mount: /\nmodule: issue\nusing: [stdlib]",
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(
+    catalog.callables.map((c) => [c.path, c.cli]),
+    [["issue/close", "close"]],
+  );
+});
+
+test("the generator refuses front matter `module:` beside a header", () => {
+  const { r } = runWithFrontMatter(
+    "module issue\n\n/// description: Close.\noperation close() -> any\n",
+    "module: issue",
+  );
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /front matter already names/);
+});
