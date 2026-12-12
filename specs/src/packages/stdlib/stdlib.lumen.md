@@ -665,10 +665,10 @@ A failing item's `outcome` is the `fault`, `failure` or `canceled` arm (`{"kind"
 
 #### Plans
 
-A plan runner, where an item can use an earlier item's result (gastownhall/bdp#738), is developed
-as its own operation, `batch/run`, in its own package, a peer of this one:
-`batch` (`specs/src/packages/batch/batch.lumen.md`), section *Plans: items that use earlier results*.
-`batch` stays as declared above until then.
+`batch` is being replaced by `batch/run`, a plan runner where an item can use an earlier item's
+result (gastownhall/bdp#738). Nobody has implemented `batch`, so nothing migrates. The replacement is
+developed in its own package, a peer of this one: `batch` (`specs/src/packages/batch/batch.lumen.md`),
+section *Plans: items that use earlier results*. `batch` above is retired when the replacement lands.
 
 ### §2.5 `count`
 

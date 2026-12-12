@@ -1,21 +1,23 @@
 # batch — plans that run as one request
 
-**In development, kept apart.** This package is where batch grows into a plan runner, `batch/run`
-(donnabox/lumen#61: an operation body is a plan, and a plan runs as one `batch`). It is a peer of
-`stdlib` while the design is developed, so the work stays isolated from the packages that ship
+**In development, kept apart.** This package specifies `batch/run`, the REPLACEMENT for
+`stdlib/batch`: a plan runner (donnabox/lumen#61: an operation body is a plan, and a plan runs as
+one batch). It is a peer of `stdlib` while the design is developed, so the work stays isolated from
+the packages that ship
 (Donna, 2026-12-12). Once it lands, it becomes part of `stdlib` or moves elsewhere; that placement
 is decided then.
 
 Its declarations are in plain `lumen` blocks for now, so they generate nothing and no service is
 asked to offer them. When implementation starts (planned from about 2026-12-14), they become
-`lumen!` blocks. Until then `stdlib/batch` is exactly as stdlib §2.4 declares it ([[stdlib.lumen#batch]]).
+`lumen!` blocks. Nobody has implemented `stdlib/batch` ([[stdlib.lumen#batch]]), so nothing
+migrates: it stays declared in stdlib §2.4 only until this replacement lands, and is retired then.
 
 ## Plans: items that use earlier results
 
 Today an item's `arguments` are literal values, so an item cannot use what an earlier item made:
 "create a resource, then attach things to it" works only when the caller proposes the id
-(gastownhall/bdp#738). A plan lifts that. It runs through its own operation, `batch/run`, so
-`stdlib/batch` stays exactly as declared (Donna, 2026-12-12). A plan adds three things to a batch:
+(gastownhall/bdp#738). A plan lifts that. `batch/run` replaces `stdlib/batch` with a plan runner
+(Donna, 2026-12-12). A plan adds three things to a batch:
 
 1. **Every item's result has a name:** its `id`, which later items refer to.
 2. **An argument can take its value from a source:** a path into an earlier item's result, or a
@@ -73,7 +75,7 @@ type PlanItem {
 
 ---: What `batch/run` answers.
 type PlanResponse {
-  ---: One `BatchResult` per item, in item order, as `stdlib/batch` answers.
+  ---: One `BatchResult` per item, in item order.
   items:   [ BatchResult ],
   ---: The plan's result, when the request declares one and every item it reads succeeded.
   result?: any
@@ -96,14 +98,13 @@ command run(
   ) -> PlanResponse
 ```
 
-`batch/run` takes `stdlib/batch`'s request and adds two members: `parameters`, the plan's inputs in
-[[core.lumen#Request]]'s name/value shape, and `result`, how to build the plan's result. Each item's
-arguments may carry splices. It answers an object: each item's `BatchResult`, exactly as
-`stdlib/batch` answers them, and the plan's result when one is declared.
+`batch/run` takes everything `stdlib/batch` took (`items`, `atomic`) and adds two members:
+`parameters`, the plan's inputs in [[core.lumen#Request]]'s name/value shape, and `result`, how to
+build the plan's result. Each item's arguments may carry splices. It answers an object: each item's
+`BatchResult`, as `stdlib/batch` declared them, and the plan's result when one is declared.
 
-**`stdlib/batch` is a plan with nothing to resolve.** A `stdlib/batch` request is a `batch/run`
-request with no parameters, no splices and no result. Its answer is that response's `items`. So
-when this package lands, `stdlib/batch` can be defined as that plan, and the two never disagree.
+**It covers everything `stdlib/batch` did.** A request with no parameters, no splices and no result
+is a plain batch of literal items, so the replacement leaves nothing behind.
 
 **Example.** A `batch/run` request that creates an issue the service names, then gives it an edge
 and a comment. Both read the new id from the `make` item; the scope and title are the plan's
@@ -138,9 +139,9 @@ name the new issue by id alone, so neither is pinned to the revision `create` ma
 The rules a service follows once it offers plans. They are written as rules, not requirements, until
 then.
 
-- **`stdlib/batch`'s rules hold.** `[batch-atomic-rollback]`, `[batch-whole-request-fault]`,
+- **`stdlib/batch`'s rules carry over.** `[batch-atomic-rollback]`, `[batch-whole-request-fault]`,
   `[batch-transport-status]` and `[batch-item-faults-wrapped]` apply to `batch/run` as written, with
-  `maxBatch` counting its items. An item whose `op` is `batch/run` or `stdlib/batch` faults the whole
+  `maxBatch` counting its items. An item whose `op` is `batch/run` faults the whole
   request (`nested-batch-unsupported`).
 - **Names are unique and reach backward.** Item `id`s are unique in the request. A `result` source
   names an item EARLIER in `items`. A repeated `id`, an unknown name, or a name that reaches forward
