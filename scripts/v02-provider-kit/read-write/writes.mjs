@@ -436,6 +436,56 @@ export const writeObligations = [
     },
   },
   {
+    id: "core.filter.eq-large-integer",
+    // Filtering on an exact integer presupposes the scope stores it exactly, which exact-scalars
+    // checks; a scope that rounds on store fails there, not here.
+    needs: [...W, "core.put.exact-scalars"],
+    title:
+      "An eq filter against a body integer beyond 2^53 matches that exact integer, not its neighbor 2^53",
+    cites: [
+      "core.lumen.md#integer integer (no protocol-imposed magnitude bound; an arbitrary-magnitude integer occurs only inside body or in a filter/eq against a body member)",
+      "core.lumen.md#rep rep (ROUND-TRIP FIDELITY: an integer's exact magnitude; a value the scope cannot preserve is refused 400 validation-failed)",
+      "core.lumen.md#listCondition listCondition (compare eq)",
+    ],
+    run: async (ctx) => {
+      const field = ctx.subject.integerField;
+      applicableIf(
+        field !== undefined,
+        "The subject names no body field that holds an integer (integerField)",
+      );
+      // 2^53 + 1 rounds to 2^53 as a double, so a scope or filter that rounds either value
+      // cannot tell these two resources apart.
+      const beyond = 9007199254740993n;
+      const neighbor = 9007199254740992;
+      const ids = {};
+      for (const [name, value] of [
+        ["eq-beyond", beyond],
+        ["eq-neighbor", neighbor],
+      ]) {
+        const created = await ctx.create(name, ctx.body(ctx.text(name)));
+        const r = await ctx.put(
+          created.id,
+          ctx.writeBody(ctx.body(ctx.text(name), { [field]: value })),
+        );
+        if (r.status === 400) {
+          ctx.fault(r, 400, "validation-failed", `put of ${value} the scope cannot store exactly`);
+          await unchanged(ctx, created.id, created.rev, `put of ${value}`);
+          applicableIf(false, `The scope refuses ${value} in ${field}, so it never filters on it`);
+        }
+        ctx.okRef(r, `put of ${value} in ${field}`);
+        ids[name] = created.id;
+      }
+      for (const [value, want, not] of [
+        [beyond, ids["eq-beyond"], ids["eq-neighbor"]],
+        [neighbor, ids["eq-neighbor"], ids["eq-beyond"]],
+      ]) {
+        const found = (await ctx.enumerate([ctx.eq(["body", field], value)])).map((x) => x.id.id);
+        requireThat(found.includes(want), `An eq filter on ${field} = ${value} missed ${want}`);
+        requireThat(!found.includes(not), `An eq filter on ${field} = ${value} matched ${not}`);
+      }
+    },
+  },
+  {
     id: "core.put.no-change-json-equality",
     needs: W,
     title:

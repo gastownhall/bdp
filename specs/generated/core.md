@@ -1127,9 +1127,9 @@ type Page<T> {
 - `cursor` — Where the next `pull` resumes; opaque, bound to this stream and selection. Present while the sequence continues; ABSENT at the end of a finite sequence ([pull](#pull)); an infinite sequence always carries one.
 - `channel` — Present on the first answer of `enumerate`, `revisions` or an operation when values remain beyond `items`, or when `limit` is `0`; it holds the whole sequence from its first value. Absent when `items` holds every value.
 
-A `Page` whose items are (possibly projected) representations ([ProjectedResource](#ProjectedResource)), each shaped by the projection the opening request carried (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). It is the answer of `enumerate` and `revisions`, and each window of the channels they open. It means `Page<ProjectedResource>`, spelled out, because the schema generator does not yet carry a generic type's argument into the schema: written as `Page<ProjectedResource>`, its `items` would accept any value.
+A `Page` whose items are (possibly projected) representations ([ProjectedResource](#ProjectedResource)), each shaped by the projection the opening request carried (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). It is the answer of `enumerate` and `revisions`, and each window of the channels they open.
 
-> **Todo** — once the generator expands a generic type's argument, declare `ResourcePage` as > `Page<ProjectedResource>`.
+It is a named use of `Page`, so its schema is `Page`'s with `items` typed as `[ProjectedResource]`, published under the name `ResourcePage` (Appendix C).
 
 <a id="ResourcePage"></a>
 
@@ -1138,20 +1138,8 @@ A `Page` whose items are (possibly projected) representations ([ProjectedResourc
 A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.
 
 ```lumen
-type ResourcePage {
-  items:    [ProjectedResource],
-  cursor?:  Cursor,
-  channel?: ref<Channel>,
-  head?:    bool
-}
+type ResourcePage is Page<ProjectedResource>
 ```
-
-| Member | Type | Description |
-|---|---|---|
-| `items` | `[ProjectedResource]` | The resources in this window, each a (possibly projected) representation ([ProjectedResource](#ProjectedResource)). |
-| `cursor?` | `Cursor` | Where the next `pull` of this sequence resumes (its `after`); opaque. |
-| `channel?` | `ref<Channel>` | The channel holding the whole sequence from its first value, read with `pull`; on a first answer only. |
-| `head?` | `bool` | Caught up with an infinite sequence? |
 
 **Sequence types.** The values of a channel travel in one of three PATTERNS, each with exactly one wire shape:
 
@@ -3498,6 +3486,9 @@ The lowering is deterministic and structure-preserving: a Lumen declaration and 
 | `union { Ref  Tag {…} }` (mixed) | `oneOf` of the `$ref`'d schema + the tagged arms |
 | open union (`Outcome`, `IdentityBasis`) | the same `oneOf`, no closed/unevaluated gate — a reader MUST tolerate an unrecognized arm |
 | `ref<T>` | `{ "$ref": "#/…/ResourceRef" }` (`T` erases) |
+| `G<A>`, where `G<T>` carries `---extern.jsonschema.name: "{T}G"` | `{ "$ref": "#/…/AG" }`: one named schema per use, the template with `{T}` replaced by `A`'s schema name, and `G`'s schema with `T` replaced by `A` |
+| `type X is G<A>`, `G` as above | `G`'s schema with `T` replaced by `A`, named `X`; every other use of `G<A>` refs `X` |
+| `G<A>`, where `G` carries no name template | `{ "$ref": "#/…/G" }` (the arguments erase) |
 | `pinned<T>` / `unpinned<T>` | `ResourceRef` with `"rev"` required / forbidden (`rev?: null` narrows `Rev`, so `"rev"` can only be absent) |
 | `Resource { fields }` | `Resource` with `"body"` = the fields' schema (firewall) |
 
