@@ -563,8 +563,9 @@ target's canonical id. See [core.lumen#Alias](core/core.lumen.md).
 > **Every one of these is GATED on the advertised `aliases` capability**, checked before anything
 > is sent, and the gate is the substance of the subcommand rather than ceremony. [core.lumen] is
 > explicit that aliases "are present only when the scope advertises the `aliases` capability" — and
-> that "no alias-specific operation exists", which is why these are five wrappers and not a
-> primitive.
+> that "no alias-specific primitive exists": the alias verbs are a stdlib facade over the generic
+> resource operations ([stdlib §3.7](packages/stdlib/stdlib.lumen.md)), which is why these are five
+> wrappers and not a primitive.
 >
 > What the gate protects against, measured against a live `fs`-backed scope advertising no
 > `aliases` **before the service-side guard below landed**: `PUT /sys/aliases/x` answered **200**
