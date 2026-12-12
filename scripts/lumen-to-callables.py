@@ -17,6 +17,12 @@
 # Core has no package resource to hang it on (#735). Keys outside the vocabulary, a `default` that
 # does not type-check against its parameter, or non-contiguous positional slots are errors.
 #
+# The catalog's names are its own, flat, and map onto Core's `Operation` / `Signature` when a
+# service loads an entry: `returns` (the success type, as Lumen text) is `Signature.success`,
+# `errors` is `Signature.failure`, `returnsAbout` is `Signature.returns.about`, and each
+# parameter is a `ParameterDeclaration`. `returns` stays a string because every catalog reader
+# takes it as one; nesting the return clause's text under it would break them all.
+#
 # Usage: lumen-to-callables.py SRC.lumen [OUT.json [SRC.lumen.md]]
 import re, sys, json, os, glob
 
