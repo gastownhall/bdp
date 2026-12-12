@@ -10,10 +10,10 @@ The `bdp` CLI is a **generic, discovery-driven `rep<T>` client**. Two layers:
   because the connected scope advertises the Issue pack.
 
 This document is the **universal surface**: the primitives and the projection rules. The
-typed surface is specified by each pack ([issue.lumen.md](../../specs/src/packages/issue/issue.lumen.md),
-[stdlib.lumen.md](../../specs/src/packages/stdlib/stdlib.lumen.md)); §"Typed commands" pins how the
+typed surface is specified by each pack ([issue.lumen.md](packages/issue/issue.lumen.md),
+[stdlib.lumen.md](packages/stdlib/stdlib.lumen.md)); §"Typed commands" pins how the
 CLI renders it. The pre-v0.2 beads CLI (Links, History, Transfer, …) is archived in
-[legacy-beads-cli.md](legacy-beads-cli.md) and is NOT part of v0.2.3.
+[legacy-beads-cli.md](../../docs/cli-design/legacy-beads-cli.md) and is NOT part of v0.2.3.
 
 > **Deferred to a later pass** (noted but not specified here): stdin/`--file` input
 > mechanics, the full `--output-mode` mode set, and `pack install`/`uninstall`.
@@ -100,12 +100,12 @@ commands (see §6).
 ## 3. The primitives — route table
 
 Routes are relative to the scope base URL. Two first segments are reserved: `/sys/*`
-(in-band system **resources**, `get`-addressed) and `/bdp/*` (the protocol's own fixed routes
+(in-band system **resources**, `show`-addressed) and `/bdp/*` (the protocol's own fixed routes
 and **static artifacts only** — `/bdp/openapi`) ([core.lumen#PathString]).
 
 An action or projection on a target is separated from it by the **action fence**, a bare `-`
 segment ([core.lumen#PathString]): `/{id}/-/revisions`, and with an
-empty left side `/-/list`, `/-/create`. The fence is matched on the **RAW path, before
+empty left side `/-/enumerate`, `/-/create`. The fence is matched on the **RAW path, before
 percent-decoding**, and is the LAST `/-/` in the path; the right side is validated against a
 closed, fence-free set of actions, and a right side that is not a known action faults `404`.
 No resource-id segment may be a bare `-` — a literal hyphen-only segment inside an id MUST be
@@ -113,22 +113,21 @@ percent-encoded (`%2D`) and a write that would mint one is refused — so a craf
 forges the fence and the id/action split is deterministic.
 
 The scope root `/` is **not** the collection: `GET /` is the `ServiceDescriptor`, and the
-collection read is `GET /-/list` ([core.lumen#ServiceDescriptor]).
+collection read is `GET /-/enumerate` ([core.lumen#ServiceDescriptor]).
 
 | command (CLI) | primitive | method · route | notes |
 |---|---|---|---|
-| `scope` | discovery | `GET /sys/capabilities` | the mandatory floor; a `get` on a `/sys` bead → `rep<Capabilities>`; §7 |
-| `show <ref>` | get | `GET /{id}` | → a `rep` |
-| `list` | list | `GET /-/list` | → a `ResourcePage {items, cursor, head}`; `items` are full `rep`s |
+| `scope` | discovery | `GET /sys/capabilities` | the mandatory floor; a `show` on a `/sys` bead → `rep<Capabilities>`; §7 |
+| `show <ref>` | show | `GET /{id}` | → a `rep` |
+| `list` | enumerate | `GET /-/enumerate` | → a `Page`: the first resources, and a channel holding the whole sequence; `items` are full `rep`s |
 | `create …` | create | `POST /-/create` | body = the rep (`body: any`); §6 |
-| `put <ref> …` | put | `PUT /{id}` | create-or-replace; `If-Match` guard |
+| `put <ref> …` | put | `PUT /{id}` | create-or-replace; `If-Match` guard; `--revive` puts over a tombstone (`?revive=true`) |
 | `update <ref> …` | patch | `PATCH /{id}` | root-addressed JSON-Patch; §6 |
-| `delete <ref>` | delete | `DELETE /{id}` | needs `--force`; tombstones |
-| `revisions <ref>` | revisions | `GET /{id}/-/revisions` | history → a `ResourcePage`. The fence, **not** a bare `/revisions` suffix — ids contain slashes |
-| `call <path> …` | call | `POST /{opPath}/-/call` | `+?mode=async` → 202 + AsyncResult |
-| `cancel <ref>` | cancel | `POST /{asyncResultId}/-/cancel` | ref = the async `Location` |
-| `pull [channel]` | pull | `GET /{channel}` | default `sys/changes` (the changefeed) |
-| `push <channel>` | push | `POST /{channel}` | append JSONL to a sink Channel |
+| `delete <ref>` | delete | `DELETE /{id}` | needs `--force`; tombstones; `?cascade`, `?dryRun` |
+| `revisions <ref>` | revisions | `GET /{id}/-/revisions` | history → a `Page`. The fence, **not** a bare `/revisions` suffix — ids contain slashes |
+| `call <path> …` | call | `POST /{opPath}/-/call` | one request; arguments below |
+| `pull [channel]` | pull | `GET /{channel}/-/pull` | default `sys/changes` (the changefeed); `transport` picks `page`, `jsonl` or `sse` |
+| `push <channel>` | push | `POST /{channel}/-/push` | append JSONL to a sink Channel |
 | `export` | export | `GET /-/export` | JSONL snapshot (a scope action, under the fence — `/bdp/*` is static artifacts only) |
 | `import` | import | `POST /-/import` | JSONL load → `ImportAck` |
 
@@ -142,16 +141,15 @@ collection read is `GET /-/list` ([core.lumen#ServiceDescriptor]).
 > ([core.lumen#PathString]). No core.lumen fix is pending; the table
 > above is the 0.2.3 wire, and the live deployed reference serves it.
 
-> **All fourteen rows are implemented in the reference client** as of 2026-12-01. Eight were;
-> `call`, `cancel`, `pull`, `push` and `import` were the surface that had never been exposed, and
-> all five already had trait methods behind them, so completing the table needed no wire change and
-> no trait change. `import` resumes (it re-offers from `acceptedThrough` until the ack is
-> `complete`) and refuses a stream that does not end with `ExportEnd`, the same reader obligation
-> `export` discharges on the way out. `call` and `cancel` can only refuse against the backends in
-> that workspace — none implements them — which is the specified behaviour below, not a gap.
+> **The table follows the wire as of 2026-12-11** (spec `b4124d24`): `get` became `show`, `list`
+> became `enumerate`, `cancel` left the wire, and `pull` and `push` moved behind the fence. The
+> reference client (bdp-rs) keeps the command names `show` and `list`. `import` resumes (it
+> re-offers from `acceptedThrough` until the ack is `complete`) and refuses a stream that does not
+> end with `ExportEnd`, the same reader obligation `export` discharges on the way out.
+> `scripts/check-cli-coverage.py` checks this table against the generated wire on every run.
 
 **Capability gating.** A scope advertises which primitives it offers; **absent means not
-supported**. `get` + discovery are the only mandatory floor. A request for an un-offered
+supported**. `show` + discovery are the only mandatory floor. A request for an un-offered
 primitive is refused `capability-not-supported` (not a bare 404). Internal/runtime-native
 primitives (e.g. the store's atomic `apply`) are NOT BDP wire primitives and MUST NOT appear
 in the advertised capabilities.
@@ -172,7 +170,7 @@ internal scope *name* (`inmem`, …). `This`/absent and the base URL are the onl
 ## 5. Projection — read-shaping
 
 Every read (`show`, `list`, `revisions`, and the discovered `query`) accepts a **selector**
-that projects the `rep` before it is returned ([core.lumen#selector](../../specs/src/core/core.lumen.md)):
+that projects the `rep` before it is returned ([core.lumen#selector](core/core.lumen.md)):
 
 - `--include <json-pointer>` — keep only these subtrees (repeatable).
 - `--omit <json-pointer>` — drop these subtrees (repeatable).
@@ -331,6 +329,180 @@ edge op (e.g. `--blocks <ref>` / `--blocked-by <ref>` → an `issue/dep/add` wit
 take `source`/`target` and a `Dependency`'s JSON carries `body.source`/`body.target`. (Not
 `from`/`to`; that was the legacy link CLI.)
 
+### 6.1 The `extern.cli` hint vocabulary
+
+These are the CLI hints a package may write, and where each one goes. A client projects its commands from them. `lumen-to-callables` checks every `extern.cli` key against these types: an unknown key, or a value of the wrong type, fails the build.
+
+The hints ride in the metadata bags Core declares (gastownhall/bdp#873):
+- the package's own front matter;
+- an operation's bead `metadata`;
+- each parameter's own `metadata`;
+- each record property's own `metadata`;
+- a type's bead `metadata`.
+
+They always sit under `extern.cli`. BDP serves them verbatim and never interprets `extern`. Help text is not a hint: it is the declared `about` on the same declaration, and a client derives short help from its first sentence.
+
+Rulings behind this section: gastownhall/bdp#699 (the original layout), and Donna's G1–G4 rulings of 2026-12-11, recorded in `specs/src/packages/asdesired/asdesired.lumen.md` on gastownhall/bdp#871.
+
+```lumen!
+---: A long flag name, written without the dashes in front.
+---jsonschema: { pattern: "^[a-z0-9][a-z0-9-]*$" }
+type CliFlagName is string
+
+---: A one-letter short flag, written without the dash.
+---jsonschema: { pattern: "^[A-Za-z]$" }
+type CliShortName is string
+
+---: The package's hints, in its front matter.
+type CliPackageHints {
+  ---: The command path every operation of the package sits under. Absent means `/`, the root.
+  mount?: PathString
+}
+
+---: An operation's hints, under its bead's `metadata.extern.cli`.
+type CliOperationHints {
+  ---: The command's words under the package mount. Absent means the words derived from the path (§6.2).
+  name?:    string,
+  ---: More absolute command paths that reach the same operation, such as `/remember`.
+  aliases?: [ PathString ],
+  ---: Left out of help listings. The command still runs.
+  hidden?:  bool,
+  ---: |
+    This operation is reached as a flag on another operation's command (G1). A bootstrap: the
+    target is that the other operation takes the mode as a parameter.
+  modeOf?:  CliMode
+}
+
+---: One operation reached as a flag on another operation's command.
+type CliMode {
+  ---: The operation whose command carries the flag, by its package path, such as `issue/ready`.
+  of:   PathString,
+  ---: The flag that selects this operation.
+  flag: CliFlagName
+}
+
+---: A parameter's hints, under the parameter's own `metadata.extern.cli`.
+type CliParameterHints {
+  ---: Read from this positional slot, counted from 0, instead of a flag.
+  positional?: integer,
+  ---: The long flag. Absent means the parameter's name in kebab case.
+  flag?:       CliFlagName,
+  ---: More long flags for the same value, such as `--body` for `--description`.
+  aliases?:    [ CliFlagName ],
+  ---: The short flag.
+  short?:      CliShortName,
+  ---: The value used when the flag is absent, as a JSON value of the parameter's own type.
+  default?:    any,
+  ---: Left out of help. The flag still works.
+  hidden?:     bool,
+  ---: Where else the value may come from (G4).
+  source?:     CliSource,
+  ---: On a `where` parameter, take the filter flags its type declares (G2).
+  filters?:    CliFiltersFrom
+}
+
+---: More places a parameter's value may come from.
+type CliSource {
+  ---: A flag that reads the value from the file at the path it names.
+  file?:  CliFlagName,
+  ---: The value may be read from standard input. At most one parameter per operation sets this.
+  stdin?: bool
+}
+
+---: Where a `where` parameter gets its filter flags.
+type CliFiltersFrom {
+  ---: The type whose properties declare them, by its package path, such as `issue/Issue`.
+  from: PathString
+}
+
+---: A record property's hints, under the property's own `metadata.extern.cli`.
+type CliPropertyHints {
+  ---: Set from this positional slot on a create, instead of a flag.
+  positional?: integer,
+  ---: The long flag that sets the property on a create or update.
+  flag?:       CliFlagName,
+  ---: More long flags for the same property.
+  aliases?:    [ CliFlagName ],
+  ---: The short flag.
+  short?:      CliShortName,
+  ---: Left out of help.
+  hidden?:     bool,
+  ---: The filter flags that test this property (G2).
+  filters?:    [ CliFilter ]
+}
+
+---: One filter flag, which adds one condition on its property to the `where` it joins.
+type CliFilter {
+  ---: The flag.
+  flag:   CliFlagName,
+  ---: The short flag.
+  short?: CliShortName,
+  ---: The arm of Core's `listCondition` the flag makes, by its wire name.
+  arm:    ConditionKind,
+  ---: For the `compare` arm, its operator.
+  op?:    "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "in"
+}
+
+---: A type's hints, under its bead's `metadata.extern.cli`.
+type CliTypeHints {
+  ---: Flags that ask the service for a selector on this type, its pages and its feeds (G3).
+  selectors?: [ CliSelector ]
+}
+
+---: A flag that sends one of Core's selectors.
+type CliSelector {
+  ---: The flag.
+  flag:     CliFlagName,
+  ---: The selector the flag sends, verbatim, in Core's own shape.
+  selector: selector
+}
+```
+
+##### Requirements
+
+- [cli-hint-closed] An `extern.cli` key that none of these types declares fails the build, and so does a value of the wrong type.
+- [cli-filter-arm] A `CliFilter` with `arm: "compare"` names an `op`. On any other arm, `op` is absent. A filter on an arm that takes no value (`has`, `missing`) is a bool flag.
+- [cli-flag-clash] On one command, no flag comes from two places: a parameter (its flag, an alias or a `source.file`), a mode, a filter or a selector. A clash fails the build.
+- [cli-mode-unique] No two operations claim the same `modeOf` flag on the same operation.
+- [cli-stdin-once] At most one parameter of an operation sets `source.stdin`.
+- [cli-selector-checked] Every `CliSelector.selector` is a valid Core `selector`, and its `include` and `omit` pointers name properties the type declares.
+- [cli-printing-not-here] A flag that only changes how a client prints is not a hint. It stays in that client (G3).
+
+### 6.2 Names: from a module to a command
+
+A package declares OPERATIONS; a client exposes COMMANDS. One name serves both, spelled three ways, each derived from the last.
+
+```lumen
+module issue {
+  module gate {
+    ---: Add a waiter to a gate.
+    operation addWaiter(gate: ref<Issue>, waiter: string) -> rep<Issue>
+  }
+}
+```
+
+| where | spelling |
+|---|---|
+| Lumen | `issue.gate.addWaiter` |
+| the operation's path | `issue/gate/addWaiter` |
+| the command | `gate add-waiter` |
+
+- **The path comes from the module nesting.** A package source declares its operations inside Lumen `module` blocks. The top-level module is the package, and each nested module is a folder. The path is the module names and the operation's own name, joined by `/`. A `bdp.path` on the operation overrides it.
+- **The package prefix qualifies.** An operation is named by its path's last segment (`issue/close`, not `issue/closeIssues`). So names need only be unique within their module: `stdlib/kv/set` and `ops/config/set` are both `set`.
+- **The command is the path without its package, each segment lowered.** A segment is camelCase. It lowers to its command word by splitting before each capital, lowercasing, and joining with `-`: `addWaiter` is `add-waiter`. Each folder is a command group. `extern.cli.name` overrides the derived words.
+- **Packages mount at the root** unless their front matter names a `mount`. So commands from different packages may share a group: `stdlib/dep/relate` is `dep relate` and `issue/dep/add` is `dep add`.
+
+> **Open** — Lumen's file-level module header (`module issue` with no braces) is not in the language yet. Until it is, each top-level module is one block inside one `lumen!` fence, and a block cannot span fences.
+
+##### Requirements
+
+- [cli-path-from-modules] An operation's path is its module nesting and its name joined by `/`, unless `bdp.path` gives one. An operation outside every module with no `bdp.path` fails the build, and so does a path two operations share.
+- [cli-identifier-round-trip] An operation or module name is camelCase with acronyms written as words (`getUrl`, not `getURL`). So its command word lowers back to the same name.
+- [cli-command-derived] An operation's command is its path without the package, each segment lowered to a dashed word, unless `extern.cli.name` gives one. Two operations with the same command fail the build.
+- [cli-mode-no-command] An operation with `modeOf` has no command of its own. It is reached only through its flag, and giving it a `name` as well fails the build.
+- [cli-positional-rest] An array parameter in the last positional slot takes the rest of the positional arguments: `show a b c` sends `refs: ["a", "b", "c"]`. Positional slots are contiguous from 0.
+- [cli-own-flags] An operation's own flags come from its parameters, except a filter `where`. A parameter that is not positional and has no `source` has a flag, spelled by its `flag` hint or its dashed name. A positional parameter, or one with a `source`, has a flag only when its `flag` hint names one: `create --title` beside the title positional, `--description` beside `--body-file`. Each alias and each `source.file` adds one more. `cli-flag-clash` is checked against these, plus the operation's filter and selector flags, plus the flags of the modes that target it.
+
 ## 7. Introspection — `scope`, `type`, `pack`
 
 - `bdp scope` — the scope's **discovery document** (capabilities + packs). It **IS a bead**:
@@ -366,7 +538,7 @@ A human-friendly name bound to a resource, kept in a well-known registry at
 `/sys/aliases/<name>` (a system resource, like `/sys/changes` / `/sys/capabilities`). An alias
 is a **single-hop, same-scope** pointer (never an alias of an alias, never cross-scope);
 resolving through it is a transparent rewrite — the reply carries `Content-Location` naming the
-target's canonical id. See [core.lumen#Alias](../../specs/src/core/core.lumen.md).
+target's canonical id. See [core.lumen#Alias](core/core.lumen.md).
 
 - `bdp alias <name> <target>` — bind; the shorthand for `set`. **Git-style precedence:** if the
   first argument is a known subcommand (`set`/`unset`/`show`/`list`) it dispatches there, so to
