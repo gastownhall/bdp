@@ -260,7 +260,7 @@ command remember(
 
     /// description: Upsert onto this id instead of creating (`--key`).
     /// extern.cli.flag: key
-    key?:  Id,
+    key?:  ref<Memory>,
 
     /// description: The Markdown content (`--body`).
     /// extern.cli.flag: body
@@ -274,7 +274,7 @@ command remember(
 fn recall(
     /// description: The Memory's id (positional 0).
     /// extern.cli.positional: 0
-    key: Id
+    key: ref<Memory>
   ) -> MemoryView
 
 /// description: Forget a Memory by id — the Memory spelling of `delete`; returns the tombstone `Rev` ([[core.lumen#delete]]).
@@ -284,7 +284,7 @@ fn recall(
 idempotent command forget(
     /// description: The Memory's id (positional 0).
     /// extern.cli.positional: 0
-    key: Id
+    key: ref<Memory>
   ) -> Rev
 
 /// description: List Memories — the Memory spelling of `enumerate`, optionally narrowed by `searchText`.
