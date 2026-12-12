@@ -1349,7 +1349,7 @@ operation stdlib.createGraph(
   -> GraphResult
 ```
 
-A graph plan's later nodes and edges use ids the plan creates. The general form is a `batch/run` plan: see the batch package (`specs/src/packages/batch/batch.lumen.md`), *Plans: items that use earlier results*. `batch/run` replaces `stdlib/batch` once offered; until then `bd batch` sends `stdlib/batch`.
+A graph plan's later nodes and edges use ids the plan creates. The general form is a `batch/run` plan: see the batch package (`specs/src/packages/batch/batch.lumen.md`), *Plans: items that use earlier results*. `batch/run` replaces `stdlib/batch` (Donna, 2026-12-12). `bd batch` moves to it when the batch package's blocks are generated; until then this file names `stdlib/batch`.
 
 #### `stdlib/label/add`
 
