@@ -29,6 +29,7 @@ export const coreObligations = [
     title: "The signpost and /sys/capabilities describe a scope offering the read/write primitives",
     cites: [
       "core.lumen.md#ServiceDescriptor ServiceDescriptor",
+      "core.lumen.md#SupportedVersion SupportedVersion",
       "core.lumen.md#Capabilities Capabilities (a Bead: get /sys/capabilities is a rep)",
       "core.lumen.md#CoreCapabilities CoreCapabilities",
       "core.lumen.md#ScopeCapabilities ScopeCapabilities",
@@ -42,10 +43,35 @@ export const coreObligations = [
       const signpost = ctx.json(await ctx.request("GET", ""), 200, "GET / (ServiceDescriptor)");
       closedRecord(
         signpost,
-        ["version", "revision", "scope", "base", "links"],
+        ["version", "revision", "supportedVersions", "scope", "base", "links"],
         ["version", "links"],
         "ServiceDescriptor",
       );
+      // Every BDP version the service can speak, `version` among them
+      // (core.lumen.md#ServiceDescriptor, core.lumen.md#SupportedVersion).
+      if (signpost.supportedVersions !== undefined) {
+        requireThat(
+          Array.isArray(signpost.supportedVersions),
+          "ServiceDescriptor.supportedVersions must be an array",
+        );
+        for (const [i, entry] of signpost.supportedVersions.entries()) {
+          closedRecord(
+            entry,
+            ["version", "spec"],
+            ["version", "spec"],
+            `ServiceDescriptor.supportedVersions[${i}]`,
+          );
+          requireThat(
+            typeof entry.version === "string" && /^\d+\.\d+\.\d+/.test(entry.version),
+            `ServiceDescriptor.supportedVersions[${i}].version is not a SemVer`,
+          );
+          absoluteHttpUrl(entry.spec, `ServiceDescriptor.supportedVersions[${i}].spec`);
+        }
+        requireThat(
+          signpost.supportedVersions.some((e) => e.version === signpost.version),
+          "ServiceDescriptor.supportedVersions does not include its version",
+        );
+      }
       requireThat(
         /^0\.2\.3(?:[-+].*)?$/.test(signpost.version),
         "ServiceDescriptor.version is not 0.2.3",

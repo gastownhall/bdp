@@ -279,6 +279,24 @@ test("the kit finds the stdlib by its installed operations, with or without a pa
   }
 });
 
+// ServiceDescriptor.supportedVersions is optional: one SupportedVersion per BDP version the service
+// speaks, `version` among them (core.lumen.md#ServiceDescriptor, core.lumen.md#SupportedVersion).
+for (const [mutation, expected] of [
+  ["none", "pass"],
+  ["supported-versions-without-version", "fail"],
+  ["supported-versions-bad-spec", "fail"],
+])
+  test(`core.discovery reads ServiceDescriptor.supportedVersions: ${mutation}`, async () => {
+    const f = await serveFixture(mutation);
+    try {
+      const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+      const row = r.obligations.find((x) => x.id === "core.discovery");
+      assert.equal(row?.state, expected, JSON.stringify(row));
+    } finally {
+      await f.cleanup();
+    }
+  });
+
 test("checker catches a stdlib advertised but answered only at the short address", async () => {
   const f = await serveFixture("stdlib-short-form");
   try {

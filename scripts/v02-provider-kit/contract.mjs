@@ -579,9 +579,34 @@ export function descriptor(value) {
 export function serviceDescriptor(value, { linkHeader } = {}) {
   // The GET / discovery signpost (core.lumen ServiceDescriptor / ServiceLinks): a thin
   // envelope naming the protocol and linking to the floor paths, never the resource set.
-  record(value, ["version", "revision", "scope", "base", "links"], ["version", "links"]);
+  record(
+    value,
+    ["version", "revision", "supportedVersions", "scope", "base", "links"],
+    ["version", "links"],
+  );
   string(value.version);
   requireThat(/^\d+\.\d+\.\d+/.test(value.version), "ServiceDescriptor version is not a SemVer");
+  // Every BDP version the service can speak, `version` among them (core.lumen.md#ServiceDescriptor,
+  // core.lumen.md#SupportedVersion).
+  if (value.supportedVersions !== undefined) {
+    requireThat(
+      Array.isArray(value.supportedVersions),
+      "ServiceDescriptor.supportedVersions must be an array",
+    );
+    for (const entry of value.supportedVersions) {
+      record(entry, ["version", "spec"], ["version", "spec"]);
+      string(entry.version);
+      requireThat(/^\d+\.\d+\.\d+/.test(entry.version), "A SupportedVersion is not a SemVer");
+      requireThat(
+        typeof entry.spec === "string" && /^https?:$/.test(URL.parse(entry.spec)?.protocol ?? ""),
+        "A SupportedVersion spec is not an absolute http(s) URL",
+      );
+    }
+    requireThat(
+      value.supportedVersions.some((e) => e.version === value.version),
+      "ServiceDescriptor.supportedVersions does not include its version",
+    );
+  }
   if (value.revision !== undefined) string(value.revision);
   if (value.base !== undefined) uri(value.base);
   requireThat(object(value.links), "ServiceDescriptor must carry a ServiceLinks set");

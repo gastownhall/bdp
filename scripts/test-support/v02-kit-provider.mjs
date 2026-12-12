@@ -630,6 +630,16 @@ export async function serveFixture(mutation = "none") {
         // GET / is the discovery signpost (ServiceDescriptor), not the collection.
         value = {
           version: mutation === "bad-version" ? "nope" : "0.2.3",
+          // One entry per version spoken, `version` among them (core.lumen.md#SupportedVersion).
+          supportedVersions: [
+            {
+              version: mutation === "supported-versions-without-version" ? "0.2.2" : "0.2.3",
+              spec:
+                mutation === "supported-versions-bad-spec"
+                  ? "core.lumen.md"
+                  : "https://github.com/gastownhall/bdp/blob/main/specs/src/core/core.lumen.md",
+            },
+          ],
           base: `${origin}/`,
           links: {
             serviceDesc: `${origin}/bdp/openapi`,
