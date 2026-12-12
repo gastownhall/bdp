@@ -3,9 +3,8 @@
 **In development, kept apart.** This package specifies `batch/run`, the REPLACEMENT for
 `stdlib/batch`: a plan runner (donnabox/lumen#61: an operation body is a plan, and a plan runs as
 one batch). It is a peer of `stdlib` while the design is developed, so the work stays isolated from
-the packages that ship
-(Donna, 2026-12-12). Once it lands, it becomes part of `stdlib` or moves elsewhere; that placement
-is decided then.
+the packages that ship (Donna, 2026-12-12). Once it lands, it becomes part of `stdlib` or moves
+elsewhere; that placement is decided then.
 
 Its declarations are in plain `lumen` blocks for now, so they generate nothing and no service is
 asked to offer them. When implementation starts (planned from about 2026-12-14), they become
