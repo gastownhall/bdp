@@ -493,6 +493,7 @@ def own_flags(op):
     for prm in op['params']:
         n = prm['name']
         src_raw, filt = _hint(op, n, 'source'), _hint(op, n, 'filters')
+        explicit = _hint(op, n, 'flag')
         if src_raw:
             f = hint_value('source', src_raw, f"operation {op['name']}").get('file')
             if f:
@@ -500,9 +501,12 @@ def own_flags(op):
                     fail(f"operation {op['name']}: `source.file: {f}` on `{n}` clashes with `--{f}` "
                          f"(from `{flags[f]}`)")
                 flags[f] = n
-            continue
-        names = [] if (filt or _hint(op, n, 'positional') is not None) \
-            else [unquote(_hint(op, n, 'flag') or dashed(n))]
+        # A positional, source or filter parameter has a flag only when its `flag` hint names one
+        # (bdp-cli `cli-own-flags`); any other parameter's flag is its `flag` or its dashed name.
+        if src_raw or filt or _hint(op, n, 'positional') is not None:
+            names = [unquote(explicit)] if explicit else []
+        else:
+            names = [unquote(explicit or dashed(n))]
         al = _hint(op, n, 'aliases')
         names += hint_value('aliases', al, f"operation {op['name']}") if al else []
         for f in names:
