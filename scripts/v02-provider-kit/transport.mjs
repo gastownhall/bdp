@@ -4,6 +4,43 @@ import { createHash } from "node:crypto";
 import { requireThat } from "./contract.mjs";
 export class HarnessError extends Error {}
 export const hash = (value) => createHash("sha256").update(value).digest("hex");
+// An integer-valued JSON number's exact value as a BigInt, from its source text ("1e30" included),
+// or undefined when the text is not integer-valued.
+function exactInteger(source) {
+  const m = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(source);
+  if (!m) return undefined;
+  const frac = m[3] ?? "";
+  let digits = BigInt(m[2] + frac);
+  let exp = Number(m[4] ?? 0) - frac.length;
+  for (; exp < 0; exp += 1) {
+    if (digits % 10n !== 0n) return undefined;
+    digits /= 10n;
+  }
+  digits *= 10n ** BigInt(exp);
+  return m[1] === "-" ? -digits : digits;
+}
+
+// Integers have no protocol magnitude bound (core.lumen.md#integer), so the checker carries one
+// beyond ±(2^53 - 1) exactly, as a BigInt read from its source text, rather than round it. A
+// number that is not integer-valued stays a double; one beyond a double's range, or a fraction a
+// double can only hold as an unsafe integer, is beyond the checker's lossless bounds.
+function exactReviver(_key, value, context) {
+  if (typeof value !== "number") return value;
+  if (!Number.isFinite(value))
+    throw new HarnessError("Response numeric value exceeds checker lossless bounds");
+  if (!Number.isInteger(value) || Number.isSafeInteger(value)) return value;
+  const exact = exactInteger(context.source);
+  if (exact === undefined)
+    throw new HarnessError("Response numeric value exceeds checker lossless bounds");
+  return exact;
+}
+
+// The one way the checker serializes JSON it may have read: a BigInt is written back as the exact
+// integer it holds (core.lumen.md#rep, ROUND-TRIP FIDELITY), never rounded through a double.
+export function stringifyJson(value) {
+  return JSON.stringify(value, (_key, v) => (typeof v === "bigint" ? JSON.rawJSON(String(v)) : v));
+}
+
 // A separate lexer detects duplicate members before JSON.parse loses them.
 export function parseJson(text) {
   let at = 0;
@@ -65,11 +102,6 @@ export function parseJson(text) {
           text.slice(at),
         );
       if (!token) throw Error();
-      if (!["true", "false", "null"].includes(token[0])) {
-        const n = Number(token[0]);
-        if (!Number.isFinite(n) || (Number.isInteger(n) && !Number.isSafeInteger(n)))
-          throw new HarnessError("Response numeric value exceeds checker lossless bounds");
-      }
       at += token[0].length;
     }
   };
@@ -77,7 +109,7 @@ export function parseJson(text) {
     value(0);
     space();
     requireThat(at === text.length, "Response contains malformed JSON");
-    return JSON.parse(text);
+    return JSON.parse(text, exactReviver);
   } catch (error) {
     if (error instanceof HarnessError) throw error;
     requireThat(false, "Response contains malformed JSON or duplicate members");
@@ -100,7 +132,7 @@ export function transport(
     const payload =
       body === undefined
         ? undefined
-        : Buffer.from(typeof body === "string" ? body : JSON.stringify(body));
+        : Buffer.from(typeof body === "string" ? body : stringifyJson(body));
     return new Promise((resolve, reject) => {
       let ended = false,
         observationTimer;

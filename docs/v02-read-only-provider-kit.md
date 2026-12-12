@@ -39,8 +39,11 @@ stderr. `--timeout-ms`, `--max-bytes` and `--max-pages` override checker bounds.
 `--stdlib-binding` names the binding the scope installs the standard library under
 when it is not `stdlib`.
 Exceeding a bound is a harness error, not provider nonconformance or a pass.
-Integers beyond JavaScript's lossless numeric range are likewise inconclusive;
-the checker never qualifies values after silently rounding them.
+Integers have no protocol magnitude bound, so the checker reads one beyond
+JavaScript's safe range exactly, as a BigInt from its source text, and writes it
+back exactly. A number a double cannot hold losslessly (beyond a double's range,
+or a fraction past 2^53) is still inconclusive: the checker never qualifies values
+after silently rounding them.
 Defaults are30000ms,256MiB per response and10000 pages. Run with the repository's
 pinned Node24.22.1. A full inventory is consumed; there is no silent sample cutoff
 for inventory, Query-all, or export equality. Point reads sample each observed type.
