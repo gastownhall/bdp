@@ -134,9 +134,9 @@
           "type": "string"
         },
         "rev": {
+          "description": "The specific revision; absent ⇒ the current one.",
           "allOf": [
             {
-              "description": "The specific revision; absent ⇒ the current one.",
               "$ref": "#/$defs/Rev"
             },
             {

@@ -793,7 +793,13 @@ def _merge_member(prev, new):
     strip = lambda x: {k: v for k, v in x.items() if k != "description"} if isinstance(x, dict) else x
     if strip(prev) == strip(new):
         return new if "description" in new else prev
-    return {"allOf": [prev, new]}
+    # a real narrowing: both constraints hold. The description describes the member, not one
+    # branch, so it sits beside the allOf (the refinement's, else the base's), where a reader
+    # looking at the property finds it.
+    about = (new.get("description") if isinstance(new, dict) else None) or \
+            (prev.get("description") if isinstance(prev, dict) else None)
+    merged = {"allOf": [strip(prev), strip(new)]}
+    return {"description": about, **merged} if about else merged
 
 def flat_record(name, seen=()):
     if name in FLAT_MEMO: return FLAT_MEMO[name]

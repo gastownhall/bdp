@@ -157,4 +157,11 @@ test("the shipped core schema carries member descriptions (#886)", () => {
     core.$defs.ChangeEnvelope.properties.ordinal.description,
     "Position in the changefeed, assigned on append.",
   );
+  // a narrowing keeps both constraints in an allOf, and its description beside it, not in a branch
+  const rev = core.$defs.unpinned.properties.rev;
+  assert.equal(typeof rev.description, "string");
+  assert.equal(
+    rev.allOf.some((b) => "description" in b),
+    false,
+  );
 });
