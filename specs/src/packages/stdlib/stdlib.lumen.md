@@ -662,6 +662,127 @@ The call returns `200` with one `BatchResult` per item, keyed by `id`. The HTTP 
 
 A failing item's `outcome` is the `fault`, `failure` or `canceled` arm (`{"kind":"fault","problem":…}`), because `batch`, like `call`, reports each result as an `Outcome`. This differs from a direct `fn` or primitive call, which faults out-of-band as a bare `Problem` with no `Outcome` envelope.
 
+
+#### Plans: items that use earlier results
+
+> **Specified, not offered.** This is the shape `batch` takes as a plan runner (donnabox/lumen#61:
+> an operation body is a plan, and a plan runs as one `batch`). 0.2.3 ships plans as notation only.
+> A service offers what follows when `stdlib/batch` grows it, after 0.2.3; until then the types below
+> are design and generate nothing, and `batch` stays as declared above. Open choices are on the PR
+> that adds this section.
+
+Today an item's `arguments` are literal values, so an item cannot use what an earlier item made:
+"create a resource, then attach things to it" works only when the caller proposes the id
+(gastownhall/bdp#738). A plan lifts that. It adds three things to `batch`:
+
+1. **Every item's result has a name:** its `id`, which later items refer to.
+2. **An argument can take its value from a source:** a path into an earlier item's result, or a
+   parameter of the plan.
+3. **The plan has a result,** built the same way, from literals and sources.
+
+A resolved value goes into an argument as a **splice**: a typed instruction beside the literal value,
+never a marker inside it. A marker such as `${step.id}` would collide with a caller's own data, has
+no escape, and cannot be type-checked.
+
+```lumen
+---: One argument of a batch item: a literal value, with resolved values written into it.
+type BatchArgument {
+  ---: The argument's name, as in [[core.lumen#Request]].
+  name:     string,
+  ---: The literal part. Absent when a splice at `""` supplies the whole value.
+  value?:   any,
+  ---: Resolved values to write into `value`, in order.
+  splices?: [ Splice ]
+}
+
+---: One resolved value, and where in the argument it goes.
+type Splice {
+  ---: Where the value goes, as a JSON Pointer into `value`. `""` is the whole value.
+  at:   JsonPointer,
+  ---: Where the value comes from.
+  from: Source
+}
+
+---: Where a resolved value comes from.
+type Source is union {
+  ---: An earlier item's success value, by the item's `id`, then a path into it.
+  result    { item: string, path?: FieldPath },
+  ---: A parameter of the plan, by name, then a path into it.
+  parameter { name: string, path?: FieldPath }
+}
+
+---: The plan's own result: a literal value, with resolved values written into it.
+type PlanResult {
+  ---: The literal part. Absent when a splice at `""` supplies the whole value.
+  value?:   any,
+  ---: Resolved values to write into `value`, in order.
+  splices?: [ Splice ]
+}
+```
+
+A plan request is `batch`'s request with `arguments: [ BatchArgument ]` on each item, plus two members:
+`parameters` (the plan's inputs, in [[core.lumen#Request]]'s name/value shape) and `result?: PlanResult`.
+Its response carries each item's `BatchResult`, as today, and the plan's result when one is declared.
+
+**Example.** Create an issue the service names, then give it an edge and a comment. Both read the
+new id from the `make` item; the scope and title are the plan's parameters:
+
+```json
+{ "atomic": true,
+  "parameters": [ { "name": "scope", "value": "https://beads.example/team" }, { "name": "title", "value": "Fix the build" } ],
+  "items": [
+    { "id": "make", "op": "create",
+      "arguments": [ { "name": "scope", "splices": [ { "at": "", "from": { "parameter": { "name": "scope" } } } ] },
+                     { "name": "type", "value": "issue/task" },
+                     { "name": "body", "value": { "title": null },
+                       "splices": [ { "at": "/title", "from": { "parameter": { "name": "title" } } } ] } ] },
+    { "id": "block", "op": "issue/dep/add",
+      "arguments": [ { "name": "source", "value": { "id": null },
+                       "splices": [ { "at": "/id", "from": { "result": { "item": "make", "path": ["id"] } } } ] },
+                     { "name": "target", "value": { "id": "B" } } ] },
+    { "id": "note", "op": "issue/comment",
+      "arguments": [ { "name": "issue", "value": { "id": null },
+                       "splices": [ { "at": "/id", "from": { "result": { "item": "make", "path": ["id"] } } } ] },
+                     { "name": "body", "value": "Opened by the build check." } ] } ],
+  "result": { "splices": [ { "at": "", "from": { "result": { "item": "make", "path": ["id"] } } } ] } }
+```
+
+`create` answers with a pinned reference, so `["id"]` is its `id` member. The edge and the comment
+name the new issue by id alone, so neither is pinned to the revision `create` made.
+
+##### Rules
+
+The rules a service follows once it offers plans. They are written as rules, not requirements, until
+then.
+
+- **Names are unique and reach backward.** Item `id`s are unique in the request. A `result` source
+  names an item EARLIER in `items`. A repeated `id`, an unknown name, or a name that reaches forward
+  or names its own item faults the whole request with a bare `Problem` (`invalid-parameter`) before
+  any item runs, as `[batch-whole-request-fault]` does.
+- **A path reads one value, or one per element.** A `FieldPath` segment is an object key on an
+  object, and an index (`"0"`) or `"*"` on a list. `"*"` reads the rest of the path on every element
+  and gives a list, in element order. A segment that does not resolve faults the ITEM that reads it
+  (`invalid-parameter`), not the request.
+- **A splice writes one whole value.** It replaces what is at `at`; `at: ""` is the whole argument.
+  Splices apply in order, after the literal `value`. A pointer whose parent does not exist in
+  `value` faults the item (`invalid-parameter`). A splice never edits inside a string.
+- **The type check is the operation's.** A spliced argument is checked against the item operation's
+  parameter type exactly as a literal argument is, after every splice is written.
+- **A source that did not succeed cancels its readers.** In a best-effort batch, an item that reads
+  an earlier item whose outcome is not `success` does not run and settles
+  `canceled { reason: "source-not-success" }`. In an atomic batch the first non-success already
+  rolls everything back (`[batch-atomic-rollback]`).
+- **The plan result is built last,** after every item settles, and only when every item it reads
+  succeeded; otherwise the response has no plan result.
+- **Parameters are the plan's inputs,** checked by name; a `parameter` source naming none faults the
+  whole request (`invalid-parameter`).
+
+**How asbuilt's `applyBatch` maps onto plans** (a note; asbuilt is unchanged). A create item's `key`
+is the item's `id`. A `Ref` with `key` is a `result` source with `path: ["id"]`, spliced at `""`. A
+`metadata_refs` entry is a splice at `/metadata/<name>` on the create's body, reaching backward only;
+asbuilt's forward reach (a create naming an issue a later item creates) becomes a `patch` item after
+both creates. The response's `keys` map is a plan result built from the creates' ids.
+
 ### §2.5 `count`
 
 #### `count`
