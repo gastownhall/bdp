@@ -380,11 +380,6 @@
           "required": false
         },
         {
-          "name": "stdin",
-          "type": "bool",
-          "required": false
-        },
-        {
           "name": "storageClass",
           "type": "\"versioned\" | \"unversioned\" | \"ephemeral\"",
           "required": false
@@ -653,18 +648,8 @@
           "required": false
         },
         {
-          "name": "stdin",
-          "type": "bool",
-          "required": false
-        },
-        {
           "name": "title",
           "type": "string",
-          "required": false
-        },
-        {
-          "name": "ttl",
-          "type": "Duration",
           "required": false
         },
         {
@@ -911,16 +896,11 @@
     {
       "path": "stdlib/duplicates",
       "operation": "duplicates",
-      "safe": true,
-      "idempotent": true,
+      "safe": false,
+      "idempotent": false,
       "cli": "duplicates",
       "summary": "Find and optionally merge duplicate issues",
       "parameters": [
-        {
-          "name": "scope",
-          "type": "Scope",
-          "required": true
-        },
         {
           "name": "autoMerge",
           "type": "bool",
@@ -1463,16 +1443,11 @@
     {
       "path": "stdlib/orphans",
       "operation": "orphans",
-      "safe": true,
-      "idempotent": true,
+      "safe": false,
+      "idempotent": false,
       "cli": "orphans",
       "summary": "Identify orphaned issues (referenced in commits but still open)",
       "parameters": [
-        {
-          "name": "scope",
-          "type": "Scope",
-          "required": true
-        },
         {
           "name": "where",
           "type": "QueryExpr",
@@ -2192,8 +2167,8 @@
     {
       "path": "issue/ready",
       "operation": "ready",
-      "safe": true,
-      "idempotent": true,
+      "safe": false,
+      "idempotent": false,
       "cli": "ready",
       "summary": "Show ready work (open, no active blockers)",
       "parameters": [
@@ -2292,6 +2267,11 @@
           "required": false
         },
         {
+          "name": "refs",
+          "type": "[ ref<Issue> ]",
+          "required": false
+        },
+        {
           "name": "flags",
           "type": "bool",
           "required": false
@@ -2312,6 +2292,11 @@
               "where": {
                 "filters": {
                   "from": "issue/Issue"
+                }
+              },
+              "refs": {
+                "source": {
+                  "stdin": true
                 }
               }
             }
@@ -2659,11 +2644,6 @@
           "name": "text",
           "type": "text",
           "required": true
-        },
-        {
-          "name": "stdin",
-          "type": "bool",
-          "required": false
         }
       ],
       "returns": "rep<Issue>",
@@ -2679,7 +2659,8 @@
               "text": {
                 "positional": 1,
                 "source": {
-                  "file": "file"
+                  "file": "file",
+                  "stdin": true
                 }
               }
             }
@@ -3061,6 +3042,11 @@
           "name": "ref",
           "type": "ref<Issue>",
           "required": true
+        },
+        {
+          "name": "ttl",
+          "type": "Duration",
+          "required": false
         }
       ],
       "returns": "rep<Issue>",

@@ -197,9 +197,6 @@ operation stdlib.create(
   /// extern.cli.short: s
   status?: IssueStatus,
 
-  /// description: Read description from stdin (alias for --body-file -).
-  stdin?: bool,
-
   /// description: Storage class: versioned, unversioned, or ephemeral (default: storage-class.<type> config, else versioned).
   storageClass?: "versioned" | "unversioned" | "ephemeral",
 
@@ -334,14 +331,8 @@ operation stdlib.update(
   /// extern.cli.short: s
   status?: IssueStatus,
 
-  /// description: Read description from stdin (alias for --body-file -).
-  stdin?: bool,
-
   /// description: New title.
   title?: string,
-
-  /// description: With --claim: the claim's lease expires this long from now.
-  ttl?: Duration,
 
   /// description: New type (bug|feature|task|epic|chore|decision|spike|story|milestone).
   /// extern.cli.short: t
@@ -417,10 +408,7 @@ readonly operation stdlib.stale(
 ) -> ResourcePage
 
 /// description: Find and optionally merge duplicate issues.
-readonly operation stdlib.duplicates(
-  /// description: Where to look.
-  scope: Scope,
-
+operation stdlib.duplicates(
   /// description: Automatically merge all duplicates.
   autoMerge?: bool
 ) -> [ DuplicateGroup ]
@@ -606,10 +594,7 @@ readonly operation stdlib.children(
 ) -> ResourcePage
 
 /// description: Identify orphaned issues (referenced in commits but still open).
-readonly operation stdlib.orphans(
-  /// description: Where to look.
-  scope: Scope,
-
+operation stdlib.orphans(
   /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
@@ -844,7 +829,7 @@ operation stdlib.metadata.compareAndSet(
 ) -> rep<any>
 
 /// description: Show ready work (open, no active blockers).
-readonly operation issue.ready(
+operation issue.ready(
   /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
@@ -889,6 +874,10 @@ readonly operation issue.blocked(
   /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
+
+  /// description: With --flags: the ids to test, one per line on stdin.
+  /// extern.cli.source: { stdin: true }
+  refs?: [ ref<Issue> ],
 
   /// description: Print the blocked flag for each id read from stdin (one per line) instead of the listing.
   flags?: bool,
@@ -1025,11 +1014,8 @@ operation issue.note(
 
   /// description: The text to append to its notes.
   /// extern.cli.positional: 1
-  /// extern.cli.source: { file: "file" }
-  text: text,
-
-  /// description: Read note text from stdin.
-  stdin?: bool
+  /// extern.cli.source: { file: "file", stdin: true }
+  text: text
 ) -> rep<Issue>
 
 /// description: Defer one or more issues for later.
@@ -1156,7 +1142,10 @@ operation issue.purge(
 operation issue.claim(
   /// description: The issue to claim.
   /// extern.cli.positional: 0
-  ref: ref<Issue>
+  ref: ref<Issue>,
+
+  /// description: The claim's lease expires this long from now, instead of after the default lease length.
+  ttl?: Duration
 ) -> rep<Issue>
 
 /// description: How many issues are ready.

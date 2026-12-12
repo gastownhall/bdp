@@ -78,7 +78,7 @@ One row per asdesired operation: the bd command it serves, the asbuilt operation
 | `stale` | — | `stdlib/stale` | `stdlib/stale` |
 | `tag` | — | `stdlib/tag` | — |
 | `types` | `listSettings` | `stdlib/types` | — |
-| `update` (`acceptance-criteria`) | `updateIssue` | `stdlib/update` | — |
+| `update` | `updateIssue` | `stdlib/update` | — |
 | `versions` | — | `stdlib/versions` | — |
 | (hidden) | — | `stdlib/relationships` | — |
 | (hidden) | `compareAndSetMetadata` | `stdlib/metadata/compareAndSet` | `issue/metadata/compare-and-set` |
@@ -86,7 +86,7 @@ One row per asdesired operation: the bd command it serves, the asbuilt operation
 | `blocked` | `listBlockedIssues`, `listBlockingAnnotations` | `issue/blocked` | `issue/blocked`, `issue/blocking-annotations` |
 | `close` (`done`) | `batchCloseIssues`, `closeIssue` | `issue/close` | `issue/close` |
 | `defer` | `getIssue` | `issue/defer` | `issue/defer` |
-| `dep add` (`depends-on`) | `addDependencies`, `listDependencyCycles` | `issue/dep/add` | `issue/dep/add` |
+| `dep add` | `addDependencies`, `listDependencyCycles` | `issue/dep/add` | `issue/dep/add` |
 | `dep cycles` | `listDependencyCycles` | `issue/dep/cycles` | `issue/dep/cycles` |
 | `dep list` | `listRelatedIssues`, `listDependencies` | `issue/dep/list` | `issue/dep/list` |
 | `dep remove` (`dep rm`) | `listDependencies`, `removeDependency` | `issue/dep/remove` | `issue/dep/remove` |
@@ -268,6 +268,8 @@ A line script parsed by bd: `close <id> [reason]`, `update <id> k=v...` (status,
 - **Relationships are a design tranche, not a mechanical translation.** The `dep *` commands need a generic counterpart for relationships between any resources. Bootstrap with BOTH in place: the dependency operations (in `issue`) and the relationship operations (in `stdlib`). The dependency-specific ones keep a few oddities of their own. This is real design work, owned by Brianna with the issue and dependency type hierarchy.
 - **Batch design: Donna and Rachel hold the pen.** A wrapper's body, written with Lumen's call syntax, lowers to the mini-AST batch takes, so the one-line wrappers over a read or an update and batch are one design. Brianna and Donna work the breadth of this file.
 - **The convenience wrappers stay as top-level operations while we bootstrap.** `state`, `label list`, `comments`, `history`, `children` and the like are thin wrappers over a read, and we may not need them in the end. We keep them because the `bdp` reference client builds nearly all of its command tree by reflection against a service: a command appears only if an operation stands behind it. Donna and Rachel are looking for a better way to make a command appear.
+
+- **`stdlib` works for every bead and relationship type (Donna, 2026-12-12).** "stdlib/* need to work for ALL bead/relationship types. Period." This is the design exercise's job. Today `stdlib/create`, `stdlib/update` and `stdlib/link` take issue types, and every `where` takes its filters `from: "issue/Issue"`: each is a place this file still has to make generic.
 
 ## Generic or issue-specific: the categorization
 
@@ -694,9 +696,6 @@ operation stdlib.create(
   ---extern.cli.short: s
   status?: issue.IssueStatus,
 
-  ---: Read description from stdin (alias for --body-file -).
-  stdin?: bool,
-
   ---: "Storage class: versioned, unversioned, or ephemeral (default: storage-class.<type> config, else versioned)."
   storageClass?: "versioned" | "unversioned" | "ephemeral",
 
@@ -838,14 +837,8 @@ operation stdlib.update(
   ---extern.cli.short: s
   status?: issue.IssueStatus,
 
-  ---: Read description from stdin (alias for --body-file -).
-  stdin?: bool,
-
   ---: New title.
   title?: string,
-
-  ---: "With --claim: the claim's lease expires this long from now."
-  ttl?: Duration,
 
   ---: New type (bug|feature|task|epic|chore|decision|spike|story|milestone).
   ---extern.cli.short: t
@@ -951,10 +944,7 @@ readonly operation stdlib.stale(
 
 ```lumen!
 ---: Find and optionally merge duplicate issues.
-readonly operation stdlib.duplicates(
-  ---: Where to look.
-  scope: Scope,
-
+operation stdlib.duplicates(
   ---: Automatically merge all duplicates.
   autoMerge?: bool
 )
@@ -1231,10 +1221,7 @@ readonly operation stdlib.children(
 
 ```lumen!
 ---: Identify orphaned issues (referenced in commits but still open).
-readonly operation stdlib.orphans(
-  ---: Where to look.
-  scope: Scope,
-
+operation stdlib.orphans(
   ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
   ---extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
@@ -1606,7 +1593,7 @@ Operations that need issue meaning: status and close, readiness, claims, blockin
 
 ```lumen!
 ---: Show ready work (open, no active blockers).
-readonly operation issue.ready(
+operation issue.ready(
   ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
   ---extern.cli.filters: { from: "issue/Issue" }
   where?: stdlib.QueryExpr,
@@ -1658,6 +1645,10 @@ readonly operation issue.blocked(
   ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
   ---extern.cli.filters: { from: "issue/Issue" }
   where?: stdlib.QueryExpr,
+
+  ---: "With --flags: the ids to test, one per line on stdin."
+  ---extern.cli.source: { stdin: true }
+  refs?: [ ref<Issue> ],
 
   ---: Print the blocked flag for each id read from stdin (one per line) instead of the listing.
   flags?: bool,
@@ -1843,11 +1834,8 @@ operation issue.note(
 
   ---: The text to append to its notes.
   ---extern.cli.positional: 1
-  ---extern.cli.source: { file: "file" }
-  text: text,
-
-  ---: Read note text from stdin.
-  stdin?: bool
+  ---extern.cli.source: { file: "file", stdin: true }
+  text: text
 )
   -> rep<Issue>
 ```
@@ -2044,7 +2032,10 @@ Reached by `bd update --claim`.
 operation issue.claim(
   ---: The issue to claim.
   ---extern.cli.positional: 0
-  ref: ref<Issue>
+  ref: ref<Issue>,
+
+  ---: The claim's lease expires this long from now, instead of after the default lease length.
+  ttl?: Duration
 )
   -> rep<Issue>
 ```
@@ -3234,6 +3225,10 @@ Checked: 82 commands, 497 bd flags. 294 kept, 110 folded, 91 left out, 2 gap, 0 
 - `bd create --description-file`: a second spelling of `description`
 - `bd update --description-file`: a second spelling of `description`
 
+**Short flags that clash: one short, two projected flags** (1):
+
+- `bd ready`: `-s` for `--sort`, `--status`
+
 **Short flags that differ** (5):
 
 - `bd create --message`: bd has `-m`, the projection none
@@ -3246,7 +3241,7 @@ Checked: 82 commands, 497 bd flags. 294 kept, 110 folded, 91 left out, 2 gap, 0 
 
 - `bd import`: bd takes 1 (file|-), the projection 0 (none)
 
-**New: a projected flag bd does not have** (29):
+**New: a projected flag bd does not have** (28):
 
 - `bd show --scope` (scope)
 - `bd show --select` (select)
@@ -3256,9 +3251,9 @@ Checked: 82 commands, 497 bd flags. 294 kept, 110 folded, 91 left out, 2 gap, 0 
 - `bd query --select` (select)
 - `bd count --scope` (scope)
 - `bd count --group-by` (groupBy)
+- `bd create --plan` (plan (mode: stdlib/createGraph))
 - `bd search --scope` (scope)
 - `bd stale --scope` (scope)
-- `bd duplicates --scope` (scope)
 - `bd find-duplicates --scope` (scope)
 - `bd lint --scope` (scope)
 - `bd graph --scope` (scope)
@@ -3267,7 +3262,6 @@ Checked: 82 commands, 497 bd flags. 294 kept, 110 folded, 91 left out, 2 gap, 0 
 - `bd types --scope` (scope)
 - `bd comments --scope` (scope)
 - `bd children --scope` (scope)
-- `bd orphans --scope` (scope)
 - `bd export --scope` (scope)
 - `bd batch --atomic` (atomic)
 - `bd label list --scope` (scope)
