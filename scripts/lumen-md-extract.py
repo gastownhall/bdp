@@ -746,8 +746,8 @@ def _lower_code(line):
 def lower_module_names(text):
     """Also drops `using` lines and a `module core` file header (Core is the prelude, so its names are bare). Any
     other header stays: lumen-to-callables.py reads it as the module of every operation below.
-    Prose is never rewritten: `//` comments, `///` doc comments, `---: text` descriptions (a `---: |`
-    with its more-indented continuation) and `---` metadata (a single line, or a `---` … `---` block)
+    Prose is never rewritten: `//` comments, `///` doc comments, `---: text` descriptions and `---key:`
+    metadata (each with any more-indented continuation, `|` or plain) and `---` … `---` blocks
     pass through as written, so a `[[core.lumen#x]]` link in a description survives the extract."""
     out, dropped, prose_indent, in_block = [], False, None, False
     for line in text.split('\n'):
@@ -756,7 +756,7 @@ def lower_module_names(text):
             if re.match(r'^\s*---\s*$', line):
                 in_block = False
             continue
-        if prose_indent is not None:             # continuation of a `---: |` description
+        if prose_indent is not None:             # continuation of a `---` description or value
             if not line.strip() or len(line) - len(line.lstrip()) > prose_indent:
                 out.append(line)
                 continue
@@ -775,7 +775,7 @@ def lower_module_names(text):
             out.append(line)
             if re.match(r'^\s*---\s*$', line):
                 in_block = True
-            elif re.match(r'^\s*---:\s*\|\s*$', line):
+            else:                                # a more-indented next line continues it
                 prose_indent = len(line) - len(stripped)
             continue
         out.append(_lower_code(line))

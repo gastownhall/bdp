@@ -1295,7 +1295,7 @@ Sweeps closed or stale issues: the purge and prune batch, which differ only in t
   `issue/prune`.)
 ---
 extern.cli.name: "purge"
-extern.cli.aliases: [prune]
+extern.cli.aliases: [/prune]
 bdp.path: issue/sweepIssues
 ---
 command sweepIssues(
