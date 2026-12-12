@@ -296,6 +296,11 @@ def parse_field(field):
     dparts = split_top(typ, '=')
     if len(dparts) == 2:
         typ, default = dparts[0].strip(), _scalar(dparts[1].strip())
+        # A default makes the member omissible (Lumen's rule B5, donnabox/lumen#49): a writer
+        # who leaves it out gets the default, so the schema must not require it (#875). This
+        # matches lumen-to-callables.py, which reads a defaulted parameter the same way. Keyed
+        # on the `=` itself, so a `= null` default counts too.
+        opt = True
     sch = lower_type(typ)
     if js:
         sch = apply_field_js(sch, js)
