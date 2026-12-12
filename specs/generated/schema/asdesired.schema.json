@@ -1,0 +1,661 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/gastownhall/bdp/specs/generated/schema/asdesired.schema.json",
+  "$defs": {
+    "ShowResult": {
+      "description": "The resources found, in request order, and the refs that did not resolve.",
+      "type": "object",
+      "properties": {
+        "found": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShowHit"
+          }
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "$ref": "stdlib.schema.json#/$defs/MissingRef"
+          }
+        }
+      },
+      "required": [
+        "found",
+        "missing"
+      ],
+      "additionalProperties": false
+    },
+    "ShowHit": {
+      "description": "One resolved resource in a `show` answer.",
+      "type": "object",
+      "properties": {
+        "ref": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "resource": {
+          "$ref": "core.schema.json#/$defs/ProjectedResource"
+        }
+      },
+      "required": [
+        "ref",
+        "resource"
+      ],
+      "additionalProperties": false
+    },
+    "ResourceCount": {
+      "description": "How many resources match, in all and optionally per group.",
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "integer"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CountGroup"
+          }
+        }
+      },
+      "required": [
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "CountGroup": {
+      "description": "One group in a grouped count.",
+      "type": "object",
+      "properties": {
+        "key": {},
+        "count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "additionalProperties": false
+    },
+    "TypeSummary": {
+      "description": "One resource type the scope knows.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "core.schema.json#/$defs/PathString"
+        },
+        "about": {
+          "type": "string"
+        },
+        "supertypes": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/PathString"
+          }
+        },
+        "abstract": {
+          "type": "boolean"
+        },
+        "count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "LabelChange": {
+      "description": "What happened to one label on one resource.",
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "label": {
+          "type": "string"
+        },
+        "change": {
+          "enum": [
+            "added",
+            "removed",
+            "unchanged"
+          ]
+        }
+      },
+      "required": [
+        "target",
+        "label",
+        "change"
+      ],
+      "additionalProperties": false
+    },
+    "LabelCount": {
+      "description": "One label and how many resources carry it.",
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "label",
+        "count"
+      ],
+      "additionalProperties": false
+    },
+    "GraphPlan": {
+      "description": "Resources to create and the relationships between them, joined by plan-local keys.",
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GraphPlanNode"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GraphPlanEdge"
+          }
+        }
+      },
+      "required": [
+        "nodes",
+        "edges"
+      ],
+      "additionalProperties": false
+    },
+    "GraphPlanNode": {
+      "description": "One resource to create in a graph plan.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "type": {
+          "$ref": "core.schema.json#/$defs/PathString"
+        },
+        "body": {},
+        "metadata": {
+          "$ref": "core.schema.json#/$defs/Metadata"
+        }
+      },
+      "required": [
+        "key",
+        "type",
+        "body"
+      ],
+      "additionalProperties": false
+    },
+    "GraphPlanEdge": {
+      "description": "One relationship to create in a graph plan.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "core.schema.json#/$defs/PathString"
+        },
+        "source": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "metadata": {
+          "$ref": "core.schema.json#/$defs/Metadata"
+        }
+      },
+      "required": [
+        "type",
+        "source",
+        "target"
+      ],
+      "additionalProperties": false
+    },
+    "GraphResult": {
+      "description": "What a graph plan created: each node key with the id it got.",
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        }
+      },
+      "required": [
+        "ids",
+        "edges"
+      ],
+      "additionalProperties": false
+    },
+    "Priority": {
+      "description": "An issue's priority, 0 (P0, the highest) to 4.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "IssueStatus": {
+      "description": "An issue's status label, such as `open` or `in_progress`; the provider may define more.",
+      "type": "string",
+      "minLength": 1
+    },
+    "IssueType": {
+      "description": "The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).",
+      "enum": [
+        "bug",
+        "feature",
+        "task",
+        "epic",
+        "chore",
+        "decision",
+        "spike",
+        "story",
+        "milestone",
+        "message",
+        "molecule",
+        "gate",
+        "event"
+      ]
+    },
+    "DependencyType": {
+      "description": "The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/Blocks`).",
+      "enum": [
+        "blocks",
+        "conditional-blocks",
+        "waits-for",
+        "parent-child",
+        "related",
+        "discovered-from",
+        "replies-to",
+        "relates-to",
+        "duplicates",
+        "supersedes",
+        "authored-by",
+        "assigned-to",
+        "approved-by",
+        "attests",
+        "tracks",
+        "until",
+        "caused-by",
+        "validates",
+        "delegated-from"
+      ]
+    },
+    "DepDirection": {
+      "description": "Which way to walk dependencies: `down` to what an issue depends on, `up` to what depends on it.",
+      "enum": [
+        "down",
+        "up",
+        "both"
+      ]
+    },
+    "GateType": {
+      "description": "What a gate waits for.",
+      "enum": [
+        "human",
+        "timer",
+        "gh:run",
+        "gh:pr",
+        "mail"
+      ]
+    },
+    "GateCheckScope": {
+      "description": "Which gates a check evaluates; `gh` is both GitHub kinds, `bead` a gate waiting on an issue.",
+      "enum": [
+        "gh",
+        "gh:run",
+        "gh:pr",
+        "timer",
+        "bead",
+        "all"
+      ]
+    },
+    "ReadySort": {
+      "description": "How ready work is ordered.",
+      "enum": [
+        "priority",
+        "hybrid",
+        "oldest"
+      ]
+    },
+    "WispType": {
+      "description": "An ephemeral issue's kind, which sets how long it lives before compaction.",
+      "enum": [
+        "heartbeat",
+        "ping",
+        "patrol",
+        "gc_report",
+        "recovery",
+        "error",
+        "escalation"
+      ]
+    },
+    "BlockedIssue": {
+      "description": "An issue that is blocked, and what blocks it.",
+      "type": "object",
+      "properties": {
+        "issue": {
+          "$ref": "core.schema.json#/$defs/rep"
+        },
+        "blockedBy": {
+          "type": "array",
+          "items": {
+            "$ref": "core.schema.json#/$defs/ResourceRef"
+          }
+        }
+      },
+      "required": [
+        "issue",
+        "blockedBy"
+      ],
+      "additionalProperties": false
+    },
+    "StatusSummary": {
+      "description": "How many issues there are, by status and by kind.",
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "integer"
+        },
+        "byStatus": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "ready": {
+          "type": "integer"
+        },
+        "blocked": {
+          "type": "integer"
+        },
+        "pinned": {
+          "type": "integer"
+        },
+        "epicsCloseable": {
+          "type": "integer"
+        },
+        "gates": {
+          "type": "integer"
+        },
+        "templates": {
+          "type": "integer"
+        },
+        "averageLeadTimeHours": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "total",
+        "byStatus",
+        "pinned",
+        "epicsCloseable",
+        "gates",
+        "templates"
+      ],
+      "additionalProperties": false
+    },
+    "StateChange": {
+      "description": "One state dimension's change on an issue.",
+      "type": "object",
+      "properties": {
+        "issue": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "dimension": {
+          "type": "string"
+        },
+        "before": {
+          "type": "string"
+        },
+        "after": {
+          "type": "string"
+        },
+        "event": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        }
+      },
+      "required": [
+        "issue",
+        "dimension",
+        "after"
+      ],
+      "additionalProperties": false
+    },
+    "EpicProgress": {
+      "description": "An epic and how far its children are.",
+      "type": "object",
+      "properties": {
+        "epic": {
+          "$ref": "core.schema.json#/$defs/rep"
+        },
+        "totalChildren": {
+          "type": "integer"
+        },
+        "closedChildren": {
+          "type": "integer"
+        },
+        "closeable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "epic",
+        "totalChildren",
+        "closedChildren",
+        "closeable"
+      ],
+      "additionalProperties": false
+    },
+    "DependencyTreeNode": {
+      "description": "One row of a dependency tree, depth first.",
+      "type": "object",
+      "properties": {
+        "issue": {
+          "$ref": "core.schema.json#/$defs/rep"
+        },
+        "depth": {
+          "type": "integer"
+        },
+        "parent": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "edge": {
+          "$ref": "#/$defs/DependencyType"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "repeated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "issue",
+        "depth"
+      ],
+      "additionalProperties": false
+    },
+    "GateCheck": {
+      "description": "What one gate check found.",
+      "type": "object",
+      "properties": {
+        "gate": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "result": {
+          "enum": [
+            "cleared",
+            "pending",
+            "expired",
+            "error"
+          ]
+        },
+        "detail": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "gate",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "MoleculeProgress": {
+      "description": "Where a molecule's work stands, step by step.",
+      "type": "object",
+      "properties": {
+        "molecule": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "title": {
+          "type": "string"
+        },
+        "assignee": {
+          "type": "string"
+        },
+        "current": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "next": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MoleculeStep"
+          }
+        },
+        "completed": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "molecule",
+        "title",
+        "steps",
+        "completed",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "MoleculeStep": {
+      "description": "One step of a molecule and where it stands.",
+      "type": "object",
+      "properties": {
+        "issue": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "state": {
+          "enum": [
+            "done",
+            "current",
+            "ready",
+            "blocked",
+            "pending"
+          ]
+        }
+      },
+      "required": [
+        "issue",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "MoleculeStats": {
+      "description": "A molecule's progress as counts.",
+      "type": "object",
+      "properties": {
+        "molecule": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "title": {
+          "type": "string"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "completed": {
+          "type": "integer"
+        },
+        "inProgress": {
+          "type": "integer"
+        },
+        "current": {
+          "$ref": "core.schema.json#/$defs/ResourceRef"
+        },
+        "firstClosedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        },
+        "lastClosedAt": {
+          "$ref": "core.schema.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "molecule",
+        "title",
+        "total",
+        "completed",
+        "inProgress"
+      ],
+      "additionalProperties": false
+    },
+    "Formula": {
+      "description": "A reusable formula, distilled from a molecule.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "Prime": {
+      "description": "The context an agent loads at the start of a session.",
+      "type": "object",
+      "properties": {
+        "context": {
+          "$ref": "memory.schema.json#/$defs/markdown"
+        }
+      },
+      "required": [
+        "context"
+      ],
+      "additionalProperties": false
+    },
+    "ConfigUnset": {
+      "description": "What unsetting a setting did.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "ops.schema.json#/$defs/ConfigKey"
+        },
+        "removed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "key",
+        "removed"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -95,6 +95,20 @@ def main():
         except Exception as error:   # noqa: BLE001 — report any malformed artifact
             fail.append(f"{os.path.relpath(f, ROOT)}: invalid JSON: {error}")
 
+    # 2b. signature types — an operation's parameter and return types are never lowered to
+    # schema, so pass 2 never sees them. Every type a callable names must be a def in some
+    # bundle, or a misspelt or undeclared type ships in the catalog unnoticed.
+    defs_anywhere = set().union(*names.values())
+    builtin = {"string", "bool", "integer", "number", "any", "resource", "null", "true", "false"}
+    for f in sorted(glob.glob(os.path.join(ROOT, "specs/generated/callables/*.json"))):
+        for c in json.load(open(f)).get("callables", []):
+            typed = [(p["name"], p.get("type") or "") for p in c.get("parameters", [])]
+            for where, t in typed + [("->", c.get("returns") or "")]:
+                for word in re.findall(r"\b[A-Za-z_]\w*\b", re.sub(r'"(?:[^"\\]|\\.)*"', "", t)):
+                    if word not in builtin and word not in defs_anywhere:
+                        fail.append(f"{os.path.relpath(f, ROOT)}: {c['path']} {where}: "
+                                    f"type {word} is declared nowhere")
+
     # 3. degenerate cycles — a def whose ENTIRE body is a $ref to itself has no base
     # case and no validator can build it. Static and toolchain-free, so this class stays
     # caught even where the Node/Ajv pass below cannot run, and it names the offender

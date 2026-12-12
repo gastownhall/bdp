@@ -538,7 +538,7 @@
         },
         {
           "name": "key",
-          "type": "Id",
+          "type": "ref<Memory>",
           "required": false
         },
         {
@@ -581,7 +581,7 @@
       "parameters": [
         {
           "name": "key",
-          "type": "Id",
+          "type": "ref<Memory>",
           "required": true
         }
       ],
@@ -613,7 +613,7 @@
       "parameters": [
         {
           "name": "key",
-          "type": "Id",
+          "type": "ref<Memory>",
           "required": true
         }
       ],
