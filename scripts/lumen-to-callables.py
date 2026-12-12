@@ -230,7 +230,7 @@ def split_top(s, sep=','):
     parts.append(buf)
     return [p.strip() for p in parts]
 
-OP_RE = re.compile(r'^((?:(?:idempotent|safe|readonly|cacheable|atomic)\s+)*)(command|fn|operation)\s+([A-Za-z_]\w*)')
+OP_RE = re.compile(r'^((?:(?:idempotent|safe|readonly|cacheable|atomic)\s+)*)(command|fn|operation)\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)')
 
 # --- collect op declarations with their preceding /// description --------------
 ops = []
@@ -281,16 +281,19 @@ while i < n:
             i += 1
         if pending:
             fail(f"operation {om.group(3)}: CLI hints {sorted(pending)} are not followed by a parameter")
-        module = src_module[start]
-        path = path_meta or ('/'.join(module + (om.group(3),)) if module else None)
+        # A dotted name is its modules (`operation issue.gate.addWaiter` is `module issue.gate {
+        # operation addWaiter }`, donnabox/lumen modules.md), relative to any enclosing block.
+        *dotted, op_name = om.group(3).split('.')
+        module = src_module[start] + tuple(dotted)
+        path = path_meta or ('/'.join(module + (op_name,)) if module else None)
         # Inside modules, the CLI command is the path without its package, each segment's
         # camelCase lowered to a dashed word (`issue/gate/addWaiter` is `gate add-waiter`),
         # unless the source names it.
         if module and not cli_name and 'name' not in op_hints and 'modeOf' not in op_hints:
             cli_name = ' '.join(re.sub(r'(?<!^)(?=[A-Z])', '-', seg).lower()
-                                for seg in module[1:] + (om.group(3),))
+                                for seg in module[1:] + (op_name,))
             op_hints['name'] = (json.dumps(cli_name), start + 1)
-        ops.append({'markers': om.group(1), 'kind': om.group(2), 'name': om.group(3),
+        ops.append({'markers': om.group(1), 'kind': om.group(2), 'name': op_name,
                     'desc': desc, 'cli': cli_name, 'path': path, 'body': body,
                     'op_hints': op_hints, 'param_hints': param_hints})
         desc, cli_name, path_meta, op_hints = None, None, None, {}

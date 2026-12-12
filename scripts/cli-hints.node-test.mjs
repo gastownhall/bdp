@@ -33,7 +33,7 @@ const generator = path.join(root, "scripts", "lumen-to-callables.py");
 const PACKAGES = ["issue", "memory", "ops", "stdlib"];
 const HINT = /^\s*\/\/\/ extern\.cli\.([\w.]+):\s*(.*?)\s*$/;
 const OP =
-  /^(?:(?:idempotent|safe|readonly|cacheable|atomic)\s+)*(?:command|fn|operation)\s+([A-Za-z_]\w*)/;
+  /^(?:(?:idempotent|safe|readonly|cacheable|atomic)\s+)*(?:command|fn|operation)\s+(?:[A-Za-z_]\w*\.)*([A-Za-z_]\w*)/;
 
 /** The operation, parameter and record-field hints a lowered package source declares. */
 function sourceHints(pkg) {
@@ -484,3 +484,63 @@ for (const [label, filters, message] of [
     assert.match(r.stderr, message);
   });
 }
+
+// Dotted declaration names (donnabox/lumen modules.md; Donna 2026-12-11): `operation a.b.f` is
+// `module a.b { operation f }`, in or out of a block, and reopening a module merges it.
+test("a dotted operation name is its modules, and modules reopen", () => {
+  const { r, catalog } = runModules(
+    [
+      "/// description: Add a waiter.",
+      "operation issue.gate.addWaiter(gate: string) -> any",
+      "",
+      "module issue {",
+      "  /// description: List waiters.",
+      "  readonly operation gate.list() -> any",
+      "}",
+      "",
+      "module issue {",
+      "  /// description: Close.",
+      "  operation close(id: string) -> any",
+      "}",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(
+    catalog.callables.map((c) => [c.path, c.operation, c.cli]),
+    [
+      ["issue/gate/addWaiter", "addWaiter", "gate add-waiter"],
+      ["issue/gate/list", "list", "gate list"],
+      ["issue/close", "close", "close"],
+    ],
+  );
+});
+
+test("the extract lowers core and type qualifiers away and keeps dotted operation names", () => {
+  const out = execFileSync(
+    "python3",
+    [
+      "-c",
+      "import importlib.util,sys;s=importlib.util.spec_from_file_location('x',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);print(m.lower_module_names(sys.stdin.read()),end='')",
+      path.join(root, "scripts", "lumen-md-extract.py"),
+    ],
+    {
+      encoding: "utf8",
+      input: [
+        "type core.Scope is string",
+        'type issue.gate.Gate { scope: core.Scope, owner: issue.Person, note: "core.Scope" }',
+        "operation issue.gate.add(s: Scope) -> core.Rev",
+        "/// see core.lumen#Scope",
+      ].join("\n"),
+    },
+  );
+  assert.equal(
+    out,
+    [
+      "type Scope is string",
+      'type Gate { scope: Scope, owner: Person, note: "core.Scope" }',
+      "operation issue.gate.add(s: Scope) -> Rev",
+      "/// see core.lumen#Scope",
+    ].join("\n"),
+  );
+});

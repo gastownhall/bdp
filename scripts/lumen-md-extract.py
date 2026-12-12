@@ -711,6 +711,48 @@ def add_markers(lines):
     return out
 
 
+# Module names (donnabox/lumen modules.md: dotted declaration names, prelude modules; Donna
+# 2026-12-11). `type issue.gate.Gate` is `module issue { module gate { type Gate } }`, and `core` is
+# BDP's prelude, so `core.Scope` and `Scope` name one type. The generators read bare names, and a
+# module is not wire (a schema name stays bare), so the extract lowers module names away: every
+# `core.` qualifier goes (Core is the prelude), and so does any module qualifier in front of a type
+# name. A dotted OPERATION name stays dotted: lumen-to-callables.py turns it into the operation's
+# path. Comment lines and string literals are left alone. A source with no dotted names is unchanged.
+PRELUDE_RE = re.compile(r'\bcore\.(?=[A-Za-z_])')
+TYPE_QUALIFIER_RE = re.compile(r'\b(?:[a-z_]\w*\.)+(?=[A-Z])')
+
+
+def lower_module_names(text):
+    out = []
+    for line in text.split('\n'):
+        if line.lstrip().startswith('//'):
+            out.append(line)
+            continue
+        parts = re.split(r'("(?:[^"\\]|\\.)*")', line)
+        for k in range(0, len(parts), 2):
+            parts[k] = TYPE_QUALIFIER_RE.sub('', PRELUDE_RE.sub('', parts[k]))
+        out.append(''.join(parts))
+    return '\n'.join(out)
+
+
+def lower_fenced_module_names(md_text):
+    """`lower_module_names` on the body of each top-level ```lumen! fence of a literate source, for
+    a renderer that reads the literate text itself; prose is never touched."""
+    out, fence = [], None
+    for line in md_text.split('\n'):
+        if fence is None:
+            m = re.match(r'^(`{3,})lumen!\s*$', line)
+            if m:
+                fence = m.group(1)
+            out.append(line)
+        elif re.match(r'^' + fence + r'`*\s*$', line):
+            fence = None
+            out.append(line)
+        else:
+            out.append(lower_module_names(line))
+    return '\n'.join(out)
+
+
 def extract(md_text, source_name=None, lower=False, markers=False, attrs=False):
     name = source_name or 'the source .lumen.md'
     if attrs:
@@ -722,6 +764,7 @@ def extract(md_text, source_name=None, lower=False, markers=False, attrs=False):
     blocks =[m.group(1).rstrip('\n') for m in _FENCE_RE.finditer(md_text)]
     if lower:
         blocks = [lower_doc_comments(b, name) for b in blocks]
+    blocks = [lower_module_names(b) for b in blocks]
     body = '\n\n'.join(blocks).rstrip('\n')
     if markers:
         body = '\n'.join(add_markers(body.split('\n')))
