@@ -79,6 +79,18 @@ test("the checker carries integers beyond 2^53 exactly, both ways", () => {
     assert.throws(() => parseJson(text), HarnessError, text);
 });
 
+// The unmutated extended fixture passes core.sorting. Without this, a kit and fixture that agree on a
+// wrong key (they once both used `order`; SortKey's member is `direction`, core.lumen#SortKey) pass
+// together while the mutation test above still sees a fail.
+test("the extended fixture passes core.sorting", async () => {
+  const r = await runV02Provider(await serveFixture("extended"), {
+    allowRefusalProbes: true,
+    maxPages: 100,
+  });
+  const row = r.obligations.find((x) => x.id === "core.sorting");
+  assert.equal(row?.state, "pass", row?.reason);
+});
+
 // External regression, reported by Chris Sells (#442 comment 7142885377): core.lumen
 // declares EnumerateCaps.compactFilter: bool (required; it was ListCaps until `list` became
 // `enumerate`). A scope omitting it was wrongly accepted and a valid `compactFilter: false` threw
