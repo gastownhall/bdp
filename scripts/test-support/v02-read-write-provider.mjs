@@ -377,7 +377,9 @@ export async function startReference({ variant } = {}) {
       fail(400, "malformed-request", "The body is not JSON");
     }
   };
-  const checkGuards = (req, url, cur) => {
+  // A revive is guarded against the tombstone (core.lumen#put, REVIVE): If-Match against its
+  // revision, a precondition against its null body, so `missing` matches and other arms 412.
+  const checkGuards = (req, url, cur, onTombstone = false) => {
     const ifMatch = req.headers["if-match"];
     if (ifMatch !== undefined && !(v("missing412") && req.method === "DELETE")) {
       if (!cur || ifMatch !== `"${cur.id.rev}"`)
@@ -386,7 +388,8 @@ export async function startReference({ variant } = {}) {
     const pre = url.searchParams.get("precondition");
     if (pre !== null) {
       const f = parseFilter(pre);
-      if (!cur || cur.retired || !f.every((c) => matches(c, cur)))
+      const state = onTombstone ? { ...cur, body: null } : cur;
+      if (!cur || (cur.retired && !onTombstone) || !f.every((c) => matches(c, state)))
         fail(412, "precondition-failed", "The precondition does not hold");
     }
   };
@@ -496,7 +499,7 @@ export async function startReference({ variant } = {}) {
         (req.headers["if-match"] !== undefined || url.searchParams.has("precondition"))
       )
         fail(404, "resource-not-found", "No such resource");
-      if (!(revive && cur?.retired)) checkGuards(req, url, cur);
+      checkGuards(req, url, cur, revive && cur?.retired === true);
       if (v("raceTwoWinners")) await gap();
       const next = {
         type: w.type,
