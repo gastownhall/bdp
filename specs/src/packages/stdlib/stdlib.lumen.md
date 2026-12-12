@@ -779,7 +779,8 @@ then.
   whole request (`invalid-parameter`).
 - **The scope is settled before anything runs** (`[batch-single-scope]`). An argument whose parameter
   type is `Scope` takes a literal or a `parameter` source, never a `result` source. Every such
-  argument is resolved before the first item runs, and all of them must name one scope. Otherwise
+  argument is resolved before the first item runs, and each must name the scope the batch is
+  addressed to: `batch` takes no `scope` of its own, so that one scope is its address. Otherwise
   the whole request faults with a bare `Problem` (`invalid-parameter`) and no item runs.
 
 **How asbuilt's `applyBatch` maps onto plans** (a note; asbuilt is unchanged). A create item's `key`
