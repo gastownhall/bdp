@@ -7,32 +7,37 @@
       "safe": true,
       "idempotent": true,
       "cli": "query",
-      "summary": "The full query — `enumerate`'s rich sibling: the first matches, and a channel holding them all",
+      "about": "The full query — `enumerate`'s rich sibling: the first matches, and a channel holding them all.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": true
+          "required": true,
+          "about": "The predicate."
         },
         {
           "name": "sort",
           "type": "[ SortKey ]",
-          "required": false
+          "required": false,
+          "about": "The sort keys, primary first, as core's `SortKey`."
         },
         {
           "name": "select",
           "type": "selector",
-          "required": false
+          "required": false,
+          "about": "Projects each resource."
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "The most resources in the reply itself; `0` sends none and always opens the channel."
         }
       ],
       "returns": "ResourcePage",
@@ -51,7 +56,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "search",
-      "summary": "Ranked text search over resource bodies in `scope` — the matches for `text`, best first",
+      "about": "Ranked text search over resource bodies in `scope` — the matches for `text`, best first.",
       "parameters": [
         {
           "name": "scope",
@@ -61,27 +66,67 @@
         {
           "name": "text",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "What to search for (positional).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Pre-filters the corpus, with the same predicate language as `query`.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "where"
+              }
+            }
+          }
         },
         {
           "name": "mode",
           "type": "SearchMode",
-          "required": false
+          "required": false,
+          "about": "Lexical (the default), semantic or hybrid.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "mode"
+              }
+            }
+          }
         },
         {
           "name": "select",
           "type": "selector",
-          "required": false
+          "required": false,
+          "about": "Expands each hit's resource inline.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "select"
+              }
+            }
+          }
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "The most hits to return (`-n`).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "n"
+              }
+            }
+          }
         }
       ],
       "returns": "[ SearchHit ]",
@@ -89,24 +134,7 @@
         "extern": {
           "cli": {
             "name": "search",
-            "mount": "/",
-            "parameters": {
-              "text": {
-                "positional": 0
-              },
-              "where": {
-                "flag": "where"
-              },
-              "mode": {
-                "flag": "mode"
-              },
-              "select": {
-                "flag": "select"
-              },
-              "limit": {
-                "short": "n"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -117,32 +145,73 @@
       "safe": true,
       "idempotent": true,
       "cli": "graph",
-      "summary": "Traverse relationships from one or more roots into a `Subgraph`",
+      "about": "Traverse relationships from one or more roots into a `Subgraph`.",
       "parameters": [
         {
           "name": "roots",
           "type": "[ ref<resource> ]",
-          "required": true
+          "required": true,
+          "about": "Where to start (positional).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "edgeTypes",
           "type": "[ PathString ]",
-          "required": false
+          "required": false,
+          "about": "Which `rel<>` types to follow, by type-path prefix. Absent means all.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "edge-types"
+              }
+            }
+          }
         },
         {
           "name": "direction",
           "type": "\"out\" | \"in\" | \"both\"",
-          "required": false
+          "required": false,
+          "about": "`out` follows source to target (the default), `in` follows target to source, and `both` follows either.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "direction"
+              }
+            }
+          }
         },
         {
           "name": "depth",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "The most hops to take (`-d`). The default is 1.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "d",
+                "flag": "depth"
+              }
+            }
+          }
         },
         {
           "name": "select",
           "type": "selector",
-          "required": false
+          "required": false,
+          "about": "Expands each node's resource inline.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "select"
+              }
+            }
+          }
         }
       ],
       "returns": "Subgraph",
@@ -150,25 +219,7 @@
         "extern": {
           "cli": {
             "name": "graph",
-            "mount": "/",
-            "parameters": {
-              "roots": {
-                "positional": 0
-              },
-              "edgeTypes": {
-                "flag": "edge-types"
-              },
-              "direction": {
-                "flag": "direction"
-              },
-              "depth": {
-                "short": "d",
-                "flag": "depth"
-              },
-              "select": {
-                "flag": "select"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -179,17 +230,19 @@
       "safe": false,
       "idempotent": false,
       "cli": "batch",
-      "summary": "Run many invocations in one request",
+      "about": "Run many invocations in one request.",
       "parameters": [
         {
           "name": "items",
           "type": "[ BatchItem ]",
-          "required": true
+          "required": true,
+          "about": "The invocations."
         },
         {
           "name": "atomic",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "`false` (the default) runs the items independently and best-effort."
         }
       ],
       "returns": "[ BatchResult ]",
@@ -208,17 +261,26 @@
       "safe": true,
       "idempotent": true,
       "cli": "count",
-      "summary": "The number of current resources in `scope` matching `where`",
+      "about": "The number of current resources in `scope` matching `where`.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to count."
         },
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "The predicate (`--where`).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "where"
+              }
+            }
+          }
         }
       ],
       "returns": "integer",
@@ -226,12 +288,7 @@
         "extern": {
           "cli": {
             "name": "count",
-            "mount": "/",
-            "parameters": {
-              "where": {
-                "flag": "where"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -242,17 +299,19 @@
       "safe": true,
       "idempotent": true,
       "cli": "show",
-      "summary": "Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot",
+      "about": "Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot.",
       "parameters": [
         {
           "name": "refs",
           "type": "[ ref<any> ]",
-          "required": true
+          "required": true,
+          "about": "The refs to resolve."
         },
         {
           "name": "select",
           "type": "selector",
-          "required": false
+          "required": false,
+          "about": "Projects each hit."
         }
       ],
       "returns": "ShowManyResult",
@@ -271,22 +330,25 @@
       "safe": true,
       "idempotent": true,
       "cli": "stale",
-      "summary": "Resources not updated within `olderThan` — the \"possibly abandoned\" view (native `bd stale`)",
+      "about": "Resources not updated within `olderThan` — the \"possibly abandoned\" view (native `bd stale`).",
       "parameters": [
         {
           "name": "olderThan",
           "type": "Duration",
-          "required": true
+          "required": true,
+          "about": "How long since the last update."
         },
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Pre-filters the set."
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Caps the result."
         }
       ],
       "returns": "[ Resource ]",
@@ -305,22 +367,25 @@
       "safe": true,
       "idempotent": true,
       "cli": "duplicates",
-      "summary": "Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical",
+      "about": "Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical.",
       "parameters": [
         {
           "name": "type",
           "type": "PathString",
-          "required": true
+          "required": true,
+          "about": "The type to check."
         },
         {
           "name": "fields",
           "type": "[ FieldPath ]",
-          "required": false
+          "required": false,
+          "about": "The `FieldPath` set that defines \"content\". A type may declare a default content key as metadata."
         },
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Pre-filters the set."
         }
       ],
       "returns": "[ DuplicateGroup ]",
@@ -339,37 +404,43 @@
       "safe": true,
       "idempotent": true,
       "cli": "similar",
-      "summary": "Similar (not identical) resource PAIRS, ranked — the fuzzy counterpart to `duplicates` (native `bd find-duplicates`)",
+      "about": "Similar (not identical) resource PAIRS, ranked — the fuzzy counterpart to `duplicates` (native `bd find-duplicates`).",
       "parameters": [
         {
           "name": "type",
           "type": "PathString",
-          "required": true
+          "required": true,
+          "about": "The type to check."
         },
         {
           "name": "mode",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "The scorer. `lexical` is the default."
         },
         {
           "name": "threshold",
           "type": "number",
-          "required": false
+          "required": false,
+          "about": "The lowest score to report."
         },
         {
           "name": "fields",
           "type": "[ FieldPath ]",
-          "required": false
+          "required": false,
+          "about": "The fields to compare."
         },
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Pre-filters the set."
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Caps the result."
         }
       ],
       "returns": "[ SimilarPair ]",
@@ -388,17 +459,19 @@
       "safe": true,
       "idempotent": true,
       "cli": "lint",
-      "summary": "Validate resources against their TYPE's declared requirements and report what is missing/ill-formed",
+      "about": "Validate resources against their TYPE's declared requirements and report what is missing/ill-formed.",
       "parameters": [
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Scopes the set to check."
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Caps the result."
         }
       ],
       "returns": "[ LintResult ]",
@@ -417,7 +490,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "delete",
-      "summary": "Multi-id retire — the stdlib facade over the core `delete` primitive",
+      "about": "Multi-id retire — the stdlib facade over the core `delete` primitive.",
       "parameters": [
         {
           "name": "refs",
@@ -427,22 +500,26 @@
         {
           "name": "cascade",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Cascade intention, per target: `false`/absent restricts; `true` reaps dependents transitively."
         },
         {
           "name": "dryRun",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Compute the full outcome — every tombstone and cascade — without committing."
         },
         {
           "name": "ifRevision",
           "type": "Rev",
-          "required": false
+          "required": false,
+          "about": "Revision guard; SINGLE-ref only (faults `400` when `len(refs) ≠ 1`)."
         },
         {
           "name": "precondition",
           "type": "Filter",
-          "required": false
+          "required": false,
+          "about": "State guard. Retire a target only if it satisfies this Filter; else that target is `blocked`."
         }
       ],
       "returns": "[ DeleteOutcome ]",
@@ -461,17 +538,19 @@
       "safe": true,
       "idempotent": true,
       "cli": "reflect",
-      "summary": "Enumerate the PackageMembers a scope hosts",
+      "about": "Enumerate the PackageMembers a scope hosts.",
       "parameters": [
         {
           "name": "authority",
           "type": "Authority",
-          "required": false
+          "required": false,
+          "about": "Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL)."
         },
         {
           "name": "memberType",
           "type": "\"type\" | \"operation\" | \"channel\"",
-          "required": false
+          "required": false,
+          "about": "Filter to one refinement — BeadType (`\"type\"`) / Operation / Channel. Absent ⇒ all three."
         }
       ],
       "returns": "[ PackageMember ]",
