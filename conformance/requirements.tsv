@@ -6,7 +6,7 @@
 # key: FNV-1a 64 of the requirement text, so a reworded requirement must be looked at again
 # key	status	rank	tests	note	opening words
 1faba9408de338c5	schema	-	-	-	A Scope is exactly one of — • `null` (equivalently, absent on the wire): the loc
-4f7afc7feb93c1a5	partial	1	core.put.round-trip,a_no_change_write_is_a_no_op	member order and numeric equality untested	A write leaves the state unchanged when the resource's representation (`type`, `
+4f7afc7feb93c1a5	tested	-	core.put.round-trip,a_no_change_write_is_a_no_op,core.put.no-change-json-equality	-	A write leaves the state unchanged when the resource's representation (`type`, `
 e4569df4c921f9a5	schema	-	-	-	`Digest is Rev`, so a digest satisfies any `rev: Rev`; there is no Rev-vs-Digest
 d1f445dce9ae744c	partial	3	core.safe-reads,core.projection	-	`show` is safe and has no declared failure — it returns a `rep<T>` (the by-value
 c1a883f1904bc2dc	untestable	-	-	needs a second identity the kit does not have	A resource outside the caller's authorization view is reported exactly as a miss
@@ -17,7 +17,7 @@ f018ff55139f512b	needs	2	-	selector refusal on a missing id (#622): kit core.abs
 0040e553e14100ff	partial	2	core.discovery.call	a rev sent in a body is never tried	The unpinned positions are `pull`'s and `push`'s `channel`, the `resource` of `p
 829d05109932611f	tested	-	core.representations,the_get_200_body_conforms_to_the_resource_schema	-	The envelope members are fixed and closed — a domain type contributes only `body
 a903987c586fabc2	tested	-	core.create.closed,core.put.round-trip,core.patch.read-only	-	At most one access mode applies. `computed` ⇒ derived and revision-transparent (
-825cac1a8e906761	partial	1	core.put.round-trip	no large integer or exact-text probe	ROUND-TRIP FIDELITY. Core does not interpret `body` or `metadata`, but a scope t
+825cac1a8e906761	partial	1	core.put.round-trip,core.put.exact-scalars	integers beyond 2^53 untested: the kit's lossless-bounds parser refuses them once they reach the changefeed	ROUND-TRIP FIDELITY. Core does not interpret `body` or `metadata`, but a scope t
 9bfb21bc7c8be349	tested	-	core.delete.tombstone,core.versions.pinned	-	A TOMBSTONE — the final revision [[core.lumen#delete]] mints — carries `retired:
 dedd6b1868a07318	partial	3	core.projection	nested partial members untested	`id` and `type` are present on every `ProjectedResource`; a `selector` never dro
 df3483ca4bd35fee	needs	3	-	package mounting under sys/packages	Two first path segments are reserved — `bdp` (the protocol's own fixed routes an

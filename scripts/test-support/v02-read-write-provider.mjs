@@ -22,6 +22,9 @@
 //   resumeAcceptsDifferentSelection  resumes a cut export under the selection sent, not refusing one that differs
 //   reviveFeedUpdated    reports a revive on the changefeed as Updated
 //   reviveGuardsSkipped  skips If-Match and precondition on a revive, as it once did
+//   numbersRounded       stores a JSON number as the nearest double, silently, instead of refusing it
+//   textNormalized       stores strings NFC-normalized
+//   noChangeByBytes      decides a no-change write by serialized bytes, so member order counts
 //   camelConditions      advertises EnumerateCaps.conditions camelCased (`isType`)
 //   projectionDropsIdentity  drops `id` and `type` when a selector omits them
 //   callerProvenanceOpen accepts a call's provenance carrying service-only fields and a principal's basis
@@ -375,12 +378,40 @@ export async function startReference({ variant } = {}) {
   };
 
   // --- write primitives ------------------------------------------------------
+  // A number's exact decimal value, from its JSON text: "1.0", "1e0" and "1" are one value.
+  const exactDecimal = (text) => {
+    const m = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text);
+    if (!m) return text;
+    let digits = (m[2] + (m[3] ?? "")).replace(/^0+/, "");
+    let exp = Number(m[4] ?? 0) - (m[3] ?? "").length;
+    if (digits === "") return "0";
+    while (digits.endsWith("0")) {
+      digits = digits.slice(0, -1);
+      exp += 1;
+    }
+    return `${m[1]}${digits}e${exp}`;
+  };
+  // ROUND-TRIP FIDELITY (core.lumen.md#rep): this store holds numbers as doubles, so it refuses a
+  // number it cannot give back exactly (400 validation-failed) rather than round it.
   const readJson = (raw) => {
+    let inexact = false;
+    let parsed;
     try {
-      return JSON.parse(raw);
+      parsed = JSON.parse(raw, (_key, value, context) => {
+        if (
+          typeof value === "number" &&
+          !v("numbersRounded") &&
+          exactDecimal(context.source) !== exactDecimal(String(value))
+        )
+          inexact = true;
+        if (typeof value === "string" && v("textNormalized")) return value.normalize("NFC");
+        return value;
+      });
     } catch {
       fail(400, "malformed-request", "The body is not JSON");
     }
+    if (inexact) fail(400, "validation-failed", "A number cannot be stored exactly");
+    return parsed;
   };
   // A revive is guarded against the tombstone (core.lumen#put, REVIVE): If-Match against its
   // revision, a precondition against its null body, so `missing` matches and other arms 412.
@@ -513,7 +544,10 @@ export async function startReference({ variant } = {}) {
         body: withReadonly(strip(w.body)),
         ...(w.metadata ? { metadata: w.metadata } : {}),
       };
-      if (cur && !cur.retired && isDeepStrictEqual(stateOf(next), stateOf(cur))) {
+      const same = v("noChangeByBytes")
+        ? JSON.stringify(stateOf(next)) === JSON.stringify(stateOf(cur ?? {}))
+        : isDeepStrictEqual(stateOf(next), stateOf(cur ?? {}));
+      if (cur && !cur.retired && same) {
         if (v("feedNoChangeEvent")) {
           const record = resources.get(id).revs.at(-1);
           feed.push({
