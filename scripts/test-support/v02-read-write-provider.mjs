@@ -25,6 +25,8 @@
 //   numbersRounded       stores a JSON number as the nearest double, silently, instead of refusing it
 //   filterRounded        reads a filter's numbers as doubles, so an eq on 2^53 + 1 finds 2^53 instead
 //   textNormalized       stores strings NFC-normalized
+//   supportedVersionsWithoutVersion  serves a supportedVersions list that leaves out its own version
+//   supportedVersionsDuplicate  serves a supportedVersions list that names its own version twice
 //   noChangeByBytes      decides a no-change write by serialized bytes, so member order counts
 //   camelConditions      advertises EnumerateCaps.conditions camelCased (`isType`)
 //   projectionDropsIdentity  drops `id` and `type` when a selector omits them
@@ -1286,6 +1288,21 @@ export async function startReference({ variant } = {}) {
         body: {
           version: "0.2.3",
           revision: "aa9bf97819675653868ba40c2fbb0208e0fc7b9e",
+          // One entry per version spoken, `version` among them (core.lumen.md#SupportedVersion).
+          supportedVersions: [
+            {
+              version: v("supportedVersionsWithoutVersion") ? "0.2.2" : "0.2.3",
+              spec: "https://github.com/gastownhall/bdp/blob/aa9bf97819675653868ba40c2fbb0208e0fc7b9e/specs/src/core/core.lumen.md",
+            },
+            ...(v("supportedVersionsDuplicate")
+              ? [
+                  {
+                    version: "0.2.3",
+                    spec: "https://github.com/gastownhall/bdp/blob/main/specs/src/core/core.lumen.md",
+                  },
+                ]
+              : []),
+          ],
           scope: base,
           base,
           links: { serviceMeta: `${base}sys/capabilities`, changes: `${base}sys/changes` },

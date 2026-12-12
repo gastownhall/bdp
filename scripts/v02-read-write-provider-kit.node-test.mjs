@@ -98,6 +98,8 @@ const broken = [
   ["reviveGuardsSkipped", "core.put.revive"],
   ["numbersRounded", "core.put.exact-scalars"],
   ["textNormalized", "core.put.exact-scalars"],
+  ["supportedVersionsWithoutVersion", "core.discovery"],
+  ["supportedVersionsDuplicate", "core.discovery"],
   ["filterRounded", "core.filter.eq-large-integer"],
   ["noChangeByBytes", "core.put.no-change-json-equality"],
   ["camelConditions", "core.discovery"],
