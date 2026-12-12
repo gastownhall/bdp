@@ -41,6 +41,9 @@ export const defaultSubject = {
   // A write that commits two resources together: a body whose `field` is `prefix` + a name also
   // binds sys/aliases/<name> in the same commit. Absent: core.transaction.shared is not applicable.
   claim: { field: "url", prefix: "/" },
+  // A body field that may hold an integer of any magnitude, for the eq filter on an integer beyond
+  // 2^53. Absent: core.filter.eq-large-integer is not applicable.
+  integerField: "count",
 };
 
 const subjectKeys = [
@@ -54,6 +57,7 @@ const subjectKeys = [
   "computedPointers",
   "call",
   "claim",
+  "integerField",
 ];
 
 // A subject states what the scope's type needs; nothing is inherited from the fixture's subject
