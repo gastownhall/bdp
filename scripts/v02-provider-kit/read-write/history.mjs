@@ -2,7 +2,7 @@
 // provenance and the Problem surface.
 import { isDeepStrictEqual } from "node:util";
 import { Violation, applicableIf, requireThat } from "./errors.mjs";
-import { idPath, mediaType, parseJsonl } from "./http.mjs";
+import { idPath, mediaType, parseJsonl, stringifyJson } from "./http.mjs";
 import * as shape from "./contract.mjs";
 import { W, unchanged } from "./writes.mjs";
 import { PULL } from "./context.mjs";
@@ -126,7 +126,7 @@ function importRecord(ctx, id, text) {
 
 function sendImport(ctx, lines, query = {}) {
   return ctx.request("POST", "-/import", {
-    body: `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`,
+    body: `${lines.map((l) => stringifyJson(l)).join("\n")}\n`,
     headers: { "Content-Type": "application/jsonl" },
     query,
   });
@@ -925,7 +925,7 @@ export const historyObligations = [
         records.map((r) => ({ ...structuredClone(r), id: { ...r.id, id } }));
       const send = (lines) =>
         ctx.request("POST", "-/import", {
-          body: `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`,
+          body: `${lines.map((l) => stringifyJson(l)).join("\n")}\n`,
           headers: { "Content-Type": "application/jsonl" },
         });
       const id = ctx.fresh("imported");
@@ -1049,7 +1049,7 @@ export const historyObligations = [
         { kind: "export-end", count: 2 },
       ];
       const r = await ctx.request("POST", "-/import", {
-        body: `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`,
+        body: `${lines.map((l) => stringifyJson(l)).join("\n")}\n`,
         headers: { "Content-Type": "application/jsonl" },
       });
       ctx.created.add(fresh);

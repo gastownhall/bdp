@@ -141,6 +141,26 @@ for (const [variant, id] of broken)
     assert.equal(report.claimEligible, false);
   });
 
+// Integers have no protocol magnitude bound (core.lumen.md#integer). A scope whose data already
+// holds one beyond 2^53 is read exactly: before the checker carried such integers as BigInt, every
+// changefeed and export read of it was a harness error.
+test("a scope already holding an integer beyond 2^53 passes every obligation", async () => {
+  const fixture = await serveReadWriteFixture();
+  try {
+    const seeded = await fetch(new URL("seed/large-integer", fixture.scope), {
+      method: "PUT",
+      headers: { Authorization: fixture.authorization, "Content-Type": "application/json" },
+      body: '{"type":"note","body":{"title":"seed","note":"seed"},"metadata":{"n":123456789012345678901234567890}}',
+    });
+    assert.ok([200, 201].includes(seeded.status), `seed put answered ${seeded.status}`);
+    const report = await runReadWrite(fixture, { maxPages: 1000 });
+    assert.deepEqual(notPassing(report), []);
+    assert.equal(report.state, "pass");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("a focused run cannot qualify", async () => {
   const report = await run(undefined, { only: ["core.put.replace"] });
   assert.equal(report.obligations.find((o) => o.id === "core.put.replace").state, "pass");

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runV02Provider } from "./v02-provider-kit.mjs";
+import { HarnessError, parseJson, stringifyJson } from "./v02-provider-kit/transport.mjs";
 import { serveFixture } from "./test-support/v02-kit-provider.mjs";
 import { capabilities, descriptor, resource } from "./v02-provider-kit/contract.mjs";
 import { condition, validateCondition } from "./v02-provider-kit/evaluate.mjs";
@@ -54,6 +55,29 @@ for (const [mutation, row] of [
     });
     assert.equal(r.obligations.find((x) => x.id === row)?.state, "fail");
   });
+
+// The checker reads an integer beyond 2^53 exactly, as a BigInt from its source text, and writes it
+// back exactly (core.lumen.md#integer: no protocol magnitude bound; core.lumen.md#rep: round-trip
+// fidelity). What a double cannot hold losslessly, it still refuses as a harness error.
+test("the checker carries integers beyond 2^53 exactly, both ways", () => {
+  const read = parseJson(
+    '{"a":9007199254740993,"b":[-123456789012345678901234567890,1e30,12.0e1],"c":1.5,"d":42}',
+  );
+  assert.equal(read.a, 9007199254740993n);
+  assert.deepEqual(read.b, [
+    -123456789012345678901234567890n,
+    1000000000000000000000000000000n,
+    120,
+  ]);
+  assert.equal(read.c, 1.5);
+  assert.equal(read.d, 42);
+  assert.equal(
+    stringifyJson(read),
+    '{"a":9007199254740993,"b":[-123456789012345678901234567890,1000000000000000000000000000000,120],"c":1.5,"d":42}',
+  );
+  for (const text of ["1e400", "9007199254740993.5"])
+    assert.throws(() => parseJson(text), HarnessError, text);
+});
 
 // External regression, reported by Chris Sells (#442 comment 7142885377): core.lumen
 // declares EnumerateCaps.compactFilter: bool (required; it was ListCaps until `list` became

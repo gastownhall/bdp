@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { HarnessError, NotApplicable, Violation, requireThat } from "./errors.mjs";
-import { idPath, mediaType, parseJson } from "./http.mjs";
+import { idPath, mediaType, parseJson, stringifyJson } from "./http.mjs";
 import * as shape from "./contract.mjs";
 
 // The changefeed's events are read with `pull` at the action fence; the bare channel is its
@@ -239,7 +239,7 @@ export function createContext({ http, subject, concurrency, maxPages }) {
   ) =>
     ctx.request("PATCH", idPath(id), {
       body:
-        contentType === null ? new TextEncoder().encode(JSON.stringify(ops)) : JSON.stringify(ops),
+        contentType === null ? new TextEncoder().encode(stringifyJson(ops)) : stringifyJson(ops),
       headers: contentType === null ? headers : { "Content-Type": contentType, ...headers },
       query,
     });
@@ -333,7 +333,7 @@ export function createContext({ http, subject, concurrency, maxPages }) {
     (
       await ctx.opened(
         "-/enumerate",
-        { where: where === undefined ? undefined : JSON.stringify(where), ...extra },
+        { where: where === undefined ? undefined : stringifyJson(where), ...extra },
         { what: "enumerate" },
       )
     ).items;

@@ -1,6 +1,7 @@
 // Independent observable assertions for optional read-only stdlib operations.
 import { requireThat, resource, reference } from "./contract.mjs";
 import { canonical, identity, projected } from "./evaluate.mjs";
+import { stringifyJson } from "./transport.mjs";
 // Whole words only, punctuation excluded: a needle cut mid-word, or carrying a quote or a
 // bracket, asks a service to parse text the kit never meant as syntax.
 const searchWord = /[\p{L}\p{N}]{2,}/gu;
@@ -34,7 +35,7 @@ function searchNeedle(resources, scope) {
     // How wide a word is gets counted over the WHOLE body, since `search` matches resource
     // bodies and not merely the field the needle is drawn from. Field names ride along in the
     // count, which over-counts — the safe direction, as it can only prefer a rarer needle.
-    const body = JSON.stringify(r.body ?? null).toLowerCase();
+    const body = stringifyJson(r.body ?? null).toLowerCase();
     for (const w of new Set(body.match(searchWord) ?? []))
       carriers.set(w, (carriers.get(w) ?? 0) + 1);
     const text = searchableText(r);
