@@ -245,6 +245,8 @@ It is the rich form of `enumerate`'s flat [[core.lumen#Filter]]. Because `cond` 
 
 The scope's `EnumerateCaps.conditions` ([[core.lumen#EnumerateCaps]]) bound the leaves: a `cond` whose condition the scope does not advertise for `enumerate` faults as the same condition does in `enumerate`'s `where`.
 
+**Redesign in progress.** `QueryExpr` is being reshaped into a closed superset of core's `listCondition`, with no `cond` wrapper and one `not` (Donna, 2026-12-12). The design is developed in its own package, a peer of this one: `query` (`specs/src/packages/query/query.lumen.md`). This section changes when it is folded in.
+
 A condition on a member a resource lacks does not match that resource ([[core.lumen#listCondition]]), and that holds for `ne` too. So `ne` never matches a resource without the member. To ask "is not", counting resources that lack the member, write `not` over `eq`.
 
 ##### Requirements

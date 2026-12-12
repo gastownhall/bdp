@@ -29,7 +29,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 # `batch` is IN DEVELOPMENT as a peer of stdlib (Donna, 2026-12-12): its declarations are plain
 # `lumen` blocks, so it has nothing to generate. Drop it from here when its blocks become `lumen!`.
-EXCLUDE = {"asbuilt", "batch"}
+# `query` is the same: the redesign of stdlib's `QueryExpr`, folded into stdlib when done.
+EXCLUDE = {"asbuilt", "batch", "query"}
 # Packages migrated to `///` doc comments + `---` metadata (Lumen metadata.md §1); their
 # extract is lowered to the legacy `/// key:` form the generators read. asbuilt and core
 # stay on the legacy form until their owners migrate them.
