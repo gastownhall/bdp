@@ -113,6 +113,7 @@ operation stdlib.create(
   /// extern.cli.short: d
   /// extern.cli.source: { file: "body-file", stdin: true }
   /// extern.cli.flag: description
+  /// extern.cli.aliases: [ "body", "message" ]
   description?: text,
 
   /// description: Design notes.
@@ -154,6 +155,7 @@ operation stdlib.create(
 
   /// description: Labels (comma-separated).
   /// extern.cli.short: l
+  /// extern.cli.aliases: [ "label" ]
   labels?: [ string ],
 
   /// description: Set custom metadata (JSON object, or @file.json to read from file).
@@ -227,6 +229,7 @@ operation stdlib.update(
   refs?: [ ref<any> ],
 
   /// description: Acceptance criteria.
+  /// extern.cli.aliases: [ "acceptance-criteria" ]
   acceptance?: text,
 
   /// description: Add labels (repeatable).
@@ -257,6 +260,7 @@ operation stdlib.update(
   /// extern.cli.short: d
   /// extern.cli.source: { file: "body-file", stdin: true }
   /// extern.cli.flag: description
+  /// extern.cli.aliases: [ "body", "message" ]
   description?: text,
 
   /// description: Design notes.
@@ -935,6 +939,7 @@ operation issue.close(
   /// extern.cli.short: r
   /// extern.cli.source: { file: "reason-file", stdin: true }
   /// extern.cli.flag: reason
+  /// extern.cli.aliases: [ "comment", "message", "resolution" ]
   reason?: text,
 
   /// description: Claude Code session ID (or set CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID env var).
@@ -1175,6 +1180,7 @@ operation issue.dep.add(
   /// description: The issue it depends on: the edge's target.
   /// extern.cli.positional: 1
   /// extern.cli.flag: blocked-by
+  /// extern.cli.aliases: [ "depends-on" ]
   target: ref<Issue>,
 
   /// description: Read dependency edges from JSONL file, or '-' for stdin.
@@ -1630,15 +1636,10 @@ type Priority is integer
 type IssueStatus is string
 
 /// description: The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).
-type IssueType =
-  "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "spike" | "story" | "milestone"
-  | "message" | "molecule" | "gate" | "event"
+type IssueType = "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "spike" | "story" | "milestone" | "message" | "molecule" | "gate" | "event"
 
 /// description: The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/Blocks`).
-type DependencyType =
-  "blocks" | "conditional-blocks" | "waits-for" | "parent-child" | "related" | "discovered-from"
-  | "replies-to" | "relates-to" | "duplicates" | "supersedes" | "authored-by" | "assigned-to"
-  | "approved-by" | "attests" | "tracks" | "until" | "caused-by" | "validates" | "delegated-from"
+type DependencyType = "blocks" | "conditional-blocks" | "waits-for" | "parent-child" | "related" | "discovered-from" | "replies-to" | "relates-to" | "duplicates" | "supersedes" | "authored-by" | "assigned-to" | "approved-by" | "attests" | "tracks" | "until" | "caused-by" | "validates" | "delegated-from"
 
 /// description: Which way to walk dependencies: `down` to what an issue depends on, `up` to what depends on it.
 type DepDirection = "down" | "up" | "both"
@@ -1653,8 +1654,7 @@ type GateCheckScope = "gh" | "gh:run" | "gh:pr" | "timer" | "bead" | "all"
 type ReadySort = "priority" | "hybrid" | "oldest"
 
 /// description: An ephemeral issue's kind, which sets how long it lives before compaction.
-type WispType =
-  "heartbeat" | "ping" | "patrol" | "gc_report" | "recovery" | "error" | "escalation"
+type WispType = "heartbeat" | "ping" | "patrol" | "gc_report" | "recovery" | "error" | "escalation"
 
 /// description: An issue that is blocked, and what blocks it.
 type BlockedIssue = {

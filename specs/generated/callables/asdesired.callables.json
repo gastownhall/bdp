@@ -441,7 +441,11 @@
                   "file": "body-file",
                   "stdin": true
                 },
-                "flag": "description"
+                "flag": "description",
+                "aliases": [
+                  "body",
+                  "message"
+                ]
               },
               "design": {
                 "source": {
@@ -456,7 +460,10 @@
                 "short": "f"
               },
               "labels": {
-                "short": "l"
+                "short": "l",
+                "aliases": [
+                  "label"
+                ]
               },
               "priority": {
                 "short": "p",
@@ -681,6 +688,11 @@
               "refs": {
                 "positional": 0
               },
+              "acceptance": {
+                "aliases": [
+                  "acceptance-criteria"
+                ]
+              },
               "addLabel": {
                 "short": "l"
               },
@@ -696,7 +708,11 @@
                   "file": "body-file",
                   "stdin": true
                 },
-                "flag": "description"
+                "flag": "description",
+                "aliases": [
+                  "body",
+                  "message"
+                ]
               },
               "design": {
                 "source": {
@@ -2426,7 +2442,12 @@
                   "file": "reason-file",
                   "stdin": true
                 },
-                "flag": "reason"
+                "flag": "reason",
+                "aliases": [
+                  "comment",
+                  "message",
+                  "resolution"
+                ]
               }
             }
           }
@@ -3154,7 +3175,10 @@
               },
               "target": {
                 "positional": 1,
-                "flag": "blocked-by"
+                "flag": "blocked-by",
+                "aliases": [
+                  "depends-on"
+                ]
               },
               "type": {
                 "short": "t",

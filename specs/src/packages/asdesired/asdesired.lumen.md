@@ -78,7 +78,7 @@ One row per asdesired operation: the bd command it serves, the asbuilt operation
 | `stale` | — | `stdlib/stale` | `stdlib/stale` |
 | `tag` | — | `stdlib/tag` | — |
 | `types` | `listSettings` | `stdlib/types` | — |
-| `update` | `updateIssue` | `stdlib/update` | — |
+| `update` (`acceptance-criteria`) | `updateIssue` | `stdlib/update` | — |
 | `versions` | — | `stdlib/versions` | — |
 | (hidden) | — | `stdlib/relationships` | — |
 | (hidden) | `compareAndSetMetadata` | `stdlib/metadata/compareAndSet` | `issue/metadata/compare-and-set` |
@@ -86,7 +86,7 @@ One row per asdesired operation: the bd command it serves, the asbuilt operation
 | `blocked` | `listBlockedIssues`, `listBlockingAnnotations` | `issue/blocked` | `issue/blocked`, `issue/blocking-annotations` |
 | `close` (`done`) | `batchCloseIssues`, `closeIssue` | `issue/close` | `issue/close` |
 | `defer` | `getIssue` | `issue/defer` | `issue/defer` |
-| `dep add` | `addDependencies`, `listDependencyCycles` | `issue/dep/add` | `issue/dep/add` |
+| `dep add` (`depends-on`) | `addDependencies`, `listDependencyCycles` | `issue/dep/add` | `issue/dep/add` |
 | `dep cycles` | `listDependencyCycles` | `issue/dep/cycles` | `issue/dep/cycles` |
 | `dep list` | `listRelatedIssues`, `listDependencies` | `issue/dep/list` | `issue/dep/list` |
 | `dep remove` (`dep rm`) | `listDependencies`, `removeDependency` | `issue/dep/remove` | `issue/dep/remove` |
@@ -452,7 +452,7 @@ extern:
 - **Positionals** come from the command's `use` line. A trailing `[id...]` is `refs: [ ref<T> ]`, the last positional taking the rest (`[cli-positional-rest]`, `bdp-cli.lumen.md` §6.2 on gastownhall/bdp#885). `T` is `Issue` in `issue` (or the subtype the word names: `ref<Gate>`, `ref<Molecule>`, `ref<Epic>`), `any` in `stdlib`.
 - **Each remaining flag is a parameter**, named by the rule above, keeping bd's own help line as its about text (cut to one hover line), its short flag and its default.
 - **Each parameter has the type of what it means**, not bd's `string`: a time is a `Timestamp`, a span a `Duration`, a priority an `issue.Priority`, a status an `issue.IssueStatus`, an issue id a `ref<Issue>`, a revision a `Rev`, free text a `text`, and a closed set of words an enum (`issue.DependencyType`, `issue.GateType`). The table is the generator's `RETYPE`.
-- **One parameter, one meaning.** A flag that reads a parameter from a file is a `source` on that parameter, not a parameter of its own (G4: `close --reason-file` fills `reason`). Such a parameter keeps its own flag only when a `flag` hint says so (`--description` beside `--body-file`). A flag that also names a positional is a `flag` hint on the positional (`create --title`, `dep add --blocked-by`). A second spelling of one value (`--body` for `--description`) has no hint yet; the projection check lists each.
+- **One parameter, one meaning.** A flag that reads a parameter from a file is a `source` on that parameter, not a parameter of its own (G4: `close --reason-file` fills `reason`). Such a parameter keeps its own flag only when a `flag` hint says so (`--description` beside `--body-file`). A flag that also names a positional is a `flag` hint on the positional (`create --title`, `dep add --blocked-by`). A second spelling of one value is an `aliases` hint on the parameter (`--body` and `--message` for `--description`; gastownhall/bdp#891).
 - **Filter flags fold into one `where: QueryExpr`** on a read over a set (G2: `extern.cli.filters`). **Flags that change what comes back fold into one `select: selector`** (G3).
 - **Left out:** printing-only flags (G3), the root's flags, `--cursor` and `--watch` (a `pull`), `--offset` (not portable), `--dry-run` (open: a parameter or a client preview), `--format` and `--deps` (text output, via `textSelector`), and the flags that say where the CLI writes the answer (`export --output`).
 - **Every read in `stdlib` takes a `scope`**, as stdlib's own `query` and `count` do.
@@ -608,6 +608,7 @@ operation stdlib.create(
   ---extern.cli.short: d
   ---extern.cli.source: { file: "body-file", stdin: true }
   ---extern.cli.flag: description
+  ---extern.cli.aliases: [ "body", "message" ]
   description?: text,
 
   ---: Design notes.
@@ -649,6 +650,7 @@ operation stdlib.create(
 
   ---: Labels (comma-separated).
   ---extern.cli.short: l
+  ---extern.cli.aliases: [ "label" ]
   labels?: [ string ],
 
   ---: Set custom metadata (JSON object, or @file.json to read from file).
@@ -729,6 +731,7 @@ operation stdlib.update(
   refs?: [ ref<any> ],
 
   ---: Acceptance criteria.
+  ---extern.cli.aliases: [ "acceptance-criteria" ]
   acceptance?: text,
 
   ---: Add labels (repeatable).
@@ -759,6 +762,7 @@ operation stdlib.update(
   ---extern.cli.short: d
   ---extern.cli.source: { file: "body-file", stdin: true }
   ---extern.cli.flag: description
+  ---extern.cli.aliases: [ "body", "message" ]
   description?: text,
 
   ---: Design notes.
@@ -1714,6 +1718,7 @@ operation issue.close(
   ---extern.cli.short: r
   ---extern.cli.source: { file: "reason-file", stdin: true }
   ---extern.cli.flag: reason
+  ---extern.cli.aliases: [ "comment", "message", "resolution" ]
   reason?: text,
 
   ---: Claude Code session ID (or set CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID env var).
@@ -2080,6 +2085,7 @@ operation issue.dep.add(
   ---: "The issue it depends on: the edge's target."
   ---extern.cli.positional: 1
   ---extern.cli.flag: blocked-by
+  ---extern.cli.aliases: [ "depends-on" ]
   target: ref<Issue>,
 
   ---: Read dependency edges from JSONL file, or '-' for stdin.
@@ -3175,37 +3181,30 @@ asdesired is a package source like the others: CI extracts it, generates its sch
 
 <!-- generated by scripts/stage2-audit/projection_check.py: begin -->
 
-Checked: 82 commands, 497 bd flags. 232 kept, 162 folded, 91 left out, 12 gap, 0 MISSING.
+Checked: 82 commands, 497 bd flags. 242 kept, 162 folded, 91 left out, 2 gap, 0 MISSING.
 
 | bd flags | how many |
 |---|---|
-| kept | 232 |
+| kept | 242 |
 | folded | 162 |
 | left out | 91 |
-| gap | 12 |
+| gap | 2 |
 | MISSING | 0 |
 
 **Missing: a bd flag the projection lost** (0).
 
-**Gaps: a second spelling no hint can say yet** (12):
+**Gaps: a second spelling no hint can say yet** (2):
 
-- `bd create --body`: a second spelling of `description`
 - `bd create --description-file`: a second spelling of `description`
-- `bd create --label`: a second spelling of `labels`
-- `bd create --message`: a second spelling of `description`
-- `bd update --acceptance-criteria`: a second spelling of `acceptance`
-- `bd update --body`: a second spelling of `description`
 - `bd update --description-file`: a second spelling of `description`
-- `bd update --message`: a second spelling of `description`
-- `bd close --comment`: a second spelling of `reason`
-- `bd close --message`: a second spelling of `reason`
-- `bd close --resolution`: a second spelling of `reason`
-- `bd dep add --depends-on`: a second spelling of `target`
 
-**Short flags that differ** (2):
+**Short flags that differ** (5):
 
+- `bd create --message`: bd has `-m`, the projection none
+- `bd update --message`: bd has `-m`, the projection none
 - `bd import --input`: bd has `-i`, the projection none
 - `bd batch --file`: bd has `-f`, the projection none
+- `bd close --message`: bd has `-m`, the projection none
 
 **Positionals that differ** (1):
 
@@ -3245,10 +3244,10 @@ Checked: 82 commands, 497 bd flags. 232 kept, 162 folded, 91 left out, 12 gap, 0
 <!-- projection: end -->
 
 What the report leaves open:
-- **Second spellings (the gaps).** bd spells some values two ways: `--body` and `--message` for `--description`, `--resolution` for `close --reason`. Proposed: a parameter `aliases` hint, like an operation's (bdp-cli §6.1). Until then, these 12 flags are not in the projection.
-- **A short flag for a file flag.** `import -i` and `batch -f` name the file a parameter is read from, and `source` has no `short`. Proposed: `source.short`.
+- **A short flag on an alias or a file flag.** `-m` is bd's short for `--message`, an alias of `--description`, and a parameter has one `short`. `import -i` and `batch -f` name a `source.file` flag, and `source` has no `short`. Proposed: `short` beside each, checked by the same clash rule.
+- **A second file flag for one parameter.** `create --description-file` repeats `--body-file`. Proposed: `source.aliases`, or drop the second spelling.
 - **A positional that names a file.** `bd import <file>` takes the path as a positional; `source.file` is a flag only.
-- **`--scope`, `--select` and `--group-by` are new flags.** bd fills the scope from its workspace, so `--scope` would only ever override it. `--select` is the selector itself, beside the flags that build it (G3).
+- **`--scope`, `--select` and `--group-by` are new flags.** bd fills the scope from its workspace, so `--scope` would only ever override it. `--select` is the selector itself, beside the flags that build it (G3). `--group-by` is the one parameter bd spells as several `--by-*` flags.
 - **The folded filter flags need their properties.** The 162 folded flags come back only when `issue.Issue`'s properties declare their filters (G2). Not written yet: that is a change to the `issue` package.
 
 ## Full drafts
