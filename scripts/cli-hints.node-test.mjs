@@ -804,3 +804,63 @@ test("a Duration default must be ISO 8601", () => {
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /ISO 8601/);
 });
+
+// #912: `cli-flag-clash` counts short flags too. asdesired `issue/ready` had `sort` with `short: s`
+// and a `status` filter with `short: s` on the same command, and the build accepted it. Red/green:
+// drop `own_shorts` / `type_filter_shorts` from the generator and the three refusals pass the build.
+const shortFixture = (filters, params) =>
+  [
+    "module p {",
+    "  /// description: A thing.",
+    "  type Thing {",
+    `    /// extern.cli.filters: ${filters}`,
+    "    status: string,",
+    "    n?: integer",
+    "  }",
+    "",
+    "  /// description: Ready things.",
+    "  operation ready(",
+    '    /// extern.cli.filters: { from: "p/Thing" }',
+    "    where?: QueryExpr,",
+    params,
+    "  ) -> any",
+    "}",
+    "",
+  ].join("\n");
+
+for (const [label, filters, params, message] of [
+  [
+    "a parameter short that a filter short also gives",
+    '[ { flag: "status", arm: "compare", op: "eq", short: "s" } ]',
+    "    /// extern.cli.short: s\n    sort?: string",
+    /`-s` comes from both `sort` and the filter `--status` of `p\/Thing`/,
+  ],
+  [
+    "two parameters with the same short",
+    '[ { flag: "status", arm: "compare", op: "eq" } ]',
+    "    /// extern.cli.short: x\n    sort?: string,\n    /// extern.cli.short: x\n    limit?: integer",
+    /`-x` comes from both `sort` and `limit`/,
+  ],
+  [
+    "two filters on one type with the same short",
+    '[ { flag: "status", arm: "compare", op: "eq", short: "s" }, { flag: "no-status", arm: "missing", short: "s" } ]',
+    "    sort?: string",
+    /filter short `-s` is on both `--status` and `--no-status`/,
+  ],
+]) {
+  test(`the generator refuses ${label} (#912)`, () => {
+    const { r } = runModules(shortFixture(filters, params));
+    assert.notEqual(r.status, 0, `${label} was accepted`);
+    assert.match(r.stderr, message);
+  });
+}
+
+test("distinct short flags from parameters and filters are accepted (#912)", () => {
+  const { r } = runModules(
+    shortFixture(
+      '[ { flag: "status", arm: "compare", op: "eq", short: "s" } ]',
+      "    /// extern.cli.short: o\n    sort?: string",
+    ),
+  );
+  assert.equal(r.status, 0, r.stderr);
+});
