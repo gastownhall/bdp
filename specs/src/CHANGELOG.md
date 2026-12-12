@@ -11,6 +11,40 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Operations, parameters, properties and return clauses carry their description (#873).** A
+  package member (operation, type or channel), a `ParameterDeclaration`, a `BeadSchema` `Record`
+  property and the new `Signature.returns` each gain `about?: Markdown`; the last three also gain
+  `metadata?: Metadata`, an open bag for tool namespaces (`extern.*`). The description lives only in
+  `about`, never copied into `metadata.about`. A scope serves a package member's `about` and bags
+  verbatim and never interprets `extern`. New core type `Markdown` (a string). Additive: every new
+  member is optional. One new Core requirement.
+
+- **`StorageClass` is spelled as it travels: `"durable" | "ephemeral" | "intrinsic"`.** The source
+  named the arms `Durable` / `Ephemeral` / `Intrinsic`; the wire was already lowercase. No schema,
+  OpenAPI or catalog change. The two wire examples that showed `storageClass: Durable` now show
+  `"durable"`.
+- **The change-event records say they are open.** `ResourceChange`, `Created`, `Updated`,
+  `Deleted`, `CallEnter` and `CallLeave` are written `is` their base plus `...: any`, in place of a
+  record spread. They were already open on the wire (each arm's `kind` tag rides there); the
+  source now says so. No schema, OpenAPI or catalog change.
+
+- **A revive's details are settled (#811).** A revive is a full `put`, so it may change `type` or
+  `authority`. The changefeed reports it as `Created` (its `inception` is `revive`), not
+  `Updated`. A `precondition` sent with it is evaluated against the tombstone: `missing` matches
+  a body field, and every other arm faults `412`.
+- **`import` declares `415` (#759).** An `import` body that is not `application/jsonl`, or that
+  omits `Content-Type`, faults `415` (`unsupported-media-type`), present-or-fault as for a direct
+  `patch`. The tier-1 surface gains one row (46 → 47).
+- **Round-trip fidelity covers `metadata` too (#793).** A scope returns `metadata` values exactly
+  as given, or refuses the write `400` (`validation-failed`), as it already did for `body`.
+- **A filter on `authority` compares the served form (#794).** A filter value with no scope or a
+  bare scope id is resolved against the scope first. An absolute URI (a URN, a `tag:` URI, any
+  other scheme, or an absolute scope URL) is compared exactly as written, never resolved as a
+  relative URL. One new Core requirement.
+- **`isType` with no authority matches the type path under any authority (#747).** A `type`
+  carrying an `authority` matches that authority only. An ad-hoc type never matches a reserved
+  core type path.
+
 - **A scope serving browser clients on another origin has a CORS binding (#603).** New Appendix
   D.10. The preflight is answered before authentication, from the route table alone, so it never
   discloses whether a resource exists. It lists the request headers to allow (the request context,
@@ -329,12 +363,12 @@ Draft changes toward the next release (pre-1.0, status: draft).
   - **`isType { type: TypeRef, match: "exact" | "is-a" = "is-a" }`** — a `list` filter
     condition (wire `kind` `is-type`) testing a resource's type by exact equality or by
     refinement membership. `is-a` reads the resource type's own frozen `supertypes`
-    locally — `is-a T` ⇔ `T ∈ (supertypes ∪ { leaf type })`, reflexive — never
+    locally — `is-a T` ⇔ `T` is the leaf type or is in `supertypes`, reflexive — never
     re-resolving cross-authority at query time. `TypeRef` is a type reference that MAY be
     cross-authority (carrying another package's `authority`).
   - **`BeadType.refines: TypeRef`; `supertypes` is a non-settable computed member** — a
     caller-supplied value is refused on `create` (`400`) and ignored on `put`, present on
-    read. `rel` is reflexive (`rel ∈ supertypes ∪ { self }`).
+    read. `rel` is reflexive (`rel` is the type itself or is in its `supertypes`).
   - **Reserved core system-type identities** — only the core authority's own
     `(authority, type)` identities (and their `/sys/` instances) are reserved; a client
     defining its own types/operations/channels under its own authority is unaffected.

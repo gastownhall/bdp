@@ -632,6 +632,12 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#639 — PARTIAL. `the_unpinned_schema_forbids_rev` asserts `$defs/unpinned` accepts an id alone and refuses a `rev`, `null` included. Not covered: the `400 invalid-parameter` fault where a `rev` arrives in an unpinned position, which HTTP cannot carry for `put` (the id is the path) and no case drives through `call`",
     },
+    // #695. Waived because two clauses have no case; the HTTP answers do.
+    Registration {
+        text: "The wire answers for an `intrinsic` resource are fixed. A `show` pinned to a `rev` (by `?revision=` or a ref that pins `rev`) faults `400` (`invalid-parameter`), at any `rev`, the current one included. `revisions` of it faults `400` (`invalid-parameter`) too. A reference to an Intrinsic never carries `rev`. A conditional `show` with `If-None-Match: \"<rev>\"` answers `304 Not Modified` when the validator is unchanged, and the current representation otherwise.",
+        disposition: Disposition::Waived,
+        evidence: "gastownhall/bdp#695 — PARTIAL. `an_intrinsic_resource_is_not_pinnable` asserts on `/sys/capabilities` that `?revision=` (current or not) and `revisions` fault `400 invalid-parameter`, and that `If-None-Match` answers `304` at the validator and `200` otherwise. Not covered: a ref that pins `rev`, and that no reference to an Intrinsic carries one",
+    },
     Registration {
         text: "A `Rev` is opaque: compared for equality only, never parsed or inspected.",
         disposition: Disposition::Waived,
@@ -643,7 +649,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         evidence: "gastownhall/bdp#430 item 2",
     },
     Registration {
-        text: "Export (the primitive) includes only `Durable` resources; `StorageClass` is per-resource, so a `Durable` scope MAY hold individual `Ephemeral` resources, and an `Ephemeral` resource is local state that is NEVER included in an export stream; `Intrinsic` is computed by the service, not stored.",
+        text: "Export (the primitive) includes only `durable` resources; `StorageClass` is per-resource, so a `durable` scope MAY hold individual `ephemeral` resources, and an `ephemeral` resource is local state that is NEVER included in an export stream; `intrinsic` is computed by the service, not stored.",
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#430 item 3",
     },
@@ -716,7 +722,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     // whole-line Behavioural would be the half-true registration this ledger exists to stop (cf. the
     // no-change note above, and item 14's sibling partial below). The residual stays #430 item 12.
     Registration {
-        text: "`acceptedThrough` is the last PROCESSED record — applied OR rejected — NOT the last success. A `Conflicted` record counts toward `acceptedThrough`, so resume SKIPS it and never re-offers it; a dropped-and-resumed import converges to the same per-record fates as one uninterrupted call. A record the scope cannot apply is rejected PER-RECORD as `Conflicted` (`reason` naming the cause), never a request-level fault — INCLUDING a non-tombstone record whose target id is RETIRED in the scope (the unpinned write a bare `put` would alone fault `410`): under `import` it is one `Conflicted` result and the load continues. A TOMBSTONE record is the distinct case — it is APPLIED by minting the tombstone (below). So `import`'s only request-level fault stays `400` — a malformed stream or a static-bound breach, not a per-record apply failure.",
+        text: "`acceptedThrough` is the last PROCESSED record — applied OR rejected — NOT the last success. A `Conflicted` record counts toward `acceptedThrough`, so resume SKIPS it and never re-offers it; a dropped-and-resumed import converges to the same per-record fates as one uninterrupted call. A record the scope cannot apply is rejected PER-RECORD as `Conflicted` (`reason` naming the cause), never a request-level fault — INCLUDING a non-tombstone record whose target id is RETIRED in the scope (the unpinned write a bare `put` would alone fault `410`): under `import` it is one `Conflicted` result and the load continues. A TOMBSTONE record is the distinct case — it is APPLIED by minting the tombstone (below). So `import`'s request-level faults stay `400` — a malformed stream or a static-bound breach, not a per-record apply failure — and `415` (`unsupported-media-type`) for a body that is not `application/jsonl`, including one that omits `Content-Type` (present-or-fault, as for a direct `patch`; Appendix D.7).",
         disposition: Disposition::Waived,
         evidence: "PARTIAL, kept Waived. gastownhall/bdp#430 item 12 for the whole line. gastownhall/bdp#452 ruled the retired-target arm -- a non-tombstone record onto a RETIRED id is one `Conflicted` result, never a request-level `410` -- and that arm is now behaviourally exercised by import_retired_target_is_per_record_conflicted (id_model=Permanent only; it retires an id, confirms it reads back Erased, imports a live record onto it, and asserts a client 200 not a 410, a `conflicted` result whose `reason` names the erased target, the load CONTINUED past the conflict (an `accepted` arm plus the live record reads back), and tallies.conflicts records the id). NOT flipped to Behavioural because the line is five clauses and the case reaches ~one-and-a-half: acceptedThrough-is-last-PROCESSED, a Conflicted record COUNTS toward acceptedThrough so resume SKIPS it, a dropped-and-resumed import CONVERGES to the same per-record fates, a TOMBSTONE record is APPLIED by minting, and apply-failure for causes OTHER than a retired target are all unexercised. A whole-line Behavioural is the half-true registration this ledger exists to stop; the residual stays #430 item 12",
     },
@@ -1361,7 +1367,8 @@ pub fn required_caps_fields() -> Vec<(String, Vec<String>)> {
     for line in CORE_LUMEN.lines() {
         let t = line.trim_start();
         if let Some(rest) = t.strip_prefix("type ") {
-            if let Some((name, _)) = rest.split_once(" = {") {
+            // `type XCaps { … }` (nominal record) or the retired `type XCaps = { … }`
+            if let Some((name, _)) = rest.split_once(" = {").or_else(|| rest.split_once(" {")) {
                 let name = name.trim();
                 if let Some(stem) = name.strip_suffix("Caps") {
                     if !stem.is_empty() {
@@ -2101,7 +2108,7 @@ mod tests {
         ("delete", &[400, 404, 409, 412]),
         ("export", &[400]),
         ("show", &[400, 404, 410]),
-        ("import", &[400]),
+        ("import", &[400, 415]),
         // `list` RETIRED: Core replaced it with `enumerate`, a channel factory at `/-/enumerate`
         // declaring the same single `400` (a bad `limit`, `sort` field or refused transport).
         ("enumerate", &[400]),
@@ -2163,7 +2170,9 @@ mod tests {
                 if removed.is_empty() { "(none)".into() } else { removed.join(", ") },
             );
         }
-        assert_eq!(actual.len(), 46, "the v0.2.3 surface is 46 rows (12 ops + 34 faults)");
+        // 46 -> 47: `import` declares `415` (`unsupported-media-type`), present-or-fault as for a
+        // direct `patch` (ruled 2026-12-11, #759 follow-up). Claimed by `import_wrong_media_type_415`.
+        assert_eq!(actual.len(), 47, "the v0.2.3 surface is 47 rows (12 ops + 35 faults)");
     }
 
     /// The STANDING GENERATOR WITNESS: the surface derived from the normative `core.lumen` source must
@@ -2188,7 +2197,7 @@ mod tests {
         (1, "A stable identity per resource — never changed, and under `permanent` ([[core.lumen#IdModel]]) never reused for a different resource (a deleted resource may return only as itself, by `put` with `revive`); opaque local part. Under `reusable` a retired id MAY be minted again, which is what that model declares. The id is the scope's public name for the resource. How a store locates the resource — any internal key, and any change to it — is not part of the protocol: it is never written in place of the id, and changing it is not a change to the resource."),
         (2, "A type per resource — the (authority, type) pair, frozen at inception when the authority is pinned."),
         (3, "A body and metadata it stores and does NOT interpret."),
-        (4, "A storage class per resource — Durable | Ephemeral | Intrinsic; whether revisions are kept is the scope's revisionModel, not a per-resource field."),
+        (4, "A storage class per resource — `durable` | `ephemeral` | `intrinsic`; whether revisions are kept is the scope's revisionModel, not a per-resource field."),
         (5, "Under `versioned` ([[core.lumen#RevisionModel]]), a revision per resource that changes exactly when its state changes. Under `unversioned` no revision is minted and `rev` is absent everywhere (an Intrinsic's validator `rev` aside, [[core.lumen#StorageClass]]), so this guarantee is vacuous rather than violated."),
         (6, "History where offered — prior revisions addressable; offered or not, discoverable."),
         (7, "A transaction marker shared by everything committed together."),
@@ -2587,7 +2596,23 @@ mod tests {
         // counted, not yet registered. #603's CORS binding (Appendix D.10) and the unauthenticated
         // discovery floor (D.2) are appendix prose, not requirement sections, so they do not move
         // the count. The denominator is unchanged.
-        const OBLIGATIONS: usize = 160;
+        //
+        // 160 -> 161: a filter on `authority` compares the served form, and an absolute URI
+        // (URN, `tag:`, any scheme) is compared as written, never resolved (#794): +1, counted,
+        // not yet registered. The REVIVE line (#811), ROUND-TRIP FIDELITY (#793) and `isType`'s
+        // description (#747) are REWORDED. The denominator is unchanged.
+        //
+        // 161 -> 162: a declaration's description lives only in its `about`, and a scope serves
+        // a package member's `about` and `metadata` bags verbatim, never interpreting `extern`
+        // (#873): +1, counted, not yet registered. `PackageMember`, `ParameterDeclaration`, a
+        // `Record` property and `Signature.returns` gain optional `about`/`metadata` members;
+        // no operation or declared status changes, so the denominator is unchanged.
+        //
+        // 162 -> 163: a `selector` refused by a scope that does not advertise it is refused
+        // whether or not the id exists, and that refusal takes precedence over `404` (#622):
+        // +1, counted, not yet registered (kit `core.absence` still expects `404`). The
+        // denominator is unchanged.
+        const OBLIGATIONS: usize = 163;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
@@ -3347,7 +3372,10 @@ mod tests {
         // 34 -> 33: `transport` became `pull`'s alone, so `refuse_format` (the `(400,
         // "invalid-parameter")` refusal `enumerate`, `revisions` and `export` shared) is gone. A
         // REGISTERED code, so `DIRECT_CODES_NOT_REGISTERED` does not move.
-        const DIRECT_SITES: usize = 33;
+        //
+        // 33 -> 34: `intrinsic_not_pinnable`, the 400 for a pinned read or `revisions` of an
+        // Intrinsic resource (#695). A REGISTERED code.
+        const DIRECT_SITES: usize = 34;
         assert!(
             sites.len() == DIRECT_SITES,
             "the direct-producer scan found {} `problem_body` sites, expected {DIRECT_SITES}. {} \

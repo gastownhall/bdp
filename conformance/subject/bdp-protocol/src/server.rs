@@ -88,6 +88,17 @@ impl<S: BdpScope> Server<S> {
     /// `:verb` survives ONLY for the surfaces the OpenAPI does not bind (discovery, `apply`,
     /// `eval`, `resolve-alias`), which are this subject's own and not spec'd (see `route.rs`).
     pub async fn handle(&self, req: HttpRequest) -> HttpResponse {
+        // Every response names the request's cause: the caller's `BDP-Cause`, or one minted here
+        // (core.lumen D.6).
+        let cause = req.header("bdp-cause").map(str::to_string).unwrap_or_else(mint_cause);
+        let resp = problem_content_type(self.dispatch(req).await);
+        if resp.header_value("BDP-Cause").is_some() {
+            return resp;
+        }
+        resp.header("BDP-Cause", &cause)
+    }
+
+    async fn dispatch(&self, req: HttpRequest) -> HttpResponse {
         use crate::route::Route;
         let (route, _style) = crate::route::parse_raw(&req.method, &req.raw_path, &req.path);
         match route {
@@ -97,7 +108,7 @@ impl<S: BdpScope> Server<S> {
             Route::Patch(id) => self.do_patch(&req, &id).await,
             Route::Delete(id) => self.do_delete(&req, &id).await,
             Route::ScopeApply => self.do_apply(&req).await,
-            Route::ScopeCapabilities => self.do_capabilities(),
+            Route::ScopeCapabilities => self.do_capabilities(&req),
             Route::ServiceDescriptor => self.do_service_descriptor(),
             Route::ScopeResolveAlias => self.do_resolve_alias(&req).await,
             Route::ScopeEnumerate => self.do_enumerate(&req).await,
@@ -130,7 +141,11 @@ impl<S: BdpScope> Server<S> {
     /// Capability discovery: advertise the wrapped scope's REAL `capabilities()` so a client (e.g.
     /// `RemoteScope`) can proxy them instead of guessing. Per Donna's advertised⟹implemented ruling
     /// the wire representation of the scope must be faithful — this is what makes that possible.
-    fn do_capabilities(&self) -> HttpResponse {
+    fn do_capabilities(&self, req: &HttpRequest) -> HttpResponse {
+        // An Intrinsic is not pinnable, at any rev (core.lumen#StorageClass).
+        if req.query.get("revision").is_some() {
+            return intrinsic_not_pinnable();
+        }
         let caps = crate::wire::WireCapabilities::from_traits(
             &self.scope.scope_capabilities(),
             &self.scope.capabilities(),
@@ -138,7 +153,11 @@ impl<S: BdpScope> Server<S> {
         // `/sys/capabilities` is a `get` on a /sys bead, so the 200 is a `rep<Capabilities>`
         // envelope — the capabilities document rides in `body`, not at the root (Donna's ruling).
         let rep = crate::wire::WireCapabilitiesRep::wrap(caps);
-        HttpResponse::json(200, serde_json::to_vec(&rep).unwrap())
+        let etag = format!("\"{}\"", rep.id.rev.as_deref().unwrap_or_default());
+        if req.header("if-none-match").map(str::trim) == Some(etag.as_str()) {
+            return HttpResponse::new(304).header("ETag", &etag);
+        }
+        HttpResponse::json(200, serde_json::to_vec(&rep).unwrap()).header("ETag", &etag)
     }
 
     /// `GET /` — the discovery signpost. Returns a THIN ServiceDescriptor
@@ -745,13 +764,14 @@ impl<S: BdpScope> Server<S> {
 
     /// `POST /{channel}/-/push` — append events to a channel.
     ///
-    /// `application/jsonl` IS FIXED on the request, exactly as on `import`: core.lumen#push carries
+    /// `application/jsonl` IS FIXED on the request, as on `import`: core.lumen#push carries
     /// `request = { contentType = "application/jsonl" }`. A wrong media type is `400` here, and the
     /// reason this comment used to give — "`push` declares `[405, 409, 422]` and names no 415" —
     /// is REFUTED: declared sets are not closed. D.8's 405 row requires a 405 from `patch`, whose
     /// declared set has none, so a closed reading would make obedience non-conformant. See
-    /// `import_wrong_media_type_400` in the gate for the full construction. The `400` stands as
-    /// this binding's unruled choice, not as a conclusion from the declaration.
+    /// `import_wrong_media_type_415` in the gate for the full construction. The `400` stands as
+    /// this binding's unruled choice, not as a conclusion from the declaration. (`import`'s own
+    /// wrong media type was ruled `415` on 2026-12-11; `push` was not part of that ruling.)
     async fn do_push(&self, req: &HttpRequest, channel_seg: &str) -> HttpResponse {
         const JSONL: &str = "application/jsonl";
         let media_type = req
@@ -806,11 +826,9 @@ impl<S: BdpScope> Server<S> {
     /// "application/jsonl" }` that core.lumen was missing, so there is now exactly one acceptable
     /// request type and no lenient-reading rationale left.
     ///
-    /// A WRONG MEDIA TYPE IS `400`, NOT `415`, and the declared fault set is what decides that:
-    /// `import` declares `[400, 409, 422]` and names no 415. `patch` declares 415 and gets it (see
-    /// `do_patch`). Answering an undeclared status would put a row on the wire that no denominator
-    /// carries, which is worse than a coarse one — so a request that is not `application/jsonl` is
-    /// malformed against a fixed contract.
+    /// A WRONG OR ABSENT MEDIA TYPE IS `415` (`unsupported-media-type`), ruled 2026-12-11:
+    /// `import` declares `415`, present-or-fault exactly as a direct `patch` (core.lumen D.7, D.8;
+    /// see `do_patch`). It answered `400` before that ruling.
     async fn do_import(&self, req: &HttpRequest) -> HttpResponse {
         const JSONL: &str = "application/jsonl";
         let media_type = req
@@ -820,11 +838,11 @@ impl<S: BdpScope> Server<S> {
         if media_type != JSONL {
             let got = if media_type.is_empty() { "no Content-Type" } else { &media_type };
             return HttpResponse::json(
-                400,
+                415,
                 problem_body(
-                    400,
-                    "bad-request",
-                    &format!("import requires {JSONL} (rc2 fixes it on the request), got {got}"),
+                    415,
+                    "unsupported-media-type",
+                    &format!("import requires {JSONL}, got {got}"),
                 ),
             );
         }
@@ -885,7 +903,7 @@ impl<S: BdpScope> Server<S> {
         //    parameter is a DECLINE, and D.8's 400 row (core.lumen#d8-400) puts a decline the op can state at `400`
         //    (`invalid-parameter`) -- so `400` is right because a rule REQUIRES it here, not
         //    because a list failed to mention `501`. Category (1) under the test recorded on
-        //    `import_wrong_media_type_400`: load-bearing on closure, conclusion re-groundable.
+        //    `import_wrong_media_type_415`: load-bearing on closure, conclusion re-groundable.
         //
         // I had a tidier design — `400` for a history export (the spec refuses projection) and
         // `501` for a current-state one (ruling B says honour it, this binding cannot) — and the
@@ -991,6 +1009,9 @@ impl<S: BdpScope> Server<S> {
     /// `after`, because the rest of the history is `pull`ed from the channel it opens.
     async fn do_revisions(&self, req: &HttpRequest, id_seg: &str) -> HttpResponse {
         let rid = resource_id_from(id_seg, None);
+        if &*rid.id.0 == "sys/capabilities" {
+            return intrinsic_not_pinnable();
+        }
         let limit = match parse_limit(req) {
             Ok(l) => l,
             Err(resp) => return resp,
@@ -1455,6 +1476,32 @@ fn opened_channel_ref(id: String) -> crate::wire::WireResourceId {
 /// the serial is what lets [`Server::pull_opened`] refuse a cursor minted for another channel.
 fn opened_cursor(serial: u64, position: usize) -> String {
     format!("{serial}.{position}")
+}
+
+/// A fault whose body is a `Problem` is served as `application/problem+json` (core.lumen D.8).
+/// Decided from the body, because a `call` fault may carry an `Outcome` instead.
+fn problem_content_type(mut resp: HttpResponse) -> HttpResponse {
+    let is_problem = resp.status >= 400
+        && serde_json::from_slice::<serde_json::Value>(&resp.body)
+            .map(|v| v["code"].is_string() && v["status"] == resp.status)
+            .unwrap_or(false);
+    if is_problem {
+        resp.headers.retain(|(k, _)| !k.eq_ignore_ascii_case("content-type"));
+        resp = resp.header("content-type", "application/problem+json");
+    }
+    resp
+}
+
+fn mint_cause() -> String {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    format!("cause-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+}
+
+fn intrinsic_not_pinnable() -> HttpResponse {
+    HttpResponse::json(
+        400,
+        problem_body(400, "invalid-parameter", "an Intrinsic resource keeps no revisions"),
+    )
 }
 
 fn problem_response(e: &p::BdpError) -> HttpResponse {

@@ -944,6 +944,7 @@ pub struct WireEnumerateCaps {
     #[serde(default)] pub conditions: Vec<String>,
     #[serde(default)] pub selector: bool,
     #[serde(default)] pub sort: bool,
+    #[serde(rename = "compactFilter", default)] pub compact_filter: bool,
     #[serde(rename = "maxLimit", skip_serializing_if = "Option::is_none", default)] pub max_limit: Option<u32>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -961,16 +962,20 @@ pub struct WireCreateCaps {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WirePutCaps {
-    #[serde(rename = "ifMatch", default)] pub if_match: bool,
+    #[serde(rename = "ifRevision", default)] pub if_match: bool,
+    #[serde(default)] pub precondition: bool,
     #[serde(rename = "ifAbsent", default)] pub if_absent: bool,
+    #[serde(default)] pub revive: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WirePatchCaps {
-    #[serde(rename = "ifMatch", default)] pub if_match: bool,
+    #[serde(rename = "ifRevision", default)] pub if_match: bool,
+    #[serde(default)] pub precondition: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireDeleteCaps {
-    #[serde(rename = "ifMatch", default)] pub if_match: bool,
+    #[serde(rename = "ifRevision", default)] pub if_match: bool,
+    #[serde(default)] pub precondition: bool,
     // #515: referential-integrity is the whole feature's advertisement — a scope that enforces it at
     // all declares `referentialIntegrity: true`; `cascade`/`dryRun` are the two optional sub-modes a
     // caller may then request (RESTRICT is the default, needs no flag). A scope that advertises
@@ -1033,9 +1038,9 @@ fn condition_to_str(c: &p::ConditionKind) -> &'static str {
         K::Has => "has",
         K::Missing => "missing",
         K::Contains => "contains",
-        K::ContainsAny => "containsAny",
+        K::ContainsAny => "contains-any",
         K::Excludes => "excludes",
-        K::IsType => "isType",
+        K::IsType => "is-type",
     }
 }
 
@@ -1047,9 +1052,9 @@ fn condition_from_str(s: &str) -> Option<p::ConditionKind> {
         "has" => K::Has,
         "missing" => K::Missing,
         "contains" => K::Contains,
-        "containsAny" => K::ContainsAny,
+        "contains-any" => K::ContainsAny,
         "excludes" => K::Excludes,
-        "isType" => K::IsType,
+        "is-type" => K::IsType,
         _ => return None, // unknown condition kind: drop it rather than invent one
     })
 }
@@ -1070,6 +1075,8 @@ impl WireCoreCapabilities {
                         conditions: l.conditions.iter().map(|k| condition_to_str(k).to_string()).collect(),
                         selector: l.selector,
                         sort: l.sort,
+                        // This binding parses no compact filter syntax.
+                        compact_filter: false,
                         max_limit: l.max_limit,
                     })
                 }
@@ -1081,10 +1088,11 @@ impl WireCoreCapabilities {
                         idempotency_key: x.idempotency_key,
                     })
                 }
-                C::Put(x) => w.put = Some(WirePutCaps { if_match: x.if_match, if_absent: x.if_absent }),
-                C::Patch(x) => w.patch = Some(WirePatchCaps { if_match: x.if_match }),
+                C::Put(x) => w.put = Some(WirePutCaps { if_match: x.if_match, if_absent: x.if_absent, precondition: false, revive: false }),
+                C::Patch(x) => w.patch = Some(WirePatchCaps { if_match: x.if_match, precondition: false }),
                 C::Delete(x) => w.delete = Some(WireDeleteCaps {
                     if_match: x.if_match,
+                    precondition: false,
                     referential_integrity: x.referential_integrity,
                     cascade: x.cascade,
                     dry_run: x.dry_run,
@@ -1177,9 +1185,14 @@ pub struct WireCapabilitiesRep {
 
 impl WireCapabilitiesRep {
     pub fn wrap(body: WireCapabilities) -> Self {
+        // An Intrinsic resource's `rev` is a validator derived from its content, not a revision
+        // (core.lumen#StorageClass).
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        std::hash::Hasher::write(&mut hasher, &serde_json::to_vec(&body).unwrap());
+        let rev = format!("c{:016x}", std::hash::Hasher::finish(&hasher));
         Self {
-            id: WireResourceId { scope: None, id: "sys/capabilities".to_string(), rev: None },
-            r#type: "core/capabilities".to_string(),
+            id: WireResourceId { scope: None, id: "sys/capabilities".to_string(), rev: Some(rev) },
+            r#type: "capabilities".to_string(),
             body,
             storage_class: "intrinsic".to_string(),
         }

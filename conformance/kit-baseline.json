@@ -1,0 +1,19 @@
+{
+  "read-only": [
+    "core.context",
+    "core.descriptors",
+    "core.enumerate-formats",
+    "core.history",
+    "core.representations",
+    "core.stability"
+  ],
+  "read-write": [
+    "core.create.server-id",
+    "core.discovery",
+    "core.discovery.call",
+    "core.discovery.permanent",
+    "core.discovery.versioned",
+    "core.discovery.writes",
+    "core.enumerate.json-only"
+  ]
+}

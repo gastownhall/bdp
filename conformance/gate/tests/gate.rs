@@ -1493,6 +1493,43 @@ fn the_unpinned_schema_forbids_rev() {
     }
 }
 
+/// The wire answers for an Intrinsic resource (#695): a pinned `show` or `revisions` of
+/// `/sys/capabilities` faults 400, and `If-None-Match` at its validator `rev` answers 304. Claims no
+/// row.
+async fn an_intrinsic_resource_is_not_pinnable(host: &str) -> Result<Vec<SurfaceId>, String> {
+    let get = |target: String, headers: Vec<(String, String)>| async move {
+        send(Outgoing { method: "GET", host, target: &target, headers, body: Vec::new() })
+            .await
+            .map_err(|e| format!("GET {target}: {e:?}"))
+    };
+    let first = get("/sys/capabilities".into(), Vec::new()).await?;
+    let body: serde_json::Value = serde_json::from_slice(&first.body)
+        .map_err(|e| format!("capabilities body is not JSON: {e}"))?;
+    let rev = body["id"]["rev"].as_str().ok_or("an Intrinsic carries a validator `rev`")?;
+    for target in [
+        format!("/sys/capabilities?revision={rev}"),
+        "/sys/capabilities?revision=never".to_string(),
+        "/sys/capabilities/-/revisions".to_string(),
+    ] {
+        let resp = get(target.clone(), Vec::new()).await?;
+        let problem: serde_json::Value = serde_json::from_slice(&resp.body).unwrap_or_default();
+        if resp.status != 400 || problem["code"] != "invalid-parameter" {
+            return Err(format!(
+                "GET {target}: expected 400 invalid-parameter, got {} {}",
+                resp.status, problem["code"]
+            ));
+        }
+    }
+    for (validator, expected) in [(rev, 304), ("never", 200)] {
+        let header = ("If-None-Match".to_string(), format!("\"{validator}\""));
+        let resp = get("/sys/capabilities".into(), vec![header]).await?;
+        if resp.status != expected {
+            return Err(format!("If-None-Match {validator}: expected {expected}, got {}", resp.status));
+        }
+    }
+    Ok(vec![])
+}
+
 /// The `GET /sys/capabilities` 200 body conforms to `core.schema.json#/$defs/Resource`. Claims no row.
 ///
 /// `/sys/capabilities` is a `get` on a /sys BEAD (Donna's ruling, made so across the land), so its
@@ -3342,9 +3379,15 @@ async fn import_truncated_stream_400(host: &str) -> Result<Vec<SurfaceId>, Strin
     }
 }
 
-/// A request that is not `application/jsonl` → 400. Claims the SAME row as the truncation case.
+/// A request that is not `application/jsonl` → 415 `unsupported-media-type`. Covers
+/// op/import/fault/415.
 ///
-/// `400` IS THIS SUBJECT'S CHOICE, NOT A RULING — and the reason this case used to give is refuted.
+/// RULED 2026-12-11 (gastownhall/bdp#759 follow-up): `import` declares `415`, present-or-fault as
+/// for a direct `patch` (core.lumen D.7, D.8). Before that ruling this case asserted `400`, and the
+/// history below is why that `400` was only ever this subject's choice; it is kept because the
+/// lesson about declared sets is still the gate's.
+///
+/// (Before the ruling:) `400` IS THIS SUBJECT'S CHOICE, NOT A RULING — and the reason this case used to give is refuted.
 ///
 /// It read: "decided by the declared fault set — `import` declares `[400, 409, 422]` and names no
 /// 415". That treats `problem = { status = [...] }` as a CLOSED set, and it is not one. A peer
@@ -3400,10 +3443,25 @@ async fn import_truncated_stream_400(host: &str) -> Result<Vec<SurfaceId>, Strin
 /// The peer found an instance of (1) in her own tree by this test, in a comment she had written up
 /// as a lesson about being careful with lists -- and she found it after her OWN wording sweep came
 /// back with two irrelevant hits, which is what sent her looking by meaning.
-async fn import_wrong_media_type_400(host: &str) -> Result<Vec<SurfaceId>, String> {
-    match raw_status(host, "POST", "/-/import", ctype("application/json"), b"[]").await? {
-        400 => Ok(vec![fault("import", 400)]),
-        s => Err(format!("expected 400 on an import that is not application/jsonl, got {s}")),
+async fn import_wrong_media_type_415(host: &str) -> Result<Vec<SurfaceId>, String> {
+    match raw_problem(host, "POST", "/-/import", ctype("application/json"), b"[]").await? {
+        (415, body) if body.contains("unsupported-media-type") => Ok(vec![fault("import", 415)]),
+        (415, body) => Err(format!("expected code unsupported-media-type on import's 415, got {body}")),
+        (s, _) => Err(format!("expected 415 on an import that is not application/jsonl, got {s}")),
+    }
+}
+
+/// `import` with NO `Content-Type` → 415. Also covers op/import/fault/415.
+///
+/// The second condition of the same rule, as `patch_absent_media_type_415` pins it for `patch`:
+/// REQUIRED means present-or-fault, so omitting the header is not the lenient case.
+async fn import_absent_media_type_415(host: &str) -> Result<Vec<SurfaceId>, String> {
+    match raw_problem(host, "POST", "/-/import", vec![], b"[]").await? {
+        (415, body) if body.contains("unsupported-media-type") => Ok(vec![fault("import", 415)]),
+        (415, body) => Err(format!("expected code unsupported-media-type on import's 415, got {body}")),
+        (s, _) => Err(format!(
+            "expected 415 for an import with NO Content-Type (REQUIRED means present-or-fault), got {s}"
+        )),
     }
 }
 
@@ -5357,7 +5415,7 @@ async fn no_case_passes_against_a_subject_that_implements_nothing_inner() {
 /// added to silence a failure — which this comment itself calls defeating the whole test.
 ///
 /// This list is a statement about the gate's own composition, surfaced by the anti-vacuity test
-/// rather than assumed: **5 of the covered rows exercise the protocol layer, not the store.** The
+/// rather than assumed: **6 of the covered rows exercise the protocol layer, not the store.** The
 /// test asserts this set exactly — both that nothing outside it survives a null scope, and that
 /// everything in it still does. Adding an entry to silence a failure, rather than because the row
 /// is genuinely produced pre-scope, defeats the whole test.
@@ -5367,12 +5425,16 @@ const SCOPE_INDEPENDENT_ROWS: &[(&str, u16)] = &[
     // The BINDING refuses a malformed import before the scope is reached: a stream that does not
     // end with `ExportEnd`, a request that is not `application/jsonl`, and a strategy outside the
     // closed vocabulary are all decided in `do_import` by reading the request alone. So this row
-    // is produced identically by a scope that implements nothing, exactly like its four
+    // is produced identically by a scope that implements nothing, exactly like its five
     // neighbours here. Its sibling `import/422` is NOT in this list and must not be: that one is
     // the capability dual and comes from the SCOPE refusing an advertised-false mode, so it is
     // scope-dependent and the backstop correctly leaves it alone. Two fault rows on one op, two
     // different producers — which is the distinction this list exists to make.
     ("import", 400),
+    // `import`'s 415 (ruled 2026-12-11) is the media-type check `do_import` makes before the
+    // scope is reached, exactly as `patch`'s 415 below is `do_patch`'s; the request alone decides
+    // it, so a scope that implements nothing produces it too.
+    ("import", 415),
     ("patch", 400),
     ("patch", 415),
     ("put", 400),
@@ -5411,76 +5473,7 @@ const SCOPE_INDEPENDENT_ROWS: &[(&str, u16)] = &[
 /// is. The form is borrowed from a peer's header that had the whole discipline a fortnight before
 /// either of us reconstructed it — dated, sha-backed, and saying WHY it reads by sha.
 const CAPS_FIELDS_NOT_ADVERTISED: &[(&str, &str, &str)] = &[
-    // RE-KEYED `list` -> `enumerate` when Core retired `list`: `EnumerateCaps` inherits the field
-    // and the requirement unchanged, and this subject's record still omits it.
-    (
-        "enumerate",
-        "compactFilter",
-        "core.lumen#ScopeCapabilities declares `EnumerateCaps.compactFilter: bool` REQUIRED (no `?`); \
-         this subject's `EnumerateCaps` (was `ListCaps`) is { conditions, selector, sort, max_limit } \
-         and the wire encodes only those four. The exact omission Chris Sells reported against the \
-         TS checker. NOT FIXED: adding it changes the discovery payload, which is wire behaviour \
-         under the 0.2.3-rc1 freeze. CLOSES WHEN: post-freeze, `EnumerateCaps` gains \
-         `compact_filter` and the wire encodes it.",
-    ),
-    // (`call`.`async` CLOSED here, then REMOVED) #487 landed `call` in CoreCapabilities and the
-    // subject serialised `core.call = { async }`. Core has since removed asynchronous invocation:
-    // `CallCaps` is an empty closed record, so the subject serialises `core.call = {}` and there is
-    // no `async` field to advertise or to register.
-    // TWO MECHANISMS, SIX ENTRIES. Deriving the rule rather than porting Chris's single test found
-    // both immediately; neither has any equivalent check anywhere.
-    //
-    // (a) A SPEC-REQUIRED FIELD ADVERTISED UNDER THE WRONG NAME. core.lumen calls the capability
-    //     `ifRevision`; `If-Match` is its HEADER spelling (`ifRevision = { in = "header",
-    //     name = "If-Match" }`). This subject's caps struct is `if_match` and the wire renames it
-    //     to `ifMatch`, so a client looking for the field the spec names cannot find it. This is
-    //     the same vocabulary error I made in prose all day today before measuring the record --
-    //     except here it is on the wire, where a client pays for it.
-    ("put", "ifRevision", "advertised as `ifMatch` (the header spelling). Spec field is `ifRevision`. NOT FIXED: renaming a discovery member is wire behaviour under the 0.2.3-rc1 freeze. CLOSES WHEN: post-freeze, the caps field and its wire name are `ifRevision`."),
-    ("patch", "ifRevision", "as `put` -- advertised as `ifMatch`, spec field is `ifRevision`."),
-    ("delete", "ifRevision", "as `put` -- advertised as `ifMatch`, spec field is `ifRevision`."),
-    // (b) A SPEC-REQUIRED FIELD ABSENT ENTIRELY. `precondition: bool` (a `Filter` precondition) is
-    //     required on all three write caps records and is in neither the caps struct nor the wire.
-    //     So a scope cannot say whether it honours `?precondition=`, and a client cannot ask.
-    ("put", "precondition", "`PutCaps.precondition: bool` is REQUIRED and absent from both the caps struct and the wire. NOT FIXED: adding a discovery member is wire behaviour under the freeze. CLOSES WHEN: post-freeze, `PutCaps` carries `precondition` and the wire encodes it."),
-    ("patch", "precondition", "as `put` -- `PatchCaps.precondition: bool` required, absent from struct and wire."),
-    ("delete", "precondition", "as `put` -- `DeleteCaps.precondition: bool` required, absent from struct and wire."),
-    // `PutCaps.revive` (#811): required, and this subject neither revives nor advertises it.
-    ("put", "revive", "`PutCaps.revive: bool` is REQUIRED (#811) and absent from both the caps struct and the wire; this subject does not revive a deleted resource. CLOSES WHEN: `PutCaps` carries `revive` and the wire encodes it (as `false` until the subject revives)."),
-    // (c) THE EIGHTH ENTRY CLOSED, AND THE REMAINING SEVEN ARE HELD ON A NARROWER GROUND THAN I
-    //     FIRST WROTE. `ExportCaps.selector` was registered here and is now ADVERTISED, because
-    //     holding it was never a freeze question at all -- it was my conflating two different
-    //     kinds of additive member.
-    //
-    //     THE DISTINCTION, measured rather than taken on a peer's reading, since the reading
-    //     happened to unblock me and the grant direction is the one that goes unchecked:
-    //       * `export.selector` is AUTHORIZED. fe690ac8's message reads "Donna ruled (a):
-    //         ExportCaps gains a `selector` field" and "only the ExportCaps schema gains a field
-    //         (the authorized wire change)". I read that message myself.
-    //       * It is also REQUIRED by main -- which is why the guard below fires on it.
-    //       * And `selector: true` is TRUE of this subject: `bdp-inmem`'s `export` forwards the
-    //         selector to `get` on the current-state branch. Measured, not assumed.
-    //     Advertising a field that is authorized AND required AND honoured is CONFORMANCE, not an
-    //     exception. There was no exception to take, so my caution was aimed at a thing that did
-    //     not exist. The three `precondition` absences, `list.compactFilter` and the three
-    //     `ifRevision` renames have NO such authorizing commit, which is the property that
-    //     separates them -- so they stay held and the freeze question stays open for them alone.
-    //
-    //     WHAT MY ORIGINAL ENTRY GOT RIGHT, and it is only the process half: taking the exception
-    //     for the one case that unblocked my own gate, in the same commit, would have been a rule
-    //     written to permit what I wanted. Reverting and registering bought the time to find out
-    //     that the premise was wrong. The conclusion was wrong and the process was right, and
-    //     those are separable.
-    //
-    //     SURFACE-MATCHED, CHECKED: fe690ac8 is a CAPABILITY RECORD field -- discovery/advertise
-    //     side, the same surface as every remaining entry here. It would NOT carry to the fault
-    //     wire; a peer nearly borrowed it for a Problem EXTENSION MEMBER and stopped herself,
-    //     which is the right line. Advertise-side and fault-side are two freeze questions.
-    //
-    //     STILL OWED ON `export`, and NOT closed by advertising the flag: main requires a
-    //     `--revisions` export to REFUSE `where`/`select` outright (400), and this subject's
-    //     revisions branch silently ignores them; `ExportBegin.partial` is absent entirely. Both
-    //     are behaviour, both are mine, both are separate changes.
+    // Empty: the subject advertises every field Core requires.
 ];
 
 async fn every_required_caps_field_is_advertised(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
@@ -5735,8 +5728,8 @@ async fn every_required_caps_field_is_advertised(r: &RemoteScope) -> Result<Vec<
 //
 // Nothing published here is affected: this gate derives the denominator live, and every figure in
 // this file was computed at HEAD today, where the row is present. Checked rather than assumed,
-// because the row is claimed by `import_truncated_stream_400` and `import_wrong_media_type_400`
-// and would have had no denominator entry to claim during the window.
+// because the row was claimed by `import_truncated_stream_400` and the wrong-media-type case (which
+// claimed 400 until the 2026-12-11 ruling moved it to 415) and would have had no denominator entry to claim during the window.
 //
 // THE APPROVED DOCUMENT IS SELF-CONSISTENT ON ITS OWN TEST -- it never states a shrinkability
 // test. The spec owner reported it as internally inconsistent, citing
@@ -6236,6 +6229,14 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
     )
     .await;
     record(
+        "an intrinsic resource is not pinnable",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        an_intrinsic_resource_is_not_pinnable(&addr),
+    )
+    .await;
+    record(
         "emittable problem codes",
         &mut covered,
         &mut failures,
@@ -6352,11 +6353,19 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
     record("import/retired-conflicted", &mut covered, &mut failures, &mut ran_ok, import_retired_target_is_per_record_conflicted(&remote)).await;
     record("import/400 truncated", &mut covered, &mut failures, &mut ran_ok, import_truncated_stream_400(&addr)).await;
     record(
-        "import/400 media type",
+        "import/415 media type",
         &mut covered,
         &mut failures,
         &mut ran_ok,
-        import_wrong_media_type_400(&addr),
+        import_wrong_media_type_415(&addr),
+    )
+    .await;
+    record(
+        "import/415 absent media type",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        import_absent_media_type_415(&addr),
     )
     .await;
     record(
