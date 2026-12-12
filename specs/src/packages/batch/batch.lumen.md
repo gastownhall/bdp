@@ -151,6 +151,7 @@ then.
   and gives a list, in element order. A segment that does not resolve faults the ITEM that reads it
   (`invalid-parameter`), not the request.
 - **A splice writes one whole value.** It replaces what is at `at`; `at: ""` is the whole argument.
+  A list, such as one a `"*"` path gives, goes in as one value: there is no spread.
   Splices apply in order, after the literal `value`. A pointer whose parent does not exist in
   `value` faults the item (`invalid-parameter`). A splice never edits inside a string.
 - **The type check is the operation's.** A spliced argument is checked against the item operation's
