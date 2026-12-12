@@ -49,21 +49,25 @@ type Issue is Bead {
   ---: The issue's one-line title; required, 1–255 characters.
   ---extern.cli.positional: 0
   ---jsonschema: { minLength: 1, maxLength: 255 }
+  ---extern.cli.filters: [ { flag: "title", arm: "matches" }, { flag: "title-contains", arm: "matches" } ]
   title:    string,
 
   ---: A free, provider-configured status label such as `open` or `in_progress`.
   ---extern.cli.short: s
   ---extern.cli.default: open
   ---jsonschema: { minLength: 1 }
+  ---extern.cli.filters: [ { flag: "status", short: "s", arm: "compare", op: "in" } ]
   status:   string,
 
   ---: 0 (P0, the highest) to 4; never absent, and 2 by default on the CLI.
   ---extern.cli.short: p
   ---extern.cli.default: 2
+  ---extern.cli.filters: [ { flag: "priority", short: "p", arm: "compare", op: "eq" }, { flag: "priority-min", arm: "compare", op: "ge" }, { flag: "priority-max", arm: "compare", op: "le" } ]
   priority: integer { 0..4 },
 
   ---: The body of the issue.
   ---extern.cli.short: d
+  ---extern.cli.filters: [ { flag: "desc-contains", arm: "matches" }, { flag: "empty-description", arm: "missing" } ]
   description?:        text,
 
   ---: What must be true for the issue to be done.
@@ -74,6 +78,7 @@ type Issue is Bead {
   design?:             text,
 
   ---: Free working notes.
+  ---extern.cli.filters: [ { flag: "notes-contains", arm: "matches" } ]
   notes?:              text,
 
   ---: Who owns the issue, as a native human string, not a BDP ref.
@@ -83,6 +88,7 @@ type Issue is Bead {
   ---: Who is working the issue, as a native human string, not a BDP ref.
   ---extern.cli.short: a
   ---jsonschema: { maxLength: 255 }
+  ---extern.cli.filters: [ { flag: "assignee", short: "a", arm: "compare", op: "eq" }, { flag: "no-assignee", arm: "missing" } ]
   assignee?:           string,
 
   ---: The estimated effort in minutes.
@@ -92,10 +98,12 @@ type Issue is Bead {
 
   ---: The specification this issue implements.
   ---extern.cli.flag: spec-id
+  ---extern.cli.filters: [ { flag: "spec", arm: "compare", op: "eq" } ]
   specId?:             text,
 
   ---: A reference into an external tracker.
   ---extern.cli.flag: external-ref
+  ---extern.cli.filters: [ { flag: "external-ref", arm: "compare", op: "eq" }, { flag: "external-contains", arm: "matches" } ]
   externalRef?:        string,
 
   ---: The adapter or system a cross-system import came through (native federation origin).
@@ -105,6 +113,7 @@ type Issue is Bead {
   startedAt?:   Timestamp,
 
   ---: When the issue closed; null while it is open. This is the canonical closed signal.
+  ---extern.cli.filters: [ { flag: "closed-after", arm: "compare", op: "gt" }, { flag: "closed-before", arm: "compare", op: "lt" } ]
   closedAt?:    Timestamp,
 
   ---: Why the issue closed.
@@ -112,13 +121,16 @@ type Issue is Bead {
 
   ---: Hide the issue from ready work until this time.
   ---extern.cli.flag: defer
+  ---extern.cli.filters: [ { flag: "defer-after", arm: "compare", op: "gt" }, { flag: "defer-before", arm: "compare", op: "lt" }, { flag: "deferred", arm: "has" } ]
   deferUntil?:  Timestamp,
 
   ---: When the issue is due.
   ---extern.cli.flag: due
+  ---extern.cli.filters: [ { flag: "due-after", arm: "compare", op: "gt" }, { flag: "due-before", arm: "compare", op: "lt" } ]
   dueAt?:       Timestamp,
 
   ---: Marks a persistent context marker rather than a work item.
+  ---extern.cli.filters: [ { flag: "pinned", arm: "compare", op: "eq" } ]
   pinned?: bool,
 
   ---: |
