@@ -2,7 +2,12 @@
 # Lumen pack -> callable catalog (the op/fault coverage surface for conformance).
 #
 # Each `command`/`fn` operation in a pack is a CALLABLE — invoked via the generic
-# `call` primitive at POST /{path}/-/call, not a REST route of its own. This emits a
+# `call` primitive, not a REST route of its own. Its element path (`stdlib/query`) is the
+# member's name, not its call address: installed, it is called at its path from the root,
+# POST /sys/packages/<binding>/<name>/-/call, where <binding> is the binding the package is
+# installed under (the package's name unless the service rebinds it) and <name> is the
+# member's memberName (`query`), which is its element path without the package
+# (core.lumen.md#call, gastownhall/bdp#727). This emits a
 # catalog enumerating every callable with: its element path (the module blocks it is
 # declared in, joined by `/` with its name, or the op's `bdp.path` metadata where present;
 # never read out of prose), cli name, summary,
@@ -412,8 +417,8 @@ def return_and_errors(ret):
         return success, errors
     return ret, []
 
-# --- the callable element path is the op's `bdp.path` metadata; it is wire, so it is
-# never inferred from prose or defaulted from the op name -----------------------------
+# --- the callable element path is the op's `bdp.path` metadata; it is the member's
+# published name, so it is never inferred from prose or defaulted from the op name -----
 missing = [op['name'] for op in ops if not op['path']]
 if missing:
     sys.exit(f"{src_path}: callable(s) outside any module block and without `bdp.path` metadata: "
