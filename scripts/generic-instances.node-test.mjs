@@ -224,7 +224,9 @@ test("the shipped core schema types ResourcePage's items", () => {
   const core = JSON.parse(
     readFileSync(new URL("../specs/generated/schema/core.schema.json", import.meta.url), "utf8"),
   );
-  assert.deepEqual(core.$defs.ResourcePage.properties.items, {
+  // the member's description rides along (#886); the shape is what this test is about
+  const { description, ...items } = core.$defs.ResourcePage.properties.items;
+  assert.deepEqual(items, {
     type: "array",
     items: { $ref: "#/$defs/ProjectedResource" },
   });

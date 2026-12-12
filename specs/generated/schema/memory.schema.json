@@ -11,17 +11,21 @@
       "type": "object",
       "properties": {
         "title": {
+          "description": "An optional named-content label (`--title`).",
           "type": "string",
           "minLength": 1
         },
         "body": {
+          "description": "The Markdown content (`--body`). It may be empty.",
           "$ref": "#/$defs/markdown"
         },
         "status": {
+          "description": "An optional descriptive label (`--status`). It adds no workflow transition.",
           "type": "string",
           "minLength": 1
         },
         "supersededBy": {
+          "description": "Computed: the Memory's successor, if it has one (see [[#memory-superseded-by-computed]]).",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         }
       },
@@ -35,20 +39,25 @@
       "type": "object",
       "properties": {
         "title": {
+          "description": "An optional named-content label (`--title`).",
           "type": "string",
           "minLength": 1
         },
         "body": {
+          "description": "The Markdown content (`--body`). It may be empty.",
           "$ref": "#/$defs/markdown"
         },
         "status": {
+          "description": "An optional descriptive label (`--status`). It adds no workflow transition.",
           "type": "string",
           "minLength": 1
         },
         "supersededBy": {
+          "description": "Computed: the Memory's successor, if it has one (see [[#memory-superseded-by-computed]]).",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "subrequirementOf": {
+          "description": "Computed: the Constraint's parent, if it has one (see [[#constraint-subrequirement-of-computed]]).",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         }
       },
@@ -62,20 +71,25 @@
       "type": "object",
       "properties": {
         "title": {
+          "description": "An optional named-content label (`--title`).",
           "type": "string",
           "minLength": 1
         },
         "body": {
+          "description": "The Markdown content (`--body`). It may be empty.",
           "$ref": "#/$defs/markdown"
         },
         "status": {
+          "description": "An optional descriptive label (`--status`). It adds no workflow transition.",
           "type": "string",
           "minLength": 1
         },
         "supersededBy": {
+          "description": "Computed: the Memory's successor, if it has one (see [[#memory-superseded-by-computed]]).",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "subrequirementOf": {
+          "description": "Computed: the Constraint's parent, if it has one (see [[#constraint-subrequirement-of-computed]]).",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         }
       },
@@ -89,20 +103,25 @@
       "type": "object",
       "properties": {
         "title": {
+          "description": "An optional named-content label (`--title`).",
           "type": "string",
           "minLength": 1
         },
         "body": {
+          "description": "The Markdown content (`--body`). It may be empty.",
           "$ref": "#/$defs/markdown"
         },
         "status": {
+          "description": "An optional descriptive label (`--status`). It adds no workflow transition.",
           "type": "string",
           "minLength": 1
         },
         "supersededBy": {
+          "description": "Computed: the Memory's successor, if it has one (see [[#memory-superseded-by-computed]]).",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "subrequirementOf": {
+          "description": "Computed: the Constraint's parent, if it has one (see [[#constraint-subrequirement-of-computed]]).",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         }
       },
@@ -116,20 +135,25 @@
       "type": "object",
       "properties": {
         "title": {
+          "description": "An optional named-content label (`--title`).",
           "type": "string",
           "minLength": 1
         },
         "body": {
+          "description": "The Markdown content (`--body`). It may be empty.",
           "$ref": "#/$defs/markdown"
         },
         "status": {
+          "description": "An optional descriptive label (`--status`). It adds no workflow transition.",
           "type": "string",
           "minLength": 1
         },
         "supersededBy": {
+          "description": "Computed: the Memory's successor, if it has one (see [[#memory-superseded-by-computed]]).",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "subrequirementOf": {
+          "description": "Computed: the Constraint's parent, if it has one (see [[#constraint-subrequirement-of-computed]]).",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         }
       },
@@ -143,20 +167,25 @@
       "type": "object",
       "properties": {
         "title": {
+          "description": "An optional named-content label (`--title`).",
           "type": "string",
           "minLength": 1
         },
         "body": {
+          "description": "The Markdown content (`--body`). It may be empty.",
           "$ref": "#/$defs/markdown"
         },
         "status": {
+          "description": "An optional descriptive label (`--status`). It adds no workflow transition.",
           "type": "string",
           "minLength": 1
         },
         "supersededBy": {
+          "description": "Computed: the Memory's successor, if it has one (see [[#memory-superseded-by-computed]]).",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "subrequirementOf": {
+          "description": "Computed: the Constraint's parent, if it has one (see [[#constraint-subrequirement-of-computed]]).",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         }
       },
