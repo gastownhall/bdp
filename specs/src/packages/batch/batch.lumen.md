@@ -174,14 +174,14 @@ requirements, until then.
   `{"kind":"literal","value":…}`, `{"kind":"bindingRef","name":…,"path"?:…}`,
   `{"kind":"record","members":[…]}`, `{"kind":"list","items":[…]}`.
 - **Names are unique and reach backward,** as Lumen's `let` does. Parameter names and binding names
-  are unique together in the request. A `bindingRef` names a parameter or a binding EARLIER in
-  `bindings`; a binding's name is not visible in its own call. A repeated name, an unknown name, or
-  a name that reaches forward or names its own binding faults the whole request with a bare
-  `Problem` (`invalid-parameter`) before any call runs, as `[batch-whole-request-fault]` does.
+  are unique together in the request, and the member names of one `record` are unique too. A
+  `bindingRef` names a parameter or a binding EARLIER in `bindings`; a binding's name is not visible
+  in its own call. A repeated name (of a parameter, a binding or a `record` member), an unknown
+  name, or a name that reaches forward or names its own binding faults the whole request with a
+  bare `Problem` (`invalid-parameter`) before any call runs, as `[batch-whole-request-fault]` does.
 - **An expression is evaluated just before its call runs.** A `literal` gives its value as written.
   A `bindingRef` gives the parameter's value or the binding's success value, read along `path`. A
-  `record` gives an object of its members, whose names are unique; a `list` gives a list of its
-  items, in order.
+  `record` gives an object of its members; a `list` gives a list of its items, in order.
 - **A path reads one value, or one per element.** A `FieldPath` segment is an object key on an
   object, and an index (`"0"`) or `"*"` on a list. `"*"` reads the rest of the path on every
   element and gives a list, in element order. A segment that does not resolve faults the CALL that
@@ -195,7 +195,8 @@ requirements, until then.
   `canceled { reason: "source-not-success" }`. In an atomic batch the first non-success already
   rolls everything back (`[batch-atomic-rollback]`).
 - **The batch result is built last,** after every binding settles, and only when every binding it
-  reads succeeded; otherwise the response has no result.
+  reads succeeded and every path it reads resolves. Otherwise the response has no result; the
+  bindings' own results stand, and nothing is rolled back because of it.
 - **The scope is settled before anything runs** (`[batch-single-scope]`). An argument whose
   parameter type is `Scope` reads no binding: it is built from literals and parameters only. Every
   such argument is evaluated before the first call runs, and each must name the scope the batch is
