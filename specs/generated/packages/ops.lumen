@@ -3,7 +3,7 @@
 
 /// description: A liveness + latency probe — resolve the scope, open the store, run a trivial read.
 /// extern.cli.name: "health"
-/// extern.cli.aliases: [ping]
+/// extern.cli.aliases: [/ops/ping]
 /// bdp.path: ops/health
 fn health() -> HealthReport
 
@@ -71,7 +71,7 @@ command unsetConfig(
 
 /// description: Reclaim storage and compact internal history/state — the generic maintenance sweep.
 /// extern.cli.name: "maintain"
-/// extern.cli.aliases: [gc]
+/// extern.cli.aliases: [/ops/gc]
 /// bdp.path: ops/maintain
 command maintain(
     /// description: Preview the sweep without changing anything.

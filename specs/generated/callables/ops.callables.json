@@ -15,7 +15,7 @@
           "cli": {
             "name": "health",
             "aliases": [
-              "ping"
+              "/ops/ping"
             ],
             "mount": "/ops"
           }
@@ -148,7 +148,7 @@
           "cli": {
             "name": "maintain",
             "aliases": [
-              "gc"
+              "/ops/gc"
             ],
             "mount": "/ops"
           }

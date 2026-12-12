@@ -171,7 +171,7 @@ test("a well-formed block lowers with typed defaults and the front-matter mount"
   writeFileSync(
     path.join(dir, "p.lumen"),
     op(
-      '/// extern.cli.name: "dep add"\n/// extern.cli.aliases: [link, /link]\n',
+      '/// extern.cli.name: "dep add"\n/// extern.cli.aliases: [/p/link, /link]\n',
       "    /// extern.cli.positional: 0\n    id: string,\n    /// extern.cli.short: p\n    /// extern.cli.default: 2\n    priority?: integer { 0..4 },\n    /// extern.cli.flag: dry-run\n    /// extern.cli.default: false\n    dryRun?: bool",
     ),
   );
@@ -187,7 +187,7 @@ test("a well-formed block lowers with typed defaults and the front-matter mount"
     extern: {
       cli: {
         name: "dep add",
-        aliases: ["link", "/link"],
+        aliases: ["/p/link", "/link"],
         mount: "/p",
         parameters: {
           id: { positional: 0 },
@@ -261,6 +261,18 @@ for (const [label, hints, params, message] of [
   ],
   ["a dashed flag", "", "    /// extern.cli.flag: --id\n    id: string", /bare long name/],
   ["a two-letter short", "", "    /// extern.cli.short: id\n    id: string", /one letter/],
+  [
+    "an operation alias that is not an absolute command path",
+    "/// extern.cli.aliases: [link]\n",
+    "    id: string",
+    /absolute command paths/,
+  ],
+  [
+    "an operation alias with the reserved `-` segment",
+    "/// extern.cli.aliases: [/p/-/link]\n",
+    "    id: string",
+    /absolute command paths/,
+  ],
 ]) {
   test(`the generator refuses ${label}`, () => {
     const r = run(op(hints, params));
@@ -485,6 +497,80 @@ for (const [label, filters, message] of [
   });
 }
 
+// bdp-cli §6.1 (gastownhall/bdp#885): a filter `where` has no own flag (cli-own-flags), and a
+// type's own `selectors` are read and checked (cli-hint-closed, cli-selector-checked).
+test("a filter `where` contributes no own flag, even with a `flag` hint", () => {
+  const { r } = runModules(
+    g(`  /// description: Find things.
+  readonly operation find(
+    /// extern.cli.filters: { from: "p/Thing" }
+    /// extern.cli.flag: min
+    where?: QueryExpr
+  ) -> any
+`),
+  );
+  assert.equal(r.status, 0, r.stderr);
+});
+
+const selType = (hint) =>
+  `module p {\n  /// description: T.\n  ${hint}\n  type T {\n    /// extern.cli.filters: [ { flag: "late", arm: "has" } ]\n    title: string,\n    status: string,\n    owner?: ref<T>\n  }\n}\n`;
+
+test("a type's selectors lower onto its type entry", () => {
+  const { r, catalog } = runModules(
+    selType(
+      '/// extern.cli.selectors: [ { flag: "brief", selector: { include: [/title, status] } }, { flag: "full", selector: { omit: [/status], expand: [owner] } } ]',
+    ),
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(catalog.types[0].metadata.extern.cli.selectors, [
+    { flag: "brief", selector: { include: ["/title", "status"] } },
+    { flag: "full", selector: { omit: ["/status"], expand: ["owner"] } },
+  ]);
+});
+
+for (const [label, hint, message] of [
+  ["an unknown type hint", "/// extern.cli.mount: /x", /not a type hint/],
+  [
+    "a selector pointer at a property the type lacks",
+    '/// extern.cli.selectors: [ { flag: "brief", selector: { include: [/nope] } } ]',
+    /name no property of `T`/,
+  ],
+  [
+    "a selector key Core's selector lacks",
+    '/// extern.cli.selectors: [ { flag: "brief", selector: { pick: [/title] } } ]',
+    /a selector has only/,
+  ],
+  [
+    "a selector with no flag",
+    "/// extern.cli.selectors: [ { selector: { include: [/title] } } ]",
+    /is `\{ flag, selector \}`/,
+  ],
+  [
+    "two selectors on one flag",
+    '/// extern.cli.selectors: [ { flag: "b", selector: { include: [/title] } }, { flag: "b", selector: { omit: [/title] } } ]',
+    /clashes with `--b` from a selector/,
+  ],
+  [
+    "a selector flag that clashes with a filter flag",
+    '/// extern.cli.selectors: [ { flag: "late", selector: { include: [/title] } } ]',
+    /clashes with `--late` from the filter on `title`/,
+  ],
+]) {
+  test(`the generator refuses ${label}`, () => {
+    const { r } = runModules(selType(hint));
+    assert.notEqual(r.status, 0, `${label} was accepted`);
+    assert.match(r.stderr, message);
+  });
+}
+
+test("the generator refuses type hints on a type that is not a record", () => {
+  const { r } = runModules(
+    'module p {\n  /// description: T.\n  /// extern.cli.selectors: [ { flag: "b", selector: { include: [/x] } } ]\n  type T is string\n}\n',
+  );
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /go on a record type/);
+});
+
 // Dotted declaration names (donnabox/lumen modules.md; Donna 2026-12-11): `operation a.b.f` is
 // `module a.b { operation f }`, in or out of a block, and reopening a module merges it.
 test("a dotted operation name is its modules, and modules reopen", () => {
@@ -516,7 +602,7 @@ test("a dotted operation name is its modules, and modules reopen", () => {
   );
 });
 
-test("the extract lowers core and type qualifiers away and keeps dotted operation names", () => {
+test("the extract lowers core and type qualifiers away, keeps dotted operation names, and leaves prose alone", () => {
   const out = execFileSync(
     "python3",
     [
@@ -532,6 +618,14 @@ test("the extract lowers core and type qualifiers away and keeps dotted operatio
         "operation issue.gate.add(s: Scope) -> core.Rev",
         "using issue.gate",
         "/// see core.lumen#Scope",
+        "---: Wraps [[core.lumen#delete]],",
+        "  continued: [[core.lumen#put]].",
+        "---: |",
+        "  As [[core.lumen#show]].",
+        "---",
+        "x-go-type: json.RawMessage",
+        "---",
+        "type issue.Note { at: core.Rev } // vs core.Rev",
       ].join("\n"),
     },
   );
@@ -542,6 +636,14 @@ test("the extract lowers core and type qualifiers away and keeps dotted operatio
       'type Gate { scope: Scope, owner: Person, note: "core.Scope" }',
       "operation issue.gate.add(s: Scope) -> Rev",
       "/// see core.lumen#Scope",
+      "---: Wraps [[core.lumen#delete]],",
+      "  continued: [[core.lumen#put]].",
+      "---: |",
+      "  As [[core.lumen#show]].",
+      "---",
+      "x-go-type: json.RawMessage",
+      "---",
+      "type Note { at: Rev } // vs core.Rev",
     ].join("\n"),
   );
 });
