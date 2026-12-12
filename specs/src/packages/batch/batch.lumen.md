@@ -214,8 +214,11 @@ requirements, until then.
   Otherwise the whole request faults with a bare `Problem` (`invalid-parameter`) and no call runs.
 
 **How asbuilt's `applyBatch` maps onto a batch** (a note; asbuilt is unchanged). A create item's
-`key` is its step's label. A `Ref` with `key` is a `bindingRef` to that label with
-`path: ["id"]`. A `metadata_refs` entry is a `bindingRef` member of the create body's `metadata`
-record, reaching backward only; asbuilt's forward reach (a create naming an issue a later item
-creates) becomes a `patch` call after both creates. The response's `keys` map is a batch result: a
-`record` of `bindingRef`s to the creates' ids.
+`key` is its step's label. asbuilt's `key` is any string, but a label is a `LocalName`, so a key
+that is not one (such as `"1"`, `"a.b"` or `"_x"`) is renamed to a `LocalName` that no other label
+uses. A `Ref` with `key` is a `bindingRef` to that label with `path: ["id"]`. A `metadata_refs`
+entry is a `bindingRef` member of the create body's `metadata` record, reaching backward only;
+asbuilt's forward reach (a create naming an issue a later item creates) becomes a `patch` call
+after both creates. The response's `keys` map is a batch result: a `record` of `bindingRef`s to
+the creates' ids, whose member names are the ORIGINAL keys, since a record member name is any
+string.
