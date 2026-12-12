@@ -32,7 +32,8 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const generator = path.join(root, "scripts", "lumen-to-callables.py");
 const PACKAGES = ["issue", "memory", "ops", "stdlib"];
 const HINT = /^\s*\/\/\/ extern\.cli\.([\w.]+):\s*(.*?)\s*$/;
-const OP = /^(?:idempotent\s+|safe\s+)?(?:command|fn)\s+([A-Za-z_]\w*)/;
+const OP =
+  /^(?:(?:idempotent|safe|readonly|cacheable|atomic)\s+)*(?:command|fn|operation)\s+(?:[A-Za-z_]\w*\.)*([A-Za-z_]\w*)/;
 
 /** The operation, parameter and record-field hints a lowered package source declares. */
 function sourceHints(pkg) {
@@ -267,3 +268,437 @@ for (const [label, hints, params, message] of [
     assert.match(r.stderr, message);
   });
 }
+
+// Module blocks (Brianna's proposal, approved by Donna 2026-12-11): an operation's path is its
+// module nesting joined by `/` with its name, and its command is that path without the package,
+// each camelCase segment lowered to a dashed word. `bdp.path` and `extern.cli.name` still win.
+function runModules(source) {
+  const dir = mkdtempSync(path.join(tmpdir(), "cli-modules-"));
+  writeFileSync(path.join(dir, "p.lumen"), source);
+  writeFileSync(path.join(dir, "p.lumen.md"), "---\nextern.cli.mount: /\n---\n# p\n");
+  const r = spawnSync(
+    "python3",
+    [generator, path.join(dir, "p.lumen"), path.join(dir, "p.json"), path.join(dir, "p.lumen.md")],
+    { encoding: "utf8" },
+  );
+  const catalog =
+    r.status === 0 ? JSON.parse(readFileSync(path.join(dir, "p.json"), "utf8")) : null;
+  return { r, catalog };
+}
+
+test("module paths, derived commands, readonly, and the overrides", () => {
+  const { r, catalog } = runModules(
+    [
+      "module issue {",
+      "  module gate {",
+      "    /// description: Add a waiter.",
+      "    operation addWaiter(gate: string, waiter: string) -> any",
+      "",
+      "    /// description: List waiters.",
+      "    readonly operation listWaiters(gate: string) -> any",
+      "",
+      "    /// description: Check gates.",
+      "    /// bdp.path: issue/gate/evaluate",
+      '    /// extern.cli.name: "gate check"',
+      "    operation checkGates() -> any",
+      "  }",
+      "}",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const got = catalog.callables.map((c) => [c.path, c.cli, c.safe, c.metadata.extern.cli.name]);
+  assert.deepEqual(got, [
+    ["issue/gate/addWaiter", "gate add-waiter", false, "gate add-waiter"],
+    ["issue/gate/listWaiters", "gate list-waiters", true, "gate list-waiters"],
+    ["issue/gate/evaluate", "gate check", false, "gate check"],
+  ]);
+});
+
+for (const [label, source, message] of [
+  [
+    "an operation outside any module with no bdp.path",
+    "/// description: Loose.\noperation loose() -> any\n",
+    /outside any module block/,
+  ],
+  [
+    "two operations with one path",
+    "module p {\n  /// description: A.\n  operation a() -> any\n\n  /// description: B.\n  /// bdp.path: p/a\n  operation b() -> any\n}\n",
+    /share the path `p\/a`/,
+  ],
+  [
+    "two operations with one command",
+    'module p {\n  module x {\n    /// description: A.\n    operation y() -> any\n  }\n\n  /// description: B.\n  /// extern.cli.name: "x y"\n  operation z() -> any\n}\n',
+    /both the command `x y`/,
+  ],
+  [
+    "an unclosed module",
+    "module p {\n  /// description: A.\n  operation a() -> any\n",
+    /is not closed/,
+  ],
+]) {
+  test(`the generator refuses ${label}`, () => {
+    const { r } = runModules(source);
+    assert.notEqual(r.status, 0, `${label} was accepted`);
+    assert.match(r.stderr, message);
+  });
+}
+
+// G1 `modeOf`, G2 `filters`, G4 `source` (ruled by Donna 2026-12-11, asdesired §G1–G4).
+const g = (body) =>
+  [
+    "module p {",
+    "  /// description: A thing.",
+    "  type Thing {",
+    '    /// extern.cli.filters: [ { flag: "min", arm: "compare", op: "ge" }, { flag: "unset", arm: "missing" }, { flag: "any-of", arm: "contains-any" } ]',
+    "    n: integer",
+    "  }",
+    "",
+    "  /// description: Make a thing.",
+    "  operation make(",
+    "    /// extern.cli.positional: 0",
+    "    title: string,",
+    "    size?: integer",
+    "  ) -> any",
+    "",
+    body,
+    "}",
+    "",
+  ].join("\n");
+
+const mode = (flag) => `  /// description: Make many.
+  /// extern.cli.modeOf: { of: "p/make", flag: "${flag}" }
+  operation makeMany(
+    /// extern.cli.source: { file: "${flag}", stdin: true }
+    plan: string
+  ) -> any
+`;
+
+test("modeOf, filters and source lower into the catalog", () => {
+  const { r, catalog } = runModules(
+    g(`${mode("many")}
+  /// description: Find things.
+  readonly operation find(
+    /// extern.cli.filters: { from: "p/Thing" }
+    where?: QueryExpr,
+    limit?: integer
+  ) -> any
+`),
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const byPath = Object.fromEntries(catalog.callables.map((c) => [c.path, c]));
+  assert.equal(byPath["p/makeMany"].cli, undefined, "a mode has no command of its own");
+  assert.deepEqual(byPath["p/makeMany"].metadata.extern.cli.modeOf, { of: "p/make", flag: "many" });
+  assert.deepEqual(byPath["p/makeMany"].metadata.extern.cli.parameters.plan.source, {
+    file: "many",
+    stdin: true,
+  });
+  assert.deepEqual(byPath["p/find"].metadata.extern.cli.parameters.where.filters, {
+    from: "p/Thing",
+  });
+  assert.deepEqual(catalog.types[0].metadata.extern.cli.properties.n.filters, [
+    { flag: "min", arm: "compare", op: "ge" },
+    { flag: "unset", arm: "missing" },
+    { flag: "any-of", arm: "contains-any" },
+  ]);
+});
+
+for (const [label, body, message] of [
+  ["a mode flag the target already has", mode("size"), /clashes with a flag `p\/make` already has/],
+  [
+    "two modes on one flag",
+    `${mode("many")}\n${mode("many").replace("makeMany", "makeMore")}`,
+    /both claim `--many`/,
+  ],
+  [
+    "a mode of an unknown operation",
+    mode("many").replace('"p/make"', '"p/nope"'),
+    /names no operation in this source/,
+  ],
+  [
+    "a mode with a command of its own",
+    mode("many").replace(
+      "  operation makeMany",
+      '  /// extern.cli.name: "mm"\n  operation makeMany',
+    ),
+    /has no command of its own/,
+  ],
+  [
+    "an empty source",
+    "  /// description: S.\n  operation s(\n    /// extern.cli.source: { }\n    x: string\n  ) -> any\n",
+    /needs `file`, `stdin`, or both/,
+  ],
+  [
+    "two parameters on stdin",
+    "  /// description: S.\n  operation s(\n    /// extern.cli.source: { stdin: true }\n    x: string,\n    /// extern.cli.source: { stdin: true }\n    y: string\n  ) -> any\n",
+    /only one parameter may read stdin/,
+  ],
+  [
+    "a source file flag that clashes",
+    '  /// description: S.\n  operation s(\n    /// extern.cli.source: { file: "x-file" }\n    x: string,\n    xFile?: string\n  ) -> any\n',
+    /clash|comes from both/,
+  ],
+  [
+    "filters on a parameter that is not a QueryExpr",
+    '  /// description: F.\n  operation f(\n    /// extern.cli.filters: { from: "p/Thing" }\n    where?: string\n  ) -> any\n',
+    /goes on a `QueryExpr` parameter/,
+  ],
+  [
+    "filters from an undeclared type",
+    '  /// description: F.\n  operation f(\n    /// extern.cli.filters: { from: "p/Nope" }\n    where?: QueryExpr\n  ) -> any\n',
+    /names no declared type/,
+  ],
+  [
+    "filter flags that clash with the operation's own",
+    '  /// description: F.\n  operation f(\n    /// extern.cli.filters: { from: "p/Thing" }\n    where?: QueryExpr,\n    min?: integer\n  ) -> any\n',
+    /clash with its own flags: min/,
+  ],
+]) {
+  test(`the generator refuses ${label}`, () => {
+    const { r } = runModules(g(body));
+    assert.notEqual(r.status, 0, `${label} was accepted`);
+    assert.match(r.stderr, message);
+  });
+}
+
+for (const [label, filters, message] of [
+  ["a filter arm Core lacks", '[ { flag: "x", arm: "near" } ]', /not a Core condition kind/],
+  [
+    "a filter arm in Lumen spelling, not wire",
+    '[ { flag: "x", arm: "containsAny" } ]',
+    /not a Core condition kind/,
+  ],
+  ["a compare filter with no op", '[ { flag: "x", arm: "compare" } ]', /needs an `op`/],
+  ["an op on a non-compare arm", '[ { flag: "x", arm: "has", op: "eq" } ]', /needs `arm: compare`/],
+  [
+    "a compare op Core lacks",
+    '[ { flag: "x", arm: "compare", op: "approx" } ]',
+    /needs `arm: compare` and one of/,
+  ],
+]) {
+  test(`the generator refuses ${label}`, () => {
+    const { r } = runModules(
+      `module p {\n  /// description: T.\n  type T {\n    /// extern.cli.filters: ${filters}\n    n: integer\n  }\n}\n`,
+    );
+    assert.notEqual(r.status, 0, `${label} was accepted`);
+    assert.match(r.stderr, message);
+  });
+}
+
+// Dotted declaration names (donnabox/lumen modules.md; Donna 2026-12-11): `operation a.b.f` is
+// `module a.b { operation f }`, in or out of a block, and reopening a module merges it.
+test("a dotted operation name is its modules, and modules reopen", () => {
+  const { r, catalog } = runModules(
+    [
+      "/// description: Add a waiter.",
+      "operation issue.gate.addWaiter(gate: string) -> any",
+      "",
+      "module issue {",
+      "  /// description: List waiters.",
+      "  readonly operation gate.list() -> any",
+      "}",
+      "",
+      "module issue {",
+      "  /// description: Close.",
+      "  operation close(id: string) -> any",
+      "}",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(
+    catalog.callables.map((c) => [c.path, c.operation, c.cli]),
+    [
+      ["issue/gate/addWaiter", "addWaiter", "gate add-waiter"],
+      ["issue/gate/list", "list", "gate list"],
+      ["issue/close", "close", "close"],
+    ],
+  );
+});
+
+test("the extract lowers core and type qualifiers away and keeps dotted operation names", () => {
+  const out = execFileSync(
+    "python3",
+    [
+      "-c",
+      "import importlib.util,sys;s=importlib.util.spec_from_file_location('x',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);print(m.lower_module_names(sys.stdin.read()),end='')",
+      path.join(root, "scripts", "lumen-md-extract.py"),
+    ],
+    {
+      encoding: "utf8",
+      input: [
+        "type core.Scope is string",
+        'type issue.gate.Gate { scope: core.Scope, owner: issue.Person, note: "core.Scope" }',
+        "operation issue.gate.add(s: Scope) -> core.Rev",
+        "using issue.gate",
+        "/// see core.lumen#Scope",
+      ].join("\n"),
+    },
+  );
+  assert.equal(
+    out,
+    [
+      "type Scope is string",
+      'type Gate { scope: Scope, owner: Person, note: "core.Scope" }',
+      "operation issue.gate.add(s: Scope) -> Rev",
+      "/// see core.lumen#Scope",
+    ].join("\n"),
+  );
+});
+
+// Parameter aliases (bdp-cli §6.1, Brianna 2026-12-11): extra long flags for one value, in the
+// same clash check as `flag`.
+test("a parameter's aliases are extra flags for it", () => {
+  const { r, catalog } = runModules(
+    "/// description: Close.\noperation p.close(\n  /// extern.cli.aliases: [comment, resolution]\n  reason?: string\n) -> any\n",
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(catalog.callables[0].metadata.extern.cli.parameters.reason, {
+    aliases: ["comment", "resolution"],
+  });
+});
+
+for (const [label, params, message] of [
+  [
+    "an alias that clashes with another parameter's flag",
+    "  /// extern.cli.aliases: [note]\n  reason?: string,\n  note?: string",
+    /`--note` comes from both/,
+  ],
+  [
+    "a dashed alias",
+    "  /// extern.cli.aliases: [--note]\n  reason?: string",
+    /bare long flag names/,
+  ],
+]) {
+  test(`the generator refuses ${label}`, () => {
+    const { r } = runModules(`/// description: Close.\noperation p.close(\n${params}\n) -> any\n`);
+    assert.notEqual(r.status, 0, `${label} was accepted`);
+    assert.match(r.stderr, message);
+  });
+}
+
+// A file-level module header (donnabox/lumen modules.md; Donna 2026-12-11): `module issue` before
+// every declaration makes `issue` the module of the whole file; dotted names are relative to it.
+test("a file-level module header is the module of every operation", () => {
+  const { r, catalog } = runModules(
+    "module issue\n\n/// description: Close.\noperation close(id: string) -> any\n\n/// description: Add.\noperation gate.add() -> any\n",
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(
+    catalog.callables.map((c) => [c.path, c.cli]),
+    [
+      ["issue/close", "close"],
+      ["issue/gate/add", "gate add"],
+    ],
+  );
+});
+
+test("the generator refuses a module header after a declaration", () => {
+  const { r } = runModules("/// description: A.\noperation p.a() -> any\n\nmodule issue\n");
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /must come before every declaration/);
+});
+
+// bdp-cli `cli-own-flags`: a positional or source parameter has a flag when its `flag` hint names
+// one, and that flag joins the clash check.
+for (const [label, params] of [
+  [
+    "a positional parameter's explicit flag that clashes",
+    "  /// extern.cli.positional: 0\n  /// extern.cli.flag: id\n  ref: string,\n  /// extern.cli.aliases: [id]\n  other?: string",
+  ],
+  [
+    "a source parameter's explicit flag that clashes",
+    '  /// extern.cli.source: { file: "body-file" }\n  /// extern.cli.flag: description\n  body: string,\n  description?: string',
+  ],
+]) {
+  test(`the generator refuses ${label}`, () => {
+    const { r } = runModules(`/// description: S.\noperation p.s(\n${params}\n) -> any\n`);
+    assert.notEqual(r.status, 0, `${label} was accepted`);
+    assert.match(r.stderr, /comes from both/);
+  });
+}
+
+// Front matter may name the file's module (`module: issue`) and its usings (donnabox/lumen
+// modules.md; Donna 2026-12-11); a header too is an error.
+function runWithFrontMatter(source, frontMatter) {
+  const dir = mkdtempSync(path.join(tmpdir(), "cli-fm-"));
+  writeFileSync(path.join(dir, "p.lumen"), source);
+  writeFileSync(path.join(dir, "p.lumen.md"), `---\n${frontMatter}\n---\n# p\n`);
+  const r = spawnSync(
+    "python3",
+    [generator, path.join(dir, "p.lumen"), path.join(dir, "p.json"), path.join(dir, "p.lumen.md")],
+    { encoding: "utf8" },
+  );
+  const catalog =
+    r.status === 0 ? JSON.parse(readFileSync(path.join(dir, "p.json"), "utf8")) : null;
+  return { r, catalog };
+}
+
+test("front matter `module:` is the module of every operation", () => {
+  const { r, catalog } = runWithFrontMatter(
+    "/// description: Close.\noperation close(id: string) -> any\n",
+    "extern.cli.mount: /\nmodule: issue\nusing: [stdlib]",
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(
+    catalog.callables.map((c) => [c.path, c.cli]),
+    [["issue/close", "close"]],
+  );
+});
+
+test("the generator refuses front matter `module:` beside a header", () => {
+  const { r } = runWithFrontMatter(
+    "module issue\n\n/// description: Close.\noperation close() -> any\n",
+    "module: issue",
+  );
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /front matter already names/);
+});
+
+// A default is typed through a named type's declaration (Brianna, from Donna's playtest).
+function runCatalog(source) {
+  const dir = mkdtempSync(path.join(tmpdir(), "cli-named-"));
+  writeFileSync(path.join(dir, "p.lumen"), source);
+  writeFileSync(path.join(dir, "p.lumen.md"), "# p\n");
+  const r = spawnSync(
+    "python3",
+    [generator, path.join(dir, "p.lumen"), path.join(dir, "p.json"), path.join(dir, "p.lumen.md")],
+    { encoding: "utf8" },
+  );
+  return {
+    r,
+    catalog: r.status === 0 ? JSON.parse(readFileSync(path.join(dir, "p.json"), "utf8")) : null,
+  };
+}
+const named = (defaults) =>
+  `type Prio is integer\ntype Kind = "bug" | "task"\n${op(
+    "",
+    `    /// extern.cli.default: ${defaults.p}\n    p?: Prio,\n    /// extern.cli.default: ${defaults.k}\n    k?: Kind,\n    /// extern.cli.default: ${defaults.d}\n    d?: Duration`,
+  )}`;
+
+test("a default on a named type is typed through its declaration", () => {
+  const { r, catalog } = runCatalog(named({ p: 2, k: "task", d: "PT30M" }));
+  assert.equal(r.status, 0, r.stderr);
+  const text = JSON.stringify(catalog);
+  assert.ok(text.includes('"default":2'), text);
+  assert.ok(!text.includes('"default":"2"'), text);
+  assert.ok(text.includes('"default":"task"'), text);
+});
+
+test("a named enum default outside its values is refused", () => {
+  const { r } = runCatalog(named({ p: 2, k: "nope", d: "PT30M" }));
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /is not one of/);
+});
+
+test("a named integer default that is not an integer is refused", () => {
+  const { r } = runCatalog(named({ p: "high", k: "task", d: "PT30M" }));
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /does not type-check/);
+});
+
+test("a Duration default must be ISO 8601", () => {
+  const { r } = runCatalog(named({ p: 2, k: "task", d: "0s" }));
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /ISO 8601/);
+});
