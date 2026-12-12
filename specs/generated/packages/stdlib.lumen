@@ -116,7 +116,7 @@ type GraphNode {
 /// description: One relationship traversed — the edge resource itself and its endpoints.
 type GraphEdge {
   /// description: The edge resource.
-  edge:   ref<resource>,
+  edge:   ref<rel<any, any>>,
 
   /// description: Its type path.
   type:   PathString,
@@ -227,7 +227,7 @@ type ShowManyHit {
   ref:      ref<any>,
 
   /// description: The resolved representation, projected by `select`.
-  resource: Resource
+  resource: rep<any>
 }
 
 /// description: One ref that did not resolve in [[stdlib.lumen#showMany]].
@@ -245,12 +245,12 @@ type KvEntry is Bead {
   value: string,
 }
 
-/// description: Resources not updated within `olderThan` — the "possibly abandoned" view (native `bd stale`).
+/// description: Resources not updated within `days` — the "possibly abandoned" view (native `bd stale`).
 /// extern.cli.name: "stale"
 /// bdp.path: stdlib/stale
 fn stale(
-    /// description: How long since the last update.
-    olderThan: Duration,
+    /// description: How many whole days since the last write; at least 1.
+    days: integer,
 
     /// description: Pre-filters the set.
     where?: QueryExpr,
@@ -387,3 +387,50 @@ fn reflect(
     /// description: Filter to one refinement — BeadType (`"type"`) / Operation / Channel. Absent ⇒ all three.
     memberType?: "type" | "operation" | "channel"
   ) -> [ PackageMember ]
+
+/// description: The lean name-to-target payload the `alias` operations return.
+type AliasBinding {
+  /// description: The alias name — its id under `sys/aliases/`.
+  name:   string,
+
+  /// description: The canonical id of the resource the name stands for.
+  target: ResourceRef
+}
+
+/// description: Bind or repoint a name — the `Alias` at `sys/aliases/{name}`.
+/// extern.cli.name: "alias set"
+/// bdp.path: stdlib/alias/set
+command aliasSet(
+    /// description: The name to bind.
+    name:   string,
+
+    /// description: The resource the name stands for, in the same scope.
+    target: ref<any>
+  ) -> AliasBinding
+
+/// description: Read a binding — what the name at `sys/aliases/{name}` stands for.
+/// extern.cli.name: "alias show"
+/// bdp.path: stdlib/alias/show
+fn aliasShow(
+    /// description: The alias name to read.
+    name: string
+  ) -> AliasBinding
+
+/// description: Remove a binding — delete the `Alias` at `sys/aliases/{name}`, freeing the name.
+/// extern.cli.name: "alias unset"
+/// bdp.path: stdlib/alias/unset
+command aliasUnset(
+    /// description: The alias name to remove.
+    name: string
+  ) -> RevResult
+
+/// description: List bindings — every alias in the scope, or the names pointing at one `target`.
+/// extern.cli.name: "alias list"
+/// bdp.path: stdlib/alias/list
+fn aliasList(
+    /// description: Only the names that point at this resource — the reverse lookup.
+    target?: ref<any>,
+
+    /// description: Caps the result.
+    limit?:  integer
+  ) -> [ AliasBinding ]
