@@ -82,7 +82,8 @@ what to write:
   "readonlyPointers": ["/body/wordCount"],
   "computedPointers": ["/body/rendered"],
   "call": { "operation": "sys/packages/stdlib/search", "arguments": [{ "name": "text", "value": "provider-kit" }] },
-  "claim": { "field": "url", "prefix": "/" }
+  "claim": { "field": "url", "prefix": "/" },
+  "integerField": "count"
 }
 ```
 
@@ -96,6 +97,7 @@ what to write:
 | `readonlyPointers`, `computedPointers` | Members the type declares `readonly` or `computed` |
 | `call` | An operation the scope installs, named by its path from the scope's root, and arguments it accepts; absent, `core.call.provenance` is not applicable |
 | `claim` | A body field whose value `prefix` + name binds `sys/aliases/<name>` in the same write; absent, `core.transaction.shared` is not applicable |
+| `integerField` | A body field that may hold an integer of any magnitude, filtered with `eq` on 2^53 + 1 and on 2^53; absent, `core.filter.eq-large-integer` is not applicable |
 
 `call` targets an operation at its own path from the root, and Core gives it no short form
 (`core.lumen`, `call`, Addressing): an installed package's member is at
