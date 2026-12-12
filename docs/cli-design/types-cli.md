@@ -1,7 +1,7 @@
 # Canonical Types CLI
 
 This companion explains how to use Type contracts through the
-[general canonical CLI](bdp-cli.md). The [Type definitions](../../specs/profiles/types/types.md)
+[general canonical CLI](../../specs/src/bdp-cli.lumen.md). The [Type definitions](../../specs/profiles/types/types.md)
 describe Type, BeadType, LinkType and Refines; the
 [Types profile](../../specs/profiles/types/types.md) specifies their detailed
 semantics. The companion uses the overview, connected walkthrough and command
@@ -163,14 +163,14 @@ duplicating their definitions.
 
 | Topic | Shared contract |
 | --- | --- |
-| Scope, complete IDs and exact References | [Scope and References](bdp-cli.md#scope-references-and-exact-values) and [reference parsing](scope-and-references.md#revision-selectors). |
-| Creation and ordinary updates | [General command inventory](bdp-cli.md#command-inventory-and-native-correspondence) and [object edits](object-edits.md). |
+| Scope, complete IDs and exact References | [Scope and References](../../specs/src/bdp-cli.lumen.md#scope-references-and-exact-values) and [reference parsing](scope-and-references.md#revision-selectors). |
+| Creation and ordinary updates | [General command inventory](../../specs/src/bdp-cli.lumen.md#command-inventory-and-native-correspondence) and [object edits](object-edits.md). |
 | Authored affiliation and omitted Type | [Type affiliations](affiliations-and-owned-state.md#author-a-type-preserve-an-omission). |
 | Family and nominal filters | [Type selection](affiliations-and-owned-state.md#select-by-nominal-type-or-family). |
 | Paging and completeness | [Reads and paging](reads-and-paging.md). |
 | Human and machine output | [Read output descriptors](read-output.md). |
 | Exact definition interpretation | [Explicit interpreting-context seam](exact-definition-read.md) and the [common definition-read contract](../../specs/profiles/core/core.md#optional-exact-type-definition-lookup). |
-| Errors, writes and required observations | [Shared output and errors](bdp-cli.md#honest-output-errors-and-optional-events). |
+| Errors, writes and required observations | [Shared output and errors](../../specs/src/bdp-cli.lumen.md#honest-output-errors-and-optional-events). |
 
 The `bd` spelling used in the examples follows the canonical hierarchy. The
 retained general candidate also uses `bdp` as its executable name; that naming

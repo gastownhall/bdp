@@ -22,7 +22,7 @@ with the original result. The client does not scan, reserve or retry guessed IDs
 The same root field is available in the feature's explicit atomic-batch1
 composition; unextended batch1 remains closed and unchanged.
 
-The proposed [`bd delete` deletion-mode flags](bdp-cli.md#proposed-deletion-mode-flags)
+The proposed [`bd delete` deletion-mode flags](../../specs/src/bdp-cli.lumen.md#proposed-deletion-mode-flags)
 send `beads`, `blockedBy`, `cascade` and `dryRun` under independently selected
 [delete-modes1](../../specs/profiles/write/write.md#optional-deletion-modes-version-1),
 on the existing `deleteBead` URL, with no batch capability. Beads OSS `bd delete` lowers
@@ -77,7 +77,7 @@ and can use an explicitly supplied exact token instead.
 | --- | --- |
 | Exact Type-definition lookup | Selected wire interpreter operation; public Type CLI deferred. Ordinary show cannot silently substitute for it. |
 | Rich selection/set batch | CLI direction and local implementation exceed retained CRUD batch1. The separate proposed encoder2 is not selected wire support; id-root1 does not activate it. |
-| Deletion modes | Selected wire capability; the [`bd delete` flags](bdp-cli.md#proposed-deletion-mode-flags) are proposed and unregistered. |
+| Deletion modes | Selected wire capability; the [`bd delete` flags](../../specs/src/bdp-cli.lumen.md#proposed-deletion-mode-flags) are proposed and unregistered. |
 | Count/query/graph | Feature-owned reconciliation remains separate. Retained inventory GET has no count result; page length is not an exact total. |
 
 These are completion items, not permissions to invent endpoints or weaken
