@@ -392,10 +392,14 @@ export async function runV02Provider(target, options = {}) {
         if (r.id.rev !== undefined) {
           const u = new URL(urlOf(r.id));
           u.searchParams.set("revision", r.id.rev);
-          requireThat(
-            isDeepStrictEqual(decoded(await request(u.href)), r),
-            "Pinned revision differs from current state",
-          );
+          // An Intrinsic's rev is a validator, not a revision: a show pinned to it faults 400
+          // invalid-parameter, at any rev, the current one included (core.lumen.md#StorageClass).
+          if (r.storageClass === "intrinsic") await fault(u.href, [400], "invalid-parameter");
+          else
+            requireThat(
+              isDeepStrictEqual(decoded(await request(u.href)), r),
+              "Pinned revision differs from current state",
+            );
         }
       }
     },

@@ -735,11 +735,22 @@ export async function serveFixture(mutation = "none") {
           if (!extended) fail(422, "capability-not-supported");
           const found = data.find((r) => r.id.id === id.slice(0, -"/-/revisions".length));
           if (!found) fail(404, "resource-not-found");
+          // An Intrinsic keeps no history (core.lumen.md#StorageClass).
+          if (found.storageClass === "intrinsic" && !mutation.endsWith("intrinsic-has-history"))
+            fail(400, "invalid-parameter");
           value = open(mutation === "extended-history" ? [] : [found], url);
           res.setHeader("Cache-Control", "no-store");
         } else {
           const found = data.find((r) => r.id.id === id);
           if (!found) fail(404, "resource-not-found");
+          // An Intrinsic's rev is a validator, so a show pinned to it is refused, at any rev
+          // (core.lumen.md#StorageClass).
+          if (
+            found.storageClass === "intrinsic" &&
+            url.searchParams.has("revision") &&
+            !mutation.endsWith("intrinsic-pinnable")
+          )
+            fail(400, "invalid-parameter");
           res.setHeader("ETag", '"1"');
           if (req.headers["if-none-match"] === '"1"') {
             res.writeHead(304);
