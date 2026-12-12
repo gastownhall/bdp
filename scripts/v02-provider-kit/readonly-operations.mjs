@@ -157,13 +157,11 @@ export async function sortingCase({
     ],
     where = { kind: "cond", condition: filter[0] };
   const sort = [
-    { field: sortOrdinal ? ["body", "ordinal"] : ["id", "id"], order: "desc" },
-    { field: ["id", "id"], order: "asc" },
+    { field: sortOrdinal ? ["body", "ordinal"] : ["id", "id"], direction: "desc" },
+    { field: ["id", "id"], direction: "asc" },
   ];
-  // stdlib query's `Sort` uses `order` (stdlib.lumen#Sort); core enumerate's `?sort=` is a [SortKey] whose
-  // key is `direction` (core.lumen#SortKey). Same fields and semantics — the enumerate path just needs the
-  // spec-correct key, so drive it with `direction`, not `order`.
-  const listSort = sort.map((k) => ({ field: k.field, direction: k.order }));
+  // stdlib query's `sort` and core enumerate's `?sort=` are both a [SortKey] (stdlib.lumen#query,
+  // core.lumen#SortKey), whose key is `direction`.
   const scalar = (a, b) => {
     if (typeof a === "number" && typeof b === "number") return a - b;
     const x = [...String(a)],
@@ -208,7 +206,7 @@ export async function sortingCase({
       "-/enumerate?" +
         new URLSearchParams({
           where: JSON.stringify(filter),
-          sort: JSON.stringify(listSort),
+          sort: JSON.stringify(sort),
           limit: String(Math.min(set.length, caps.core.enumerate.maxLimit ?? 100)),
         }),
     ),
@@ -232,7 +230,7 @@ export async function sortingCase({
       body: {
         arguments: [
           { name: "where", value: where },
-          { name: "sort", value: [{ field: ["id", "id"], order: "desc" }] },
+          { name: "sort", value: [{ field: ["id", "id"], direction: "desc" }] },
           { name: "request", value: { after: first, limit: 2 } },
         ],
         idempotencyKey: "sort-cursor-test",
