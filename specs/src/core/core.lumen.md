@@ -3271,6 +3271,11 @@ type listCondition is union {
   subset — a human-typable convenience, never required, with the gnarly arms (`matches`,
   `contains*`, array-valued `in`) staying JSON or going to the stdlib `query`. `?precondition=` is
   JSON-only — it is machine-generated, never the compact dialect.
+- `sort` on the query string — `?sort=` carries the URL-encoded JSON of its `[SortKey]` array
+  ([[core.lumen#SortKey]]), exactly as `?where=` carries its `Filter`:
+  `?sort=[{"field":["body","status"],"direction":"desc"}]`. A value that is not a JSON array of
+  `SortKey` faults `400` (`invalid-parameter`). There is no compact `?sort=` dialect; a body-form
+  read carries `sort` as JSON in its `ReadRequest`.
 - COMPARISON IS BY THE VALUE'S INTRINSIC JSON TYPE — not by a declared field type, and not
   lexically — so `body` stays uninterpreted ([[core.lumen#rep]]). `eq`/`ne` compare by JSON VALUE:
   for a scalar this is type-AND-value (`1` the number ≠ `"1"` the string), for a structured value
@@ -4731,9 +4736,10 @@ detects a change to a computed resource such as `/sys/capabilities`. A pinned `s
 
 ### D.4 Reads: projection & the POST spillover
 
-`show` `?include=`/`?omit=`/`?expand=` (or the full `?select=`), and `enumerate` `?where=` + the selector
+`show` `?include=`/`?omit=`/`?expand=` (or the full `?select=`), and `enumerate` `?where=`, `?sort=` + the selector
 params, project onto the query string (the selector lowers to the CLI-matching params; the flat-AND
-Filter lowers to URL-encoded JSON, or an advertised compact dialect), giving a projected read its
+Filter lowers to URL-encoded JSON, or an advertised compact dialect; the `[SortKey]` lowers to
+URL-encoded JSON only), giving a projected read its
 own cacheable URL. When the query string overruns the URL budget, the read MAY re-send under the
 fence as a body-form carrying the `ReadRequest`: where `bodyFormSpill` is advertised a service
 answers `POST` (`/-/enumerate`, `/{id}/-/show`) and MAY answer the draft HTTP `QUERY` method. A body-form

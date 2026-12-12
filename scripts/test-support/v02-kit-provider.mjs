@@ -377,7 +377,7 @@ export async function serveFixture(mutation = "none") {
               x = typeof left === "number" && typeof right === "number" ? left : String(left),
               y = typeof left === "number" && typeof right === "number" ? right : String(right),
               n = x < y ? -1 : x > y ? 1 : 0;
-            if (n) return k.order === "desc" ? -n : n;
+            if (n) return k.direction === "desc" ? -n : n;
           }
           return a.id.id < b.id.id ? -1 : a.id.id > b.id.id ? 1 : 0;
         });
@@ -650,11 +650,10 @@ export async function serveFixture(mutation = "none") {
         const fielded = (c) =>
           c.kind === "not" ? fielded(c.condition) : c.kind === "is-type" || Array.isArray(c.field);
         if (!where.every(fielded)) fail();
-        // core enumerate `sort` carries a [SortKey] — `SortKey = { field: root-addressed FieldPath,
-        // direction?: "asc"|"desc" }` (core.lumen#SortKey), NOT stdlib query's `Sort` (which uses
-        // `order`). A first segment outside the nine envelope roots, or a `direction` other than
-        // asc/desc, faults 400 invalid-parameter. The mapping to the shared comparator's `order` key
-        // keeps ONE comparator serving both the stdlib and the core callers.
+        // core enumerate `sort` carries a [SortKey] — `{ field: root-addressed FieldPath,
+        // direction?: "asc"|"desc" }` (core.lumen#SortKey), as stdlib query's `sort` does. A first
+        // segment outside the nine envelope roots, or a `direction` other than asc/desc, faults 400
+        // invalid-parameter.
         let listSort;
         if (url.searchParams.has("sort")) {
           const keys = JSON.parse(url.searchParams.get("sort"));
@@ -664,7 +663,7 @@ export async function serveFixture(mutation = "none") {
             if (k.direction !== undefined && k.direction !== "asc" && k.direction !== "desc")
               fail(400, "invalid-parameter");
           }
-          listSort = keys.map((k) => ({ field: k.field, order: k.direction ?? "asc" }));
+          listSort = keys;
         }
         const selector = url.searchParams.has("select")
           ? JSON.parse(url.searchParams.get("select"))
