@@ -24,6 +24,7 @@
       "errors": [
         "ReferenceError"
       ],
+      "returnsAbout": "The created `References` link.",
       "metadata": {
         "extern": {
           "cli": {
@@ -64,6 +65,7 @@
       "errors": [
         "SupersedeError"
       ],
+      "returnsAbout": "The created `SupersededBy` link.",
       "metadata": {
         "extern": {
           "cli": {
@@ -104,6 +106,7 @@
       "errors": [
         "RequiresError"
       ],
+      "returnsAbout": "The created `Requires` link.",
       "metadata": {
         "extern": {
           "cli": {
@@ -144,6 +147,7 @@
       "errors": [
         "SubrequirementError"
       ],
+      "returnsAbout": "The created `Subrequirement` link.",
       "metadata": {
         "extern": {
           "cli": {
@@ -184,6 +188,7 @@
       "errors": [
         "SubjectToError"
       ],
+      "returnsAbout": "The created `SubjectTo` link.",
       "metadata": {
         "extern": {
           "cli": {
@@ -221,6 +226,7 @@
         }
       ],
       "returns": "[ rep<resource> ]",
+      "returnsAbout": "The resources reached, as full representations: they can be of any type, so there is no lean summary for them.",
       "metadata": {
         "extern": {
           "cli": {
@@ -253,6 +259,7 @@
         }
       ],
       "returns": "[ rep<resource> ]",
+      "returnsAbout": "The referring resources, as full representations.",
       "metadata": {
         "extern": {
           "cli": {
@@ -287,6 +294,7 @@
         }
       ],
       "returns": "[ MemorySummary ]",
+      "returnsAbout": "The successors in chain order, as `MemorySummary` rows.",
       "metadata": {
         "extern": {
           "cli": {
@@ -319,6 +327,7 @@
         }
       ],
       "returns": "[ MemorySummary ]",
+      "returnsAbout": "The superseded Memories, as `MemorySummary` rows.",
       "metadata": {
         "extern": {
           "cli": {
@@ -353,6 +362,7 @@
         }
       ],
       "returns": "[ MemorySummary ]",
+      "returnsAbout": "The required Constraints, as `MemorySummary` rows.",
       "metadata": {
         "extern": {
           "cli": {
@@ -385,6 +395,7 @@
         }
       ],
       "returns": "[ MemorySummary ]",
+      "returnsAbout": "The requiring Constraints, as `MemorySummary` rows.",
       "metadata": {
         "extern": {
           "cli": {
@@ -419,6 +430,7 @@
         }
       ],
       "returns": "[ MemorySummary ]",
+      "returnsAbout": "The subrequirements, as `MemorySummary` rows.",
       "metadata": {
         "extern": {
           "cli": {
@@ -451,6 +463,7 @@
         }
       ],
       "returns": "[ MemorySummary ]",
+      "returnsAbout": "The parent as a one-row list, or an empty list when there is none.",
       "metadata": {
         "extern": {
           "cli": {
@@ -480,6 +493,7 @@
         }
       ],
       "returns": "[ MemorySummary ]",
+      "returnsAbout": "The governing Constraints, as `MemorySummary` rows.",
       "metadata": {
         "extern": {
           "cli": {
@@ -509,6 +523,7 @@
         }
       ],
       "returns": "[ rep<Bead> ]",
+      "returnsAbout": "The governed Beads, as full representations.",
       "metadata": {
         "extern": {
           "cli": {
@@ -548,6 +563,7 @@
         }
       ],
       "returns": "MemoryView",
+      "returnsAbout": "The stored content, as a `MemoryView`; `bd show` gives the full envelope.",
       "metadata": {
         "extern": {
           "cli": {
@@ -586,6 +602,7 @@
         }
       ],
       "returns": "MemoryView",
+      "returnsAbout": "Its content as a `MemoryView`, without the provenance envelope.",
       "metadata": {
         "extern": {
           "cli": {
@@ -618,6 +635,7 @@
         }
       ],
       "returns": "Rev",
+      "returnsAbout": "The tombstone `Rev` ([[core.lumen#delete]]).",
       "metadata": {
         "extern": {
           "cli": {
@@ -650,6 +668,7 @@
         }
       ],
       "returns": "[ MemorySummary ]",
+      "returnsAbout": "The matching Memories, as `MemorySummary` rows.",
       "metadata": {
         "extern": {
           "cli": {
