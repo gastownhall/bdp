@@ -544,3 +544,56 @@ test("the extract lowers core and type qualifiers away and keeps dotted operatio
     ].join("\n"),
   );
 });
+
+// Parameter aliases (bdp-cli §6.1, Brianna 2026-12-11): extra long flags for one value, in the
+// same clash check as `flag`.
+test("a parameter's aliases are extra flags for it", () => {
+  const { r, catalog } = runModules(
+    "/// description: Close.\noperation p.close(\n  /// extern.cli.aliases: [comment, resolution]\n  reason?: string\n) -> any\n",
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(catalog.callables[0].metadata.extern.cli.parameters.reason, {
+    aliases: ["comment", "resolution"],
+  });
+});
+
+for (const [label, params, message] of [
+  [
+    "an alias that clashes with another parameter's flag",
+    "  /// extern.cli.aliases: [note]\n  reason?: string,\n  note?: string",
+    /`--note` comes from both/,
+  ],
+  [
+    "a dashed alias",
+    "  /// extern.cli.aliases: [--note]\n  reason?: string",
+    /bare long flag names/,
+  ],
+]) {
+  test(`the generator refuses ${label}`, () => {
+    const { r } = runModules(`/// description: Close.\noperation p.close(\n${params}\n) -> any\n`);
+    assert.notEqual(r.status, 0, `${label} was accepted`);
+    assert.match(r.stderr, message);
+  });
+}
+
+// A file-level module header (donnabox/lumen modules.md; Donna 2026-12-11): `module issue` before
+// every declaration makes `issue` the module of the whole file; dotted names are relative to it.
+test("a file-level module header is the module of every operation", () => {
+  const { r, catalog } = runModules(
+    "module issue\n\n/// description: Close.\noperation close(id: string) -> any\n\n/// description: Add.\noperation gate.add() -> any\n",
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(
+    catalog.callables.map((c) => [c.path, c.cli]),
+    [
+      ["issue/close", "close"],
+      ["issue/gate/add", "gate add"],
+    ],
+  );
+});
+
+test("the generator refuses a module header after a declaration", () => {
+  const { r } = runModules("/// description: A.\noperation p.a() -> any\n\nmodule issue\n");
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /must come before every declaration/);
+});

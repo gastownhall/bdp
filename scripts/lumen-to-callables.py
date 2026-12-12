@@ -44,6 +44,7 @@ def _braces(line):
     return depth
 
 
+OP_LINE_START = re.compile(r'^(?:(?:abstract|idempotent|safe|readonly|cacheable|atomic)\s+)*(?:type|command|fn|operation)\s')
 MODULE_RE = re.compile(r'^\s*module\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*\{\s*$')
 
 
@@ -77,13 +78,26 @@ def unwrap_modules(lines, outer=()):
     return out, where
 
 
-src, src_module = unwrap_modules(src)
+# A file-level header `module a.b` (no `{`, before every declaration; donnabox/lumen modules.md)
+# makes a.b the module of the whole file.
+HEADER_LINE_RE = re.compile(r'^module\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*$')
+file_module = ()
+for k, line in enumerate(src):
+    hm = HEADER_LINE_RE.match(line)
+    if hm:
+        if file_module:
+            sys.exit(f"{src_path}: line {k + 1}: a second file-level `module` header")
+        if any(OP_LINE_START.match(l.strip()) for l in src[:k]):
+            sys.exit(f"{src_path}: line {k + 1}: the file-level `module` header must come before every declaration")
+        file_module = tuple(hm.group(1).split('.'))
+        src[k] = ''
+src, src_module = unwrap_modules(src, file_module)
 
 # the CLI hint vocabulary (bdp#699 ruling, Brianna's bdp-cli layout). Until
 # specs/src/bdp-cli.lumen.md declares it, it is stated here.
 OP_HINTS = {'name', 'aliases', 'hidden', 'modeOf'}
-PARAM_HINTS = {'positional', 'flag', 'short', 'default', 'hidden', 'filters', 'source'}
-PROPERTY_HINTS = {'positional', 'flag', 'short', 'default', 'hidden', 'filters'}
+PARAM_HINTS = {'positional', 'flag', 'short', 'default', 'hidden', 'filters', 'source', 'aliases'}
+PROPERTY_HINTS = {'positional', 'flag', 'short', 'default', 'hidden', 'filters', 'aliases'}
 FLAG_RE = re.compile(r'[a-z0-9][a-z0-9-]*')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -416,6 +430,13 @@ def param_block(owner, hinted, types, kind):
             if key == 'filters':
                 h[key] = property_filters(raw, f"line {line}")
                 continue
+            if key == 'aliases':
+                # extra long flag names for the same value (bdp-cli §6.1, Brianna 2026-12-11)
+                h[key] = hint_value(key, raw, f"line {line}")
+                bad = [a for a in h[key] if not FLAG_RE.fullmatch(a)]
+                if bad or not h[key]:
+                    fail(f"line {line}: a {kind}'s `aliases` are bare long flag names, got `{raw}`")
+                continue
             h[key] = (typed_default(raw, types[pname], f"line {line}") if key == 'default'
                       else hint_value(key, raw, f"line {line}"))
             if key == 'positional':
@@ -480,12 +501,14 @@ def own_flags(op):
                          f"(from `{flags[f]}`)")
                 flags[f] = n
             continue
-        if filt or _hint(op, n, 'positional') is not None:
-            continue
-        f = unquote(_hint(op, n, 'flag') or dashed(n))
-        if f in flags:
-            fail(f"operation {op['name']}: `--{f}` comes from both `{flags[f]}` and `{n}`")
-        flags[f] = n
+        names = [] if (filt or _hint(op, n, 'positional') is not None) \
+            else [unquote(_hint(op, n, 'flag') or dashed(n))]
+        al = _hint(op, n, 'aliases')
+        names += hint_value('aliases', al, f"operation {op['name']}") if al else []
+        for f in names:
+            if f in flags:
+                fail(f"operation {op['name']}: `--{f}` comes from both `{flags[f]}` and `{n}`")
+            flags[f] = n
     return flags
 
 for op in ops:
