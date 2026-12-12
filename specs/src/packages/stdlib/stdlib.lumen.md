@@ -747,7 +747,8 @@ new id from the `make` item; the scope and title are the plan's parameters:
   "result": { "splices": [ { "at": "", "from": { "result": { "item": "make", "path": ["id"] } } } ] } }
 ```
 
-`create` answers with a pinned reference, so `["id"]` is its `id` member. The edge and the comment
+`create` answers with a pinned reference (`{ id, rev }`), so `["id"]` reads the bare id string, and
+the splice at `/id` writes that string. The edge and the comment
 name the new issue by id alone, so neither is pinned to the revision `create` made.
 
 ##### Rules
@@ -776,6 +777,10 @@ then.
   succeeded; otherwise the response has no plan result.
 - **Parameters are the plan's inputs,** checked by name; a `parameter` source naming none faults the
   whole request (`invalid-parameter`).
+- **The scope is settled before anything runs** (`[batch-single-scope]`). An argument whose parameter
+  type is `Scope` takes a literal or a `parameter` source, never a `result` source. Every such
+  argument is resolved before the first item runs, and all of them must name one scope. Otherwise
+  the whole request faults with a bare `Problem` (`invalid-parameter`) and no item runs.
 
 **How asbuilt's `applyBatch` maps onto plans** (a note; asbuilt is unchanged). A create item's `key`
 is the item's `id`. A `Ref` with `key` is a `result` source with `path: ["id"]`, spliced at `""`. A
