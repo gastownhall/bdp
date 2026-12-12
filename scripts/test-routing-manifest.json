@@ -1462,6 +1462,12 @@
       "reason": "Generated CLI hints (bdp#699): every operation and parameter extern.cli.* hint in the packages is emitted at metadata.extern.cli on its callable, with the front-matter mount, and nothing else is; the generator refuses unknown keys, mistyped defaults, gapped positional slots, dashed flags and long shorts."
     },
     {
+      "path": "scripts/generic-instances.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Named generic instances (bdp#909): a generic carrying extern.jsonschema.name gets one named schema per use with its arguments substituted, a named alias is that instance, an unannotated generic still erases, and the generator refuses name clashes, templates missing a parameter and unnamed arguments."
+    },
+    {
       "path": "scripts/check-spec-editorial-test.py",
       "runner": "python",
       "lane": "artifact",

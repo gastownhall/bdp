@@ -22,6 +22,8 @@
 #   type X is Y { ... }          -> allOf [ {$ref Y}, {narrowing} ]
 #   union { Tag {f} ... }        -> {"oneOf":[...],"discriminator":{"propertyName":"kind"}}
 #   ref<T>/pinned<T>/unpinned<T> -> {"$ref":"#/$defs/ResourceRef"} (T erases)
+#   G<A> where G carries `extern.jsonschema.name: "{T}G"` -> {"$ref":"#/$defs/AG"}, AG = G with T := A
+#   type X is G<A> (G templated) -> $defs.X = G with T := A;  any other G<A> -> {"$ref":"#/$defs/G"}
 import re, sys, json
 
 SCHEMA_URI = "https://json-schema.org/draft/2020-12/schema"
@@ -177,6 +179,11 @@ def lower_generic(g, inner):
     # ref<T>/pinned<T>/unpinned<T> erase T -> ResourceRef (Appendix C)
     if g in ('ref', 'pinned', 'unpinned'):
         return {"$ref": "#/$defs/ResourceRef"}
+    # a generic with a name template gets its own named schema per use (see GENERICS below)
+    if g in GENERICS:
+        nm = instance_name(g, inner)
+        if nm:
+            return {"$ref": f"#/$defs/{nm}"}
     # `rep<T>` refs the `rep` envelope def itself (T erases to an open `body`).
     # It must NOT ref `Resource`: core.lumen declares `type Resource = rep<any>`,
     # so routing rep through Resource made Resource's own RHS a pure self-cycle
@@ -302,56 +309,66 @@ def parse_field(field):
 # attach to the next declaration.
 DECL_RE = re.compile(
     r'^(?:abstract\s+)?(?:type|idempotent\s+command|safe\s+command|command|fn)\s+([A-Za-z_]\w*)')
-decls = []
-i, n = 0, len(src)
-desc, js_hint = None, {}
-while i < n:
-    l = src[i]; s = l.strip()
-    dm = re.match(r'^/// description: ?(.*)$', l)
-    jm = re.match(r'^/// jsonschema\s*[=:]\s*\{(.*)\}\s*$', l)
-    if dm:
-        desc = dm.group(1).strip(); i += 1; continue
-    if jm:
-        js_hint.update(parse_meta(jm.group(1))); i += 1; continue
-    if s.startswith('///'):                        # other `///` metadata — keep pending desc/js
-        i += 1; continue
-    dmatch = DECL_RE.match(s)
-    if dmatch:
-        name, body, bdepth, field_js = dmatch.group(1), [], 0, None
-        while i < n:
-            ln = src[i]; st = ln.strip()
-            # once the decl is balanced and non-empty, the next decl / metadata / blank /
-            # comment / section ends it (packs put declarations back-to-back)
-            if body and bdepth <= 0 and (
-                    st == '' or st.startswith('///') or st.startswith('//')
-                    or DECL_RE.match(st) or re.match(r'^## ', ln)
-                    or re.match(r'^// [#=]{5,}', ln) or re.match(r'^// -{5,}', ln)):
-                break
-            fj = re.match(r'^/// jsonschema\s*[=:]\s*\{(.*)\}\s*$', st)
-            if fj and body:                         # a field's own jsonschema attribute
-                field_js = (field_js + ', ' if field_js else '') + fj.group(1).strip()
-                i += 1; continue
-            if st == '' or st.startswith('///') or st.startswith('//'):
-                i += 1; continue                    # interior blank / param-/// / comment (bdepth>0)
-            code = re.sub(r'\s+//.*$', '', ln)
-            if field_js is not None:                # carry it to the field it precedes
-                if not re.match(r'^\s*(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\??\s*:', code):
-                    sys.exit(f"lumen-to-jsonschema: a `jsonschema` attribute in {name} is "
-                             f"followed by `{code.strip()}`, not a member; it would be dropped")
-                code = re.sub(r'^(\s*)', lambda m: f'{m.group(1)}@js{{ {field_js} }}@ ', code, count=1)
-                field_js = None
-            body.append(code)
-            bdepth += code.count('{') + code.count('[') - code.count('}') - code.count(']')
-            i += 1
-        if field_js is not None:
-            sys.exit(f"lumen-to-jsonschema: a `jsonschema` attribute ends {name} with no member "
-                     f"after it; it would be dropped")
-        decls.append({'name': name, 'desc': desc, 'js': js_hint, 'body': body})
-        desc, js_hint = None, {}
-        continue
-    if s == '' or s.startswith('##'):              # blank / section header resets pending meta
-        desc, js_hint = None, {}
-    i += 1
+def parse_decls(src):
+    decls = []
+    i, n = 0, len(src)
+    desc, js_hint, jname = None, {}, None
+    while i < n:
+        l = src[i]; s = l.strip()
+        dm = re.match(r'^/// description: ?(.*)$', l)
+        jm = re.match(r'^/// jsonschema\s*[=:]\s*\{(.*)\}\s*$', l)
+        if dm:
+            desc = dm.group(1).strip(); i += 1; continue
+        if jm:
+            js_hint.update(parse_meta(jm.group(1))); i += 1; continue
+        xm = re.match(r'^/// extern\.jsonschema\.name:\s*(.+?)\s*$', l)
+        if xm:
+            jname = xm.group(1).strip().strip("\""); i += 1; continue
+        if s.startswith('///'):                        # other `///` metadata — keep pending desc/js
+            i += 1; continue
+        dmatch = DECL_RE.match(s)
+        if dmatch:
+            name, body, bdepth, field_js = dmatch.group(1), [], 0, None
+            while i < n:
+                ln = src[i]; st = ln.strip()
+                # once the decl is balanced and non-empty, the next decl / metadata / blank /
+                # comment / section ends it (packs put declarations back-to-back)
+                if body and bdepth <= 0 and (
+                        st == '' or st.startswith('///') or st.startswith('//')
+                        or DECL_RE.match(st) or re.match(r'^## ', ln)
+                        or re.match(r'^// [#=]{5,}', ln) or re.match(r'^// -{5,}', ln)):
+                    break
+                fj = re.match(r'^/// jsonschema\s*[=:]\s*\{(.*)\}\s*$', st)
+                if fj and body:                         # a field's own jsonschema attribute
+                    field_js = (field_js + ', ' if field_js else '') + fj.group(1).strip()
+                    i += 1; continue
+                if st == '' or st.startswith('///') or st.startswith('//'):
+                    i += 1; continue                    # interior blank / param-/// / comment (bdepth>0)
+                code = re.sub(r'\s+//.*$', '', ln)
+                if field_js is not None:                # carry it to the field it precedes
+                    if not re.match(r'^\s*(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\??\s*:', code):
+                        sys.exit(f"lumen-to-jsonschema: a `jsonschema` attribute in {name} is "
+                                 f"followed by `{code.strip()}`, not a member; it would be dropped")
+                    code = re.sub(r'^(\s*)', lambda m: f'{m.group(1)}@js{{ {field_js} }}@ ', code, count=1)
+                    field_js = None
+                body.append(code)
+                bdepth += code.count('{') + code.count('[') - code.count('}') - code.count(']')
+                i += 1
+            if field_js is not None:
+                sys.exit(f"lumen-to-jsonschema: a `jsonschema` attribute ends {name} with no member "
+                         f"after it; it would be dropped")
+            pm = re.match(r'^(?:abstract\s+)?type\s+[A-Za-z_]\w*\s*<([^>]*)>', body[0].strip()) if body else None
+            params = [x.strip() for x in pm.group(1).split(',')] if pm else []
+            decls.append({'name': name, 'desc': desc, 'js': js_hint, 'body': body,
+                          'params': params, 'jname': jname})
+            desc, js_hint, jname = None, {}, None
+            continue
+        if s == '' or s.startswith('##'):              # blank / section header resets pending meta
+            desc, js_hint, jname = None, {}, None
+        i += 1
+    return decls
+
+decls = parse_decls(src)
 
 def split_arms(body):
     # DU arms: each is a "literal", a bare `Name`/`Ref<...>`, or `Name { ... }`.
@@ -512,21 +529,147 @@ BASE_DEFS = {}
 for _i, _a in enumerate(sys.argv):
     if _a == '--base':
         BASE_DEFS.update(json.load(open(sys.argv[_i + 1], encoding='utf-8')).get('$defs', {}))
+# --- named generic instances (`/// extern.jsonschema.name: "{T}Page"`) ----------------------
+# A generic declaration that carries `extern.jsonschema.name` gets ONE named schema per use with
+# concrete arguments. The template's `{P}` placeholders are replaced by each argument's schema name,
+# and the declaration's parameters by the arguments themselves, so `Page<ProjectedResource>` is
+# `$defs/ProjectedResourcePage` with typed `items`. A nested argument is named first (its own
+# template, or an alias). A named alias `type X is G<A>` IS that instance, under X's name, and every
+# other use of `G<A>` refs X. Without the attribute a generic erases as before: its uses `$ref` the
+# base def and the arguments drop. Uses whose arguments are all `any` also ref the base def. A name
+# that clashes with a declared type, or two uses that give one name, fail the build.
+GENERICS = {}             # G -> its declaration (params, name template, body)
+ALIASES = {}              # (G, args) -> X, for `type X is G<args>`
+INSTANCES = {}            # instance name -> (G, args)
+PENDING = []              # instance declarations still to lower
+DECLARED = set(DEF_NAMES) # names this source declares (an instance may not take one)
+GS_DECLARED = set()       # names a `--generic-source` declares
+
+def _register_generics(ds):
+    for gd in ds:
+        if not gd.get('jname'):
+            continue
+        if not gd['params']:
+            sys.exit(f"lumen-to-jsonschema: `extern.jsonschema.name` on {gd['name']}, "
+                     f"which has no type parameters")
+        holes = re.findall(r'\{([A-Za-z_]\w*)\}', str(gd['jname']))
+        if sorted(set(holes)) != sorted(gd['params']):
+            sys.exit(f"lumen-to-jsonschema: {gd['name']}'s name template {gd['jname']!r} must use "
+                     f"each of its parameters {gd['params']} as {{P}}, and no other")
+        GENERICS.setdefault(gd['name'], gd)
+
+def _norm(a):
+    return re.sub(r'\s+', '', a)
+
+def _args(g, inner):
+    args = [x.strip() for x in split_top(inner, ',')]
+    if len(args) != len(GENERICS[g]['params']):
+        sys.exit(f"lumen-to-jsonschema: {g}<{inner}> gives {len(args)} arguments for "
+                 f"{len(GENERICS[g]['params'])} parameters")
+    return args
+
+def _instance_body(gd, args, name):
+    # the generic's declaration, renamed, with each parameter (a whole word, outside quotes)
+    # replaced by its argument
+    lines = list(gd['body'])
+    lines[0] = re.sub(r'^(\s*(?:abstract\s+)?type\s+)[A-Za-z_]\w*\s*<[^>]*>',
+                      lambda m: m.group(1) + name, lines[0], count=1)
+    amap = dict(zip(gd['params'], args))
+    pat = re.compile(r'\b(' + '|'.join(map(re.escape, gd['params'])) + r')\b')
+    def sub(line):
+        return ''.join(part if part.startswith('"') else pat.sub(lambda m: amap[m.group(1)], part)
+                       for part in re.split(r'("[^"]*")', line))
+    return [sub(l) for l in lines]
+
+def _alias_of(d):
+    joined = ' '.join(b.strip() for b in d['body'] if b.strip())
+    m = re.match(r'^type\s+([A-Za-z_]\w*)\s+is\s+([A-Za-z_]\w*)\s*<(.+)>$', joined)
+    if m and m.group(2) in GENERICS:
+        return m.group(1), m.group(2), _args(m.group(2), m.group(3))
+    return None
+
+def _arg_name(a):
+    if re.match(r'^[A-Za-z_]\w*$', a) and a not in PRIMITIVES and (
+            a in DEF_NAMES or a in BASE_DEFS or a in GS_DECLARED):
+        return a
+    m = re.match(r'^([A-Za-z_]\w*)\s*<(.+)>$', a)
+    if m and m.group(1) in GENERICS:
+        nm = instance_name(m.group(1), m.group(2))
+        if nm:
+            return nm
+    sys.exit(f"lumen-to-jsonschema: the generic argument `{a}` has no schema name to put in a name "
+             f"template; declare it as a named type (an alias) and use that name")
+
+def instance_name(g, inner):
+    # the schema name of the use `g<inner>`, registering (and queueing) the instance on first use;
+    # None when every argument is `any`, so the base def already is the instance
+    args = _args(g, inner)
+    if all(a == 'any' for a in args):
+        return None
+    key = (g, tuple(_norm(a) for a in args))
+    if key in ALIASES:
+        return ALIASES[key]
+    name = str(GENERICS[g]['jname'])
+    for prm, a in zip(GENERICS[g]['params'], args):
+        name = name.replace('{' + prm + '}', _arg_name(a))
+    if name in INSTANCES:
+        if INSTANCES[name] != key:
+            sys.exit(f"lumen-to-jsonschema: {g}<{inner}> and {INSTANCES[name][0]}<"
+                     f"{', '.join(INSTANCES[name][1])}> both name their schema {name}")
+        return name
+    if name in DECLARED or name in GS_DECLARED:
+        sys.exit(f"lumen-to-jsonschema: {g}<{inner}> names its schema {name}, which is already "
+                 f"a declared type")
+    INSTANCES[name] = key
+    if name in BASE_DEFS:                 # an earlier bundle already holds this instance
+        return name
+    DEF_NAMES.add(name)
+    gd = GENERICS[g]
+    PENDING.append({'name': name, 'desc': gd['desc'], 'js': dict(gd['js'] or {}),
+                    'body': _instance_body(gd, args, name), 'params': [], 'jname': None})
+    return name
+
+_register_generics(decls)
+# `--generic-source <file.lumen>` (repeatable): another source (core) whose templated generics and
+# their named aliases a use here may reach, as a package's `Page<X>` reaches core's `Page`.
+_gs_decls = []
+for _i, _a in enumerate(sys.argv):
+    if _a == '--generic-source':
+        _gs = parse_decls(open(sys.argv[_i + 1], encoding='utf-8').read().split('\n'))
+        GS_DECLARED.update(_d['name'] for _d in _gs)
+        _register_generics(_gs)
+        _gs_decls += _gs
+for _d in _gs_decls:
+    _al = _alias_of(_d)
+    if _al:
+        ALIASES.setdefault((_al[1], tuple(_norm(a) for a in _al[2])), _al[0])
+# a named alias here becomes the instance itself, under its own name and description
+for _d in decls:
+    _al = _alias_of(_d)
+    if _al:
+        _x, _g, _a = _al
+        _key = (_g, tuple(_norm(a) for a in _a))
+        if _key in ALIASES and ALIASES[_key] != _x:
+            sys.exit(f"lumen-to-jsonschema: {_x} and {ALIASES[_key]} both alias {_g}<{', '.join(_a)}>")
+        ALIASES[_key] = _x
+        _d['body'] = _instance_body(GENERICS[_g], _a, _x)
+        _d['js'] = {**(GENERICS[_g]['js'] or {}), **(_d['js'] or {})}
+
 skipped_ops, lowered, projected_types = [], [], []
-for d in decls:
+def lower_decl(d):
     body = [b for b in d['body'] if b.strip()]
     if not body:
-        continue
+        return
     head = body[0].strip()
     # operations lower to OpenAPI, not $defs
     if re.match(r'^(idempotent command|safe command|command|fn)\b', head):
-        skipped_ops.append(d['name']); continue
+        skipped_ops.append(d['name']); return
     joined = '\n'.join(b.rstrip() for b in body)
     # strip the `type Name` / `abstract type Name` prefix, keep the RHS
     tm = re.match(r'^(?:abstract\s+)?type\s+([A-Za-z_]\w*(?:<[^>]*>)?)\s*(is|=)?\s*(.*)$',
                   joined, re.S)
     if not tm:
-        WARN.append(f"[decl] {d['name']}: {joined[:60]}"); continue
+        WARN.append(f"[decl] {d['name']}: {joined[:60]}"); return
     op, rhs = tm.group(2), tm.group(3).strip()
     # a nominal record written `type X { ... }` (no is/=) — RHS is the brace body
     if op is None and rhs.startswith('{'):
@@ -585,6 +728,11 @@ for d in decls:
     if is_projected:
         projected_types.append(d['name'])
     lowered.append(d['name'])
+
+for d in decls:
+    lower_decl(d)
+while PENDING:                    # generic instances found while lowering (below)
+    lower_decl(PENDING.pop(0))
 
 # --- deep-partial projection (`/// jsonschema = { projected = true }`) ------------
 # A projected type's OPTIONAL structured members are deep-partial under a selector: a
