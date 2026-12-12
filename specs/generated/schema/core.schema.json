@@ -1808,8 +1808,7 @@
           },
           "required": [
             "kind",
-            "type",
-            "match"
+            "type"
           ],
           "additionalProperties": false
         },
