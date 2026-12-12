@@ -87,6 +87,8 @@ const broken = [
   ["feedNoChangeEvent", "core.feed.every-write"],
   ["pinnedReturnsCurrent", "core.versions.pinned"],
   ["acceptProjectedImport", "core.import.round-trip"],
+  ["reviveIgnored", "core.put.revive"],
+  ["patchTestIgnored", "core.patch.test-op"],
   ["importDeletesOthers", "core.import.leaves-others"],
   ["resumeDropsFilter", "core.export.resume-keeps-selection"],
   ["camelConditions", "core.discovery"],

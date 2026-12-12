@@ -13,6 +13,8 @@
 //   feedNoChangeEvent    emits an event for a put that changes nothing
 //   pinnedReturnsCurrent ignores ?revision=, answering with the current revision
 //   acceptProjectedImport  imports a stream marked projected
+//   patchTestIgnored     applies a patch whose test operation fails
+//   reviveIgnored        answers put with revive on a deleted id 410, as without it
 //   importDeletesOthers  completing an import deletes every resource its stream did not carry
 //   resumeDropsFilter    resumes a cut export from the cursor's offset, forgetting the where unless it is sent again
 //   camelConditions      advertises EnumerateCaps.conditions camelCased (`isType`)
@@ -99,7 +101,7 @@ export async function startReference({ variant } = {}) {
       },
       pull: { sse: true, jsonl: true, filter: false, selector: false },
       create: { serverAllocatesId: true, clientProposedId: true, idempotencyKey: true },
-      put: { ifRevision: true, ifAbsent: true, precondition: true, revive: false },
+      put: { ifRevision: true, ifAbsent: true, precondition: true, revive: true },
       patch: { ifRevision: true, precondition: true },
       delete: { ifRevision: true, precondition: true, dryRun: true },
       revisions: v("closedRevisionsCaps") ? {} : { selector: true },
@@ -375,7 +377,9 @@ export async function startReference({ variant } = {}) {
       fail(400, "malformed-request", "The body is not JSON");
     }
   };
-  const checkGuards = (req, url, cur) => {
+  // A revive is guarded against the tombstone (core.lumen#put, REVIVE): If-Match against its
+  // revision, a precondition against its null body, so `missing` matches and other arms 412.
+  const checkGuards = (req, url, cur, onTombstone = false) => {
     const ifMatch = req.headers["if-match"];
     if (ifMatch !== undefined && !(v("missing412") && req.method === "DELETE")) {
       if (!cur || ifMatch !== `"${cur.id.rev}"`)
@@ -384,7 +388,8 @@ export async function startReference({ variant } = {}) {
     const pre = url.searchParams.get("precondition");
     if (pre !== null) {
       const f = parseFilter(pre);
-      if (!cur || cur.retired || !f.every((c) => matches(c, cur)))
+      const state = onTombstone ? { ...cur, body: null } : cur;
+      if (!cur || (cur.retired && !onTombstone) || !f.every((c) => matches(c, state)))
         fail(412, "precondition-failed", "The precondition does not hold");
     }
   };
@@ -485,7 +490,8 @@ export async function startReference({ variant } = {}) {
         if (cur || (!isAlias && aliasTarget(id) !== undefined))
           fail(409, "identity-taken", "The id is taken");
       }
-      if (cur?.retired && req.headers["if-none-match"] === undefined)
+      const revive = url.searchParams.get("revive") === "true" && !v("reviveIgnored");
+      if (cur?.retired && req.headers["if-none-match"] === undefined && !revive)
         fail(410, "resource-erased", "The resource is retired");
       if (
         !cur &&
@@ -493,7 +499,7 @@ export async function startReference({ variant } = {}) {
         (req.headers["if-match"] !== undefined || url.searchParams.has("precondition"))
       )
         fail(404, "resource-not-found", "No such resource");
-      checkGuards(req, url, cur);
+      checkGuards(req, url, cur, revive && cur?.retired === true);
       if (v("raceTwoWinners")) await gap();
       const next = {
         type: w.type,
@@ -501,7 +507,7 @@ export async function startReference({ variant } = {}) {
         body: withReadonly(strip(w.body)),
         ...(w.metadata ? { metadata: w.metadata } : {}),
       };
-      if (cur && isDeepStrictEqual(stateOf(next), stateOf(cur))) {
+      if (cur && !cur.retired && isDeepStrictEqual(stateOf(next), stateOf(cur))) {
         if (v("feedNoChangeEvent")) {
           const record = resources.get(id).revs.at(-1);
           feed.push({
@@ -531,7 +537,10 @@ export async function startReference({ variant } = {}) {
       if (name && current(name) && name !== id)
         fail(409, "identity-taken", `The name ${name} is a resource's id`);
       const txn = randomUUID();
-      const rep = commit(id, next, cur ? "updated" : "created", req, p, "create", txn);
+      const reviving = revive && cur?.retired === true;
+      const rep = reviving
+        ? commit(id, next, "created", req, p, "revive", txn)
+        : commit(id, next, cur ? "updated" : "created", req, p, "create", txn);
       if (name && !bound)
         commit(
           `sys/aliases/${name}`,
@@ -586,7 +595,7 @@ export async function startReference({ variant } = {}) {
         };
         const patched = merge
           ? { ...doc, body: { ...doc.body, ...ops.body } }
-          : applyPatch(doc, ops, fail);
+          : applyPatch(doc, ops, fail, v("patchTestIgnored"));
         const next = { ...patched, body: withReadonly(patched.body) };
         if (isDeepStrictEqual(stateOf(next), stateOf(cur)))
           return { status: 200, body: cur.id, headers: { ETag: `"${cur.id.rev}"` } };
@@ -602,7 +611,7 @@ export async function startReference({ variant } = {}) {
         body: shown.body,
         ...(cur.metadata ? { metadata: cur.metadata } : {}),
       };
-      const patched = applyPatch(doc, ops, fail);
+      const patched = applyPatch(doc, ops, fail, v("patchTestIgnored"));
       if (!patched.body || typeof patched.body !== "object" || Array.isArray(patched.body))
         fail(400, "invalid-parameter", "The patched representation has no body");
       for (const k of [...READONLY_BODY, ...COMPUTED_BODY]) {
@@ -1310,7 +1319,7 @@ function encodeId(id) {
 }
 
 // RFC 6902 over the root-addressed representation.
-function applyPatch(doc, ops, fail) {
+function applyPatch(doc, ops, fail, ignoreTest = false) {
   const out = structuredClone(doc);
   const parts = (ptr) =>
     ptr === ""
@@ -1366,7 +1375,7 @@ function applyPatch(doc, ops, fail) {
       const [parent, key] = parentOf(op.path);
       parent[key] = value;
     } else if (op.op === "test") {
-      if (!isDeepStrictEqual(read(op.path), op.value))
+      if (!ignoreTest && !isDeepStrictEqual(read(op.path), op.value))
         fail(412, "precondition-failed", "test failed");
     } else fail(400, "malformed-request", `Unknown op ${op.op}`);
   }
