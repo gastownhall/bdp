@@ -662,6 +662,14 @@ The call returns `200` with one `BatchResult` per item, keyed by `id`. The HTTP 
 
 A failing item's `outcome` is the `fault`, `failure` or `canceled` arm (`{"kind":"fault","problem":…}`), because `batch`, like `call`, reports each result as an `Outcome`. This differs from a direct `fn` or primitive call, which faults out-of-band as a bare `Problem` with no `Outcome` envelope.
 
+
+#### Plans
+
+`batch` is being replaced by `batch/run`, a plan runner where an item can use an earlier item's
+result (gastownhall/bdp#738). Nobody has implemented `batch`, so nothing migrates. The replacement is
+developed in its own package, a peer of this one: `batch` (`specs/src/packages/batch/batch.lumen.md`),
+section *Plans: items that use earlier results*. `batch` above is retired when the replacement lands.
+
 ### §2.5 `count`
 
 #### `count`
