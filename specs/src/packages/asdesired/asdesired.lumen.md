@@ -2862,7 +2862,9 @@ The CLI word for an issue's type. Each names the `issue` type of the same name: 
 
 ```lumen!
 ---: The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).
-type issue.IssueType = "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "spike" | "story" | "milestone" | "message" | "molecule" | "gate" | "event"
+type issue.IssueType =
+  "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "spike" | "story" | "milestone"
+  | "message" | "molecule" | "gate" | "event"
 ```
 
 #### `DependencyType`
@@ -2871,7 +2873,10 @@ The CLI word for a dependency's type. Each names the `issue` relationship type o
 
 ```lumen!
 ---: The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/Blocks`).
-type issue.DependencyType = "blocks" | "conditional-blocks" | "waits-for" | "parent-child" | "related" | "discovered-from" | "replies-to" | "relates-to" | "duplicates" | "supersedes" | "authored-by" | "assigned-to" | "approved-by" | "attests" | "tracks" | "until" | "caused-by" | "validates" | "delegated-from"
+type issue.DependencyType =
+  "blocks" | "conditional-blocks" | "waits-for" | "parent-child" | "related" | "discovered-from"
+  | "replies-to" | "relates-to" | "duplicates" | "supersedes" | "authored-by" | "assigned-to"
+  | "approved-by" | "attests" | "tracks" | "until" | "caused-by" | "validates" | "delegated-from"
 ```
 
 #### `DepDirection`

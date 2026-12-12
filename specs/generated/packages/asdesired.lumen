@@ -1636,10 +1636,15 @@ type Priority is integer
 type IssueStatus is string
 
 /// description: The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).
-type IssueType = "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "spike" | "story" | "milestone" | "message" | "molecule" | "gate" | "event"
+type IssueType =
+  "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "spike" | "story" | "milestone"
+  | "message" | "molecule" | "gate" | "event"
 
 /// description: The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/Blocks`).
-type DependencyType = "blocks" | "conditional-blocks" | "waits-for" | "parent-child" | "related" | "discovered-from" | "replies-to" | "relates-to" | "duplicates" | "supersedes" | "authored-by" | "assigned-to" | "approved-by" | "attests" | "tracks" | "until" | "caused-by" | "validates" | "delegated-from"
+type DependencyType =
+  "blocks" | "conditional-blocks" | "waits-for" | "parent-child" | "related" | "discovered-from"
+  | "replies-to" | "relates-to" | "duplicates" | "supersedes" | "authored-by" | "assigned-to"
+  | "approved-by" | "attests" | "tracks" | "until" | "caused-by" | "validates" | "delegated-from"
 
 /// description: Which way to walk dependencies: `down` to what an issue depends on, `up` to what depends on it.
 type DepDirection = "down" | "up" | "both"
