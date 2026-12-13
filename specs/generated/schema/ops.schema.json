@@ -7,6 +7,7 @@
       "type": "object",
       "properties": {
         "status": {
+          "description": "`ok`, `degraded` or `down` (see [[#health-status]]).",
           "enum": [
             "ok",
             "degraded",
@@ -14,11 +15,13 @@
           ]
         },
         "timings": {
+          "description": "Optional milliseconds per stage, keyed by stage name (resolve, open, query).",
           "type": "object",
           "properties": {},
           "additionalProperties": true
         },
         "detail": {
+          "description": "Optional human-readable explanation, typically of why the status is not `ok`.",
           "type": "string"
         }
       },
@@ -36,12 +39,15 @@
       "type": "object",
       "properties": {
         "key": {
+          "description": "The entry's `ConfigKey`.",
           "$ref": "#/$defs/ConfigKey"
         },
         "value": {
+          "description": "The value, always a string.",
           "type": "string"
         },
         "source": {
+          "description": "Where the effective value comes from: the scope itself (the default), or a client-side override.",
           "enum": [
             "scope",
             "client"
@@ -60,9 +66,11 @@
       "type": "object",
       "properties": {
         "reclaimedBytes": {
+          "description": "Bytes reclaimed, when the engine can measure it.",
           "type": "integer"
         },
         "phases": {
+          "description": "One entry per phase of the sweep. Each phase names what it did and whether it was skipped.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/MaintenancePhase"
@@ -79,13 +87,16 @@
       "type": "object",
       "properties": {
         "name": {
+          "description": "The phase, in the engine's own terms (for example a GC pass or a log compaction).",
           "type": "string"
         },
         "skipped": {
+          "description": "True when the phase was skipped.",
           "type": "boolean",
           "default": false
         },
         "detail": {
+          "description": "Optional human-readable account of what the phase did.",
           "type": "string"
         }
       },
@@ -99,18 +110,23 @@
       "type": "object",
       "properties": {
         "purged": {
+          "description": "Resources removed.",
           "type": "integer"
         },
         "dependencies": {
+          "description": "Dependency edges removed with them.",
           "type": "integer"
         },
         "annotations": {
+          "description": "Annotations removed with them.",
           "type": "integer"
         },
         "events": {
+          "description": "Events removed with them.",
           "type": "integer"
         },
         "pinnedSkipped": {
+          "description": "Resources that matched but were pinned, and so were kept.",
           "type": "integer"
         }
       },
@@ -124,6 +140,7 @@
       "type": "object",
       "properties": {
         "corrected": {
+          "description": "How many projection rows were corrected, or would be under `dryRun`.",
           "type": "integer"
         }
       },

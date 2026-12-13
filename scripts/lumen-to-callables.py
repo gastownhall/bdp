@@ -751,9 +751,38 @@ type_filter_flags = {t['type']: {f['flag'] for prop in t['properties']
                                  for f in prop.get('metadata', {}).get('extern', {}).get('cli', {}).get('filters', [])}
                      for t in type_hints}
 
+# Short flags count in `cli-flag-clash` too (#912): `-s` is one flag however it was declared.
+def own_shorts(op):
+    """The short flags an operation's command has: each parameter's `short` hint. Two parameters
+    with the same short fail the build."""
+    shorts = {}
+    for prm in op['params']:
+        raw = _hint(op, prm['name'], 'short')
+        if not raw:
+            continue
+        sh = hint_value('short', raw, f"operation {op['name']}")
+        if sh in shorts:
+            fail(f"operation {op['name']}: `-{sh}` comes from both `{shorts[sh]}` and `{prm['name']}`")
+        shorts[sh] = prm['name']
+    return shorts
+
+type_filter_shorts = {}
+for t in type_hints:
+    shorts = {}
+    for prop in t['properties']:
+        for f in prop.get('metadata', {}).get('extern', {}).get('cli', {}).get('filters', []):
+            if 'short' not in f:
+                continue
+            sh = str(f['short'])
+            if sh in shorts:
+                fail(f"type {t['type']}: filter short `-{sh}` is on both `--{shorts[sh]}` and `--{f['flag']}`")
+            shorts[sh] = f['flag']
+    type_filter_shorts[t['type']] = shorts
+
 modes = {}
 for op in ops:
     flags = own_flags(op)
+    shorts = own_shorts(op)
     stdin = [prm['name'] for prm in op['params'] if _hint(op, prm['name'], 'source')
              and hint_value('source', _hint(op, prm['name'], 'source'), op['name']).get('stdin')]
     if len(stdin) > 1:
@@ -768,6 +797,10 @@ for op in ops:
         clash = sorted(type_filter_flags.get(frm.rsplit('/', 1)[-1], set()) & set(flags))
         if clash:
             fail(f"operation {op['name']}: filter flags of `{frm}` clash with its own flags: {', '.join(clash)}")
+        tshorts = type_filter_shorts.get(frm.rsplit('/', 1)[-1], {})
+        for sh in sorted(set(tshorts) & set(shorts)):
+            fail(f"operation {op['name']}: `-{sh}` comes from both `{shorts[sh]}` and the filter "
+                 f"`--{tshorts[sh]}` of `{frm}`")
     if 'modeOf' in op['op_hints']:
         raw, line = op['op_hints']['modeOf']
         mo = hint_value('modeOf', raw, f"line {line}")
