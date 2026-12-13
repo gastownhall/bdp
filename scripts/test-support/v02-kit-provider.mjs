@@ -54,7 +54,7 @@ export async function serveFixture(mutation = "none") {
   if (mutation === "read-write")
     Object.assign(caps.core, {
       create: { serverAllocatesId: true, clientProposedId: true, idempotencyKey: false },
-      put: { ifRevision: true, ifAbsent: true, precondition: false, revive: false },
+      put: { ifRevision: true, ifAbsent: true, ifPresent: false, precondition: false, revive: false },
       patch: { ifRevision: true, precondition: false },
       delete: { ifRevision: true, precondition: false, dryRun: false },
       import: { historyRestore: false },

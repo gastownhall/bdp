@@ -264,7 +264,7 @@ const capabilityRecords = {
   }, // core.lumen.md#EnumerateCaps
   pull: { sse: "bool", jsonl: "bool", filter: "bool", selector: "bool" }, // core.lumen.md#PullCaps
   create: { serverAllocatesId: "bool", clientProposedId: "bool", idempotencyKey: "bool" }, // core.lumen.md#CreateCaps
-  put: { ifRevision: "bool", ifAbsent: "bool", precondition: "bool", revive: "bool" }, // core.lumen.md#PutCaps
+  put: { ifRevision: "bool", ifAbsent: "bool", ifPresent: "bool", precondition: "bool", revive: "bool" }, // core.lumen.md#PutCaps
   patch: { ifRevision: "bool", precondition: "bool" }, // core.lumen.md#PatchCaps
   delete: {
     ifRevision: "bool",
