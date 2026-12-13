@@ -12,6 +12,11 @@
  * A member with a DEFAULT (`m: T = v`) is never `required` either (#875, Lumen's rule B5): a
  * writer who omits it gets the default. Red/green: drop `opt = True` from the default branch of
  * parse_field and the defaulted-member assertions fail.
+ *
+ * A member's description (`---:`, lowered to `/// description:`) is its property's `description`
+ * (#886, core Appendix C). Red/green: stop carrying `field_desc` in parse_decls and the
+ * description assertions fail; compare redeclared members with their descriptions and the
+ * refinement assertion fails.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -94,4 +99,69 @@ test("the shipped core schema does not require isType.match (#875)", () => {
   assert.ok("match" in isType.properties, "match is still a property");
   assert.equal(isType.properties.match.default, "is-a");
   assert.equal((isType.required ?? []).includes("match"), false);
+});
+
+const DESCRIBED = `## Base
+/// description: demo base record
+type Base {
+  /// description: Where it lives, with a comma, a {brace} and "quotes".
+  where: string,
+  /// description: How many.
+  /// jsonschema = { minimum = 0 }
+  count: integer,
+  plain?: string
+}
+
+## Child
+/// description: demo refinement redeclaring a base member
+type Child is Base {
+  /// description: Where the child lives.
+  where: string
+}
+
+## Pick
+/// description: demo union with a described inline arm
+type Pick is union {
+  /// description: The first arm.
+  first { a: string }
+  second { b: string }
+}
+`;
+
+test("a member's description is its property's description (#886)", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "described-"));
+  writeFileSync(path.join(dir, "f.lumen"), DESCRIBED);
+  execFileSync("python3", [generator, path.join(dir, "f.lumen"), path.join(dir, "f.json")]);
+  const defs = JSON.parse(readFileSync(path.join(dir, "f.json"), "utf8")).$defs;
+  assert.equal(
+    defs.Base.properties.where.description,
+    'Where it lives, with a comma, a {brace} and "quotes".',
+  );
+  assert.equal(defs.Base.properties.count.description, "How many.");
+  assert.equal(defs.Base.properties.count.minimum, 0, "a jsonschema attribute still applies");
+  assert.equal("description" in defs.Base.properties.plain, false);
+  assert.deepEqual(
+    defs.Child.properties.where,
+    { description: "Where the child lives.", type: "string" },
+    "a redeclared member that differs only in its description is one member, not an allOf",
+  );
+  assert.equal(defs.Child.properties.count.description, "How many.", "inherited with its base's");
+  assert.equal(defs.Pick.oneOf.length, 2, "a described union arm still lowers");
+});
+
+test("the shipped core schema carries member descriptions (#886)", () => {
+  const core = JSON.parse(
+    readFileSync(new URL("../specs/generated/schema/core.schema.json", import.meta.url), "utf8"),
+  );
+  assert.equal(
+    core.$defs.ChangeEnvelope.properties.ordinal.description,
+    "Position in the changefeed, assigned on append.",
+  );
+  // a narrowing keeps both constraints in an allOf, and its description beside it, not in a branch
+  const rev = core.$defs.unpinned.properties.rev;
+  assert.equal(typeof rev.description, "string");
+  assert.equal(
+    rev.allOf.some((b) => "description" in b),
+    false,
+  );
 });

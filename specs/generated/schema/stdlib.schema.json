@@ -11,6 +11,7 @@
       "type": "object",
       "properties": {
         "target": {
+          "description": "The annotated resource, as a soft reference.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         }
       },
@@ -24,15 +25,19 @@
       "type": "object",
       "properties": {
         "target": {
+          "description": "The annotated resource, as a soft reference.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "body": {
+          "description": "The comment text.",
           "type": "string"
         },
         "author": {
+          "description": "Computed: the creating actor, projected from the Comment's provenance. It is not a write input.",
           "type": "string"
         },
         "inReplyTo": {
+          "description": "Optional: a soft reference to the parent comment.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         }
       },
@@ -47,9 +52,11 @@
       "type": "object",
       "properties": {
         "target": {
+          "description": "The annotated resource, as a soft reference.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "name": {
+          "description": "The tag. Together with `target`, it is the natural key, which 0.2.3 enforces with a package-layer upsert guard (§1.2).",
           "type": "string"
         }
       },
@@ -176,12 +183,15 @@
       "type": "object",
       "properties": {
         "resource": {
+          "description": "The matched resource.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "score": {
+          "description": "Its relevance: higher is better. The scale is set by the service and is comparable only within one response.",
           "type": "number"
         },
         "snippet": {
+          "description": "An optional highlighted excerpt.",
           "type": "string"
         }
       },
@@ -196,9 +206,11 @@
       "type": "object",
       "properties": {
         "resource": {
+          "description": "The resource.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "depth": {
+          "description": "The fewest hops from any root at which it was found.",
           "type": "integer"
         }
       },
@@ -213,15 +225,19 @@
       "type": "object",
       "properties": {
         "edge": {
+          "description": "The edge resource.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "type": {
+          "description": "Its type path.",
           "$ref": "core.schema.json#/$defs/PathString"
         },
         "source": {
+          "description": "Its source endpoint.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "target": {
+          "description": "Its target endpoint.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         }
       },
@@ -261,12 +277,15 @@
       "type": "object",
       "properties": {
         "id": {
+          "description": "A caller label, echoed on the matching result.",
           "type": "string"
         },
         "op": {
+          "description": "The op to run: a primitive name like `create`, `patch` or `delete`, or an operation path like `issue/claim`.",
           "$ref": "core.schema.json#/$defs/PathString"
         },
         "arguments": {
+          "description": "Its inputs, in the same name/value shape as [[core.lumen#Request]].",
           "type": "array",
           "items": {
             "type": "object",
@@ -296,9 +315,11 @@
       "type": "object",
       "properties": {
         "id": {
+          "description": "The item's caller label.",
           "type": "string"
         },
         "outcome": {
+          "description": "How the item settled.",
           "$ref": "core.schema.json#/$defs/Outcome"
         }
       },
@@ -313,12 +334,14 @@
       "type": "object",
       "properties": {
         "found": {
+          "description": "The resolved hits, in request order.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/ShowManyHit"
           }
         },
         "missing": {
+          "description": "The refs that did not resolve — absent, or retired (unpinned).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/MissingRef"
@@ -336,9 +359,11 @@
       "type": "object",
       "properties": {
         "ref": {
+          "description": "The ref the caller passed (an alias name is preserved here, though `resource.id` is the canonical target).",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "resource": {
+          "description": "The resolved representation, projected by `select`.",
           "$ref": "core.schema.json#/$defs/rep"
         }
       },
@@ -353,9 +378,11 @@
       "type": "object",
       "properties": {
         "ref": {
+          "description": "The ref that did not resolve.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "retired": {
+          "description": "True when the target is retired (a tombstone, unpinned 410).",
           "type": "boolean"
         }
       },
@@ -369,6 +396,7 @@
       "type": "object",
       "properties": {
         "value": {
+          "description": "The entry's value, opaque text. The key is the resource `id`.",
           "type": "string"
         }
       },
@@ -382,12 +410,14 @@
       "type": "object",
       "properties": {
         "members": {
+          "description": "The duplicates.",
           "type": "array",
           "items": {
             "$ref": "core.schema.json#/$defs/ResourceRef"
           }
         },
         "contentKey": {
+          "description": "Optionally, the shared content key.",
           "type": "string"
         }
       },
@@ -401,15 +431,19 @@
       "type": "object",
       "properties": {
         "a": {
+          "description": "One resource of the pair.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "b": {
+          "description": "The other.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "score": {
+          "description": "How similar they are.",
           "type": "number"
         },
         "reason": {
+          "description": "Optionally, why they were judged similar.",
           "type": "string"
         }
       },
@@ -425,9 +459,11 @@
       "type": "object",
       "properties": {
         "resource": {
+          "description": "The resource checked.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "findings": {
+          "description": "What is wrong, such as missing sections or warnings.",
           "type": "array",
           "items": {
             "type": "string"
@@ -445,9 +481,11 @@
       "type": "object",
       "properties": {
         "ref": {
+          "description": "The target this outcome is for.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "status": {
+          "description": "`deleted` (tombstone minted), `would-delete` (a `dryRun` projection of a real retirement).",
           "enum": [
             "deleted",
             "would-delete",
@@ -457,15 +495,18 @@
           ]
         },
         "rev": {
+          "description": "The tombstone revision — minted now on `deleted`.",
           "$ref": "core.schema.json#/$defs/Rev"
         },
         "retired": {
+          "description": "Every id retired for this target — the target itself plus, under `cascade`.",
           "type": "array",
           "items": {
             "$ref": "core.schema.json#/$defs/ResourceRef"
           }
         },
         "reason": {
+          "description": "Why, when `blocked`, `skipped`, or `not-found` (e.g. `referential-integrity` for a restricted cascade).",
           "type": "string"
         }
       },
