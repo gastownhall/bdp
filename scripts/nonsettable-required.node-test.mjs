@@ -8,6 +8,10 @@
  * member keeps its declared optionality; `initOnly` is settable (on create) and stays required.
  *
  * Red/green: drop NON_SETTABLE from parse_field and the computed/readonly assertions fail.
+ *
+ * A member with a DEFAULT (`m: T = v`) is never `required` either (#875, Lumen's rule B5): a
+ * writer who omits it gets the default. Red/green: drop `opt = True` from the default branch of
+ * parse_field and the defaulted-member assertions fail.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -57,4 +61,37 @@ test("the shipped core schema no longer requires BeadType.supertypes", () => {
     (s) => s.required ?? [],
   );
   assert.equal(required.includes("supertypes"), false);
+});
+
+const DEFAULTED = `## Opts
+/// description: demo record with defaulted members
+type Opts = {
+  name:    string,
+  mode:    "a" | "b" = "a",
+  limit:   integer = 10,
+  marker:  string | null = null
+}
+`;
+
+test("a member with a default is never required, and keeps its default (#875)", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "defaulted-"));
+  writeFileSync(path.join(dir, "f.lumen"), DEFAULTED);
+  execFileSync("python3", [generator, path.join(dir, "f.lumen"), path.join(dir, "f.json")]);
+  const opts = JSON.parse(readFileSync(path.join(dir, "f.json"), "utf8")).$defs.Opts;
+  assert.deepEqual(opts.required, ["name"]);
+  assert.equal(opts.properties.mode.default, "a");
+  assert.equal(opts.properties.limit.default, 10);
+});
+
+test("the shipped core schema does not require isType.match (#875)", () => {
+  const core = JSON.parse(
+    readFileSync(new URL("../specs/generated/schema/core.schema.json", import.meta.url), "utf8"),
+  );
+  const isType = core.$defs.listCondition.oneOf.find(
+    (arm) => arm.properties?.kind?.const === "is-type",
+  );
+  assert.ok(isType, "listCondition has an is-type arm");
+  assert.ok("match" in isType.properties, "match is still a property");
+  assert.equal(isType.properties.match.default, "is-a");
+  assert.equal((isType.required ?? []).includes("match"), false);
 });

@@ -154,8 +154,7 @@
           },
           "required": [
             "kind",
-            "edge",
-            "direction"
+            "edge"
           ],
           "additionalProperties": false
         }
