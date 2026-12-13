@@ -126,6 +126,10 @@ bd looks an operation up by package and name, never by bare name, because `creat
 6. **Creating several issues from a file.** `issue/create`'s `file` (one issue per `##` heading) answers one `rep`, and a remote service can't read a client's file. It wants a bulk form that takes the parsed records and answers every result; that waits on Rachel's batch design, like `createGraph`.
 7. **Moves out of `stdlib`** the council found (2026-12-12): `show.current`, `graph`'s lifecycle flags, `link`'s `DependencyType`, `dep/relate`, `children`'s parent-child relation, `lint` and `types.sections`, export's and import's bd policies, and `search`'s sort names. Each is issue meaning in a generic operation. They go with the dependency pass, which settles which relationships are generic.
 8. **`bd edit` and the round-trip rule.** Two requests around the editor (*One command, one round trip*). Either that is accepted as the interactive exception, or `edit` goes.
+9. **Where type registrations live on the wire.** Today they're type metadata (`bdp.create`, `bdp.update`), which `reflect` would carry once the catalog exports type metadata (Rachel has that generator change). The alternative is a computed field on Core's `BeadType`, which is a Core change through Lydia. bdp-rs reads the metadata in the meantime.
+10. **The query language's contract.** `stdlib/query` takes `q` as text the service parses, with no grammar specified. Donna's original design was a DU that takes text or an AST. The same question about the old AST format comes up for batch. Deferred to a CATR (Donna, 2026-12-12).
+11. **Registered creates for `Gate` and `Event`.** `issue/gate/create` has its own command and parameters, and `bd create --type event` takes event-only flags. Either each type registers its own create (`bd create gate …`), or they stay as they are, beside `issue/create`.
+12. **`limit: 0`.** In Core and stdlib it means "no items; open the channel". bd uses it for "no limit" on `ready`, `history`, `events tail`, `export`, `dep cycles` and `purge`. Deferred to a CATR (Donna, 2026-12-12).
 
 ## How to read a section
 
