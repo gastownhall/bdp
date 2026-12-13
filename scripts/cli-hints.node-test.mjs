@@ -1,13 +1,15 @@
 /**
  * Guard for the CLI hints in the generated callables (`scripts/lumen-to-callables.py`, bdp#699).
  *
- * Donna ruled (2026-12-11) that an operation's CLI hints hang off its Operation bead's `metadata`,
- * at `metadata.extern.cli`: `name`, `aliases`, `hidden`, `mount` (from the package front matter),
- * and `parameters` keyed by parameter name. Each catalog entry carries that block, so a service
- * loads it into the bead and a CLI renders from it.
+ * Hints sit where bdp-cli §6.1 puts them (bdp#873, Donna 2026-12-11). An operation's own hints are
+ * on its Operation bead's `metadata.extern.cli`: `name`, `aliases`, `hidden`, `modeOf`, and `mount`
+ * (from the package front matter). A parameter's are on that parameter's own
+ * `metadata.extern.cli`, in the catalog entry's `parameters` list.
  *
- * A record's field hints go on its BeadType bead's `metadata.extern.cli.properties`, keyed by
- * property name, in the catalog's `types` list. `mount` is on every operation.
+ * A record's field hints go on each property's own `metadata.extern.cli`, in the catalog's `types`
+ * list, which lists every property of a hinted record with its `about`. `mount` is on every
+ * operation. Every operation, parameter, type and property carries its declared `about` verbatim,
+ * and there is no derived `summary`.
  *
  * Two directions are checked against the committed packages:
  *   - every `extern.cli.*` hint the source declares on an operation, a parameter or a record field
@@ -101,6 +103,20 @@ function sourceHints(pkg) {
   return out.sort();
 }
 
+/** A catalog entry's parameter hints, by parameter name (each from its own `metadata.extern.cli`). */
+function paramHints(c) {
+  return Object.fromEntries(
+    c.parameters.filter((p) => p.metadata).map((p) => [p.name, p.metadata.extern.cli]),
+  );
+}
+
+/** A catalog type's property hints, by property name. */
+function propHints(t) {
+  return Object.fromEntries(
+    t.properties.filter((p) => p.metadata).map((p) => [p.name, p.metadata.extern.cli]),
+  );
+}
+
 /** The hints the committed catalog emits, as the same paths. */
 function emittedHints(pkg) {
   const catalog = JSON.parse(
@@ -108,18 +124,16 @@ function emittedHints(pkg) {
   );
   const out = [];
   for (const t of catalog.types ?? []) {
-    for (const [p, hs] of Object.entries(t.metadata.extern.cli.properties))
-      for (const hk of Object.keys(hs)) out.push(`type:${t.type}.properties.${p}.${hk}`);
+    for (const p of t.properties)
+      for (const hk of Object.keys(p.metadata?.extern?.cli ?? {}))
+        out.push(`type:${t.type}.properties.${p.name}.${hk}`);
   }
   for (const c of catalog.callables) {
-    const cli = c.metadata?.extern?.cli ?? {};
-    for (const [k, v] of Object.entries(cli)) {
-      if (k === "mount") continue;
-      if (k === "parameters") {
-        for (const [p, hs] of Object.entries(v))
-          for (const hk of Object.keys(hs)) out.push(`${c.operation}.parameters.${p}.${hk}`);
-      } else out.push(`${c.operation}.${k}`);
-    }
+    for (const k of Object.keys(c.metadata?.extern?.cli ?? {}))
+      if (k !== "mount") out.push(`${c.operation}.${k}`);
+    for (const p of c.parameters)
+      for (const hk of Object.keys(p.metadata?.extern?.cli ?? {}))
+        out.push(`${c.operation}.parameters.${p.name}.${hk}`);
   }
   return out.sort();
 }
@@ -184,18 +198,12 @@ test("a well-formed block lowers with typed defaults and the front-matter mount"
   ]);
   const [c] = JSON.parse(readFileSync(path.join(dir, "p.json"), "utf8")).callables;
   assert.deepEqual(c.metadata, {
-    extern: {
-      cli: {
-        name: "dep add",
-        aliases: ["/p/link", "/link"],
-        mount: "/p",
-        parameters: {
-          id: { positional: 0 },
-          priority: { short: "p", default: 2 },
-          dryRun: { flag: "dry-run", default: false },
-        },
-      },
-    },
+    extern: { cli: { name: "dep add", aliases: ["/p/link", "/link"], mount: "/p" } },
+  });
+  assert.deepEqual(paramHints(c), {
+    id: { positional: 0 },
+    priority: { short: "p", default: 2 },
+    dryRun: { flag: "dry-run", default: false },
   });
 });
 
@@ -217,7 +225,10 @@ test("an operation with no hints still carries mount; a field hint lands on its 
   assert.deepEqual(catalog.types, [
     {
       type: "Thing",
-      metadata: { extern: { cli: { properties: { priority: { short: "p", default: 2 } } } } },
+      properties: [
+        { name: "priority", metadata: { extern: { cli: { short: "p", default: 2 } } } },
+        { name: "plain" },
+      ],
     },
   ]);
 });
@@ -401,14 +412,14 @@ test("modeOf, filters and source lower into the catalog", () => {
   const byPath = Object.fromEntries(catalog.callables.map((c) => [c.path, c]));
   assert.equal(byPath["p/makeMany"].cli, undefined, "a mode has no command of its own");
   assert.deepEqual(byPath["p/makeMany"].metadata.extern.cli.modeOf, { of: "p/make", flag: "many" });
-  assert.deepEqual(byPath["p/makeMany"].metadata.extern.cli.parameters.plan.source, {
+  assert.deepEqual(paramHints(byPath["p/makeMany"]).plan.source, {
     file: "many",
     stdin: true,
   });
-  assert.deepEqual(byPath["p/find"].metadata.extern.cli.parameters.where.filters, {
+  assert.deepEqual(paramHints(byPath["p/find"]).where.filters, {
     from: "p/Thing",
   });
-  assert.deepEqual(catalog.types[0].metadata.extern.cli.properties.n.filters, [
+  assert.deepEqual(propHints(catalog.types[0]).n.filters, [
     { flag: "min", arm: "compare", op: "ge" },
     { flag: "unset", arm: "missing" },
     { flag: "any-of", arm: "contains-any" },
@@ -655,7 +666,7 @@ test("a parameter's aliases are extra flags for it", () => {
     "/// description: Close.\noperation p.close(\n  /// extern.cli.aliases: [comment, resolution]\n  reason?: string\n) -> any\n",
   );
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(catalog.callables[0].metadata.extern.cli.parameters.reason, {
+  assert.deepEqual(paramHints(catalog.callables[0]).reason, {
     aliases: ["comment", "resolution"],
   });
 });
@@ -863,4 +874,73 @@ test("distinct short flags from parameters and filters are accepted (#912)", () 
     ),
   );
   assert.equal(r.status, 0, r.stderr);
+});
+
+// bdp#873 Q3 (Donna 2026-12-11): the catalog carries each declaration's full `about`, verbatim, and
+// no derived `summary`. Red/green: emit `summary` again, or drop the parameter `about` capture, and
+// this fails.
+test("operations, parameters, types and properties carry their about; no summary", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "cli-hints-about-"));
+  writeFileSync(
+    path.join(dir, "p.lumen"),
+    [
+      "module p {",
+      "/// description: Make a thing. It takes a while, and the second sentence stays.",
+      "command make(",
+      "    /// description: The thing's name.",
+      "    /// extern.cli.positional: 0",
+      "    name: string,",
+      "    opts?: {",
+      "      /// description: A nested field, not a parameter.",
+      "      name?: string",
+      "    },",
+      "    plain?: bool",
+      "  ) -> any",
+      "/// description: A thing.",
+      "type Thing is Bead {",
+      "  /// description: How big it is.",
+      "  /// extern.cli.short: s",
+      "  size: integer,",
+      "  /// description: A note.",
+      "  note?: string",
+      "}",
+      "}",
+      "",
+    ].join("\n"),
+  );
+  execFileSync("python3", [generator, path.join(dir, "p.lumen"), path.join(dir, "p.json")]);
+  const catalog = JSON.parse(readFileSync(path.join(dir, "p.json"), "utf8"));
+  const [c] = catalog.callables;
+  assert.equal(c.about, "Make a thing. It takes a while, and the second sentence stays.");
+  assert.equal("summary" in c, false);
+  assert.deepEqual(
+    c.parameters.map((p) => [p.name, p.about]),
+    [
+      ["name", "The thing's name."],
+      ["opts", undefined],
+      ["plain", undefined],
+    ],
+  );
+  assert.deepEqual(catalog.types, [
+    {
+      type: "Thing",
+      about: "A thing.",
+      properties: [
+        { name: "size", about: "How big it is.", metadata: { extern: { cli: { short: "s" } } } },
+        { name: "note", about: "A note." },
+      ],
+    },
+  ]);
+});
+
+test("no committed catalog carries a summary, and every operation carries its about", () => {
+  for (const pkg of ["issue", "memory", "ops", "stdlib"]) {
+    const catalog = JSON.parse(
+      readFileSync(path.join(root, `specs/generated/callables/${pkg}.callables.json`), "utf8"),
+    );
+    for (const c of catalog.callables) {
+      assert.equal("summary" in c, false, `${c.path} has a summary`);
+      assert.equal(typeof c.about, "string", `${c.path} has no about`);
+    }
+  }
 });

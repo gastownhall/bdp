@@ -1960,12 +1960,15 @@
         "transaction",
         "subject"
       ],
-      "additionalProperties": true
+      "additionalProperties": false
     },
     "Created": {
       "description": "A resource admitted. Full post-image; its provenance is the representation's provenance.",
       "type": "object",
       "properties": {
+        "kind": {
+          "const": "created"
+        },
         "ordinal": {
           "$ref": "#/$defs/Ordinal"
         },
@@ -2001,18 +2004,22 @@
         }
       },
       "required": [
+        "kind",
         "ordinal",
         "at",
         "transaction",
         "subject",
         "representation"
       ],
-      "additionalProperties": true
+      "additionalProperties": false
     },
     "Updated": {
       "description": "A resource changed.",
       "type": "object",
       "properties": {
+        "kind": {
+          "const": "updated"
+        },
         "ordinal": {
           "$ref": "#/$defs/Ordinal"
         },
@@ -2048,18 +2055,22 @@
         }
       },
       "required": [
+        "kind",
         "ordinal",
         "at",
         "transaction",
         "subject",
         "content"
       ],
-      "additionalProperties": true
+      "additionalProperties": false
     },
     "Deleted": {
       "description": "A resource retired — the tombstone. No post-image, so provenance is explicit; `subject.rev` is the tombstone revision.",
       "type": "object",
       "properties": {
+        "kind": {
+          "const": "deleted"
+        },
         "ordinal": {
           "$ref": "#/$defs/Ordinal"
         },
@@ -2095,18 +2106,22 @@
         }
       },
       "required": [
+        "kind",
         "ordinal",
         "at",
         "transaction",
         "subject",
         "provenance"
       ],
-      "additionalProperties": true
+      "additionalProperties": false
     },
     "CallEnter": {
       "description": "An operation frame opened — the open boundary of an unsafe call on the changefeed.",
       "type": "object",
       "properties": {
+        "kind": {
+          "const": "call-enter"
+        },
         "ordinal": {
           "$ref": "#/$defs/Ordinal"
         },
@@ -2133,17 +2148,21 @@
         }
       },
       "required": [
+        "kind",
         "ordinal",
         "at",
         "transaction",
         "operation"
       ],
-      "additionalProperties": true
+      "additionalProperties": false
     },
     "CallLeave": {
       "description": "An operation frame closed — the close boundary of an unsafe call.",
       "type": "object",
       "properties": {
+        "kind": {
+          "const": "call-leave"
+        },
         "ordinal": {
           "$ref": "#/$defs/Ordinal"
         },
@@ -2170,12 +2189,13 @@
         }
       },
       "required": [
+        "kind",
         "ordinal",
         "at",
         "transaction",
         "outcome"
       ],
-      "additionalProperties": true
+      "additionalProperties": false
     },
     "ChangeContent": {
       "description": "The change payload for Updated — full-vs-patch, the encoding axis (orthogonal to lifecycle).",

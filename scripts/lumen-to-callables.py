@@ -2,18 +2,25 @@
 # Lumen pack -> callable catalog (the op/fault coverage surface for conformance).
 #
 # Each `command`/`fn` operation in a pack is a CALLABLE — invoked via the generic
-# `call` primitive at POST /{path}/-/call, not a REST route of its own. This emits a
+# `call` primitive, not a REST route of its own. Its element path (`stdlib/query`) is the
+# member's name, not its call address: installed, it is called at its path from the root,
+# POST /sys/packages/<binding>/<name>/-/call, where <binding> is the binding the package is
+# installed under (the package's name unless the service rebinds it) and <name> is the
+# member's memberName (`query`), which is its element path without the package
+# (core.lumen.md#call, gastownhall/bdp#727). This emits a
 # catalog enumerating every callable with: its element path (the module blocks it is
 # declared in, joined by `/` with its name, or the op's `bdp.path` metadata where present;
-# never read out of prose), cli name, summary,
-# parameters (name / type / required), the success return type, the effect markers
-# (safe/idempotent), and the declared error set (the E of `Result<T, E>`). Types are
-# recorded as their Lumen form (resolvable against the generated schema bundles).
+# never read out of prose), cli name, its `about`, parameters (name / type / required / about /
+# metadata), the success return type, the effect markers (safe/idempotent), and the declared
+# error set (the E of `Result<T, E>`). Types are recorded as their Lumen form (resolvable against
+# the generated schema bundles).
 #
-# Each callable also carries `metadata.extern.cli`: the CLI hints the source declares on the
-# operation and its parameters, in the layout ruled on bdp#699 (Donna 2026-12-11: the hints hang
-# off the Operation bead's `metadata`). A service loads that block into the operation's bead, and
-# a CLI renders from it. `mount` comes from the package source's front matter (MD, argv[3]), since
+# `about` is the declaration's full description, carried verbatim (bdp#873 Q1/Q3, Donna
+# 2026-12-11): there is no derived summary, since a client takes short help from its first
+# sentence. CLI hints sit where bdp-cli §6.1 puts them: an operation's under its own
+# `metadata.extern.cli`, a parameter's under the parameter's own `metadata.extern.cli`, and a
+# record property's under the property's own. A service loads them into the matching
+# declarations, and a CLI renders from them. `mount` comes from the package source's front matter (MD, argv[3]), since
 # Core has no package resource to hang it on (#735). Keys outside the vocabulary, a `default` that
 # does not type-check against its parameter, or non-contiguous positional slots are errors.
 #
@@ -328,12 +335,15 @@ while i < n:
     if om:
         start = i
         body, bdepth = [], 0
-        param_hints, pending = {}, {}
+        param_hints, pending, param_about, pending_about = {}, {}, {}, None
         while i < n:
             ln = src[i]; st = ln.strip()
             ph = HINT_RE.match(ln)
             if ph and body:
                 pending[ph.group(1)] = (ph.group(2), i + 1); i += 1; continue
+            pd = re.match(r'^\s*/// description: ?(.*)$', ln)
+            if pd and body and bdepth == 1:
+                pending_about = pd.group(1).strip(); i += 1; continue
             if body and bdepth <= 0 and (st == '' or st.startswith('///')
                     or st.startswith('//') or OP_RE.match(st)
                     or re.match(r'^(?:abstract\s+)?type\s', st) or re.match(r'^## ', ln)
@@ -347,6 +357,12 @@ while i < n:
                 if not pn:
                     fail(f"line {i + 1}: CLI hints {sorted(pending)} are not followed by a parameter")
                 param_hints[pn.group(1)] = pending; pending = {}
+            if pending_about is not None:
+                # a parameter's `about` is the description directly above it, at the parameter
+                # list's own depth (a nested record's field descriptions belong to that record)
+                if pn:
+                    param_about[pn.group(1)] = pending_about
+                pending_about = None
             bdepth += ln.count('(') + ln.count('[') + ln.count('{') \
                     - ln.count(')') - ln.count(']') - ln.count('}')
             i += 1
@@ -366,7 +382,7 @@ while i < n:
             op_hints['name'] = (json.dumps(cli_name), start + 1)
         ops.append({'markers': om.group(1), 'kind': om.group(2), 'name': op_name,
                     'desc': desc, 'cli': cli_name, 'path': path, 'body': body,
-                    'op_hints': op_hints, 'param_hints': param_hints})
+                    'op_hints': op_hints, 'param_hints': param_hints, 'param_about': param_about})
         desc, cli_name, path_meta, op_hints = None, None, None, {}
         continue
     if s == '' or s.startswith('##') or re.match(r'^(?:abstract\s+)?type\s', s):
@@ -412,8 +428,8 @@ def return_and_errors(ret):
         return success, errors
     return ret, []
 
-# --- the callable element path is the op's `bdp.path` metadata; it is wire, so it is
-# never inferred from prose or defaulted from the op name -----------------------------
+# --- the callable element path is the op's `bdp.path` metadata; it is the member's
+# published name, so it is never inferred from prose or defaulted from the op name -----
 missing = [op['name'] for op in ops if not op['path']]
 if missing:
     sys.exit(f"{src_path}: callable(s) outside any module block and without `bdp.path` metadata: "
@@ -438,8 +454,8 @@ def command_path(v):
 
 
 def cli_hints(op, params):
-    """The operation's `metadata.extern.cli` block: op-level hints, `mount`, and `parameters`
-    keyed by parameter name (only hinted parameters appear)."""
+    """The operation's own `metadata.extern.cli` block (op-level hints and `mount`), and each
+    hinted parameter's hints by name, for that parameter's own `metadata.extern.cli`."""
     out = {}
     for key, (raw, line) in op['op_hints'].items():
         if key not in OP_HINTS:
@@ -455,9 +471,7 @@ def cli_hints(op, params):
         out['mount'] = mount      # on every operation, so placement never depends on other hints
     ps = param_block(f"operation {op['name']}", op['param_hints'],
                      {p['name']: p['type'] for p in params}, 'parameter')
-    if ps:
-        out['parameters'] = ps
-    return out
+    return out, ps
 
 def property_filters(raw, where):
     """G2 on a record property: `[ { flag, arm, op?, short? }, … ]`, `arm` one of Core's
@@ -516,8 +530,8 @@ def param_block(owner, hinted, types, kind):
         fail(f"{owner}: positional slots {sorted(slots)} are not contiguous and unique from 0")
     return ps
 
-# --- type-level hints: a record's field hints go on its BeadType bead's
-# `metadata.extern.cli.properties`, keyed by property name (bdp#699) -----------------------
+# --- type-level hints: a record's field hints go on each property's own `metadata.extern.cli`
+# (bdp-cli §6.1), and the type's own hints on its BeadType bead's `metadata.extern.cli` -------
 TYPE_RE = re.compile(r'^(?:abstract\s+)?type\s+([A-Za-z_]\w*)\b[^{=]*(?:=\s*)?\{\s*$')
 FIELD_RE = re.compile(r'^\s*(?:(?:computed|readonly|initOnly|serviceManaged)\s+)*([A-Za-z_]\w*)\??\s*:\s*(.+?)\s*,?\s*$')
 def parse_flow(raw, where):
@@ -592,6 +606,16 @@ def preceding_hints(k):
         j -= 1
     return hints
 
+def preceding_about(k):
+    """The description in the comment block directly above line k, or None."""
+    j = k - 1
+    while j >= 0 and src[j].strip().startswith('//'):
+        dm = re.match(r'^\s*/// description: ?(.*)$', src[j])
+        if dm:
+            return dm.group(1).strip()
+        j -= 1
+    return None
+
 
 type_hints = []
 i = 0
@@ -601,36 +625,56 @@ while i < n:
         if re.match(r'^(?:abstract\s+)?type\s', src[i].strip()) and preceding_hints(i):
             fail(f"line {i + 1}: CLI type hints {sorted(preceding_hints(i))} go on a record type")
         i += 1; continue
-    own_hints = preceding_hints(i)
+    own_hints, type_about = preceding_hints(i), preceding_about(i)
     tname, fields, hinted, pending, depth = tm.group(1), {}, {}, {}, 1
+    prop_about, pending_about = {}, None
     i += 1
     while i < n and depth > 0:
         ln = src[i]
         hm = HINT_RE.match(ln)
+        pd = re.match(r'^\s*/// description: ?(.*)$', ln)
         if hm:
             pending[hm.group(1)] = (hm.group(2), i + 1)
+        elif pd and depth == 1:
+            pending_about = pd.group(1).strip()
         elif not ln.strip().startswith('//') and ln.strip():
             fm = FIELD_RE.match(ln) if depth == 1 else None
             if fm:
                 fields[fm.group(1)] = split_top(fm.group(2), '=')[0].strip()
                 if pending:
                     hinted[fm.group(1)] = pending
+                if pending_about is not None:
+                    prop_about[fm.group(1)] = pending_about
                 pending = {}
+            pending_about = None
             depth += ln.count('{') - ln.count('}')
         i += 1
     if pending:
         fail(f"type {tname}: CLI hints {sorted(pending)} are not followed by a property")
-    cli = {}
-    if hinted:
-        cli['properties'] = param_block(f"type {tname}", hinted, fields, 'property')
+    cli, props = {}, param_block(f"type {tname}", hinted, fields, 'property') if hinted else {}
     for key, (raw, line) in own_hints.items():
         if key not in TYPE_HINTS:
             fail(f"line {line}: `extern.cli.{key}` is not a type hint (one of {sorted(TYPE_HINTS)})")
-        taken = {f['flag']: f"the filter on `{pn}`" for pn, prop in cli.get('properties', {}).items()
+        taken = {f['flag']: f"the filter on `{pn}`" for pn, prop in props.items()
                  for f in prop.get('filters', [])}
         cli['selectors'] = type_selectors(raw, f"line {line}", tname, fields, taken)
-    if cli:
-        type_hints.append({"type": tname, "metadata": {"extern": {"cli": cli}}})
+    if cli or props:
+        # A hinted record lists every property, in declaration order, with its `about` and, when
+        # hinted, its own `metadata.extern.cli`: a CLI's create and update help needs them all.
+        entry = {"type": tname}
+        if type_about:
+            entry["about"] = type_about
+        entry["properties"] = []
+        for fname in fields:
+            prop = {"name": fname}
+            if fname in prop_about:
+                prop["about"] = prop_about[fname]
+            if fname in props:
+                prop["metadata"] = {"extern": {"cli": props[fname]}}
+            entry["properties"].append(prop)
+        if cli:
+            entry["metadata"] = {"extern": {"cli": cli}}
+        type_hints.append(entry)
 
 # --- checks across operations for the G1/G2/G4 hints (Donna, 2026-12-11) -----------------------
 def dashed(name):
@@ -691,8 +735,8 @@ for other in glob.glob(os.path.join(ROOT, 'specs/generated/packages/*.lumen')):
         tm = TYPE_RE.match(line.strip())
         if tm:
             declared_types.add(f"{name}/{tm.group(1)}")
-type_filter_flags = {t['type']: {f['flag'] for prop in t['metadata']['extern']['cli'].get('properties', {}).values()
-                                 for f in prop.get('filters', [])}
+type_filter_flags = {t['type']: {f['flag'] for prop in t['properties']
+                                 for f in prop.get('metadata', {}).get('extern', {}).get('cli', {}).get('filters', [])}
                      for t in type_hints}
 
 # Short flags count in `cli-flag-clash` too (#912): `-s` is one flag however it was declared.
@@ -713,8 +757,8 @@ def own_shorts(op):
 type_filter_shorts = {}
 for t in type_hints:
     shorts = {}
-    for prop in t['metadata']['extern']['cli'].get('properties', {}).values():
-        for f in prop.get('filters', []):
+    for prop in t['properties']:
+        for f in prop.get('metadata', {}).get('extern', {}).get('cli', {}).get('filters', []):
             if 'short' not in f:
                 continue
             sh = str(f['short'])
@@ -777,14 +821,18 @@ for op in ops:
     if op.get('cli'):
         entry["cli"] = op['cli']
     if op['desc']:
-        # the first sentence, without its full stop (a one-sentence description ends in one)
-        entry["summary"] = op['desc'].split('. ')[0].removesuffix('.')[:140]
+        entry["about"] = op['desc']
+    hints, param_hints = cli_hints(op, params)
+    for prm in params:
+        if prm['name'] in op['param_about']:
+            prm["about"] = op['param_about'][prm['name']]
+        if prm['name'] in param_hints:
+            prm["metadata"] = {"extern": {"cli": param_hints[prm['name']]}}
     entry["parameters"] = params
     if success:
         entry["returns"] = success
     if errors:
         entry["errors"] = errors
-    hints = cli_hints(op, params)
     if hints:
         entry["metadata"] = {"extern": {"cli": hints}}
     catalog["callables"].append(entry)
