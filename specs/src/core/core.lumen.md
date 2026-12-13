@@ -336,7 +336,7 @@ representation, cacheable under its own query-string identity.
 ###### [show-hidden-reads-as-missing] A hidden resource is reported exactly as a missing one
 
 A resource outside the caller's authorization view is reported exactly as a missing one by every
-operation that RESOLVES an existing resource — the reads (`show`/`enumerate`/`revisions`/`pull`) and
+operation that RESOLVES an existing resource — the reads (`show`/`enumerate`/`pull`) and
 the targeted mutates (`patch`/`delete`) — identical status, on every operation and every stream;
 a service never reveals that a hidden resource exists, including through an error only a hidden
 resource could cause. An identity-ASSERTING write follows its own identity rules instead:
@@ -406,7 +406,7 @@ refused too, never read as absent. A `rev` where an unpinned reference is expect
 ###### [unpinned-positions] The listed Stream and resource positions take unpinned references
 
 The unpinned positions are the Stream an `enumerate` reads, the `resource` of `put`, `patch`,
-`delete` and `revisions`, and the stdlib `deleteMany`'s `refs`. Over HTTP the core primitives
+`delete`, and the stdlib `deleteMany`'s `refs`. Over HTTP the core primitives
 take the resource from the path, which cannot carry a `rev`, so the refusal reaches only a
 reference sent in a body: through `call`, the CLI, or `deleteMany`'s `refs`.
 
@@ -501,7 +501,7 @@ client learns the limit without failing) defers to 0.2.4 ([[core.lumen#integer]]
 
 A TOMBSTONE — the final revision [[core.lumen#delete]] mints — carries `retired: true` and a
 `null` body, so it is an untyped [[core.lumen#Resource]] (`rep<any>`), never a typed
-representation. It is a real, pinnable revision: it appears in [[core.lumen#revisions]] (which
+representation. It is a real, pinnable revision: it appears in `/sys/revisions` (which
 yields `Resource`) and resolves through a pinned reference. A live revision has `retired` absent
 or false and a non-null body. An UNPINNED read of a retired resource faults `410 Gone`; the
 tombstone is still reachable by pinning its `rev`, so retirement is observable, not merely an
@@ -525,7 +525,7 @@ type Resource is rep<any>
 
 #### `ProjectedResource`
 
-A possibly-projected representation — the read envelope whose payload MAY be omitted by a `selector`. A projection ([[core.lumen#selector]]) never drops `id` or `type`, so those are unconditional; `body` and every other envelope member MAY be absent. An UNPROJECTED read carries the full `body` (and is a [[core.lumen#rep]] / [[core.lumen#Resource]], which validates as a `ProjectedResource`); an ids-only or metadata-only projection — expressly contemplated by [[core.lumen#revisions]] — omits `body`. Projection-capable reads (`show` under a `selector`, and the items of projected `enumerate` / `revisions`) declare THIS shape, so a valid projected response is in-schema.
+A possibly-projected representation — the read envelope whose payload MAY be omitted by a `selector`. A projection ([[core.lumen#selector]]) never drops `id` or `type`, so those are unconditional; `body` and every other envelope member MAY be absent. An UNPROJECTED read carries the full `body` (and is a [[core.lumen#rep]] / [[core.lumen#Resource]], which validates as a `ProjectedResource`); an ids-only or metadata-only projection — expressly contemplated by `/sys/revisions` — omits `body`. Projection-capable reads (`show` under a `selector`, and the items of projected `enumerate`) declare THIS shape, so a valid projected response is in-schema.
 
 ```lumen!
 ---: |
@@ -632,7 +632,7 @@ not advertise `aliases` — is rejected as `Conflicted` and the load continues
 
 A bare `-` segment is reserved everywhere as the ACTION FENCE: in any path the segment `-`
 separates a (possibly slash-bearing) resource id on its left from a protocol action or
-projection on its right (`/{id}/-/revisions`, `/-/enumerate`). The fence is matched on the RAW path,
+projection on its right (`/sys/revisions/{id}/-/enumerate`, `/-/enumerate`). The fence is matched on the RAW path,
 before percent-decoding, and is the LAST `/-/` in the path; the segment(s) to its right are
 validated against the closed, fence-free set of protocol actions (a right side that is not a
 known action faults `404`). No resource-id segment may be a bare `-`: a literal hyphen-only
@@ -903,7 +903,7 @@ type StorageClass is union {
 
 ###### [storage-class-export-durable-only] Export includes only `durable` resources
 
-Export (the primitive) includes only `durable` resources; `StorageClass` is per-resource, so a
+A backup file includes only `durable` resources; `StorageClass` is per-resource, so a
 `durable` scope MAY hold individual `ephemeral` resources, and an `ephemeral` resource is local
 state that is NEVER included in an export stream; `intrinsic` is computed by the service, not
 stored.
@@ -914,7 +914,7 @@ An `intrinsic` resource (computed, not stored — e.g. `/sys/capabilities` and t
 `/sys/changes`; an `Alias` is NOT Intrinsic — it is stored client data, [[core.lumen#Alias]])
 carries a CONTENT-DERIVED validator `rev`, so a conditional `show` / `If-None-Match` on it is
 meaningful — that is the intended way to detect a change (e.g. a capability change). That `rev`
-is NOT a revision: an Intrinsic keeps no `revisions` history and is not pinnable through a
+is NOT a revision: an Intrinsic keeps no history and is not pinnable through a
 pinned read. The validator `rev` is present even on an `unversioned` scope; it is the one stated
 exception to `rev` being absent there ([[core.lumen#RevisionModel]]). Intrinsic changes are NOT emitted in the change log (`/sys/changes` is the
 stored-resource stream); a client POLLS / conditional-`GET`s instead. A scope MAY surface
@@ -922,11 +922,11 @@ Intrinsic resources in an enumeration of the scope, but a client MUST NOT depend
 presence or absence there.
 (Interim — first-class versioning of Intrinsics stays available if a later need appears.)
 
-###### [storage-class-intrinsic-wire-answers] Pinned reads and `revisions` of an `intrinsic` resource fault `400`
+###### [storage-class-intrinsic-wire-answers] Pinned reads and history reads of an `intrinsic` resource fault `400`
 
 The wire answers for an `intrinsic` resource are fixed. A `show` pinned to a `rev` (by
 `?revision=` or a ref that pins `rev`) faults `400` (`invalid-parameter`), at any `rev`, the
-current one included. `revisions` of it faults `400` (`invalid-parameter`) too. A reference to
+current one included. A history read of it faults `400` (`invalid-parameter`) too. A reference to
 an Intrinsic never carries `rev`. A conditional `show` with `If-None-Match: "<rev>"` answers
 `304 Not Modified` when the validator is unchanged, and the current representation otherwise.
 
@@ -1427,13 +1427,13 @@ identity, or resolve its property types against the wrong document. A nested rel
 inside a served descriptor (a `refines` chain, a property's `Ref { to }`) INHERITS the enclosing
 descriptor's absolute authority as its resolution context — a consumer resolves it against that
 inherited authority, never against the consumer's own scope. The same rule covers a resource's
-own `authority` envelope member: every read (`show`, `enumerate`, `revisions`, `export`) and
+own `authority` envelope member: every read (`show`, `enumerate`) and
 every change event serves it absolute, so a read and its event never show two forms. A scope
 MAY store it absolute or as given; only the served form is pinned.
 
 ###### [type-ref-filter-served-form] An `authority` filter compares against the served form
 
-A filter condition on the `authority` member — in `enumerate`'s or `export`'s `where`, or a
+A filter condition on the `authority` member — in `enumerate`'s `where`, or a
 write's `precondition` — compares against that SERVED form, never the stored one. A filter
 value that omits its scope, or names it by a bare scope id, is first resolved against the
 scope, as a served value is. An authority is a URI, not necessarily a URL: a value that is
@@ -1667,7 +1667,7 @@ fetching it again reads the sequence again from the beginning.
 #### `Page`
 
 One window of a sequence: some values, and how to get the rest. It is the one answer shape for
-values handed back a window at a time, by `enumerate`, `revisions`, `pull` or an operation
+values handed back a window at a time, by `enumerate`, `pull` or an operation
 (§2.2.4). `next` means one thing everywhere: the cursor that reads the next window. With no
 `next`, nothing more follows. A `Page`'s items may be values of any type: resources from the
 scope (`ResourcePage`), `ChangeEvent`s from the change log, a Stream's items from it.
@@ -1681,7 +1681,9 @@ type Page<T> {
   ---: The cursor that reads the next window; absent at the end of a finite sequence.
   next?:    Cursor,
   ---: Caught up with an infinite sequence?
-  head?:    bool
+  head?:    bool,
+  ---: First change ordinal to replay after a scope or history scan, where a log is offered.
+  cut?:     Ordinal
 }
 ```
 
@@ -1692,14 +1694,13 @@ type Page<T> {
 
 A `Page` whose items are (possibly projected) representations ([[core.lumen#ProjectedResource]]),
 each shaped by the projection the opening request carried (`select`/`include`/`omit`/`expand`;
-absent ⇒ the full representation). It is the answer of an `enumerate` of the scope and of
-`revisions`, and each window their cursors read.
+absent ⇒ the full representation). It is the answer of an `enumerate` of the scope or its history, and of each subsequent pull.
 
 It is a named use of `Page`, so its schema is `Page`'s with `items` typed as
 `[ProjectedResource]`, published under the name `ResourcePage` (Appendix C).
 
 ```lumen!
----: A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.
+---: A `Page` of (possibly projected) representations — what `enumerate` answers.
 type ResourcePage is Page<ProjectedResource>
 ```
 
@@ -1851,7 +1852,7 @@ read from a live sequence is not a representation a cache may replay.
 
 #### `Transport`
 
-Choosing between `page<T>`, `jsonl<T>` and `sse<T>`. The transport encoding a caller selects (the `--transport` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. `pull` takes a read `transport` (§2.2.1), and `push` takes a write one (§2.2.3); every other sequence read has one pattern: `export` answers in `jsonl`, and `enumerate` and `revisions` answer with a `Page`.
+Choosing between `page<T>`, `jsonl<T>` and `sse<T>`. The transport encoding a caller selects (the `--transport` arm): `page` (windowed JSON pages), `jsonl` (bulk JSON-lines), or `sse` (live SSE). The token mirrors the typed projection — `page<T>` / `jsonl<T>` / `sse<T>`. `pull` takes a read `transport` (§2.2.1), and `push` takes a write one (§2.2.3); every other sequence read has one pattern: `enumerate` answers with a `Page`.
 
 ```lumen!
 ---: The transport encoding a caller selects (the `--transport` arm).
@@ -1862,13 +1863,11 @@ type Transport is "page" | "jsonl" | "sse"
 
 ###### [transport-pull-only] Of the reads, `transport` is a parameter of `pull` only
 
-Of the reads, `transport` is a parameter of `pull` only. `enumerate`, `revisions` and `export`
-take none: each has one pattern, and a `transport` sent to one of them is not read.
+Of the reads, only `pull` takes a `transport`.
 
-###### [transport-first-answer-forms] `enumerate` and `revisions` answer a `Page`; `export` answers `jsonl`
+###### [transport-first-answer-forms] `enumerate` answers a Page
 
-The first answer of `enumerate` and `revisions` is a `Page` ([[core.lumen#Page]]), and a `pull`
-of its `next` takes any pattern `pull` offers. `export` answers in `jsonl`.
+The first answer of `enumerate` is a [[core.lumen#Page]]. A `pull` of its `next` takes any transport `pull` offers.
 
 ###### [transport-vary-header] A header-dependent representation names that header in `Vary`
 
@@ -1903,9 +1902,7 @@ silent-failure class, like a dropped `where`). A declared parameter is a promise
 
 **Windows.** On the `page` pattern every response is a `Page` window `{ items, next?, head? }`:
 the sequence is the logical whole, and `Page` is its one-request window, so `pull` returns a
-Page, never a bare array. `enumerate` and `revisions` answer with a [[core.lumen#Page]] too, and
-the later windows their `next` reads are Pages, so every window has one shape. `export` is the
-exception: a bulk backup, it is a `jsonl` stream framed by `ExportBegin` and `ExportEnd`. A
+Page, never a bare array. The opening [[core.lumen#Page]] and later pages share one shape. A
 `next` reads from just AFTER the window's last item; it is ABSENT at the end of a finite
 sequence, never a `null` sentinel, and an infinite one always carries it. With `limit` absent a
 request returns the whole current set in one Page, BOUNDED by the service's advertised
@@ -1992,7 +1989,7 @@ state per reader, so a `single` Stream's cursors key state the service keeps
 
 #### `Retention`
 
-How far back a reader can start; below the floor a cursor faults `cursor-expired`. A reader that falls below it resyncs: it takes a fresh `export` and follows the change log from the export's cut, a cursor into `/sys/changes` ([[core.lumen#ExportBegin]]).
+Below the retention floor a cursor faults `cursor-expired`. Resync with a fresh scope scan and replay from its `cut` ([[core.lumen#Page]]).
 
 ```lumen!
 ---: How far back a cursor can resume; below the floor a cursor faults `cursor-expired`.
@@ -2618,7 +2615,7 @@ definition.
 ## 3. Primitives — the uniform set
 
 Dispatch is implicit: a request routes to the target resource. Beads take client
-CRUD (create/put/patch/delete/enumerate/revisions); the three model-specific
+CRUD (create/put/patch/delete/enumerate); the three model-specific
 primitives live with their models (§1.2 `show`, §2.2 `pull`/`push`, §2.3
 `call`). This section is the uniform write/read surface over any
 resource, then the export & change-notification cluster.
@@ -2654,11 +2651,9 @@ So `GET /` is free to be the discovery signpost, and nothing collides with an id
 | put | `PUT` | `/{id}` | `If-Match` (OCC) · `If-None-Match: *` (create-if-absent) · `?precondition=` (state guard) |
 | patch | `PATCH` | `/{id}` | `json-patch+json` body · `If-Match` · `?precondition=` |
 | delete | `DELETE` | `/{id}` | `If-Match` · `?precondition=` |
-| revisions | `GET` | `/{id}/-/revisions` | the resource's history → `Page` |
 | call | `POST` | `/{opPath}/-/call` | invoke an operation → its `Reply` |
 | pull | `GET` | the cursor's URL | follow a `Cursor` the service minted → the next values (D.1) |
 | push | `POST` | the sink's URL | write jsonl to a `Sink` a factory minted → `PushAck` (D.1) |
-| export | `GET` | `/-/export` | bulk scope serialization → JSONL (scope action) |
 | import | `POST` | `/-/import` | open an import `Sink`, or load JSONL in one request → `PushAck` (scope action) |
 
 `push` is NOT the stdlib `batch`: it writes to a Sink a factory minted. A read whose query string
@@ -2692,7 +2687,7 @@ is present in `Capabilities`.
 Error model: a data primitive returns its success value and faults with a Problem.
 Writes return a pinned ref; reads a rep; `delete` a tombstone Rev. (Ruling §0.8.)
 
-### 3.1 Write & read the resource store — create, put, patch, delete, enumerate, revisions
+### 3.1 Write & read the resource store — create, put, patch, delete, enumerate
 
 #### `RequestedId`
 
@@ -3341,7 +3336,7 @@ chooses and keeps for that enumeration.
 ###### [enumerate-computed-members-filterable] `where` and `sort` may name computed members or decline `400`
 
 `where` and `sort` may name any member of the resource as it is read, `computed` members
-included (§1.8); so may `export`'s `where`. A computed member is matched and ordered on its
+included (§1.8). A computed member is matched and ordered on its
 current derived value. A scope that cannot evaluate a condition or a sort key on a particular
 computed member declines it `400` (`invalid-parameter`), as D.8's 400 row declines any declared
 option the scope does not support; it never ignores the condition.
@@ -3353,71 +3348,46 @@ A `select` on a scope advertising [[core.lumen#EnumerateCaps]] `selector: false`
 scope advertises them in [[core.lumen#StreamCaps]], and one it advertises `false` faults `400`
 (`invalid-parameter`) the same way.
 
-#### `revisions`
+###### [enumerate-history] History reads include tombstones in commit order
 
-The history of one resource, oldest first: its first revisions, and a `next` cursor to the rest. `GET /{id}/-/revisions`. `select` controls payload (ids-only vs full representations).
+A scope advertising `EnumerateCaps.revisions: true` MUST be `versioned` and offer
+`/sys/revisions`. It enumerates visible revisions oldest first in commit order,
+including tombstones. Where the corresponding conditions are offered, a caller may filter on revision members including
+`committedAt`, `provenance` and `inception`. The history comes from the revision
+store, independent of change log retention. A scope without this capability
+offers neither the history Stream nor its mirrors.
 
-```lumen!
----
-bdp:
-  kind: primitive
-  primitive: revisions
-about: The history of one resource — its first revisions, and a cursor to the rest.
-openapi:
-  operationId: revisions
-  method: GET
-  pathItem: resource
-  tags: [Core]
-  params:
-    include:
-      in: query
-      schema: "[JsonPointer]"
-      required: false
-    omit:
-      in: query
-      schema: "[JsonPointer]"
-      required: false
-    expand:
-      in: query
-      schema: "[LocalName]"
-      required: false
-    select:
-      in: query
-      schema: selector
-      required: false
-    limit:
-      in: query
-      schema: number
-      required: false
-  success:
-    status: 200
-    schema: ResourcePage
-  problem:
-    status: [400, 404]
----
-fn revisions(
-    ---: The resource whose history to read.
-    resource: unpinned<any>,
-    ---: Projection per revision — ids-only vs full representations.
-    select?:  selector,
-    ---: The most revisions `items` carries; `0` sends none, with a `next` from the first.
-    limit?:   integer
-  ) -> Page<ProjectedResource>
-```
+###### [enumerate-exact-mirror] A mirror selects exactly one canonical id
 
-**Read-shaping & patch bodies (shared by the reads above).**
+For each system Stream offered, its mirror at `/sys/revisions/{id}` or
+`/sys/changes/{id}` selects exactly the canonical id, never a subtree. Resolve
+aliases as for `show`. Deletion leaves the mirror addressable. Visibility rules
+still apply. Change ordinals retain their scope-wide values across mirrors.
 
-##### Requirements
+###### [enumerate-bootstrap-cut] Take the cut before reading the first member
 
-###### [revisions-page-and-next] `revisions` answers a page and a cursor, as `enumerate` does
+Where the change log is offered, the opening Page of a scope or history read
+MUST carry `cut`, even for an empty page or `limit: 0`. Capture the next change
+ordinal before reading any member. Without a log omit the cut. To catch up after
+the last page, enumerate `/sys/changes` with `from` equal to that cut (inclusive).
+A full scan must cover every durable resource unchanged since the cut. Concurrent
+writes may also appear in the scan. Unprojected replay from an ordinal MUST
+deliver full post-images, even where other reads allow patches. A delta such as
+an array append could otherwise apply twice. Applying full post-images and idempotent
+deletes in log order brings the replica up to date without requiring a snapshot.
+If the cut has expired, start over with a fresh scan.
 
-`revisions` answers as an `enumerate` of the scope does ([[core.lumen#enumerate]]), and follows
-its rules for the `Page`, the `next` cursor and `limit` (`0` sends no revisions, with a `next`
-from the first; below `0` faults `400` `invalid-parameter`): a [[core.lumen#ResourcePage]] with
-the first revisions in `items` and, while more remain, a `next` cursor that reads the rest of
-this finite sequence with `pull`. The projection travels once, on the `revisions` request; a
-`pull` carries only the cursor, a window size and a transport. The answer MUST carry
-`Cache-Control: no-store`.
+#### History and change mirrors
+
+| Sequence | Whole scope | One resource |
+|---|---|---|
+| Current resources | `GET /-/enumerate` | `GET /{id}` |
+| History | `GET /sys/revisions/-/enumerate` | `GET /sys/revisions/{id}/-/enumerate` |
+| Changes | `GET /sys/changes/-/enumerate` | `GET /sys/changes/{id}/-/enumerate` |
+
+History is finite. Changes are infinite. Both follow the ordinary
+`enumerate` rules for selection, paging and `Cache-Control: no-store`. A pinned
+`show` still reads one specific revision.
 
 #### `selector`
 
@@ -3456,7 +3426,7 @@ removes nothing) — consistent with a filter, where absence is never a fault ([
 and non-brittle across revisions. `expand` inlines a ref-bearing member's target in place of the
 ref; an UNKNOWN or unexpandable name faults `400` (`invalid-parameter`). The `?select=` JSON
 form and the `?include=`/`?omit=`/`?expand=` params are ONE selector in two encodings, accepted
-identically on `show`, `enumerate` and `revisions`; supplying BOTH forms in one request faults `400`
+identically on `show`, `enumerate`; supplying BOTH forms in one request faults `400`
 (`invalid-parameter`, ambiguous). The advertised expandable-name set (a `ShowCaps` field) defers
 to 0.2.4.
 
@@ -3466,7 +3436,7 @@ An `expand` name is judged against the SCOPE, never against each resource read. 
 when some type the scope hosts declares a member of that name as a reference, at any depth of
 its `bodySchema`, or when it names the envelope's `authority`, a relationship's `source` or
 `target`, or an alias's `target`. An unknown name faults `400` (`invalid-parameter`) on `show`,
-`enumerate` and `revisions`, whatever resources the read returns. A known name that a resource
+`enumerate`, whatever resources the read returns. A known name that a resource
 lacks contributes nothing, as an unresolved pointer does. Until `ShowCaps` advertises the set
 (0.2.4), a client derives it from `reflect`: the reference-typed members of the hosted
 `bodySchema`s.
@@ -3616,7 +3586,7 @@ OPERATOR-KEYED. `missing` MATCHES — absence is exactly what it tests. Every ot
 arm — `has`, `compare` (every `op`, `ne` included), `matches`, `contains`, `containsAny` and
 `excludes` — is a NO-MATCH for that resource. A member PRESENT with the value `null` is present,
 not absent: `has` matches it and `missing` does not. The same grammar, roots and absence table
-govern `enumerate`'s `where`, `export`'s `where`, and a write's `precondition`.
+govern `enumerate`'s `where`, and a write's `precondition`.
 
 ###### [list-condition-not-matches-absence] `not` matches when its condition does not, absence included
 
@@ -3625,7 +3595,7 @@ govern `enumerate`'s `where`, `export`'s `where`, and a write's `precondition`.
 since the inner condition is a no-match:
 `{"kind":"not","condition":{"kind":"compare","field":["body","pinned"],"op":"eq","value":true}}`
 selects a resource whose `pinned` is `false` or not there. It applies wherever the filter grammar does —
-`enumerate`'s `where`, `export`'s `where` and a write's `precondition` — and a scope advertises
+`enumerate`'s `where` and a write's `precondition` — and a scope advertises
 it in [[core.lumen#EnumerateCaps]] `conditions` like any other kind.
 
 ###### [list-condition-internally-tagged] Conditions are tagged by `kind`, and the filter floor is JSON
@@ -3714,10 +3684,8 @@ type RelativeId is string
 
 ### 3.2 Export & change notification — the change log, then export/import
 
-The live and bulk faces of the same thing: the change log carries every commit
-as a ChangeEvent; export serializes the same representations as a backup. An
-export carries its cut, a cursor into the change log, so a consumer follows the
-log from where a backup ends.
+The log carries every commit as a ChangeEvent. A backup uses the same resource representations.
+The opening page's cut connects a bulk read to the log.
 
 **The change log: /sys/changes + ChangeEvent.**
 
@@ -3756,7 +3724,7 @@ One commit produces exactly one event per resource changed, however many times t
 touched it; a failed request and a no-change request produce no resource event. An event is
 durable with its change — never committed without its event, never published for a change that
 did not commit — and recording the commit is a FLOOR obligation, read back through the
-resource's own provenance and through `export` where offered. The CHANGE LOG, the Stream at
+resource's own provenance and through history where offered. The CHANGE LOG, the Stream at
 `/sys/changes` that carries these events, by contrast, is offered only where the scope reads
 Streams ([[core.lumen#EnumerateCaps]] `streams`): WHERE it is offered, every commit —
 replicated changes included — MUST appear in the change log, in commit order, with the full
@@ -3903,36 +3871,36 @@ type ExportRecord is ExportBegin | Resource | ExportEnd
 
 #### `ExportBegin`
 
-The opening line — the Scope and the cut the export was taken at: a cursor into `/sys/changes`, where a consumer follows the change log from. Told apart from a Resource line by `kind`.
+The opening line identifies the scope. Its optional cut comes from the opening [[core.lumen#Page]].
 
 ```lumen!
 ---: |
-  The opening line — the Scope and the cut the export was taken at, a cursor into the change log.
+  The opening line identifies the source scope and optional replay position.
 type ExportBegin {
   ---: The discriminator that tells a begin line from a resource line.
   kind:   "export-begin",
   ---: The scope this export covers.
   scope:  AbsoluteHttpUrl,
-  ---: The cut — a cursor into `/sys/changes`; pulling it follows the change log from the export.
-  cursor: Cursor,
-  ---: Present and `true` only when `where` was applied: whole resources, a subset.
+  ---: The opening page's cut, when present. Resume with from=cut on the source change log.
+  cut?: Ordinal,
+  ---: Present and `true` when `where` narrowed the resource set.
   filtered?:  bool,
-  ---: Present and `true` only when `select` was applied: cut-down resources.
+  ---: Present and `true` when a projection was requested, including the selector shorthand.
   projected?: bool
 }
 ```
 
-- `filtered` — Present and `true` only when the op's `where` was applied to a current-state read: every record is a whole resource, and the set is a subset of the scope's.
-- `projected` — Present and `true` only when the op's `select` was applied to a current-state read: a record may be cut down. Both omitted ⇒ complete and unprojected, so an unlabelled stream is byte-identical to one taken without either field.
+- `filtered` — Present and `true` when `where` narrowed the resource set, independently of projection.
+- `projected` — Present and `true` when a projection was requested: a record may be cut down. Both omitted ⇒ complete and unprojected, so an unlabelled stream is byte-identical to one taken without either field.
 
 ##### Requirements
 
 ###### [export-begin-filtered-projected-flags] `ExportBegin` flags a filtered or projected export
 
-`filtered: true` marks an export whose resource set was narrowed by `where`; each record is still
-a whole resource. `projected: true` marks an export whose records were cut down by `select`.
+`filtered: true` marks an export whose resource set was narrowed by `where`.
+`projected: true` marks a projection using `select`, `include`, `omit` or `expand`.
 Both may be set. A true backup omits both: the default current-state export with no
-`where`/`select`, and every `--revisions` export. A consumer reads them from this opening line
+filter or projection, and every unfiltered, unprojected history backup. A consumer reads them from this opening line
 before applying any record; [[core.lumen#import]] accepts a `filtered` stream and REFUSES a
 `projected` one (`400`), since a cut-down record would overwrite the whole resource.
 
@@ -3966,99 +3934,22 @@ A reader refuses (`400`) an `ExportEnd` whose `count` disagrees with the Resourc
 closes over — this is what tells a whole file from two exports concatenated (each ending in its
 own `ExportEnd`), which the implicit record-ordinal (stream position) cannot distinguish.
 
-#### `export`
+#### Writing a backup file
 
-Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource line each, `ExportEnd`); `export` is the one read that is not windowed, and it always answers in `jsonl`. Current state by default, `--revisions` emits every revision in order (a true backup: createdAt, every committedAt, the previousRevision chain survive). Selection ⊆ Filter. Reads from the authoritative revision store, so it is a backup even when the change log is compacted. Consistent as of its cut, a cursor into `/sys/changes`.
+> **Open** — Should a root `export` primitive produce the file instead? A client
+> needs to distinguish durable records when `storageClass` is absent. A history
+> file with just one revision per id also needs an unambiguous restore mode.
+> The client framing below is the candidate under review.
 
-```lumen!
----
-bdp:
-  kind: primitive
-  primitive: export
-about: Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource line each, `ExportEnd`).
-openapi:
-  operationId: export
-  method: GET
-  pathItem: scope
-  tags: [Core]
-  params:
-    where:
-      in: query
-      schema: Filter
-      required: false
-    select:
-      in: query
-      schema: selector
-      required: false
-    revisions:
-      in: query
-      schema: bool
-      required: false
-    limit:
-      in: query
-      schema: number
-      required: false
-  success:
-    status: 200
-  problem:
-    status: [400]
----
-fn export(
-    ---: The scope to back up.
-    scope:      Scope,
-    ---: Restrict the export to matching resources — current-state only.
-    where?:     Filter,
-    ---: Project each exported resource — current-state only.
-    select?:    selector,
-    ---: Emit every revision in order (a true backup) instead of current state.
-    revisions?: bool,
-    ---: The most records one response carries; the rest follow its `rel="next"` cursor.
-    limit?:     integer
-  ) -> jsonl<ExportRecord>
-```
-
-- `where` — Restrict the export to matching resources — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `filtered` (see [[core.lumen#Filter]], [[core.lumen#ExportBegin]]).
-- `select` — Project each exported resource — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `projected` ([[core.lumen#ExportBegin]]). Honored iff the scope advertises [[core.lumen#ExportCaps]] `selector`; a scope advertising `selector: false` faults `400`.
-- `revisions` — Emit every revision in order (a true backup) instead of current state. A `--revisions` export refuses `where`/`select` (`400`) and never sets `filtered` or `projected`.
-- `limit` — The most records one response carries. A response cut short carries a `Link: <cursor>; rel="next"` header, and the caller fetches that cursor (`pull`, in `jsonl`) for the next chunk ([[core.lumen#Cursor]]). `export` always answers in `jsonl`: it is a bulk backup stream, not a windowed read.
-
-##### Requirements
-
-###### [export-honors-limit] `export` honors `limit`, answers `jsonl`, and continues by cursor
-
-`export` honors `limit`, and answers in `jsonl`: it is jsonl-native, self-framed by
-`ExportBegin`/`ExportEnd`, since a backup is a stream, not a windowed `Page`. It takes no
-`transport` and no start position: an export cut by `limit` continues through the cursor each
-non-final response names, which carries the export's selection, so a continuing request repeats
-none of it.
-
-###### [export-history-unfiltered] A `--revisions` export refuses `where` and `select`
-
-`where`/`select` are the op's projection and are legal ONLY on a current-state export. A
-`--revisions` (history) export REFUSES either (`400`): a true backup is neither filtered nor
-projected, so every revision and the `previousRevision` chain survive intact. A current-state
-export that carries `where` sets `filtered: true` in its `ExportBegin`, and one that carries
-`select` sets `projected: true` ([[core.lumen#ExportBegin]]); a current-state export with
-neither, and every `--revisions` export, omits both.
-
-###### [export-select-advertised] `export` honors `select` only where advertised, else faults `400`
-
-`select` is honored iff the scope advertises it ([[core.lumen#ExportCaps]] `selector`), exactly
-as `show`/`enumerate` advertise their own selector per-op — selector support MAY differ across
-reads. A scope advertising `selector: false` faults a `select` request `400`
-(`invalid-parameter`): the capability is advertised, so a client reads it and omits `select`
-rather than being refused.
-
-###### [export-chunk-framing] A chunked export opens with `ExportBegin` and closes with `ExportEnd`
-
-An export CUT ACROSS REQUESTS by `limit` frames its chunks as an `import` sink reassembles them
-([[core.lumen#ExportEnd]]): `ExportBegin` opens the FIRST chunk only; a non-final chunk names
-the next in a `Link: <cursor>; rel="next"` response header (Appendix D.6) — the jsonl form of
-the `Page` body's `next` — and omits `ExportEnd`; the FINAL chunk carries `ExportEnd` and no
-`rel="next"` link, its `count` the WHOLE export (every Resource line across all chunks), which
-is the figure a reassembling reader validates `count` against. An intermediate chunk is a
-PREFIX: no `ExportBegin`, no `ExportEnd`. The caller fetches each chunk's cursor (`pull`, in
-`jsonl`) for the next.
+The client (for example, `bdp export`) frames the file. For current state it
+enumerates the scope. For history it enumerates `/sys/revisions`. It writes
+one [[core.lumen#ExportBegin]] with the source scope and the opening page's
+`cut` if present, then the durable records in `items`. It follows every `next`
+with `pull`, using `jsonl` where offered or unpacking each Page's `items`.
+No page boundary adds a file record. Only after reaching the end does it
+write one [[core.lumen#ExportEnd]] counting the resource lines actually written.
+An interrupted scan leaves an incomplete file. For a full backup read without
+filters or projections. A filtered history can omit predecessors.
 
 #### `ImportStrategy`
 
@@ -4274,10 +4165,8 @@ lets a caller NEVER GUESS what a scope offers.
 | `put` | resource | §3.1 |
 | `patch` | resource | §3.1 |
 | `delete` | resource | §3.1 |
-| `revisions` | resource | §3.1 |
 | `call` | operation | §2.3 |
 | `push` | sink | §2.2 |
-| `export` | scope | §3.2 |
 | `import` | scope | §3.2 |
 
 NO TIERS. A scope advertises WHICH primitives it offers, à la carte, through a well-known discovery
@@ -4436,11 +4325,6 @@ type CoreCapabilities {
   patch?:     PatchCaps,
   ---: Present iff `delete` is offered. See [[core.lumen#DeleteCaps]].
   delete?:    DeleteCaps,
-  ---: |
-    Present iff prior revisions are addressable (`revisions`); offered only by a `versioned` scope.
-  revisions?: RevisionsCaps,
-  ---: Present iff `export` is offered. See [[core.lumen#ExportCaps]].
-  export?:    ExportCaps,
   ---: Present iff `import` is offered. See [[core.lumen#ImportCaps]].
   import?:    ImportCaps,
   ---: Present iff `push` is offered. See [[core.lumen#PushCaps]].
@@ -4450,8 +4334,7 @@ type CoreCapabilities {
 }
 ```
 
-- `pull` — Present iff the `pull` OPERATION is offered — following the cursors `enumerate`, `revisions`, `export` and operations answer. Which Streams exist (the change log, and any a package declares) is discovered per Stream. See [[core.lumen#PullCaps]].
-- `revisions` — Present iff prior revisions are addressable (`revisions`); offered only by a `versioned` scope. See [[core.lumen#RevisionsCaps]].
+- `pull` — Present iff the `pull` OPERATION is offered — following the cursors `enumerate` and operations answer. Which Streams exist (the change log, and any a package declares) is discovered per Stream. See [[core.lumen#PullCaps]].
 
 ##### Requirements
 
@@ -4495,7 +4378,7 @@ type ScopeCapabilities {
 
 THE SCOPE-WIDE TRAITS DO NOT COMBINE FREELY. `versioned` ([[core.lumen#RevisionModel]]) with
 `reusable` ([[core.lumen#IdModel]]) is FORBIDDEN, and a scope MUST NOT advertise that pair. Such a
-scope would keep a tombstone revision and then re-admit the id, so [[core.lumen#revisions]] at
+scope would keep a tombstone revision and then re-admit the id, so `/sys/revisions` at
 that id would answer with the history of TWO unrelated resources — contradicting its own
 definition, "the history of one resource" — and the `previousRevision` chain, the basis for
 compensation, would walk across the boundary into a resource the caller never named. A pinned
@@ -4617,7 +4500,9 @@ type EnumerateCaps {
   ---: The maximum page size, when capped.
   maxLimit?:  integer,
   ---: Present iff `enumerate` reads Streams, the change log among them. See [[core.lumen#StreamCaps]].
-  streams?:   StreamCaps
+  streams?:   StreamCaps,
+  ---: True iff the finite history Stream and its mirrors are offered.
+  revisions?: bool
 }
 ```
 
@@ -4744,34 +4629,6 @@ type DeleteCaps {
 - `referentialIntegrity` — Present and `true` iff the scope ENFORCES `cascade`-typed structural integrity ([[core.lumen#rel]]): a `delete` without `cascade` faults `referential-integrity` (409) rather than letting a `cascade`-typed dependent dangle. Absent/false ⇒ the scope tracks no such dependents and every reference dangles (the base behaviour).
 - `cascade` — Present and `true` iff `delete` accepts `?cascade=true` to REAP `cascade`-typed dependents. Requires `referentialIntegrity` (nothing to reap without the disposition tracked); a `cascade=true` request to a scope without it faults `invalid-parameter` (400) — an advertised-false optional capability, not an un-offered primitive.
 
-#### `RevisionsCaps`
-
-```lumen!
----: |
-  Limits advertised for `revisions`; present only on a `versioned` scope (prior revisions are
-  addressable).
-type RevisionsCaps {
-  ---: Whether a `select` projection is honored on `revisions`.
-  selector: bool
-}
-```
-
-- `selector` — Whether a `select` projection is honored on `revisions` — advertised per-op, as `show`/`enumerate`/`export` advertise their own. A scope advertising `selector: false` faults a `select` request `400` (`invalid-parameter`).
-
-#### `ExportCaps`
-
-```lumen!
----: Limits advertised for `export`.
-type ExportCaps {
-  ---: Whether the export can include prior revisions (history), not only the current state.
-  revisions: bool,
-  ---: |
-    Whether a `select` projection is honored on the export — advertised per-op, as the other reads
-    advertise their own.
-  selector:  bool
-}
-```
-
 #### `ImportCaps`
 
 ```lumen!
@@ -4848,7 +4705,7 @@ suite probing only the offered HTTP surface can establish an assertion AT ALL. A
 - CRASH-TEST / UNOBSERVABLE-BY-CONSTRUCTION — not establishable from the offered wire surface
   at all: `Rev` "never parsed or inspected" (internal opacity), "provenance is never invented"
   (a negative no probe can close), and a durable change record kept by a scope that offers no
-  change log or `export` to read it back.
+  change log or history to read it back.
 
 The last class names real provider obligations a portable suite cannot witness; the suite
 DOCUMENTS these as coverage limits. A conformance claim records, per cited assertion, the class
@@ -4890,7 +4747,7 @@ each declaration's own points sit in its `Requirements` section.
 11. Where the change log is offered ([[core.lumen#EnumerateCaps]] `streams`), a change log at
     /sys/changes carrying every commit (replication included); where it is not offered there is no
     change log, though the commit record (9) and its provenance (10) are still kept.
-12. Where `export` is offered, an export consistent with itself, with the cursor that matches it.
+12. Where a change log is offered, a cut for replay after a bulk read.
 13. An authorization view — a hidden resource reads exactly as a missing one.
 14. Where `delete` is offered, deletion that does not erase — under `permanent` the id stays
     accounted for, and where the scope is also `versioned` the tombstone revision is kept. A
@@ -5021,7 +4878,7 @@ carries only `type` (a path), never its Lumen type name.
 | `fn` (pure / safe) | a safe method (GET-shaped); no state change |
 | `command` | a mutating method |
 
-Counting the fault surface — read BOTH response forms. Eleven of the twelve primitives declare
+Counting the fault surface — read BOTH response forms. Nine of the ten primitives declare
 their 4xx/5xx rows through `problem { status: [ … ] }`, and `call` alone uses `responses [ … ]`,
 because its statuses carry distinct bodies. A counter that reads only the shorthand silently drops
 `call`'s 409 — its only >=400 row — and undercounts the surface by one (49 where the answer is 50).
@@ -5059,16 +4916,15 @@ Three parts (see [[core.lumen#PathString]] and the §3 route table):
   `/sys/capabilities`, `/sys/aliases/*`); `/bdp/*` the protocol's own fixed routes & artifacts
   (`/bdp/openapi` — static only).
 - **the ACTION FENCE `/-/`** — a bare `-` segment separates a resource id (left) from a protocol
-  action or projection (right): `/{id}/-/revisions`, `/{opPath}/-/call`,
+  action or projection (right): `/sys/revisions/{id}/-/enumerate`, `/{opPath}/-/call`,
   `/{stream}/-/enumerate`; at the scope root the left side is empty, so `/-/enumerate`,
-  `/-/create`, `/-/export`.
+  `/-/create`, `/-/import`.
 
 The fence, not a `:verb` suffix, carries actions: an id is a free string, a `:` has URL-reference
 scheme ambiguity, and real-world ids already bear colons. PARSE: match the fence on the RAW path
 (pre-decode) as the LAST `/-/`; validate the right side against the closed, fence-free action set
 (else 404). No id segment may be a bare `-`: a literal hyphen-only segment is percent-encoded
-(`%2D`) and a write minting an unencoded one is refused, so `%2D` never forges the fence. Scope bulk
-actions `export`/`import` ride the fence too: `GET /-/export`, `POST /-/import`. `/bdp/*` holds
+(`%2D`) and a write minting an unencoded one is refused, so `%2D` never forges the fence. Bulk writes use `POST /-/import`. `/bdp/*` holds
 static artifacts only.
 
 MINTED URLS. A cursor ([[core.lumen#Cursor]]) and a sink ([[core.lumen#Sink]]) are absolute URLs
@@ -5126,7 +4982,7 @@ One read guard sits beside them. On an `intrinsic` resource ([[core.lumen#Storag
 `show` with `If-None-Match: "<rev>"` answers `304 Not Modified` when the content-derived
 validator `rev` is unchanged, and the current representation otherwise. It is how a client
 detects a change to a computed resource such as `/sys/capabilities`. A pinned `show` or a
-`revisions` read of an Intrinsic faults `400` (`invalid-parameter`).
+history read of an Intrinsic faults `400` (`invalid-parameter`).
 
 ### D.4 Reads: projection & the POST spillover
 
@@ -5164,7 +5020,7 @@ allowed, since every member is optional.
 | `BDP-Cause` | always present |
 | `BDP-Transaction` | present only where the request made exactly one commit |
 | `BDP-Metadata` | per-reply metadata |
-| `Link` | discovery relations (RFC 8288), mirroring `links` — on `GET /` and, for `service-desc`, advertisable on any response. On a `jsonl` read — a `pull` ([[core.lumen#pull]]) or an `export` cut across requests ([[core.lumen#export]]) — `Link: <cursor>; rel="next"` names the cursor that reads on: the jsonl form of the `Page` body's `next` and the SSE event id (D.7). It is present while the sequence continues and ABSENT on the read that delivers the last value of a finite sequence (on `export`, the chunk that carries `ExportEnd`) |
+| `Link` | discovery relations (RFC 8288), mirroring `links` — on `GET /` and, for `service-desc`, advertisable on any response. On a `jsonl` read — a `pull` ([[core.lumen#pull]]) — `Link: <cursor>; rel="next"` names the cursor that reads on: the jsonl form of the `Page` body's `next` and the SSE event id (D.7). It is present while the sequence continues and ABSENT on the read that delivers the last value of a finite sequence |
 | `Cache-Control` | `no-store` on every `enumerate` and `pull` answer: each mints cursors for one caller ([[core.lumen#enumerate]]) |
 | `ETag` | the resource's `Rev` as a STRONG entity-tag, double-quoted (`ETag: "<Rev>"`), so `If-Match: "<Rev>"` is a conformant ETag check |
 | `Content-Location` | the canonical id of the returned representation — on an alias rewrite (it names the target) and on a body-form (POST-tunneled) read/write. A cache keys on the REQUEST target URI, not on this header; an unsafe request invalidates the named URI per RFC 9111 §4.4 |
@@ -5178,7 +5034,7 @@ The body is the value alone; the context rides in the headers.
 | media type | used for |
 |---|---|
 | `application/json` | a value / one windowed page; a ServiceDescriptor |
-| `application/jsonl` | bulk stream (pull / export; the push and import bodies). For the `import` body it is REQUIRED, PRESENT-OR-FAULT as for a direct `patch`: an `import` whose `Content-Type` names another media type, or omits the header, faults `415` |
+| `application/jsonl` | bulk stream (pull; the push and import bodies). For the `import` body it is REQUIRED, PRESENT-OR-FAULT as for a direct `patch`: an `import` whose `Content-Type` names another media type, or omits the header, faults `415` |
 | `text/event-stream` | live pull (SSE); each event's `id` is a continuation, so a reconnect to the same cursor URL with `Last-Event-ID` resumes just after that event. A finite sequence ends with an event named `end` ([[core.lumen#pull]]) |
 | `application/json-patch+json` | the direct `patch` body (RFC 6902). REQUIRED means PRESENT-OR-FAULT: a direct `patch` whose `Content-Type` names another media type, OR OMITS THE HEADER, faults `415`. Absence is not the lenient case — a requirement that bites only when you declare something else can be evaded by declaring nothing, and an omission must never downgrade a guarantee. The guarantee here is that RFC 7396 merge-patch is never silently applied; one mistake gets one fault, so a wrong OR missing media type is `415`. |
 | `application/vnd.bdp.envelope+json` | the OPTIONAL body-form spill body ([[core.lumen#Envelope]]): a POST `/{id}/-/{put\|patch\|delete}` carrying an over-budget guard |
@@ -5186,7 +5042,7 @@ The body is the value alone; the context rides in the headers.
 
 ### D.8 Status codes
 
-- **200** — show / put / patch / enumerate / revisions / pull / push / import success; call → outcome success.
+- **200** — show / put / patch / enumerate / pull / push / import success; call → outcome success.
 - **201** — create success — `Location`: the new URL.
 
 ```lumen!
@@ -5247,7 +5103,7 @@ The body is the value alone; the context rides in the headers.
   reactively; no portable conformance case can construct the boundary.
 - **414** — CLIENT-REACTIVE, never origin-declared: the read's query string exceeds the URL budget —
   retry as a body-form POST. NO operation declares it — ruling D undeclared it from
-  `show`/`enumerate`/`revisions`/`export` — because the limit is imposed by intermediaries
+  `show`/`enumerate` — because the limit is imposed by intermediaries
   (proxies/CDNs/browsers), not the origin, so the origin is not the conformance point and
   cannot be made to emit one at any length; intermediaries may instead surface it as `431`
   or a length-related `400`.
@@ -5354,7 +5210,7 @@ unless the scope names more, so `Access-Control-Expose-Headers` MUST name the re
 `ETag`, `BDP-Cause`, `BDP-Transaction`, `BDP-Metadata`, `Link`, `Content-Location` and
 `Location`. These are load-bearing for a script, not decoration: without `ETag` a browser client
 cannot make a revision-guarded write (it never learns the `Rev` to send in `If-Match`), and without
-`Link` it cannot read on from a `jsonl` window or a chunked `export`. `Vary` is left out — caches read it, scripts do
+`Link` it cannot read on from a `jsonl` window. `Vary` is left out — caches read it, scripts do
 not. `WWW-Authenticate` SHOULD be exposed, and MUST be where the `401` challenge is the only way a
 client learns the scope's authentication scheme: the Problem body carries `unauthenticated` but never
 the scheme (D.8).

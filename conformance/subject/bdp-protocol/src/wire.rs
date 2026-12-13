@@ -459,6 +459,8 @@ impl<'de> Deserialize<'de> for WireRepresentation {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WireBead {
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub retired: Option<bool>,
     // `kind` is NOT a `rep<T>` envelope member — the envelope is CLOSED (core.lumen#rep: a domain
     // type contributes only `body`, never a new envelope member), so emitting a `kind` member is
     // non-conformant. Dropped here; the trait's `kind`, if needed internally, is the type path.
@@ -473,9 +475,8 @@ pub struct WireBead {
     // the reference emitted the struct while an independent impl (`bdp-rs`) emitted the string, and
     // the gate stayed green only because no response-shape case checked `type`.
     pub r#type: String,
-    // `storageClass?` is OPTIONAL in `rep<T>` and the trait `Representation::Bead` has no storage
-    // class, so it is OMITTED rather than fabricated — the server used to synth a `{durable:…}`
-    // object here, which is neither the trait's data nor the schema's string-enum shape.
+    #[serde(rename = "storageClass", skip_serializing_if = "Option::is_none", default)]
+    pub storage_class: Option<String>,
     /// `body`, per core.lumen's closed envelope — this emitted `properties`, a member
     /// `rep<T>` does not have, while omitting the `body` it requires always be present.
     #[serde(rename = "body")]
@@ -500,8 +501,14 @@ impl WireRepresentation {
     pub fn from_trait(rep: &p::Representation) -> Self {
         match rep {
             p::Representation::Bead {
-                id, kind, r#type: _, authority, created_at, properties, metadata, provenance,
+                id, kind, r#type: _, authority, created_at, properties, metadata, provenance, retired, storage_class,
             } => WireRepresentation::Bead(WireBead {
+                retired: retired.then_some(true),
+                storage_class: storage_class.map(|class| match class {
+                    p::StorageClass::Ephemeral => "ephemeral",
+                    p::StorageClass::Intrinsic => "intrinsic",
+                    p::StorageClass::Durable => "durable",
+                }.to_string()),
                 id: WireResourceId::from_trait(id),
                 // `authority?` echoed from the stored rep (erased type ref is NOT this — it is the
                 // package namespace the writer supplied, round-tripped verbatim).
@@ -556,6 +563,13 @@ impl WireRepresentation {
         match self {
             WireRepresentation::Bead(b) => p::Representation::Bead {
                 id: b.id.to_trait(),
+                retired: b.retired.unwrap_or(false),
+                storage_class: match b.storage_class.as_deref() {
+                    Some("durable") => Some(p::StorageClass::Durable),
+                    Some("ephemeral") => Some(p::StorageClass::Ephemeral),
+                    Some("intrinsic") => Some(p::StorageClass::Intrinsic),
+                    _ => None,
+                },
                 // `kind` is not on the wire (rep's envelope is closed; core.lumen#rep), so the trait's
                 // `kind` is taken from the type path here. The ref is erased, so reconstruct an
                 // unpinned one whose id IS that path; scope and rev are not carried on the wire.
@@ -870,7 +884,7 @@ impl WireProblem {
             p::BdpError::Unprocessable(m) => (400, "malformed-request", "Malformed request", Some(m.clone())),
             // A WELL-FORMED request exercising a capability advertised `false`. 400, not 422, by the
             // same membership test: no smaller request succeeds. The spec works this exact case
-            // (core.lumen#export) — `select` under `ExportCaps.selector: false` faults 400
+            // (the former export rule) — `select` under `ExportCaps.selector: false` faults 400
             // `invalid-parameter`, "the capability is advertised, so a client reads it and omits
             // `select` rather than being refused". `capability` rides so the client is told WHICH
             // advertised flag refused it, the same service `limit-exceeded`'s members do for a bound.
@@ -950,6 +964,7 @@ pub struct WireGetCaps {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireEnumerateCaps {
+    #[serde(default)] pub revisions: bool,
     #[serde(default)] pub conditions: Vec<String>,
     #[serde(default)] pub selector: bool,
     #[serde(default)] pub sort: bool,
@@ -1004,15 +1019,6 @@ pub struct WireDeleteCaps {
     #[serde(rename = "dryRun", default)] pub dry_run: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct WireRevisionsCaps {
-    #[serde(default)] pub selector: bool,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct WireExportCaps {
-    #[serde(default)] pub revisions: bool,
-    #[serde(default)] pub selector: bool,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireImportCaps {
     #[serde(rename = "historyRestore", default)] pub history_restore: bool,
 }
@@ -1041,8 +1047,6 @@ pub struct WireCoreCapabilities {
     #[serde(skip_serializing_if = "Option::is_none", default)] pub put: Option<WirePutCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub patch: Option<WirePatchCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub delete: Option<WireDeleteCaps>,
-    #[serde(skip_serializing_if = "Option::is_none", default)] pub revisions: Option<WireRevisionsCaps>,
-    #[serde(skip_serializing_if = "Option::is_none", default)] pub export: Option<WireExportCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub import: Option<WireImportCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub push: Option<WirePushCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub call: Option<WireCallCaps>,
@@ -1090,6 +1094,7 @@ impl WireCoreCapabilities {
                 C::Get(g) => w.show = WireGetCaps { selector: g.selector },
                 C::Enumerate(l) => {
                     w.enumerate = Some(WireEnumerateCaps {
+                        revisions: caps.iter().any(|c| matches!(c, C::Revisions(_))),
                         conditions: l.conditions.iter().map(|k| condition_to_str(k).to_string()).collect(),
                         selector: l.selector,
                         sort: l.sort,
@@ -1116,8 +1121,7 @@ impl WireCoreCapabilities {
                     cascade: x.cascade,
                     dry_run: x.dry_run,
                 }),
-                C::Revisions(x) => w.revisions = Some(WireRevisionsCaps { selector: x.selector }),
-                C::Export(x) => w.export = Some(WireExportCaps { revisions: x.revisions, selector: x.selector }),
+                C::Revisions(_) | C::Export(_) => {}
                 C::Import(x) => w.import = Some(WireImportCaps { history_restore: x.history_restore }),
                 C::Push(x) => w.push = Some(WirePushCaps { max_batch: x.max_batch, window: x.window }),
                 C::Call(_) => w.call = Some(WireCallCaps {}),
@@ -1145,6 +1149,7 @@ impl WireCoreCapabilities {
         v.push(PrimitiveCapabilities::Get(GetCaps { selector: self.show.selector }));
         let streams = self.enumerate.as_ref().and_then(|e| e.streams.clone()).unwrap_or_default();
         if let Some(x) = self.enumerate {
+            if x.revisions { v.push(PrimitiveCapabilities::Revisions(RevisionsCaps { selector: x.selector })); }
             v.push(PrimitiveCapabilities::Enumerate(EnumerateCaps {
                 conditions: x.conditions.iter().filter_map(|s| condition_from_str(s)).collect(),
                 selector: x.selector,
@@ -1157,8 +1162,6 @@ impl WireCoreCapabilities {
         if let Some(x) = self.put { v.push(PrimitiveCapabilities::Put(PutCaps { if_match: x.if_match, if_absent: x.if_absent })); }
         if let Some(x) = self.patch { v.push(PrimitiveCapabilities::Patch(PatchCaps { if_match: x.if_match })); }
         if let Some(x) = self.delete { v.push(PrimitiveCapabilities::Delete(DeleteCaps { if_match: x.if_match, referential_integrity: x.referential_integrity, cascade: x.cascade, dry_run: x.dry_run })); }
-        if let Some(x) = self.revisions { v.push(PrimitiveCapabilities::Revisions(RevisionsCaps { selector: x.selector })); }
-        if let Some(x) = self.export { v.push(PrimitiveCapabilities::Export(ExportCaps { revisions: x.revisions, selector: x.selector })); }
         if let Some(x) = self.import { v.push(PrimitiveCapabilities::Import(ImportCaps { history_restore: x.history_restore })); }
         if let Some(x) = self.push { v.push(PrimitiveCapabilities::Push(PushCaps { max_batch: x.max_batch, window: x.window })); }
         if self.call.is_some() { v.push(PrimitiveCapabilities::Call(CallCaps { async_supported: false })); }
@@ -1313,18 +1316,7 @@ impl WireScopeCapabilities {
 }
 
 
-/// One line of an `export` JSONL stream.
-///
-/// `Begin` and `End` are FRAMES rather than records: the cursor the export is consistent as of,
-/// and the count that closes it. A reader never infers which it holds from position in the stream.
-///
-/// EXTERNALLY TAGGED, for the same reason [`WireRepresentation`] is, documented above it: serde's
-/// internally-tagged form cannot round-trip the `RawValue` property/metadata bodies a
-/// representation carries. This enum was first written `#[serde(tag = "kind")]` and failed at run
-/// time with *"invalid type: newtype struct"* — an internally-tagged outer enum pulls its content
-/// through a buffering deserializer that `RawValue` rejects. Carries the same FRICTION as
-/// `WireRepresentation`: the spec would discriminate these structurally, not by an envelope tag.
-/// THE UNIVERSAL READ ENVELOPE — core.lumen's `Page` window, `{ items, next?, head? }`.
+/// THE UNIVERSAL READ ENVELOPE — core.lumen's `Page` window, `{ items, next?, head?, cut? }`.
 ///
 /// `next` IS A CURSOR: an absolute URL this service minted (core.lumen#Cursor), followed with a
 /// `GET` (`pull`). It is OMITTED, NOT NULL, at the end of a finite sequence (core.lumen#Page, "THE
@@ -1336,6 +1328,8 @@ impl WireScopeCapabilities {
 /// never terminates.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct WirePage<T> {
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub cut: Option<u64>,
     pub items: Vec<T>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub next: Option<String>,
@@ -1424,31 +1418,70 @@ impl WirePushAck {
     }
 }
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+/// File framing belongs to the client. Only the two frame records have a kind.
+/// Parse the resource arm from raw bytes to preserve its exact JSON scalars.
+#[derive(Debug, Clone)]
 pub enum WireExportRecord {
-    Begin { cursor: String },
+    Begin { scope: String, cut: Option<u64> },
     Record { resource: WireRepresentation },
     End { count: u64 },
+}
+
+impl Serialize for WireExportRecord {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Begin { scope, cut } => {
+                let mut v = serde_json::json!({"kind":"export-begin", "scope":scope});
+                if let Some(n) = cut { v["cut"] = (*n).into(); }
+                v.serialize(s)
+            }
+            Self::Record { resource } => resource.serialize(s),
+            Self::End { count } => serde_json::json!({"kind":"export-end","count":count}).serialize(s),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for WireExportRecord {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::Error;
+        #[derive(Deserialize)]
+        #[serde(tag="kind", rename_all="kebab-case", deny_unknown_fields)]
+        enum Frame {
+            ExportBegin { scope: String, cut: Option<u64>, filtered: Option<bool>, projected: Option<bool> },
+            ExportEnd { count: u64 },
+        }
+        #[derive(Deserialize)]
+        struct Disc { kind: Option<String> }
+        let raw = Box::<RawValue>::deserialize(d)?;
+        let disc = serde_json::from_str::<Disc>(raw.get()).map_err(D::Error::custom)?;
+        if disc.kind.is_none() {
+            let resource = serde_json::from_str(raw.get()).map_err(D::Error::custom)?;
+            return Ok(Self::Record { resource });
+        }
+        match serde_json::from_str(raw.get()).map_err(D::Error::custom)? {
+            Frame::ExportBegin { projected: Some(true), .. } => Err(D::Error::custom("cannot import a projected file")),
+            Frame::ExportBegin { scope, cut, filtered, .. } => {
+                // Filtered backups carry whole resources and are accepted.
+                let _ = filtered;
+                Ok(Self::Begin { scope, cut })
+            }
+            Frame::ExportEnd { count } => Ok(Self::End { count }),
+        }
+    }
 }
 
 impl WireExportRecord {
     pub fn from_trait(rec: &p::ExportRecord) -> Self {
         match rec {
-            p::ExportRecord::Begin(b) => {
-                Self::Begin { cursor: String::from_utf8_lossy(&b.cursor.0).to_string() }
-            }
-            p::ExportRecord::Record(rep) => {
-                Self::Record { resource: WireRepresentation::from_trait(rep) }
-            }
+            p::ExportRecord::Begin(b) => Self::Begin { scope: b.scope.clone(), cut: b.cut },
+            p::ExportRecord::Record(rep) => Self::Record { resource: WireRepresentation::from_trait(rep) },
             p::ExportRecord::End(e) => Self::End { count: e.count },
         }
     }
 
     pub fn into_trait(self) -> p::ExportRecord {
         match self {
-            Self::Begin { cursor } => p::ExportRecord::Begin(p::ExportBegin {
-                cursor: p::Cursor(bytes::Bytes::from(cursor.into_bytes())),
-            }),
+            Self::Begin { scope, cut } => p::ExportRecord::Begin(p::ExportBegin { scope, cut }),
             Self::Record { resource } => p::ExportRecord::Record(resource.to_trait()),
             Self::End { count } => p::ExportRecord::End(p::ExportEnd { count }),
         }
@@ -1561,7 +1594,7 @@ mod tests {
                 sort: true,
                 max_limit: Some(500),
             }),
-            PrimitiveCapabilities::Revisions(RevisionsCaps { selector: true }),
+            PrimitiveCapabilities::Revisions(RevisionsCaps { selector: false }),
             PrimitiveCapabilities::Push(PushCaps { max_batch: Some(4), window: Some(2) }),
             PrimitiveCapabilities::Call(CallCaps { async_supported: false }),
         ];
@@ -1583,7 +1616,7 @@ mod tests {
         let get = back.iter().find_map(|c| match c { PrimitiveCapabilities::Get(g) => Some(g), _ => None }).unwrap();
         assert!(get.selector);
         let revisions = back.iter().find_map(|c| match c { PrimitiveCapabilities::Revisions(r) => Some(r), _ => None }).unwrap();
-        assert!(revisions.selector, "revisions.selector lost over the wire");
+        assert_eq!(revisions.selector, list.selector);
         assert!(back.iter().any(|c| matches!(c, PrimitiveCapabilities::Call(_))), "call lost over the wire");
     }
 

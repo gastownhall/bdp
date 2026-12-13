@@ -126,9 +126,9 @@ export const revisionObligations = [
             "invalid-parameter",
             `get of ${named(ctx, id)} pinned at ${what}`,
           );
-        if (ctx.caps.core.revisions !== undefined)
+        if (ctx.caps.core.enumerate.revisions)
           ctx.fault(
-            await ctx.request("GET", `${idPath(id)}/-/revisions`),
+            await ctx.request("GET", `sys/revisions/${idPath(id)}/-/enumerate`),
             400,
             "invalid-parameter",
             `revisions of ${named(ctx, id)}`,

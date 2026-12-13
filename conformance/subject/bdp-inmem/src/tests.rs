@@ -620,7 +620,7 @@ async fn an_unadvertised_import_mode_is_invalid_parameter_not_unimplemented() {
     // THE OP ITSELF STILL WORKS, which is the half that makes the distinction observable: a scope
     // that refused every import would satisfy the match above.
     let framed = [
-        ExportRecord::Begin(ExportBegin { cursor: Cursor(bytes::Bytes::from_static(b"c0")) }),
+        ExportRecord::Begin(ExportBegin { scope: "http://example.org".into(), cut: Some(1) }),
         ExportRecord::End(ExportEnd { count: 0 }),
     ];
     let ok = s.import(&framed, ImportStrategy::SetCurrent).await.expect("set-current import");
@@ -707,7 +707,7 @@ fn the_true_arm_refuses_loudly_rather_than_lying() {
     );
 }
 
-/// A selector is REFUSED, not dropped, on the reads core.lumen#export names.
+/// A selector is REFUSED, not dropped, on the reads the former export rule names.
 ///
 /// Before this, `get` took `_selector` and discarded it: 200, a full representation, no error. The
 /// assertion is on the REFUSAL, because a silent drop is indistinguishable from success and no
@@ -757,7 +757,7 @@ async fn an_unhonoured_read_option_is_refused_and_names_what_a_client_can_look_u
     s.put(id.clone(), body("Task", r#"{"a":1}"#), Guards::default()).await.unwrap();
     let sel = Selector(RawJson(Bytes::from(br#"{"include":["/properties/a"]}"#.to_vec())));
 
-    // `revisions` advertises `selector: false` (core.lumen#RevisionsCaps, #487), so the refusal
+    // `revisions` advertises `selector: false` (core.lumen#EnumerateCaps, #487), so the refusal
     // NAMES the flag a client reads.
     match s.revisions(&id, Some(&sel), Page::default()).await {
         Err(BdpError::InvalidParameter { capability, .. }) => assert_eq!(capability, "revisions.selector"),

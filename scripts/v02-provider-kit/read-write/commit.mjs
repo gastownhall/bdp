@@ -8,7 +8,6 @@ import { applicableIf, requireThat } from "./errors.mjs";
 import { idPath, stringifyJson } from "./http.mjs";
 import * as shape from "./contract.mjs";
 import { W } from "./writes.mjs";
-import { nextLink } from "./context.mjs";
 import { bindAlias } from "./history.mjs";
 
 const esc = (k) => k.replaceAll("~", "~0").replaceAll("/", "~1");
@@ -55,7 +54,7 @@ export const commitObligations = [
         ids = Array.from({ length: n }, (_, i) => ctx.fresh(`one-shot-${i}`)),
         text = ctx.text("one-shot");
       const lines = [
-        { kind: "export-begin", scope: ctx.http.base.href, cursor: await ctx.headCursor() },
+        { kind: "export-begin", scope: ctx.http.base.href },
         ...ids.map((id, i) => record(ctx, id, `${text} ${i}`)),
         { kind: "export-end", count: n },
       ];
@@ -202,7 +201,7 @@ export const commitObligations = [
       "core.lumen.md#PathString PathString (an id is a string; only bdp, sys and a bare - are reserved)",
       "core.lumen.md#Cursor Cursor (opaque, bound to its stream)",
       "core.lumen.md#pull pull (a read MUST honor the cursor and limit)",
-      "core.lumen.md#export export (resumes by a cut Cursor)",
+      "core.lumen.md#enumerate enumerate (resumes by a cut Cursor)",
     ],
     run: async (ctx) => {
       const text = ctx.text("any-id");
@@ -230,22 +229,7 @@ export const commitObligations = [
       );
       ctx.created.add(after);
       const where = [ctx.eq(["body", ctx.subject.textField], `${text} 3`)];
-      const seen = [];
-      let cursor;
-      for (let i = 0; i < 4; i++) {
-        const r = await ctx.request("GET", cursor ?? "-/export", {
-          query: cursor ? undefined : { where, limit: "1" },
-          headers: { Accept: "application/jsonl", ...(cursor ? { transport: "jsonl" } : {}) },
-        });
-        requireThat(r.status === 200, `An export window over ${id} answered ${r.status}`);
-        for (const line of r.text
-          .trim()
-          .split("\n")
-          .map((l) => JSON.parse(l)))
-          if (!line.kind) seen.push(line.id.id);
-        cursor = nextLink(r);
-        if (!cursor) break;
-      }
+      const seen = (await ctx.enumerate(where, { limit: 1 })).map((item) => item.id.id);
       requireThat(
         seen.includes(id) && seen.includes(after),
         "The export windows did not carry both resources",
@@ -371,9 +355,9 @@ export const commitObligations = [
       "revisions honors limit: a first answer of one is one revision, a next cursor, and following it walks every revision in order",
     cites: [
       "core.lumen.md#pull pull (a read MUST honor the cursor and limit; ignoring one is non-conformant)",
-      "core.lumen.md#revisions revisions (a cursor factory, as enumerate is)",
+      "core.lumen.md#enumerate history mirror (enumerates revisions in commit order)",
       "core.lumen.md#ResourcePage ResourcePage",
-      "core.lumen.md#RevisionsCaps RevisionsCaps",
+      "core.lumen.md#EnumerateCaps EnumerateCaps",
     ],
     run: async (ctx) => {
       const created = await ctx.create("window", ctx.body(ctx.text("window-1")));
@@ -383,11 +367,13 @@ export const commitObligations = [
           `put ${n}`,
         );
       const first = ctx.json(
-        await ctx.request("GET", `${idPath(created.id)}/-/revisions`, { query: { limit: "1" } }),
+        await ctx.request("GET", `sys/revisions/${idPath(created.id)}/-/enumerate`, {
+          query: { limit: "1" },
+        }),
         200,
         "revisions?limit=1",
       );
-      shape.page(first, "revisions Page");
+      shape.page(first, "revisions Page", { opening: true });
       requireThat(
         first.items.length === 1,
         `revisions?limit=1 returned ${first.items.length} revisions`,
@@ -403,11 +389,13 @@ export const commitObligations = [
       );
       // A zero limit yields a cursor before the first revision.
       const none = ctx.json(
-        await ctx.request("GET", `${idPath(created.id)}/-/revisions`, { query: { limit: "0" } }),
+        await ctx.request("GET", `sys/revisions/${idPath(created.id)}/-/enumerate`, {
+          query: { limit: "0" },
+        }),
         200,
         "revisions?limit=0",
       );
-      shape.page(none, "revisions Page");
+      shape.page(none, "revisions Page", { opening: true });
       requireThat(
         none.items.length === 0 && none.next !== undefined,
         "revisions?limit=0 must answer no revisions and a next cursor",
@@ -430,7 +418,7 @@ export const commitObligations = [
     cites: [
       "core.lumen.md#rep rep.createdAt (the resource's birth time, denormalized onto every revision)",
       "core.lumen.md#rep rep (createdAt is service-set)",
-      "core.lumen.md#export export (a backup keeps createdAt)",
+      "core.lumen.md#enumerate enumerate (a backup keeps createdAt)",
     ],
     run: async (ctx) => {
       const created = await ctx.create("created-at", ctx.body(ctx.text("created-at")));

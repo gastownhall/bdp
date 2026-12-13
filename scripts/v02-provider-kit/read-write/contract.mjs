@@ -192,8 +192,13 @@ export function provenance(value, what = "provenance") {
 
 // Page<T> / ResourcePage (core.lumen.md#Page, core.lumen.md#ResourcePage). `next` is a Cursor: an
 // absolute URL the service minted, absent at the end of a finite sequence (core.lumen.md#Cursor).
-export function page(value, what = "Page", { infinite = false } = {}) {
-  closedRecord(value, ["items", "next", "head"], ["items"], what);
+export function page(value, what = "Page", { infinite = false, opening = false } = {}) {
+  closedRecord(value, ["items", "next", "head", ...(opening ? ["cut"] : [])], ["items"], what);
+  if (opening)
+    requireThat(
+      Number.isInteger(value.cut) || typeof value.cut === "bigint",
+      `${what} must carry its change-log cut`,
+    );
   requireThat(Array.isArray(value.items), `${what}.items must be an array`);
   if (value.next !== undefined || infinite) absoluteHttpUrl(value.next, `${what}.next`);
   if (!infinite)

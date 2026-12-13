@@ -27,7 +27,6 @@ export async function serveFixture(mutation = "none") {
         streams: { filter: false, selector: false },
       },
       pull: { sse: false, jsonl: true },
-      export: { revisions: false, selector: false },
     },
     scope: {
       storageClasses: ["durable"],
@@ -108,8 +107,19 @@ export async function serveFixture(mutation = "none") {
     caps.core.enumerate.sort = true;
     caps.packs.stdlib.query.sortOrder = "scalar";
     caps.core.pull.sse = true;
-    caps.core.revisions = { selector: false };
-    caps.core.export.revisions = true;
+    caps.core.enumerate.revisions = true;
+    data.push(
+      wrap(
+        "sys/revisions",
+        "stream",
+        {
+          ...data.find((r) => r.id.id === "sys/changes").body,
+          memberName: "sys/revisions",
+          finite: true,
+        },
+        "intrinsic",
+      ),
+    );
     Object.assign(caps.packs.stdlib, {
       search: { modes: ["lexical"] },
       graph: { maxGraphDepth: 4 },
@@ -582,7 +592,31 @@ export async function serveFixture(mutation = "none") {
           ? url.pathname === "/sys/changes"
           : url.pathname === "/sys/changes/-/enumerate"
       ) {
+        if (
+          url.searchParams.has("from") &&
+          (url.searchParams.get("from") !== "1" || mutation === "cut-unusable")
+        )
+          fail(410, "cursor-expired");
         value = { items: [], next: feedCursor(), head: true };
+        res.setHeader("Cache-Control", "no-store");
+      } else if (
+        url.pathname.startsWith("/sys/changes/") &&
+        url.pathname.endsWith("/-/enumerate")
+      ) {
+        const items =
+          mutation === "changes-cross-id"
+            ? [
+                {
+                  kind: "created",
+                  at: "2026-12-13T00:00:00Z",
+                  transaction: "t",
+                  ordinal: 1,
+                  subject: b.id,
+                  representation: b,
+                },
+              ]
+            : [];
+        value = { items, next: feedCursor(), head: true };
         res.setHeader("Cache-Control", "no-store");
       } else if (url.pathname === cutPath) {
         if (format === "sse") {
@@ -598,56 +632,16 @@ export async function serveFixture(mutation = "none") {
           res.setHeader("Link", `<${feedCursor()}>; rel="next"`);
           value = "";
         }
-      } else if (url.pathname === "/-/export") {
-        // export's only problem status is 400 (core.lumen.md#export), so history a scope does not
-        // offer (ExportCaps.revisions false) is refused 400 invalid-parameter.
-        if (!extended && url.searchParams.get("revisions") === "true")
-          fail(400, "invalid-parameter");
-        contentType = "application/jsonl";
-        // Export includes only Durable resources (core.lumen.md#StorageClass). The mutations break that each
-        // way, an Intrinsic resource exported or a Durable one left out, in both exports or only in
-        // the history export.
-        const history = url.searchParams.get("revisions") === "true";
-        let exported = data.filter((r) => r.storageClass === "durable");
-        if (
-          mutation === "extended-export-intrinsic" ||
-          (history && mutation === "extended-history-export-intrinsic")
-        )
-          exported = data;
-        if (
-          mutation === "extended-export-omits-durable" ||
-          (history && mutation === "extended-history-export-omits-durable")
-        )
-          exported = exported.slice(1);
-        // A retired resource's tombstone, which a current-state export may carry (core.lumen
-        // core.lumen.md#import) and `list` does not. Mutation `extended-export-retires-listed` gives one for a
-        // resource the list still holds.
-        if (
-          mutation === "extended-export-tombstone" ||
-          mutation === "extended-export-retires-listed"
-        )
-          exported = [
-            ...exported,
-            {
-              id: { id: mutation === "extended-export-tombstone" ? "gone" : "a", rev: "2" },
-              type: "note",
-              body: null,
-              storageClass: "durable",
-              retired: true,
-            },
-          ];
-        const records = [
-          {
-            kind: "export-begin",
-            scope: `${origin}/`,
-            cursor: mutation === "export-cut" ? `${origin}/sys/cursors/wrong` : feedCursor(),
-          },
-          ...exported,
-          { kind: "export-end", count: mutation === "export-count" ? 999 : exported.length },
-        ];
-        if (mutation === "export-truncated") records.pop();
-        if (mutation === "export-state") records[1] = { ...records[1], body: { title: "changed" } };
-        value = `${records.map(JSON.stringify).join("\n")}\n`;
+      } else if (url.pathname === "/sys/revisions/-/enumerate") {
+        if (!extended) fail(404, "resource-not-found");
+        const rows = data.filter((r) => r.storageClass !== "intrinsic");
+        if (mutation === "extended-history-omits") rows.shift();
+        if (mutation === "extended-history-duplicates") rows.push(rows[0]);
+        if (mutation === "extended-history-intrinsic")
+          rows.push(data.find((r) => r.storageClass === "intrinsic"));
+        value = open(rows, url);
+        if (mutation !== "extended-history-no-cut") value.cut = 1;
+        res.setHeader("Cache-Control", "no-store");
       } else if (url.pathname === "/bdp/openapi" && mutation !== "unserved-openapi") {
         value = mutation === "not-openapi" ? {} : { openapi: "3.1.0" };
       } else if (url.pathname === "/") {
@@ -713,6 +707,8 @@ export async function serveFixture(mutation = "none") {
           listSort,
         ).map((r) => select(r, selector));
         value = open(items, url);
+        if (mutation !== "no-cut")
+          value.cut = mutation === "invalid-cut" && url.searchParams.get("limit") === "0" ? "1" : 1;
         res.setHeader("Cache-Control", "no-store");
       } else if (cursors.has(url.pathname)) {
         const { sequence, start } = cursors.get(url.pathname);
@@ -721,14 +717,17 @@ export async function serveFixture(mutation = "none") {
         if (mutation === "magic-path" && url.searchParams.get("select")?.includes("__proto__"))
           fail();
         const id = decodeURIComponent(url.pathname.slice(1));
-        if (id.endsWith("/-/revisions")) {
+        if (id.startsWith("sys/revisions/") && id.endsWith("/-/enumerate")) {
           if (!extended) fail(422, "capability-not-supported");
-          const found = data.find((r) => r.id.id === id.slice(0, -"/-/revisions".length));
+          const found = data.find(
+            (r) => r.id.id === id.slice("sys/revisions/".length, -"/-/enumerate".length),
+          );
           if (!found) fail(404, "resource-not-found");
           // An Intrinsic keeps no history (core.lumen.md#StorageClass).
           if (found.storageClass === "intrinsic" && !mutation.endsWith("intrinsic-has-history"))
             fail(400, "invalid-parameter");
           value = open(mutation === "extended-history" ? [] : [found], url);
+          value.cut = 1;
           res.setHeader("Cache-Control", "no-store");
         } else {
           // THE OVERLAY: a bare id naming an Alias resolves through it to its target, served as
@@ -783,7 +782,7 @@ export async function serveFixture(mutation = "none") {
     if (
       mutation === "extended-history-missing-cause" &&
       code === 400 &&
-      url.pathname.endsWith("/-/revisions")
+      url.pathname.startsWith("/sys/revisions/")
     )
       res.removeHeader("BDP-Cause");
     res.writeHead(code, { "Content-Type": contentType });

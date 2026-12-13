@@ -133,6 +133,7 @@ const core023 = () => ({
       compactFilter: false,
       maxLimit: 100,
       streams: { filter: false, selector: false },
+      revisions: true,
     },
     pull: { sse: true, jsonl: true },
     create: { serverAllocatesId: true, clientProposedId: true, idempotencyKey: true },
@@ -145,8 +146,6 @@ const core023 = () => ({
       cascade: true,
       dryRun: true,
     },
-    revisions: { selector: true },
-    export: { revisions: true, selector: true },
     import: { historyRestore: true, window: 100 },
     push: { maxBatch: 10, window: 100 },
     call: {},
@@ -164,15 +163,15 @@ test("capabilities accepts every record and member Core 0.2.3 defines", () => {
   capabilities(core023());
   // The members core.lumen marks optional (`?`) may be left out.
   const minimal = core023();
-  for (const k of ["enumerate", "pull", "create", "put", "patch", "delete", "revisions"])
-    delete minimal.core[k];
-  for (const k of ["export", "import", "push", "call"]) delete minimal.core[k];
+  for (const k of ["enumerate", "pull", "create", "put", "patch", "delete"]) delete minimal.core[k];
+  for (const k of ["import", "push", "call"]) delete minimal.core[k];
   delete minimal.scope.aliases;
   delete minimal.scope.bodyFormSpill;
   capabilities(minimal);
   const bare = core023();
   delete bare.core.enumerate.maxLimit;
   delete bare.core.enumerate.streams;
+  delete bare.core.enumerate.revisions;
   for (const k of ["referentialIntegrity", "cascade", "dryRun"]) delete bare.core.delete[k];
   delete bare.core.import.window;
   bare.core.push = {};
@@ -205,12 +204,10 @@ for (const [name, mutate] of [
   ["a non-boolean delete dryRun", (c) => (c.core.delete.dryRun = 1)],
   // core.lumen.md#DeleteCaps: `cascade` requires `referentialIntegrity`.
   ["delete cascade without referentialIntegrity", (c) => delete c.core.delete.referentialIntegrity],
-  // core.lumen.md#RevisionsCaps: RevisionsCaps carries a required `selector`.
-  ["revisions without selector", (c) => (c.core.revisions = {})],
-  // core.lumen.md#CoreCapabilities: `revisions` is offered only by a versioned scope.
+  ["a retired revisions primitive", (c) => (c.core.revisions = { selector: true })],
+  ["a retired export primitive", (c) => (c.core.export = { selector: true, revisions: true })],
+  ["a non-boolean history advertisement", (c) => (c.core.enumerate.revisions = {})],
   ["revisions on an unversioned scope", (c) => (c.scope.revisionModel = "unversioned")],
-  // core.lumen.md#ExportCaps: ExportCaps' `selector` is required.
-  ["export without selector", (c) => delete c.core.export.selector],
   // core.lumen.md#ImportCaps: ImportCaps' `window` is a bound.
   ["a zero import window", (c) => (c.core.import.window = 0)],
   // core.lumen.md#CallCaps: CallCaps is empty and closed; asynchronous invocation is not in Core.
@@ -229,7 +226,7 @@ for (const [name, mutate] of [
     (c) => {
       c.scope.revisionModel = "unversioned";
       c.scope.idModel = "reusable";
-      delete c.core.revisions;
+      delete c.core.enumerate.revisions;
       c.core.delete.precondition = false;
     },
   ],
@@ -299,7 +296,7 @@ for (const [mutation, expected] of [
     }
   });
 
-// An enumerated Intrinsic is computed, not stored: a show pinned to its rev and `revisions` of it
+// An enumerated Intrinsic is computed, not stored: a show pinned to its rev and its revision mirror
 // are each 400 invalid-parameter (core.lumen.md#StorageClass). The kit samples it as Core answers
 // it, and fails a scope that pins or keeps history for one.
 for (const [mutation, id, expected] of [
@@ -430,14 +427,14 @@ test("a Core 0.2.3 scope that takes writes passes discovery and fails read-only 
 });
 
 // When the inventory fails, the rows that compare against it wait for it instead of throwing
-// into a harness error; export still checks the export on its own.
+// into a harness error.
 test("rows that compare against the inventory wait for it when it fails", async () => {
   const f = await serveFixture("extended-no-inventory");
   try {
     const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
     const state = (id) => r.obligations.find((x) => x.id === id)?.state;
     assert.equal(state("core.inventory"), "fail");
-    assert.equal(state("core.export"), "pass");
+    assert.equal(state("core.bootstrap"), "not-run");
     assert.equal(state("core.sorting"), "not-run");
     assert.equal(state("core.history"), "not-run");
   } finally {
@@ -445,26 +442,25 @@ test("rows that compare against the inventory wait for it when it fails", async 
   }
 });
 
-// Export includes only Durable resources (core.lumen.md#StorageClass). The fixture's data is Durable and its
-// capabilities and change log are Intrinsic, so core.export expects exactly the Durable ones, in the
-// current-state export and in the history export, and fails either export when it holds an
-// Intrinsic resource or omits a Durable one.
+// Each full scan returns a cut that can start an inclusive replay. The revision
+// stream includes each stored revision exactly once and skips Intrinsics.
 for (const [mutation, expected] of [
+  ["none", "pass"],
+  ["no-cut", "fail"],
+  ["invalid-cut", "fail"],
+  ["cut-unusable", "fail"],
+  ["changes-cross-id", "fail"],
   ["extended", "pass"],
-  ["extended-export-intrinsic", "fail"],
-  ["extended-export-omits-durable", "fail"],
-  ["extended-history-export-intrinsic", "fail"],
-  ["extended-history-export-omits-durable", "fail"],
-  // A retired resource's tombstone is a Resource (core.lumen.md#rep) a current-state export may
-  // carry (core.lumen.md#import); the list does not hold it. One for a resource the list holds is a contradiction.
-  ["extended-export-tombstone", "pass"],
-  ["extended-export-retires-listed", "fail"],
+  ["extended-history-no-cut", "fail"],
+  ["extended-history-omits", "fail"],
+  ["extended-history-duplicates", "fail"],
+  ["extended-history-intrinsic", "fail"],
 ])
-  test(`core.export expects exactly the Durable resources: ${mutation}`, async () => {
+  test(`core.bootstrap checks complete scans and replay: ${mutation}`, async () => {
     const f = await serveFixture(mutation);
     try {
       const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
-      const row = r.obligations.find((x) => x.id === "core.export");
+      const row = r.obligations.find((x) => x.id === "core.bootstrap");
       assert.equal(row?.state, expected, JSON.stringify(row));
     } finally {
       await f.cleanup();

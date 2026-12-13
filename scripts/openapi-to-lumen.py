@@ -396,10 +396,10 @@ def inv_schemaref(s, where):
 # ------------------------------------------------------------------ an operation
 ROUTES = {
     "show": "/{id}", "create": "/-/create", "put": "/{id}", "patch": "/{id}",
-    "delete": "/{id}", "enumerate": "/-/enumerate", "revisions": "/{id}/-/revisions",
+    "delete": "/{id}", "enumerate": "/-/enumerate", "enumerateStream": "/{stream}/-/enumerate",
     "call": "/{opPath}/-/call", "cancel": "/{asyncResultId}/-/cancel",
     "pull": "/sys/cursors/{cursor}", "push": "/sys/sinks/{sink}",
-    "export": "/-/export", "import": "/-/import",
+    "import": "/-/import",
 }
 
 def _san_key(name, used):

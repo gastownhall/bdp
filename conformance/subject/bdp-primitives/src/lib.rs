@@ -112,6 +112,8 @@ pub enum Body {
 pub enum Representation {
     /// A bead — the typed graph node a BDP Type governs.
     Bead {
+        retired: bool,
+        storage_class: Option<StorageClass>,
         id: ResourceId,
         kind: Kind,
         r#type: ResourceId, // ref<BeadType>, erased
@@ -487,7 +489,8 @@ pub enum ExportRecord {
 
 #[derive(Clone, Debug)]
 pub struct ExportBegin {
-    pub cursor: Cursor,
+    pub scope: String,
+    pub cut: Option<u64>,
 }
 
 #[derive(Clone, Debug)]
@@ -603,10 +606,10 @@ pub struct PushCaps {
 /// `selector` joined this record in RC3 (core.lumen#DeleteCaps) and main REQUIRES it: "Whether a
 /// `select` projection is honored on the export — advertised per-op, as `get`/`enumerate`/`pull`
 /// advertise their own." A scope advertising `selector: false` faults a `select` request 400
-/// `invalid-parameter` (core.lumen#export).
+/// `invalid-parameter` (the former export rule).
 pub struct ExportCaps { pub revisions: bool, pub selector: bool }
 
-/// `revisions`' limit record — core.lumen#RevisionsCaps. Present only on a `versioned` scope.
+/// `revisions`' limit record — core.lumen#EnumerateCaps. Present only on a `versioned` scope.
 #[derive(Clone, Debug, Default)]
 pub struct RevisionsCaps { pub selector: bool }
 
@@ -801,7 +804,7 @@ pub enum BdpError {
     ///
     /// Wire: 400 `invalid-parameter`. Grounded in D.8's 422 membership test (D.8,
     /// "a fault belongs at 422 IFF shrinking the request fixes it") and in the spec's own worked
-    /// case for this exact shape (core.lumen#export): "A scope advertising `selector: false` faults a
+    /// case for this exact shape (the former export rule): "A scope advertising `selector: false` faults a
     /// `select` request `400` (`invalid-parameter`): the capability is advertised, so a client reads
     /// it and omits `select` rather than being refused."
     ///
@@ -922,6 +925,20 @@ pub struct PushAck {
 }
 
 pub trait BdpScope: Send + Sync {
+    /// The next ordinal before opening a finite read, absent without a change log.
+    fn change_cut(&self) -> Option<u64> { None }
+
+    /// A finite view of the revision store in commit order, including tombstones.
+    /// This stays independent of retention in the change log.
+    fn history(&self, _target: Option<&ResourceId>) -> Result<BdpResult<Vec<Representation>>, BdpError> {
+        Ok(BdpResult::not_implemented())
+    }
+
+    async fn changes_for(&self, _target: Option<&ResourceId>, _page: Page)
+        -> Result<BdpResult<Vec<ChangeEvent>>, BdpError> {
+        Ok(BdpResult::not_implemented())
+    }
+
     /// The supported ops, each with its limits. Presence = supported (`get` always present).
     fn capabilities(&self) -> Vec<PrimitiveCapabilities>;
 
@@ -991,24 +1008,8 @@ pub trait BdpScope: Send + Sync {
         Ok(BdpResult::not_implemented())
     }
 
-    /// `revisions` — the history of ONE resource. Id-targeted like `get`, windowed like `list`.
-    ///
-    /// On the wire `revisions` is a channel factory, as `enumerate` is (core.lumen#revisions): the
-    /// binding opens the channel over this store-side read, exactly as it does for `list`.
-    ///
-    /// WHETHER HISTORY EXISTS AT ALL IS A SCOPE TRAIT, not a property of the resource: store-wide
-    /// guarantee 4 says *"whether revisions are kept is the scope's `revisionModel`, not a
-    /// per-resource field"*, and guarantee 6 says *"prior revisions addressable; offered or not,
-    /// **discoverable**"*. So a caller reads [`ScopeCapabilities::revision_model`] to know what to
-    /// expect here, and an `unversioned` scope answering `not_implemented` is conformant rather
-    /// than deficient — under that model no revision is ever minted, so the guarantee is vacuous
-    /// rather than violated.
-    ///
-    /// NO `410` IS DECLARED, and that absence is load-bearing. `revisions` declares `[400, 404]`
-    /// only, while `get` declares `410`. A retired resource therefore cannot be answered Gone here
-    /// — and guarantee 14 keeps the id accounted for, which rules out `404` as well. The remaining
-    /// possibility is the one the spec intends: **a retired resource still yields its history.**
-    /// That is derived from the declared fault set, not chosen.
+    /// Single-resource history helper over the finite `/sys/revisions/{id}` mirror.
+    /// Availability is advertised in EnumerateCaps on versioned scopes.
     async fn revisions(&self, _resource: &ResourceId, _selector: Option<&Selector>, _page: Page)
         -> Result<BdpResult<Vec<Representation>>, BdpError> {
         Ok(BdpResult::not_implemented())

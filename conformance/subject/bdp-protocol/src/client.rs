@@ -42,7 +42,7 @@ use crate::wire::{WireCreateRequest, WireExportRecord, WireProblem, WireRepresen
 /// Parsed LINE BY LINE because the declared content type is `application/jsonl`, not a JSON array.
 /// A blank trailing line is skipped rather than treated as a record: the writer ends every line with
 /// `\n`, so a well-formed stream has one.
-fn parse_export_jsonl(body: &[u8]) -> Result<Vec<p::ExportRecord>, p::BdpError> {
+pub fn parse_export_jsonl(body: &[u8]) -> Result<Vec<p::ExportRecord>, p::BdpError> {
     let text = String::from_utf8_lossy(body);
     let mut out = Vec::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
@@ -51,7 +51,15 @@ fn parse_export_jsonl(body: &[u8]) -> Result<Vec<p::ExportRecord>, p::BdpError> 
         out.push(rec.into_trait());
     }
     match out.last() {
-        Some(p::ExportRecord::End(_)) => Ok(out),
+        Some(p::ExportRecord::End(end)) => {
+            if !matches!(out.first(), Some(p::ExportRecord::Begin(_)))
+                || end.count != out.len().saturating_sub(2) as u64
+                || !out[1..out.len()-1].iter().all(|r| matches!(r, p::ExportRecord::Record(_)))
+            {
+                return Err(p::BdpError::Backend("backup framing or count is invalid".into()));
+            }
+            Ok(out)
+        },
         // An empty body is the degenerate truncation: a well-formed export is never zero lines,
         // because the frames alone are two.
         None => Err(p::BdpError::Backend(
@@ -154,6 +162,26 @@ impl BaseUrl {
         &self.prefix
     }
 
+    /// Reduce a minted URL to a scope-relative target only after checking its
+    /// origin and path boundary. request() applies the scope prefix exactly once.
+    fn minted_target(&self, url: &str, limit: Option<u32>) -> Result<String, p::BdpError> {
+        let invalid = || p::BdpError::Backend("minted URL outside this HTTP scope".into());
+        if url.contains('#') || url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+            return Err(invalid());
+        }
+        if !url.contains("://") {
+            // Compatibility with the internal sink-id form, never a network location.
+            if !url.trim_start_matches('/').starts_with("sys/sinks/") { return Err(invalid()); }
+            return Ok(cursor_target(url, limit));
+        }
+        let origin = Self::parse(url)?;
+        if !origin.authority.eq_ignore_ascii_case(&self.authority) { return Err(invalid()); }
+        let target = cursor_target(url, limit);
+        let path = target.strip_prefix(&self.prefix).filter(|p| p.starts_with('/')).ok_or_else(invalid)?;
+        if path.split('?').next().unwrap().split('/').any(|s| matches!(s, "." | "..")) { return Err(invalid()); }
+        Ok(path.to_string())
+    }
+
     /// The wire target for a scope-relative `path` (which always starts with `/`).
     fn target(&self, path: &str) -> String {
         format!("{}{}", self.prefix, path)
@@ -190,7 +218,7 @@ fn remote_forwards(cap: &p::PrimitiveCapabilities) -> bool {
             | C::Aliases(_)
             | C::Unversioned(_)
             | C::Enumerate(_)
-            | C::Export(_)
+            | C::Revisions(_)
             // `Call` was MISSING since the binding port bound `call`: the client forwarded it and
             // never advertised it. Under-advertising is safer than over-advertising and still
             // wrong -- discovery is meant to say which primitives are offered. Nothing in the gate
@@ -291,7 +319,7 @@ impl RemoteScope {
         limit: Option<u32>,
     ) -> Result<p::BdpResult<Vec<p::Representation>>, p::BdpError> {
         let url = String::from_utf8_lossy(&c.0).into_owned();
-        let resp = self.request("GET", &cursor_target(&url, limit), vec![], vec![]).await?;
+        let resp = self.request("GET", &self.base.minted_target(&url, limit)?, vec![], vec![]).await?;
         let here = p::ResourceId::head(p::Scope::This, p::Id(Arc::from(url.as_str())));
         match resp.status {
             501 => Ok(p::BdpResult::not_implemented()),
@@ -791,12 +819,7 @@ impl BdpScope for RemoteScope {
         self.first_window("enumerate", resp, &p::ResourceId::head(p::Scope::This, p::Id(Arc::from("")))).await
     }
 
-    /// `GET /-/export` — the scope as JSONL.
-    ///
-    /// Parsed LINE BY LINE because the declared content type is `application/jsonl`, not a JSON
-    /// array. A blank trailing line is skipped rather than treated as a record: the writer ends
-    /// every line with `\n`, so a well-formed stream has one.
-     /// import — the bulk WRITE side, sent ONE-SHOT as `application/jsonl` (core.lumen#import):
+    /// import — the bulk WRITE side, sent ONE-SHOT as `application/jsonl` (core.lumen#import):
     /// the records inline open, push and close the sink in one request, and the answer is the
     /// final `PushAck`, whose `report` is the import's outcome.
     ///
@@ -841,7 +864,7 @@ impl BdpScope for RemoteScope {
             return Err(uncarried("pull", "where"));
         }
         let target = match &page.after {
-            Some(c) => cursor_target(&String::from_utf8_lossy(&c.0), page.limit),
+            Some(c) => self.base.minted_target(&String::from_utf8_lossy(&c.0), page.limit)?,
             None => {
                 let mut q = Vec::new();
                 if let Some(p::Ordinal(o)) = page.from {
@@ -890,7 +913,7 @@ impl BdpScope for RemoteScope {
             payload.push(b'\n');
         }
         let headers = vec![("content-type".into(), "application/jsonl".into())];
-        let target = cursor_target(&channel.id.0, None);
+        let target = self.base.minted_target(&channel.id.0, None)?;
         let resp = self.request("POST", &target, headers, payload).await?;
         if resp.status == 200 {
             let wire: crate::wire::WirePushAck = serde_json::from_slice(&resp.body)
@@ -905,14 +928,13 @@ impl BdpScope for RemoteScope {
         }
     }
 
-   async fn export(&self, filter: &p::ListFilter, selector: Option<&p::Selector>, revisions: bool, page: p::Page)
+    async fn export(&self, filter: &p::ListFilter, selector: Option<&p::Selector>, revisions: bool, page: p::Page)
         -> Result<p::BdpResult<Vec<p::ExportRecord>>, p::BdpError> {
         if selector.is_some() {
             return Err(uncarried("export", "select"));
         }
-        // THE RESUME CURSOR, and dropping it is the most consequential of these: `export` is the
-        // backup path and the spec resumes it by cut `Cursor`, so a silently ignored `after`
-        // restarts a resumed export from the beginning and the caller is told nothing.
+        // A backup consumes the entire finite sequence. The opening cut is the
+        // next change ordinal, not a pagination control.
         if page.after.is_some() || page.from.is_some() || page.limit.is_some() {
             return Err(uncarried("export", "after/from/limit"));
         }
@@ -922,22 +944,48 @@ impl BdpScope for RemoteScope {
                     .into(),
             ));
         }
-        let target = if revisions { "/-/export?revisions=true" } else { "/-/export" };
-        let resp = self.request("GET", target, vec![], vec![]).await?;
-        match resp.status {
-            501 => Ok(p::BdpResult::not_implemented()),
-            200 => Ok(p::BdpResult::ok(parse_export_jsonl(&resp.body)?)),
-            _ => Err(error_from(resp.status, &resp.body, &p::ResourceId::head(p::Scope::This, p::Id(Arc::from(""))))),
+        // Export is a client-side file writer over a finite enumeration. Preserve
+        // the opening cut throughout the walk, even if concurrent writes follow.
+        let mut url = if revisions { "/sys/revisions/-/enumerate" } else { "/-/enumerate" }.to_string();
+        let mut records = Vec::new();
+        loop {
+            let resp = self.request("GET", &url, vec![], vec![]).await?;
+            if resp.status == 501 { return Ok(p::BdpResult::not_implemented()); }
+            if resp.status != 200 {
+                return Err(error_from(resp.status, &resp.body, &p::ResourceId::head(p::Scope::This, p::Id(Arc::from("")))));
+            }
+            let window: crate::wire::WirePage<WireRepresentation> = serde_json::from_slice(&resp.body)
+                .map_err(|e| p::BdpError::Backend(format!("bad backup page: {e}")))?;
+            if records.is_empty() {
+                records.push(p::ExportRecord::Begin(p::ExportBegin {
+                    scope: format!("http://{}{}", self.base.authority, self.base.prefix),
+                    cut: window.cut,
+                }));
+            }
+            for wire in window.items {
+                // A mixed scope cannot supply a safe implicit class for an
+                // unmarked resource. Refuse ambiguity rather than leak local data.
+                let durable = match &wire {
+                    WireRepresentation::Bead(b) => match b.storage_class.as_deref() {
+                        Some("durable") => true,
+                        Some("ephemeral" | "intrinsic") => false,
+                        None if self.scope_caps.storage_classes == [p::StorageClass::Ephemeral] => false,
+                        None if self.scope_caps.storage_classes == [p::StorageClass::Durable] => true,
+                        _ => return Err(p::BdpError::Backend("ambiguous storage class in backup".into())),
+                    },
+                    _ => return Err(p::BdpError::Backend("unclassified generic resource in backup".into())),
+                };
+                if durable { records.push(p::ExportRecord::Record(wire.to_trait())); }
+            }
+            let Some(next) = window.next else { break };
+            url = self.base.minted_target(&next, None)?;
         }
+        let count = records.len() as u64 - 1;
+        records.push(p::ExportRecord::End(p::ExportEnd { count }));
+        Ok(p::BdpResult::ok(records))
     }
 
-    /// `GET /{id}/-/revisions`, then `pull`s of the cursors it names — the same walk as
-    /// `enumerate` (core.lumen#revisions).
-    ///
-    /// A 404 here means the id never existed in this scope. It does NOT mean "retired" — that is
-    /// `get`'s `410`, which `revisions` does not declare, so this client never synthesises an
-    /// `Erased` from a `revisions` response. Mapping a 404 to anything other than `NotFound` would
-    /// invent a distinction the wire does not carry.
+    /// A per-id finite mirror walked with the same cursor protocol as the root.
     async fn revisions(&self, resource: &p::ResourceId, selector: Option<&p::Selector>, page: p::Page)
         -> Result<p::BdpResult<Vec<p::Representation>>, p::BdpError> {
         if selector.is_some() {
@@ -949,7 +997,7 @@ impl BdpScope for RemoteScope {
         if let Some(c) = &page.after {
             return self.pull_walk("revisions", c, page.limit).await;
         }
-        let mut target = format!("/{}/-/revisions", pct_encode(&resource.id.0));
+        let mut target = format!("/sys/revisions/{}/-/enumerate", pct_encode(&resource.id.0));
         if let Some(limit) = page.limit {
             target.push_str(&format!("?limit={limit}"));
         }
@@ -1006,8 +1054,8 @@ impl BdpScope for RemoteScope {
 mod export_truncation_tests {
     use super::parse_export_jsonl;
 
-    const BEGIN: &str = r#"{"Begin":{"cursor":"c0"}}"#;
-    const END: &str = r#"{"End":{"count":0}}"#;
+    const BEGIN: &str = r#"{"kind":"export-begin","scope":"http://example.org","cut":1}"#;
+    const END: &str = r#"{"kind":"export-end","count":0}"#;
 
     #[test]
     fn a_whole_export_is_accepted() {
@@ -1109,6 +1157,16 @@ mod base_url_tests {
         // And the resource form, where a doubled slash would be silently accepted by many servers
         // and change the path for a strict one.
         assert_eq!(ok("http://h:1/acme").target("/things/1"), "/acme/things/1");
+    }
+
+    #[test]
+    fn minted_urls_keep_the_tenant_once_and_refuse_other_origins() {
+        let base = ok("http://h:1/acme");
+        let path = base.minted_target("http://h:1/acme/sys/cursors/x?limit=5", Some(1)).unwrap();
+        assert_eq!(base.target(&path), "/acme/sys/cursors/x?limit=1");
+        for bad in ["http://other:1/acme/sys/cursors/x", "http://h:1/acme-2/sys/sinks/x", "https://h:1/acme/x"] {
+            assert!(base.minted_target(bad, None).is_err(), "accepted {bad}");
+        }
     }
 
     /// Refused, not downgraded. The transport has no TLS, so serving this would put cleartext on

@@ -35,7 +35,7 @@ export const coreObligations = [
       "core.lumen.md#CoreCapabilities CoreCapabilities",
       "core.lumen.md#ScopeCapabilities ScopeCapabilities",
       "core.lumen.md#ShowCaps ShowCaps, EnumerateCaps, StreamCaps, PullCaps",
-      "core.lumen.md#ExportCaps ExportCaps, ImportCaps",
+      "core.lumen.md#EnumerateCaps EnumerateCaps, ImportCaps",
       "core.lumen.md#ConditionKind ConditionKind (RC3.1: the wire kind, kebab-cased)",
       "core.lumen.md#ServiceLinks ServiceLinks",
       "core.lumen.md#AbsoluteHttpUrl AbsoluteHttpUrl (RC3.1)",
@@ -110,8 +110,6 @@ export const coreObligations = [
         "put",
         "patch",
         "delete",
-        "revisions",
-        "export",
         "import",
         "push",
         "call",
@@ -140,14 +138,23 @@ export const coreObligations = [
       if (caps.scope.aliases !== undefined)
         requireThat(isObject(caps.scope.aliases), "AliasCaps must be an object");
       // The read side this profile relies on.
-      for (const p of ["enumerate", "pull", "export"])
+      for (const p of ["enumerate", "pull"])
         requireThat(
           caps.core[p] !== undefined,
           `A read/write scope must advertise \`${p}\` for this profile`,
         );
       closedRecord(
         caps.core.enumerate,
-        ["conditions", "selector", "sort", "compactFilter", "matchModes", "maxLimit", "streams"],
+        [
+          "conditions",
+          "selector",
+          "sort",
+          "compactFilter",
+          "matchModes",
+          "maxLimit",
+          "streams",
+          "revisions",
+        ],
         ["conditions", "selector", "sort", "compactFilter", "streams"],
         "EnumerateCaps",
       );
@@ -174,13 +181,6 @@ export const coreObligations = [
       }
       closedRecord(caps.core.pull, ["sse", "jsonl"], ["sse", "jsonl"], "PullCaps");
       booleans(caps.core.pull, ["sse", "jsonl"], "PullCaps");
-      closedRecord(
-        caps.core.export,
-        ["revisions", "selector"],
-        ["revisions", "selector"],
-        "ExportCaps",
-      );
-      booleans(caps.core.export, ["revisions", "selector"], "ExportCaps");
       if (caps.core.push !== undefined)
         closedRecord(caps.core.push, ["maxBatch", "window"], [], "PushCaps");
       if (caps.core.import !== undefined) {
@@ -199,11 +199,10 @@ export const coreObligations = [
   {
     id: "core.discovery.versioned",
     needs: D,
-    title: "The scope is versioned and advertises revisions with a closed RevisionsCaps",
+    title: "The scope is versioned and offers the history Stream",
     cites: [
-      "core.lumen.md#CoreCapabilities CoreCapabilities.revisions (present iff versioned)",
+      "core.lumen.md#EnumerateCaps EnumerateCaps.revisions",
       "core.lumen.md#RevisionModel RevisionModel",
-      "core.lumen.md#RevisionsCaps RevisionsCaps { selector: bool }",
       "core.lumen.md#Appendix C Appendix C (a record lowers closed)",
     ],
     run: async ({ caps }) => {
@@ -212,11 +211,9 @@ export const coreObligations = [
         "revisionModel is not `versioned`; this profile qualifies a versioned scope",
       );
       requireThat(
-        caps.core.revisions !== undefined,
-        "A versioned scope must advertise `revisions`",
+        caps.core.enumerate.revisions === true,
+        "This profile requires the versioned history Stream",
       );
-      closedRecord(caps.core.revisions, ["selector"], ["selector"], "RevisionsCaps");
-      booleans(caps.core.revisions, ["selector"], "RevisionsCaps");
     },
   },
   {
@@ -316,12 +313,12 @@ export const coreObligations = [
       "core.lumen.md#ResourcePage ResourcePage (items: [ProjectedResource])",
       "core.lumen.md#selector selector (baseline ?omit=; type/id are never dropped)",
       "core.lumen.md#ShowCaps ShowCaps.selector, EnumerateCaps.selector",
-      "core.lumen.md#RevisionsCaps RevisionsCaps.selector",
+      "core.lumen.md#StreamCaps StreamCaps.selector",
     ],
     run: async (ctx) => {
       const c = ctx.caps.core;
       applicableIf(
-        c.show.selector || c.enumerate?.selector || c.revisions?.selector,
+        c.show.selector || c.enumerate?.selector || c.enumerate.streams.selector,
         "No read advertises a selector",
       );
       const text = ctx.text("projection");
@@ -356,8 +353,8 @@ export const coreObligations = [
         );
         omitted(items[0], "enumerate ?omit=/body item");
       }
-      if (c.revisions?.selector) {
-        const r = await ctx.request("GET", `${idPath(created.id)}/-/revisions`, {
+      if (c.enumerate.streams.selector) {
+        const r = await ctx.request("GET", `sys/revisions/${idPath(created.id)}/-/enumerate`, {
           query: { omit: "/body" },
         });
         const page = ctx.json(r, 200, "revisions ?omit=/body");

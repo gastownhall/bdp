@@ -537,7 +537,7 @@ async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<Sur
     //
     // Found by self-starting this sweep rather than waiting for an instance to prompt it, which is
     // the thing neither I nor the peer had been doing: four sweeps today, none self-started.
-    for op in ["show", "enumerate", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push", "call"] {
+    for op in ["show", "enumerate", "pull", "create", "put", "patch", "delete", "import", "push", "call"] {
         if !allowed.iter().any(|a| a == op) {
             continue; // not a core capability field; nothing to advertise it with
         }
@@ -1394,7 +1394,7 @@ async fn a_page_read_conforms_to_the_resourcepage_schema(
     seed(r, &a, "a").await?;
     seed(r, &b, "b").await?;
 
-    for target in ["/-/enumerate", "/-/enumerate?limit=1", "/rp-schema-a/-/revisions"] {
+    for target in ["/-/enumerate", "/-/enumerate?limit=1", "/sys/revisions/rp-schema-a/-/enumerate"] {
         let resp = send(Outgoing { method: "GET", host, target, headers: Vec::new(), body: Vec::new() })
             .await
             .map_err(|e| format!("raw {target}: {e:?}"))?;
@@ -1508,7 +1508,7 @@ async fn an_intrinsic_resource_is_not_pinnable(host: &str) -> Result<Vec<Surface
     for target in [
         format!("/sys/capabilities?revision={rev}"),
         "/sys/capabilities?revision=never".to_string(),
-        "/sys/capabilities/-/revisions".to_string(),
+        "/sys/revisions/sys/capabilities/-/enumerate".to_string(),
     ] {
         let resp = get(target.clone(), Vec::new()).await?;
         let problem: serde_json::Value = serde_json::from_slice(&resp.body).unwrap_or_default();
@@ -1936,12 +1936,8 @@ async fn a_filtered_enumerate_is_refused_not_ignored(r: &RemoteScope) -> Result<
     }
 }
 
-/// `export` returns a JSONL-framed backup. Covers op/export.
-///
-/// The declared success response is `contentType = "application/jsonl"` — the only primitive that
-/// declares one — so this asserts the FRAMING, which is what distinguishes an export from a read:
-/// a Begin carrying the cursor it is consistent as of, the records, and an End whose count closes
-/// it. A JSON array would carry the same data and not be the declared shape.
+/// The client frames a backup of durable records only. The loopback scope
+/// advertises only ephemeral storage, so even a seeded scope emits just frames.
 async fn export_is_jsonl_framed(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let target = ResourceId::head(Scope::This, Id("export-target".into()));
     seed(r, &target, "exported").await?;
@@ -1969,10 +1965,10 @@ async fn export_is_jsonl_framed(r: &RemoteScope) -> Result<Vec<SurfaceId>, Strin
              closes a backup must match what it contains"
         ));
     }
-    if resources == 0 {
-        return Err("the export is empty though a resource was seeded".into());
+    if r.scope_capabilities().storage_classes == [StorageClass::Ephemeral] && resources != 0 {
+        return Err("the backup leaked an ephemeral resource".into());
     }
-    Ok(vec![op("export")])
+    Ok(vec![])
 }
 
 /// The client must ADVERTISE every primitive it forwards. Claims no row.
@@ -1989,7 +1985,6 @@ async fn the_client_advertises_what_it_forwards(r: &RemoteScope) -> Result<Vec<S
     let caps = r.capabilities();
     for (name, present) in [
         ("enumerate", caps.iter().any(|c| matches!(c, C::Enumerate(_)))),
-        ("export", caps.iter().any(|c| matches!(c, C::Export(_)))),
         ("call", caps.iter().any(|c| matches!(c, C::Call(_)))),
     ] {
         if !present {
@@ -2066,34 +2061,25 @@ async fn revisions_history_is_addressable(r: &RemoteScope) -> Result<Vec<Surface
             revs.len()
         ));
     }
-    Ok(vec![op("revisions")])
+    Ok(vec![])
 }
 
-/// `revisions` of an id that never existed faults 404. Covers op/revisions/fault/404.
+/// An absent revision mirror faults 404. Covers op/enumerate/fault/404.
 async fn revisions_never_existed_404(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
+    let control = ResourceId::head(Scope::This, Id("rev-ever-existed".into()));
+    seed(r, &control, "present").await?;
+    let present = r.revisions(&control, None, Page::default()).await.map_err(|e| format!("history control: {e:?}"))?;
+    if present.value.is_none_or(|items| items.len() != 1) {
+        return Err("expected one revision on the positive control".into());
+    }
     let absent = ResourceId::head(Scope::This, Id("rev-never-existed".into()));
     match r.revisions(&absent, None, Page::default()).await {
-        Err(BdpError::NotFound(_)) => Ok(vec![fault("revisions", 404)]),
+        Err(BdpError::NotFound(_)) => Ok(vec![fault("enumerate", 404)]),
         other => Err(format!("expected NotFound for an id with no history, got {other:?}")),
     }
 }
 
-/// A RETIRED resource still yields its history.
-///
-/// Claims no row — 410 is not declared on `revisions` — but it is the assertion that makes the two
-/// rows above mean something, and it is DERIVED rather than chosen:
-///
-/// * `revisions` declares `[400, 404]`. There is no `410`, so Gone is not available to it, unlike
-///   `get`.
-/// * Store-wide guarantee 14 keeps a retired id accounted for, so `404` would be false — the id
-///   demonstrably existed.
-///
-/// One possibility remains: the history survives retirement. `get` answers *"what is the current
-/// state"* and faults `410`; `revisions` answers *"what states were there"*, and retiring a
-/// resource does not unmake them.
-///
-/// It is also the anti-vacuity guard for `revisions/404`: without it, a subject that answered 404
-/// to every `revisions` call would claim that row.
+/// A retired resource remains addressable via both system mirrors (#946).
 async fn revisions_survive_retirement(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let target = ResourceId::head(Scope::This, Id("rev-retired".into()));
     seed(r, &target, "before-delete").await?;
@@ -2113,8 +2099,7 @@ async fn revisions_survive_retirement(r: &RemoteScope) -> Result<Vec<SurfaceId>,
 
     let res = r.revisions(&target, None, Page::default()).await.map_err(|e| {
         format!(
-            "a retired resource must still yield its history: `revisions` declares no 410, and \
-             guarantee 14 keeps the id accounted for so 404 is false. Got {e:?}"
+            "a retired resource must still yield its history via its revision mirror. Got {e:?}"
         )
     })?;
     if res.not_implemented {
@@ -2123,6 +2108,61 @@ async fn revisions_survive_retirement(r: &RemoteScope) -> Result<Vec<SurfaceId>,
     let history = res.value.ok_or("revisions returned Ok with no history")?;
     if history.is_empty() {
         return Err("a retired resource's history is empty — retirement unmade its prior states".into());
+    }
+    Ok(vec![])
+}
+
+/// Bootstrap from the opening cut, then read the exact-id mirrors after deletion.
+/// The intervening child write must leave a hole in the mirrored ordinals.
+async fn mirrors_preserve_cut_and_exact_history(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId>, String> {
+    for path in ["/-/export", "/mirror/-/revisions"] {
+        if raw_status(host, "GET", path, vec![], b"").await? != 404 {
+            return Err(format!("retired route {path} is still served"));
+        }
+    }
+    if raw_status(host, "GET", "/sys/revisions/-/enumerate?from=1", vec![], b"").await? != 400 {
+        return Err("finite history accepted an ordinal start".into());
+    }
+    let root = page_body(host, "/-/enumerate?limit=0").await?;
+    let cut = root["cut"].as_u64().ok_or("missing root cut")?;
+    let history = page_body(host, "/sys/revisions/-/enumerate?limit=0").await?;
+    if history["cut"] != cut || !page_ids(&history)?.is_empty() {
+        return Err(format!("inconsistent opening cut or history limit: {history}"));
+    }
+    let id = ResourceId::head(Scope::This, Id("mirror".into()));
+    seed(r, &id, "first").await?;
+    r.create(Some(Id("mirror/child".into())), note_body("excluded")).await
+        .map_err(|e| format!("create child: {e:?}"))?;
+    seed(r, &id, "second").await?;
+    r.delete(id.clone(), None, false, false).await.map_err(|e| format!("delete: {e:?}"))?;
+    let scope = page_body(host, &format!("/sys/changes/-/enumerate?from={cut}")).await?;
+    if scope["items"].as_array().map(Vec::len) != Some(4) || scope["items"][0]["ordinal"] != cut {
+        return Err(format!("catch-up skipped or repeated a change: {scope}"));
+    }
+    let stream = page_body(host, &format!("/sys/changes/mirror/-/enumerate?from={cut}&limit=1")).await?;
+    if stream["items"][0] != scope["items"][0] || stream["items"][0]["kind"] != "created" {
+        return Err(format!("bad mirrored creation: {stream}"));
+    }
+    let next = stream["next"].as_str().ok_or("no next on change log")?;
+    let tail = pull_window(host, next, Some(2)).await?;
+    if tail["items"] != serde_json::json!([scope["items"][2], scope["items"][3]])
+        || tail["items"][0]["kind"] != "updated" || tail["items"][1]["kind"] != "deleted"
+        || tail["items"][0]["ordinal"] != cut + 2 || tail["head"] != true || tail["next"].is_null()
+    {
+        return Err(format!("incorrect change mirror tail: {tail}"));
+    }
+    for event in scope["items"].as_array().unwrap() {
+        let errors = schema_errors("ChangeEvent", event);
+        if !errors.is_empty() { return Err(format!("invalid change: {errors:?} {event}")); }
+    }
+    let revs = page_body(host, "/sys/revisions/mirror/-/enumerate").await?;
+    if page_ids(&revs)? != ["mirror", "mirror", "mirror"] || revs["cut"] != cut + 4
+        || revs["items"][0] != stream["items"][0]["representation"]
+        || revs["items"][1] != tail["items"][0]["content"]["representation"]
+        || revs["items"][2]["id"] != tail["items"][1]["subject"]
+        || revs["items"][2]["retired"] != true || revs["items"][2].get("body") != Some(&serde_json::Value::Null)
+    {
+        return Err(format!("incorrect finite mirror: {revs}"));
     }
     Ok(vec![])
 }
@@ -3317,32 +3357,30 @@ async fn patch_correct_media_type_is_accepted(host: &str) -> Result<Vec<SurfaceI
 }
 
 
-/// `import` ROUND-TRIPS what `export` produced. Covers op/import.
-///
-/// THE LAST DECLARED PRIMITIVE TO REACH THE WIRE. The reference has implemented `import` all along
-/// and `route.rs` has parsed `POST /-/import` all along; the server answered "not mapped in the
-/// spike", so this row was uncoverable against a scope that implements the op. Wiring the handler
-/// is what made it reachable, not a new case technique.
-///
-/// EXPORT IS THE SOURCE OF THE RECORDS ON PURPOSE. Hand-built records would test the importer
-/// against my idea of the format; the exporter's own output tests the pair against each other, so a
-/// framing change that breaks one breaks this case rather than passing on both sides of a private
-/// convention.
+/// The loopback scope is ephemeral, so construct a durable-source fixture
+/// from selected representations instead of backing up local state.
+async fn import_fixture(r: &RemoteScope, targets: &[&ResourceId]) -> Result<Vec<ExportRecord>, String> {
+    let mut records = vec![ExportRecord::Begin(bdp_primitives::ExportBegin {
+        scope: "http://example.org".into(), cut: None,
+    })];
+    for target in targets {
+        let mut rep = r.get(target, None).await.map_err(|e| format!("fixture: {e:?}"))?
+            .value.ok_or("fixture target missing")?;
+        if let Representation::Bead { storage_class, .. } = &mut rep {
+            *storage_class = Some(StorageClass::Durable);
+        }
+        records.push(ExportRecord::Record(rep));
+    }
+    records.push(ExportRecord::End(bdp_primitives::ExportEnd { count: targets.len() as u64 }));
+    Ok(records)
+}
+
 async fn import_round_trips_an_export(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let target = ResourceId::head(Scope::This, Id("import-src".into()));
     seed(r, &target, "exported").await?;
 
-    let exported = r
-        .export(&ListFilter(vec![]), None, false, Page { after: None, from: None, limit: None })
-        .await
-        .map_err(|e| format!("export seed: {e:?}"))?;
-    if exported.not_implemented {
-        return Err("export advertised but returned not_implemented".into());
-    }
-    let records = exported.value.ok_or("export returned no records")?;
-    if !records.iter().any(|rec| matches!(rec, ExportRecord::Record(_))) {
-        return Err("export carried no RECORDS, so an import of it would assert nothing".into());
-    }
+    let records = import_fixture(r, &[&target]).await?;
+    seed(r, &target, "overwritten").await?;
 
     let res = r
         .import(&records, p_import_set_current())
@@ -3358,6 +3396,9 @@ async fn import_round_trips_an_export(r: &RemoteScope) -> Result<Vec<SurfaceId>,
     if back.not_implemented || back.value.is_none() {
         return Err("the imported resource did not read back".into());
     }
+    if bead_properties(&back.value.unwrap())?["text"] != "exported" {
+        return Err("import did not restore the captured state".into());
+    }
     Ok(vec![op("import")])
 }
 
@@ -3370,10 +3411,7 @@ async fn import_round_trips_an_export(r: &RemoteScope) -> Result<Vec<SurfaceId>,
 /// used to `?`-propagate that per-record `Erased` as a request-level `410`, aborting the whole load
 /// on the first spent id.
 ///
-/// EXPORT BEFORE DELETE, same reasoning as the round-trip case: the record is the exporter's own
-/// output, captured while the resource is live, then its id is retired under it — so a hand-built
-/// shape is never the thing under test. The batch keeps the frames (an import with no `ExportEnd`
-/// is a 400) and only our two records.
+/// Capture the two representations while both ids are live, then retire one.
 ///
 /// Keyed on `permanent`: under `reusable` a retired id is free, so the same record would CREATE
 /// (Accepted) rather than conflict and the behaviour is simply unreachable — reported as covering
@@ -3387,26 +3425,8 @@ async fn import_retired_target_is_per_record_conflicted(r: &RemoteScope) -> Resu
     seed(r, &live, "stays live").await?;
     seed(r, &retired, "about to be retired").await?;
 
-    // Capture both as exported records WHILE LIVE, then keep only our two (plus the frames).
-    let exported = r
-        .export(&ListFilter(vec![]), None, false, Page { after: None, from: None, limit: None })
-        .await
-        .map_err(|e| format!("export: {e:?}"))?;
-    let all = exported.value.ok_or("export returned no records")?;
-    let batch: Vec<ExportRecord> = all
-        .into_iter()
-        .filter(|rec| match rec {
-            ExportRecord::Record(Representation::Bead { id, .. }) => {
-                let s = id.id.0.as_ref();
-                s == "imp452-live" || s == "imp452-retired"
-            }
-            ExportRecord::Record(_) => false,
-            _ => true, // ExportBegin / ExportEnd frames
-        })
-        .collect();
-    if !batch.iter().any(|rec| matches!(rec, ExportRecord::Record(Representation::Bead { .. }))) {
-        return Err("export did not carry our two seeded records".into());
-    }
+    let batch = import_fixture(r, &[&live, &retired]).await?;
+    seed(r, &live, "temporarily changed").await?;
 
     // Retire one id and CONFIRM it is erased, so a Conflicted result means conflicted-from-retired
     // rather than conflicted-from-nothing.
@@ -3475,6 +3495,9 @@ async fn import_retired_target_is_per_record_conflicted(r: &RemoteScope) -> Resu
         return Err(format!("tallies.conflicts does not record the retired id: {conflicts:?}"));
     }
 
+    if bead_properties(&back.value.unwrap())?["text"] != "stays live" {
+        return Err("import did not restore the captured state".into());
+    }
     Ok(vec![op("import")])
 }
 
@@ -3485,12 +3508,13 @@ async fn import_retired_target_is_per_record_conflicted(r: &RemoteScope) -> Resu
 /// stream is MALFORMED, not over-bound — nothing about it exceeds an advertised limit — and the
 /// distinction is the one `import`'s declared `[400, 409, 422]` keeps apart.
 async fn import_truncated_stream_400(host: &str) -> Result<Vec<SurfaceId>, String> {
-    // THE WIRE SHAPE IS READ FROM `WireExportRecord`, not guessed. It is an externally-tagged
-    // enum, so the frames are `{"Begin":{…}}` / `{"End":{…}}` — capitalised, with `Record`
-    // wrapping a `resource`. The first version of this case hand-wrote lowercase keys, every
-    // import case failed identically at 422 `unprocessable`, and the single shared cause was the
-    // parse refusing all four bodies. Four red cases, one wrong assumption.
-    let begin = br#"{"Begin":{"cursor":"c0"}}
+    let mismatch = br#"{"kind":"export-begin","scope":"http://example.org","cut":1}
+{"kind":"export-end","count":1}
+"#;
+    if raw_status(host, "POST", "/-/import", ctype("application/jsonl"), mismatch).await? != 400 {
+        return Err("mismatched ExportEnd.count was accepted".into());
+    }
+    let begin = br#"{"kind":"export-begin","scope":"http://example.org","cut":1}
 "#;
     match raw_status(host, "POST", "/-/import", ctype("application/jsonl"), begin).await? {
         400 => Ok(vec![fault("import", 400)]),
@@ -3601,8 +3625,8 @@ async fn import_absent_media_type_415(host: &str) -> Result<Vec<SurfaceId>, Stri
 /// it (D.8). Both wrong answers are kept as distinct arms below, because they
 /// fail for different reasons and a reader of the failure needs to know which.
 async fn import_history_restore_is_refused_400(host: &str) -> Result<Vec<SurfaceId>, String> {
-    let framed = br#"{"Begin":{"cursor":"c0"}}
-{"End":{"count":0}}
+    let framed = br#"{"kind":"export-begin","scope":"http://example.org","cut":1}
+{"kind":"export-end","count":0}
 "#;
     let (status, code) =
         raw_problem(host, "POST", "/-/import?strategy=history-restore", ctype("application/jsonl"), framed)
@@ -3631,8 +3655,8 @@ async fn import_history_restore_is_refused_400(host: &str) -> Result<Vec<Surface
 /// (op/import/fault/400 is covered twice over above); it exists so the strategy parse cannot be
 /// satisfied by a handler that treats every unknown value as the default.
 async fn import_unknown_strategy_is_malformed(host: &str) -> Result<Vec<SurfaceId>, String> {
-    let framed = br#"{"Begin":{"cursor":"c0"}}
-{"End":{"count":0}}
+    let framed = br#"{"kind":"export-begin","scope":"http://example.org","cut":1}
+{"kind":"export-end","count":0}
 "#;
     match raw_status(host, "POST", "/-/import?strategy=merge-somehow", ctype("application/jsonl"), framed)
         .await?
@@ -3650,97 +3674,6 @@ fn p_import_set_current() -> bdp_primitives::ImportStrategy {
     bdp_primitives::ImportStrategy::SetCurrent
 }
 
-
-/// `GET /-/export?from=…` → 400. Covers op/export/fault/400.
-///
-/// GROUNDED IN rc2's OWN WORDS, and that is the whole reason this row has a producer now. #448 added
-/// the normative line: "`export` honors only `after`, `limit` and `transport` of `request`;
-/// `request.filter`, `request.select` and `request.from` are rejected `400` — filtering and
-/// projection are the op's own `where`/`select`, and a snapshot resumes by cut `Cursor`, not a fresh
-/// ordinal." Before rc2 this row was in the same position as the retired `get/400` and `delete/400`:
-/// declared on the op with no producer anywhere in the spec.
-///
-/// `from` AND NOT `select`, because only one of the three is unambiguous over this binding. `export`
-/// also declares its own `select?` and `where?`, and neither is lowered into the generated params
-/// (gastownhall/bdp#450) — so a `?select=` could be the REJECTED `request.select` or the op's own
-/// parameter arriving under a spelling nobody declared, and a case cannot tell which it exercised.
-/// `export` declares no ordinal parameter of its own, so `?from=` can only be `request.from`.
-///
-/// THE POSITIVE HALF IS ASSERTED TOO: a guard that refused every query string would satisfy the
-/// first half while breaking the route, and `after`/`limit` are the two fields the same sentence
-/// says export MUST honor.
-async fn export_rejects_an_ordinal_resume_400(host: &str) -> Result<Vec<SurfaceId>, String> {
-    match raw_status(host, "GET", "/-/export?from=1", Vec::new(), b"").await? {
-        400 => {}
-        s => return Err(format!("expected 400 for `request.from` on export, got {s}")),
-    }
-    // The neighbours in the same sentence must still work.
-    for target in ["/-/export", "/-/export?after=c0", "/-/export?limit=1"] {
-        match raw_status(host, "GET", target, Vec::new(), b"").await? {
-            200 => {}
-            s => {
-                return Err(format!(
-                    "`{target}` answered {s}; rc2 says export HONORS after and limit, so a guard \
-                     that refuses them is as wrong as one that drops them"
-                ))
-            }
-        }
-    }
-    Ok(vec![fault("export", 400)])
-}
-
-
-/// `GET /-/export?where=…` and `?select=…` → 400. COVERS NO NEW ROW, and that is the point.
-///
-/// A REGRESSION GUARD, NOT A COVERAGE CASE. `export/400` is already covered by
-/// `export_rejects_an_ordinal_resume_400`, and this discharges no obligation either — see below.
-/// It exists because the behaviour it pins was WRONG and silently so: the handler refused `where`
-/// and said nothing about `select`, so `?select=` was accepted and the caller's projection vanished
-/// with a `200`. Nothing in the suite noticed, because nothing asked.
-///
-/// WHAT IT DELIBERATELY DOES NOT CLAIM. The sibling case asserts `from` AND NOT `select`, for a
-/// documented reason that still holds: `?select=` could be the `request.select` that rc2 rejects
-/// `400`, or `export`'s own unlowered `select?` arriving under a spelling nobody declared
-/// (gastownhall/bdp#450), and a case cannot tell which it exercised. So this asserts the one thing
-/// true under BOTH readings — the published contract declares no such parameter, so a refusal is
-/// right either way — and claims no obligation on the strength of it.
-///
-/// NOR CAN IT REACH RULING B'S HISTORY BRANCH. Donna ruled that a history export refuses
-/// projection while a current-state one honours it and self-labels partial. The discriminator is
-/// `revisions?`, which `export` declares and the annotation does not lower (registered in
-/// `UNCARRIED_INPUTS` alongside `where` and `select`). The handler does honour `?revisions=`, but
-/// under an undeclared spelling, so using it here would assert against a contract no client can
-/// read. Both of B's branches are unreachable until #450.
-///
-/// THE POSITIVE HALF IS ASSERTED, so a guard that refused every query string cannot pass this.
-async fn export_refuses_projection_parameters_400(host: &str) -> Result<Vec<SurfaceId>, String> {
-    for target in ["/-/export?where=kind%3Dnote", "/-/export?select=id"] {
-        let (status, code) = raw_problem(host, "GET", target, Vec::new(), b"").await?;
-        if status != 400 {
-            return Err(format!(
-                "`{target}` answered {status}; `export` publishes neither parameter, and the \
-                 earlier binding ACCEPTED `?select=` and dropped the projection with a 200 — a \
-                 silently narrowed backup is worse than a refusal"
-            ));
-        }
-        if code.is_empty() {
-            return Err(format!("`{target}` refused {status} with no problem code"));
-        }
-    }
-    // The two inputs export DOES publish must still work, or this case passes by breaking the op.
-    for target in ["/-/export", "/-/export?after=c0", "/-/export?limit=1"] {
-        match raw_status(host, "GET", target, Vec::new(), b"").await? {
-            200 => {}
-            s => {
-                return Err(format!(
-                    "`{target}` answered {s}; `after` and `limit` are the only query inputs export \
-                     publishes, so refusing them would make this guard pass for the wrong reason"
-                ))
-            }
-        }
-    }
-    Ok(Vec::new())
-}
 
 /// An invalid `?limit=` on a read → 400 `invalid-parameter`. Covers op/list/fault/400 and
 /// op/revisions/fault/400.
@@ -3836,13 +3769,13 @@ async fn an_invalid_limit_is_an_invalid_parameter_400(host: &str) -> Result<Vec<
     let mut covered = Vec::new();
 
     // `limit=-1` is refused on both channel factories: core.lumen#enumerate's `limit` faults `400`
-    // (`invalid-parameter`) below zero, and core.lumen#revisions follows enumerate's `limit` rules
+    // (`invalid-parameter`) below zero, and core.lumen#enumerate follows enumerate's `limit` rules
     // and states the same fault.
     for (op_name, path, bad) in [
         ("enumerate", "/-/enumerate", "abc"),
         ("enumerate", "/-/enumerate", "-1"),
-        ("revisions", "/limit-400/-/revisions", "abc"),
-        ("revisions", "/limit-400/-/revisions", "-1"),
+        ("enumerate", "/sys/revisions/limit-400/-/enumerate", "abc"),
+        ("enumerate", "/sys/revisions/limit-400/-/enumerate", "-1"),
     ] {
         let (status, code) =
             raw_problem(host, "GET", &format!("{path}?limit={bad}"), Vec::new(), b"").await?;
@@ -3866,7 +3799,7 @@ async fn an_invalid_limit_is_an_invalid_parameter_400(host: &str) -> Result<Vec<
     // THE POSITIVE HALF: a guard that refused every `limit` would satisfy the loop above while
     // breaking paging on both reads.
     let _ = target;
-    for path in ["/-/enumerate?limit=1", "/-/enumerate?limit=0", "/limit-400/-/revisions?limit=1", "/-/enumerate", "/-/export?limit=1"] {
+    for path in ["/-/enumerate?limit=1", "/-/enumerate?limit=0", "/sys/revisions/limit-400/-/enumerate?limit=1", "/-/enumerate"] {
         match raw_status(host, "GET", path, Vec::new(), b"").await? {
             200 | 404 => {}
             s => return Err(format!("`{path}` answered {s}; a VALID limit must be honored")),
@@ -3958,12 +3891,12 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
 
     // ONE REVISION FITS: the answer is the whole finite sequence, so it carries no `next`
     // (core.lumen#Page, "THE END OF A FINITE SEQUENCE"), which `revisions` shares.
-    let fits = page_body(host, "/page-walk-1/-/revisions?limit=5").await?;
-    page_envelope("/page-walk-1/-/revisions?limit=5", &fits)?;
+    let fits = page_body(host, "/sys/revisions/page-walk-1/-/enumerate?limit=5").await?;
+    page_envelope("/sys/revisions/page-walk-1/-/enumerate?limit=5", &fits)?;
     if fits.get("next").is_some() {
         return Err(format!(
-            "`/page-walk-1/-/revisions?limit=5` holds ONE revision, so it fits: the answer must \
-             carry no `next` (core.lumen#revisions): {fits}"
+            "`/sys/revisions/page-walk-1/-/enumerate?limit=5` holds ONE revision, so it fits: the answer must \
+             carry no `next` (core.lumen#enumerate): {fits}"
         ));
     }
 
@@ -4172,14 +4105,15 @@ fn push_lines(records: &[&str], first: u64) -> Vec<u8> {
 /// final ack carries `closed` and the import's `report`, a retry of the close answers it again, and
 /// a NEW item after close is `410`.
 async fn an_import_sink_round_trips(host: &str) -> Result<Vec<SurfaceId>, String> {
-    let (status, export) = raw_body(host, "GET", "/-/export", Vec::new(), b"").await?;
-    if status != 200 {
-        return Err(format!("`GET /-/export` answered {status}"));
-    }
-    let lines: Vec<&str> = export.lines().filter(|l| !l.trim().is_empty()).collect();
-    if lines.len() < 2 {
-        return Err(format!("the export has {} lines; it is framed by Begin and End", lines.len()));
-    }
+    let page = page_body(host, "/-/enumerate").await?;
+    let items = page["items"].as_array().ok_or("missing enumeration items")?;
+    let mut file = vec![serde_json::json!({"kind":"export-begin","scope":format!("http://{host}"),"cut":page["cut"]}).to_string()];
+    file.extend(items.iter().cloned().map(|mut rep| {
+        rep["storageClass"] = "durable".into();
+        rep.to_string()
+    }));
+    file.push(serde_json::json!({"kind":"export-end","count":items.len()}).to_string());
+    let lines: Vec<&str> = file.iter().map(String::as_str).collect();
     let n = lines.len() as u64;
     let sink = open_import_sink(host).await?;
     let target = bdp_protocol::client::cursor_target(&sink, None);
@@ -4232,7 +4166,7 @@ async fn push_refusals_404_and_400(host: &str) -> Result<Vec<SurfaceId>, String>
     }
     let sink = open_import_sink(host).await?;
     let target = bdp_protocol::client::cursor_target(&sink, None);
-    let item = push_lines(&[r#"{"Begin":{"cursor":"c0"}}"#], 1);
+    let item = push_lines(&[r#"{"kind":"export-begin","scope":"http://example.org","cut":1}"#], 1);
     let aborting = format!("{target}?abort=true");
     let (st, code) = raw_problem(host, "POST", &aborting, ctype("application/jsonl"), &item).await?;
     if (st, code.as_str()) != (400, "invalid-parameter") {
@@ -4331,17 +4265,7 @@ async fn pull_refusals_404_and_400(host: &str) -> Result<Vec<SurfaceId>, String>
 
 /// `transport` IS `pull`'S ALONE (core.lumen#Transport). Claims no row — it is obligation coverage.
 ///
-/// HISTORY. #457 and #458 made the single-pattern reads REFUSE a non-matching transport with `400`,
-/// to stop a silent substitution (a `jsonl` request answered with page bytes and a 200). Core then
-/// narrowed the parameter to `pull`, the one read with a choice: `enumerate` and `revisions` answer
-/// with a `Page`, `export` answers in `jsonl`, and "a `transport` sent to one of them is not read".
-/// The substitution is no longer silent in the way #457 feared, because there is nothing to
-/// substitute: the read has one pattern, and its body says which.
-///
-/// SO THE CASE ASSERTS THE ONE PATTERN, NOT THE STATUS ALONE. For every value of the header (and
-/// none) each read answers 200 in its own pattern: a single JSON object with `items` for the two
-/// channel factories, and newline-delimited JSON carrying the seeded record for `export`. A binding
-/// that still refused, or that switched pattern on the header, fails here.
+/// Root, history and change reads always return a Page, even with a transport header.
 async fn the_transport_is_read_only_by_pull(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId>, String> {
     let t = ResourceId::head(Scope::This, Id("fmt-probe".into()));
     seed(r, &t, "v1").await?;
@@ -4355,7 +4279,7 @@ async fn the_transport_is_read_only_by_pull(r: &RemoteScope, host: &str) -> Resu
         }
     };
 
-    for (op, target) in [("enumerate", "/-/enumerate"), ("revisions", "/fmt-probe/-/revisions")] {
+    for (op, target) in [("enumerate", "/-/enumerate"), ("history", "/sys/revisions/fmt-probe/-/enumerate"), ("changes", "/sys/changes/fmt-probe/-/enumerate")] {
         for v in ["", "page", "jsonl", "sse"] {
             let resp = get(target, v).await?;
             let body = String::from_utf8_lossy(&resp.body).to_string();
@@ -4373,22 +4297,6 @@ async fn the_transport_is_read_only_by_pull(r: &RemoteScope, host: &str) -> Resu
         }
     }
 
-    for v in ["", "jsonl", "page", "sse"] {
-        let resp = get("/-/export", v).await?;
-        let body = String::from_utf8_lossy(&resp.body).to_string();
-        let lines: Vec<&str> = body.lines().filter(|l| !l.trim().is_empty()).collect();
-        let jsonl = lines.len() >= 2
-            && lines.iter().all(|l| serde_json::from_str::<serde_json::Value>(l).is_ok())
-            && body.contains("fmt-probe");
-        if resp.status != 200 || !jsonl {
-            return Err(format!(
-                "`export` with transport {:?} answered {} with a body that is not its `jsonl` stream; \
-                 it has one pattern and does not read `transport`: {body:.200}",
-                if v.is_empty() { "absent" } else { v },
-                resp.status
-            ));
-        }
-    }
     Ok(Vec::new())
 }
 
@@ -5859,7 +5767,8 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
         a_filtered_enumerate_is_refused_not_ignored(&remote),
     )
     .await;
-    record("export", &mut covered, &mut failures, &mut ran_ok, export_is_jsonl_framed(&remote)).await;
+    record("mirror cut and exact history", &mut covered, &mut failures, &mut ran_ok, mirrors_preserve_cut_and_exact_history(&remote, &addr)).await;
+    record("backup framing", &mut covered, &mut failures, &mut ran_ok, export_is_jsonl_framed(&remote)).await;
     record(
         "advertises what it forwards",
         &mut covered,
@@ -5918,22 +5827,6 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
         &mut failures,
         &mut ran_ok,
         an_invalid_limit_is_an_invalid_parameter_400(&addr),
-    )
-    .await;
-    record(
-        "export/400 ordinal resume",
-        &mut covered,
-        &mut failures,
-        &mut ran_ok,
-        export_rejects_an_ordinal_resume_400(&addr),
-    )
-    .await;
-    record(
-        "export refuses where/select (regression guard, no new row)",
-        &mut covered,
-        &mut failures,
-        &mut ran_ok,
-        export_refuses_projection_parameters_400(&addr),
     )
     .await;
     record(
@@ -6475,7 +6368,7 @@ async fn the_typed_client_requests_every_operation_at_its_declared_path_inner() 
     // A WHOLE export stream: the client refuses an unterminated one before sending, which would
     // record no path for `import` at all.
     let stream = vec![
-        ExportRecord::Begin(bdp_primitives::ExportBegin { cursor: Cursor(Bytes::from_static(b"c")) }),
+        ExportRecord::Begin(bdp_primitives::ExportBegin { scope: "http://example.org".into(), cut: Some(1) }),
         ExportRecord::End(bdp_primitives::ExportEnd { count: 0 }),
     ];
 
@@ -6496,15 +6389,14 @@ async fn the_typed_client_requests_every_operation_at_its_declared_path_inner() 
     drive!("delete", r.delete(rid.clone(), None, false, false));
     let no_filter = ListFilter(vec![]);
     drive!("enumerate", r.list(&no_filter, &[], Page::default()));
-    drive!("export", r.export(&no_filter, None, false, Page::default()));
+    drive!("enumerateStream", r.pull(&rid, Page::default(), None, None));
     drive!("import", r.import(&stream, ImportStrategy::SetCurrent));
     // A cursor and a sink are MINTED URLs (#942/#948): the client follows the one it is handed, so
     // it is handed one at the catalog's form, with the witness as the token.
-    let cursor = Cursor(Bytes::from(format!("http://minted/sys/cursors/{}", bdp_gate::PATH_WITNESS_ID)));
+    let cursor = Cursor(Bytes::from(format!("http://{addr}/sys/cursors/{}", bdp_gate::PATH_WITNESS_ID)));
     drive!("pull", r.pull(&rid, Page { after: Some(cursor), from: None, limit: None }, None, None));
     let sink = ResourceId::head(Scope::This, Id(format!("sys/sinks/{}", bdp_gate::PATH_WITNESS_ID).into()));
     drive!("push", r.push(&sink, &events));
-    drive!("revisions", r.revisions(&rid, None, Page::default()));
     drive!("call", r.call(&rid, Request(RawJson(Bytes::from_static(b"{}"))), CallMode::Sync));
 
     // NOT VACUOUS: a recording per declared operation, each with a real request line. If the drive

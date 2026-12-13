@@ -1,7 +1,7 @@
 //! The SERVER: wraps any `impl BdpScope` and exposes its primitives over HTTP per the pinned
 //! wire mapping (inline `/// openapi` markers in `bdp.lumen` @ b555931c).
 //!
-//! Mapped: get / create / put / patch / delete / enumerate / export / revisions / call / apply /
+//! Mapped: get / create / put / patch / delete / enumerate / call / apply /
 //! discovery / pull. Still answering `501`: eval, and the transports `pull` does not implement.
 //!
 //! Generic over `S: BdpScope` (not `dyn`): the trait's `async fn`s are not dyn-safe without
@@ -49,8 +49,7 @@ enum Sequence {
     Snapshot(std::sync::Arc<Vec<serde_json::Value>>),
     /// An infinite Stream bead the store keeps, read through the store's own `pull`.
     Stream(p::ResourceId),
-    /// The rest of an `export`, read through the store's own `export` (`revisions` selects history).
-    Export { revisions: bool },
+
 }
 
 /// One sink an `import` minted (core.lumen#Sink): private to the caller it answered, so it has
@@ -124,7 +123,7 @@ fn cursor_url(base: &str, serial: u64, position: &str, limit: Option<u32>) -> St
 
 /// The Page or jsonl answer of one window, with `Cache-Control: no-store` (core.lumen#pull,
 /// [pull-no-store]). In jsonl the continuation rides `Link: <next>; rel="next"` (D.6).
-fn window_response(items: Vec<serde_json::Value>, next: Option<String>, head: Option<bool>, jsonl: bool) -> HttpResponse {
+fn window_response(items: Vec<serde_json::Value>, next: Option<String>, head: Option<bool>, jsonl: bool, cut: Option<u64>) -> HttpResponse {
     let resp = if jsonl {
         let mut body = Vec::new();
         for v in &items {
@@ -137,10 +136,43 @@ fn window_response(items: Vec<serde_json::Value>, next: Option<String>, head: Op
             None => r,
         }
     } else {
-        let page = crate::wire::WirePage { items, next, head };
+        let page = crate::wire::WirePage { items, next, head, cut };
         HttpResponse::json(200, serde_json::to_vec(&page).unwrap())
     };
     resp.header("cache-control", "no-store")
+}
+
+/// The subject emits a full post-image on create/update and explicit provenance on delete.
+fn change_json(event: &p::ChangeEvent) -> p::RawJson {
+    use serde_json::json;
+    let mut value = json!({
+        "ordinal": event.ordinal.0,
+        "at": event.at.0.as_ref(),
+        "transaction": event.transaction.0.as_ref(),
+        "subject": WireResourceId::from_trait(&event.subject),
+    });
+    if let Some(kind) = &event.subject_kind {
+        value["subjectType"] = json!(kind.0.as_ref());
+    }
+    match event.op {
+        p::ChangeOp::Delete => {
+            value["kind"] = json!("deleted");
+            value["provenance"] = json!(event.provenance.as_ref().map(crate::wire::WireProvenance::from_trait));
+        }
+        p::ChangeOp::Create | p::ChangeOp::Update => {
+            if let Some(p::ChangeContent::Full { representation }) = &event.content {
+                let rep = WireRepresentation::from_trait(representation);
+                if event.op == p::ChangeOp::Create {
+                    value["kind"] = json!("created");
+                    value["representation"] = json!(rep);
+                } else {
+                    value["kind"] = json!("updated");
+                    value["content"] = json!({"kind":"full", "representation": rep});
+                }
+            }
+        }
+    }
+    p::RawJson(bytes::Bytes::from(value.to_string()))
 }
 
 fn not_minted(what: &str, tok: &str) -> HttpResponse {
@@ -207,12 +239,10 @@ impl<S: BdpScope> Server<S> {
             Route::ScopeResolveAlias => self.do_resolve_alias(&req).await,
             Route::ScopeEnumerate => self.do_enumerate(&req).await,
             Route::StreamEnumerate(ref id) => self.do_enumerate_stream(&req, id).await,
-            Route::ScopeExport => self.do_export(&req).await,
             Route::ScopeEval => unmapped("eval not mapped in the spike"),
             Route::ScopeImport => self.do_import(&req).await,
             Route::Pull(ref id) => self.do_pull(&req, id).await,
             Route::Push(ref id) => self.do_push(&req, id).await,
-            Route::Revisions(id) => self.do_revisions(&req, &id).await,
             // The fence split succeeded but named no known action, or named one with the wrong
             // method / id-ness. 404 rather than 400: the request is well-formed and simply names
             // nothing, which is what the spec says.
@@ -298,24 +328,12 @@ impl<S: BdpScope> Server<S> {
         // source `create` uses for an absolute `Location`. Absent a base, the relations are
         // omitted, and `base` is then also omitted rather than guessed.
         //
-        // ONLY `serviceMeta` is advertised, because `/sys/capabilities` is the only one of these
-        // paths this subject actually routes. `serviceDesc` (`/bdp/openapi`) and `changes`
-        // (`/sys/changes`) are both omitted: neither has a match arm, so both fall through to
-        // `Route::Unroutable` and are answered `400 bad-request` — advertising either would send
-        // a client that follows the relation to a request this server refuses, and would blame
-        // that client for a defect of ours.
-        //
-        // Omitting them is the honest and the conformant answer. Both are OPTIONAL members of
-        // core.lumen#ServiceLinks, and that type is explicit that a relation's absence means the
-        // service does not offer it. Neither path is part of the mandatory floor either — that
-        // floor is `get`, the `GET /` ServiceDescriptor and a readable `/sys/capabilities`
-        // (core.lumen#ServiceDescriptor), which is exactly what remains advertised here.
         let links = match &self.public_base {
             Some(b) => crate::wire::WireServiceLinks {
                 service_desc: None,
                 service_meta: Some(format!("{b}/sys/capabilities")),
                 service_doc: None,
-                changes: None,
+                changes: self.scope.change_cut().map(|_| format!("{b}/sys/changes")),
             },
             None => crate::wire::WireServiceLinks::default(),
         };
@@ -600,7 +618,7 @@ impl<S: BdpScope> Server<S> {
     /// A PROJECTION IS REFUSED for the same reason, and it was silently dropped while this read was
     /// `list`: nothing here read `select`/`include`/`omit`/`expand`. This subject implements no
     /// projection, so a scope advertising `EnumerateCaps.selector: false` declines it `400`, the
-    /// advertised-false rule `export` states (core.lumen#export).
+    /// advertised-false rule `export` states (the former export rule).
     async fn do_enumerate(&self, req: &HttpRequest) -> HttpResponse {
         // ONE PATTERN: core.lumen#Transport, "`transport` is a parameter of `pull` only" — the first
         // answer of `enumerate` is a `Page`, and a `transport` header sent to it is not read.
@@ -635,6 +653,7 @@ impl<S: BdpScope> Server<S> {
                 )
             };
         }
+        let cut = self.scope.change_cut();
         // EVERY MATCH, walked to the end of the store's own windows: the channel holds the whole
         // sequence from its first value, so the first answer is cut from it rather than the other
         // way round.
@@ -659,7 +678,7 @@ impl<S: BdpScope> Server<S> {
                 Err(e) => return problem_response(&e),
             }
         }
-        self.first_answer(req, values, limit, caps.and_then(|c| c.max_limit))
+        self.first_answer(req, values, limit, caps.and_then(|c| c.max_limit), cut)
     }
 
     /// This scope's `EnumerateCaps`, if `enumerate` is advertised at all.
@@ -692,6 +711,7 @@ impl<S: BdpScope> Server<S> {
         values: Vec<serde_json::Value>,
         limit: Option<u32>,
         max_limit: Option<u32>,
+        cut: Option<u64>,
     ) -> HttpResponse {
         let total = values.len();
         let window = match (limit, max_limit) {
@@ -701,13 +721,13 @@ impl<S: BdpScope> Server<S> {
             (None, None) => total,
         };
         if window >= total && limit != Some(0) {
-            return window_response(values, None, None, false);
+            return window_response(values, None, None, false, cut);
         }
         let items = values[..window].to_vec();
         let base = self.base(req);
         let serial = self.minted.lock().unwrap().hold(Sequence::Snapshot(std::sync::Arc::new(values)));
         let next = cursor_url(&base, serial, &window.to_string(), limit.filter(|l| *l > 0));
-        window_response(items, Some(next), None, false)
+        window_response(items, Some(next), None, false, cut)
     }
 
     /// `GET /{stream}/-/enumerate` — read a Stream bead (core.lumen#Stream,
@@ -734,6 +754,12 @@ impl<S: BdpScope> Server<S> {
             Ok(l) => l,
             Err(resp) => return resp,
         };
+        if id_seg == "sys/revisions" {
+            return self.history(req, None, limit);
+        }
+        if let Some(id) = id_seg.strip_prefix("sys/revisions/") {
+            return self.history(req, Some(id), limit);
+        }
         let from = match req.query.get("from") {
             None => None,
             Some(raw) => match raw.parse::<u64>() {
@@ -760,14 +786,26 @@ impl<S: BdpScope> Server<S> {
         limit: Option<u32>,
         serial: Option<u64>,
     ) -> HttpResponse {
-        let jsonl = req.header("transport").is_some_and(|t| t.trim().eq_ignore_ascii_case("jsonl"));
+        let jsonl = serial.is_some() && req.header("transport").is_some_and(|t| t.trim().eq_ignore_ascii_case("jsonl"));
         let start = page
             .after
             .as_ref()
             .map(|c| String::from_utf8_lossy(&c.0).into_owned())
             .or_else(|| page.from.as_ref().map(|p::Ordinal(o)| o.saturating_sub(1).to_string()))
             .unwrap_or_else(|| "0".to_string());
-        match self.scope.pull(&stream, page, None, None).await {
+        let path = stream.id.0.as_ref();
+        let result = if path == "sys/changes" || path.starts_with("sys/changes/") {
+            let target = path.strip_prefix("sys/changes/").map(|id| resource_id_from(id, None));
+            self.scope.changes_for(target.as_ref(), page).await.map(|res| p::BdpResult {
+                value: res.value.map(|events| events.iter().map(change_json).collect()),
+                protocol: res.protocol,
+                scope: res.scope,
+                not_implemented: res.not_implemented,
+            })
+        } else {
+            self.scope.pull(&stream, page, None, None).await
+        };
+        match result {
             Ok(res) if res.not_implemented => unmapped("pull not implemented by this scope"),
             Ok(res) => {
                 let Some(values) = res.value else { return unmapped("pull returned no value") };
@@ -785,7 +823,7 @@ impl<S: BdpScope> Server<S> {
                 let serial = serial.unwrap_or_else(|| self.minted.lock().unwrap().hold(Sequence::Stream(stream.clone())));
                 let next = cursor_url(&base, serial, &position, limit);
                 let head = Some(res.protocol.head.unwrap_or(res.protocol.cursor.is_none()));
-                window_response(items, Some(next), head, jsonl)
+                window_response(items, Some(next), head, jsonl, None)
             }
             Err(e) => problem_response(&e),
         }
@@ -847,40 +885,13 @@ impl<S: BdpScope> Server<S> {
                 };
                 let next = (end < values.len())
                     .then(|| cursor_url(&self.base(req), serial, &end.to_string(), limit.filter(|l| *l > 0)));
-                window_response(values[start..end].to_vec(), next, None, jsonl)
+                window_response(values[start..end].to_vec(), next, None, jsonl, None)
             }
             Sequence::Stream(stream) => {
                 let after = Some(p::Cursor(bytes::Bytes::from(position.into_bytes())));
                 self.read_stream(req, stream, p::Page { after, from: None, limit }, limit, Some(serial)).await
             }
-            Sequence::Export { revisions } => {
-                let after = Some(p::Cursor(bytes::Bytes::from(position.into_bytes())));
-                self.export_window(req, revisions, p::Page { after, from: None, limit }, Some(serial)).await
-            }
-        }
-    }
 
-    /// One run of an `export`, as jsonl, and the `Link` cursor that continues it while the store
-    /// says more remains (core.lumen#export).
-    async fn export_window(&self, req: &HttpRequest, revisions: bool, page: p::Page, serial: Option<u64>) -> HttpResponse {
-        let limit = page.limit;
-        match self.scope.export(&p::ListFilter(vec![]), None, revisions, page).await {
-            Ok(res) if res.not_implemented => unmapped("export not implemented by this scope"),
-            Ok(res) => match res.value {
-                Some(records) => {
-                    let items: Vec<serde_json::Value> = records
-                        .iter()
-                        .map(|rec| serde_json::to_value(WireExportRecord::from_trait(rec)).unwrap())
-                        .collect();
-                    let next = res.protocol.cursor.as_ref().map(|c| {
-                        let serial = serial.unwrap_or_else(|| self.minted.lock().unwrap().hold(Sequence::Export { revisions }));
-                        cursor_url(&self.base(req), serial, &String::from_utf8_lossy(&c.0), limit)
-                    });
-                    window_response(items, next, None, true)
-                }
-                None => unmapped("export returned no value"),
-            },
-            Err(e) => problem_response(&e),
         }
     }
 
@@ -990,8 +1001,8 @@ impl<S: BdpScope> Server<S> {
         let records = &sink.records;
         let strategy = sink.strategy;
         // CLOSE: the reassembled export must be WHOLE — begun, and ended by `ExportEnd`.
-        if !matches!(records.last(), Some(p::ExportRecord::End(_))) {
-            return bad("malformed-request", "the sink closed without an ExportEnd, so the export is truncated");
+        if let Err(reason) = validate_file(&records) {
+            return bad("malformed-request", &reason);
         }
         match self.scope.import(records, strategy).await {
             Ok(res) if res.not_implemented => unmapped("import not implemented by this scope"),
@@ -1007,11 +1018,6 @@ impl<S: BdpScope> Server<S> {
         }
     }
 
-    /// `GET /-/export` — the scope as JSONL. `?revisions=true` emits every revision in order.
-    ///
-    /// The declared content type is `application/jsonl`, so the body is newline-delimited records
-    /// and NOT a JSON array. Begin and End frame the stream: the cursor the export is consistent
-    /// as of, and the record count, which is what makes it a backup rather than a read.
     /// This scope's `PutCaps` / `PatchCaps` / `CreateCaps`, if advertised at all.
     fn put_caps(&self) -> Option<p::PutCaps> {
         self.scope.capabilities().into_iter().find_map(|c| match c {
@@ -1143,150 +1149,27 @@ impl<S: BdpScope> Server<S> {
         }
     }
 
-    async fn do_export(&self, req: &HttpRequest) -> HttpResponse {
-        // REFUSED, AND WITH A DECLARED STATUS. This refused only `where`, and did it with
-        // `unmapped()` — a `501`. Two defects in one site:
-        //
-        // 1. `select` WAS NOT REFUSED AT ALL. Donna's export ruling (B) says a history export
-        //    refuses `select`/`where` together; half the refusal was missing, so `?select=` was
-        //    accepted and silently dropped — the caller's projection vanishing with a `200`, which
-        //    is the defect the `after`/`limit` comment below was written about.
-        // 2. THE `501` WAS WRONG, AND THE REASON THIS COMMENT GAVE WAS ALSO WRONG. It read:
-        //    "`export` DECLARES EXACTLY ONE FAULT, `400`; a `501` from here is a status the
-        //    generated contract does not publish, so the refusal was itself a divergence." That is
-        //    the closed-set reading, and `problem = { status = [...] }` is not closed -- D.8's own
-        //    last row is "4xx/5xx any fault, carried at the Problem's own status", and D.8 requires
-        //    a 405 from `patch` whose declared set omits 405. Absence from the enumeration never
-        //    forbade the status.
-        //    RE-GROUNDED POSITIVELY, which is what the conclusion actually needs: refusing a
-        //    parameter is a DECLINE, and D.8's 400 row (core.lumen#d8-400) puts a decline the op can state at `400`
-        //    (`invalid-parameter`) -- so `400` is right because a rule REQUIRES it here, not
-        //    because a list failed to mention `501`. Category (1) under the test recorded on
-        //    `import_wrong_media_type_415`: load-bearing on closure, conclusion re-groundable.
-        //
-        // I had a tidier design — `400` for a history export (the spec refuses projection) and
-        // `501` for a current-state one (ruling B says honour it, this binding cannot) — and the
-        // asymmetry does carry the real semantic difference. It also ADDS an undeclared status to
-        // keep a `501` I am meant to be removing, so it is the wrong trade: a caller reading
-        // `core.openapi.json` sees no `where`/`select` parameter on this operation at all
-        // (gastownhall/bdp#450), which makes `400` a true statement about the published contract
-        // rather than a convenient one.
-        //
-        // AND THE REFUSAL IS UNCONDITIONAL FOR A STRONGER REASON THAN I FIRST WROTE. I had this
-        // as "ruling B's current-state half is not implemented because the projection has no wire
-        // channel", which is true and understates it: `export` declares THREE of its own inputs —
-        // `where?`, `select?` AND `revisions?` — and the annotation lowers none of them, all three
-        // being registered in the gate's `UNCARRIED_INPUTS`. `revisions` is the DISCRIMINATOR
-        // ruling B turns on (current state vs history), so the binding cannot express which branch
-        // a caller is asking for. There is exactly one reachable branch here, which is why this is
-        // not a choice between B's two halves at all.
-        //
-        // (The handler does read `?revisions=` below, under a spelling the contract does not
-        // publish. That keeps the operation useful and is left alone deliberately — but it is why
-        // no conformance case may use `?revisions=` to reach the history branch: a case over an
-        // undeclared spelling asserts against a contract nobody can read.)
-        //
-        // CLOSES WHEN: #450 lowers these parameters, at which point the current-state branch must
-        // honour projection and self-label partial instead of refusing.
-        if req.query.contains_key("where") || req.query.contains_key("select") {
-            return HttpResponse::json(
-                400,
-                problem_body(
-                    400,
-                    "bad-request",
-                    "export refuses `where` and `select`: a history export rejects projection, and \
-                     this binding lowers neither parameter, so there is no declared way to supply \
-                     one",
-                ),
-            );
-        }
-
-        // rc2 NAMES THIS FAULT, which is what makes it a producer rather than a guess: "`export`
-        // honors only `after`, `limit` and `transport` of `request`; `request.filter`,
-        // `request.select` and `request.from` are rejected `400` — filtering and projection are the
-        // op's own `where`/`select`, and a snapshot resumes by cut `Cursor`, not a fresh ordinal."
-        //
-        // `from` IS THE UNAMBIGUOUS ONE and the only one asserted here. `select` and `filter` as
-        // query names are ambiguous over this binding: export ALSO declares its own `select?` and
-        // `where?`, and those are not lowered into the generated params at all
-        // (gastownhall/bdp#450), so a `?select=` could be either the rejected `request.select` or
-        // the op's own parameter arriving by a spelling nobody declared. `from` has no such
-        // double: export declares no ordinal parameter of its own, and a snapshot resumes by cut
-        // cursor, so `?from=` can only be `request.from`.
-        if req.query.contains_key("from") {
-            return HttpResponse::json(
-                400,
-                problem_body(
-                    400,
-                    "bad-request",
-                    "export rejects `from`: a snapshot resumes by its cursor, not by a fresh \
-                     ordinal",
-                ),
-            );
-        }
-
-        let revisions = req.query.get("revisions").map(|s| s == "true").unwrap_or(false);
-
-        // `limit` IS HONORED, and the rest of a cut export is `pull`ed from the cursor its `Link`
-        // names (core.lumen#export); `after` left with #942 — a saved position is a cursor.
-        let page = p::Page {
-            after: None,
-            from: None,
-            limit: match parse_limit(req) {
-                Ok(l) => l,
-                Err(resp) => return resp,
-            },
-        };
-        self.export_window(req, revisions, page, None).await
-    }
-
-    /// `GET /{id}/-/revisions` — one resource's history, oldest first, as a CHANNEL FACTORY: the
-    /// first revisions in a `Page` and, when more remain or `limit` is `0`, the channel holding
-    /// every revision (core.lumen#revisions). The same first-answer rules as `enumerate`.
-    ///
-    /// The id is taken from the path and NOT from a `?revision=` pin: a pinned read is `get`'s job
-    /// and asking for the history *of one revision* is incoherent. So `revisions` deliberately
-    /// ignores that query parameter rather than honouring it.
-    ///
-    /// `limit` is the one window control the opening request takes; `revisions` no longer takes
-    /// `after`, because the rest of the history is `pull`ed from the channel it opens.
-    async fn do_revisions(&self, req: &HttpRequest, id_seg: &str) -> HttpResponse {
-        let rid = resource_id_from(id_seg, None);
-        if &*rid.id.0 == "sys/capabilities" {
+    /// Finite mirror: the revision store (not the retained change log) supplies
+    /// every revision in commit order. Cut before reading the first member.
+    fn history(&self, req: &HttpRequest, id: Option<&str>, limit: Option<u32>) -> HttpResponse {
+        if id == Some("sys/capabilities") {
             return intrinsic_not_pinnable();
         }
-        let limit = match parse_limit(req) {
-            Ok(l) => l,
-            Err(resp) => return resp,
-        };
-        // THE PROJECTION TRAVELS ONCE, on the `revisions` request (core.lumen#revisions), so it is
-        // handed to the scope here and refused there when `RevisionsCaps.selector` is false. It was
-        // dropped on this path before, answering a projected request with full representations.
-        let selector = selector_from(req);
-        // A CHANNEL FACTORY, as `enumerate` is (core.lumen#revisions): every revision, oldest
-        // first, walked to the end of the store's own windows, then the first answer cut from it.
-        let mut values: Vec<serde_json::Value> = Vec::new();
-        let mut after: Option<p::Cursor> = None;
-        loop {
-            let page = p::Page { after: after.clone(), from: None, limit: None };
-            match self.scope.revisions(&rid, selector.as_ref(), page).await {
-                Ok(res) if res.not_implemented => return unmapped("revisions not implemented by this scope"),
-                Ok(res) => {
-                    let Some(reps) = res.value else { return unmapped("revisions returned no value") };
-                    let empty = reps.is_empty();
-                    values.extend(reps.iter().map(|r| {
-                        serde_json::to_value(WireRepresentation::from_trait(r)).expect("a representation serializes")
-                    }));
-                    match res.protocol.cursor {
-                        Some(c) if !empty => after = Some(c),
-                        _ => break,
-                    }
-                }
-                Err(e) => return problem_response(&e),
+        if req.query.contains_key("from") {
+            return HttpResponse::json(400, problem_body(400, "invalid-parameter", "history is finite"));
+        }
+        let cut = self.scope.change_cut();
+        let target = id.map(|s| resource_id_from(s, None));
+        match self.scope.history(target.as_ref()) {
+            Err(e) => problem_response(&e),
+            Ok(res) => {
+                let Some(rows) = res.value else { return not_minted("history", "sys/revisions") };
+                let items = rows.iter().map(|rep| {
+                    serde_json::to_value(WireRepresentation::from_trait(rep)).expect("a revision serializes")
+                }).collect();
+                self.first_answer(req, items, limit, self.enumerate_caps().and_then(|c| c.max_limit), cut)
             }
         }
-        // `RevisionsCaps` carries no `maxLimit`, so the first answer is bounded by `limit` alone.
-        self.first_answer(req, values, limit, None)
     }
 
     /// `POST /{opPath}/-/call`.
@@ -1811,20 +1694,18 @@ fn status_for_outcome(reply_body: &[u8]) -> u16 {
     }
 }
 
-/// Read an `application/jsonl` import body, REFUSING a stream that is not whole.
-///
-/// SERVER-SIDE AND SEPARATE from the client's `parse_export_jsonl`, deliberately. The client parses
-/// what it RECEIVES and the server parses what it is SENT; sharing one function would make a single
-/// leniency apply to both directions at once, and these two have different obligations — a reader
-/// that takes a truncated export must refuse it (core.lumen `ExportEnd`: "a reader that takes a
-/// whole export lacking it refuses it (`400`)"), while an importer additionally has to accept
-/// rc2's CHUNKED form, where `ExportBegin` appears only in the first batch and `ExportEnd` only in
-/// the last.
-///
-/// CHUNKING IS NOT IMPLEMENTED HERE AND SO IS NOT PRETENDED AT: this binding accepts only the
-/// one-shot form, which is the whole stream, and rejects a stream lacking its terminator. When
-/// `importId`/`fromOrdinal` resume lands, the terminator check becomes conditional on being the
-/// final batch — and until then a conditional check would be a branch nothing takes.
+/// A one-shot import and a closed sink must both contain exactly one whole file.
+fn validate_file(records: &[p::ExportRecord]) -> Result<(), String> {
+    match records {
+        [p::ExportRecord::Begin(_), items @ .., p::ExportRecord::End(end)]
+            if items.iter().all(|item| matches!(item, p::ExportRecord::Record(_))) => {
+                if end.count == items.len() as u64 { Ok(()) }
+                else { Err("ExportEnd.count disagrees with the number of resources".into()) }
+            }
+        _ => Err("truncated or misframed backup: expected ExportBegin, resources and ExportEnd".into()),
+    }
+}
+
 fn parse_import_jsonl(body: &[u8]) -> Result<Vec<p::ExportRecord>, String> {
     let text = String::from_utf8_lossy(body);
     let mut out = Vec::new();
@@ -1833,15 +1714,8 @@ fn parse_import_jsonl(body: &[u8]) -> Result<Vec<p::ExportRecord>, String> {
             .map_err(|e| format!("bad import line: {e}"))?;
         out.push(rec.into_trait());
     }
-    match out.last() {
-        Some(p::ExportRecord::End(_)) => Ok(out),
-        None => Err("import carried no lines at all; a whole export is framed by Begin and End, \
-                     so this stream is truncated"
-            .into()),
-        Some(_) => Err("the import stream does not end with ExportEnd, so it is truncated and \
-                        MUST NOT be applied as whole"
-            .into()),
-    }
+    validate_file(&out)?;
+    Ok(out)
 }
 
 /// `?limit=` as a number, or the D.8 `invalid-parameter` fault.
@@ -1976,14 +1850,14 @@ fn parse_sort(req: &HttpRequest) -> Result<Vec<p::SortKey>, HttpResponse> {
 /// the advertise side of a dual: the matching `limit-exceeded` (422) is the enforce side." Four
 /// normative lines say otherwise for a BOOLEAN field — core.lumen#push and :1552 both scope
 /// `limit-exceeded` to a request "that exceeds a static capability bound, fixed by shrinking the
-/// request"; D.8 states the membership test outright; and core.lumen#export works this
+/// request"; D.8 states the membership test outright; and the former export rule works this
 /// exact shape as `400` (`invalid-parameter`). `ifMatch: false` is a bool: no smaller request
 /// succeeds, so dropping the guard is not shrinking it.
 ///
 /// AND D.8 STATES THIS SPLIT VERBATIM, which is a better carrier than the derivation this comment
 /// originally gave. D.8: "The line is therefore drawn by the caps record, not by
 /// the sentence — in an operation's vocabulary and advertised false is a decline it can state,
-/// outside its vocabulary is malformed." I reached the same split from core.lumen#export's selector precedent
+/// outside its vocabulary is malformed." I reached the same split from the former export rule's selector precedent
 /// plus the D.9 vocabulary argument and did not find this line until afterwards; a reader is owed
 /// the direct carrier, not my route to it.
 ///

@@ -498,15 +498,16 @@ export async function lintCase({ resources, scope, invoke }) {
 }
 export async function historyCase({ caps, resources, scope, request, decoded, fault, opened }) {
   requireThat(
-    !!caps.core.revisions && caps.scope.revisionModel === "versioned",
+    caps.core.enumerate?.revisions === true && caps.scope.revisionModel === "versioned",
     "Required versioned resource history capability is missing",
   );
-  // An Intrinsic keeps no history: `revisions` of one faults 400 invalid-parameter
+  // An Intrinsic keeps no history: a revision mirror of one faults 400 invalid-parameter
   // (core.lumen.md#StorageClass). The walk takes stored resources; one Intrinsic, if enumerated,
   // is held to the refusal.
   const stored = resources.filter((r) => r.storageClass !== "intrinsic");
   const samples = [...new Map(stored.map((r) => [r.type, r])).values()].slice(0, 16);
-  const pathOf = (r) => `${r.id.id.split("/").map(encodeURIComponent).join("/")}/-/revisions`;
+  const pathOf = (r) =>
+    `sys/revisions/${r.id.id.split("/").map(encodeURIComponent).join("/")}/-/enumerate`;
   const intrinsic = resources.find((r) => r.storageClass === "intrinsic");
   if (intrinsic) await fault(`./${pathOf(intrinsic)}`, [400], "invalid-parameter");
   // Keep the HTTP request target valid: a proxy can reject invalid percent encoding before BDP
@@ -514,9 +515,16 @@ export async function historyCase({ caps, resources, scope, request, decoded, fa
   // including reply context (core.lumen.md#ReadRequest: a malformed value faults 400).
   if (samples.length) await fault(`./${pathOf(samples[0])}?limit=x`, [400], "invalid-parameter");
   for (const r of samples) {
-    // `revisions` opens the history, oldest first (core.lumen.md#revisions); the
+    // Enumerate the exact mirror, oldest first (core.lumen.md#enumerate). The
     // walk takes the first answer, then follows the cursors one revision at a time.
-    const { all: values } = await opened(`./${pathOf(r)}?limit=1`, { limit: 1, name: "revisions" });
+    const { first, all: values } = await opened(`./${pathOf(r)}?limit=1`, {
+      limit: 1,
+      name: "revisions",
+    });
+    requireThat(
+      (first.cut !== undefined) === !!caps.core.enumerate.streams,
+      "History mirror cut disagrees with log offering",
+    );
     requireThat(values.length < 10000, "History exceeded case bound");
     requireThat(
       values.length > 0 && values.some((v) => v.id.rev === r.id.rev),

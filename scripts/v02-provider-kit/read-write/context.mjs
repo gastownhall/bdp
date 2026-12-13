@@ -287,7 +287,7 @@ export function createContext({ http, subject, concurrency, maxPages }) {
   };
   ctx.opened = async (path, query = {}, { what = path, check = () => {}, pullLimit } = {}) => {
     const first = ctx.json(await ctx.request("GET", path, { query }), 200, what);
-    shape.page(first, `${what} Page`);
+    shape.page(first, `${what} Page`, { opening: true });
     for (const item of first.items) check(item);
     if (first.next === undefined) return { first, items: first.items };
     const rest = await ctx.drain(first.next, {
@@ -300,7 +300,7 @@ export function createContext({ http, subject, concurrency, maxPages }) {
 
   ctx.revisions = async (id, query = {}) =>
     (
-      await ctx.opened(`${idPath(id)}/-/revisions`, query, {
+      await ctx.opened(`sys/revisions/${idPath(id)}/-/enumerate`, query, {
         what: `revisions of ${ctx.own(id)}`,
         check: (item) => shape.resource(item, { what: `revision of ${ctx.own(id)}` }),
       })
@@ -311,7 +311,7 @@ export function createContext({ http, subject, concurrency, maxPages }) {
   ctx.pullToHead = async (cursor, query = {}) => {
     const events = [];
     for (let n = 0; n < maxPages; n++) {
-      const r = await ctx.request("GET", cursor ?? CHANGES, { query });
+      const r = await ctx.request("GET", cursor ?? CHANGES, { query: cursor ? undefined : query });
       const p = ctx.json(r, 200, "read of /sys/changes");
       shape.page(p, "changefeed Page", { infinite: true });
       for (const e of p.items) shape.changeEvent(e);

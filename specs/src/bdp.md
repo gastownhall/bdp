@@ -349,10 +349,9 @@ user-defined callable. A service advertises which it offers.
   provenance. Whether a retired id may be minted again is the scope's declared id
   model ([[core.lumen#IdModel]]), not a property of `delete` — never under
   `permanent`, possibly under `reusable` (§1).
-- [[core.lumen#show]], [[core.lumen#enumerate]] and [[core.lumen#revisions]] are the
-  reads — one resource, a sequence (the scope's current resources at
-  `GET /-/enumerate`, beside `GET /` for discovery, or a Stream), and one resource's
-  history. `enumerate` and `revisions` answer with the first values and a `next`
+- [[core.lumen#show]] reads one resource. [[core.lumen#enumerate]] reads a
+  sequence, either current resources at `GET /-/enumerate` or a Stream such
+  as the history of one resource. It answers with the first values and a `next`
   cursor while more remain, so the selection is sent once and every later page is a
   `pull` of a cursor.
 
@@ -403,18 +402,17 @@ carry no `subject`; the subject-bearing fields belong to the resource arms alone
 
 ## 10. Export and import
 
-Export and the change log are the bulk and live faces of one thing. The change log
-carries every commit as it happens; [[core.lumen#export]] serialises the same
-representations as a backup.
+The change log records each commit. To build a backup, a client reads current
+resources at `/-/enumerate` or all revisions at `/sys/revisions/-/enumerate`.
+Append an id before `/-/enumerate` on `/sys/revisions` or `/sys/changes` to
+read just that resource's history or changes, even after deletion.
 
-An export is JSON Lines: a begin record, one resource per line, an end record. A
-reader refuses a file that ends without the end record, so a truncated backup is
-never taken for whole. By default an export is the current state; with
-`--revisions` it is every revision in order — a true backup, from which the
-revision chain can be rebuilt. The export reads from the authoritative revision
-store, so it is a backup even when the change log has been compacted. Its cut is
-a [[core.lumen#Cursor]] into `/sys/changes`, so a consumer follows the change log
-from where the backup ends.
+The client writes a JSON Lines file with one [[core.lumen#ExportBegin]], the
+durable resources in order and one [[core.lumen#ExportEnd]] with their count.
+A reader refuses a truncated file. Where the service offers a change log, the
+opening page carries a `cut` taken before the scan. Replay changes starting at
+that ordinal to catch up with writes made during the scan. A saved `next`
+continues a read, whereas the cut starts a separate read of the change log.
 
 [[core.lumen#import]] is the bulk write path. It answers a sink the export is pushed
 to — or, with the export inline, loads it in one request — and replays a history
@@ -459,8 +457,8 @@ permanence is not among them: whether a retired id is ever reused is a scope-wid
 trait (the id model, §1), held under `permanent` and not under `reusable`.
 
 There are no fixed tiers. The floor is `show` and a readable `/sys/capabilities`;
-everything else — enumerate, the writes, pull and push, the operation calls, and export
-and import — is offered à la carte. A service advertises exactly what it offers
+everything else — enumerate, the writes, pull and push, operation calls and import —
+is offered à la carte. A service advertises exactly what it offers
 through discovery (its [[core.lumen#Capabilities]]): a primitive is supported if and
 only if it is advertised, and a
 request that needs an un-offered primitive is refused `capability-not-supported`. A

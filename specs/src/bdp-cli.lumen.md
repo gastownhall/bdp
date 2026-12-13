@@ -103,8 +103,10 @@ Routes are relative to the scope base URL. Two first segments are reserved: `/sy
 (in-band system **resources**, `show`-addressed) and `/bdp/*` (the protocol's own fixed routes
 and **static artifacts only** — `/bdp/openapi`) ([core.lumen#PathString]).
 
+A Stream read uses `GET /{stream}/-/enumerate`. The stream path may contain several segments.
+
 An action or projection on a target is separated from it by the **action fence**, a bare `-`
-segment ([core.lumen#PathString]): `/{id}/-/revisions`, and with an
+segment ([core.lumen#PathString]): `/sys/revisions/{id}/-/enumerate`, and with an
 empty left side `/-/enumerate`, `/-/create`. The fence is matched on the **RAW path, before
 percent-decoding**, and is the LAST `/-/` in the path; the right side is validated against a
 closed, fence-free set of actions, and a right side that is not a known action faults `404`.
@@ -124,11 +126,11 @@ collection read is `GET /-/enumerate` ([core.lumen#ServiceDescriptor]).
 | `put <ref> …` | put | `PUT /{id}` | create-or-replace; `If-Match` guard; `--revive` puts over a tombstone (`?revive=true`) |
 | `update <ref> …` | patch | `PATCH /{id}` | root-addressed JSON-Patch; §6 |
 | `delete <ref>` | delete | `DELETE /{id}` | needs `--force`; tombstones; `?cascade`, `?dryRun` |
-| `revisions <ref>` | revisions | `GET /{id}/-/revisions` | history → a `Page`. The fence, **not** a bare `/revisions` suffix — ids contain slashes |
+| `revisions <ref>` | enumerate | `GET /sys/revisions/{id}/-/enumerate` | one id in commit order, including tombstones |
 | `call <path> …` | call | `POST /{opPath}/-/call` | one request; arguments below |
 | `pull <cursor>` | pull | `GET /sys/cursors/{cursor}` | follows a cursor (a `next` link) — the URL the service minted, as the catalog writes it (core.lumen D.1); `transport` picks `page`, `jsonl` or `sse` |
 | `push <sink>` | push | `POST /sys/sinks/{sink}` | writes JSONL to a sink a factory minted (`import` answers one) |
-| `export` | export | `GET /-/export` | JSONL snapshot (a scope action, under the fence — `/bdp/*` is static artifacts only) |
+| `export` | enumerate | `GET /-/enumerate` | with `--revisions` read `/sys/revisions/-/enumerate` instead. Follow `next` and frame durable records with `ExportBegin` and `ExportEnd` |
 | `import` | import | `POST /-/import` | opens an import sink, or loads JSONL in one request → `PushAck` |
 
 > **The id/action ambiguity, and how 0.2.3 settled it.** This section used to specify a
@@ -937,7 +939,7 @@ extras "coherence" means *documenting* them, not beads-parity.
 
 The three surfaces are **coherent on the core data plane** and diverge in three bounded clusters:
 
-- **Core primitives** (`get`/`list`/`create`/`put`/`patch`/`delete`/`revisions`/`pull`/`push`/`call`/`cancel`/`export`/`import`)
+- **Core primitives** (`show`/`enumerate`/`create`/`put`/`patch`/`delete`/`pull`/`push`/`call`/`import`)
   — fully coherent across all three. `bd`'s point / collection / event ops map 1:1 (Appendix A);
   `core.lumen` is the source; `bdp-cli.md §3` documents the route table. The only blemish is
   ordering (A-001).

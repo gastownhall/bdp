@@ -79,7 +79,8 @@ test("every obligation cites a Core anchor that exists", () => {
 });
 
 const broken = [
-  ["closedRevisionsCaps", "core.discovery.versioned"],
+  ["unscopedChanges", "core.feed.from"],
+  ["missingHistory", "core.discovery.versioned"],
   ["missing412", "core.guard.if-match"],
   ["raceTwoWinners", "core.concurrency"],
   ["patchMergeFallback", "core.patch.media-type"],
@@ -132,7 +133,8 @@ const broken = [
   // Every resource of a versioned scope carries a rev, not only those written (core.lumen.md#rep,
   // core.lumen.md#StorageClass, core.lumen.md#RevisionModel), and a pinned get never answers another state under it.
   ["capabilitiesUnpinned", "core.rev.every-resource"],
-  ["enumeratedUnpinned", "core.rev.every-resource"],
+  // A current-state backup is also a scope enumeration. Both paths must observe the missing rev.
+  ["enumeratedUnpinned", "core.export.current", "core.rev.every-resource"],
   ["pinnedChannelStale", "core.rev.intrinsic"],
   ["intrinsicPinnable", "core.rev.intrinsic"],
   ["intrinsicNo304", "core.rev.intrinsic"],

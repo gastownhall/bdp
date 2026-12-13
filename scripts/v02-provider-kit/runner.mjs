@@ -54,7 +54,7 @@ export const rowIds = [
   "core.sorting",
   "core.feed",
   "core.live",
-  "core.export",
+  "core.bootstrap",
   "core.safe-reads",
   "core.unoffered",
   "core.history",
@@ -178,7 +178,7 @@ export async function runV02Provider(target, options = {}) {
     }
     throw new HarnessError("Read exceeded checker page bound");
   };
-  // `enumerate` and `revisions` answer a Page (core.lumen.md#enumerate, core.lumen.md#revisions): the
+  // `enumerate` answers a Page (core.lumen.md#enumerate): the
   // first values and, while more remain, `next` — a cursor, an absolute URL the service minted. The
   // rest is `pull`ed by following it (core.lumen.md#pull); the caller may override only `limit`. A
   // window carries `next` while the sequence continues and none once it delivers the last value.
@@ -1112,92 +1112,59 @@ export async function runV02Provider(target, options = {}) {
         headers: { Accept: "text/event-stream", transport: "sse" },
       });
     },
-    "core.export": async () => {
+    "core.bootstrap": async () => {
       requiredValue(caps, "discovery");
-      ifOffered(caps.core.export, "Export is not offered");
-      const r = await request("-/export", {
-        headers: { Accept: "application/jsonl" },
-      });
-      requireThat(
-        r.status === 200 && (r.headers["content-type"] ?? "").split(";")[0] === "application/jsonl",
-        "Export must offer JSONL",
-      );
-
-      const lines = r.text.trimEnd().split("\n").map(parseJson),
-        begin = lines.shift(),
-        end = lines.pop();
-      requireThat(
-        begin?.kind === "export-begin" &&
-          begin.scope === target.scope &&
-          typeof begin.cursor === "string",
-        "Missing or malformed export begin",
-      );
-      requireThat(
-        end?.kind === "export-end" && end.count === lines.length,
-        "Export is truncated or count is wrong",
-      );
-      for (const r of lines) resource(r, { revisionModel: caps.scope.revisionModel });
-      // Export includes only Durable resources (core.lumen.md#StorageClass): never an Ephemeral one, and never
-      // an Intrinsic one, which is computed by the service and not stored. A resource that states
-      // no storage class is taken as Durable.
-      const durable = (r) => (r.storageClass ?? "durable") === "durable";
-      requireThat(lines.every(durable), "Export holds a resource that is not Durable");
-      // A retired resource's current state is its tombstone, and a current-state export may carry
-      // it (core.lumen.md#import: "a current-state import of a tombstone leaves the id retired"). `list` gives
-      // the current resources, so the inventory is compared with the export's live records, and a
-      // tombstone must not be of a resource the inventory holds.
-      const live = lines.filter((r) => r.retired !== true);
-      if (resources) {
-        const expected = resources.filter(durable);
-        sameSet(live, expected);
-        const byId = new Map(expected.map((r) => [key(r), canonical(r)]));
-        requireThat(
-          live.every((r) => canonical(r) === byId.get(key(r))),
-          "Export post-images differ from the same baseline inventory",
-        );
-        const listed = new Set(resources.map(key));
-        requireThat(
-          lines.every((r) => r.retired !== true || !listed.has(key(r))),
-          "Export retires a resource the inventory lists",
-        );
-      }
-      // The export's cut is a cursor into the change log (core.lumen.md#export).
-      if (caps.core.enumerate?.streams) {
-        const p = decoded(await request(begin.cursor));
-        page(p);
-      }
-      if (caps.core.export.revisions) {
-        const history = await request("-/export?revisions=true", {
-          headers: { Accept: "application/jsonl" },
+      ifOffered(caps.core.enumerate, "Enumerate is not offered");
+      requiredValue(resources, "inventory");
+      // The client frames backup files. Check what the service supplies: a complete
+      // walk and, with a change log, a usable cut even on a zero-limit first page.
+      const scan = async (path) => {
+        const { first, all } = await opened(`${path}?limit=0`, {
+          check: (r) => resource(r, { revisionModel: caps.scope.revisionModel }),
         });
-        requireThat(history.status === 200, "History export unavailable");
-        const records = history.text.trimEnd().split("\n").map(parseJson),
-          begin = records.shift(),
-          end = records.pop();
+        requireThat(first.items.length === 0 && first.next !== undefined, "Missing start cursor");
         requireThat(
-          begin?.kind === "export-begin" &&
-            typeof begin.cursor === "string" &&
-            end?.kind === "export-end" &&
-            end.count === records.length,
-          "History export incomplete",
+          (first.cut !== undefined) === !!caps.core.enumerate.streams,
+          "Scan cut disagrees with log offering",
         );
-        requireThat(records.every(durable), "History export holds a resource that is not Durable");
+        if (first.cut !== undefined) {
+          const replay = decoded(await request(`${ENUMERATE_CHANGES}?from=${first.cut}`));
+          page(replay);
+          for (const event of replay.items) {
+            changeEvent(event, caps.scope.revisionModel);
+            requireThat(event.ordinal >= first.cut, "Replay precedes the scan cut");
+          }
+        }
+        return all;
+      };
+      sameSet(await scan("-/enumerate"), resources);
+      const stored = resources.find((r) => r.storageClass !== "intrinsic");
+      if (stored && caps.core.enumerate.streams) {
+        const id = stored.id.id.split("/").map(encodeURIComponent).join("/");
+        const mirror = `${CHANGES}/${id}/-/enumerate`;
+        await collect((next) => request(next ?? mirror).then(decoded), {
+          name: "change mirror",
+          check(event) {
+            changeEvent(event, caps.scope.revisionModel);
+            if (event.subject)
+              requireThat(
+                identity(event.subject, target.scope) === key(stored),
+                "Change mirror crosses resource identity",
+              );
+          },
+        });
+      }
+      if (caps.core.enumerate.revisions) {
         const keys = new Set();
-        for (const r of records) {
-          resource(r);
+        for (const r of await scan("sys/revisions/-/enumerate")) {
+          requireThat(r.storageClass !== "intrinsic", "History includes an Intrinsic resource");
           const k = canonical([key(r), r.id.rev]);
-          requireThat(!keys.has(k), "History export repeats a revision");
+          requireThat(!keys.has(k), "History repeats a revision");
           keys.add(k);
         }
-        // Checked against the inventory when it completed, like the current-state export above.
-        for (const r of (resources ?? []).filter(durable))
-          requireThat(
-            keys.has(canonical([key(r), r.id.rev])),
-            "History export omits a known revision",
-          );
+        for (const r of resources.filter((r) => r.storageClass !== "intrinsic"))
+          requireThat(keys.has(canonical([key(r), r.id.rev])), "History omits a known revision");
       }
-      if (!caps.core.export.revisions)
-        await fault("-/export?revisions=true", [400], "invalid-parameter");
     },
     "core.safe-reads": async () => {
       requiredValue(caps, "discovery");
@@ -1231,12 +1198,14 @@ export async function runV02Provider(target, options = {}) {
           body: "{}\n",
           headers: { "Content-Type": "application/jsonl" },
         });
-      if (!caps.core.revisions)
-        await fault("sys/capabilities/-/revisions", [405, 422], "capability-not-supported");
+      if (!caps.core.enumerate?.revisions) await fault("sys/revisions/-/enumerate", [404, 422]);
     },
     "core.history": async () => {
       requiredValue(caps, "discovery");
-      ifOffered(caps.core.revisions || options.requiredHistory, "Prior history is not offered");
+      ifOffered(
+        caps.core.enumerate?.revisions || options.requiredHistory,
+        "Prior history is not offered",
+      );
       requiredValue(resources, "inventory");
       await historyCase({
         caps,

@@ -1003,6 +1003,10 @@
         "head": {
           "description": "Caught up with an infinite sequence?",
           "type": "boolean"
+        },
+        "cut": {
+          "description": "First change ordinal to replay after a scope or history scan, where a log is offered.",
+          "$ref": "#/$defs/Ordinal"
         }
       },
       "required": [
@@ -1011,7 +1015,7 @@
       "additionalProperties": false
     },
     "ResourcePage": {
-      "description": "A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.",
+      "description": "A `Page` of (possibly projected) representations — what `enumerate` answers.",
       "type": "object",
       "properties": {
         "items": {
@@ -1028,6 +1032,10 @@
         "head": {
           "description": "Caught up with an infinite sequence?",
           "type": "boolean"
+        },
+        "cut": {
+          "description": "First change ordinal to replay after a scope or history scan, where a log is offered.",
+          "$ref": "#/$defs/Ordinal"
         }
       },
       "required": [
@@ -2470,7 +2478,7 @@
       ]
     },
     "ExportBegin": {
-      "description": "The opening line — the Scope and the cut the export was taken at, a cursor into the change log.",
+      "description": "The opening line identifies the source scope and optional replay position.",
       "type": "object",
       "properties": {
         "kind": {
@@ -2481,23 +2489,22 @@
           "description": "The scope this export covers.",
           "$ref": "#/$defs/AbsoluteHttpUrl"
         },
-        "cursor": {
-          "description": "The cut — a cursor into `/sys/changes`; pulling it follows the change log from the export.",
-          "$ref": "#/$defs/Cursor"
+        "cut": {
+          "description": "The opening page's cut, when present. Resume with from=cut on the source change log.",
+          "$ref": "#/$defs/Ordinal"
         },
         "filtered": {
-          "description": "Present and `true` only when `where` was applied: whole resources, a subset.",
+          "description": "Present and `true` when `where` narrowed the resource set.",
           "type": "boolean"
         },
         "projected": {
-          "description": "Present and `true` only when `select` was applied: cut-down resources.",
+          "description": "Present and `true` when a projection was requested, including the selector shorthand.",
           "type": "boolean"
         }
       },
       "required": [
         "kind",
-        "scope",
-        "cursor"
+        "scope"
       ],
       "additionalProperties": false
     },
@@ -2728,14 +2735,6 @@
           "description": "Present iff `delete` is offered. See [[core.lumen#DeleteCaps]].",
           "$ref": "#/$defs/DeleteCaps"
         },
-        "revisions": {
-          "description": "Present iff prior revisions are addressable (`revisions`); offered only by a `versioned` scope.",
-          "$ref": "#/$defs/RevisionsCaps"
-        },
-        "export": {
-          "description": "Present iff `export` is offered. See [[core.lumen#ExportCaps]].",
-          "$ref": "#/$defs/ExportCaps"
-        },
         "import": {
           "description": "Present iff `import` is offered. See [[core.lumen#ImportCaps]].",
           "$ref": "#/$defs/ImportCaps"
@@ -2864,6 +2863,10 @@
         "streams": {
           "description": "Present iff `enumerate` reads Streams, the change log among them. See [[core.lumen#StreamCaps]].",
           "$ref": "#/$defs/StreamCaps"
+        },
+        "revisions": {
+          "description": "True iff the finite history Stream and its mirrors are offered.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -3026,39 +3029,6 @@
       "required": [
         "ifRevision",
         "precondition"
-      ],
-      "additionalProperties": false
-    },
-    "RevisionsCaps": {
-      "description": "Limits advertised for `revisions`; present only on a `versioned` scope (prior revisions are addressable).",
-      "type": "object",
-      "properties": {
-        "selector": {
-          "description": "Whether a `select` projection is honored on `revisions`.",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "selector"
-      ],
-      "additionalProperties": false
-    },
-    "ExportCaps": {
-      "description": "Limits advertised for `export`.",
-      "type": "object",
-      "properties": {
-        "revisions": {
-          "description": "Whether the export can include prior revisions (history), not only the current state.",
-          "type": "boolean"
-        },
-        "selector": {
-          "description": "Whether a `select` projection is honored on the export — advertised per-op, as the other reads advertise their own.",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "revisions",
-        "selector"
       ],
       "additionalProperties": false
     },

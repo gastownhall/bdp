@@ -775,9 +775,11 @@ fn json_str(r: &RawJson) -> String {
     }
 }
 
-/// A non-delete row → a `Representation::Bead`. Shared by `get`, `changes` and `export`.
+/// A revision row → a `Representation::Bead`. Shared by `get`, `changes` and `export`.
 fn bead_from_row(scope: &Scope, id: &Id, row: &Row) -> Representation {
     Representation::Bead {
+        retired: row.op == "delete",
+        storage_class: Some(StorageClass::Ephemeral),
         id: ResourceId::pinned(scope.clone(), id.clone(), Rev(row.rev.clone().into())),
         kind: Kind(row.kind.clone().into()),
         r#type: ResourceId {
@@ -787,8 +789,8 @@ fn bead_from_row(scope: &Scope, id: &Id, row: &Row) -> Representation {
         },
         authority: authority_from_row(row),
         created_at: Timestamp(row.created_at.clone().into()),
-        properties: RawJson(Bytes::from(row.properties.clone().unwrap_or_default().into_bytes())),
-        metadata: RawJson(Bytes::from(row.metadata.clone().unwrap_or_default().into_bytes())),
+        properties: RawJson(Bytes::from(row.properties.clone().unwrap_or_else(|| "null".into()).into_bytes())),
+        metadata: RawJson(Bytes::from(row.metadata.clone().unwrap_or_else(|| "{}".into()).into_bytes())),
         provenance: provenance_of(row),
     }
 }
@@ -1140,7 +1142,7 @@ fn cmp_sort_value(
 /// fault was invisible to every test here — they all drive only the advertised value, so no arm
 /// ever disagreed.
 ///
-/// SCOPED TO THE THREE READS THE SPEC NAMES. core.lumen#export establishes that `get`/`list`/`pull`
+/// SCOPED TO THE THREE READS THE SPEC NAMES. the former export rule establishes that `get`/`list`/`pull`
 /// advertise their own selector per-op and then states generally that "a scope advertising
 /// `selector: false` faults a `select` request `400` (`invalid-parameter`)". That reaches `get`,
 /// `pull` and `export`. It does NOT reach `changes` (not a declared operation), `revisions`
@@ -1183,7 +1185,7 @@ fn advertised_option(caps: &[PrimitiveCapabilities], op: &str, field: &str) -> O
         ("export", "selector", PrimitiveCapabilities::Export(x)) => Some(x.selector),
         ("pull", "selector", PrimitiveCapabilities::Pull(x)) => Some(x.selector),
         ("pull", "filter", PrimitiveCapabilities::Pull(x)) => Some(x.filter),
-        // `revisions` advertises its own selector per-op (core.lumen#RevisionsCaps, added in #487):
+        // `revisions` advertises its own selector per-op (core.lumen#EnumerateCaps, added in #487):
         // a scope advertising `selector: false` faults a `select` request `400`, exactly as
         // get/list/export do. Before #487 `RevisionsCaps` was `{}`, so this had no arm and the
         // refusal could only name the bare op; now the field exists and the refusal names it.
@@ -1266,7 +1268,7 @@ fn rhs_text(v: &RawJson) -> String {
 /// BOTH refusal paths here are now `InvalidParameter` (400 `invalid-parameter`), and they are NOT
 /// the same defect:
 ///   - an unadvertised condition KIND is a capability this scope declines by advertisement, the
-///     case D.8's membership test and core.lumen#export settle;
+///     case D.8's membership test and the former export rule settle;
 ///   - an unwired SUB-OPTION (`In`, `Glob`, `Regex`) is UNRULED, and TWO OF THE THREE READINGS
 ///     MAKE THE CARRIER BELOW WRONG. Saying that first, because it is the direction that costs
 ///     me: an earlier version of this note called it "a class D.8's dichotomy does not reach",
@@ -1538,7 +1540,7 @@ impl BdpScope for InMemScope {
         //   1. `show`'s annotation DECLARES the parameter (core.lumen#show,
         //      `select = { in = "query", schema = "selector", required = false }`);
         //   2. `GetCaps.selector` exists and this scope advertises it `false`;
-        //   3. core.lumen#export names `get` among the ops advertising a selector per-op;
+        //   3. the former export rule names `get` among the ops advertising a selector per-op;
         //   4. `get` declares `problem = { status = [404,410] }` — NO 400 and NO 422.
         //
         // SO NO CONFORMANT ANSWER EXISTS. Dropping it silently violates the advertisement;
@@ -1546,7 +1548,7 @@ impl BdpScope for InMemScope {
         // under the freeze. That differs in kind from every other cell held today, where one
         // answer was right and we did not know which — here neither is available, by construction.
         //
-        // I GROUNDED THIS ON core.lumen#export AND NEVER READ `get`'s DECLARED SET, which I had derived myself
+        // I GROUNDED THIS ON the former export rule AND NEVER READ `get`'s DECLARED SET, which I had derived myself
         // earlier in the same session — `get [404, 410]` was in my own output. I read that clause for the
         // clause I came for and skipped the one check that would have stopped me. `pull`
         // ([400,404,405,410]) and `export` ([400]) both declare their 400, so only this site is
@@ -1572,7 +1574,7 @@ impl BdpScope for InMemScope {
             None => store.head(&scope, &id),
         };
         let row = row.ok_or_else(|| BdpError::NotFound(r.clone()))?;
-        if row.op == "delete" {
+        if row.op == "delete" && r.rev.is_none() {
             return Err(BdpError::Erased { id: r.clone(), at: Rev(row.rev.clone().into()) });
         }
         let rev = row.rev.clone();
@@ -1927,7 +1929,7 @@ impl BdpScope for InMemScope {
     ///
     /// AND IT CONTRADICTS `pull` IN THIS SAME FILE. `pull` advertises `selector: false` too and
     /// faults `400 invalid-parameter` for a selector. Same advertisement, opposite behaviour, one
-    /// subject — and `pull` is the one with a spec precedent behind it (core.lumen#export).
+    /// subject — and `pull` is the one with a spec precedent behind it (the former export rule).
     ///
     /// WHY IT IS RECORDED RATHER THAN FIXED, and the two halves are not equally blocked:
     ///   * THE SILENCE IS WRONG UNDER EVERY READING. Dropping a requested projection while
@@ -1956,6 +1958,30 @@ impl BdpScope for InMemScope {
             return Err(option_refusal(advertised_option(&caps, "changes", "filter"), "changes", "filter"));
         }
 
+        self.changes_for(None, page).await
+    }
+
+    fn change_cut(&self) -> Option<u64> {
+        Some(self.store.read().unwrap().log.len() as u64 + 1)
+    }
+
+    fn history(&self, target: Option<&ResourceId>) -> Result<BdpResult<Vec<Representation>>, BdpError> {
+        let store = self.store.read().unwrap();
+        let mut out = Vec::new();
+        for row in &store.log {
+            if row.scope != self.scope_name || target.is_some_and(|t| t.id.0.as_ref() != row.id) {
+                continue;
+            }
+            out.push(bead_from_row(&Scope::This, &Id(row.id.clone().into()), row));
+        }
+        if let Some(id) = target.filter(|_| out.is_empty()) {
+            return Err(BdpError::NotFound(id.clone()));
+        }
+        Ok(BdpResult::ok(out))
+    }
+
+    async fn changes_for(&self, target: Option<&ResourceId>, page: Page)
+        -> Result<BdpResult<Vec<ChangeEvent>>, BdpError> {
         let store = self.store.read().unwrap();
         let after: u64 = match (&page.after, &page.from) {
             (Some(c), _) => std::str::from_utf8(&c.0)
@@ -1968,9 +1994,16 @@ impl BdpScope for InMemScope {
         let limit = page.limit.unwrap_or(100) as usize;
         let scope_du = Scope::This;
 
+        let matches = |row: &Row| row.scope == self.scope_name
+            && target.is_none_or(|id| id.id.0.as_ref() == row.id);
+        if let Some(id) = target {
+            if !store.by_id.contains_key(&(self.scope_name.clone(), id.id.0.to_string())) {
+                return Err(BdpError::NotFound(id.clone()));
+            }
+        }
         let mut events = Vec::new();
         let mut last_ordinal = after;
-        for row in store.log.iter().filter(|r| r.scope == self.scope_name && r.ordinal > after) {
+        for row in store.log.iter().filter(|r| matches(r) && r.ordinal > after) {
             if events.len() >= limit {
                 break;
             }
@@ -2004,7 +2037,7 @@ impl BdpScope for InMemScope {
         let more = store
             .log
             .iter()
-            .any(|r| r.scope == self.scope_name && r.ordinal > last_ordinal);
+            .any(|r| matches(r) && r.ordinal > last_ordinal);
         let head = !more;
         let cursor = Cursor(Bytes::from(last_ordinal.to_string()));
         Ok(BdpResult::ok(events).with_protocol(ProtocolMeta { cursor: Some(cursor), head: Some(head), ..Default::default() }))
@@ -2022,12 +2055,9 @@ impl BdpScope for InMemScope {
         if selector.is_some() {
             return Err(selector_refusal(advertised_selector(&BdpScope::capabilities(self), "export"), "export"));
         }
-        let cur_ord = {
-            let store = self.store.read().unwrap();
-            store.log.iter().filter(|r| r.scope == self.scope_name).map(|r| r.ordinal).max().unwrap_or(0)
-        };
         let mut out = vec![ExportRecord::Begin(ExportBegin {
-            cursor: Cursor(Bytes::from(cur_ord.to_string().into_bytes())),
+            scope: self.scope_name.clone(),
+            cut: self.change_cut(),
         })];
         // MAP the page back to ids, do NOT consume `list`'s representations. `list` now pages
         // `Resource` representations (#487), but export must keep reading its own rows: the
@@ -2093,10 +2123,12 @@ impl BdpScope for InMemScope {
                 let mut imported: u64 = 0;
                 let mut ordinal: u64 = 0;
                 for rec in records {
-                    if let ExportRecord::Record(Representation::Bead { id, kind, r#type, authority, properties, metadata, .. }) = rec {
+                    if let ExportRecord::Record(Representation::Bead { id, kind, r#type, authority, properties, metadata, retired, .. }) = rec {
                         ordinal += 1;
                         let target = ResourceId::head(Scope::This, id.id.clone());
-                        let write = Write::Put {
+                        let write = if *retired {
+                            Write::Delete { target, if_rev: None }
+                        } else { Write::Put {
                             // An import replays stored state; it asserts no precondition.
                             guards: Guards::default(),
                             target,
@@ -2107,7 +2139,7 @@ impl BdpScope for InMemScope {
                                 properties: properties.clone(),
                                 metadata: metadata.clone(),
                             },
-                        };
+                        }};
                         // Apply this record ALONE so a failure is isolated to it rather than
                         // aborting (or rolling back) the whole batch.
                         match self.commit(&[write]) {
@@ -2157,7 +2189,7 @@ impl BdpScope for InMemScope {
             //   - core.lumen#push says the same for `push`;
             //   - D.8 states the membership test outright — 422 "IFF shrinking the
             //     request fixes it";
-            //   - core.lumen#export works this exact shape the other way: a capability advertised
+            //   - the former export rule works this exact shape the other way: a capability advertised
             //     `false` faults `400` (`invalid-parameter`).
             //
             // `historyRestore` is a bool. No smaller stream imports under it, so it fails the test
@@ -2213,7 +2245,7 @@ impl BdpScope for InMemScope {
     /// both bind their filter and use it, so the silent-drop population is exactly these two.
     ///
     /// NOT FIXED, and the grounding is genuinely thinner here than it was for the selector.
-    /// core.lumen#export gives the selector a general sentence — "a scope advertising
+    /// the former export rule gives the selector a general sentence — "a scope advertising
     /// `selector: false` faults a `select` request `400` (`invalid-parameter`)" — and there is no
     /// per-op equivalent for `filter`. THAT REST ON A READING, NOT ON AN ABSENCE, and the first
     /// version of this note got the evidence wrong while getting the conclusion right.
@@ -2243,7 +2275,7 @@ impl BdpScope for InMemScope {
         if direction == "sink" {
             return Err(BdpError::ChannelNotPullable { channel: channel.clone(), direction });
         }
-        // 400, and this is the case the spec itself works: core.lumen#export rules `select` under
+        // 400, and this is the case the spec itself works: the former export rule rules `select` under
         // `ExportCaps.selector: false` a `400` (`invalid-parameter`) — "the capability is
         // advertised, so a client reads it and omits `select` rather than being refused" — and
         // says selector support is advertised per-op, `pull` among them. The exact parallel.

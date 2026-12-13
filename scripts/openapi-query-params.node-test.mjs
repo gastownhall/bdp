@@ -55,7 +55,19 @@ test("?sort= is a JSON-encoded array of SortKey", () => {
 test("selector lists are comma-separated typed arrays", () => {
   const items = { include: "JsonPointer", omit: "JsonPointer", expand: "LocalName" };
   const found = params.filter((p) => p.name in items);
-  assert.equal(found.length, 9, "include/omit/expand on show, enumerate and revisions");
+  const reads = Object.keys(doc.paths).filter(
+    (path) => path.endsWith("/-/enumerate") || path === "/{id}",
+  );
+  assert.ok(reads.includes("/{id}") && reads.includes("/-/enumerate"));
+  for (const path of reads)
+    assert.deepEqual(
+      found
+        .filter((p) => p.path === path && p.method === "get")
+        .map((p) => p.name)
+        .sort(),
+      Object.keys(items).sort(),
+      `GET ${path} offers each selector list exactly once`,
+    );
   for (const p of found) {
     assert.deepEqual(p.schema, { type: "array", items: ref(items[p.name]) }, `${p.path} ${p.name}`);
     assert.equal(p.style, "form", `${p.path} ${p.name}`);
@@ -66,4 +78,15 @@ test("selector lists are comma-separated typed arrays", () => {
 test("If-None-Match carries its literal", () => {
   const inm = params.find((p) => p.name === "If-None-Match");
   assert.deepEqual(inm.schema, { const: "*" });
+});
+
+test("Stream enumeration returns a generic page in stream order", () => {
+  const op = doc.paths["/{stream}/-/enumerate"].get;
+  assert.equal(op["x-bdp-primitive"], "enumerate");
+  assert.equal(
+    op.parameters.some((p) => p.name === "sort"),
+    false,
+  );
+  assert.ok(op.parameters.some((p) => p.name === "stream" && p.in === "path" && p.required));
+  assert.deepEqual(op.responses[200].content["application/json"].schema, ref("Page"));
 });

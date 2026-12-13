@@ -262,6 +262,7 @@ const capabilityRecords = {
     "matchModes?": "matchModes",
     "maxLimit?": "bound",
     "streams?": "streams",
+    "revisions?": "bool",
   }, // core.lumen.md#EnumerateCaps
   pull: { sse: "bool", jsonl: "bool" }, // core.lumen.md#PullCaps
   create: { serverAllocatesId: "bool", clientProposedId: "bool", idempotencyKey: "bool" }, // core.lumen.md#CreateCaps
@@ -274,8 +275,6 @@ const capabilityRecords = {
     "cascade?": "bool",
     "dryRun?": "bool",
   }, // core.lumen.md#DeleteCaps
-  revisions: { selector: "bool" }, // core.lumen.md#RevisionsCaps
-  export: { revisions: "bool", selector: "bool" }, // core.lumen.md#ExportCaps
   import: { historyRestore: "bool", "window?": "bound" }, // core.lumen.md#ImportCaps
   push: { "maxBatch?": "bound", "window?": "bound" }, // core.lumen.md#PushCaps
   call: {}, // core.lumen.md#CallCaps
@@ -352,7 +351,7 @@ export function capabilities(value) {
     "versioned+reusable is a forbidden scope-trait combination",
   );
   // core.lumen.md#CoreCapabilities: `revisions` is offered only by a versioned scope.
-  if (value.core.revisions !== undefined)
+  if (value.core.enumerate?.revisions)
     requireThat(
       value.scope.revisionModel === "versioned",
       "Revisions are offered only by a versioned scope",
@@ -376,14 +375,18 @@ export function capabilities(value) {
   if (value.packs !== undefined) requireThat(object(value.packs), "Packs must be a record");
   return value;
 }
-// core.lumen.md#Page. A window of a FINITE sequence (`enumerate` of the scope, `revisions`, a `pull`
+// core.lumen.md#Page. A window of a FINITE sequence (`enumerate` of the scope, `/sys/revisions`, a `pull`
 // of the cursors they answer) ends where it carries no `next`; an infinite one always carries one,
 // with `head: true` once caught up. `next` is a Cursor: an absolute URL the service minted
 // (core.lumen.md#Cursor).
 export function page(value, { finite = false } = {}) {
-  record(value, ["items", "next", "head"], ["items"]);
+  record(value, ["items", "next", "head", "cut"], ["items"]);
   requireThat(Array.isArray(value.items), "Page items must be an array");
   if (value.head !== undefined) boolean(value.head);
+  if (value.cut !== undefined) {
+    integer(value.cut);
+    requireThat(value.cut >= 0, "Negative bootstrap cut");
+  }
   if (value.next !== undefined) {
     uri(value.next);
     requireThat(/^https?:\/\//i.test(value.next), "A cursor is an absolute HTTP URL");

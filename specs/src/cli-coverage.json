@@ -189,52 +189,6 @@
         }
       }
     },
-    "revisions": {
-      "route": "GET /{id}/-/revisions",
-      "fields": {
-        "select": {
-          "disp": "spelled",
-          "via": "--select"
-        },
-        "limit": {
-          "disp": "spelled",
-          "via": "--limit"
-        },
-        "include": {
-          "disp": "spelled",
-          "via": "--include"
-        },
-        "omit": {
-          "disp": "spelled",
-          "via": "--omit"
-        },
-        "expand": {
-          "disp": "spelled",
-          "via": "--expand"
-        }
-      }
-    },
-    "export": {
-      "route": "GET /-/export",
-      "fields": {
-        "where": {
-          "disp": "open",
-          "reason": "export filter (`where`) is unspelled (shared gap with `list`)"
-        },
-        "select": {
-          "disp": "spelled",
-          "via": "--select"
-        },
-        "revisions": {
-          "disp": "open",
-          "reason": "export `revisions` (include history in the snapshot) is unspelled"
-        },
-        "limit": {
-          "disp": "spelled",
-          "via": "--limit"
-        }
-      }
-    },
     "import": {
       "route": "POST /-/import",
       "fields": {
@@ -257,6 +211,43 @@
         "<body>": {
           "disp": "open",
           "reason": "import payload (JSONL) input mechanism is unspelled; stdin/`--file` input is deferred (§Open)"
+        }
+      }
+    },
+    "enumerateStream": {
+      "route": "GET /{stream}/-/enumerate",
+      "fields": {
+        "where": {
+          "disp": "open",
+          "reason": "list filter (`where`) has no CLI flag; the filter-predicate spelling is unspecified"
+        },
+        "include": {
+          "disp": "spelled",
+          "via": "--include"
+        },
+        "omit": {
+          "disp": "spelled",
+          "via": "--omit"
+        },
+        "expand": {
+          "disp": "spelled",
+          "via": "--expand"
+        },
+        "select": {
+          "disp": "spelled",
+          "via": "--select"
+        },
+        "limit": {
+          "disp": "spelled",
+          "via": "--limit"
+        },
+        "from": {
+          "disp": "open",
+          "reason": "The start ordinal applies only to infinite Streams. The general Stream command is unsettled."
+        },
+        "stream": {
+          "disp": "open",
+          "reason": "revisions and events name system Streams. A general Stream argument has no CLI spelling yet."
         }
       }
     }

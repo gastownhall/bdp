@@ -1,18 +1,5 @@
-//! Routing prototype for Lydia's provisional HTTP binding (RECONCILE §5). The spec gives abstract
-//! `pathItem`s (`scope`/`resource`/…) + a projection rule, and several ops collide on one
-//! (method, pathItem) pair — `create`/`apply`/`eval`/`import` all POST `scope`; `enumerate`/`export`
-//! both GET `scope`; `get`/`revisions` both GET `resource`. Something must disambiguate the route.
-//!
-//! Two candidate conventions, BOTH parsed here so the spike can compare them head-to-head:
-//!   * **custom-method suffix** (AIP-style): `POST /{scope}:apply`, `GET /{scope}/{id}:revisions`.
-//!   * **sub-path**:                          `POST /{scope}/apply`, `GET /{scope}/{id}/revisions`.
-//!
-//! Finding (see BINDING.md): the sub-path form is AMBIGUOUS with resource ids — `GET /{scope}/export`
-//! is indistinguishable from `get` of a resource whose id is `export`, and sub-path verbs steal
-//! those ids. The `:verb` suffix carries no such collision (`:` is not an id character here). That
-//! asymmetry is the recommendation.
+//! BDP fenced actions separate verbs from resource identifiers.
 
-/// A resolved route. `{id}` segments are percent-decoded by the HTTP layer before parsing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Route {
     // The four the generated OpenAPI binds at the scope root, all behind the action fence.
@@ -22,7 +9,6 @@ pub enum Route {
     /// operation as the scope form, with the Stream's id left of the fence.
     StreamEnumerate(String), // GET  /{stream}/-/enumerate
     ScopeImport,            // POST /-/import
-    ScopeExport,            // GET  /-/export
     // NOT bound by the OpenAPI's nine paths, so these stay on `:verb` as this subject's own
     // surface. Moving them to the fence would invent spec; see `BINDING.md`.
     ScopeApply,             // POST /:apply
@@ -44,7 +30,6 @@ pub enum Route {
     /// which no resource-id segment may be (a literal hyphen-only segment MUST arrive as `%2D`).
     InvalidFencedId,
     Get(String),            // GET /{id}
-    Revisions(String),      // GET /{id}:revisions | GET /{id}/revisions
     Put(String),            // PUT /{id}
     Patch(String),          // PATCH /{id}
     Delete(String),         // DELETE /{id}
@@ -66,10 +51,10 @@ pub enum Style {
 /// Closed on purpose: the spec validates the right-hand side against a known set and faults `404`
 /// for anything else, which is what keeps the id/action split deterministic. These are exactly the
 /// actions that appear right of a fence in the generated OpenAPI paths — `/-/create`, `/-/enumerate`,
-/// `/-/export`, `/-/import`, `/{opPath}/-/call`, `/{id}/-/revisions`. Adding a name here without
+/// `/-/import`, `/{opPath}/-/call`. Adding a name here without
 /// a spec path re-opens the ambiguity the fence exists to close.
 const FENCE_ACTIONS: &[&str] = &[
-    "create", "enumerate", "export", "import", "call", "revisions",
+    "create", "enumerate", "import", "call",
 ];
 
 /// Where this subject mints cursors and sinks (core.lumen#Cursor, core.lumen#Sink).
@@ -117,11 +102,9 @@ pub fn parse_raw(method: &str, raw_path: &str, decoded_path: &str) -> (Route, St
         let r = match (method, action, id.is_empty()) {
             ("POST", "create", true) => Route::ScopeCreate,
             ("GET", "enumerate", true) => Route::ScopeEnumerate,
-            ("GET", "export", true) => Route::ScopeExport,
             ("POST", "import", true) => Route::ScopeImport,
             ("GET", "enumerate", false) => Route::StreamEnumerate(id),
             ("POST", "call", false) => Route::Call(id),
-            ("GET", "revisions", false) => Route::Revisions(id),
             // Right action, wrong method or wrong id-ness (scope action with an id, or a
             // resource action without one). The split still succeeded, so this is not 400.
             _ => Route::UnknownAction,
@@ -311,10 +294,10 @@ mod tests {
         assert_eq!(super::parse_raw("GET", "/-/enumerate", "/-/enumerate").0, Route::ScopeEnumerate);
         // `list` is retired: Core replaced it with `enumerate`, so the old action names nothing.
         assert_eq!(super::parse_raw("GET", "/-/list", "/-/list").0, Route::UnknownAction);
-        assert_eq!(super::parse_raw("GET", "/-/export", "/-/export").0, Route::ScopeExport);
+        assert_eq!(super::parse_raw("GET", "/-/export", "/-/export").0, Route::UnknownAction);
         assert_eq!(super::parse_raw("POST", "/-/import", "/-/import").0, Route::ScopeImport);
         assert_eq!(super::parse_raw("POST", "/op/-/call", "/op/-/call").0, Route::Call("op".into()));
-        assert_eq!(super::parse_raw("GET", "/x/-/revisions", "/x/-/revisions").0, Route::Revisions("x".into()));
+        assert_eq!(super::parse_raw("GET", "/x/-/revisions", "/x/-/revisions").0, Route::UnknownAction);
     }
 
     #[test]

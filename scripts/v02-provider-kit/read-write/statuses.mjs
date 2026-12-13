@@ -47,9 +47,7 @@ export function primitiveOf(method, path) {
   const atRoot = fence === 0;
   if (atRoot && action === "create" && method === "POST") return "create";
   if (method === "GET" && action === "enumerate") return "enumerate";
-  if (atRoot && action === "export" && method === "GET") return "export";
   if (atRoot && action === "import" && method === "POST") return "import";
-  if (!atRoot && action === "revisions") return "revisions";
   if (!atRoot && action === "call" && method === "POST") return "call";
   return undefined;
 }

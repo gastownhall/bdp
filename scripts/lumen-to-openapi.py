@@ -18,9 +18,9 @@ out_path = sys.argv[2] if len(sys.argv) > 2 else None
 # route table (Appendix D §13.1): operationId -> literal path template
 ROUTES = {
     "show": "/{id}", "create": "/-/create", "put": "/{id}", "patch": "/{id}",
-    "delete": "/{id}", "enumerate": "/-/enumerate", "revisions": "/{id}/-/revisions",
+    "delete": "/{id}", "enumerate": "/-/enumerate", "enumerateStream": "/{stream}/-/enumerate",
     "call": "/{opPath}/-/call", "cancel": "/{asyncResultId}/-/cancel",
-    "pull": "/sys/cursors/{cursor}", "push": "/sys/sinks/{sink}", "export": "/-/export", "import": "/-/import",
+    "pull": "/sys/cursors/{cursor}", "push": "/sys/sinks/{sink}", "import": "/-/import",
 }
 
 def split_top(s, sep=','):
@@ -206,6 +206,18 @@ while i < n:
     path = ROUTES.get(opid, f"/-/{opid}")
     paths.setdefault(path, {})[method] = build_operation(opid, hint, desc)
     count += 1
+
+    # One primitive with two HTTP targets. A Stream has its own ordering
+    # and item schema, so its response is the generic Page.
+    if opid == "enumerate":
+        stream = dict(hint, success=dict(hint["success"], schema="Page"))
+        stream["params"] = {k: v for k, v in hint["params"].items() if k != "sort"}
+        stream_op = build_operation("enumerateStream", stream, "Enumerate a Stream in its declared order")
+        stream_op["x-bdp-primitive"] = "enumerate"
+        stream_op["parameters"].insert(0, {"name": "stream", "in": "path", "required": True,
+                                           "schema": {"type": "string"}})
+        paths[ROUTES["enumerateStream"]] = {method: stream_op}
+        count += 1
 
 # the spec version: the literate source's front matter `version:` (argv[3]); else a legacy
 # `// Version: x.y.z` header comment in the plain source

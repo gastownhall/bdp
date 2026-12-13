@@ -213,13 +213,13 @@ export const feedObligations = [
     cites: [
       "core.lumen.md#Transport Transport (`transport` is a parameter of `pull` only; enumerate and revisions take none)",
       "core.lumen.md#enumerate enumerate (answers with a Page)",
-      "core.lumen.md#revisions revisions (answers with a Page)",
+      "core.lumen.md#enumerate history mirror (answers with a Page)",
     ],
     run: async (ctx) => {
       const created = await ctx.create("json-only", ctx.body(ctx.text("json-only")));
       for (const [what, path] of [
         ["enumerate", "-/enumerate"],
-        ["revisions", `${idPath(created.id)}/-/revisions`],
+        ["revisions", `sys/revisions/${idPath(created.id)}/-/enumerate`],
       ]) {
         for (const transport of [undefined, "page", "jsonl", "sse"])
           ctx.json(
@@ -250,7 +250,7 @@ export const feedObligations = [
       const where = { where: JSON.stringify([ctx.eq(["body", ctx.subject.textField], text)]) };
       const opening = await ctx.request("GET", "-/enumerate", { query: { ...where, limit: "1" } });
       const first = ctx.json(opening, 200, "enumerate with limit 1");
-      shape.page(first, "enumerate Page");
+      shape.page(first, "enumerate Page", { opening: true });
       requireThat(
         /(^|,)\s*no-store\s*(,|$)/i.test(opening.headers["cache-control"] ?? ""),
         "An enumerate answer must carry Cache-Control: no-store",
@@ -291,7 +291,7 @@ export const feedObligations = [
         200,
         "enumerate with limit 0",
       );
-      shape.page(none, "enumerate Page");
+      shape.page(none, "enumerate Page", { opening: true });
       requireThat(
         none.items.length === 0 && none.next !== undefined,
         "enumerate with limit 0 must answer no members and a next cursor",
@@ -307,7 +307,7 @@ export const feedObligations = [
         200,
         "enumerate with limit 3",
       );
-      shape.page(whole, "enumerate Page");
+      shape.page(whole, "enumerate Page", { opening: true });
       requireThat(
         whole.items.length === 3 && whole.next === undefined,
         "An answer holding every match must name no cursor",

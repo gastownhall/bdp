@@ -350,7 +350,8 @@ mod tests {
         // "invalid-parameter")`, a REGISTERED code.
         //
         // 35 -> 36 (#942/#948, 2026-12-13): the cursor and sink handlers replaced the channel ones.
-        const SITES: usize = 36;
+        // #946 drops two export refusals, adds history from refusal.
+        const SITES: usize = 35;
         assert!(
             sites.len() == SITES,
             "parsed {} `problem_body` call sites in the HTTP binding, expected {SITES}. {} Every \
@@ -490,7 +491,8 @@ mod tests {
         //
         // 14 -> 12 (#942/#948, 2026-12-13): the channel `push` handler's two `bad-request` sites
         // left with it; the sink handler answers `malformed-request`/`invalid-parameter`.
-        const UNREGISTERED_SITES: usize = 12;
+        // Two unregistered export refusals retired with that primitive.
+        const UNREGISTERED_SITES: usize = 10;
         assert!(
             n == UNREGISTERED_SITES,
             "{n} HTTP-layer sites emit an unregistered code, expected {UNREGISTERED_SITES}. {}",

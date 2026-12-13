@@ -5,7 +5,8 @@
 //
 // `variant` switches on one deliberate defect, so the kit can be shown to fail the right
 // obligation (see scripts/v02-read-write-provider-kit.node-test.mjs):
-//   closedRevisionsCaps  advertises `revisions: {}` (RevisionsCaps lacks `selector`)
+//   unscopedChanges      returns unrelated ids in an exact change mirror
+//   missingHistory       omits the history Stream
 //   missing412           ignores a stale If-Match on delete
 //   raceTwoWinners       checks guards without serializing the commit
 //   reuseTombstone       lets create re-admit a retired id
@@ -114,7 +115,8 @@ export async function startReference({ variant } = {}) {
         sort: false,
         compactFilter: false,
         maxLimit: 100,
-        streams: { filter: false, selector: false },
+        streams: { filter: true, selector: true },
+        revisions: !v("missingHistory"),
       },
       pull: { sse: true, jsonl: true },
       push: {},
@@ -122,8 +124,6 @@ export async function startReference({ variant } = {}) {
       put: { ifRevision: true, ifAbsent: true, precondition: true, revive: true },
       patch: { ifRevision: true, precondition: true },
       delete: { ifRevision: true, precondition: true, dryRun: true },
-      revisions: v("closedRevisionsCaps") ? {} : { selector: true },
-      export: { revisions: true, selector: true },
       import: v("oneShotPartial")
         ? { historyRestore: true, window: 100 }
         : { historyRestore: true },
@@ -347,22 +347,44 @@ export async function startReference({ variant } = {}) {
     if (!/^\d+$/.test(raw)) fail(400, "invalid-parameter", "`limit` is an integer of 0 or more");
     return Math.min(Number(raw), 100);
   };
-  const opening = (items, url) => {
+  const opening = (items, url, cut, unprojected = items) => {
     const limit = limitOf(url);
     const n = limit ?? Math.min(items.length, 100);
-    if (limit !== 0 && items.length <= n) return { items };
+    if (limit !== 0 && items.length <= n) return { items, cut };
     const id = String(sequences.size + 1);
-    sequences.set(id, items);
-    return { items: items.slice(0, n), next: nextPage(id, n) };
+    sequences.set(id, {
+      items,
+      unprojected,
+      path: url.pathname,
+      selector: selectorOf(url),
+      limit,
+      filtered: url.searchParams.has("where"),
+      seen: new Set(),
+    });
+    return { items: items.slice(0, n), next: nextPage(id, n), cut };
   };
   const firstAnswerGuards = (req, url) => {
     if (url.searchParams.has("from"))
       fail(400, "invalid-parameter", "`from` applies only to a changefeed");
   };
   const pullPage = (req, url, id, start) => {
-    const items = sequences.get(id);
+    const held = sequences.get(id);
+    let items = held?.items;
     if (!items || start > items.length) fail(404, "resource-not-found", "Unknown cursor");
     const format = req.headers.transport ?? "page";
+    if (format === "jsonl") {
+      if (v("resumeDropsProjection")) items = held.unprojected;
+      if (v("resumeDropsFilter") && held.filtered)
+        items = currentAll().map((rep) => project(rep, held.selector));
+      if (
+        v("resumeDropsRevisions") &&
+        held.limit !== undefined &&
+        held.path === "/sys/revisions/-/enumerate"
+      )
+        items = currentAll();
+      if (v("retrySkipsRecord") && held.seen.has(start)) start++;
+      held.seen.add(start);
+    }
     const end = Math.min(items.length, start + (limitOf(url) ?? 100));
     const window = items.slice(start, end);
     const next = end < items.length ? nextPage(id, end) : undefined;
@@ -839,20 +861,32 @@ export async function startReference({ variant } = {}) {
   };
   const revisions = (req, url, _p, id) => {
     firstAnswerGuards(req, url);
-    if (id === "sys/capabilities" || id === "sys/changes")
+    const cut = feed.length + 1;
+    if (id === "sys/capabilities" || id === "sys/changes" || id === "sys/revisions")
       fail(400, "invalid-parameter", "An intrinsic resource keeps no revisions");
-    const seen = resources.get(id)?.revs ?? [];
-    if (!seen.length) fail(404, "resource-not-found", "No such resource");
+    const canonical = id === undefined ? undefined : (aliasTarget(id) ?? id);
+    const seen =
+      id === undefined
+        ? [...resources.values()].flatMap((e) => e.revs).sort((a, b) => a.seq - b.seq)
+        : resources.get(canonical)?.revs;
+    if (!seen) fail(404, "resource-not-found", "No such resource");
     const sel = selectorOf(url);
+    const where = url.searchParams.get("where");
+    const filter = where === null ? [] : parseFilter(where);
+    const unprojected = seen
+      .map((r) => view(r))
+      .filter((rep) => filter.every((c) => matches(c, rep)));
     if (v("latin1Cursors")) btoa(toJson({ r: id }));
     const window = new URL(url);
-    if (v("revisionsLimitIgnored")) window.searchParams.delete("limit");
+    if (id !== undefined && v("revisionsLimitIgnored")) window.searchParams.delete("limit");
     return {
       status: 200,
       headers: { "Cache-Control": "no-store" },
       body: opening(
-        seen.map((r) => project(view(r), sel)),
+        unprojected.map((r) => project(r, sel)),
         window,
+        cut,
+        unprojected,
       ),
     };
   };
@@ -870,11 +904,15 @@ export async function startReference({ variant } = {}) {
     const where = url.searchParams.get("where");
     const f = where === null ? [] : parseFilter(where);
     const sel = selectorOf(url);
-    const items = currentAll()
-      .filter((rep) => f.every((c) => matches(c, rep)))
-      .map((rep) => project(rep, sel));
+    const cut = feed.length + 1;
+    const unprojected = currentAll().filter((rep) => f.every((c) => matches(c, rep)));
+    const items = unprojected.map((rep) => project(rep, sel));
     if (v("enumeratedUnpinned") && where === null) for (const item of items) delete item.id.rev;
-    return { status: 200, headers: { "Cache-Control": "no-store" }, body: opening(items, url) };
+    return {
+      status: 200,
+      headers: { "Cache-Control": "no-store" },
+      body: opening(items, url, cut, unprojected),
+    };
   };
   // The Stream descriptor (rep<Stream>): a source of ChangeEvents, every one resumable.
   const stream = () => ({
@@ -899,14 +937,17 @@ export async function startReference({ variant } = {}) {
     if (e.content?.representation) e.content.representation = view(record);
     return e;
   };
-  const feedCursor = (n) => base + "events/" + n;
-  const position = (cursor) => {
-    const n = Number(cursor.slice((base + "events/").length));
-    if (cursor !== feedCursor(n) || !Number.isSafeInteger(n) || n < 0 || n > feed.length)
+  const feedCursor = (n, target) =>
+    base + "events/" + n + (target === undefined ? "" : "/" + encodeURIComponent(target));
+  const position = (cursor, target) => {
+    const n = Number(cursor.slice((base + "events/").length).split("/")[0]);
+    if (cursor !== feedCursor(n, target) || !Number.isSafeInteger(n) || n < 0 || n > feed.length)
       fail(400, "invalid-parameter", "Unknown event id");
     return n;
   };
-  const pull = (req, url, start = 0) => {
+  const pull = (req, url, start = 0, target) => {
+    const include = (e) => target === undefined || e.subject.id === target;
+    const cursor = (at) => feedCursor(at, target);
     const format =
       req.headers.transport ?? (req.headers.accept === "text/event-stream" ? "sse" : "page");
     if (!["page", "jsonl", "sse"].includes(format))
@@ -918,7 +959,7 @@ export async function startReference({ variant } = {}) {
     }
     const lastEventId = req.headers["last-event-id"];
     if (format === "sse" && lastEventId !== undefined && !v("sseIgnoresLastEventId"))
-      start = position(lastEventId);
+      start = position(lastEventId, target);
     if (format === "sse" && !v("sseNotLive")) {
       return {
         status: 200,
@@ -928,7 +969,7 @@ export async function startReference({ variant } = {}) {
             if (closed()) return;
             while (at < feed.length) {
               const e = eventAt(at++);
-              res.write(`id: ${feedCursor(at)}\ndata: ${toJson(e)}\n\n`);
+              if (include(e)) res.write(`id: ${cursor(at)}\ndata: ${toJson(e)}\n\n`);
             }
             if (!closed()) waiting.add(send);
           };
@@ -944,72 +985,20 @@ export async function startReference({ variant } = {}) {
     const items = [];
     let at = start;
     while (at < feed.length && items.length < limit) {
-      items.push(eventAt(at++));
+      const event = eventAt(at++);
+      if (include(event)) items.push(event);
     }
     if (format === "jsonl" && !v("jsonlIgnored"))
       return {
         status: 200,
         type: "application/jsonl",
-        headers: { ...link(feedCursor(at)), "Cache-Control": "no-store" },
+        headers: { ...link(cursor(at)), "Cache-Control": "no-store" },
         text: items.map((e) => `${toJson(e)}\n`).join(""),
       };
     return {
       status: 200,
       headers: { "Cache-Control": "no-store" },
-      body: { items, next: feedCursor(at), ...(at >= feed.length ? { head: true } : {}) },
-    };
-  };
-  const cuts = new Map();
-  const exportScope = (req, url, cut) => {
-    if (url.searchParams.has("from"))
-      fail(400, "invalid-parameter", "`from` applies only to a changefeed");
-    const history = cut
-      ? !v("resumeDropsRevisions") && cut.history
-      : url.searchParams.get("revisions") === "true";
-    const where = cut ? (v("resumeDropsFilter") ? null : cut.where) : url.searchParams.get("where");
-    const sel = cut ? (v("resumeDropsProjection") ? undefined : cut.sel) : selectorOf(url);
-    if (history && where !== null && where !== undefined)
-      fail(400, "invalid-parameter", "A revisions export is never filtered");
-    if (history && sel !== undefined)
-      fail(400, "invalid-parameter", "A revisions export is never projected");
-    const f = where === null || where === undefined ? undefined : parseFilter(where);
-    let records;
-    if (history) {
-      records = [];
-      for (const [, entry] of resources)
-        for (const r of entry.revs) records.push({ seq: r.seq, rep: view(r) });
-      records = records.sort((a, b) => a.seq - b.seq).map((r) => r.rep);
-    } else {
-      records = currentAll();
-      if (f) records = records.filter((rep) => f.every((c) => matches(c, rep)));
-    }
-    const offset = cut?.offset ?? 0;
-    const limit = url.searchParams.has("limit") ? Number(url.searchParams.get("limit")) : Infinity;
-    const chunk = records.slice(offset, offset + limit).map((rep) => project(rep, sel));
-    const more = offset + chunk.length < records.length;
-    const lines = [
-      ...(!cut
-        ? [
-            {
-              kind: "export-begin",
-              scope: base,
-              cursor: feedCursor(feed.length),
-              ...(f ? { filtered: true } : {}),
-              ...(sel ? { projected: true } : {}),
-            },
-          ]
-        : []),
-      ...chunk,
-      ...(more ? [] : [{ kind: "export-end", count: records.length }]),
-    ];
-    if (cut && v("retrySkipsRecord")) cut.offset += chunk.length;
-    const id = String(cuts.size + 1);
-    if (more) cuts.set(id, { offset: offset + chunk.length, history, where, sel });
-    return {
-      status: 200,
-      type: "application/jsonl",
-      text: lines.map((l) => toJson(l) + "\n").join(""),
-      headers: { "Cache-Control": "no-store", ...(more ? link(base + "exports/" + id) : {}) },
+      body: { items, next: cursor(at), ...(at >= feed.length ? { head: true } : {}) },
     };
   };
   const sinks = new Map();
@@ -1212,18 +1201,24 @@ export async function startReference({ variant } = {}) {
     const decode = (s) => s.split("/").map(decodeURIComponent).join("/");
     const m = req.method;
     const [kind, handle, offset] = path.split("/");
-    if (kind === "events" && m === "GET") return pull(req, url, position(base + path));
+    if (kind === "events" && m === "GET") {
+      const target = offset === undefined ? undefined : decodeURIComponent(offset);
+      return pull(req, url, position(base + path, target), target);
+    }
     if (kind === "page" && m === "GET") return pullPage(req, url, handle, Number(offset));
-    if (kind === "exports" && cuts.has(handle) && m === "GET")
-      return exportScope(req, url, cuts.get(handle));
     if (kind === "sinks" && m === "POST") return push(req, url, p, raw, handle);
     if (action !== undefined) {
       if (fence === -1 && action === "create" && m === "POST") return create(req, url, p, raw);
       if (fence === -1 && action === "enumerate" && m === "GET") return enumerate(req, url, p);
-      if (fence === -1 && action === "export" && m === "GET") return exportScope(req, url);
       if (fence === -1 && action === "import" && m === "POST") return importScope(req, url, p, raw);
-      if (fence >= 0 && action === "revisions" && m === "GET")
-        return revisions(req, url, p, decode(left));
+      if (action === "enumerate" && m === "GET" && left === "sys/revisions")
+        return revisions(req, url, p);
+      if (action === "enumerate" && m === "GET" && left.startsWith("sys/revisions/"))
+        return revisions(req, url, p, decode(left.slice("sys/revisions/".length)));
+      if (action === "enumerate" && m === "GET" && left.startsWith("sys/changes/")) {
+        const name = decode(left.slice("sys/changes/".length));
+        return pull(req, url, 0, v("unscopedChanges") ? undefined : (aliasTarget(name) ?? name));
+      }
       if (fence >= 0 && left === "sys/changes" && action === "enumerate" && m === "GET")
         return pull(req, url);
       // An installed member is called at its own address (core.lumen.md#PathString, core.lumen.md#call).

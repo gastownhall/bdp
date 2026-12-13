@@ -11,6 +11,14 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **BREAKING — history and change mirrors, client-side backup framing (#942, #946).**
+  Read history with `enumerate` on `/sys/revisions` and changes on `/sys/changes`.
+  Append a canonical id for one resource. `core.enumerate.revisions` advertises history.
+  The `revisions` and `export` primitives and their capability records retire.
+  `bdp export` writes a framed file from scope or history pages. Where a log is
+  available `ExportBegin.cut` copies the opening `Page.cut` ordinal, replacing
+  `ExportBegin.cursor`. Start replay with `from=cut`.
+
 - **BREAKING — streams, cursors and sinks replace channels (#942, #948).** A `Stream` bead
   (wire type path `"stream"`, beside `"operation"` and `"beadtype"`) replaces `Channel` (`"channel"`)
   as the descriptor of a readable sequence: `itemSchema`, `retention`, `finite?` and `delivery?`

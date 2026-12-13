@@ -14,40 +14,9 @@ const JSONL = { Accept: "application/jsonl" };
 const pullJsonl = (ctx, next) =>
   ctx.request("GET", next, { headers: { ...JSONL, transport: "jsonl" } });
 
-// Reads an export cut at limit 1, then follows next link resuming by URL alone, a whole
-// next-chunk request (core.lumen.md#export), to export-end. Returns the first chunk's begin line,
-// its cursor, and every record of every chunk.
+// A backup is framed locally from a scope or history enumeration.
 async function resumedExport(ctx, query, what) {
-  const cut = await ctx.request("GET", "-/export", {
-    query: { ...query, limit: "1" },
-    headers: JSONL,
-  });
-  requireThat(cut.status === 200, `${what} with limit answered ${cut.status}`);
-  const first = parseJsonl(cut.text, "export chunk");
-  const begin = first[0];
-  requireThat(
-    begin?.kind === "export-begin",
-    `${what}: the first chunk must open with export-begin`,
-  );
-  const firstCursor = nextLink(cut);
-  requireThat(
-    typeof firstCursor === "string" && firstCursor.length > 0,
-    `${what}: a chunk cut by limit must hand its next link`,
-  );
-  const records = first.slice(1).filter((l) => l.kind !== "export-end");
-  let ended = false;
-  let next = firstCursor;
-  for (let hops = 0; next && hops < 10000; hops += 1) {
-    const r = await pullJsonl(ctx, next);
-    requireThat(r.status === 200, `${what} resumed by URL answered ${r.status}`);
-    for (const row of parseJsonl(r.text, "export chunk")) {
-      if (row.kind === "export-end") ended = true;
-      else records.push(row);
-    }
-    next = nextLink(r);
-  }
-  requireThat(ended, `${what} resumed by URL never reached export-end`);
-  return { begin, firstCursor, records };
+  return exportLines(ctx, { ...query, limit: 1 }, what);
 }
 
 async function expectCurrent(ctx, id, rev, what) {
@@ -97,7 +66,7 @@ async function lifecycle(ctx, name, { remove = true } = {}) {
 }
 
 // Revisions in commit order: `revisions` is the history of one resource, oldest first
-// (core.lumen.md#revisions).
+// (core.lumen.md#enumerate).
 function commitOrder(items, revs) {
   const listed = items.map((i) => i.id.rev);
   if (isDeepStrictEqual(listed, revs)) return items;
@@ -134,35 +103,45 @@ function sendImport(ctx, lines, query = {}) {
   });
 }
 
-export async function exportLines(ctx, query, headers = {}) {
-  const r = await ctx.request("GET", "-/export", {
-    query,
-    headers: { Accept: "application/jsonl", ...headers },
-  });
-  requireThat(r.status === 200, `export answered ${r.status}`);
-  requireThat(mediaType(r) === "application/jsonl", "export must be application/jsonl");
-  const lines = parseJsonl(r.text, "export");
-  requireThat(lines.length >= 2, "An export has at least its begin and end records");
-  const begin = lines[0];
-  const end = lines.at(-1);
-  shape.closedRecord(
+async function exportLines(ctx, { revisions, ...query }, what = "backup") {
+  const path = revisions ? "sys/revisions/-/enumerate" : "-/enumerate";
+  const first = ctx.json(await ctx.request("GET", path, { query }), 200, what);
+  shape.page(first, what, { opening: true });
+  const begin = {
+    kind: "export-begin",
+    scope: ctx.http.base.href,
+    cut: first.cut,
+    ...(query.where ? { filtered: true } : {}),
+    ...(query.select || query.include || query.omit || query.expand ? { projected: true } : {}),
+  };
+  const records = [...first.items];
+  let next = first.next;
+  for (let hops = 0; next && hops < 10000; hops++) {
+    if (ctx.caps.core.pull.jsonl) {
+      const response = await pullJsonl(ctx, next);
+      requireThat(
+        response.status === 200 && mediaType(response) === "application/jsonl",
+        `${what} must resume as JSONL`,
+      );
+      records.push(...parseJsonl(response.text, what));
+      next = nextLink(response);
+    } else {
+      records.push(...(await ctx.drain(next, { what })));
+      next = undefined;
+    }
+  }
+  requireThat(next === undefined, "Backup never reached its end");
+  if (!begin.projected)
+    for (const record of records) shape.resource(record, { what: "backup record" });
+  return {
     begin,
-    ["kind", "scope", "cursor", "filtered", "projected"],
-    ["kind", "scope", "cursor"],
-    "ExportBegin",
-  );
-  requireThat(begin.kind === "export-begin", "An export starts with export-begin");
-  shape.absoluteHttpUrl(begin.cursor, "ExportBegin.cursor");
-  shape.absoluteHttpUrl(begin.scope, "ExportBegin.scope"); // core.lumen.md#ExportBegin, RC3.1: AbsoluteHttpUrl
-  shape.closedRecord(end, ["kind", "count"], ["kind", "count"], "ExportEnd");
-  requireThat(end.kind === "export-end", "An export ends with export-end");
-  const records = lines.slice(1, -1);
-  requireThat(
-    end.count === records.length,
-    `ExportEnd.count ${end.count} disagrees with ${records.length} resource records`,
-  );
-  for (const rec of records) shape.resource(rec, { what: "export record" });
-  return { begin, end, records };
+    records: records.filter((r) => {
+      if (r.storageClass !== undefined) return r.storageClass === "durable";
+      const classes = ctx.caps.scope.storageClasses;
+      applicableIf(classes.length === 1, "Cannot infer durability in a mixed storage scope");
+      return classes[0] === "durable";
+    }),
+  };
 }
 
 export async function bindAlias(ctx, name, targetId, headers = { "If-None-Match": "*" }) {
@@ -193,12 +172,12 @@ export const historyObligations = [
     id: "core.versions.history",
     needs: W,
     title:
-      "/{id}/-/revisions enumerates every revision once, in commit order, chained by previousRevision; JSON only",
+      "/sys/revisions/{id}/-/enumerate enumerates every revision once, in commit order, chained by previousRevision; JSON only",
     cites: [
-      "core.lumen.md#revisions revisions",
+      "core.lumen.md#enumerate history mirror",
       "core.lumen.md#rep rep (a tombstone appears in revisions)",
       "core.lumen.md#Provenance Provenance.previousRevision",
-      "core.lumen.md#Transport Transport (the first answer of revisions is JSON only: jsonl faults 400)",
+      "core.lumen.md#Transport Transport (history enumeration answers JSON)",
       "core.lumen.md#Page Page (the end of a finite sequence carries no cursor)",
     ],
     run: async (ctx) => {
@@ -224,7 +203,7 @@ export const historyObligations = [
         "Paging revisions with limit=1 does not yield the same sequence",
       );
       ctx.fault(
-        await ctx.request("GET", `${idPath(ctx.fresh("never"))}/-/revisions`),
+        await ctx.request("GET", `sys/revisions/${idPath(ctx.fresh("never"))}/-/enumerate`),
         404,
         "resource-not-found",
         "revisions of an id that never existed",
@@ -608,6 +587,7 @@ export const historyObligations = [
     run: async (ctx) => {
       const start = await ctx.headCursor();
       const created = await ctx.create("from", ctx.body(ctx.text("from")));
+      await ctx.create("from-unrelated", ctx.body(ctx.text("other")));
       const { events } = await ctx.pullToHead(start);
       const mine = events.find((e) => e.subject?.id === created.id);
       requireThat(mine, "The create is not on the changefeed");
@@ -620,6 +600,20 @@ export const historyObligations = [
       requireThat(
         p.items[0]?.ordinal === mine.ordinal,
         `enumerate changes from=${mine.ordinal} starts at ${p.items[0]?.ordinal}, not at that ordinal`,
+      );
+      const mirror = ctx.json(
+        await ctx.request("GET", `sys/changes/${idPath(created.id)}/-/enumerate`, {
+          query: { from: mine.ordinal },
+        }),
+        200,
+        "change mirror",
+      );
+      shape.page(mirror, "change mirror", { infinite: true });
+      requireThat(
+        mirror.items.length === 1 &&
+          mirror.items[0].subject?.id === created.id &&
+          mirror.items[0].ordinal === mine.ordinal,
+        "A change mirror must keep the scope ordinal and include only the exact id",
       );
       ctx.fault(
         await ctx.request("GET", "-/enumerate", { query: { from: "1" } }),
@@ -744,24 +738,12 @@ export const historyObligations = [
   {
     id: "core.export.revisions",
     needs: W,
-    title:
-      "export ?revisions=true is a whole jsonl backup with every revision in commit order; it refuses where, select and from, and ignores a sent transport",
+    title: "History enumeration carries every revision in commit order including tombstones",
     cites: [
-      "core.lumen.md#export export (revisions emits every revision in order; refuses where/select; jsonl only)",
-      "core.lumen.md#ExportRecord ExportRecord, ExportBegin, ExportEnd",
-      "core.lumen.md#ExportCaps ExportCaps.revisions",
-      "core.lumen.md#export export (from refused 400 invalid-parameter)",
+      "core.lumen.md#enumerate enumerate (history stream)",
+      "core.lumen.md#EnumerateCaps EnumerateCaps.revisions",
     ],
     run: async (ctx) => {
-      if (!ctx.caps.core.export.revisions) {
-        ctx.fault(
-          await ctx.request("GET", "-/export", { query: { revisions: "true" } }),
-          400,
-          "invalid-parameter",
-          "a revisions export where it is not advertised",
-        );
-        return;
-      }
       const seq = await lifecycle(ctx, "export");
       const { begin, records } = await exportLines(ctx, { revisions: "true" });
       requireThat(
@@ -774,34 +756,10 @@ export const historyObligations = [
         "The revisions export does not carry every revision of the resource in order",
       );
       ctx.fault(
-        await ctx.request("GET", "-/export", {
-          query: { revisions: "true", where: [ctx.eq(["type"], ctx.subject.type)] },
-        }),
-        400,
-        BAD,
-        "a revisions export with where",
-      );
-      ctx.fault(
-        await ctx.request("GET", "-/export", {
-          query: { revisions: "true", select: { include: ["/type"] } },
-        }),
-        400,
-        BAD,
-        "a revisions export with select",
-      );
-      // `export` takes no `transport` (only `pull` does): one sent is not read, and the answer is
-      // still `jsonl` (core.lumen.md#Transport).
-      const unread = await ctx.request("GET", "-/export", { headers: { transport: "page" } });
-      requireThat(unread.status === 200, `export with transport page answered ${unread.status}`);
-      requireThat(
-        mediaType(unread) === "application/jsonl",
-        "export with transport page must still answer application/jsonl",
-      );
-      ctx.fault(
-        await ctx.request("GET", "-/export", { query: { from: "1" } }),
+        await ctx.request("GET", "sys/revisions/-/enumerate", { query: { from: 1 } }),
         400,
         "invalid-parameter",
-        "export with from",
+        "from on a finite history",
       );
     },
   },
@@ -809,11 +767,11 @@ export const historyObligations = [
     id: "core.export.current",
     needs: W,
     title:
-      "A current-state export carries each resource at its current revision; a where marks it filtered; its cursor resumes the feed",
+      "A current-state export carries each resource at its current revision; a where marks it filtered; its cut resumes the feed",
     cites: [
       "core.lumen.md#ExportBegin ExportBegin (filtered marks a where, projected a select)",
-      "core.lumen.md#export export",
-      "core.lumen.md#ExportBegin ExportBegin.cursor (where a consumer resumes the changefeed)",
+      "core.lumen.md#enumerate enumerate",
+      "core.lumen.md#ExportBegin ExportBegin.cut (where a consumer resumes the changefeed)",
       "core.lumen.md#§4 guarantee 12",
     ],
     run: async (ctx) => {
@@ -844,12 +802,13 @@ export const historyObligations = [
         filtered.records.length === 1 && filtered.records[0].id.id === created.id,
         "export where did not select exactly the matching resource",
       );
-      const p = ctx.json(
-        await ctx.request("GET", whole.begin.cursor),
-        200,
-        "pull from the export cursor",
+      const afterCut = await ctx.create("after-cut", ctx.body(ctx.text("after-cut")));
+      const { events } = await ctx.pullToHead(undefined, { from: whole.begin.cut });
+      requireThat(
+        events.some((e) => e.subject?.id === afterCut.id) &&
+          !events.some((e) => e.subject?.id === created.id),
+        "Replay from the cut should include the subsequent write but not the earlier ones",
       );
-      shape.page(p, "changefeed Page", { infinite: true });
     },
   },
   {
@@ -867,7 +826,7 @@ export const historyObligations = [
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.core.import !== undefined, "import is not advertised");
-      const history = ctx.caps.core.import.historyRestore && ctx.caps.core.export.revisions;
+      const history = ctx.caps.core.import.historyRestore && ctx.caps.core.enumerate.revisions;
       const seq = await lifecycle(ctx, "import-source", { remove: false });
       const source = await exportLines(ctx, history ? { revisions: "true" } : {});
       const mine = source.records.filter((r) => r.id.id === seq.id);
@@ -1006,7 +965,7 @@ export const historyObligations = [
         body: ctx.body(ctx.text(text)),
       });
       const lines = [
-        { kind: "export-begin", scope: ctx.http.base.href, cursor: await ctx.headCursor() },
+        { kind: "export-begin", scope: ctx.http.base.href },
         record(spent.id, "import-onto-spent"),
         record(fresh, "import-fresh"),
         { kind: "export-end", count: 2 },
@@ -1208,7 +1167,7 @@ export const historyObligations = [
       const before = await ctx.read(keep.id);
       const incoming = ctx.fresh("import-other");
       const lines = [
-        { kind: "export-begin", scope: ctx.http.base.href, cursor: await ctx.headCursor() },
+        { kind: "export-begin", scope: ctx.http.base.href },
         importRecord(ctx, incoming, "import-other"),
         { kind: "export-end", count: 1 },
       ];
@@ -1252,7 +1211,7 @@ export const historyObligations = [
           headers: { transport: "jsonl", "Content-Type": "application/jsonl" },
         });
       const first = [
-        { kind: "export-begin", scope: ctx.http.base.href, cursor: await ctx.headCursor() },
+        { kind: "export-begin", scope: ctx.http.base.href },
         importRecord(ctx, a, "import-chunk-a"),
       ];
       const ack1 = ctx.json(await push(first, 1), 200, "the first chunk of an import");
@@ -1316,7 +1275,7 @@ export const historyObligations = [
     run: async (ctx) => {
       applicableIf(ctx.caps.core.import !== undefined, "import is not advertised");
       applicableIf(
-        ctx.caps.core.import.historyRestore && ctx.caps.core.export.revisions,
+        ctx.caps.core.import.historyRestore && ctx.caps.core.enumerate.revisions,
         "history restore is not advertised",
       );
       const gone = await ctx.create("import-tombstone", ctx.body(ctx.text("import-tombstone")));
@@ -1348,8 +1307,8 @@ export const historyObligations = [
     title:
       "A current-state export cut by limit resumes by URL alone and continues the same where: nothing outside the filter appears, nothing inside it is missed",
     cites: [
-      "core.lumen.md#export export (a cursor carries the selection of the read it came from; resuming by URL alone is a whole next-chunk request)",
-      "core.lumen.md#export export (an intermediate chunk hands its resume point in next link and omits ExportEnd)",
+      "core.lumen.md#enumerate enumerate (a cursor carries the selection of the read it came from; resuming by URL alone is a whole next-chunk request)",
+      "core.lumen.md#enumerate enumerate (the opening Page supplies the cursor)",
     ],
     run: async (ctx) => {
       const marker = ctx.text("export-resume");
@@ -1360,31 +1319,8 @@ export const historyObligations = [
       const other = (await ctx.create("export-resume-c", ctx.body(ctx.text("export-resume-other"))))
         .id;
       const where = [ctx.eq(["body", ctx.subject.textField], marker)];
-      const cut = await ctx.request("GET", "-/export", {
-        query: { where, limit: "1" },
-        headers: { Accept: "application/jsonl" },
-      });
-      requireThat(cut.status === 200, `export with limit answered ${cut.status}`);
-      const lines = parseJsonl(cut.text, "export chunk");
-      requireThat(
-        lines[0]?.kind === "export-begin" && lines[0].filtered === true,
-        "The first chunk of a filtered export opens with export-begin, filtered",
-      );
-      requireThat(lines.at(-1)?.kind !== "export-end", "A non-final chunk must omit export-end");
-      const cursor = nextLink(cut);
-      requireThat(
-        typeof cursor === "string" && cursor.length > 0,
-        "A non-final chunk must hand its next link",
-      );
-      const got = lines.filter((l) => l.kind !== "export-begin").map((l) => l.id.id);
-      let next = cursor;
-      for (let hops = 0; next && hops < 10; hops += 1) {
-        const r = await pullJsonl(ctx, next);
-        requireThat(r.status === 200, `export resumed by URL answered ${r.status}`);
-        const rows = parseJsonl(r.text, "export chunk");
-        for (const row of rows) if (row.kind !== "export-end") got.push(row.id.id);
-        next = nextLink(r);
-      }
+      const { records } = await resumedExport(ctx, { where }, "filtered scope");
+      const got = records.map((row) => row.id.id);
       requireThat(
         !got.includes(other),
         "A resumed export dropped its filter: a resource outside the where appeared",
@@ -1401,11 +1337,11 @@ export const historyObligations = [
     title:
       "A projected export cut by limit resumes by URL alone and keeps its select: every resumed record is projected",
     cites: [
-      "core.lumen.md#export export (a cursor carries the selection of the read it came from: the projection as well as the where)",
-      "core.lumen.md#ExportCaps ExportCaps.selector",
+      "core.lumen.md#enumerate enumerate (a cursor carries the selection of the read it came from: the projection as well as the where)",
+      "core.lumen.md#EnumerateCaps EnumerateCaps.selector",
     ],
     run: async (ctx) => {
-      applicableIf(ctx.caps.core.export.selector, "export does not advertise selector");
+      applicableIf(ctx.caps.core.enumerate.selector, "export does not advertise selector");
       const marker = ctx.text("export-resume-projection");
       await ctx.create("export-resume-projection-a", ctx.body(marker));
       await ctx.create("export-resume-projection-b", ctx.body(marker));
@@ -1432,11 +1368,11 @@ export const historyObligations = [
     title:
       "A revisions export cut by limit resumes by URL alone and stays a revisions export: every revision, in order",
     cites: [
-      "core.lumen.md#export export (a cursor carries the selection of the read it came from: revisions as well as the where)",
-      "core.lumen.md#ExportCaps ExportCaps.revisions",
+      "core.lumen.md#enumerate enumerate (a cursor carries the selection of the read it came from: revisions as well as the where)",
+      "core.lumen.md#EnumerateCaps EnumerateCaps.revisions",
     ],
     run: async (ctx) => {
-      applicableIf(ctx.caps.core.export.revisions, "export does not advertise revisions");
+      applicableIf(ctx.caps.core.enumerate.revisions, "export does not advertise revisions");
       const created = await ctx.create("export-resume-history", ctx.body(ctx.text("history-1")));
       const second = ctx.okRef(
         await ctx.put(created.id, ctx.writeBody(ctx.body(ctx.text("history-2")))),
@@ -1460,16 +1396,15 @@ export const historyObligations = [
       await ctx.create("export-resume-differ-a", ctx.body(marker));
       await ctx.create("export-resume-differ-b", ctx.body(marker));
       const where = [ctx.eq(["body", ctx.subject.textField], marker)];
-      const cut = await ctx.request("GET", "-/export", {
-        query: { where, limit: "1" },
-        headers: JSONL,
-      });
-      requireThat(cut.status === 200, `export with limit answered ${cut.status}`);
-      const after = nextLink(cut);
-      requireThat(
-        typeof after === "string" && after.length > 0,
-        "A non-final chunk must hand its next link",
+      applicableIf(ctx.caps.core.pull.jsonl, "JSONL is not offered");
+      const page = ctx.json(
+        await ctx.request("GET", "-/enumerate", { query: { where, limit: 1 } }),
+        200,
+        "filtered enumeration",
       );
+      shape.page(page, "filtered enumeration", { opening: true });
+      const after = page.next;
+      requireThat(after !== undefined, "A cut enumeration must carry a next cursor");
       const first = await pullJsonl(ctx, after);
       const retry = await pullJsonl(ctx, after);
       requireThat(
