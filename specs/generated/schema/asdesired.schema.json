@@ -7,12 +7,14 @@
       "type": "object",
       "properties": {
         "found": {
+          "description": "The resolved resources, each tagged with the ref passed.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/ShowHit"
           }
         },
         "missing": {
+          "description": "The refs that did not resolve: absent, or retired.",
           "type": "array",
           "items": {
             "$ref": "stdlib.schema.json#/$defs/MissingRef"
@@ -30,9 +32,11 @@
       "type": "object",
       "properties": {
         "ref": {
+          "description": "The ref the caller passed. An alias stays as typed; `resource.id` is the canonical id.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "resource": {
+          "description": "The resource, projected by `select`.",
           "$ref": "core.schema.json#/$defs/ProjectedResource"
         }
       },
@@ -47,9 +51,11 @@
       "type": "object",
       "properties": {
         "total": {
+          "description": "How many match.",
           "type": "integer"
         },
         "groups": {
+          "description": "One entry per distinct value of `groupBy`; absent when the count is not grouped.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/CountGroup"
@@ -65,8 +71,11 @@
       "description": "One group in a grouped count.",
       "type": "object",
       "properties": {
-        "key": {},
+        "key": {
+          "description": "The value at the `groupBy` field; absent for the resources that have none."
+        },
         "count": {
+          "description": "How many resources have it.",
           "type": "integer"
         }
       },
@@ -80,9 +89,11 @@
       "type": "object",
       "properties": {
         "ref": {
+          "description": "The id this outcome is for, as the caller passed it.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "status": {
+          "description": "What happened to the id.",
           "enum": [
             "updated",
             "not-found",
@@ -91,12 +102,15 @@
           ]
         },
         "rev": {
+          "description": "The id's revision after the call, when `updated`.",
           "$ref": "core.schema.json#/$defs/Rev"
         },
         "reason": {
+          "description": "Why, when `blocked` (for example `precondition-failed`) or `not-found` (`retired` for a tombstone).",
           "type": "string"
         },
         "problem": {
+          "description": "The fault this id's write raised, when `failed`.",
           "$ref": "core.schema.json#/$defs/Problem"
         }
       },
@@ -111,21 +125,26 @@
       "type": "object",
       "properties": {
         "type": {
+          "description": "The type path, such as `issue/Bug`.",
           "$ref": "core.schema.json#/$defs/PathString"
         },
         "about": {
+          "description": "The type's one-line description.",
           "type": "string"
         },
         "supertypes": {
+          "description": "The types it extends, nearest first.",
           "type": "array",
           "items": {
             "$ref": "core.schema.json#/$defs/PathString"
           }
         },
         "abstract": {
+          "description": "True for a type no resource can have directly, such as `issue/Dependency`.",
           "type": "boolean"
         },
         "count": {
+          "description": "How many live resources have it, when the scope counts them.",
           "type": "integer"
         }
       },
@@ -139,12 +158,15 @@
       "type": "object",
       "properties": {
         "target": {
+          "description": "The resource.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "label": {
+          "description": "The label.",
           "type": "string"
         },
         "change": {
+          "description": "What changed. `unchanged` means it already had the label, or never had it.",
           "enum": [
             "added",
             "removed",
@@ -164,9 +186,11 @@
       "type": "object",
       "properties": {
         "label": {
+          "description": "The label.",
           "type": "string"
         },
         "count": {
+          "description": "How many live resources carry it.",
           "type": "integer"
         }
       },
@@ -205,12 +229,14 @@
       "type": "object",
       "properties": {
         "nodes": {
+          "description": "The resources to create.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/GraphPlanNode"
           }
         },
         "edges": {
+          "description": "The relationships to create, each end a key from `nodes` or an existing id.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/GraphPlanEdge"
@@ -228,13 +254,18 @@
       "type": "object",
       "properties": {
         "key": {
+          "description": "The plan-local key; edges and the answer name the node by it.",
           "type": "string"
         },
         "type": {
+          "description": "The resource type, such as `issue/Task`.",
           "$ref": "core.schema.json#/$defs/PathString"
         },
-        "body": {},
+        "body": {
+          "description": "The resource body."
+        },
         "metadata": {
+          "description": "The resource's metadata.",
           "$ref": "core.schema.json#/$defs/Metadata"
         }
       },
@@ -250,15 +281,19 @@
       "type": "object",
       "properties": {
         "type": {
+          "description": "The relationship type, such as `issue/Blocks`.",
           "$ref": "core.schema.json#/$defs/PathString"
         },
         "source": {
+          "description": "The source end: a node key, or the id of an existing resource.",
           "type": "string"
         },
         "target": {
+          "description": "The target end: a node key, or the id of an existing resource.",
           "type": "string"
         },
         "metadata": {
+          "description": "The relationship's metadata.",
           "$ref": "core.schema.json#/$defs/Metadata"
         }
       },
@@ -274,11 +309,13 @@
       "type": "object",
       "properties": {
         "ids": {
+          "description": "Each node key, with the id it got.",
           "type": "object",
           "properties": {},
           "additionalProperties": true
         },
         "edges": {
+          "description": "The relationships created, in plan order.",
           "type": "array",
           "items": {
             "$ref": "core.schema.json#/$defs/ResourceRef"
@@ -327,9 +364,11 @@
       "type": "object",
       "properties": {
         "issue": {
+          "description": "The issue.",
           "$ref": "core.schema.json#/$defs/rep"
         },
         "blockedBy": {
+          "description": "The open issues it waits on.",
           "type": "array",
           "items": {
             "$ref": "core.schema.json#/$defs/ResourceRef"
@@ -347,32 +386,41 @@
       "type": "object",
       "properties": {
         "total": {
+          "description": "Every issue, of every status.",
           "type": "integer"
         },
         "byStatus": {
+          "description": "How many have each status, keyed by status label.",
           "type": "object",
           "properties": {},
           "additionalProperties": true
         },
         "ready": {
+          "description": "How many are ready to work; absent when blocking was not computed.",
           "type": "integer"
         },
         "blocked": {
+          "description": "How many are blocked; absent when blocking was not computed.",
           "type": "integer"
         },
         "pinned": {
+          "description": "How many are pinned.",
           "type": "integer"
         },
         "epicsCloseable": {
+          "description": "How many epics have every child closed.",
           "type": "integer"
         },
         "gates": {
+          "description": "How many are gates, of any status.",
           "type": "integer"
         },
         "templates": {
+          "description": "How many are templates, of any status.",
           "type": "integer"
         },
         "averageLeadTimeHours": {
+          "description": "The mean time from create to close, in hours.",
           "type": "number"
         }
       },
@@ -409,18 +457,23 @@
       "type": "object",
       "properties": {
         "issue": {
+          "description": "The issue.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "dimension": {
+          "description": "The dimension, such as `patrol`.",
           "type": "string"
         },
         "before": {
+          "description": "The value before; absent when the dimension was unset.",
           "type": "string"
         },
         "after": {
+          "description": "The value now.",
           "type": "string"
         },
         "event": {
+          "description": "The event that records the change.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         }
       },
@@ -436,15 +489,19 @@
       "type": "object",
       "properties": {
         "epic": {
+          "description": "The epic.",
           "$ref": "core.schema.json#/$defs/rep"
         },
         "totalChildren": {
+          "description": "How many children it has.",
           "type": "integer"
         },
         "closedChildren": {
+          "description": "How many of them are closed.",
           "type": "integer"
         },
         "closeable": {
+          "description": "True when every child is closed, so the epic can close.",
           "type": "boolean"
         }
       },
@@ -469,21 +526,27 @@
       "type": "object",
       "properties": {
         "issue": {
+          "description": "The issue at this row.",
           "$ref": "core.schema.json#/$defs/rep"
         },
         "depth": {
+          "description": "Its depth; the root is 0.",
           "type": "integer"
         },
         "parent": {
+          "description": "The issue one level up; absent on the root.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "edge": {
+          "description": "The dependency type of the edge from the parent.",
           "$ref": "#/$defs/DependencyType"
         },
         "truncated": {
+          "description": "True when the walk stopped here at its depth limit.",
           "type": "boolean"
         },
         "repeated": {
+          "description": "True on a row for an issue already shown earlier; it has no rows below it.",
           "type": "boolean"
         }
       },
@@ -519,9 +582,11 @@
       "type": "object",
       "properties": {
         "gate": {
+          "description": "The gate.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "result": {
+          "description": "The outcome.",
           "enum": [
             "cleared",
             "pending",
@@ -530,6 +595,7 @@
           ]
         },
         "detail": {
+          "description": "Why, in words, when the gate did not clear.",
           "type": "string"
         }
       },
@@ -544,30 +610,38 @@
       "type": "object",
       "properties": {
         "molecule": {
+          "description": "The molecule.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "title": {
+          "description": "Its title.",
           "type": "string"
         },
         "assignee": {
+          "description": "Who it is assigned to.",
           "type": "string"
         },
         "current": {
+          "description": "The step in progress.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "next": {
+          "description": "The next step to work.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "steps": {
+          "description": "Every step, in order.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/MoleculeStep"
           }
         },
         "completed": {
+          "description": "How many steps are closed.",
           "type": "integer"
         },
         "total": {
+          "description": "How many steps there are.",
           "type": "integer"
         }
       },
@@ -585,9 +659,11 @@
       "type": "object",
       "properties": {
         "issue": {
+          "description": "The step.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "state": {
+          "description": "Where it stands.",
           "enum": [
             "done",
             "current",
@@ -608,9 +684,11 @@
       "type": "object",
       "properties": {
         "name": {
+          "description": "The formula's name.",
           "type": "string"
         },
         "source": {
+          "description": "The formula's source text.",
           "type": "string"
         }
       },
@@ -625,27 +703,35 @@
       "type": "object",
       "properties": {
         "molecule": {
+          "description": "The molecule.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "title": {
+          "description": "Its title.",
           "type": "string"
         },
         "total": {
+          "description": "How many steps there are.",
           "type": "integer"
         },
         "completed": {
+          "description": "How many are closed.",
           "type": "integer"
         },
         "inProgress": {
+          "description": "How many are in progress.",
           "type": "integer"
         },
         "current": {
+          "description": "The first step in progress.",
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "firstClosedAt": {
+          "description": "When the first step closed.",
           "$ref": "core.schema.json#/$defs/Timestamp"
         },
         "lastClosedAt": {
+          "description": "When the last step closed.",
           "$ref": "core.schema.json#/$defs/Timestamp"
         }
       },
@@ -663,6 +749,7 @@
       "type": "object",
       "properties": {
         "context": {
+          "description": "The context, as Markdown.",
           "$ref": "memory.schema.json#/$defs/markdown"
         }
       },
@@ -676,9 +763,11 @@
       "type": "object",
       "properties": {
         "key": {
+          "description": "The setting's key.",
           "$ref": "ops.schema.json#/$defs/ConfigKey"
         },
         "removed": {
+          "description": "True when it was set before.",
           "type": "boolean"
         }
       },
