@@ -129,7 +129,10 @@ export function absoluteHttpUrl(value, what) {
     url = undefined;
   }
   requireThat(
-    typeof value === "string" && url !== undefined && ["http:", "https:"].includes(url.protocol),
+    typeof value === "string" &&
+      /^https?:\/\//i.test(value) &&
+      url !== undefined &&
+      ["http:", "https:"].includes(url.protocol),
     `${what} must be an absolute http(s) URL (AbsoluteHttpUrl)`,
   );
 }
@@ -189,14 +192,12 @@ export function provenance(value, what = "provenance") {
 
 // Page<T> / ResourcePage (core.lumen.md#Page, core.lumen.md#ResourcePage). `next` is a Cursor: an
 // absolute URL the service minted, absent at the end of a finite sequence (core.lumen.md#Cursor).
-export function page(value, what = "Page") {
+export function page(value, what = "Page", { infinite = false } = {}) {
   closedRecord(value, ["items", "next", "head"], ["items"], what);
   requireThat(Array.isArray(value.items), `${what}.items must be an array`);
-  if (value.next !== undefined)
-    requireThat(
-      typeof value.next === "string" && /^https?:\/\//.test(value.next),
-      `${what}.next must be an absolute URL`,
-    );
+  if (value.next !== undefined || infinite) absoluteHttpUrl(value.next, `${what}.next`);
+  if (!infinite)
+    requireThat(value.head === undefined, `${what}.head applies only to infinite sequences`);
   if (value.head !== undefined)
     requireThat(typeof value.head === "boolean", `${what}.head must be a boolean`);
 }

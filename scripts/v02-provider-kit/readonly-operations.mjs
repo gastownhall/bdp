@@ -188,8 +188,8 @@ export async function sortingCase({
         scalar(a.id.id, b.id.id),
     )
     .map((r) => identity(r.id, scope));
-  // The query is sent once, two resources in the reply and the rest pulled from its channel
-  // (stdlib.lumen#query: [query-result], [query-channel]), so the order is checked across both.
+  // The query is sent once, two resources in the reply and the rest pulled with its cursor
+  // (stdlib.lumen#query: [query-result], [query-cursor]), so the order is checked across both.
   const collected = (
     await follow(await invoke("query", { where, sort, limit: 2 }), { name: "query" })
   ).all.map((r) => identity(r.id, scope));
@@ -514,8 +514,8 @@ export async function historyCase({ caps, resources, scope, request, decoded, fa
   // including reply context (core.lumen.md#ReadRequest: a malformed value faults 400).
   if (samples.length) await fault(`./${pathOf(samples[0])}?limit=x`, [400], "invalid-parameter");
   for (const r of samples) {
-    // `revisions` opens a channel over the history, oldest first (core.lumen.md#revisions); the
-    // walk takes the first answer, then pulls the channel one revision at a time.
+    // `revisions` opens the history, oldest first (core.lumen.md#revisions); the
+    // walk takes the first answer, then follows the cursors one revision at a time.
     const { all: values } = await opened(`./${pathOf(r)}?limit=1`, { limit: 1, name: "revisions" });
     requireThat(values.length < 10000, "History exceeded case bound");
     requireThat(

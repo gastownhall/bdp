@@ -148,7 +148,7 @@ export const coreObligations = [
       closedRecord(
         caps.core.enumerate,
         ["conditions", "selector", "sort", "compactFilter", "matchModes", "maxLimit", "streams"],
-        ["conditions", "selector", "sort", "compactFilter"],
+        ["conditions", "selector", "sort", "compactFilter", "streams"],
         "EnumerateCaps",
       );
       // core.lumen.md#StreamCaps: present iff `enumerate` reads Streams.
@@ -181,7 +181,10 @@ export const coreObligations = [
         "ExportCaps",
       );
       booleans(caps.core.export, ["revisions", "selector"], "ExportCaps");
+      if (caps.core.push !== undefined)
+        closedRecord(caps.core.push, ["maxBatch", "window"], [], "PushCaps");
       if (caps.core.import !== undefined) {
+        requireThat(caps.core.push !== undefined, "Import requires push for its sinks");
         closedRecord(
           caps.core.import,
           ["historyRestore", "window"],

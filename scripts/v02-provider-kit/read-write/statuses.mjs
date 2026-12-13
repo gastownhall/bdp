@@ -46,13 +46,11 @@ export function primitiveOf(method, path) {
   const action = segments.slice(fence + 1).join("/");
   const atRoot = fence === 0;
   if (atRoot && action === "create" && method === "POST") return "create";
-  if (atRoot && action === "enumerate") return "enumerate";
+  if (method === "GET" && action === "enumerate") return "enumerate";
   if (atRoot && action === "export" && method === "GET") return "export";
   if (atRoot && action === "import" && method === "POST") return "import";
   if (!atRoot && action === "revisions") return "revisions";
   if (!atRoot && action === "call" && method === "POST") return "call";
-  if (!atRoot && action === "pull") return "pull";
-  if (!atRoot && action === "push" && method === "POST") return "push";
   return undefined;
 }
 
@@ -70,7 +68,7 @@ export const statusObligations = [
         everywhere = crossCuttingStatuses();
       const undeclared = new Map();
       for (const f of ctx.http.faults) {
-        const op = primitiveOf(f.method, f.path);
+        const op = f.operation ?? primitiveOf(f.method, f.path);
         if (op === undefined || !declared.has(op)) continue;
         if (declared.get(op).has(f.status) || everywhere.has(f.status)) continue;
         // 5xx is off-surface: any operation MAY answer it, and it is no conformance point.

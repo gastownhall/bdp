@@ -9,10 +9,17 @@ import { HarnessError, NotApplicable, Violation, requireThat } from "./errors.mj
 import { idPath, mediaType, parseJson, stringifyJson } from "./http.mjs";
 import * as shape from "./contract.mjs";
 
-// The changefeed's events are read with `pull` at the action fence; the bare channel is its
-// descriptor (core.lumen:802-805 pull, #649).
-export const CHANNEL = "sys/changes";
-export const PULL = `${CHANNEL}/-/pull`;
+export const STREAM = "sys/changes";
+export const CHANGES = `${STREAM}/-/enumerate`;
+
+// D.6: a JSONL continuation uses Link rather than the JSON page's next field.
+export function nextLink(response) {
+  const next = response.headers.link?.match(
+    /<([^>]+)>\s*;\s*rel\s*=\s*"?next"?(?=\s*[,;]|$)/i,
+  )?.[1];
+  if (next !== undefined) shape.absoluteHttpUrl(next, "Link next");
+  return next;
+}
 
 export const defaultSubject = {
   // The resource type and body the checker writes. A real scope supplies its own (see
@@ -257,47 +264,35 @@ export function createContext({ http, subject, concurrency, maxPages }) {
     return result;
   };
 
-  // `enumerate` and `revisions` OPEN A CHANNEL over a finite sequence (core.lumen.md#enumerate,
-  // core.lumen.md#revisions): the first answer is a Page of the first values and, when more remain
-  // (or `limit` is 0), the `channel` holding every value from the first and the `cursor` where
-  // `items` stops. The rest is pulled from the channel (core.lumen.md#pull); its last window
-  // carries no cursor. `pullLimit` sizes each window of the channel.
-  ctx.pullChannel = (channel, { after, limit } = {}) =>
-    ctx.request("GET", `${idPath(channel.id)}/-/pull`, { query: { after, limit } });
-  ctx.drain = async (channel, after, { limit, what = "channel", check = () => {} } = {}) => {
+  // Pull the URL the service minted. Only the window size may be changed.
+  ctx.drain = async (next, { limit, what = "sequence", check = () => {} } = {}) => {
     const items = [];
     for (let n = 0; n < maxPages; n++) {
-      const p = ctx.json(await ctx.pullChannel(channel, { after, limit }), 200, `pull of ${what}`);
+      const p = ctx.json(
+        await ctx.request("GET", next, { query: { limit } }),
+        200,
+        `pull of ${what}`,
+      );
       shape.page(p, `${what} window`);
       for (const item of p.items) check(item);
       requireThat(
-        p.items.length > 0 || p.cursor === undefined,
+        p.items.length > 0 || p.next === undefined,
         `A window of ${what} that delivers nothing must be its end, with no cursor`,
       );
       items.push(...p.items);
-      if (p.cursor === undefined) return items;
-      after = p.cursor;
+      if (p.next === undefined) return items;
+      next = p.next;
     }
     throw new HarnessError(`${what} exceeded the page bound`);
   };
   ctx.opened = async (path, query = {}, { what = path, check = () => {}, pullLimit } = {}) => {
     const first = ctx.json(await ctx.request("GET", path, { query }), 200, what);
-    shape.page(first, `${what} Page`, { opening: true });
+    shape.page(first, `${what} Page`);
     for (const item of first.items) check(item);
-    if (first.channel === undefined) {
-      requireThat(
-        first.cursor === undefined,
-        `${what} carries a cursor but names no channel to resume it on`,
-      );
-      return { first, items: first.items };
-    }
-    requireThat(
-      first.items.length === 0 || first.cursor !== undefined,
-      `${what} names a channel past its items but no cursor where they stop`,
-    );
-    const rest = await ctx.drain(first.channel, first.cursor, {
-      limit: pullLimit ?? query.limit,
-      what: `${what} channel`,
+    if (first.next === undefined) return { first, items: first.items };
+    const rest = await ctx.drain(first.next, {
+      limit: pullLimit ?? (query.limit > 0 ? query.limit : undefined),
+      what,
       check,
     });
     return { first, items: [...first.items, ...rest] };
@@ -311,24 +306,23 @@ export function createContext({ http, subject, concurrency, maxPages }) {
       })
     ).items;
 
-  // Walk a feed from `after` (or the start) to its head. A live source always
+  // Walk the change log from a saved cursor (or the start) to its head. A live source always
   // carries a cursor, at head too (Page core.lumen.md#Page).
-  ctx.pullToHead = async (after, query = {}) => {
+  ctx.pullToHead = async (cursor, query = {}) => {
     const events = [];
-    let cursor = after;
     for (let n = 0; n < maxPages; n++) {
-      const r = await ctx.request("GET", PULL, { query: { ...query, after: cursor } });
-      const p = ctx.json(r, 200, "pull of /sys/changes/-/pull");
-      shape.page(p, "changefeed Page");
+      const r = await ctx.request("GET", cursor ?? CHANGES, { query });
+      const p = ctx.json(r, 200, "read of /sys/changes");
+      shape.page(p, "changefeed Page", { infinite: true });
       for (const e of p.items) shape.changeEvent(e);
       events.push(...p.items);
       requireThat(
-        typeof p.cursor === "string",
+        typeof p.next === "string",
         "A changefeed page must always carry a cursor (a live source)",
       );
-      if (p.head === true) return { events, cursor: p.cursor };
-      requireThat(p.items.length > 0 || p.cursor !== cursor, "A changefeed page made no progress");
-      cursor = p.cursor;
+      if (p.head === true) return { events, cursor: p.next };
+      requireThat(p.items.length > 0 || p.next !== cursor, "A changefeed page made no progress");
+      cursor = p.next;
     }
     throw new HarnessError("pull exceeded the page bound");
   };

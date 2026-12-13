@@ -21,7 +21,7 @@ export function createClient({ scope, authorization, timeoutMs = 30000 }) {
   // Every non-2xx answer, with its method, its path relative to the scope and the Problem's code,
   // so core.declared-statuses can hold each against what its operation declares.
   const faults = [];
-  const noteFault = (method, url, status, text) => {
+  const noteFault = (method, url, status, text, operation) => {
     if (status < 400) return;
     let code;
     try {
@@ -30,6 +30,7 @@ export function createClient({ scope, authorization, timeoutMs = 30000 }) {
       code = undefined;
     }
     faults.push({
+      operation,
       method,
       path: url.pathname.startsWith(base.pathname)
         ? url.pathname.slice(base.pathname.length)
@@ -87,7 +88,9 @@ export function createClient({ scope, authorization, timeoutMs = 30000 }) {
       bytes: bytes.length,
       sha256: hash(bytes),
     });
-    noteFault(method, url, response.status, text);
+    // Cursors and sinks are opaque. The caller passes those as absolute URLs.
+    const operation = URL.canParse(path) ? (method === "GET" ? "pull" : "push") : undefined;
+    noteFault(method, url, response.status, text, operation);
     return { status: response.status, headers: lower(response), text, url: url.href };
   }
 
@@ -116,7 +119,7 @@ export function createClient({ scope, authorization, timeoutMs = 30000 }) {
     const result = { status: response.status, headers: lower(response), url: url.href };
     if (response.status !== 200 || mediaType(result) !== "text/event-stream") {
       result.text = await response.text();
-      noteFault("GET", url, response.status, result.text);
+      noteFault("GET", url, response.status, result.text, "pull");
       return result;
     }
     const reader = response.body.getReader(),

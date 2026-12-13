@@ -19,7 +19,7 @@
 //   resumeDropsFilter    resumes a cut export from the cursor's offset, forgetting the where unless it is sent again
 //   resumeDropsProjection  resumes a cut export forgetting the select unless it is sent again
 //   resumeDropsRevisions resumes a cut revisions export as a current-state one
-//   resumeAcceptsDifferentSelection  resumes a cut export under the selection sent, not refusing one that differs
+//   retrySkipsRecord    consumes an export cursor on first pull
 //   reviveFeedUpdated    reports a revive on the changefeed as Updated
 //   reviveGuardsSkipped  skips If-Match and precondition on a revive, as it once did
 //   numbersRounded       stores a JSON number as the nearest double, silently, instead of refusing it
@@ -35,13 +35,14 @@
 //   camelConditions      advertises EnumerateCaps.conditions camelCased (`isType`)
 //   projectionDropsIdentity  drops `id` and `type` when a selector omits them
 //   callerProvenanceOpen accepts a call's provenance carrying service-only fields and a principal's basis
-//   bareChannelPull      answers a bare GET of /sys/changes with the feed's events, not the channel (#649)
+//   bareChannelPull      answers a bare GET of /sys/changes with the feed's events, not the Stream (#649)
 //   jsonlIgnored         answers pull with transport jsonl as a JSON page
 //   sseNotLive           answers pull with transport sse as a JSON page
-//   sseIgnoresLastEventId  resumes a reconnect from the URL's after, not its Last-Event-ID
+//   sseIgnoresLastEventId  resumes a reconnect from the URL's initial position, not its Last-Event-ID
 //   enumerateJsonl       answers enumerate with transport jsonl as JSON lines (#614)
 //   patchLiteralPaths    checks only the paths a patch names, not the representation it produces (#593)
 //   importRetiredFault   refuses a whole import 410 for one record onto a retired id (#452)
+//   abortIgnored         does not acknowledge a sink abort
 //   oneShotPartial       advertises a window of 100, applies part of a one-shot import past it, then refuses it
 //   absentGuard404       answers a guarded put on an absent id 404, as if put were a patch
 //   redeleteGuardRefused refuses a re-delete guarded at the tombstone's revision 412
@@ -55,7 +56,7 @@
 //   putCreates201        answers a creating put 201
 //   capabilitiesUnpinned serves /sys/capabilities with no id.rev, as an intrinsic resource
 //   enumeratedUnpinned   enumerates resources with no id.rev when the enumeration is the whole scope
-//   pinnedChannelStale   answers a get of the channel's descriptor pinned at its rev with another state
+//   pinnedChannelStale   answers a get of the Stream descriptor pinned at its rev with another state
 //   intrinsicPinnable    answers a get of an Intrinsic resource pinned at its current rev
 //   intrinsicNo304       ignores If-None-Match on an Intrinsic resource
 // and one conformant variation:
@@ -113,8 +114,10 @@ export async function startReference({ variant } = {}) {
         sort: false,
         compactFilter: false,
         maxLimit: 100,
+        streams: { filter: false, selector: false },
       },
-      pull: { sse: true, jsonl: true, filter: false, selector: false },
+      pull: { sse: true, jsonl: true },
+      push: {},
       create: { serverAllocatesId: true, clientProposedId: true, idempotencyKey: true },
       put: { ifRevision: true, ifAbsent: true, precondition: true, revive: true },
       patch: { ifRevision: true, precondition: true },
@@ -334,11 +337,10 @@ export async function startReference({ variant } = {}) {
   // Current representations, in id order.
   const currentAll = () =>
     [...resources].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, entry]) => view(entry.revs.at(-1)));
-  // `enumerate` and `revisions` open a channel (core.lumen.md#enumerate): the first answer carries
-  // up to `limit` values and, when more remain or `limit` is 0, the channel `sys/channels/<n>`
-  // holding every value from the first, with the cursor (`<n>.<position>`) where `items` stops. A
-  // channel is never changed once opened, and this scope never retires one.
-  const channels = new Map();
+  // Hold the selected sequence behind a URL, independently of the client's window size.
+  const sequences = new Map();
+  const nextPage = (id, offset) => base + "page/" + id + "/" + offset;
+  const link = (next) => ({ Link: "<" + next + '>; rel="next"' });
   const limitOf = (url) => {
     const raw = url.searchParams.get("limit");
     if (raw === null) return undefined;
@@ -349,58 +351,42 @@ export async function startReference({ variant } = {}) {
     const limit = limitOf(url);
     const n = limit ?? Math.min(items.length, 100);
     if (limit !== 0 && items.length <= n) return { items };
-    const id = `sys/channels/${channels.size + 1}`;
-    channels.set(id, items);
-    return n === 0
-      ? { items: [], channel: { id } }
-      : { items: items.slice(0, n), channel: { id }, cursor: `${channels.size}.${n}` };
+    const id = String(sequences.size + 1);
+    sequences.set(id, items);
+    return { items: items.slice(0, n), next: nextPage(id, n) };
   };
   const firstAnswerGuards = (req, url) => {
     if (url.searchParams.has("from"))
       fail(400, "invalid-parameter", "`from` applies only to a changefeed");
   };
-  // pull of a channel enumerate or revisions opened: page, jsonl or a finite sse stream; `after`
-  // resumes, no `after` starts at the first value, `from` is refused (core.lumen.md#ReadRequest).
-  const pullChannel = (req, url, id) => {
-    const items = channels.get(id);
-    if (url.searchParams.has("from"))
-      fail(400, "invalid-parameter", "`from` applies only to a monotonic stream");
-    const n = id.slice("sys/channels/".length);
-    let start = 0;
-    const after = url.searchParams.get("after");
-    if (after !== null) {
-      const [of, at] = after.split(".");
-      if (of !== n || !/^\d+$/.test(at ?? "")) fail(400, "invalid-parameter", "Unknown cursor");
-      start = Number(at);
-    }
+  const pullPage = (req, url, id, start) => {
+    const items = sequences.get(id);
+    if (!items || start > items.length) fail(404, "resource-not-found", "Unknown cursor");
     const format = req.headers.transport ?? "page";
+    const end = Math.min(items.length, start + (limitOf(url) ?? 100));
+    const window = items.slice(start, end);
+    const next = end < items.length ? nextPage(id, end) : undefined;
+    const headers = { "Cache-Control": "no-store" };
     if (format === "jsonl")
       return {
         status: 200,
+        headers: { ...headers, ...(next ? link(next) : {}) },
         type: "application/jsonl",
-        text: items
-          .slice(start)
-          .map((r) => `${toJson(r)}\n`)
-          .join(""),
+        text: window.map((r) => toJson(r) + "\n").join(""),
       };
     if (format === "sse")
       return {
         status: 200,
+        headers,
         type: "text/event-stream",
-        text: items
-          .slice(start)
-          .map((r, i) => `id: ${n}.${start + i + 1}\ndata: ${toJson(r)}\n\n`)
-          .join(""),
+        text:
+          items
+            .slice(start)
+            .map((r, i) => `id: ${nextPage(id, start + i + 1)}\ndata: ${toJson(r)}\n\n`)
+            .join("") + "event: end\n\n",
       };
     if (format !== "page") fail(400, "invalid-parameter", "Unknown transport");
-    const end = Math.min(items.length, start + (limitOf(url) ?? 100));
-    return {
-      status: 200,
-      body:
-        end < items.length
-          ? { items: items.slice(start, end), cursor: `${n}.${end}` }
-          : { items: items.slice(start, end) },
-    };
+    return { status: 200, headers, body: { items: window, next } };
   };
 
   // --- write primitives ------------------------------------------------------
@@ -890,20 +876,18 @@ export async function startReference({ variant } = {}) {
     if (v("enumeratedUnpinned") && where === null) for (const item of items) delete item.id.rev;
     return { status: 200, headers: { "Cache-Control": "no-store" }, body: opening(items, url) };
   };
-  // The channel's descriptor (rep<Channel>): a source of ChangeEvents, every one resumable.
-  const channel = () => ({
-    id: { id: "sys/changes", rev: "channel-1" },
-    type: "channel",
+  // The Stream descriptor (rep<Stream>): a source of ChangeEvents, every one resumable.
+  const stream = () => ({
+    id: { id: "sys/changes", rev: "stream-1" },
+    type: "stream",
     body: {
       memberName: "sys/changes",
-      pushSchema: null,
-      pullSchema: {
+      itemSchema: {
         kind: "json-type",
         jsonSchema: { kind: "inline", text: '{"$ref":"#/components/schemas/ChangeEvent"}' },
       },
-      direction: "source",
       retention: { kind: "forever" },
-      cardinality: "broadcast",
+      delivery: "broadcast",
     },
     storageClass: "intrinsic",
   });
@@ -915,22 +899,18 @@ export async function startReference({ variant } = {}) {
     if (e.content?.representation) e.content.representation = view(record);
     return e;
   };
+  const feedCursor = (n) => base + "events/" + n;
   const position = (cursor) => {
-    if (!/^c\d+$/.test(cursor) || Number(cursor.slice(1)) > feed.length)
-      fail(400, "invalid-parameter", "Unknown cursor");
-    return Number(cursor.slice(1));
+    const n = Number(cursor.slice((base + "events/").length));
+    if (cursor !== feedCursor(n) || !Number.isSafeInteger(n) || n < 0 || n > feed.length)
+      fail(400, "invalid-parameter", "Unknown event id");
+    return n;
   };
-  // pull (core.lumen pull, at /sys/changes/-/pull): page, jsonl, or sse; one cursor (`c<events read>`) across the three.
-  const pull = (req, url, _p) => {
-    if (url.searchParams.has("after") && url.searchParams.has("from"))
-      fail(400, "malformed-request", "`after` and `from` are exclusive");
+  const pull = (req, url, start = 0) => {
     const format =
       req.headers.transport ?? (req.headers.accept === "text/event-stream" ? "sse" : "page");
     if (!["page", "jsonl", "sse"].includes(format))
       fail(400, "invalid-parameter", "Unknown transport");
-    let start = 0;
-    const after = url.searchParams.get("after");
-    if (after !== null) start = position(after);
     const from = url.searchParams.get("from");
     if (from !== null) {
       if (!/^\d+$/.test(from)) fail(400, "invalid-parameter", "`from` is an ordinal");
@@ -948,7 +928,7 @@ export async function startReference({ variant } = {}) {
             if (closed()) return;
             while (at < feed.length) {
               const e = eventAt(at++);
-              res.write(`id: c${at}\ndata: ${toJson(e)}\n\n`);
+              res.write(`id: ${feedCursor(at)}\ndata: ${toJson(e)}\n\n`);
             }
             if (!closed()) waiting.add(send);
           };
@@ -970,51 +950,24 @@ export async function startReference({ variant } = {}) {
       return {
         status: 200,
         type: "application/jsonl",
+        headers: { ...link(feedCursor(at)), "Cache-Control": "no-store" },
         text: items.map((e) => `${toJson(e)}\n`).join(""),
       };
     return {
       status: 200,
-      body: { items, cursor: `c${at}`, ...(at >= feed.length ? { head: true } : {}) },
+      headers: { "Cache-Control": "no-store" },
+      body: { items, next: feedCursor(at), ...(at >= feed.length ? { head: true } : {}) },
     };
   };
-  const exportScope = (req, url, _p) => {
+  const cuts = new Map();
+  const exportScope = (req, url, cut) => {
     if (url.searchParams.has("from"))
       fail(400, "invalid-parameter", "`from` applies only to a changefeed");
-    // A cut export hands its resume point in BDP-Cursor; the cursor carries the selection (where,
-    // the projection and revisions). A resume need not repeat it; one that does must repeat it
-    // exactly, compared as decoded JSON, or it faults 400 (core.lumen.md#export).
-    const after = url.searchParams.get("after");
-    const cut = after === null ? {} : JSON.parse(Buffer.from(after, "base64url").toString());
-    const sentWhere = url.searchParams.get("where");
-    const sentSel = selectorOf(url);
-    const sentHistory = url.searchParams.has("revisions")
-      ? url.searchParams.get("revisions") === "true"
-      : undefined;
-    if (after !== null && !v("resumeAcceptsDifferentSelection")) {
-      const differs =
-        (sentWhere !== null &&
-          (cut.w === null || !isDeepStrictEqual(parseFilter(sentWhere), parseFilter(cut.w)))) ||
-        (sentSel !== undefined && !isDeepStrictEqual(sentSel, cut.s ?? undefined)) ||
-        (sentHistory !== undefined && sentHistory !== cut.h);
-      if (differs)
-        fail(400, "invalid-parameter", "A resume must carry the selection its cursor came from");
-    }
-    // resumeAcceptsDifferentSelection keeps the cursor's selection, but lets any part sent replace it.
-    const loose = v("resumeAcceptsDifferentSelection");
-    const history =
-      after === null
-        ? sentHistory === true
-        : v("resumeDropsRevisions")
-          ? false
-          : loose && sentHistory !== undefined
-            ? sentHistory
-            : cut.h;
-    const where =
-      after === null || v("resumeDropsFilter") || (loose && sentWhere !== null) ? sentWhere : cut.w;
-    const sel =
-      after === null || v("resumeDropsProjection") || (loose && sentSel !== undefined)
-        ? sentSel
-        : (cut.s ?? undefined);
+    const history = cut
+      ? !v("resumeDropsRevisions") && cut.history
+      : url.searchParams.get("revisions") === "true";
+    const where = cut ? (v("resumeDropsFilter") ? null : cut.where) : url.searchParams.get("where");
+    const sel = cut ? (v("resumeDropsProjection") ? undefined : cut.sel) : selectorOf(url);
     if (history && where !== null && where !== undefined)
       fail(400, "invalid-parameter", "A revisions export is never filtered");
     if (history && sel !== undefined)
@@ -1030,17 +983,17 @@ export async function startReference({ variant } = {}) {
       records = currentAll();
       if (f) records = records.filter((rep) => f.every((c) => matches(c, rep)));
     }
-    const offset = cut.o ?? 0;
+    const offset = cut?.offset ?? 0;
     const limit = url.searchParams.has("limit") ? Number(url.searchParams.get("limit")) : Infinity;
     const chunk = records.slice(offset, offset + limit).map((rep) => project(rep, sel));
     const more = offset + chunk.length < records.length;
     const lines = [
-      ...(after === null
+      ...(!cut
         ? [
             {
               kind: "export-begin",
               scope: base,
-              cursor: `c${feed.length}`,
+              cursor: feedCursor(feed.length),
               ...(f ? { filtered: true } : {}),
               ...(sel ? { projected: true } : {}),
             },
@@ -1049,88 +1002,64 @@ export async function startReference({ variant } = {}) {
       ...chunk,
       ...(more ? [] : [{ kind: "export-end", count: records.length }]),
     ];
+    if (cut && v("retrySkipsRecord")) cut.offset += chunk.length;
+    const id = String(cuts.size + 1);
+    if (more) cuts.set(id, { offset: offset + chunk.length, history, where, sel });
     return {
       status: 200,
       type: "application/jsonl",
-      text: `${lines.map((l) => toJson(l)).join("\n")}\n`,
-      ...(more
-        ? {
-            headers: {
-              "BDP-Cursor": Buffer.from(
-                toJson({
-                  o: offset + chunk.length,
-                  h: history,
-                  w: where ?? null,
-                  s: sel ?? null,
-                }),
-              ).toString("base64url"),
-            },
-          }
-        : {}),
+      text: lines.map((l) => toJson(l) + "\n").join(""),
+      headers: { "Cache-Control": "no-store", ...(more ? link(base + "exports/" + id) : {}) },
     };
   };
-  const importSessions = new Map();
-  // A resumable import: absolute ordinals, begin only in the first chunk, end only in the last.
-  const importChunk = (req, url, p, raw, importId) => {
-    const sess = importSessions.get(importId) ?? { through: 0, applied: 0, conflicted: 0 };
-    importSessions.set(importId, sess);
-    const from = Number(url.searchParams.get("fromOrdinal") ?? "1");
-    const records = raw
+  const sinks = new Map();
+  const push = async (req, url, p, raw, id) => {
+    requireWriter(p);
+    const sink = sinks.get(id);
+    if (!sink) fail(404, "resource-not-found", "Unknown sink");
+    const { records } = sink;
+    const results = [];
+    const abort = url.searchParams.get("abort") === "true";
+    const events = raw
       .split("\n")
       .filter((l) => l.trim())
       .map((l) => readJson(l));
-    const results = [];
-    const conflicts = [];
-    let complete = false;
-    let imported = 0;
-    records.forEach((rec, i) => {
-      const ordinal = from + i;
-      if (ordinal <= sess.through) {
-        results.push({ kind: "deduped", ordinal });
-        return;
-      }
-      if (rec.kind === "export-end") {
-        if (rec.count !== sess.applied + sess.conflicted)
-          fail(400, "malformed-request", "export-end count disagrees");
-        complete = true;
-      } else if (rec.kind !== "export-begin") {
-        const id = rec.id.id;
-        if (resources.has(id)) {
-          conflicts.push({ ordinal, id: { id }, reason: "The id is taken" });
-          sess.conflicted += 1;
-          results.push({ kind: "conflicted", ordinal, id: { id }, reason: "The id is taken" });
-          sess.through = ordinal;
-          return;
-        }
-        commit(
-          id,
-          { type: rec.type, body: withReadonly(strip(rec.body)) },
-          "created",
-          req,
-          p,
-          "import",
-        );
-        sess.applied += 1;
-        imported += 1;
-      }
-      if (rec.kind !== "export-end" || complete) results.push({ kind: "accepted", ordinal });
-      sess.through = ordinal;
-    });
-    return {
-      status: 200,
-      body: {
-        acceptedThrough: sess.through,
-        credit: 1000,
-        results,
-        complete,
-        tallies: { imported, skipped: 0, conflicts },
-      },
-    };
+    if (abort && events.length) fail(400, "invalid-parameter", "Abort carries no items");
+    if (sink.final) {
+      if (events.some((e) => e.ordinal === undefined || e.ordinal > records.length))
+        fail(410, "resource-erased", "Closed sink");
+      return sink.final;
+    }
+    for (const event of events) {
+      const ordinal = event.ordinal ?? records.length + 1;
+      if (ordinal <= records.length) results.push({ kind: "deduped", ordinal });
+      else if (ordinal === records.length + 1) {
+        records.push(event.body);
+        results.push({ kind: "accepted", ordinal });
+      } else results.push({ kind: "deferred" });
+    }
+    const ack = { status: 200, body: { acceptedThrough: records.length, results, credit: 1000 } };
+    if (abort) {
+      ack.body.aborted = !v("abortIgnored");
+      sink.final = ack;
+    } else if (records.at(-1)?.kind === "export-end" || url.searchParams.get("final") === "true") {
+      const response = await importScope(req, url, p, records.map((r) => toJson(r)).join("\n"));
+      ack.body.closed = true;
+      ack.body.report = response.body.report;
+      sink.final = ack;
+    }
+    return ack;
   };
   const importScope = async (req, _url, p, raw) => {
     requireWriter(p);
-    const sessionId = _url.searchParams.get("importId");
-    if (sessionId) return importChunk(req, _url, p, raw, sessionId);
+    if (!raw.trim()) {
+      const id = String(sinks.size + 1);
+      sinks.set(id, { records: [] });
+      return {
+        status: 200,
+        body: { sink: base + "sinks/" + id, credit: 1000, results: [], acceptedThrough: 0 },
+      };
+    }
     const lines = raw.split("\n").filter((l) => l.trim());
     const records = lines.map((l) => readJson(l));
     if (records[0]?.kind !== "export-begin")
@@ -1208,8 +1137,8 @@ export async function startReference({ variant } = {}) {
         acceptedThrough: records.length,
         credit: 1000,
         results,
-        complete: true,
-        tallies: { imported, skipped: 0, conflicts },
+        closed: true,
+        report: { imported, skipped: 0, conflicts },
       },
     };
   };
@@ -1282,19 +1211,21 @@ export async function startReference({ variant } = {}) {
     const action = fence === -2 ? undefined : fence === -1 ? path.slice(2) : path.slice(fence + 3);
     const decode = (s) => s.split("/").map(decodeURIComponent).join("/");
     const m = req.method;
+    const [kind, handle, offset] = path.split("/");
+    if (kind === "events" && m === "GET") return pull(req, url, position(base + path));
+    if (kind === "page" && m === "GET") return pullPage(req, url, handle, Number(offset));
+    if (kind === "exports" && cuts.has(handle) && m === "GET")
+      return exportScope(req, url, cuts.get(handle));
+    if (kind === "sinks" && m === "POST") return push(req, url, p, raw, handle);
     if (action !== undefined) {
       if (fence === -1 && action === "create" && m === "POST") return create(req, url, p, raw);
       if (fence === -1 && action === "enumerate" && m === "GET") return enumerate(req, url, p);
-      if (fence === -1 && action === "export" && m === "GET") return exportScope(req, url, p);
+      if (fence === -1 && action === "export" && m === "GET") return exportScope(req, url);
       if (fence === -1 && action === "import" && m === "POST") return importScope(req, url, p, raw);
       if (fence >= 0 && action === "revisions" && m === "GET")
         return revisions(req, url, p, decode(left));
-      if (fence >= 0 && left === "sys/changes" && action === "pull" && m === "GET")
-        return pull(req, url, p);
-      if (fence >= 0 && channels.has(decode(left)) && action === "pull" && m === "GET")
-        return pullChannel(req, url, decode(left));
-      if (fence >= 0 && left === "sys/changes" && action === "push")
-        fail(405, "channel-not-pushable", "The changefeed is a source");
+      if (fence >= 0 && left === "sys/changes" && action === "enumerate" && m === "GET")
+        return pull(req, url);
       // An installed member is called at its own address (core.lumen.md#PathString, core.lumen.md#call).
       if (
         fence >= 0 &&
@@ -1332,7 +1263,7 @@ export async function startReference({ variant } = {}) {
         },
       };
     }
-    // The capabilities and the channel are intrinsic, and each carries a rev (core.lumen.md#rep).
+    // The capabilities and the Stream are intrinsic, and each carries a rev (core.lumen.md#rep).
     // A pinned get of one is refused, and If-None-Match at that rev is 304 (core.lumen.md#StorageClass).
     const intrinsicRead = (rep) => {
       const at = url.searchParams.get("revision");
@@ -1352,12 +1283,12 @@ export async function startReference({ variant } = {}) {
       });
     }
     if (path === "sys/changes" && m === "GET") {
-      if (v("bareChannelPull")) return pull(req, url, p);
+      if (v("bareChannelPull")) return pull(req, url);
       if (v("pinnedChannelStale") && url.searchParams.has("revision")) {
-        const stale = channel();
-        return { status: 200, body: { ...stale, body: { ...stale.body, direction: "sink" } } };
+        const stale = stream();
+        return { status: 200, body: { ...stale, body: { ...stale.body, delivery: "single" } } };
       }
-      return intrinsicRead(channel());
+      return intrinsicRead(stream());
     }
     const id = decode(path);
     if (m === "GET") return get(req, url, p, id);

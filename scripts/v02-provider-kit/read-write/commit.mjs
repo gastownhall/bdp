@@ -8,6 +8,7 @@ import { applicableIf, requireThat } from "./errors.mjs";
 import { idPath, stringifyJson } from "./http.mjs";
 import * as shape from "./contract.mjs";
 import { W } from "./writes.mjs";
+import { nextLink } from "./context.mjs";
 import { bindAlias } from "./history.mjs";
 
 const esc = (k) => k.replaceAll("~", "~0").replaceAll("/", "~1");
@@ -42,7 +43,7 @@ export const commitObligations = [
       "A one-shot import is applied whole or refused whole: past the admission window it is refused 400 before any record is applied",
     cites: [
       "core.lumen.md#import import (a minimal scope keeps one-shot import: one ack, already complete)",
-      "core.lumen.md#import import (importId names a resumable session; a one-shot import omits it)",
+      "core.lumen.md#import import (a one-shot import closes its sink inline)",
       "core.lumen.md#import import (limit-exceeded 400 is the hard refusal of a request over a static bound, fixed by shrinking; backpressure is not an error)",
       "core.lumen.md#ImportCaps ImportCaps.window",
       "core.lumen.md#§4 guarantee 9 (no change record for a failed request)",
@@ -64,8 +65,8 @@ export const commitObligations = [
         for (const id of ids) ctx.created.add(id);
         const ack = ctx.json(r, 200, `a one-shot import of ${n} records`);
         requireThat(
-          ack.complete === true && ack.acceptedThrough === lines.length,
-          `A one-shot import of ${n} records was acknowledged without being complete: with no importId nothing can re-offer the rest`,
+          ack.closed === true && ack.acceptedThrough === lines.length,
+          `A one-shot import of ${n} records was acknowledged without being complete: with no open sink nothing can re-offer the rest`,
         );
         for (const id of [ids[0], ids.at(-1)])
           ctx.json(await ctx.get(id), 200, `get of ${id} after a complete one-shot import`);
@@ -200,7 +201,7 @@ export const commitObligations = [
     cites: [
       "core.lumen.md#PathString PathString (an id is a string; only bdp, sys and a bare - are reserved)",
       "core.lumen.md#Cursor Cursor (opaque, bound to its stream)",
-      "core.lumen.md#ReadRequest ReadRequest (a read MUST honor after and limit)",
+      "core.lumen.md#pull pull (a read MUST honor the cursor and limit)",
       "core.lumen.md#export export (resumes by a cut Cursor)",
     ],
     run: async (ctx) => {
@@ -232,9 +233,9 @@ export const commitObligations = [
       const seen = [];
       let cursor;
       for (let i = 0; i < 4; i++) {
-        const r = await ctx.request("GET", "-/export", {
-          query: { where, limit: "1", ...(cursor ? { after: cursor } : {}) },
-          headers: { Accept: "application/jsonl" },
+        const r = await ctx.request("GET", cursor ?? "-/export", {
+          query: cursor ? undefined : { where, limit: "1" },
+          headers: { Accept: "application/jsonl", ...(cursor ? { transport: "jsonl" } : {}) },
         });
         requireThat(r.status === 200, `An export window over ${id} answered ${r.status}`);
         for (const line of r.text
@@ -242,7 +243,7 @@ export const commitObligations = [
           .split("\n")
           .map((l) => JSON.parse(l)))
           if (!line.kind) seen.push(line.id.id);
-        cursor = r.headers["bdp-cursor"];
+        cursor = nextLink(r);
         if (!cursor) break;
       }
       requireThat(
@@ -367,10 +368,10 @@ export const commitObligations = [
     id: "core.versions.window",
     needs: W,
     title:
-      "revisions honors limit: a first answer of one is one revision, the channel and a cursor, and the channel walks every revision in order",
+      "revisions honors limit: a first answer of one is one revision, a next cursor, and following it walks every revision in order",
     cites: [
-      "core.lumen.md#ReadRequest ReadRequest (a read MUST honor after and limit; ignoring one is non-conformant)",
-      "core.lumen.md#revisions revisions (a channel factory, as enumerate is)",
+      "core.lumen.md#pull pull (a read MUST honor the cursor and limit; ignoring one is non-conformant)",
+      "core.lumen.md#revisions revisions (a cursor factory, as enumerate is)",
       "core.lumen.md#ResourcePage ResourcePage",
       "core.lumen.md#RevisionsCaps RevisionsCaps",
     ],
@@ -386,39 +387,38 @@ export const commitObligations = [
         200,
         "revisions?limit=1",
       );
-      shape.page(first, "revisions Page", { opening: true });
+      shape.page(first, "revisions Page");
       requireThat(
         first.items.length === 1,
         `revisions?limit=1 returned ${first.items.length} revisions`,
       );
       requireThat(
-        first.channel !== undefined && typeof first.cursor === "string",
-        "revisions?limit=1 of three revisions names no channel or carries no cursor",
+        typeof first.next === "string",
+        "revisions?limit=1 of three revisions carries no next cursor",
       );
       const all = await ctx.revisions(created.id, { limit: "1" });
       requireThat(
         all.length === 3 && new Set(all.map((r) => r.id.rev)).size === 3,
         `Walking revisions one at a time gave ${all.length}, not the 3 revisions`,
       );
-      // `limit: 0` sends no revisions, always names the channel, and carries no cursor; the
-      // channel still holds the whole history (core.lumen.md#revisions, as enumerate).
+      // A zero limit yields a cursor before the first revision.
       const none = ctx.json(
         await ctx.request("GET", `${idPath(created.id)}/-/revisions`, { query: { limit: "0" } }),
         200,
         "revisions?limit=0",
       );
-      shape.page(none, "revisions Page", { opening: true });
+      shape.page(none, "revisions Page");
       requireThat(
-        none.items.length === 0 && none.channel !== undefined && none.cursor === undefined,
-        "revisions?limit=0 must answer no revisions, the channel and no cursor",
+        none.items.length === 0 && none.next !== undefined,
+        "revisions?limit=0 must answer no revisions and a next cursor",
       );
-      const held = await ctx.drain(none.channel, undefined, { what: "revisions" });
+      const held = await ctx.drain(none.next, { what: "revisions" });
       requireThat(
         isDeepStrictEqual(
           held.map((r) => r.id.rev),
           all.map((r) => r.id.rev),
         ),
-        "The channel revisions?limit=0 opens does not hold the same history, oldest first",
+        "The cursor revisions?limit=0 returns does not hold the same history, oldest first",
       );
     },
   },

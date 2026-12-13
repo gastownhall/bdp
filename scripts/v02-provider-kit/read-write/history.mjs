@@ -5,14 +5,16 @@ import { Violation, applicableIf, requireThat } from "./errors.mjs";
 import { idPath, mediaType, parseJsonl, stringifyJson } from "./http.mjs";
 import * as shape from "./contract.mjs";
 import { W, unchanged } from "./writes.mjs";
-import { PULL } from "./context.mjs";
+import { CHANGES, nextLink } from "./context.mjs";
 
 const BAD = ["malformed-request", "invalid-parameter", "validation-failed"];
 const esc = (k) => k.replaceAll("~", "~0").replaceAll("/", "~1");
 
 const JSONL = { Accept: "application/jsonl" };
+const pullJsonl = (ctx, next) =>
+  ctx.request("GET", next, { headers: { ...JSONL, transport: "jsonl" } });
 
-// Reads an export cut at limit 1, then follows BDP-Cursor resuming with `after` alone, a whole
+// Reads an export cut at limit 1, then follows next link resuming by URL alone, a whole
 // next-chunk request (core.lumen.md#export), to export-end. Returns the first chunk's begin line,
 // its cursor, and every record of every chunk.
 async function resumedExport(ctx, query, what) {
@@ -27,24 +29,24 @@ async function resumedExport(ctx, query, what) {
     begin?.kind === "export-begin",
     `${what}: the first chunk must open with export-begin`,
   );
-  const firstCursor = cut.headers["bdp-cursor"];
+  const firstCursor = nextLink(cut);
   requireThat(
     typeof firstCursor === "string" && firstCursor.length > 0,
-    `${what}: a chunk cut by limit must hand its BDP-Cursor`,
+    `${what}: a chunk cut by limit must hand its next link`,
   );
   const records = first.slice(1).filter((l) => l.kind !== "export-end");
   let ended = false;
   let next = firstCursor;
   for (let hops = 0; next && hops < 10000; hops += 1) {
-    const r = await ctx.request("GET", "-/export", { query: { after: next }, headers: JSONL });
-    requireThat(r.status === 200, `${what} resumed with after answered ${r.status}`);
+    const r = await pullJsonl(ctx, next);
+    requireThat(r.status === 200, `${what} resumed by URL answered ${r.status}`);
     for (const row of parseJsonl(r.text, "export chunk")) {
       if (row.kind === "export-end") ended = true;
       else records.push(row);
     }
-    next = r.headers["bdp-cursor"];
+    next = nextLink(r);
   }
-  requireThat(ended, `${what} resumed with after never reached export-end`);
+  requireThat(ended, `${what} resumed by URL never reached export-end`);
   return { begin, firstCursor, records };
 }
 
@@ -150,6 +152,7 @@ export async function exportLines(ctx, query, headers = {}) {
     "ExportBegin",
   );
   requireThat(begin.kind === "export-begin", "An export starts with export-begin");
+  shape.absoluteHttpUrl(begin.cursor, "ExportBegin.cursor");
   shape.absoluteHttpUrl(begin.scope, "ExportBegin.scope"); // core.lumen.md#ExportBegin, RC3.1: AbsoluteHttpUrl
   shape.closedRecord(end, ["kind", "count"], ["kind", "count"], "ExportEnd");
   requireThat(end.kind === "export-end", "An export ends with export-end");
@@ -190,13 +193,12 @@ export const historyObligations = [
     id: "core.versions.history",
     needs: W,
     title:
-      "/{id}/-/revisions opens a channel of every revision once, in commit order, chained by previousRevision; JSON only; its channel refuses from",
+      "/{id}/-/revisions enumerates every revision once, in commit order, chained by previousRevision; JSON only",
     cites: [
       "core.lumen.md#revisions revisions",
       "core.lumen.md#rep rep (a tombstone appears in revisions)",
       "core.lumen.md#Provenance Provenance.previousRevision",
       "core.lumen.md#Transport Transport (the first answer of revisions is JSON only: jsonl faults 400)",
-      "core.lumen.md#ReadRequest ReadRequest (from on a pull of a channel revisions opened: 400 invalid-parameter)",
       "core.lumen.md#Page Page (the end of a finite sequence carries no cursor)",
     ],
     run: async (ctx) => {
@@ -221,33 +223,6 @@ export const historyObligations = [
         ),
         "Paging revisions with limit=1 does not yield the same sequence",
       );
-      // `revisions` takes no `transport` (only `pull` does): one sent is not read, and the answer
-      // is still a JSON Page (core.lumen.md#Transport).
-      ctx.json(
-        await ctx.request("GET", `${idPath(seq.id)}/-/revisions`, {
-          headers: { transport: "jsonl" },
-          query: { limit: "1" },
-        }),
-        200,
-        "revisions with transport jsonl",
-      );
-      // `revisions` takes no position; the channel it opens is resumed only by `after`. A
-      // `limit` of 0 opens it (that answer's shape is core.versions.window's to check).
-      const opened = ctx.json(
-        await ctx.request("GET", `${idPath(seq.id)}/-/revisions`, { query: { limit: "0" } }),
-        200,
-        "revisions with limit 0",
-      );
-      shape.page(opened, "revisions Page", { opening: true });
-      if (opened.channel !== undefined)
-        ctx.fault(
-          await ctx.request("GET", `${idPath(opened.channel.id)}/-/pull`, {
-            query: { from: "1" },
-          }),
-          400,
-          "invalid-parameter",
-          "pull of a revisions channel with from",
-        );
       ctx.fault(
         await ctx.request("GET", `${idPath(ctx.fresh("never"))}/-/revisions`),
         404,
@@ -568,12 +543,11 @@ export const historyObligations = [
   {
     id: "core.feed.resume",
     needs: W,
-    title:
-      "Changefeed cursors resume exactly after their last item; limit windows the page; a malformed cursor is 400",
+    title: "Changefeed cursors resume exactly after their last item; limit windows the page",
     cites: [
       "core.lumen.md#Cursor Cursor",
       "core.lumen.md#§2.2 (cursor resumes AFTER its last item)",
-      "core.lumen.md#ReadRequest ReadRequest (honor after, limit; 400 on a malformed value)",
+      "core.lumen.md#pull pull (honor the cursor and limit)",
       "core.lumen.md#Page Page (a live source always carries a cursor)",
     ],
     run: async (ctx) => {
@@ -597,17 +571,17 @@ export const historyObligations = [
       let cursor = start;
       for (let n = 0; n < whole.length + 2; n++) {
         const p = ctx.json(
-          await ctx.request("GET", PULL, { query: { after: cursor, limit: "1" } }),
+          await ctx.request("GET", cursor, { query: { limit: "1" } }),
           200,
           "pull with limit=1",
         );
-        shape.page(p, "changefeed Page");
+        shape.page(p, "changefeed Page", { infinite: true });
         requireThat(p.items.length <= 1, `pull with limit=1 returned ${p.items.length} items`);
-        requireThat(typeof p.cursor === "string", "A changefeed page must carry a cursor");
+        requireThat(typeof p.next === "string", "A changefeed page must carry a cursor");
         one.push(...p.items);
-        cursors.push(p.cursor);
+        cursors.push(p.next);
         if (p.head === true || one.length >= whole.length) break;
-        cursor = p.cursor;
+        cursor = p.next;
       }
       requireThat(
         isDeepStrictEqual(
@@ -621,22 +595,15 @@ export const historyObligations = [
         tail.events[0]?.ordinal === whole[1].ordinal,
         "Resuming from a cursor does not continue exactly after its last event",
       );
-      ctx.fault(
-        await ctx.request("GET", PULL, { query: { after: "conformance-not-a-cursor" } }),
-        400,
-        BAD,
-        "pull with a malformed cursor",
-      );
     },
   },
   {
     id: "core.feed.from",
     needs: W,
     title:
-      "from starts the changefeed at an ordinal; with after it is malformed; an enumerate channel refuses it",
+      "from starts the changefeed at an ordinal and is refused on the finite scope enumeration",
     cites: [
-      "core.lumen.md#ReadRequest ReadRequest (after xor from; a pull of a channel enumerate opened refuses from 400 invalid-parameter)",
-      "core.lumen.md#ReadRequest ReadRequest.from (start at a known ordinal)",
+      "core.lumen.md#enumerate enumerate (from starts an infinite stream at a known ordinal)",
     ],
     run: async (ctx) => {
       const start = await ctx.headCursor();
@@ -645,33 +612,20 @@ export const historyObligations = [
       const mine = events.find((e) => e.subject?.id === created.id);
       requireThat(mine, "The create is not on the changefeed");
       const p = ctx.json(
-        await ctx.request("GET", PULL, { query: { from: String(mine.ordinal) } }),
+        await ctx.request("GET", CHANGES, { query: { from: String(mine.ordinal) } }),
         200,
-        "pull with from",
+        "enumerate changes with from",
       );
-      shape.page(p, "changefeed Page");
+      shape.page(p, "changefeed Page", { infinite: true });
       requireThat(
         p.items[0]?.ordinal === mine.ordinal,
-        `pull from=${mine.ordinal} starts at ${p.items[0]?.ordinal}, not at that ordinal`,
+        `enumerate changes from=${mine.ordinal} starts at ${p.items[0]?.ordinal}, not at that ordinal`,
       );
       ctx.fault(
-        await ctx.request("GET", PULL, { query: { from: String(mine.ordinal), after: start } }),
-        400,
-        BAD,
-        "pull with both after and from",
-      );
-      const opened = ctx.json(
-        await ctx.request("GET", "-/enumerate", { query: { limit: "0" } }),
-        200,
-        "enumerate with limit 0",
-      );
-      shape.page(opened, "enumerate Page", { opening: true });
-      requireThat(opened.channel !== undefined, "enumerate with limit 0 must name its channel");
-      ctx.fault(
-        await ctx.request("GET", `${idPath(opened.channel.id)}/-/pull`, { query: { from: "1" } }),
+        await ctx.request("GET", "-/enumerate", { query: { from: "1" } }),
         400,
         "invalid-parameter",
-        "pull of an enumerate channel with from",
+        "from on a finite enumeration",
       );
     },
   },
@@ -796,7 +750,7 @@ export const historyObligations = [
       "core.lumen.md#export export (revisions emits every revision in order; refuses where/select; jsonl only)",
       "core.lumen.md#ExportRecord ExportRecord, ExportBegin, ExportEnd",
       "core.lumen.md#ExportCaps ExportCaps.revisions",
-      "core.lumen.md#ReadRequest ReadRequest (from refused 400 invalid-parameter)",
+      "core.lumen.md#export export (from refused 400 invalid-parameter)",
     ],
     run: async (ctx) => {
       if (!ctx.caps.core.export.revisions) {
@@ -891,11 +845,11 @@ export const historyObligations = [
         "export where did not select exactly the matching resource",
       );
       const p = ctx.json(
-        await ctx.request("GET", PULL, { query: { after: whole.begin.cursor } }),
+        await ctx.request("GET", whole.begin.cursor),
         200,
         "pull from the export cursor",
       );
-      shape.page(p, "changefeed Page");
+      shape.page(p, "changefeed Page", { infinite: true });
     },
   },
   {
@@ -907,7 +861,7 @@ export const historyObligations = [
       "core.lumen.md#import import (history replayed in commit order)",
       "core.lumen.md#import import (refuses projected 400, accepts filtered)",
       "core.lumen.md#ExportEnd ExportEnd (truncated or miscounted refused 400)",
-      "core.lumen.md#ImportAck ImportAck",
+      "core.lumen.md#PushAck PushAck",
       "core.lumen.md#Provenance Provenance.inception (import)",
       "core.lumen.md#ImportCaps ImportCaps",
     ],
@@ -934,29 +888,38 @@ export const historyObligations = [
       ctx.created.add(id);
       shape.closedRecord(
         ack,
-        ["acceptedThrough", "credit", "retryAfter", "results", "complete", "tallies"],
-        ["acceptedThrough", "credit", "results", "tallies"],
-        "ImportAck",
+        [
+          "acceptedThrough",
+          "credit",
+          "retryAfter",
+          "results",
+          "closed",
+          "report",
+          "sink",
+          "aborted",
+        ],
+        ["acceptedThrough", "credit", "results", "report"],
+        "PushAck",
       );
       requireThat(
-        ack.complete === true,
+        ack.closed === true,
         "A one-shot import that carries export-end must be complete",
       );
       requireThat(
         ack.acceptedThrough === lines.length,
-        `ImportAck.acceptedThrough is ${ack.acceptedThrough}, not ${lines.length}`,
+        `PushAck.acceptedThrough is ${ack.acceptedThrough}, not ${lines.length}`,
       );
       requireThat(
         Array.isArray(ack.results) && ack.results.length === lines.length,
-        "ImportAck.results must carry one fate per offered record",
+        "PushAck.results must carry one fate per offered record",
       );
       requireThat(
         ack.results.every((r) => r === "deferred" || r.kind !== "conflicted"),
         "The import conflicted",
       );
       requireThat(
-        ack.tallies.imported === mine.length && ack.tallies.conflicts.length === 0,
-        `ImportAck.tallies does not count ${mine.length} records imported`,
+        ack.report.imported === mine.length && ack.report.conflicts.length === 0,
+        `PushAck.report does not count ${mine.length} records imported`,
       );
       const { rep } = await ctx.read(id);
       requireThat(
@@ -1027,7 +990,7 @@ export const historyObligations = [
       "An import record the scope cannot apply, one onto a retired id included, is that record's Conflicted result naming why; the load goes on, and the request is not refused",
     cites: [
       "core.lumen.md#import import (a record the scope cannot apply is Conflicted, never a request fault, a retired target included; acceptedThrough counts it; import's only request fault stays 400; #452)",
-      "core.lumen.md#ImportAck ImportAck",
+      "core.lumen.md#PushAck PushAck",
       "core.lumen.md#delete delete (the id stays accounted for)",
     ],
     run: async (ctx) => {
@@ -1060,11 +1023,11 @@ export const historyObligations = [
       );
       requireThat(
         ack.acceptedThrough === lines.length,
-        `ImportAck.acceptedThrough is ${ack.acceptedThrough}, not ${lines.length}: the conflicted record counts as processed`,
+        `PushAck.acceptedThrough is ${ack.acceptedThrough}, not ${lines.length}: the conflicted record counts as processed`,
       );
       requireThat(
         Array.isArray(ack.results) && ack.results.length === lines.length,
-        "ImportAck.results must carry one fate per offered record",
+        "PushAck.results must carry one fate per offered record",
       );
       const fate = ack.results[1];
       requireThat(fate?.kind === "conflicted", "The record onto the retired id was not conflicted");
@@ -1077,8 +1040,8 @@ export const historyObligations = [
         "The load did not go on past the conflicted record",
       );
       requireThat(
-        ack.tallies.conflicts.some((c) => c.ordinal === 2),
-        "ImportAck.tallies.conflicts does not record the conflicted record",
+        ack.report.conflicts.some((c) => c.ordinal === 2),
+        "PushAck.report.conflicts does not record the conflicted record",
       );
       ctx.fault(
         await ctx.get(spent.id),
@@ -1266,7 +1229,7 @@ export const historyObligations = [
     cites: [
       "core.lumen.md#import import (RESUMABLE over ABSOLUTE record ordinals; a re-offered ordinal is Deduped)",
       "core.lumen.md#import import (ExportBegin only in the first batch, ExportEnd only in the final batch)",
-      "core.lumen.md#ImportAck ImportAck",
+      "core.lumen.md#PushAck PushAck",
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.core.import !== undefined, "import is not advertised");
@@ -1275,52 +1238,70 @@ export const historyObligations = [
         "the scope bounds its import window, so a chunk may be deferred",
       );
       const [a, b] = [ctx.fresh("import-chunk-a"), ctx.fresh("import-chunk-b")];
-      const importId = ctx.fresh("import-session");
+      const factory = ctx.json(await ctx.request("POST", "-/import"), 200, "import sink factory");
+      shape.absoluteHttpUrl(factory.sink, "PushAck.sink");
+      requireThat(
+        factory.acceptedThrough === 0 && !factory.closed,
+        "A new import sink starts open at ordinal zero",
+      );
+      const push = (records, from) =>
+        ctx.request("POST", factory.sink, {
+          body: records
+            .map((body, i) => stringifyJson({ ordinal: from + i, body }) + "\n")
+            .join(""),
+          headers: { transport: "jsonl", "Content-Type": "application/jsonl" },
+        });
       const first = [
         { kind: "export-begin", scope: ctx.http.base.href, cursor: await ctx.headCursor() },
         importRecord(ctx, a, "import-chunk-a"),
       ];
-      const ack1 = ctx.json(
-        await sendImport(ctx, first, { importId }),
-        200,
-        "the first chunk of an import",
-      );
+      const ack1 = ctx.json(await push(first, 1), 200, "the first chunk of an import");
       ctx.created.add(a);
-      requireThat(ack1.complete !== true, "An import is not complete before its export-end");
+      requireThat(ack1.closed !== true, "An import is not complete before its export-end");
       requireThat(
         ack1.acceptedThrough === 2,
         `acceptedThrough is ${ack1.acceptedThrough} after the first two records, not 2`,
       );
-      const seen = await ctx.read(a);
-      const again = ctx.json(
-        await sendImport(ctx, first, { importId }),
-        200,
-        "the first chunk offered again",
-      );
+      const again = ctx.json(await push(first, 1), 200, "the first chunk offered again");
       requireThat(
         Array.isArray(again.results) &&
           again.results.length === 2 &&
           again.results.every((r) => r.kind === "deduped"),
         "A re-offered ordinal at or below acceptedThrough must be Deduped, a no-op",
       );
-      const unchanged = await ctx.read(a);
-      requireThat(
-        unchanged.rep.id.rev === seen.rep.id.rev,
-        "Re-offering an applied chunk minted a revision",
-      );
       const last = [importRecord(ctx, b, "import-chunk-b"), { kind: "export-end", count: 2 }];
-      const ack2 = ctx.json(
-        await sendImport(ctx, last, { importId, fromOrdinal: "3" }),
-        200,
-        "the final chunk of an import",
-      );
+      const ack2 = ctx.json(await push(last, 3), 200, "the final chunk of an import");
       ctx.created.add(b);
-      requireThat(ack2.complete === true, "The chunk carrying export-end must complete the import");
+      requireThat(
+        ack2.closed === true && ack2.report?.imported === 2,
+        "The chunk carrying export-end must complete the import",
+      );
       requireThat(
         ack2.acceptedThrough === 4,
         `acceptedThrough is ${ack2.acceptedThrough} after four records, not 4`,
       );
+      const retry = ctx.json(await push(last, 3), 200, "a retry of the close");
+      requireThat(
+        isDeepStrictEqual(retry, ack2),
+        "Retrying a close must return the same final acknowledgement",
+      );
+      ctx.fault(await push(last, 5), 410, "resource-erased", "a new item on a closed sink");
+      await ctx.read(a);
       await ctx.read(b);
+
+      const fresh = ctx.json(
+        await ctx.request("POST", "-/import"),
+        200,
+        "second import sink factory",
+      );
+      shape.absoluteHttpUrl(fresh.sink, "PushAck.sink");
+      requireThat(fresh.sink !== factory.sink, "An import must mint a fresh sink");
+      const abort = ctx.json(
+        await ctx.request("POST", fresh.sink, { query: { abort: "true" } }),
+        200,
+        "abort",
+      );
+      requireThat(abort.aborted === true, "An abort must be acknowledged as aborted");
     },
   },
   {
@@ -1365,10 +1346,10 @@ export const historyObligations = [
     id: "core.export.resume-keeps-selection",
     needs: W,
     title:
-      "A current-state export cut by limit resumes with after alone and continues the same where: nothing outside the filter appears, nothing inside it is missed",
+      "A current-state export cut by limit resumes by URL alone and continues the same where: nothing outside the filter appears, nothing inside it is missed",
     cites: [
-      "core.lumen.md#export export (a cursor carries the selection of the read it came from; resuming with after alone is a whole next-chunk request)",
-      "core.lumen.md#export export (an intermediate chunk hands its resume point in BDP-Cursor and omits ExportEnd)",
+      "core.lumen.md#export export (a cursor carries the selection of the read it came from; resuming by URL alone is a whole next-chunk request)",
+      "core.lumen.md#export export (an intermediate chunk hands its resume point in next link and omits ExportEnd)",
     ],
     run: async (ctx) => {
       const marker = ctx.text("export-resume");
@@ -1390,22 +1371,19 @@ export const historyObligations = [
         "The first chunk of a filtered export opens with export-begin, filtered",
       );
       requireThat(lines.at(-1)?.kind !== "export-end", "A non-final chunk must omit export-end");
-      const cursor = cut.headers["bdp-cursor"];
+      const cursor = nextLink(cut);
       requireThat(
         typeof cursor === "string" && cursor.length > 0,
-        "A non-final chunk must hand its BDP-Cursor",
+        "A non-final chunk must hand its next link",
       );
       const got = lines.filter((l) => l.kind !== "export-begin").map((l) => l.id.id);
       let next = cursor;
       for (let hops = 0; next && hops < 10; hops += 1) {
-        const r = await ctx.request("GET", "-/export", {
-          query: { after: next },
-          headers: { Accept: "application/jsonl" },
-        });
-        requireThat(r.status === 200, `export resumed with after answered ${r.status}`);
+        const r = await pullJsonl(ctx, next);
+        requireThat(r.status === 200, `export resumed by URL answered ${r.status}`);
         const rows = parseJsonl(r.text, "export chunk");
         for (const row of rows) if (row.kind !== "export-end") got.push(row.id.id);
-        next = r.headers["bdp-cursor"];
+        next = nextLink(r);
       }
       requireThat(
         !got.includes(other),
@@ -1421,7 +1399,7 @@ export const historyObligations = [
     id: "core.export.resume-keeps-projection",
     needs: W,
     title:
-      "A projected export cut by limit resumes with after alone and keeps its select: every resumed record is projected",
+      "A projected export cut by limit resumes by URL alone and keeps its select: every resumed record is projected",
     cites: [
       "core.lumen.md#export export (a cursor carries the selection of the read it came from: the projection as well as the where)",
       "core.lumen.md#ExportCaps ExportCaps.selector",
@@ -1452,7 +1430,7 @@ export const historyObligations = [
     id: "core.export.resume-keeps-revisions",
     needs: W,
     title:
-      "A revisions export cut by limit resumes with after alone and stays a revisions export: every revision, in order",
+      "A revisions export cut by limit resumes by URL alone and stays a revisions export: every revision, in order",
     cites: [
       "core.lumen.md#export export (a cursor carries the selection of the read it came from: revisions as well as the where)",
       "core.lumen.md#ExportCaps ExportCaps.revisions",
@@ -1473,13 +1451,10 @@ export const historyObligations = [
     },
   },
   {
-    id: "core.export.resume-differing-selection",
+    id: "core.export.retry",
     needs: W,
-    title:
-      "A resume that repeats its cursor's selection is served; one that carries a different where, select or revisions faults 400 invalid-parameter",
-    cites: [
-      "core.lumen.md#export export (a resuming request that carries selection parameters MUST carry the selection the cursor came from; one that differs faults 400 invalid-parameter)",
-    ],
+    title: "Retrying a cut export cursor returns the same remaining records",
+    cites: ["core.lumen.md#Cursor Cursor (retrying never skips a value)"],
     run: async (ctx) => {
       const marker = ctx.text("export-resume-differ");
       await ctx.create("export-resume-differ-a", ctx.body(marker));
@@ -1490,35 +1465,19 @@ export const historyObligations = [
         headers: JSONL,
       });
       requireThat(cut.status === 200, `export with limit answered ${cut.status}`);
-      const after = cut.headers["bdp-cursor"];
+      const after = nextLink(cut);
       requireThat(
         typeof after === "string" && after.length > 0,
-        "A non-final chunk must hand its BDP-Cursor",
+        "A non-final chunk must hand its next link",
       );
-      const same = await ctx.request("GET", "-/export", {
-        query: { after, where },
-        headers: JSONL,
-      });
+      const first = await pullJsonl(ctx, after);
+      const retry = await pullJsonl(ctx, after);
       requireThat(
-        same.status === 200,
-        `a resume repeating its cursor's where answered ${same.status}`,
+        first.status === 200 &&
+          retry.status === 200 &&
+          isDeepStrictEqual(parseJsonl(first.text, "first pull"), parseJsonl(retry.text, "retry")),
+        "Retrying an export cursor skipped or changed a record",
       );
-      const differing = [
-        [
-          "a different where",
-          { where: [ctx.eq(["body", ctx.subject.textField], `${marker}-other`)] },
-        ],
-        ["revisions", { revisions: "true" }],
-      ];
-      if (ctx.caps.core.export.selector)
-        differing.push(["a select", { select: { include: ["/type"] } }]);
-      for (const [what, query] of differing)
-        ctx.fault(
-          await ctx.request("GET", "-/export", { query: { after, ...query }, headers: JSONL }),
-          400,
-          "invalid-parameter",
-          `an export resumed with ${what}, unlike its cursor`,
-        );
     },
   },
   {

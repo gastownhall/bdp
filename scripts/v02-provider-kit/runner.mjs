@@ -69,8 +69,8 @@ const cond = (condition) => ({ kind: "cond", condition });
 // The change log is the Stream at /sys/changes (core.lumen.md#§3.2). It is read with `enumerate` at
 // the action fence, GET /sys/changes/-/enumerate, and followed by its cursors (core.lumen.md#pull); a
 // bare GET /sys/changes is a `get` of the Stream bead itself (core.lumen.md#Stream).
-const CHANNEL = "sys/changes",
-  PULL = `${CHANNEL}/-/enumerate`;
+const CHANGES = "sys/changes",
+  ENUMERATE_CHANGES = `${CHANGES}/-/enumerate`;
 // The standard library is an installed package. Each operation it offers is an Operation resource
 // at /sys/packages/<binding>/<memberName> (core.lumen.md#PathString) and is called at that path, its path
 // from the root: Core gives `call` no short form (core.lumen.md#call), and `stdlib/<op>` is not an address
@@ -161,7 +161,6 @@ export async function runV02Provider(target, options = {}) {
   };
   const collect = async (load, { check = () => {}, name = "stream" } = {}) => {
     const result = [],
-      _seen = new Set(),
       tokens = new Set();
     let after;
     for (let n = 0; n < (options.maxPages ?? 10000); n++) {
@@ -171,7 +170,7 @@ export async function runV02Provider(target, options = {}) {
         check(r);
         result.push(r);
       }
-      if (p.head === true || p.next == null) return result;
+      if (p.head === true) return result;
       requireThat(!tokens.has(p.next), "Continuation cursor made no progress");
       tokens.add(p.next);
       after = p.next;
@@ -736,7 +735,7 @@ export async function runV02Provider(target, options = {}) {
       ifOffered(caps.core.enumerate, "Enumerate is not offered");
       requiredValue(resources, "inventory");
       // The first answer of `enumerate` is a JSON Page. `transport` is a parameter of `pull` only, so
-      // one sent to `enumerate` is not read (core.lumen.md#Transport); the channel it opens is
+      // one sent to `enumerate` is not read (core.lumen.md#Transport); the cursor it returns is
       // pulled in any pattern `pull` offers.
       for (const transport of ["jsonl", "sse"]) {
         const p = decoded(await request("-/enumerate", { headers: { transport } }));
@@ -808,7 +807,7 @@ export async function runV02Provider(target, options = {}) {
       const rest = await drain(first.next, { name: "query", limit: 1 });
       requireThat(
         rest.length > 0 && rest.every((r) => r.id.id !== first.items[0].id.id),
-        "The query channel repeated the reply's items",
+        "The query cursor repeated the reply's items",
       );
       // Fetching the same cursor again never skips a value (core.lumen.md#Cursor): the same rest.
       const again = await drain(first.next, { name: "query" });
@@ -816,7 +815,7 @@ export async function runV02Provider(target, options = {}) {
         canonical(again.map((r) => r.id)) === canonical(rest.map((r) => r.id)),
         "Following the same cursor again did not deliver the same rest in the same order",
       );
-      // [query-result]: `limit: 0` sends no resources and always opens the channel; a `limit`
+      // [query-result]: `limit: 0` sends no resources and always returns a cursor; a `limit`
       // below 0 faults invalid-parameter on the call.
       const none = await invoke("query", { where, limit: 0 });
       page(none, { finite: true });
@@ -1016,16 +1015,16 @@ export async function runV02Provider(target, options = {}) {
         throw new NotRun("Filtered/projected change-log reads need additional qualification cases");
       // A bare GET of the change log is a `get` of its Stream bead (core.lumen.md#Stream), whose
       // `itemSchema` is the ChangeEvent (core.lumen.md#§3.2), never a page of its values.
-      const stream = decoded(await request(CHANNEL));
+      const stream = decoded(await request(CHANGES));
       resource(stream, { revisionModel: caps.scope.revisionModel });
       requireThat(
-        stream.id.id === CHANNEL && !Object.hasOwn(stream, "items"),
+        stream.id.id === CHANGES && !Object.hasOwn(stream, "items"),
         "A bare GET of the change log must return its Stream bead, not its values",
       );
       // The change log's type is the core authority's fixed path `stream` (core.lumen.md#Authority).
       requireThat(stream.type === "stream", "The change log resource must be a stream");
       descriptor(stream);
-      const r = decoded(await request(PULL));
+      const r = decoded(await request(ENUMERATE_CHANGES));
       page(r);
       r.items.forEach((e) => {
         changeEvent(e, caps.scope.revisionModel);
@@ -1033,6 +1032,8 @@ export async function runV02Provider(target, options = {}) {
       let p = r;
       const cursors = new Set();
       while (!p.head) {
+        if (cursors.size >= (options.maxPages ?? 10000))
+          throw new HarnessError("Change log exceeded checker page bound");
         if (!p.next || cursors.has(p.next))
           throw new Violation("Change-log continuation made no progress");
         cursors.add(p.next);
@@ -1202,11 +1203,9 @@ export async function runV02Provider(target, options = {}) {
       requiredValue(caps, "discovery");
       ifOffered(caps.core.pull, "Pull is not offered");
       requiredValue(initialFeed, "feed");
-      const events = await collect(
-        (after) =>
-          request(after ?? initialFeed).then(decoded),
-        { check: (e) => changeEvent(e, caps.scope.revisionModel) },
-      );
+      const events = await collect((after) => request(after ?? initialFeed).then(decoded), {
+        check: (e) => changeEvent(e, caps.scope.revisionModel),
+      });
       requireThat(
         !events.some(
           (e) => ["call-enter", "call-leave"].includes(e.kind) && safeCalls.has(e.callId),
@@ -1227,7 +1226,7 @@ export async function runV02Provider(target, options = {}) {
       // A Stream is not written through a fence: `push` writes only to a sink a factory minted
       // (core.lumen.md#push), so a POST to a retired `-/push` action names nothing (`404`).
       if (caps.core.enumerate?.streams)
-        await fault(`${CHANNEL}/-/push`, [404], undefined, {
+        await fault(`${CHANGES}/-/push`, [404], undefined, {
           method: "POST",
           body: "{}\n",
           headers: { "Content-Type": "application/jsonl" },

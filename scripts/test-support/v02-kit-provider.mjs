@@ -24,8 +24,9 @@ export async function serveFixture(mutation = "none") {
         sort: false,
         compactFilter: false,
         maxLimit: 2,
+        streams: { filter: false, selector: false },
       },
-      pull: { sse: false, jsonl: true, filter: false, selector: false },
+      pull: { sse: false, jsonl: true },
       export: { revisions: false, selector: false },
     },
     scope: {
@@ -61,7 +62,7 @@ export async function serveFixture(mutation = "none") {
       call: {},
     });
   // The scope's data is Durable, as a store's authored resources are; its capabilities and
-  // changefeed channel are Intrinsic, computed by the service and not stored (core.lumen.md#StorageClass).
+  // changefeed Stream are Intrinsic, computed by the service and not stored (core.lumen.md#StorageClass).
   const wrap = (id, type, body, kind = "durable") => ({
     id: { id, rev: "1" },
     type,
@@ -79,18 +80,15 @@ export async function serveFixture(mutation = "none") {
     wrap("sys/capabilities", "capabilities", caps, "intrinsic"),
     wrap(
       "sys/changes",
-      "channel",
+      "stream",
       {
-        // Channel is a PackageMember (core.lumen.md#Channel) and its schemas are BeadSchema values (core.lumen.md#BeadSchema).
         memberName: "sys/changes",
-        direction: "source",
-        pushSchema: null,
-        pullSchema: {
+        itemSchema: {
           kind: "json-type",
           jsonSchema: { kind: "inline", text: '{"type":"object"}' },
         },
         retention: { kind: "forever" },
-        cardinality: "broadcast",
+        delivery: "broadcast",
       },
       "intrinsic",
     ),
@@ -357,19 +355,10 @@ export async function serveFixture(mutation = "none") {
     if (url.searchParams.has("expand")) s.expand = url.searchParams.get("expand").split(",");
     return Object.keys(s).length ? s : undefined;
   };
-  const token = (stream, selection, offset) =>
-    Buffer.from(JSON.stringify({ stream, selection, offset })).toString("base64url");
-  const position = (t, stream, selection) => {
-    const c = JSON.parse(Buffer.from(t, "base64url"));
-    if (c.stream !== stream || (mutation !== "cursor-unbound" && c.selection !== selection))
-      throw Error();
-    return c.offset;
-  };
-  // `enumerate` and `revisions` open a channel (core.lumen.md#enumerate): the first answer carries up
-  // to `limit` members and, when more remain or `limit` is 0, a channel holding every member from
-  // the first, with the cursor where `items` stops. A channel never changes once opened, and this
-  // fixture never retires one.
-  const channels = new Map();
+  // Bind each opaque URL to a fixed result and offset. Replaying it never consumes the cursor.
+  const cursors = new Map();
+  const cutPath = "/sys/cursors/cut";
+  const feedCursor = () => `${origin}${cutPath}`;
   const bound = (raw) => {
     if (raw === null) return undefined;
     if (!/^\d+$/.test(raw))
@@ -381,25 +370,18 @@ export async function serveFixture(mutation = "none") {
   };
   const open = (items, url) => openWith(items, bound(url.searchParams.get("limit")));
   const openWith = (items, limit) => {
-    const n = limit ?? Math.min(items.length, caps.core.enumerate.maxLimit);
-    if (limit !== 0 && items.length <= n) return { items };
-    const id = `sys/channels/${channels.size + 1}`;
-    channels.set(id, items);
-    return n === 0
-      ? { items: [], channel: { id } }
-      : { items: items.slice(0, n), channel: { id }, cursor: token(id, "", n) };
+    const sequence = { id: randomUUID(), items };
+    return windowAt(sequence, 0, limit);
   };
-  const pullChannel = (id, url) => {
-    const items = channels.get(id);
-    if (url.searchParams.has("from")) throw Object.assign(Error(), { status: 400 });
-    const start = url.searchParams.has("after")
-      ? position(url.searchParams.get("after"), id, "")
-      : 0;
-    const limit = bound(url.searchParams.get("limit")) ?? caps.core.enumerate.maxLimit;
-    const end = Math.min(items.length, start + limit);
-    return end < items.length
-      ? { items: items.slice(start, end), cursor: token(id, "", end) }
-      : { items: items.slice(start, end) };
+  const windowAt = (sequence, start, limit) => {
+    const end = start + (limit ?? caps.core.enumerate.maxLimit);
+    const page = { items: sequence.items.slice(start, end) };
+    if (limit === 0 || end < sequence.items.length) {
+      const path = `/sys/cursors/${sequence.id}/${end}`;
+      cursors.set(path, { sequence, start: end });
+      page.next = `${origin}${path}`;
+    }
+    return page;
   };
   const sorted = (items, sort) =>
     !sort || mutation === "extended-sort"
@@ -531,7 +513,7 @@ export async function serveFixture(mutation = "none") {
       if (bytes > (mutation === "context-floor" ? 4095 : 4096)) fail(413, "request-too-large");
       if (!["GET", "HEAD", "POST"].includes(method)) fail(405, "capability-not-supported");
       const format =
-        url.searchParams.get("transport") ??
+        req.headers.transport ??
         (req.headers.accept === "application/jsonl"
           ? "jsonl"
           : req.headers.accept === "text/event-stream"
@@ -540,11 +522,9 @@ export async function serveFixture(mutation = "none") {
       const accept = req.headers.accept;
       if (accept === "text/html" || accept?.startsWith("application/json;q=0"))
         fail(406, "capability-not-supported");
-      // The changefeed is a source channel (core.lumen.md#§3.2): `push` rides the action fence
-      // at POST /{channel}/-/push (core.lumen.md#push) and a source refuses it 405 `channel-not-pushable` (core.lumen.md#push,
-      // core.lumen.md#D.8). Mutation `extended-pushable-feed` accepts it instead.
+      // Only a minted Sink accepts a push. The retired Stream action names nothing.
       if (method === "POST" && url.pathname === "/sys/changes/-/push") {
-        if (mutation !== "extended-pushable-feed") fail(405, "channel-not-pushable");
+        if (mutation !== "extended-pushable-feed") fail(404, "resource-not-found");
         value = { acceptedThrough: 0, credit: 0, results: [] };
       } else if (method === "POST") {
         const name = stdlibCall.exec(url.pathname)?.[1];
@@ -569,10 +549,8 @@ export async function serveFixture(mutation = "none") {
         else if (name === "query") {
           // stdlib query (stdlib.lumen#query) takes `limit`, not a `request` record: an argument it
           // does not declare, or a negative `limit`, faults on the call ([query-checked-on-call]).
-          // The reply holds the first resources and, when more remain or `limit` is 0, a channel
-          // holding them all from the first ([query-result], [query-channel]).
-          // Mutation `query-request-paging`: a provider from before the channel, which pages by a
-          // `request` record and does not know `limit`.
+          // [query-result], [query-cursor]: limit 0 or further matches require a cursor.
+          // Mutation query-request-paging expects a legacy request record instead.
           const declared = mutation.endsWith("query-request-paging")
             ? ["scope", "where", "sort", "select", "request"]
             : ["scope", "where", "sort", "select", "limit"];
@@ -587,9 +565,8 @@ export async function serveFixture(mutation = "none") {
             projected,
             limit === undefined ? undefined : Math.min(limit, caps.core.enumerate.maxLimit),
           );
-          // Mutation `query-channel-short`: a channel that ends one resource early.
-          if (mutation === "query-channel-short" && result.channel)
-            channels.set(result.channel.id, projected.slice(0, -1));
+          // End the walk one resource early, leaving the opening page unchanged.
+          if (mutation === "query-cursor-short" && result.next) projected.pop();
         }
         if (!["query", "count"].includes(name)) result = optional(name, args, items, fail);
         if (mutation === "count" && typeof result === "number") result = String(result);
@@ -601,26 +578,24 @@ export async function serveFixture(mutation = "none") {
         res.setHeader("BDP-Cause", value.cause);
         if (mutation === "safe-transaction") value.transaction = "invented-commit";
       } else if (
-        // `pull` rides the action fence at GET /{channel}/-/pull (core.lumen.md#pull); the bare
-        // GET /sys/changes is a `get` of the channel's own resource, served below with the rest.
-        // Mutation `extended-unfenced-feed` is a provider from before #649: it serves the events at
-        // the bare path and has no fence.
         mutation === "extended-unfenced-feed"
           ? url.pathname === "/sys/changes"
-          : url.pathname === "/sys/changes/-/pull"
+          : url.pathname === "/sys/changes/-/enumerate"
       ) {
+        value = { items: [], next: feedCursor(), head: true };
+        res.setHeader("Cache-Control", "no-store");
+      } else if (url.pathname === cutPath) {
         if (format === "sse") {
           if (!extended) fail(422, "capability-not-supported");
-          if (url.searchParams.has("after") && url.searchParams.get("after") !== "cut") fail();
           res.writeHead(200, { "Content-Type": "text/event-stream" });
           res.write(": waiting\n\n");
           if (mutation === "extended-live") res.end();
           return;
         }
-        if (url.searchParams.has("after") && url.searchParams.get("after") !== "cut") fail();
-        value = { items: [], cursor: "cut", head: true };
+        value = { items: [], next: feedCursor(), head: true };
         if (format === "jsonl") {
           contentType = "application/jsonl";
+          res.setHeader("Link", `<${feedCursor()}>; rel="next"`);
           value = "";
         }
       } else if (url.pathname === "/-/export") {
@@ -665,7 +640,7 @@ export async function serveFixture(mutation = "none") {
           {
             kind: "export-begin",
             scope: `${origin}/`,
-            cursor: mutation === "export-cut" ? "wrong-cut" : "cut",
+            cursor: mutation === "export-cut" ? `${origin}/sys/cursors/wrong` : feedCursor(),
           },
           ...exported,
           { kind: "export-end", count: mutation === "export-count" ? 999 : exported.length },
@@ -739,11 +714,9 @@ export async function serveFixture(mutation = "none") {
         ).map((r) => select(r, selector));
         value = open(items, url);
         res.setHeader("Cache-Control", "no-store");
-      } else if (
-        url.pathname.endsWith("/-/pull") &&
-        channels.has(decodeURIComponent(url.pathname.slice(1, -"/-/pull".length)))
-      ) {
-        value = pullChannel(decodeURIComponent(url.pathname.slice(1, -"/-/pull".length)), url);
+      } else if (cursors.has(url.pathname)) {
+        const { sequence, start } = cursors.get(url.pathname);
+        value = windowAt(sequence, start, bound(url.searchParams.get("limit")));
       } else {
         if (mutation === "magic-path" && url.searchParams.get("select")?.includes("__proto__"))
           fail();

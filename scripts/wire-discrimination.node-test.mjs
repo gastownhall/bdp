@@ -3,22 +3,18 @@ import assert from "node:assert/strict";
 import { runV02Provider } from "./v02-provider-kit.mjs";
 import { HarnessError, parseJson, stringifyJson } from "./v02-provider-kit/transport.mjs";
 import { serveFixture } from "./test-support/v02-kit-provider.mjs";
-import { capabilities, descriptor, resource } from "./v02-provider-kit/contract.mjs";
+import { capabilities, descriptor, page, resource } from "./v02-provider-kit/contract.mjs";
 import { condition, validateCondition } from "./v02-provider-kit/evaluate.mjs";
 
-// Every member an enumeration names: its first answer, then the channel it opens, pulled from the
-// cursor where the first answer stops until a window carries no cursor (core.lumen.md#enumerate).
-const enumerated = async (f, opening) => {
-  const first = await fetch(opening).then((x) => x.json());
-  const items = [...first.items];
-  if (!first.channel) return items;
-  for (let after = first.cursor; ; ) {
-    const q = after === undefined ? "" : `?after=${encodeURIComponent(after)}`;
-    const p = await fetch(`${f.scope}${first.channel.id}/-/pull${q}`).then((x) => x.json());
-    items.push(...p.items);
-    if (p.cursor === undefined) return items;
-    after = p.cursor;
+// A finite enumeration ends on the first page without a next cursor.
+const enumerated = async (opening) => {
+  const items = [];
+  for (let next = opening; next; ) {
+    const page = await fetch(next).then((x) => x.json());
+    items.push(...page.items);
+    next = page.next;
   }
+  return items;
 };
 
 // Preserved from scripts/v02-provider-kit.node-test.mjs when its clause-census was retired
@@ -136,8 +132,9 @@ const core023 = () => ({
       sort: true,
       compactFilter: false,
       maxLimit: 100,
+      streams: { filter: false, selector: false },
     },
-    pull: { sse: true, jsonl: true, filter: false, selector: false },
+    pull: { sse: true, jsonl: true },
     create: { serverAllocatesId: true, clientProposedId: true, idempotencyKey: true },
     put: { ifRevision: true, ifAbsent: true, precondition: true, revive: false },
     patch: { ifRevision: true, precondition: true },
@@ -175,6 +172,7 @@ test("capabilities accepts every record and member Core 0.2.3 defines", () => {
   capabilities(minimal);
   const bare = core023();
   delete bare.core.enumerate.maxLimit;
+  delete bare.core.enumerate.streams;
   for (const k of ["referentialIntegrity", "cascade", "dryRun"]) delete bare.core.delete[k];
   delete bare.core.import.window;
   bare.core.push = {};
@@ -191,6 +189,9 @@ for (const [name, mutate] of [
   ["a repeated condition kind", (c) => c.core.enumerate.conditions.push("compare")],
   // core.lumen.md#CoreCapabilities: the core record is closed.
   ["an undefined core primitive", (c) => (c.core.apply = {})],
+  ["streams without selector", (c) => delete c.core.enumerate.streams.selector],
+  ["a non-boolean stream filter", (c) => (c.core.enumerate.streams.filter = 1)],
+  ["a retired pull filter", (c) => (c.core.pull.filter = true)],
   // core.lumen.md#CreateCaps: CreateCaps' three members are required.
   ["create without idempotencyKey", (c) => delete c.core.create.idempotencyKey],
   // core.lumen.md#PutCaps: PutCaps' guards are required booleans.
@@ -320,21 +321,19 @@ for (const [mutation, id, expected] of [
     }
   });
 
-// stdlib query takes `limit` and answers its first resources with, when more remain, a channel
-// holding them all (stdlib.lumen#query: [query-result], [query-channel], [query-fixed]); the kit
-// sends the query once and pulls the rest. A provider that still pages by a `request` record, or
-// whose channel ends early, fails the query checks and nothing else.
+// The kit sends the query once and follows next ([query-result], [query-cursor]).
+// Catch a legacy request record or a walk that ends one resource early.
 for (const [mutation, failing] of [
   ["none", []],
   ["query-request-paging", ["stdlib.query", "stdlib.query-cursors", "stdlib.query-via"]],
-  ["query-channel-short", ["stdlib.query"]],
+  ["query-cursor-short", ["stdlib.query"]],
   ["extended", []],
   [
     "extended-query-request-paging",
     ["core.sorting", "stdlib.query", "stdlib.query-cursors", "stdlib.query-via"],
   ],
 ])
-  test(`stdlib query is read through its channel: ${mutation}`, async () => {
+  test(`stdlib query is read through its cursors: ${mutation}`, async () => {
     const f = await serveFixture(mutation);
     try {
       const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
@@ -447,7 +446,7 @@ test("rows that compare against the inventory wait for it when it fails", async 
 });
 
 // Export includes only Durable resources (core.lumen.md#StorageClass). The fixture's data is Durable and its
-// capabilities and channel are Intrinsic, so core.export expects exactly the Durable ones, in the
+// capabilities and change log are Intrinsic, so core.export expects exactly the Durable ones, in the
 // current-state export and in the history export, and fails either export when it holds an
 // Intrinsic resource or omits a Durable one.
 for (const [mutation, expected] of [
@@ -570,24 +569,25 @@ for (const [name, mutate] of [
     assert.throws(() => descriptor(member("beadtype", b)));
   });
 
-// Operation and Channel are PackageMembers too (core.lumen.md#Channel, core.lumen.md#Operation): each states its `memberName`, and an
+// Operation and Stream are PackageMembers too (core.lumen.md#Stream, core.lumen.md#Operation): each states its `memberName`, and an
 // Operation no longer carries `implementation` (core.lumen.md#call).
-test("descriptors hold an Operation and a Channel to the PackageMember identity", () => {
+test("descriptors hold an Operation and a Stream to the PackageMember identity", () => {
   const operation = () => ({ memberName: "query", signature: {}, pure: true, safe: true });
-  const channel = () => ({
+  const stream = () => ({
     memberName: "sys/changes",
-    direction: "source",
-    pullSchema: { kind: "json-type", jsonSchema: { kind: "url", url: "https://example.test/s" } },
+    itemSchema: { kind: "json-type", jsonSchema: { kind: "url", url: "https://example.test/s" } },
     retention: { kind: "forever" },
-    cardinality: "broadcast",
+    delivery: "broadcast",
   });
   descriptor(member("operation", operation()));
-  descriptor(member("channel", channel()));
+  descriptor(member("stream", stream()));
   for (const [type, body, mutate] of [
     ["operation", operation(), (b) => delete b.memberName],
     ["operation", operation(), (b) => (b.implementation = {})],
-    ["channel", channel(), (b) => delete b.memberName],
-    ["channel", channel(), (b) => (b.pullSchema = { type: "object" })],
+    ["stream", stream(), (b) => delete b.memberName],
+    ["stream", stream(), (b) => (b.direction = "source")],
+    ["stream", stream(), (b) => (b.delivery = "unknown")],
+    ["stream", stream(), (b) => (b.itemSchema = { type: "object" })],
   ]) {
     mutate(body);
     assert.throws(() => descriptor(member(type, body)), type);
@@ -595,7 +595,7 @@ test("descriptors hold an Operation and a Channel to the PackageMember identity"
   // The core authority's member types have no `core/` prefix (core.lumen.md#Authority): another type whose path
   // happens to end the same way is not a member and its body is its own.
   descriptor(member("core/type-def", { properties: [] }));
-  descriptor(member("acme/channel", { anything: true }));
+  descriptor(member("acme/stream", { anything: true }));
 });
 
 // isType names a TypeRef and matches `exact` or `is-a` (core.lumen.md#listCondition). `is-a` is
@@ -648,7 +648,7 @@ test("core.enumerate-filter probes isType with TypeRefs, and by supertypes", asy
   const f = await serveFixture("extended");
   try {
     const where = (c) => `${f.scope}-/enumerate?where=${encodeURIComponent(JSON.stringify([c]))}`;
-    const listed = async (c) => (await enumerated(f, where(c))).map((x) => x.id.id);
+    const listed = async (c) => (await enumerated(where(c))).map((x) => x.id.id);
     assert.deepEqual(await listed({ kind: "is-type", type: { type: "note" } }), ["a", "b", "c"]);
     assert.deepEqual(await listed({ kind: "is-type", type: { type: "note" }, match: "exact" }), [
       "a",
@@ -667,6 +667,21 @@ test("core.enumerate-filter probes isType with TypeRefs, and by supertypes", asy
     await f.cleanup();
   }
 });
+
+test("Page uses absolute cursors and ends a finite walk by omitting next", () => {
+  const finite = { finite: true };
+  const next = "https://example.test/sequence/opaque";
+  page({ items: [] }, finite);
+  page({ items: [], next }, finite);
+  page({ items: [], next, head: true });
+  for (const invalid of [null, "/sequence/relative", "opaque", "https://", 1])
+    assert.throws(() => page({ items: [], next: invalid }, finite));
+  assert.throws(() => page({ items: [], channel: { id: "a" }, cursor: "b" }, finite));
+  assert.throws(() => page({ items: [] }));
+  assert.throws(() => page({ items: [], head: true }));
+  assert.throws(() => page({ items: [], head: true, next }, finite));
+});
+
 // A `limit` above `maxLimit` clamps to `maxLimit` items and a cursor: `maxLimit` is a ceiling a
 // read pages past, not a bound it faults on (core.lumen.md#§2.2, core.lumen.md#CoreCapabilities). The fixture's ceiling is
 // 2; a provider that refuses the request, as one might before #630 settled it, fails
@@ -678,8 +693,7 @@ test("core.enumerate-channel expects a limit above maxLimit to clamp", async () 
     assert.equal(over.status, 200);
     const p = await over.json();
     assert.equal(p.items.length, 2);
-    assert.equal(typeof p.cursor, "string");
-    assert.equal(typeof p.channel?.id, "string");
+    assert.equal(new URL(p.next).origin, new URL(f.scope).origin);
     const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
     assert.equal(r.obligations.find((x) => x.id === "core.enumerate-channel")?.state, "pass");
   } finally {
@@ -701,7 +715,7 @@ test("core.enumerate-channel expects a limit above maxLimit to clamp", async () 
 test("an ordering comparison is by JSON type, and the checker catches one made as text", async () => {
   const ids = async (f, condition) => {
     const where = encodeURIComponent(JSON.stringify([condition]));
-    return (await enumerated(f, `${f.scope}-/enumerate?where=${where}`)).map((r) => r.id.id).sort();
+    return (await enumerated(`${f.scope}-/enumerate?where=${where}`)).map((r) => r.id.id).sort();
   };
   const byPriority = (op, value) => ({ kind: "compare", field: ["body", "priority"], op, value });
   const byId = (op, value) => ({ kind: "compare", field: ["id", "id"], op, value });
@@ -775,32 +789,29 @@ test("checker does not echo a server-supplied value into its report", async () =
   assert.equal(JSON.stringify(report).includes("DO_NOT_REPORT_SERVER_VALUE"), false);
 });
 
-// #652: since #649 a channel's events are pulled at the action fence, GET /{channel}/-/pull
-// (core.lumen.md#pull), and a bare GET /{channel} is a `get` of the channel's own resource. `push`
-// rides POST /{channel}/-/push (core.lumen.md#push), and the changefeed, a source (core.lumen.md#§3.2), refuses it 405
-// `channel-not-pushable` (core.lumen.md#push, core.lumen.md#D.8). The fixture is checked against those lines first, so the
-// kit's passes below are passes against the spec and not against the kit's own reading of it.
-test("the kit reads the changefeed at the action fence and the bare path as the channel", async () => {
+// Read the Stream descriptor at its bare path, open it with enumerate, then pull the
+// minted cursor. The Stream is never a write handle.
+test("the kit opens the changefeed at the action fence and follows its cursor", async () => {
   const f = await serveFixture("extended");
   try {
     const bare = await fetch(`${f.scope}sys/changes`).then((r) => r.json());
     assert.equal(bare.id.id, "sys/changes");
-    // The changefeed's type is the fixed path `channel` (core.lumen.md#Authority), and a Channel is a PackageMember
-    // (core.lumen.md#Channel) whose pullSchema is a BeadSchema value (core.lumen.md#BeadSchema).
-    assert.equal(bare.type, "channel");
+    assert.equal(bare.type, "stream");
     assert.equal(typeof bare.body.memberName, "string");
-    assert.equal(bare.body.pullSchema.kind, "json-type");
-    assert.equal(bare.body.direction, "source");
+    assert.equal(bare.body.itemSchema.kind, "json-type");
+    assert.equal(bare.body.delivery, "broadcast");
     assert.equal(Object.hasOwn(bare, "items"), false);
-    const pulled = await fetch(`${f.scope}sys/changes/-/pull`).then((r) => r.json());
-    assert.ok(Array.isArray(pulled.items));
+    const opening = await fetch(`${f.scope}sys/changes/-/enumerate`).then((r) => r.json());
+    assert.equal(opening.head, true);
+    const pulled = await fetch(opening.next).then((r) => r.json());
+    assert.deepEqual(pulled, opening);
     const pushed = await fetch(`${f.scope}sys/changes/-/push`, {
       method: "POST",
       headers: { "Content-Type": "application/jsonl" },
       body: "{}\n",
     });
-    assert.equal(pushed.status, 405);
-    assert.equal((await pushed.json()).code, "channel-not-pushable");
+    assert.equal(pushed.status, 404);
+    assert.equal((await pushed.json()).code, "resource-not-found");
     const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
     const state = (id) => r.obligations.find((x) => x.id === id)?.state;
     for (const id of ["core.feed", "core.live", "core.safe-reads", "core.unoffered"])
@@ -810,7 +821,7 @@ test("the kit reads the changefeed at the action fence and the bare path as the 
   }
 });
 
-// A provider from before #649, serving the events at the bare channel path, fails the feed; one
+// A provider from before #649, serving the events at the bare Stream path, fails the feed; one
 // that takes a push to the changefeed fails the refusal probes.
 for (const [mutation, row] of [
   ["unfenced-feed", "core.feed"],

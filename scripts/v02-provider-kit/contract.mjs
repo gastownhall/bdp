@@ -384,17 +384,12 @@ export function page(value, { finite = false } = {}) {
   record(value, ["items", "next", "head"], ["items"]);
   requireThat(Array.isArray(value.items), "Page items must be an array");
   if (value.head !== undefined) boolean(value.head);
-  if (value.next !== undefined && value.next !== null) {
-    string(value.next);
-    requireThat(/^https?:\/\//.test(value.next), "A cursor is an absolute URL");
+  if (value.next !== undefined) {
+    uri(value.next);
+    requireThat(/^https?:\/\//i.test(value.next), "A cursor is an absolute HTTP URL");
   }
-  if (finite)
-    requireThat(value.next !== null, "The end of a finite sequence is an absent next, not null");
-  else
-    requireThat(
-      value.head === true || typeof value.next === "string",
-      "Nonterminal Page needs a continuation cursor",
-    );
+  if (finite) requireThat(value.head === undefined, "A finite page has no head marker");
+  else requireThat(value.next !== undefined, "An infinite page always carries next, even at head");
 }
 export function problem(value, status) {
   record(
@@ -469,7 +464,7 @@ export function descriptor(value) {
     }
   }
   if (memberTypes.includes(kind)) {
-    // PackageMember (core.lumen.md#PackageMember), the identity a BeadType, an Operation and a Channel
+    // PackageMember (core.lumen.md#PackageMember), the identity a BeadType, an Operation and a Stream
     // share: `memberName`, and `packageAuthority` where the member's authority is not the
     // document's own.
     requireThat(object(body), "A package member's body must be a record");
