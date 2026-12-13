@@ -59,7 +59,7 @@ A liveness + latency probe — resolve the scope, open the store, run a trivial 
 ```lumen!
 ---: A liveness + latency probe — resolve the scope, open the store, run a trivial read.
 ---extern.cli.name: "health"
----extern.cli.aliases: [ping]
+---extern.cli.aliases: [/ops/ping]
 ---bdp.path: ops/health
 fn health()
 ---: A `HealthReport`, even when a stage fails (see [[#health-status]]).
@@ -262,7 +262,7 @@ Reclaim storage and compact internal history/state — the generic maintenance s
 ```lumen!
 ---: Reclaim storage and compact internal history/state — the generic maintenance sweep.
 ---extern.cli.name: "maintain"
----extern.cli.aliases: [gc]
+---extern.cli.aliases: [/ops/gc]
 ---bdp.path: ops/maintain
 command maintain(
     ---: Preview the sweep without changing anything.

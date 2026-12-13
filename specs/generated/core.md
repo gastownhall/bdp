@@ -1127,9 +1127,9 @@ type Page<T> {
 - `cursor` — Where the next `pull` resumes; opaque, bound to this stream and selection. Present while the sequence continues; ABSENT at the end of a finite sequence ([pull](#pull)); an infinite sequence always carries one.
 - `channel` — Present on the first answer of `enumerate`, `revisions` or an operation when values remain beyond `items`, or when `limit` is `0`; it holds the whole sequence from its first value. Absent when `items` holds every value.
 
-A `Page` whose items are (possibly projected) representations ([ProjectedResource](#ProjectedResource)), each shaped by the projection the opening request carried (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). It is the answer of `enumerate` and `revisions`, and each window of the channels they open. It means `Page<ProjectedResource>`, spelled out, because the schema generator does not yet carry a generic type's argument into the schema: written as `Page<ProjectedResource>`, its `items` would accept any value.
+A `Page` whose items are (possibly projected) representations ([ProjectedResource](#ProjectedResource)), each shaped by the projection the opening request carried (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). It is the answer of `enumerate` and `revisions`, and each window of the channels they open.
 
-> **Todo** — once the generator expands a generic type's argument, declare `ResourcePage` as > `Page<ProjectedResource>`.
+It is a named use of `Page`, so its schema is `Page`'s with `items` typed as `[ProjectedResource]`, published under the name `ResourcePage` (Appendix C).
 
 <a id="ResourcePage"></a>
 
@@ -1138,20 +1138,8 @@ A `Page` whose items are (possibly projected) representations ([ProjectedResourc
 A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.
 
 ```lumen
-type ResourcePage {
-  items:    [ProjectedResource],
-  cursor?:  Cursor,
-  channel?: ref<Channel>,
-  head?:    bool
-}
+type ResourcePage is Page<ProjectedResource>
 ```
-
-| Member | Type | Description |
-|---|---|---|
-| `items` | `[ProjectedResource]` | The resources in this window, each a (possibly projected) representation ([ProjectedResource](#ProjectedResource)). |
-| `cursor?` | `Cursor` | Where the next `pull` of this sequence resumes (its `after`); opaque. |
-| `channel?` | `ref<Channel>` | The channel holding the whole sequence from its first value, read with `pull`; on a first answer only. |
-| `head?` | `bool` | Caught up with an infinite sequence? |
 
 **Sequence types.** The values of a channel travel in one of three PATTERNS, each with exactly one wire shape:
 
@@ -2280,6 +2268,8 @@ One flat field condition.
 
 > **Normative.** Wire encoding — every protocol DU is INTERNALLY-TAGGED with a `kind` discriminator = the arm name in kebab-case (the convention of [Outcome](#Outcome), [ChangeEvent](#ChangeEvent)), NEVER externally-tagged (`{"compare":{…}}`). A condition is `{"kind":"compare","field":["body","status"],"op":"eq","value":…}`; a flat `Filter` is a JSON array of them. `enumerate` and the stdlib `query` share this one encoding. On the query string the baseline floor every scope accepts is the URL-encoded JSON of this `Filter` array — for both `?where=` (enumerate) and `?precondition=` (the write state guard). For `?where=` ONLY, a scope MAY ALSO advertise ([EnumerateCaps](#EnumerateCaps) `compactFilter`) a compact `field op value` dialect (comma-separated conditions, `/`-separated field paths) for the common `compare`/`has`/`missing` subset — a human-typable convenience, never required, with the gnarly arms (`matches`, `contains*`, array-valued `in`) staying JSON or going to the stdlib `query`. `?precondition=` is JSON-only — it is machine-generated, never the compact dialect.
 
+> **Normative.** `sort` on the query string — `?sort=` carries the URL-encoded JSON of its `[SortKey]` array ([SortKey](#SortKey)), exactly as `?where=` carries its `Filter`: `?sort=[{"field":["body","status"],"direction":"desc"}]`. A value that is not a JSON array of `SortKey` faults `400` (`invalid-parameter`). There is no compact `?sort=` dialect; a body-form read carries `sort` as JSON in its `ReadRequest`.
+
 > **Normative.** COMPARISON IS BY THE VALUE'S INTRINSIC JSON TYPE — not by a declared field type, and not lexically — so `body` stays uninterpreted ([rep](#rep)). `eq`/`ne` compare by JSON VALUE: for a scalar this is type-AND-value (`1` the number ≠ `"1"` the string), for a structured value it is deep JSON equality. `sort` ([SortKey](#SortKey)) uses ONE JSON-SCALAR TOTAL ORDER, since it must place every resource: `null` < `false` < `true` < number < string, where numbers order NUMERICALLY (`2 < 10`, on the exact value the round-trip guarantee preserves, [rep](#rep)) and strings order by UNICODE CODE POINT. The ordering operators `lt`/`le`/`gt`/`ge` use the same order WITHIN ONE JSON TYPE ONLY: they match only a field value of the operand's JSON type — a number against numbers, a string against strings, a boolean against booleans. A field value of any other JSON type is a NO-MATCH, so `published lt "2020"` never selects a `null`, a boolean or a number. A structured value (object or array) is UNORDERED — it NO-MATCHES an ordering operator, and `sort` places it consistently. `eq`, `ne` and `in` are unchanged: they compare by JSON value. This holds identically for `enumerate`'s `where`, a write `precondition`, and the stdlib `query`. Locale-aware collation is a future ADVERTISED capability, never the baseline.
 
 ```lumen
@@ -2433,8 +2423,7 @@ What the resource arms (Created / Updated / Deleted) add to [ChangeEnvelope](#Ch
 type ResourceChange is ChangeEnvelope {
   subject:           ResourceId,
   subjectType?:      PathString,
-  subjectAuthority?: Authority,
-  ...: any
+  subjectAuthority?: Authority
 }
 ```
 
@@ -2452,8 +2441,7 @@ A resource admitted. Full post-image; its provenance is the representation's pro
 
 ```lumen
 type Created is ResourceChange {
-  representation: Resource,
-  ...: any
+  representation: Resource
 }
 ```
 
@@ -2471,8 +2459,7 @@ A resource changed.
 
 ```lumen
 type Updated is ResourceChange {
-  content: ChangeContent,
-  ...: any
+  content: ChangeContent
 }
 ```
 
@@ -2488,8 +2475,7 @@ A resource retired — the tombstone. No post-image, so provenance is explicit; 
 
 ```lumen
 type Deleted is ResourceChange {
-  provenance: Provenance,
-  ...: any
+  provenance: Provenance
 }
 ```
 
@@ -2507,8 +2493,7 @@ An operation frame opened — the open boundary of an unsafe call on the changef
 
 ```lumen
 type CallEnter is ChangeEnvelope {
-  operation: ref<Operation>,
-  ...: any
+  operation: ref<Operation>
 }
 ```
 
@@ -2526,8 +2511,7 @@ An operation frame closed — the close boundary of an unsafe call.
 
 ```lumen
 type CallLeave is ChangeEnvelope {
-  outcome: Outcome<any, any>,
-  ...: any
+  outcome: Outcome<any, any>
 }
 ```
 
@@ -3496,6 +3480,9 @@ The lowering is deterministic and structure-preserving: a Lumen declaration and 
 | `union { Ref  Tag {…} }` (mixed) | `oneOf` of the `$ref`'d schema + the tagged arms |
 | open union (`Outcome`, `IdentityBasis`) | the same `oneOf`, no closed/unevaluated gate — a reader MUST tolerate an unrecognized arm |
 | `ref<T>` | `{ "$ref": "#/…/ResourceRef" }` (`T` erases) |
+| `G<A>`, where `G<T>` carries `---extern.jsonschema.name: "{T}G"` | `{ "$ref": "#/…/AG" }`: one named schema per use, the template with `{T}` replaced by `A`'s schema name, and `G`'s schema with `T` replaced by `A` |
+| `type X is G<A>`, `G` as above | `G`'s schema with `T` replaced by `A`, named `X`; every other use of `G<A>` refs `X` |
+| `G<A>`, where `G` carries no name template | `{ "$ref": "#/…/G" }` (the arguments erase) |
 | `pinned<T>` / `unpinned<T>` | `ResourceRef` with `"rev"` required / forbidden (`rev?: null` narrows `Rev`, so `"rev"` can only be absent) |
 | `Resource { fields }` | `Resource` with `"body"` = the fields' schema (firewall) |
 
@@ -3587,9 +3574,10 @@ One read guard sits beside them. On an `intrinsic` resource ([StorageClass](#Sto
 ## D.4 Reads: projection & the POST spillover
 
 ```
-`show` `?include=`/`?omit=`/`?expand=` (or the full `?select=`), and `enumerate` `?where=` + the selector
+`show` `?include=`/`?omit=`/`?expand=` (or the full `?select=`), and `enumerate` `?where=`, `?sort=` + the selector
 params, project onto the query string (the selector lowers to the CLI-matching params; the flat-AND
-Filter lowers to URL-encoded JSON, or an advertised compact dialect), giving a projected read its
+Filter lowers to URL-encoded JSON, or an advertised compact dialect; the `[SortKey]` lowers to
+URL-encoded JSON only), giving a projected read its
 own cacheable URL. When the query string overruns the URL budget, the read MAY re-send under the
 fence as a body-form carrying the `ReadRequest`: where `bodyFormSpill` is advertised a service
 answers `POST` (`/-/enumerate`, `/{id}/-/show`) and MAY answer the draft HTTP `QUERY` method. A body-form

@@ -11,7 +11,7 @@ validation half. It ends with the rulings it needs and a plan for teaching the s
 
 - **The corpus:** the four packages in `specs/src/packages/*/*.lumen.md`, as of #745 + #753.
 - **The scenarios:**
-  - [`bdp-cli.md`](../cli-design/bdp-cli.md) §5–§6 and Appendix B;
+  - [`bdp-cli.md`](../../specs/src/bdp-cli.lumen.md) §5–§6 and Appendix B;
   - [`legacy-beads-cli.md`](../cli-design/legacy-beads-cli.md), "The type-driven write surface";
   - the native `bd` surface the packages describe in prose.
 - **The language side:** Lumen [`metadata.md`](https://github.com/donnabox/lumen/blob/main/docs/spec/src/metadata.md)

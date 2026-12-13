@@ -124,10 +124,19 @@ export async function serveFixture(mutation = "none") {
         "beadtype",
         {
           memberName,
+          about: `The kit's ${memberName} type.`,
           ...(parent ? { refines: { type: parent } } : {}),
           bodySchema: {
             kind: "record",
-            properties: [{ name: "title", type: { kind: "scalar", of: "string" }, required: true }],
+            properties: [
+              {
+                name: "title",
+                type: { kind: "scalar", of: "string" },
+                required: true,
+                about: "A short title.",
+                metadata: { "kit.ui": { label: "Title" } },
+              },
+            ],
             open: true,
           },
           supertypes: parent ? [{ type: parent }] : [],
@@ -156,7 +165,28 @@ export async function serveFixture(mutation = "none") {
       const operation = wrap(
         `sys/packages/stdlib/${name}`,
         "operation",
-        { memberName: name, signature: {}, safe: true },
+        {
+          memberName: name,
+          // A member, its parameters and its return clause carry `about` and `metadata` (#881).
+          about: mutation === "descriptor-about-not-text" ? 42 : `The standard library's ${name}.`,
+          signature: {
+            parameters: [
+              {
+                name: "kitProbe",
+                type: { kind: "scalar", of: "string" },
+                required: false,
+                about: "Never sent by the kit.",
+                metadata: { "kit.ui": { hidden: true } },
+              },
+            ],
+            returns: {
+              about: "The operation's answer.",
+              metadata:
+                mutation === "descriptor-returns-metadata-not-object" ? "x" : { "kit.ui": {} },
+            },
+          },
+          safe: true,
+        },
         "intrinsic",
       );
       if (mutation === "stdlib-on-operations")
@@ -377,7 +407,7 @@ export async function serveFixture(mutation = "none") {
               x = typeof left === "number" && typeof right === "number" ? left : String(left),
               y = typeof left === "number" && typeof right === "number" ? right : String(right),
               n = x < y ? -1 : x > y ? 1 : 0;
-            if (n) return k.order === "desc" ? -n : n;
+            if (n) return k.direction === "desc" ? -n : n;
           }
           return a.id.id < b.id.id ? -1 : a.id.id > b.id.id ? 1 : 0;
         });
@@ -630,6 +660,24 @@ export async function serveFixture(mutation = "none") {
         // GET / is the discovery signpost (ServiceDescriptor), not the collection.
         value = {
           version: mutation === "bad-version" ? "nope" : "0.2.3",
+          // One entry per version spoken, `version` among them (core.lumen.md#SupportedVersion).
+          supportedVersions: [
+            {
+              version: mutation === "supported-versions-without-version" ? "0.2.2" : "0.2.3",
+              spec:
+                mutation === "supported-versions-bad-spec"
+                  ? "core.lumen.md"
+                  : "https://github.com/gastownhall/bdp/blob/main/specs/src/core/core.lumen.md",
+            },
+            ...(mutation === "supported-versions-duplicate"
+              ? [
+                  {
+                    version: "0.2.3",
+                    spec: "https://github.com/gastownhall/bdp/blob/main/specs/src/core/core.lumen.md",
+                  },
+                ]
+              : []),
+          ],
           base: `${origin}/`,
           links: {
             serviceDesc: `${origin}/bdp/openapi`,
@@ -650,11 +698,10 @@ export async function serveFixture(mutation = "none") {
         const fielded = (c) =>
           c.kind === "not" ? fielded(c.condition) : c.kind === "is-type" || Array.isArray(c.field);
         if (!where.every(fielded)) fail();
-        // core enumerate `sort` carries a [SortKey] — `SortKey = { field: root-addressed FieldPath,
-        // direction?: "asc"|"desc" }` (core.lumen#SortKey), NOT stdlib query's `Sort` (which uses
-        // `order`). A first segment outside the nine envelope roots, or a `direction` other than
-        // asc/desc, faults 400 invalid-parameter. The mapping to the shared comparator's `order` key
-        // keeps ONE comparator serving both the stdlib and the core callers.
+        // core enumerate `sort` carries a [SortKey] — `{ field: root-addressed FieldPath,
+        // direction?: "asc"|"desc" }` (core.lumen#SortKey), as stdlib query's `sort` does. A first
+        // segment outside the nine envelope roots, or a `direction` other than asc/desc, faults 400
+        // invalid-parameter.
         let listSort;
         if (url.searchParams.has("sort")) {
           const keys = JSON.parse(url.searchParams.get("sort"));
@@ -664,7 +711,7 @@ export async function serveFixture(mutation = "none") {
             if (k.direction !== undefined && k.direction !== "asc" && k.direction !== "desc")
               fail(400, "invalid-parameter");
           }
-          listSort = keys.map((k) => ({ field: k.field, order: k.direction ?? "asc" }));
+          listSort = keys;
         }
         const selector = url.searchParams.has("select")
           ? JSON.parse(url.searchParams.get("select"))
@@ -688,11 +735,22 @@ export async function serveFixture(mutation = "none") {
           if (!extended) fail(422, "capability-not-supported");
           const found = data.find((r) => r.id.id === id.slice(0, -"/-/revisions".length));
           if (!found) fail(404, "resource-not-found");
+          // An Intrinsic keeps no history (core.lumen.md#StorageClass).
+          if (found.storageClass === "intrinsic" && !mutation.endsWith("intrinsic-has-history"))
+            fail(400, "invalid-parameter");
           value = open(mutation === "extended-history" ? [] : [found], url);
           res.setHeader("Cache-Control", "no-store");
         } else {
           const found = data.find((r) => r.id.id === id);
           if (!found) fail(404, "resource-not-found");
+          // An Intrinsic's rev is a validator, so a show pinned to it is refused, at any rev
+          // (core.lumen.md#StorageClass).
+          if (
+            found.storageClass === "intrinsic" &&
+            url.searchParams.has("revision") &&
+            !mutation.endsWith("intrinsic-pinnable")
+          )
+            fail(400, "invalid-parameter");
           res.setHeader("ETag", '"1"');
           if (req.headers["if-none-match"] === '"1"') {
             res.writeHead(304);

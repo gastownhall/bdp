@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runV02Provider } from "./v02-provider-kit.mjs";
+import { HarnessError, parseJson, stringifyJson } from "./v02-provider-kit/transport.mjs";
 import { serveFixture } from "./test-support/v02-kit-provider.mjs";
 import { capabilities, descriptor, resource } from "./v02-provider-kit/contract.mjs";
 import { condition, validateCondition } from "./v02-provider-kit/evaluate.mjs";
@@ -54,6 +55,41 @@ for (const [mutation, row] of [
     });
     assert.equal(r.obligations.find((x) => x.id === row)?.state, "fail");
   });
+
+// The checker reads an integer beyond 2^53 exactly, as a BigInt from its source text, and writes it
+// back exactly (core.lumen.md#integer: no protocol magnitude bound; core.lumen.md#rep: round-trip
+// fidelity). What a double cannot hold losslessly, it still refuses as a harness error.
+test("the checker carries integers beyond 2^53 exactly, both ways", () => {
+  const read = parseJson(
+    '{"a":9007199254740993,"b":[-123456789012345678901234567890,1e30,12.0e1],"c":1.5,"d":42}',
+  );
+  assert.equal(read.a, 9007199254740993n);
+  assert.deepEqual(read.b, [
+    -123456789012345678901234567890n,
+    1000000000000000000000000000000n,
+    120,
+  ]);
+  assert.equal(read.c, 1.5);
+  assert.equal(read.d, 42);
+  assert.equal(
+    stringifyJson(read),
+    '{"a":9007199254740993,"b":[-123456789012345678901234567890,1000000000000000000000000000000,120],"c":1.5,"d":42}',
+  );
+  for (const text of ["1e400", "9007199254740993.5"])
+    assert.throws(() => parseJson(text), HarnessError, text);
+});
+
+// The unmutated extended fixture passes core.sorting. Without this, a kit and fixture that agree on a
+// wrong key (they once both used `order`; SortKey's member is `direction`, core.lumen#SortKey) pass
+// together while the mutation test above still sees a fail.
+test("the extended fixture passes core.sorting", async () => {
+  const r = await runV02Provider(await serveFixture("extended"), {
+    allowRefusalProbes: true,
+    maxPages: 100,
+  });
+  const row = r.obligations.find((x) => x.id === "core.sorting");
+  assert.equal(row?.state, "pass", row?.reason);
+});
 
 // External regression, reported by Chris Sells (#442 comment 7142885377): core.lumen
 // declares EnumerateCaps.compactFilter: bool (required; it was ListCaps until `list` became
@@ -242,6 +278,66 @@ test("the kit finds the stdlib by its installed operations, with or without a pa
     }
   }
 });
+
+// A package member, a parameter, a Record property and the return clause carry `about` (Markdown)
+// and the last three `metadata` (core.lumen.md#PackageMember, #ParameterDeclaration, #Signature;
+// #881). The kit reads them, and fails one that is not text or not an object.
+for (const [mutation, expected] of [
+  ["none", "pass"],
+  ["descriptor-about-not-text", "fail"],
+  ["descriptor-returns-metadata-not-object", "fail"],
+])
+  test(`core.descriptors reads about, returns and metadata: ${mutation}`, async () => {
+    const f = await serveFixture(mutation);
+    try {
+      const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+      const row = r.obligations.find((x) => x.id === "core.descriptors");
+      assert.equal(row?.state, expected, JSON.stringify(row));
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+// An enumerated Intrinsic is computed, not stored: a show pinned to its rev and `revisions` of it
+// are each 400 invalid-parameter (core.lumen.md#StorageClass). The kit samples it as Core answers
+// it, and fails a scope that pins or keeps history for one.
+for (const [mutation, id, expected] of [
+  ["extended", "core.point-read", "pass"],
+  ["extended", "core.history", "pass"],
+  ["extended-intrinsic-pinnable", "core.point-read", "fail"],
+  ["extended-intrinsic-has-history", "core.history", "fail"],
+])
+  test(`an enumerated Intrinsic is read as Core answers it: ${mutation} ${id}`, async () => {
+    const f = await serveFixture(mutation);
+    try {
+      const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+      const row = r.obligations.find((x) => x.id === id);
+      assert.equal(row?.state, expected, JSON.stringify(row));
+      const failing = r.obligations.filter((x) => x.state === "fail").map((x) => x.id);
+      assert.deepEqual(failing, expected === "fail" ? [id] : []);
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+// ServiceDescriptor.supportedVersions is optional: one SupportedVersion per BDP version the service
+// speaks, `version` among them (core.lumen.md#ServiceDescriptor, core.lumen.md#SupportedVersion).
+for (const [mutation, expected] of [
+  ["none", "pass"],
+  ["supported-versions-without-version", "fail"],
+  ["supported-versions-bad-spec", "fail"],
+  ["supported-versions-duplicate", "fail"],
+])
+  test(`core.discovery reads ServiceDescriptor.supportedVersions: ${mutation}`, async () => {
+    const f = await serveFixture(mutation);
+    try {
+      const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+      const row = r.obligations.find((x) => x.id === "core.discovery");
+      assert.equal(row?.state, expected, JSON.stringify(row));
+    } finally {
+      await f.cleanup();
+    }
+  });
 
 test("checker catches a stdlib advertised but answered only at the short address", async () => {
   const f = await serveFixture("stdlib-short-form");

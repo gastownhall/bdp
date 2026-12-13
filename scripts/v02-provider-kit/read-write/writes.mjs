@@ -8,6 +8,46 @@ export const W = ["core.discovery", "core.discovery.writes", "core.discovery.ver
 const BAD_BODY = ["malformed-request", "invalid-parameter", "validation-failed"];
 const esc = (k) => k.replaceAll("~", "~0").replaceAll("/", "~1");
 
+// A number's exact decimal value, from its JSON text: "1.0", "1e0" and "1" are one value.
+function exactDecimal(text) {
+  const m = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text);
+  if (!m) return undefined;
+  let digits = (m[2] + (m[3] ?? "")).replace(/^0+/, "");
+  let exp = Number(m[4] ?? 0) - (m[3] ?? "").length;
+  if (digits === "") return "0";
+  while (digits.endsWith("0")) {
+    digits = digits.slice(0, -1);
+    exp += 1;
+  }
+  return `${m[1]}${digits}e${exp}`;
+}
+
+// The JSON text of one metadata member of a representation, read from the response bytes:
+// JSON.parse alone would round an integer beyond 2^53 before it could be compared.
+function metadataSource(text, member) {
+  let source;
+  JSON.parse(text, (key, value, context) => {
+    if (key === member && typeof value !== "object") source = context?.source;
+    return value;
+  });
+  return source;
+}
+
+// Serializes a JSON value with every object's members in reverse order and spaced out: the same
+// JSON value as JSON.stringify(value), different bytes.
+function reordered(value) {
+  if (Array.isArray(value)) return `[ ${value.map(reordered).join(" , ")} ]`;
+  if (value !== null && typeof value === "object")
+    return `{ ${Object.keys(value)
+      .reverse()
+      .map((k) => `${JSON.stringify(k)} : ${reordered(value[k])}`)
+      .join(" , ")} }`;
+  return JSON.stringify(value);
+}
+
+const JSON_BODY = { "Content-Type": "application/json" };
+const EXACT = "bdp-conformance-exact";
+
 // The current rev must still be `rev`: a refused write changes nothing.
 export async function unchanged(ctx, id, rev, what) {
   const r = await ctx.get(id);
@@ -346,6 +386,199 @@ export const writeObligations = [
           `put stored a value for the non-settable ${pointer}`,
         );
       }
+    },
+  },
+  {
+    id: "core.write.reserved-roots",
+    needs: W,
+    title:
+      "A write under a reserved root nothing sanctions (sys/packages/, bdp/, and sys/aliases/ without aliases) is refused 400 invalid-parameter: put, patch, delete, and create with a requestedId of either arm",
+    cites: [
+      "core.lumen.md#PathString PathString (WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT: invalid-parameter unless the owning resource sanctions the verb; a create's requestedId, either arm, is covered; nothing under /sys/packages/ is sanctioned; sys/aliases/ only while the scope advertises aliases)",
+      "core.lumen.md#Alias Alias",
+    ],
+    run: async (ctx) => {
+      // Names that plainly belong to this run, so a scope that wrongly accepts one is left with
+      // nothing it cannot tell apart; and what it accepted is deleted again.
+      const token = ctx.fresh("reserved").replaceAll("/", "-");
+      const accepted = [];
+      const refused = async (r, id, what) => {
+        if (r.status >= 200 && r.status < 300) {
+          let created;
+          try {
+            created = JSON.parse(r.text)?.id;
+          } catch {
+            created = undefined;
+          }
+          accepted.push(typeof created === "string" ? created : id);
+        }
+        ctx.fault(r, 400, "invalid-parameter", what);
+      };
+      const body = ctx.writeBody(ctx.body(ctx.text("reserved")));
+      const probes = [
+        [`sys/packages/${token}/member`, "put under sys/packages/, which nothing sanctions"],
+        [`bdp/${token}`, "put under bdp/"],
+      ];
+      if (ctx.caps.scope.aliases === undefined)
+        probes.push([`sys/aliases/${token}`, "put under sys/aliases/ on a scope without aliases"]);
+      try {
+        for (const [id, what] of probes) await refused(await ctx.put(id, body), id, what);
+        // patch and delete are writes too: refused for the root, whether or not anything is there.
+        const id = `sys/packages/${token}/member`;
+        await refused(
+          await ctx.patch(id, [{ op: "add", path: "/body/conformance", value: 1 }]),
+          id,
+          "patch under sys/packages/",
+        );
+        ctx.fault(await ctx.delete(id), 400, "invalid-parameter", "delete under sys/packages/");
+        // A create's requestedId under a reserved root is covered either arm; a scope that does not
+        // offer an arm declines it 400 invalid-parameter too (core.lumen.md#create).
+        if (ctx.caps.core.create.clientProposedId)
+          for (const [kind, value] of [
+            ["exact", `sys/packages/${token}/created`],
+            ["prefix", `sys/packages/${token}/`],
+          ])
+            await refused(
+              await ctx.createRaw(
+                ctx.writeBody(ctx.body(ctx.text("reserved")), { requestedId: { kind, value } }),
+              ),
+              value,
+              `create with a ${kind} requestedId under sys/packages/`,
+            );
+      } finally {
+        for (const id of accepted) await ctx.delete(id).catch(() => undefined);
+      }
+    },
+  },
+  {
+    id: "core.put.exact-scalars",
+    needs: W,
+    title:
+      "A metadata scalar comes back exactly as written (integers at and beyond 2^53, a long decimal, text that normalization or re-encoding would change), or the write is refused 400 validation-failed and changes nothing",
+    cites: [
+      "core.lumen.md#rep rep (ROUND-TRIP FIDELITY: a stored body or metadata value is returned unaltered, an integer's exact magnitude, a string's exact text; a value the scope cannot preserve is refused 400 validation-failed)",
+      "core.lumen.md#integer integer (no protocol-imposed magnitude bound; i64 is a mapping hint)",
+      "core.lumen.md#Metadata Metadata",
+    ],
+    run: async (ctx) => {
+      const created = await ctx.create("exact", ctx.body(ctx.text("exact")));
+      let rev = created.rev;
+      const values = [
+        ["the largest exact double integer", "9007199254740991"],
+        ["the smallest integer a double cannot hold, 2^53 + 1", "9007199254740993"],
+        ["a 30-digit negative integer", "-123456789012345678901234567890"],
+        ["a 36-digit decimal", "3.14159265358979323846264338327950288"],
+        ["a decomposed accent", JSON.stringify("é and é")],
+        ["an astral character", JSON.stringify("\u{1F600} \u{10FFFF}")],
+        ["escapes and separators", JSON.stringify('tab\tquote"back\\slash  ')],
+      ];
+      const head = JSON.stringify(ctx.writeBody(ctx.body(ctx.text("exact")))).slice(0, -1);
+      for (const [what, literal] of values) {
+        const raw = `${head},"metadata":{"${EXACT}":${literal}}}`;
+        const r = await ctx.put(created.id, raw, { headers: JSON_BODY });
+        if (r.status === 400) {
+          ctx.fault(r, 400, "validation-failed", `put of ${what} the scope cannot store exactly`);
+          await unchanged(ctx, created.id, rev, `put of ${what}`);
+          continue;
+        }
+        rev = ctx.okRef(r, `put of ${what}`).rev;
+        // The member's own JSON text is compared: a parse into doubles would hide a rounding.
+        const g = await ctx.get(created.id);
+        requireThat(g.status === 200, `get after the put of ${what} answered ${g.status}`);
+        const got = metadataSource(g.text, EXACT);
+        requireThat(got !== undefined, `The put of ${what} lost the metadata member`);
+        const number = exactDecimal(literal);
+        requireThat(
+          number === undefined
+            ? JSON.parse(got) === JSON.parse(literal)
+            : exactDecimal(got) === number,
+          `The put of ${what} came back altered: sent ${literal}, read ${got}`,
+        );
+      }
+    },
+  },
+  {
+    id: "core.filter.eq-large-integer",
+    // Filtering on an exact integer presupposes the scope stores it exactly, which exact-scalars
+    // checks; a scope that rounds on store fails there, not here.
+    needs: [...W, "core.put.exact-scalars"],
+    title:
+      "An eq filter against a body integer beyond 2^53 matches that exact integer, not its neighbor 2^53",
+    cites: [
+      "core.lumen.md#integer integer (no protocol-imposed magnitude bound; an arbitrary-magnitude integer occurs only inside body or in a filter/eq against a body member)",
+      "core.lumen.md#rep rep (ROUND-TRIP FIDELITY: an integer's exact magnitude; a value the scope cannot preserve is refused 400 validation-failed)",
+      "core.lumen.md#listCondition listCondition (compare eq)",
+    ],
+    run: async (ctx) => {
+      const field = ctx.subject.integerField;
+      applicableIf(
+        field !== undefined,
+        "The subject names no body field that holds an integer (integerField)",
+      );
+      // 2^53 + 1 rounds to 2^53 as a double, so a scope or filter that rounds either value
+      // cannot tell these two resources apart.
+      const beyond = 9007199254740993n;
+      const neighbor = 9007199254740992;
+      const ids = {};
+      for (const [name, value] of [
+        ["eq-beyond", beyond],
+        ["eq-neighbor", neighbor],
+      ]) {
+        const created = await ctx.create(name, ctx.body(ctx.text(name)));
+        const r = await ctx.put(
+          created.id,
+          ctx.writeBody(ctx.body(ctx.text(name), { [field]: value })),
+        );
+        if (r.status === 400) {
+          ctx.fault(r, 400, "validation-failed", `put of ${value} the scope cannot store exactly`);
+          await unchanged(ctx, created.id, created.rev, `put of ${value}`);
+          applicableIf(false, `The scope refuses ${value} in ${field}, so it never filters on it`);
+        }
+        ctx.okRef(r, `put of ${value} in ${field}`);
+        ids[name] = created.id;
+      }
+      for (const [value, want, not] of [
+        [beyond, ids["eq-beyond"], ids["eq-neighbor"]],
+        [neighbor, ids["eq-neighbor"], ids["eq-beyond"]],
+      ]) {
+        const found = (await ctx.enumerate([ctx.eq(["body", field], value)])).map((x) => x.id.id);
+        requireThat(found.includes(want), `An eq filter on ${field} = ${value} missed ${want}`);
+        requireThat(!found.includes(not), `An eq filter on ${field} = ${value} matched ${not}`);
+      }
+    },
+  },
+  {
+    id: "core.put.no-change-json-equality",
+    needs: W,
+    title:
+      "A put whose representation is the current one as a JSON value, with members reordered, whitespace added and numbers re-encoded, keeps the revision",
+    cites: [
+      "core.lumen.md#put put (a write equal AS A JSON VALUE to the current representation changes no state: member order, whitespace and number encoding do not count; it mints no revision and no event)",
+    ],
+    run: async (ctx) => {
+      const metadata = { [`${EXACT}-n`]: 1, [`${EXACT}-o`]: { x: 100, y: "s" } };
+      const text = ctx.text("no-change-json");
+      const created = await ctx.create("no-change-json", ctx.body(text));
+      const set = ctx.okRef(
+        await ctx.put(created.id, ctx.writeBody(ctx.body(text), { metadata })),
+        "put with metadata",
+      );
+      const { rep } = await ctx.read(created.id);
+      const write = ctx.writeBody(rep.body);
+      const raw = reordered(write).replace(
+        /\}\s*$/,
+        `, "metadata" : { "${EXACT}-o" : { "y" : "s" , "x" : 1E2 } , "${EXACT}-n" : 1.0 } }`,
+      );
+      const r = ctx.okRef(
+        await ctx.put(created.id, raw, { headers: JSON_BODY }),
+        "a put equal as a JSON value",
+      );
+      requireThat(
+        r.rev === set.rev,
+        "A put equal to the current representation as a JSON value minted a revision",
+      );
+      const { rep: after } = await ctx.read(created.id);
+      requireThat(after.id.rev === set.rev, "A put equal as a JSON value changed the revision");
     },
   },
   {

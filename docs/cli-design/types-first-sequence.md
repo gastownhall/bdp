@@ -4,7 +4,7 @@ Donna's October 29–30 five-increment sequence supersedes the earlier October 2
 sequence and its temporary custom-instance placeholder. Each increment must work
 as ordinary product functionality before the next is pulled forward. This is an
 acceptance contract, not evidence that a particular executable has passed it.
-The [general canonical CLI](bdp-cli.md) owns shared parsing and operations; the
+The [general canonical CLI](../../specs/src/bdp-cli.lumen.md) owns shared parsing and operations; the
 [Types companion](types-cli.md) owns the Type workflow and presentation. The
 [Types profile](../../specs/profiles/types/types.md) owns interpretation and
 availability semantics.
@@ -101,7 +101,7 @@ therefore has the derived definition as source and an exact base definition
 revision as target, with the source's owned state revised atomically. Preserve
 same-category endpoint requirements and inherited constraints.
 
-The [shared Link CLI](bdp-cli.md#bd-link-create) currently defines its ordinary
+The [shared Link CLI](../../specs/src/bdp-cli.lumen.md#bd-link-create) currently defines its ordinary
 positionals as `SOURCE TARGET`. Its explicit endpoint form for this declaration
 is consequently `--from DERIVED --to BASE`. For an exact known base token, the ordinary command is:
 

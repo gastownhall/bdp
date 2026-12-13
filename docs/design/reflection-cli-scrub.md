@@ -4,7 +4,7 @@ Rachel, 2026-12-05. Companion to [`reflection-beadtype.md`](reflection-beadtype.
 record). This is the "pull together the edits to the three files" deliverable — the routing packet for
 Lydia (core) and Shelly (CLI envelope / gate).
 
-**Scanned:** `specs/src/packs/**` (cli.* usage), `docs/cli-design/bdp-cli.md` §6/§7, and
+**Scanned:** `specs/src/packs/**` (cli.* usage), `specs/src/bdp-cli.lumen.md` §6/§7, and
 `specs/src/core/core.lumen @ eb47128b` (BeadSchema 547, TypeRef 567, authority 224/290–291, Bead 270).
 
 ---
@@ -95,7 +95,7 @@ Donna/Lydia:** confirm `extern.cli.*` as the label and the sequencing. (See refl
 
 ## 4. The three-file edit inventory
 
-### A. `docs/cli-design/bdp-cli.md` — **mine** (§6/§7)
+### A. `specs/src/bdp-cli.lumen.md` — **mine** (§6/§7)
 1. **New §4-equivalent "Type-name grammar"** (or fold into §6): the four-branch resolution + the
    `--authority <url> --type <name>` literal-`TypeRef` bypass + PascalCase→kebab lowering + type-driven
    flag parsing keyed on the param's BeadSchema arm (`Ref`/`Type` take the grammar). Supersedes the

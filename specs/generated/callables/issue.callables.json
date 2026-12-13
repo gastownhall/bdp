@@ -7,27 +7,59 @@
       "safe": true,
       "idempotent": true,
       "cli": "ready",
-      "summary": "Ready work — the CLAIMABLE FRONTIER: issues that are open (closedAt null), unblocked, not deferred",
+      "about": "Ready work — the CLAIMABLE FRONTIER: issues that are open (closedAt null), unblocked, not deferred.",
       "parameters": [
         {
           "name": "type",
           "type": "PathString",
-          "required": false
+          "required": false,
+          "about": "Only issues of this type.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "type"
+              }
+            }
+          }
         },
         {
           "name": "excludeType",
           "type": "PathString",
-          "required": false
+          "required": false,
+          "about": "Leave out issues of this type.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "exclude-type"
+              }
+            }
+          }
         },
         {
           "name": "assignee",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "Only issues assigned to this person.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "a"
+              }
+            }
+          }
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "At most this many.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "n"
+              }
+            }
+          }
         }
       ],
       "returns": "[ rep<Issue> ]",
@@ -35,21 +67,7 @@
         "extern": {
           "cli": {
             "name": "ready",
-            "mount": "/",
-            "parameters": {
-              "type": {
-                "flag": "type"
-              },
-              "excludeType": {
-                "flag": "exclude-type"
-              },
-              "assignee": {
-                "short": "a"
-              },
-              "limit": {
-                "short": "n"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -60,17 +78,19 @@
       "safe": true,
       "idempotent": true,
       "cli": "ready-count",
-      "summary": "Count of ready work (the claimable frontier; see `listReadyWork`)",
+      "about": "Count of ready work (the claimable frontier; see `listReadyWork`). (`issue/ready-count`.)",
       "parameters": [
         {
           "name": "type",
           "type": "PathString",
-          "required": false
+          "required": false,
+          "about": "Only count issues of this type."
         },
         {
           "name": "excludeType",
           "type": "PathString",
-          "required": false
+          "required": false,
+          "about": "Leave out issues of this type."
         }
       ],
       "returns": "integer",
@@ -89,17 +109,33 @@
       "safe": true,
       "idempotent": true,
       "cli": "blocked",
-      "summary": "Blocked issues — open issues with at least one open blocker",
+      "about": "Blocked issues — open issues with at least one open blocker. (`issue/blocked`.)",
       "parameters": [
         {
           "name": "type",
           "type": "PathString",
-          "required": false
+          "required": false,
+          "about": "Only issues of this type.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "type"
+              }
+            }
+          }
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "At most this many.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "n"
+              }
+            }
+          }
         }
       ],
       "returns": "[ rep<Issue> ]",
@@ -107,15 +143,7 @@
         "extern": {
           "cli": {
             "name": "blocked",
-            "mount": "/",
-            "parameters": {
-              "type": {
-                "flag": "type"
-              },
-              "limit": {
-                "short": "n"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -126,12 +154,20 @@
       "safe": true,
       "idempotent": true,
       "cli": "context",
-      "summary": "Work-shaping context for an actor — the standard \"what should I do\" projection",
+      "about": "Work-shaping context for an actor — the standard \"what should I do\" projection. (`issue/context`.)",
       "parameters": [
         {
           "name": "assignee",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "The actor to shape the context for.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "a"
+              }
+            }
+          }
         }
       ],
       "returns": "rep<any>",
@@ -139,12 +175,7 @@
         "extern": {
           "cli": {
             "name": "context",
-            "mount": "/",
-            "parameters": {
-              "assignee": {
-                "short": "a"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -155,7 +186,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "stats",
-      "summary": "Aggregate issue statistics",
+      "about": "Aggregate issue statistics. (`issue/stats`.)",
       "parameters": [],
       "returns": "rep<any>",
       "metadata": {
@@ -173,12 +204,20 @@
       "safe": false,
       "idempotent": false,
       "cli": "claim",
-      "summary": "Claim an issue for the acting principal (the actor rides in provenance, never a parameter)",
+      "about": "Claim an issue for the acting principal (the actor rides in provenance, never a parameter). (`issue/claim`.)",
       "parameters": [
         {
           "name": "issue",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue to claim.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Issue>",
@@ -189,12 +228,7 @@
         "extern": {
           "cli": {
             "name": "claim",
-            "mount": "/",
-            "parameters": {
-              "issue": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -205,12 +239,20 @@
       "safe": false,
       "idempotent": false,
       "cli": "claim-next",
-      "summary": "Claim the next ready issue for the acting principal",
+      "about": "Claim the next ready issue for the acting principal. (`issue/claim-next`.)",
       "parameters": [
         {
           "name": "type",
           "type": "PathString",
-          "required": false
+          "required": false,
+          "about": "Only claim an issue of this type.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "type"
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Issue>",
@@ -221,12 +263,7 @@
         "extern": {
           "cli": {
             "name": "claim-next",
-            "mount": "/",
-            "parameters": {
-              "type": {
-                "flag": "type"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -237,17 +274,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "unclaim",
-      "summary": "Release a claimed issue",
+      "about": "Release a claimed issue. (`issue/unclaim`.)",
       "parameters": [
         {
           "name": "issue",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue to release.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "ifAssignee",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "Release only if this is the current assignee.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "if-assignee"
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Issue>",
@@ -258,15 +311,7 @@
         "extern": {
           "cli": {
             "name": "unclaim",
-            "mount": "/",
-            "parameters": {
-              "issue": {
-                "positional": 0
-              },
-              "ifAssignee": {
-                "flag": "if-assignee"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -277,12 +322,20 @@
       "safe": false,
       "idempotent": false,
       "cli": "heartbeat",
-      "summary": "Refresh the lease/fence on a claimed issue",
+      "about": "Refresh the lease/fence on a claimed issue. (`issue/heartbeat`.)",
       "parameters": [
         {
           "name": "issue",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The claimed issue.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Issue>",
@@ -293,12 +346,7 @@
         "extern": {
           "cli": {
             "name": "heartbeat",
-            "mount": "/",
-            "parameters": {
-              "issue": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -309,22 +357,47 @@
       "safe": false,
       "idempotent": false,
       "cli": "close",
-      "summary": "Close an issue, recording a reason",
+      "about": "Close an issue, recording a reason. (`issue/close`.)",
       "parameters": [
         {
           "name": "issue",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue to close.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "closeReason",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "Why it is closing.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "r",
+                "flag": "reason"
+              }
+            }
+          }
         },
         {
           "name": "force",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Close even when the issue has open children or live blockers — the policy override.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "force"
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Issue>",
@@ -335,19 +408,7 @@
         "extern": {
           "cli": {
             "name": "close",
-            "mount": "/",
-            "parameters": {
-              "issue": {
-                "positional": 0
-              },
-              "closeReason": {
-                "short": "r",
-                "flag": "reason"
-              },
-              "force": {
-                "flag": "force"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -358,17 +419,34 @@
       "safe": false,
       "idempotent": false,
       "cli": "reopen",
-      "summary": "Reopen a closed issue, recording a reason",
+      "about": "Reopen a closed issue, recording a reason. (`issue/reopen`.)",
       "parameters": [
         {
           "name": "issue",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue to reopen.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "reason",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "Why it is reopening.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "r",
+                "flag": "reason"
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Issue>",
@@ -379,16 +457,7 @@
         "extern": {
           "cli": {
             "name": "reopen",
-            "mount": "/",
-            "parameters": {
-              "issue": {
-                "positional": 0
-              },
-              "reason": {
-                "short": "r",
-                "flag": "reason"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -399,12 +468,20 @@
       "safe": false,
       "idempotent": false,
       "cli": "advance",
-      "summary": "Advance a molecule/workflow step on an issue",
+      "about": "Advance a molecule/workflow step on an issue. (`issue/advance`.)",
       "parameters": [
         {
           "name": "issue",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The molecule to advance.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Issue>",
@@ -415,12 +492,7 @@
         "extern": {
           "cli": {
             "name": "advance",
-            "mount": "/",
-            "parameters": {
-              "issue": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -431,17 +503,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "defer",
-      "summary": "Defer an issue out of ready work until a time (or indefinitely) — a lifecycle verb that sets `deferUntil`",
+      "about": "Defer an issue out of ready work until a time (or indefinitely) — a lifecycle verb that sets `deferUntil`.",
       "parameters": [
         {
           "name": "issue",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue to defer.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "until",
           "type": "Timestamp",
-          "required": false
+          "required": false,
+          "about": "When it returns to ready work; omit it to defer indefinitely.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Issue>",
@@ -449,15 +537,7 @@
         "extern": {
           "cli": {
             "name": "defer",
-            "mount": "/",
-            "parameters": {
-              "issue": {
-                "positional": 0
-              },
-              "until": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -468,12 +548,13 @@
       "safe": false,
       "idempotent": false,
       "cli": "reclaim",
-      "summary": "Reclaim issues whose lease has expired",
+      "about": "Reclaim issues whose lease has expired. (`issue/reclaim`.)",
       "parameters": [
         {
           "name": "where",
           "type": "Filter",
-          "required": false
+          "required": false,
+          "about": "Only reclaim issues matching this filter."
         }
       ],
       "returns": "[ rep<Issue> ]",
@@ -492,17 +573,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "comment",
-      "summary": "Add a comment — writes a stdlib `Comment` annotation ([[stdlib.lumen#Comment]]) targeting the issue (rev-neutral)",
+      "about": "Add a comment — writes a stdlib `Comment` annotation ([[stdlib.lumen#Comment]]) targeting the issue (rev-neutral).",
       "parameters": [
         {
           "name": "issue",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue to comment on.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "body",
           "type": "text",
-          "required": true
+          "required": true,
+          "about": "The comment text (or read it from `-f FILE`).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Comment>",
@@ -510,15 +607,7 @@
         "extern": {
           "cli": {
             "name": "comment",
-            "mount": "/",
-            "parameters": {
-              "issue": {
-                "positional": 0
-              },
-              "body": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -529,27 +618,31 @@
       "safe": false,
       "idempotent": false,
       "cli": "metadata compare-and-set",
-      "summary": "Compare-and-set a metadata value under optimistic concurrency",
+      "about": "Compare-and-set a metadata value under optimistic concurrency. (`issue/metadata/compare-and-set`.)",
       "parameters": [
         {
           "name": "issue",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue whose metadata to set."
         },
         {
           "name": "key",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "The metadata key."
         },
         {
           "name": "expected",
           "type": "any",
-          "required": false
+          "required": false,
+          "about": "The value the caller expects the key to hold now; absent means the key is unset."
         },
         {
           "name": "value",
           "type": "any",
-          "required": true
+          "required": true,
+          "about": "The new value."
         }
       ],
       "returns": "rep<Issue>",
@@ -571,17 +664,19 @@
       "safe": false,
       "idempotent": false,
       "cli": "purge",
-      "summary": "Sweep closed/stale issues — the prune/purge batch (differs only in tier defaults)",
+      "about": "Sweep closed/stale issues — the prune/purge batch (differs only in tier defaults). (`issue/purge`, `issue/prune`.)",
       "parameters": [
         {
           "name": "tier",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "Which tier to sweep."
         },
         {
           "name": "dryRun",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Report what would be swept without sweeping it."
         }
       ],
       "returns": "ImportReport",
@@ -590,7 +685,7 @@
           "cli": {
             "name": "purge",
             "aliases": [
-              "prune"
+              "/prune"
             ],
             "mount": "/"
           }
@@ -603,27 +698,60 @@
       "safe": false,
       "idempotent": false,
       "cli": "dep add",
-      "summary": "Add a dependency edge — creates a Dependency resource (default type `Blocks`); fails if one exists",
+      "about": "Add a dependency edge — creates a Dependency resource (default type `Blocks`); fails if one exists.",
       "parameters": [
         {
           "name": "source",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The dependent, blocked issue.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "target",
           "type": "ref<resource>",
-          "required": true
+          "required": true,
+          "about": "What it depends on: the blocker.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         },
         {
           "name": "type",
           "type": "PathString",
-          "required": false
+          "required": false,
+          "about": "The concrete dependency type; `Blocks` by default.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "t",
+                "flag": "type"
+              }
+            }
+          }
         },
         {
           "name": "threadId",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "The conversation grouping.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "hidden": true
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Dependency>",
@@ -634,22 +762,7 @@
         "extern": {
           "cli": {
             "name": "dep add",
-            "mount": "/",
-            "parameters": {
-              "source": {
-                "positional": 0
-              },
-              "target": {
-                "positional": 1
-              },
-              "type": {
-                "short": "t",
-                "flag": "type"
-              },
-              "threadId": {
-                "hidden": true
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -660,17 +773,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "dep remove",
-      "summary": "Remove a dependency edge — DELETES (tombstones) the Dependency resource, identified by its `(source, target)` pair",
+      "about": "Remove a dependency edge — DELETES (tombstones) the Dependency resource, identified by its `(source, target)` pair.",
       "parameters": [
         {
           "name": "source",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The dependent issue.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "target",
           "type": "ref<resource>",
-          "required": true
+          "required": true,
+          "about": "What it depended on.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "Rev",
@@ -678,15 +807,7 @@
         "extern": {
           "cli": {
             "name": "dep remove",
-            "mount": "/",
-            "parameters": {
-              "source": {
-                "positional": 0
-              },
-              "target": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -697,17 +818,34 @@
       "safe": true,
       "idempotent": true,
       "cli": "dep edges",
-      "summary": "The dependency edges of an issue — the Dependency resources on a source",
+      "about": "The dependency edges of an issue — the Dependency resources on a source. (`issue/dep/edges`.)",
       "parameters": [
         {
           "name": "source",
           "type": "ref<Issue>",
-          "required": false
+          "required": false,
+          "about": "The issue whose edges to list.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "type",
           "type": "PathString",
-          "required": false
+          "required": false,
+          "about": "Only edges of this type.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "t",
+                "flag": "type"
+              }
+            }
+          }
         }
       ],
       "returns": "[ rep<Dependency> ]",
@@ -715,16 +853,7 @@
         "extern": {
           "cli": {
             "name": "dep edges",
-            "mount": "/",
-            "parameters": {
-              "source": {
-                "positional": 0
-              },
-              "type": {
-                "short": "t",
-                "flag": "type"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -735,17 +864,19 @@
       "safe": true,
       "idempotent": true,
       "cli": "dep count",
-      "summary": "Count dependency edges",
+      "about": "Count dependency edges. (`issue/dep/count`.)",
       "parameters": [
         {
           "name": "source",
           "type": "ref<Issue>",
-          "required": false
+          "required": false,
+          "about": "Only edges from this issue."
         },
         {
           "name": "type",
           "type": "PathString",
-          "required": false
+          "required": false,
+          "about": "Only edges of this type."
         }
       ],
       "returns": "integer",
@@ -764,17 +895,34 @@
       "safe": true,
       "idempotent": true,
       "cli": "dep list",
-      "summary": "Related issues — the targets reached from a source across the dependency relations",
+      "about": "Related issues — the targets reached from a source across the dependency relations. (`issue/dep/list`.)",
       "parameters": [
         {
           "name": "source",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue to start from.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "type",
           "type": "PathString",
-          "required": false
+          "required": false,
+          "about": "Only follow edges of this type.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "t",
+                "flag": "type"
+              }
+            }
+          }
         }
       ],
       "returns": "[ rep<Issue> ]",
@@ -782,16 +930,7 @@
         "extern": {
           "cli": {
             "name": "dep list",
-            "mount": "/",
-            "parameters": {
-              "source": {
-                "positional": 0
-              },
-              "type": {
-                "short": "t",
-                "flag": "type"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -802,17 +941,34 @@
       "safe": true,
       "idempotent": true,
       "cli": "dep tree",
-      "summary": "The dependency tree from a root — the transitive closure over the hard-blocking subgraph",
+      "about": "The dependency tree from a root — the transitive closure over the hard-blocking subgraph.",
       "parameters": [
         {
           "name": "root",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue to start from.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "maxDepth",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "How deep to walk.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "d",
+                "flag": "max-depth"
+              }
+            }
+          }
         }
       ],
       "returns": "[ rep<Issue> ]",
@@ -820,16 +976,7 @@
         "extern": {
           "cli": {
             "name": "dep tree",
-            "mount": "/",
-            "parameters": {
-              "root": {
-                "positional": 0
-              },
-              "maxDepth": {
-                "short": "d",
-                "flag": "max-depth"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -840,7 +987,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "dep cycles",
-      "summary": "Dependency cycles — the reported blocking cycles",
+      "about": "Dependency cycles — the reported blocking cycles.",
       "parameters": [],
       "returns": "[ [ rep<Issue> ] ]",
       "metadata": {
@@ -858,12 +1005,20 @@
       "safe": true,
       "idempotent": true,
       "cli": "blocking-annotations",
-      "summary": "Blocking annotations — the open blockers that make issues blocked",
+      "about": "Blocking annotations — the open blockers that make issues blocked. (`issue/blocking-annotations`.)",
       "parameters": [
         {
           "name": "issue",
           "type": "ref<Issue>",
-          "required": false
+          "required": false,
+          "about": "Only the blockers of this issue.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "issue"
+              }
+            }
+          }
         }
       ],
       "returns": "[ rep<Dependency> ]",
@@ -871,12 +1026,7 @@
         "extern": {
           "cli": {
             "name": "blocking-annotations",
-            "mount": "/",
-            "parameters": {
-              "issue": {
-                "flag": "issue"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -885,11 +1035,14 @@
   "types": [
     {
       "type": "Issue",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "properties": {
-              "title": {
+      "about": "Issue — a unit of work.",
+      "properties": [
+        {
+          "name": "title",
+          "about": "The issue's one-line title; required, 1–255 characters.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "positional": 0,
                 "filters": [
                   {
@@ -901,8 +1054,16 @@
                     "arm": "matches"
                   }
                 ]
-              },
-              "status": {
+              }
+            }
+          }
+        },
+        {
+          "name": "status",
+          "about": "A free, provider-configured status label such as `open` or `in_progress`.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "s",
                 "default": "open",
                 "filters": [
@@ -913,8 +1074,16 @@
                     "op": "in"
                   }
                 ]
-              },
-              "priority": {
+              }
+            }
+          }
+        },
+        {
+          "name": "priority",
+          "about": "0 (P0, the highest) to 4; never absent, and 2 by default on the CLI.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "p",
                 "default": 2,
                 "filters": [
@@ -935,8 +1104,16 @@
                     "op": "le"
                   }
                 ]
-              },
-              "description": {
+              }
+            }
+          }
+        },
+        {
+          "name": "description",
+          "about": "The body of the issue.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "d",
                 "filters": [
                   {
@@ -948,19 +1125,51 @@
                     "arm": "missing"
                   }
                 ]
-              },
-              "acceptanceCriteria": {
+              }
+            }
+          }
+        },
+        {
+          "name": "acceptanceCriteria",
+          "about": "What must be true for the issue to be done.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "flag": "acceptance"
-              },
-              "notes": {
+              }
+            }
+          }
+        },
+        {
+          "name": "design",
+          "about": "Design notes."
+        },
+        {
+          "name": "notes",
+          "about": "Free working notes.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "filters": [
                   {
                     "flag": "notes-contains",
                     "arm": "matches"
                   }
                 ]
-              },
-              "assignee": {
+              }
+            }
+          }
+        },
+        {
+          "name": "owner",
+          "about": "Who owns the issue, as a native human string, not a BDP ref."
+        },
+        {
+          "name": "assignee",
+          "about": "Who is working the issue, as a native human string, not a BDP ref.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "a",
                 "filters": [
                   {
@@ -974,12 +1183,28 @@
                     "arm": "missing"
                   }
                 ]
-              },
-              "estimatedMinutes": {
+              }
+            }
+          }
+        },
+        {
+          "name": "estimatedMinutes",
+          "about": "The estimated effort in minutes.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "e",
                 "flag": "estimate"
-              },
-              "specId": {
+              }
+            }
+          }
+        },
+        {
+          "name": "specId",
+          "about": "The specification this issue implements.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "flag": "spec-id",
                 "filters": [
                   {
@@ -988,8 +1213,16 @@
                     "op": "eq"
                   }
                 ]
-              },
-              "externalRef": {
+              }
+            }
+          }
+        },
+        {
+          "name": "externalRef",
+          "about": "A reference into an external tracker.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "flag": "external-ref",
                 "filters": [
                   {
@@ -1002,8 +1235,24 @@
                     "arm": "matches"
                   }
                 ]
-              },
-              "closedAt": {
+              }
+            }
+          }
+        },
+        {
+          "name": "sourceSystem",
+          "about": "The adapter or system a cross-system import came through (native federation origin)."
+        },
+        {
+          "name": "startedAt",
+          "about": "When work started; set by `claimIssue`."
+        },
+        {
+          "name": "closedAt",
+          "about": "When the issue closed; null while it is open. This is the canonical closed signal.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "filters": [
                   {
                     "flag": "closed-after",
@@ -1016,8 +1265,20 @@
                     "op": "lt"
                   }
                 ]
-              },
-              "deferUntil": {
+              }
+            }
+          }
+        },
+        {
+          "name": "closeReason",
+          "about": "Why the issue closed."
+        },
+        {
+          "name": "deferUntil",
+          "about": "Hide the issue from ready work until this time.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "flag": "defer",
                 "filters": [
                   {
@@ -1035,8 +1296,16 @@
                     "arm": "has"
                   }
                 ]
-              },
-              "dueAt": {
+              }
+            }
+          }
+        },
+        {
+          "name": "dueAt",
+          "about": "When the issue is due.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "flag": "due",
                 "filters": [
                   {
@@ -1050,8 +1319,16 @@
                     "op": "lt"
                   }
                 ]
-              },
-              "pinned": {
+              }
+            }
+          }
+        },
+        {
+          "name": "pinned",
+          "about": "Marks a persistent context marker rather than a work item.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "filters": [
                   {
                     "flag": "pinned",
@@ -1062,8 +1339,64 @@
               }
             }
           }
+        },
+        {
+          "name": "isBlocked",
+          "about": "Computed: the issue is the source of an open hard-blocking edge whose target (the blocker) is unclosed."
+        },
+        {
+          "name": "blockedByCount",
+          "about": "Computed: how many such blockers there are."
+        },
+        {
+          "name": "labels",
+          "about": "Computed: the `Label` annotations whose `target` is this issue."
+        },
+        {
+          "name": "comments",
+          "about": "Computed: the `Comment` annotations whose `target` is this issue, ordered by `(createdAt, id)`."
+        },
+        {
+          "name": "dependencies",
+          "about": "Computed: the `Dependency` edges whose source is this issue."
+        },
+        {
+          "name": "createdBy",
+          "about": "Computed: the create actor, projected from provenance; never authored."
+        },
+        {
+          "name": "updatedAt",
+          "about": "Computed: the current revision's `provenance.committedAt`, the last-write time; never authored."
+        },
+        {
+          "name": "closedBySession",
+          "about": "Read-only: the session that closed the issue."
+        },
+        {
+          "name": "arrivalSeq",
+          "about": "Read-only: the commit-ordered create sequence, for ephemeral-plane rows."
+        },
+        {
+          "name": "leaseExpiresAt",
+          "about": "Read-only: when the current claim lease expires; absent when unclaimed."
+        },
+        {
+          "name": "heartbeatAt",
+          "about": "Read-only: the last heartbeat on the current claim."
+        },
+        {
+          "name": "leaseGrantedNode",
+          "about": "Read-only: the node that granted the current lease."
+        },
+        {
+          "name": "compactionLevel",
+          "about": "Read-only: how many times the issue has been compacted."
+        },
+        {
+          "name": "compactedAt",
+          "about": "Read-only: when the issue was last compacted."
         }
-      }
+      ]
     }
   ]
 }

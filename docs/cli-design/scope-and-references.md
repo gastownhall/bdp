@@ -89,7 +89,7 @@ bdp link show task-42 --properties-only
 bdp link show https://work.example/acme/task-42
 ```
 
-These commands cannot silently succeed on a Bead simply because a body is absent or properties resemble Link fields. Core HEAD/conditional-read semantics and exact revision selection remain distinct. Their CLI flags are [deferred](bdp-cli.md#deferred-http-read-conditions-and-metadata); this example selects no HTTP flag grammar or new Type/History lifecycle command.
+These commands cannot silently succeed on a Bead simply because a body is absent or properties resemble Link fields. Core HEAD/conditional-read semantics and exact revision selection remain distinct. Their CLI flags are [deferred](../../specs/src/bdp-cli.lumen.md#deferred-http-read-conditions-and-metadata); this example selects no HTTP flag grammar or new Type/History lifecycle command.
 
 ## Discover inventories and operations
 

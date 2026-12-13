@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { HarnessError, NotApplicable, Violation, requireThat } from "./errors.mjs";
-import { idPath, mediaType, parseJson } from "./http.mjs";
+import { idPath, mediaType, parseJson, stringifyJson } from "./http.mjs";
 import * as shape from "./contract.mjs";
 
 // The changefeed's events are read with `pull` at the action fence; the bare channel is its
@@ -41,6 +41,9 @@ export const defaultSubject = {
   // A write that commits two resources together: a body whose `field` is `prefix` + a name also
   // binds sys/aliases/<name> in the same commit. Absent: core.transaction.shared is not applicable.
   claim: { field: "url", prefix: "/" },
+  // A body field that may hold an integer of any magnitude, for the eq filter on an integer beyond
+  // 2^53. Absent: core.filter.eq-large-integer is not applicable.
+  integerField: "count",
 };
 
 const subjectKeys = [
@@ -54,6 +57,7 @@ const subjectKeys = [
   "computedPointers",
   "call",
   "claim",
+  "integerField",
 ];
 
 // A subject states what the scope's type needs; nothing is inherited from the fixture's subject
@@ -239,7 +243,7 @@ export function createContext({ http, subject, concurrency, maxPages }) {
   ) =>
     ctx.request("PATCH", idPath(id), {
       body:
-        contentType === null ? new TextEncoder().encode(JSON.stringify(ops)) : JSON.stringify(ops),
+        contentType === null ? new TextEncoder().encode(stringifyJson(ops)) : stringifyJson(ops),
       headers: contentType === null ? headers : { "Content-Type": contentType, ...headers },
       query,
     });
@@ -333,7 +337,7 @@ export function createContext({ http, subject, concurrency, maxPages }) {
     (
       await ctx.opened(
         "-/enumerate",
-        { where: where === undefined ? undefined : JSON.stringify(where), ...extra },
+        { where: where === undefined ? undefined : stringifyJson(where), ...extra },
         { what: "enumerate" },
       )
     ).items;

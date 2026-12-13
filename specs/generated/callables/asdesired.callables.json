@@ -7,32 +7,45 @@
       "safe": true,
       "idempotent": true,
       "cli": "show",
-      "summary": "Show resources",
+      "about": "Show resources.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "refs",
           "type": "[ ref<any> ]",
-          "required": false
+          "required": false,
+          "about": "The ids, from the positional arguments and each `--id`.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0,
+                "flag": "id"
+              }
+            }
+          }
         },
         {
           "name": "current",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Show the caller's current issue instead: in progress and assigned to them, else hooked to them."
         },
         {
           "name": "asOf",
           "type": "Rev",
-          "required": false
+          "required": false,
+          "about": "Read each resource as it was at this revision."
         },
         {
           "name": "select",
           "type": "selector",
-          "required": false
+          "required": false,
+          "about": "Projects each resource. The selector flags and the text selector send it (G3)."
         }
       ],
       "returns": "ShowResult",
@@ -40,16 +53,10 @@
         "extern": {
           "cli": {
             "aliases": [
-              "view"
+              "/view"
             ],
             "name": "show",
-            "mount": "/",
-            "parameters": {
-              "refs": {
-                "positional": 0,
-                "flag": "id"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -60,32 +67,54 @@
       "safe": true,
       "idempotent": true,
       "cli": "list",
-      "summary": "List resources",
+      "about": "List resources.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
         },
         {
           "name": "sort",
           "type": "[ SortKey ]",
-          "required": false
+          "required": false,
+          "about": "Sort keys, primary first."
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "The most resources in the reply.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "n",
+                "default": 50
+              }
+            }
+          }
         },
         {
           "name": "select",
           "type": "selector",
-          "required": false
+          "required": false,
+          "about": "Projects each resource. The selector flags and the text selector send it (G3)."
         }
       ],
       "returns": "ResourcePage",
@@ -93,18 +122,7 @@
         "extern": {
           "cli": {
             "name": "list",
-            "mount": "/",
-            "parameters": {
-              "where": {
-                "filters": {
-                  "from": "issue/Issue"
-                }
-              },
-              "limit": {
-                "short": "n",
-                "default": 50
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -115,37 +133,65 @@
       "safe": true,
       "idempotent": true,
       "cli": "query",
-      "summary": "Query resources using a simple query language",
+      "about": "Query resources using a simple query language.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "q",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "The expression, in the query language, as typed. The service parses it.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "sort",
           "type": "[ SortKey ]",
-          "required": false
+          "required": false,
+          "about": "Sort keys, primary first."
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "The most resources in the reply.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "n",
+                "default": 50
+              }
+            }
+          }
         },
         {
           "name": "all",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Include closed resources even when the expression does not test status or close time.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "a"
+              }
+            }
+          }
         },
         {
           "name": "select",
           "type": "selector",
-          "required": false
+          "required": false,
+          "about": "Projects each resource. The selector flags and the text selector send it (G3)."
         }
       ],
       "returns": "ResourcePage",
@@ -153,19 +199,7 @@
         "extern": {
           "cli": {
             "name": "query",
-            "mount": "/",
-            "parameters": {
-              "q": {
-                "positional": 0
-              },
-              "limit": {
-                "short": "n",
-                "default": 50
-              },
-              "all": {
-                "short": "a"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -176,22 +210,34 @@
       "safe": true,
       "idempotent": true,
       "cli": "count",
-      "summary": "Count resources matching filters",
+      "about": "Count resources matching filters.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
         },
         {
           "name": "groupBy",
           "type": "FieldPath",
-          "required": false
+          "required": false,
+          "about": "Group the count by the value at this field (`--by-*`)."
         }
       ],
       "returns": "ResourceCount",
@@ -199,14 +245,7 @@
         "extern": {
           "cli": {
             "name": "count",
-            "mount": "/",
-            "parameters": {
-              "where": {
-                "filters": {
-                  "from": "issue/Issue"
-                }
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -217,220 +256,80 @@
       "safe": false,
       "idempotent": false,
       "cli": "create",
-      "summary": "Create a new issue (or batch from markdown/graph JSON)",
+      "about": "Create a new issue (or batch from markdown/graph JSON).",
       "parameters": [
         {
           "name": "title",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "The title.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0,
+                "flag": "title"
+              }
+            }
+          }
         },
         {
           "name": "acceptance",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "Acceptance criteria."
         },
         {
           "name": "allowEmptyDescription",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Allow empty description input from stdin or file."
         },
         {
           "name": "appendNotes",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "Append to existing notes (with newline separator)."
         },
         {
           "name": "assignee",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "Assignee.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "a"
+              }
+            }
+          }
         },
         {
           "name": "context",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "Additional context for the issue."
         },
         {
           "name": "defer",
           "type": "Timestamp",
-          "required": false
+          "required": false,
+          "about": "Defer until date (issue hidden from bd ready until then).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "hidden": true
+              }
+            }
+          }
         },
         {
           "name": "description",
           "type": "text",
-          "required": false
-        },
-        {
-          "name": "design",
-          "type": "text",
-          "required": false
-        },
-        {
-          "name": "due",
-          "type": "Timestamp",
-          "required": false
-        },
-        {
-          "name": "ephemeral",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "estimate",
-          "type": "integer",
-          "required": false
-        },
-        {
-          "name": "eventActor",
-          "type": "text",
-          "required": false
-        },
-        {
-          "name": "eventCategory",
-          "type": "text",
-          "required": false
-        },
-        {
-          "name": "eventPayload",
-          "type": "text",
-          "required": false
-        },
-        {
-          "name": "eventTarget",
-          "type": "text",
-          "required": false
-        },
-        {
-          "name": "externalRef",
-          "type": "string",
-          "required": false
-        },
-        {
-          "name": "file",
-          "type": "string",
-          "required": false
-        },
-        {
-          "name": "force",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "labels",
-          "type": "[ string ]",
-          "required": false
-        },
-        {
-          "name": "metadata",
-          "type": "Metadata",
-          "required": false
-        },
-        {
-          "name": "molType",
-          "type": "MolType",
-          "required": false
-        },
-        {
-          "name": "noHistory",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "noInheritLabels",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "notes",
-          "type": "text",
-          "required": false
-        },
-        {
-          "name": "parent",
-          "type": "ref<Issue>",
-          "required": false
-        },
-        {
-          "name": "priority",
-          "type": "Priority",
-          "required": false
-        },
-        {
-          "name": "repo",
-          "type": "string",
-          "required": false
-        },
-        {
-          "name": "silent",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "skills",
-          "type": "[ text ]",
-          "required": false
-        },
-        {
-          "name": "specId",
-          "type": "string",
-          "required": false
-        },
-        {
-          "name": "status",
-          "type": "IssueStatus",
-          "required": false
-        },
-        {
-          "name": "storageClass",
-          "type": "\"versioned\" | \"unversioned\" | \"ephemeral\"",
-          "required": false
-        },
-        {
-          "name": "type",
-          "type": "IssueType",
-          "required": false
-        },
-        {
-          "name": "validate",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "waitsFor",
-          "type": "ref<Issue>",
-          "required": false
-        },
-        {
-          "name": "waitsForGate",
-          "type": "\"all-children\" | \"any-children\"",
-          "required": false
-        },
-        {
-          "name": "wispType",
-          "type": "WispType",
-          "required": false
-        }
-      ],
-      "returns": "rep<any>",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "aliases": [
-              "new"
-            ],
-            "name": "create",
-            "mount": "/",
-            "parameters": {
-              "title": {
-                "positional": 0,
-                "flag": "title"
-              },
-              "assignee": {
-                "short": "a"
-              },
-              "defer": {
-                "hidden": true
-              },
-              "description": {
+          "required": false,
+          "about": "Issue description.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "d",
                 "source": {
                   "file": "body-file",
@@ -441,40 +340,264 @@
                   "body",
                   "message"
                 ]
-              },
-              "design": {
+              }
+            }
+          }
+        },
+        {
+          "name": "design",
+          "type": "text",
+          "required": false,
+          "about": "Design notes.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "source": {
                   "file": "design-file"
                 },
                 "flag": "design"
-              },
-              "estimate": {
+              }
+            }
+          }
+        },
+        {
+          "name": "due",
+          "type": "Timestamp",
+          "required": false,
+          "about": "Due date/time."
+        },
+        {
+          "name": "ephemeral",
+          "type": "bool",
+          "required": false,
+          "about": "Create as ephemeral (short-lived, subject to TTL compaction)."
+        },
+        {
+          "name": "estimate",
+          "type": "integer",
+          "required": false,
+          "about": "Time estimate in minutes (e.g., 60 for 1 hour).",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "e"
-              },
-              "file": {
+              }
+            }
+          }
+        },
+        {
+          "name": "eventActor",
+          "type": "text",
+          "required": false,
+          "about": "Entity URI who caused this event (requires --type=event)."
+        },
+        {
+          "name": "eventCategory",
+          "type": "text",
+          "required": false,
+          "about": "Event category (e.g., patrol.muted, agent.started) (requires --type=event)."
+        },
+        {
+          "name": "eventPayload",
+          "type": "text",
+          "required": false,
+          "about": "Event-specific JSON data (requires --type=event)."
+        },
+        {
+          "name": "eventTarget",
+          "type": "text",
+          "required": false,
+          "about": "Entity URI or bead ID affected (requires --type=event)."
+        },
+        {
+          "name": "externalRef",
+          "type": "string",
+          "required": false,
+          "about": "External reference (e.g., 'gh-9', 'jira-ABC', Linear URL)."
+        },
+        {
+          "name": "file",
+          "type": "string",
+          "required": false,
+          "about": "Create one issue per ## heading (### fields attach to that issue).",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "f"
-              },
-              "labels": {
+              }
+            }
+          }
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "required": false,
+          "about": "Force creation even if prefix doesn't match database prefix."
+        },
+        {
+          "name": "labels",
+          "type": "[ string ]",
+          "required": false,
+          "about": "Labels (comma-separated).",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "l",
                 "aliases": [
                   "label"
                 ]
-              },
-              "priority": {
+              }
+            }
+          }
+        },
+        {
+          "name": "metadata",
+          "type": "Metadata",
+          "required": false,
+          "about": "Set custom metadata (JSON object, or @file.json to read from file)."
+        },
+        {
+          "name": "molType",
+          "type": "MolType",
+          "required": false,
+          "about": "Molecule type: swarm (multi-agent), patrol (recurring ops), work (default)."
+        },
+        {
+          "name": "noHistory",
+          "type": "bool",
+          "required": false,
+          "about": "Skip Dolt commit history without making GC-eligible (for permanent agent beads)."
+        },
+        {
+          "name": "noInheritLabels",
+          "type": "bool",
+          "required": false,
+          "about": "Don't inherit labels from parent issue."
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "about": "Notes."
+        },
+        {
+          "name": "parent",
+          "type": "ref<Issue>",
+          "required": false,
+          "about": "Parent issue ID for hierarchical child (e.g., 'bd-a3f8e9')."
+        },
+        {
+          "name": "priority",
+          "type": "Priority",
+          "required": false,
+          "about": "Priority (0-4 or P0-P4, 0=highest).",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "p",
                 "default": 2
-              },
-              "status": {
+              }
+            }
+          }
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "required": false,
+          "about": "Target repository for issue (overrides auto-routing)."
+        },
+        {
+          "name": "silent",
+          "type": "bool",
+          "required": false,
+          "about": "Output only the issue ID (for scripting)."
+        },
+        {
+          "name": "skills",
+          "type": "[ text ]",
+          "required": false,
+          "about": "Required skills for this issue."
+        },
+        {
+          "name": "specId",
+          "type": "string",
+          "required": false,
+          "about": "Link to specification document."
+        },
+        {
+          "name": "status",
+          "type": "IssueStatus",
+          "required": false,
+          "about": "Initial status.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "s"
-              },
-              "type": {
+              }
+            }
+          }
+        },
+        {
+          "name": "storageClass",
+          "type": "\"versioned\" | \"unversioned\" | \"ephemeral\"",
+          "required": false,
+          "about": "Storage class: versioned, unversioned, or ephemeral (default: storage-class.<type> config, else versioned)."
+        },
+        {
+          "name": "type",
+          "type": "IssueType",
+          "required": false,
+          "about": "Issue type (bug|feature|task|epic|chore|decision|spike|story|milestone).",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "t",
                 "default": "task"
-              },
-              "waitsForGate": {
+              }
+            }
+          }
+        },
+        {
+          "name": "validate",
+          "type": "bool",
+          "required": false,
+          "about": "Validate description contains required sections for issue type."
+        },
+        {
+          "name": "waitsFor",
+          "type": "ref<Issue>",
+          "required": false,
+          "about": "Spawner issue ID to wait for (creates waits-for dependency for fanout gate)."
+        },
+        {
+          "name": "waitsForGate",
+          "type": "\"all-children\" | \"any-children\"",
+          "required": false,
+          "about": "Gate type: all-children (wait for all) or any-children (wait for first).",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "default": "all-children"
               }
             }
+          }
+        },
+        {
+          "name": "wispType",
+          "type": "WispType",
+          "required": false,
+          "about": "Wisp type for TTL-based compaction: heartbeat, ping, patrol, gc_report, recovery, error, escalation."
+        }
+      ],
+      "returns": "rep<any>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "aliases": [
+              "/new"
+            ],
+            "name": "create",
+            "mount": "/"
           }
         }
       }
@@ -485,209 +608,107 @@
       "safe": false,
       "idempotent": false,
       "cli": "update",
-      "summary": "Update one or more issues",
+      "about": "Update one or more issues.",
       "parameters": [
         {
           "name": "refs",
           "type": "[ ref<any> ]",
-          "required": false
+          "required": false,
+          "about": "The id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "acceptance",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "Acceptance criteria.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "aliases": [
+                  "acceptance-criteria"
+                ]
+              }
+            }
+          }
         },
         {
           "name": "addLabel",
           "type": "[ string ]",
-          "required": false
+          "required": false,
+          "about": "Add labels (repeatable).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "l"
+              }
+            }
+          }
         },
         {
           "name": "allowEmptyDescription",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Allow empty description replacement when reading from stdin or file."
         },
         {
           "name": "appendNotes",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "Append to existing notes (with newline separator)."
         },
         {
           "name": "assignee",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "Assignee ('', '-' or whitespace-only text unassigns).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "a"
+              }
+            }
+          }
         },
         {
           "name": "awaitId",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "Set gate await_id (e.g., GitHub run ID for gh:run gates)."
         },
         {
           "name": "clearNotes",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Clear the notes field (--notes '' is refused: an empty value is usually a dead command substitution)."
         },
         {
           "name": "defer",
           "type": "Timestamp",
-          "required": false
+          "required": false,
+          "about": "Defer until date (empty to clear).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "hidden": true
+              }
+            }
+          }
         },
         {
           "name": "description",
           "type": "text",
-          "required": false
-        },
-        {
-          "name": "design",
-          "type": "text",
-          "required": false
-        },
-        {
-          "name": "due",
-          "type": "Timestamp",
-          "required": false
-        },
-        {
-          "name": "ephemeral",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "estimate",
-          "type": "integer",
-          "required": false
-        },
-        {
-          "name": "externalRef",
-          "type": "string",
-          "required": false
-        },
-        {
-          "name": "force",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "history",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "ifAssignee",
-          "type": "string",
-          "required": false
-        },
-        {
-          "name": "ifRevision",
-          "type": "Rev",
-          "required": false
-        },
-        {
-          "name": "ifStatus",
-          "type": "IssueStatus",
-          "required": false
-        },
-        {
-          "name": "metadata",
-          "type": "Metadata",
-          "required": false
-        },
-        {
-          "name": "noHistory",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "notes",
-          "type": "text",
-          "required": false
-        },
-        {
-          "name": "parent",
-          "type": "ref<Issue>",
-          "required": false
-        },
-        {
-          "name": "persistent",
-          "type": "bool",
-          "required": false
-        },
-        {
-          "name": "priority",
-          "type": "Priority",
-          "required": false
-        },
-        {
-          "name": "removeLabel",
-          "type": "[ string ]",
-          "required": false
-        },
-        {
-          "name": "session",
-          "type": "text",
-          "required": false
-        },
-        {
-          "name": "setLabels",
-          "type": "[ string ]",
-          "required": false
-        },
-        {
-          "name": "setMetadata",
-          "type": "[ string ]",
-          "required": false
-        },
-        {
-          "name": "specId",
-          "type": "string",
-          "required": false
-        },
-        {
-          "name": "status",
-          "type": "IssueStatus",
-          "required": false
-        },
-        {
-          "name": "title",
-          "type": "string",
-          "required": false
-        },
-        {
-          "name": "type",
-          "type": "IssueType",
-          "required": false
-        },
-        {
-          "name": "unsetMetadata",
-          "type": "[ string ]",
-          "required": false
-        }
-      ],
-      "returns": "[ UpdateOutcome ]",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "name": "update",
-            "mount": "/",
-            "parameters": {
-              "refs": {
-                "positional": 0
-              },
-              "acceptance": {
-                "aliases": [
-                  "acceptance-criteria"
-                ]
-              },
-              "addLabel": {
-                "short": "l"
-              },
-              "assignee": {
-                "short": "a"
-              },
-              "defer": {
-                "hidden": true
-              },
-              "description": {
+          "required": false,
+          "about": "Issue description.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "d",
                 "source": {
                   "file": "body-file",
@@ -698,26 +719,205 @@
                   "body",
                   "message"
                 ]
-              },
-              "design": {
+              }
+            }
+          }
+        },
+        {
+          "name": "design",
+          "type": "text",
+          "required": false,
+          "about": "Design notes.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "source": {
                   "file": "design-file"
                 },
                 "flag": "design"
-              },
-              "estimate": {
+              }
+            }
+          }
+        },
+        {
+          "name": "due",
+          "type": "Timestamp",
+          "required": false,
+          "about": "Due date/time (empty to clear)."
+        },
+        {
+          "name": "ephemeral",
+          "type": "bool",
+          "required": false,
+          "about": "Mark issue as ephemeral (wisp) - not exported to JSONL."
+        },
+        {
+          "name": "estimate",
+          "type": "integer",
+          "required": false,
+          "about": "Time estimate in minutes (e.g., 60 for 1 hour).",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "e"
-              },
-              "priority": {
+              }
+            }
+          }
+        },
+        {
+          "name": "externalRef",
+          "type": "string",
+          "required": false,
+          "about": "External reference (e.g., 'gh-9', 'jira-ABC', Linear URL)."
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "required": false,
+          "about": "Override refusals: let -a/--assignee overwrite another actor's live in_progress claim."
+        },
+        {
+          "name": "history",
+          "type": "bool",
+          "required": false,
+          "about": "Clear no-history flag (re-enable Dolt commit history)."
+        },
+        {
+          "name": "ifAssignee",
+          "type": "string",
+          "required": false,
+          "about": "Apply the update only if the current assignee equals this value (--if-assignee '' requires unassigned)."
+        },
+        {
+          "name": "ifRevision",
+          "type": "Rev",
+          "required": false,
+          "about": "Apply the write only if the issue's current revision equals this value."
+        },
+        {
+          "name": "ifStatus",
+          "type": "IssueStatus",
+          "required": false,
+          "about": "Apply the update only if the current status equals this value."
+        },
+        {
+          "name": "metadata",
+          "type": "Metadata",
+          "required": false,
+          "about": "Set custom metadata (JSON object, or @file.json to read from file)."
+        },
+        {
+          "name": "noHistory",
+          "type": "bool",
+          "required": false,
+          "about": "Mark issue as no-history (skip Dolt commits, not GC-eligible)."
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "about": "Replace the notes field (requires --force over existing non-empty notes; --clear-notes clears; --append-notes."
+        },
+        {
+          "name": "parent",
+          "type": "ref<Issue>",
+          "required": false,
+          "about": "New parent issue ID (reparents the issue, use empty string to remove parent)."
+        },
+        {
+          "name": "persistent",
+          "type": "bool",
+          "required": false,
+          "about": "Mark issue as persistent (promote wisp to regular issue)."
+        },
+        {
+          "name": "priority",
+          "type": "Priority",
+          "required": false,
+          "about": "Priority (0-4 or P0-P4, 0=highest).",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "p"
-              },
-              "status": {
+              }
+            }
+          }
+        },
+        {
+          "name": "removeLabel",
+          "type": "[ string ]",
+          "required": false,
+          "about": "Remove labels (repeatable)."
+        },
+        {
+          "name": "session",
+          "type": "text",
+          "required": false,
+          "about": "Claude Code session ID for status=closed (or set CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID env var)."
+        },
+        {
+          "name": "setLabels",
+          "type": "[ string ]",
+          "required": false,
+          "about": "Set labels, replacing all existing (repeatable)."
+        },
+        {
+          "name": "setMetadata",
+          "type": "[ string ]",
+          "required": false,
+          "about": "Set metadata key=value (repeatable, e.g., --set-metadata team=platform)."
+        },
+        {
+          "name": "specId",
+          "type": "string",
+          "required": false,
+          "about": "Link to specification document."
+        },
+        {
+          "name": "status",
+          "type": "IssueStatus",
+          "required": false,
+          "about": "New status.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "s"
-              },
-              "type": {
+              }
+            }
+          }
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "about": "New title."
+        },
+        {
+          "name": "type",
+          "type": "IssueType",
+          "required": false,
+          "about": "New type (bug|feature|task|epic|chore|decision|spike|story|milestone).",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "t"
               }
             }
+          }
+        },
+        {
+          "name": "unsetMetadata",
+          "type": "[ string ]",
+          "required": false,
+          "about": "Remove metadata key (repeatable, e.g., --unset-metadata team)."
+        }
+      ],
+      "returns": "[ UpdateOutcome ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "update",
+            "mount": "/"
           }
         }
       }
@@ -728,32 +928,54 @@
       "safe": false,
       "idempotent": false,
       "cli": "delete",
-      "summary": "Delete one or more resources",
+      "about": "Delete one or more resources.",
       "parameters": [
         {
           "name": "refs",
           "type": "[ unpinned<any> ]",
-          "required": true
+          "required": true,
+          "about": "The resources to retire, from the positional arguments.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0,
+                "source": {
+                  "file": "from-file"
+                }
+              }
+            }
+          }
         },
         {
           "name": "ifRevision",
           "type": "Rev",
-          "required": false
+          "required": false,
+          "about": "Delete only if the current revision is this one. Only with a single ref."
         },
         {
           "name": "precondition",
           "type": "Filter",
-          "required": false
+          "required": false,
+          "about": "Delete only a resource that satisfies this filter; otherwise it is `precondition-failed`."
         },
         {
           "name": "cascade",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Also retire the dependents that would otherwise block the delete."
         },
         {
           "name": "dryRun",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Compute the outcome without committing anything.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "default": true
+              }
+            }
+          }
         }
       ],
       "returns": "[ DeleteOutcome ]",
@@ -761,18 +983,7 @@
         "extern": {
           "cli": {
             "name": "delete",
-            "mount": "/",
-            "parameters": {
-              "refs": {
-                "positional": 0,
-                "source": {
-                  "file": "from-file"
-                }
-              },
-              "dryRun": {
-                "default": true
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -783,37 +994,75 @@
       "safe": true,
       "idempotent": true,
       "cli": "search",
-      "summary": "Search resources by text",
+      "about": "Search resources by text.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
         },
         {
           "name": "text",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "The text to find in a title, or the start of an id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0,
+                "flag": "query"
+              }
+            }
+          }
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Limit results (default: 50).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "n",
+                "default": 50
+              }
+            }
+          }
         },
         {
           "name": "reverse",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Invert the sort field's default direction (created/updated/closed default to newest-first.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "r"
+              }
+            }
+          }
         },
         {
           "name": "sort",
           "type": "[ SortKey ]",
-          "required": false
+          "required": false,
+          "about": "Sort by field: priority, created, updated, closed, status, id, title, type, assignee."
         }
       ],
       "returns": "ResourcePage",
@@ -821,25 +1070,7 @@
         "extern": {
           "cli": {
             "name": "search",
-            "mount": "/",
-            "parameters": {
-              "where": {
-                "filters": {
-                  "from": "issue/Issue"
-                }
-              },
-              "text": {
-                "positional": 0,
-                "flag": "query"
-              },
-              "limit": {
-                "short": "n",
-                "default": 50
-              },
-              "reverse": {
-                "short": "r"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -850,27 +1081,56 @@
       "safe": true,
       "idempotent": true,
       "cli": "stale",
-      "summary": "Show stale issues (not updated recently)",
+      "about": "Show stale issues (not updated recently).",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
         },
         {
           "name": "days",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Issues not updated in this many days.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "d",
+                "default": 30
+              }
+            }
+          }
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Maximum issues to show.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "n",
+                "default": 50
+              }
+            }
+          }
         }
       ],
       "returns": "ResourcePage",
@@ -878,22 +1138,7 @@
         "extern": {
           "cli": {
             "name": "stale",
-            "mount": "/",
-            "parameters": {
-              "where": {
-                "filters": {
-                  "from": "issue/Issue"
-                }
-              },
-              "days": {
-                "short": "d",
-                "default": 30
-              },
-              "limit": {
-                "short": "n",
-                "default": 50
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -904,22 +1149,41 @@
       "safe": true,
       "idempotent": true,
       "cli": "lint",
-      "summary": "Check issues for missing template sections",
+      "about": "Check issues for missing template sections.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
         },
         {
           "name": "refs",
           "type": "[ ref<any> ]",
-          "required": false
+          "required": false,
+          "about": "The id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "[ LintResult ]",
@@ -927,17 +1191,7 @@
         "extern": {
           "cli": {
             "name": "lint",
-            "mount": "/",
-            "parameters": {
-              "where": {
-                "filters": {
-                  "from": "issue/Issue"
-                }
-              },
-              "refs": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -948,27 +1202,38 @@
       "safe": true,
       "idempotent": true,
       "cli": "graph",
-      "summary": "Display issue dependency graph",
+      "about": "Display issue dependency graph.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "ref",
           "type": "ref<any>",
-          "required": false
+          "required": false,
+          "about": "The id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "all",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Show graph for all open issues."
         },
         {
           "name": "open",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Show only open issues (filters out closed/deferred), forces compact layer format."
         }
       ],
       "returns": "Subgraph",
@@ -976,12 +1241,7 @@
         "extern": {
           "cli": {
             "name": "graph",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -992,27 +1252,38 @@
       "safe": true,
       "idempotent": true,
       "cli": "history",
-      "summary": "Show the version history of a resource",
+      "about": "Show the version history of a resource.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "ref",
           "type": "ref<any>",
-          "required": true
+          "required": true,
+          "about": "The id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "events",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Show database audit events instead of commit snapshots."
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Limit number of history entries (0 = all)."
         }
       ],
       "returns": "ResourcePage",
@@ -1020,12 +1291,7 @@
         "extern": {
           "cli": {
             "name": "history",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1036,17 +1302,26 @@
       "safe": true,
       "idempotent": true,
       "cli": "versions",
-      "summary": "List the recorded versions of a bead",
+      "about": "List the recorded versions of a bead.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "ref",
           "type": "ref<any>",
-          "required": true
+          "required": true,
+          "about": "The id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "ResourcePage",
@@ -1054,12 +1329,7 @@
         "extern": {
           "cli": {
             "name": "versions",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1070,17 +1340,19 @@
       "safe": true,
       "idempotent": true,
       "cli": "types",
-      "summary": "List the types declared in the scope",
+      "about": "List the types declared in the scope.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "sections",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Show required sections for each issue type."
         }
       ],
       "returns": "[ TypeSummary ]",
@@ -1099,33 +1371,29 @@
       "safe": false,
       "idempotent": false,
       "cli": "comment",
-      "summary": "Add a comment to a resource",
+      "about": "Add a comment to a resource.",
       "parameters": [
         {
           "name": "target",
           "type": "ref<any>",
-          "required": true
+          "required": true,
+          "about": "The resource to comment on.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "body",
           "type": "text",
-          "required": true
-        }
-      ],
-      "returns": "rep<Comment>",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "aliases": [
-              "comments add"
-            ],
-            "name": "comment",
-            "mount": "/",
-            "parameters": {
-              "target": {
-                "positional": 0
-              },
-              "body": {
+          "required": true,
+          "about": "The comment text.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "positional": 1,
                 "source": {
                   "file": "file",
@@ -1133,6 +1401,18 @@
                 }
               }
             }
+          }
+        }
+      ],
+      "returns": "rep<Comment>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "aliases": [
+              "/comments/add"
+            ],
+            "name": "comment",
+            "mount": "/"
           }
         }
       }
@@ -1143,17 +1423,26 @@
       "safe": true,
       "idempotent": true,
       "cli": "comments",
-      "summary": "View the comments on a resource",
+      "about": "View the comments on a resource.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "ref",
           "type": "ref<any>",
-          "required": false
+          "required": false,
+          "about": "The id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "[ rep<Comment> ]",
@@ -1161,12 +1450,7 @@
         "extern": {
           "cli": {
             "name": "comments",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1177,17 +1461,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "tag",
-      "summary": "Add a label to a resource",
+      "about": "Add a label to a resource.",
       "parameters": [
         {
           "name": "ref",
           "type": "ref<any>",
-          "required": true
+          "required": true,
+          "about": "The id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "label",
           "type": "text",
-          "required": true
+          "required": true,
+          "about": "The label.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "LabelChange",
@@ -1195,15 +1495,7 @@
         "extern": {
           "cli": {
             "name": "tag",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              },
-              "label": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1214,22 +1506,47 @@
       "safe": false,
       "idempotent": false,
       "cli": "link",
-      "summary": "Link two issues with a dependency",
+      "about": "Link two issues with a dependency.",
       "parameters": [
         {
           "name": "source",
           "type": "ref<any>",
-          "required": true
+          "required": true,
+          "about": "The edge's source.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "target",
           "type": "ref<any>",
-          "required": true
+          "required": true,
+          "about": "The edge's target.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         },
         {
           "name": "type",
           "type": "DependencyType",
-          "required": false
+          "required": false,
+          "about": "Dependency type (blocks|tracks|related|parent-child|discovered-from).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "t",
+                "default": "blocks"
+              }
+            }
+          }
         }
       ],
       "returns": "GraphEdge",
@@ -1237,19 +1554,7 @@
         "extern": {
           "cli": {
             "name": "link",
-            "mount": "/",
-            "parameters": {
-              "source": {
-                "positional": 0
-              },
-              "target": {
-                "positional": 1
-              },
-              "type": {
-                "short": "t",
-                "default": "blocks"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1260,17 +1565,26 @@
       "safe": true,
       "idempotent": true,
       "cli": "children",
-      "summary": "List child beads of a parent",
+      "about": "List child beads of a parent.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "parent",
           "type": "ref<any>",
-          "required": true
+          "required": true,
+          "about": "The parent id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "ResourcePage",
@@ -1278,12 +1592,7 @@
         "extern": {
           "cli": {
             "name": "children",
-            "mount": "/",
-            "parameters": {
-              "parent": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1294,22 +1603,41 @@
       "safe": false,
       "idempotent": false,
       "cli": "orphans",
-      "summary": "Identify orphaned issues (referenced in commits but still open)",
+      "about": "Identify orphaned issues (referenced in commits but still open).",
       "parameters": [
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
         },
         {
           "name": "details",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Show full commit information."
         },
         {
           "name": "fix",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Close orphaned issues with confirmation.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "f"
+              }
+            }
+          }
         }
       ],
       "returns": "ResourcePage",
@@ -1317,17 +1645,7 @@
         "extern": {
           "cli": {
             "name": "orphans",
-            "mount": "/",
-            "parameters": {
-              "where": {
-                "filters": {
-                  "from": "issue/Issue"
-                }
-              },
-              "fix": {
-                "short": "f"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1338,52 +1656,77 @@
       "safe": true,
       "idempotent": true,
       "cli": "export",
-      "summary": "Export issues to JSONL format",
+      "about": "Export issues to JSONL format.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
         },
         {
           "name": "excludeOwner",
           "type": "[ string ]",
-          "required": false
+          "required": false,
+          "about": "Exclude issues created by this identity (repeatable; also reads export.exclude_owners config)."
         },
         {
           "name": "includeMemories",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Include persistent memories (from 'bd remember') in the export."
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "On a BDP service, the most records one answer holds."
         },
         {
           "name": "noMemories",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Exclude persistent memories (deprecated: now the default).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "hidden": true
+              }
+            }
+          }
         },
         {
           "name": "revisions",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "On a BDP service, export every revision of every resource, not the current state."
         },
         {
           "name": "scrub",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Exclude test/pollution records."
         },
         {
           "name": "verbose",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Print filtered issue count when owners are excluded."
         }
       ],
       "returns": "[ ExportRecord ]",
@@ -1391,17 +1734,7 @@
         "extern": {
           "cli": {
             "name": "export",
-            "mount": "/",
-            "parameters": {
-              "where": {
-                "filters": {
-                  "from": "issue/Issue"
-                }
-              },
-              "noMemories": {
-                "hidden": true
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1412,22 +1745,35 @@
       "safe": false,
       "idempotent": false,
       "cli": "import",
-      "summary": "Import issues from a JSONL file or stdin into the database",
+      "about": "Import issues from a JSONL file or stdin into the database.",
       "parameters": [
         {
           "name": "data",
           "type": "text",
-          "required": true
+          "required": true,
+          "about": "The export stream. bd reads it from the file, or `-` for stdin.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "source": {
+                  "file": "input",
+                  "stdin": true
+                }
+              }
+            }
+          }
         },
         {
           "name": "allowStale",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Import rows even when older than the local issue (required to restore an older snapshot)."
         },
         {
           "name": "dedup",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Skip lines whose title matches an existing open issue."
         }
       ],
       "returns": "ImportAck",
@@ -1435,15 +1781,7 @@
         "extern": {
           "cli": {
             "name": "import",
-            "mount": "/",
-            "parameters": {
-              "data": {
-                "source": {
-                  "file": "input",
-                  "stdin": true
-                }
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1454,22 +1792,49 @@
       "safe": false,
       "idempotent": false,
       "cli": "batch",
-      "summary": "Run multiple write operations in a single database transaction",
+      "about": "Run multiple write operations in a single database transaction.",
       "parameters": [
         {
           "name": "items",
           "type": "[ BatchItem ]",
-          "required": true
+          "required": true,
+          "about": "The writes. bd parses its line script into them.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "source": {
+                  "file": "file",
+                  "stdin": true
+                }
+              }
+            }
+          }
         },
         {
           "name": "atomic",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "All items commit, or none do.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "default": true
+              }
+            }
+          }
         },
         {
           "name": "message",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "DOLT_COMMIT message (default: 'bd: batch N ops by <actor>').",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "m"
+              }
+            }
+          }
         }
       ],
       "returns": "[ BatchResult ]",
@@ -1477,21 +1842,7 @@
         "extern": {
           "cli": {
             "name": "batch",
-            "mount": "/",
-            "parameters": {
-              "items": {
-                "source": {
-                  "file": "file",
-                  "stdin": true
-                }
-              },
-              "atomic": {
-                "default": true
-              },
-              "message": {
-                "short": "m"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1502,17 +1853,19 @@
       "safe": true,
       "idempotent": true,
       "cli": "relationships",
-      "summary": "The relationships around resources",
+      "about": "The relationships around resources.",
       "parameters": [
         {
           "name": "refs",
           "type": "[ ref<any> ]",
-          "required": true
+          "required": true,
+          "about": "The resources."
         },
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which relationships."
         }
       ],
       "returns": "[ GraphEdge ]",
@@ -1531,12 +1884,22 @@
       "operation": "createGraph",
       "safe": false,
       "idempotent": false,
-      "summary": "Create resources and the relationships between them as one act: `bd create --graph`",
+      "about": "Create resources and the relationships between them as one act: `bd create --graph`. Owned by the batch design.",
       "parameters": [
         {
           "name": "plan",
           "type": "GraphPlan",
-          "required": true
+          "required": true,
+          "about": "The plan: nodes and edges, joined by plan-local keys.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "source": {
+                  "file": "graph"
+                }
+              }
+            }
+          }
         }
       ],
       "returns": "GraphResult",
@@ -1547,14 +1910,7 @@
               "of": "stdlib/create",
               "flag": "graph"
             },
-            "mount": "/",
-            "parameters": {
-              "plan": {
-                "source": {
-                  "file": "graph"
-                }
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1565,17 +1921,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "label add",
-      "summary": "Add one or more labels to one or more resources",
+      "about": "Add one or more labels to one or more resources.",
       "parameters": [
         {
           "name": "refs",
           "type": "[ ref<any> ]",
-          "required": true
+          "required": true,
+          "about": "The resources.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "labels",
           "type": "[ text ]",
-          "required": true
+          "required": true,
+          "about": "The labels, comma-separated.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "[ LabelChange ]",
@@ -1583,15 +1955,7 @@
         "extern": {
           "cli": {
             "name": "label add",
-            "mount": "/",
-            "parameters": {
-              "refs": {
-                "positional": 0
-              },
-              "labels": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1602,22 +1966,39 @@
       "safe": false,
       "idempotent": false,
       "cli": "label remove",
-      "summary": "Remove one or more labels from one or more resources",
+      "about": "Remove one or more labels from one or more resources.",
       "parameters": [
         {
           "name": "refs",
           "type": "[ ref<any> ]",
-          "required": true
+          "required": true,
+          "about": "The resources.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "labels",
           "type": "[ text ]",
-          "required": true
+          "required": true,
+          "about": "The labels, comma-separated.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         },
         {
           "name": "prefix",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "Remove every label matching this prefix instead of an exact label (e.g.."
         }
       ],
       "returns": "[ LabelChange ]",
@@ -1625,15 +2006,7 @@
         "extern": {
           "cli": {
             "name": "label remove",
-            "mount": "/",
-            "parameters": {
-              "refs": {
-                "positional": 0
-              },
-              "labels": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1644,17 +2017,26 @@
       "safe": true,
       "idempotent": true,
       "cli": "label list",
-      "summary": "List the labels on a resource",
+      "about": "List the labels on a resource.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "ref",
           "type": "ref<any>",
-          "required": false
+          "required": false,
+          "about": "The id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "[ text ]",
@@ -1662,12 +2044,7 @@
         "extern": {
           "cli": {
             "name": "label list",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1678,12 +2055,13 @@
       "safe": true,
       "idempotent": true,
       "cli": "label list-all",
-      "summary": "List all unique labels in the database",
+      "about": "List all unique labels in the database.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         }
       ],
       "returns": "[ LabelCount ]",
@@ -1702,17 +2080,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "dep relate",
-      "summary": "Create a bidirectional relates_to link between issues",
+      "about": "Create a bidirectional relates_to link between issues.",
       "parameters": [
         {
           "name": "a",
           "type": "ref<any>",
-          "required": true
+          "required": true,
+          "about": "The id1.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "b",
           "type": "ref<any>",
-          "required": true
+          "required": true,
+          "about": "The id2.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "GraphEdge",
@@ -1720,15 +2114,7 @@
         "extern": {
           "cli": {
             "name": "dep relate",
-            "mount": "/",
-            "parameters": {
-              "a": {
-                "positional": 0
-              },
-              "b": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1739,17 +2125,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "dep unrelate",
-      "summary": "Remove a relates_to link between issues",
+      "about": "Remove a relates_to link between issues.",
       "parameters": [
         {
           "name": "a",
           "type": "ref<any>",
-          "required": true
+          "required": true,
+          "about": "The id1.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "b",
           "type": "ref<any>",
-          "required": true
+          "required": true,
+          "about": "The id2.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "DeleteResult",
@@ -1757,15 +2159,7 @@
         "extern": {
           "cli": {
             "name": "dep unrelate",
-            "mount": "/",
-            "parameters": {
-              "a": {
-                "positional": 0
-              },
-              "b": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1776,17 +2170,26 @@
       "safe": true,
       "idempotent": true,
       "cli": "kv get",
-      "summary": "Get a value by key",
+      "about": "Get a value by key.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "key",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "The key.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "KvEntry",
@@ -1794,12 +2197,7 @@
         "extern": {
           "cli": {
             "name": "kv get",
-            "mount": "/",
-            "parameters": {
-              "key": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1810,17 +2208,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "kv set",
-      "summary": "Set a key-value pair",
+      "about": "Set a key-value pair.",
       "parameters": [
         {
           "name": "key",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "The key.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "value",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "The value.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "KvEntry",
@@ -1828,15 +2242,7 @@
         "extern": {
           "cli": {
             "name": "kv set",
-            "mount": "/",
-            "parameters": {
-              "key": {
-                "positional": 0
-              },
-              "value": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1847,12 +2253,20 @@
       "safe": false,
       "idempotent": false,
       "cli": "kv clear",
-      "summary": "Delete a key-value pair",
+      "about": "Delete a key-value pair.",
       "parameters": [
         {
           "name": "key",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "The key.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "DeleteResult",
@@ -1860,12 +2274,7 @@
         "extern": {
           "cli": {
             "name": "kv clear",
-            "mount": "/",
-            "parameters": {
-              "key": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -1876,17 +2285,19 @@
       "safe": true,
       "idempotent": true,
       "cli": "kv list",
-      "summary": "List all key-value pairs",
+      "about": "List all key-value pairs.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "prefix",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "List only keys starting with this prefix (filtered in SQL where supported)."
         }
       ],
       "returns": "[ KvEntry ]",
@@ -1905,32 +2316,37 @@
       "safe": true,
       "idempotent": true,
       "cli": "events tail",
-      "summary": "Print journal records after a sequence number (JSON lines)",
+      "about": "Print journal records after a sequence number (JSON lines).",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "exitOnStdinEof",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "With --follow, exit when stdin closes (for parent-process lifecycle tracking)."
         },
         {
           "name": "follow",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Keep printing new records as they are committed (Ctrl-C to stop)."
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Maximum number of records to return (0 = no limit)."
         },
         {
           "name": "since",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Return records with seq greater than this value."
         }
       ],
       "returns": "Page<ChangeEvent>",
@@ -1949,17 +2365,19 @@
       "safe": true,
       "idempotent": true,
       "cli": "events export",
-      "summary": "Print the entire journal from the beginning (JSON lines)",
+      "about": "Print the entire journal from the beginning (JSON lines).",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Maximum number of records to return (0 = no limit)."
         }
       ],
       "returns": "Page<ChangeEvent>",
@@ -1978,27 +2396,31 @@
       "safe": false,
       "idempotent": false,
       "cli": "metadata compare-and-set",
-      "summary": "Set a metadata value only if it still holds the expected one",
+      "about": "Set a metadata value only if it still holds the expected one. No bd command calls it today.",
       "parameters": [
         {
           "name": "ref",
           "type": "ref<any>",
-          "required": true
+          "required": true,
+          "about": "The resource."
         },
         {
           "name": "key",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "The metadata key."
         },
         {
           "name": "expected",
           "type": "any",
-          "required": false
+          "required": false,
+          "about": "The value it must hold now; absent means it must be unset."
         },
         {
           "name": "value",
           "type": "any",
-          "required": true
+          "required": true,
+          "about": "The value to set."
         }
       ],
       "returns": "rep<any>",
@@ -2018,62 +2440,98 @@
       "safe": false,
       "idempotent": false,
       "cli": "ready",
-      "summary": "Show ready work (open, no active blockers)",
+      "about": "Show ready work (open, no active blockers).",
       "parameters": [
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
         },
         {
           "name": "claim",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Atomically claim the first ready issue matching the filters."
         },
         {
           "name": "explain",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Show dependency-aware reasoning for why issues are ready or blocked."
         },
         {
           "name": "gated",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Find molecules ready for gate-resume dispatch."
         },
         {
           "name": "includeDeferred",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Include issues with future defer_until timestamps."
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Maximum issues to show (use 0 for unlimited).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "n",
+                "default": 100
+              }
+            }
+          }
         },
         {
           "name": "mol",
           "type": "ref<Molecule>",
-          "required": false
+          "required": false,
+          "about": "Filter to steps within a specific molecule."
         },
         {
           "name": "plain",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Display issues as a plain numbered list."
         },
         {
           "name": "sort",
           "type": "ReadySort",
-          "required": false
+          "required": false,
+          "about": "Sort policy: priority (default), hybrid, oldest.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "s",
+                "default": "priority"
+              }
+            }
+          }
         },
         {
           "name": "ttl",
           "type": "Duration",
-          "required": false
+          "required": false,
+          "about": "With --claim: the claim's lease expires this long from now."
         },
         {
           "name": "select",
           "type": "selector",
-          "required": false
+          "required": false,
+          "about": "Projects each resource. The selector flags and the text selector send it (G3)."
         }
       ],
       "returns": "ResourcePage",
@@ -2081,22 +2539,7 @@
         "extern": {
           "cli": {
             "name": "ready",
-            "mount": "/",
-            "parameters": {
-              "where": {
-                "filters": {
-                  "from": "issue/Issue"
-                }
-              },
-              "limit": {
-                "short": "n",
-                "default": 100
-              },
-              "sort": {
-                "short": "s",
-                "default": "priority"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2107,27 +2550,49 @@
       "safe": true,
       "idempotent": true,
       "cli": "blocked",
-      "summary": "Show blocked issues",
+      "about": "Show blocked issues.",
       "parameters": [
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
         },
         {
           "name": "refs",
           "type": "[ ref<Issue> ]",
-          "required": false
+          "required": false,
+          "about": "With --flags: the ids to test, one per line on stdin.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "source": {
+                  "stdin": true
+                }
+              }
+            }
+          }
         },
         {
           "name": "flags",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Print the blocked flag for each id read from stdin (one per line) instead of the listing."
         },
         {
           "name": "raw",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "With --flags: the stored blocked column itself, without the external-dependency policy (an unsatisfied external."
         }
       ],
       "returns": "[ BlockedIssue ]",
@@ -2135,19 +2600,7 @@
         "extern": {
           "cli": {
             "name": "blocked",
-            "mount": "/",
-            "parameters": {
-              "where": {
-                "filters": {
-                  "from": "issue/Issue"
-                }
-              },
-              "refs": {
-                "source": {
-                  "stdin": true
-                }
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2158,27 +2611,40 @@
       "safe": true,
       "idempotent": true,
       "cli": "status",
-      "summary": "Show issue database overview and statistics",
+      "about": "Show issue database overview and statistics.",
       "parameters": [
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
         },
         {
           "name": "assigned",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Show issues assigned to current user."
         },
         {
           "name": "noActivity",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Skip git activity summary (faster)."
         },
         {
           "name": "noBlocked",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Skip blocked-count computation (faster on large rigs; not supported in proxied-server mode)."
         }
       ],
       "returns": "StatusSummary",
@@ -2186,17 +2652,10 @@
         "extern": {
           "cli": {
             "aliases": [
-              "stats"
+              "/stats"
             ],
             "name": "status",
-            "mount": "/",
-            "parameters": {
-              "where": {
-                "filters": {
-                  "from": "issue/Issue"
-                }
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2207,71 +2666,66 @@
       "safe": false,
       "idempotent": false,
       "cli": "close",
-      "summary": "Close one or more issues",
+      "about": "Close one or more issues.",
       "parameters": [
         {
           "name": "refs",
           "type": "[ ref<Issue> ]",
-          "required": false
+          "required": false,
+          "about": "The id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "claimNext",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Automatically claim the next highest priority available issue."
         },
         {
           "name": "continue",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Auto-advance to next step in molecule."
         },
         {
           "name": "force",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Force close pinned issues or unsatisfied gates.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "f"
+              }
+            }
+          }
         },
         {
           "name": "ifRevision",
           "type": "Rev",
-          "required": false
+          "required": false,
+          "about": "Apply the write only if the issue's current revision equals this value."
         },
         {
           "name": "noAuto",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "With --continue, show next step but don't claim it."
         },
         {
           "name": "reason",
           "type": "text",
-          "required": false
-        },
-        {
-          "name": "session",
-          "type": "text",
-          "required": false
-        },
-        {
-          "name": "suggestNext",
-          "type": "bool",
-          "required": false
-        }
-      ],
-      "returns": "[ rep<Issue> ]",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "aliases": [
-              "done"
-            ],
-            "name": "close",
-            "mount": "/",
-            "parameters": {
-              "refs": {
-                "positional": 0
-              },
-              "force": {
-                "short": "f"
-              },
-              "reason": {
+          "required": false,
+          "about": "Reason for closing.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "short": "r",
                 "source": {
                   "file": "reason-file",
@@ -2286,6 +2740,30 @@
               }
             }
           }
+        },
+        {
+          "name": "session",
+          "type": "text",
+          "required": false,
+          "about": "Claude Code session ID (or set CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID env var)."
+        },
+        {
+          "name": "suggestNext",
+          "type": "bool",
+          "required": false,
+          "about": "Show newly unblocked issues after closing."
+        }
+      ],
+      "returns": "[ rep<Issue> ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "aliases": [
+              "/done"
+            ],
+            "name": "close",
+            "mount": "/"
+          }
         }
       }
     },
@@ -2295,22 +2773,39 @@
       "safe": false,
       "idempotent": false,
       "cli": "reopen",
-      "summary": "Reopen one or more closed issues",
+      "about": "Reopen one or more closed issues.",
       "parameters": [
         {
           "name": "refs",
           "type": "[ ref<Issue> ]",
-          "required": false
+          "required": false,
+          "about": "The id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "ifRevision",
           "type": "Rev",
-          "required": false
+          "required": false,
+          "about": "Apply the write only if the issue's current revision equals this value."
         },
         {
           "name": "reason",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "Reason for reopening.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "r"
+              }
+            }
+          }
         }
       ],
       "returns": "[ rep<Issue> ]",
@@ -2318,15 +2813,7 @@
         "extern": {
           "cli": {
             "name": "reopen",
-            "mount": "/",
-            "parameters": {
-              "refs": {
-                "positional": 0
-              },
-              "reason": {
-                "short": "r"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2337,27 +2824,45 @@
       "safe": false,
       "idempotent": false,
       "cli": "assign",
-      "summary": "Assign an issue to someone",
+      "about": "Assign an issue to someone.",
       "parameters": [
         {
           "name": "ref",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "assignee",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "Who to assign it to; empty clears it.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         },
         {
           "name": "force",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Allow overwriting another actor's live in_progress claim (use only for abandoned claims — crashed agent."
         },
         {
           "name": "ifRevision",
           "type": "Rev",
-          "required": false
+          "required": false,
+          "about": "Apply the write only if the issue's current revision equals this value."
         }
       ],
       "returns": "rep<Issue>",
@@ -2365,15 +2870,7 @@
         "extern": {
           "cli": {
             "name": "assign",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              },
-              "assignee": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2384,17 +2881,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "priority",
-      "summary": "Set the priority of an issue",
+      "about": "Set the priority of an issue.",
       "parameters": [
         {
           "name": "ref",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "priority",
           "type": "Priority",
-          "required": true
+          "required": true,
+          "about": "The new priority.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Issue>",
@@ -2402,15 +2915,7 @@
         "extern": {
           "cli": {
             "name": "priority",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              },
-              "priority": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2421,32 +2926,67 @@
       "safe": false,
       "idempotent": false,
       "cli": "q",
-      "summary": "Quick capture: create issue and output only ID",
+      "about": "Quick capture: create issue and output only ID.",
       "parameters": [
         {
           "name": "title",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "The title.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "labels",
           "type": "[ string ]",
-          "required": false
+          "required": false,
+          "about": "Labels.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "l"
+              }
+            }
+          }
         },
         {
           "name": "parent",
           "type": "ref<Issue>",
-          "required": false
+          "required": false,
+          "about": "Parent issue ID for hierarchical child (e.g., 'bd-a3f8e9')."
         },
         {
           "name": "priority",
           "type": "Priority",
-          "required": false
+          "required": false,
+          "about": "Priority (0-4 or P0-P4).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "p",
+                "default": 2
+              }
+            }
+          }
         },
         {
           "name": "type",
           "type": "IssueType",
-          "required": false
+          "required": false,
+          "about": "Issue type.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "t",
+                "default": "task"
+              }
+            }
+          }
         }
       ],
       "returns": "ref<Issue>",
@@ -2454,23 +2994,7 @@
         "extern": {
           "cli": {
             "name": "q",
-            "mount": "/",
-            "parameters": {
-              "title": {
-                "positional": 0
-              },
-              "labels": {
-                "short": "l"
-              },
-              "priority": {
-                "short": "p",
-                "default": 2
-              },
-              "type": {
-                "short": "t",
-                "default": "task"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2481,30 +3005,29 @@
       "safe": false,
       "idempotent": false,
       "cli": "note",
-      "summary": "Append a note to an issue",
+      "about": "Append a note to an issue.",
       "parameters": [
         {
           "name": "ref",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "text",
           "type": "text",
-          "required": true
-        }
-      ],
-      "returns": "rep<Issue>",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "name": "note",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              },
-              "text": {
+          "required": true,
+          "about": "The text to append to its notes.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "positional": 1,
                 "source": {
                   "file": "file",
@@ -2512,6 +3035,15 @@
                 }
               }
             }
+          }
+        }
+      ],
+      "returns": "rep<Issue>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "note",
+            "mount": "/"
           }
         }
       }
@@ -2522,22 +3054,32 @@
       "safe": false,
       "idempotent": false,
       "cli": "defer",
-      "summary": "Defer one or more issues for later",
+      "about": "Defer one or more issues for later.",
       "parameters": [
         {
           "name": "refs",
           "type": "[ ref<Issue> ]",
-          "required": false
+          "required": false,
+          "about": "The id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "reason",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "Record why this issue is being deferred (appended to notes)."
         },
         {
           "name": "until",
           "type": "Timestamp",
-          "required": false
+          "required": false,
+          "about": "Defer until specific time (e.g., +1h, tomorrow, next monday)."
         }
       ],
       "returns": "[ rep<Issue> ]",
@@ -2545,12 +3087,7 @@
         "extern": {
           "cli": {
             "name": "defer",
-            "mount": "/",
-            "parameters": {
-              "refs": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2561,12 +3098,20 @@
       "safe": false,
       "idempotent": false,
       "cli": "undefer",
-      "summary": "Undefer one or more issues (restore to open)",
+      "about": "Undefer one or more issues (restore to open).",
       "parameters": [
         {
           "name": "refs",
           "type": "[ ref<Issue> ]",
-          "required": false
+          "required": false,
+          "about": "The id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "[ rep<Issue> ]",
@@ -2574,12 +3119,7 @@
         "extern": {
           "cli": {
             "name": "undefer",
-            "mount": "/",
-            "parameters": {
-              "refs": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2590,27 +3130,45 @@
       "safe": false,
       "idempotent": false,
       "cli": "unclaim",
-      "summary": "Release a claimed issue",
+      "about": "Release a claimed issue.",
       "parameters": [
         {
           "name": "refs",
           "type": "[ ref<Issue> ]",
-          "required": false
+          "required": false,
+          "about": "The id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "force",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Release the claim even if held by a different actor (admin/reaper use)."
         },
         {
           "name": "ifAssignee",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "Only release if still assigned to this assignee."
         },
         {
           "name": "reason",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "Reason for unclaiming.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "r"
+              }
+            }
+          }
         }
       ],
       "returns": "[ rep<Issue> ]",
@@ -2618,15 +3176,7 @@
         "extern": {
           "cli": {
             "name": "unclaim",
-            "mount": "/",
-            "parameters": {
-              "refs": {
-                "positional": 0
-              },
-              "reason": {
-                "short": "r"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2637,17 +3187,26 @@
       "safe": false,
       "idempotent": false,
       "cli": "heartbeat",
-      "summary": "Refresh the lease on an issue you hold in_progress",
+      "about": "Refresh the lease on an issue you hold in_progress.",
       "parameters": [
         {
           "name": "ref",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "ttl",
           "type": "Duration",
-          "required": false
+          "required": false,
+          "about": "The refreshed lease expires this long from now."
         }
       ],
       "returns": "rep<Issue>",
@@ -2655,15 +3214,10 @@
         "extern": {
           "cli": {
             "aliases": [
-              "hb"
+              "/hb"
             ],
             "name": "heartbeat",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2674,22 +3228,34 @@
       "safe": false,
       "idempotent": false,
       "cli": "reclaim",
-      "summary": "Revert stale-lease in_progress issues back to ready (dead-worker recovery)",
+      "about": "Revert stale-lease in_progress issues back to ready (dead-worker recovery).",
       "parameters": [
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
         },
         {
           "name": "anyReplica",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Also reclaim leases granted by ANOTHER replica (unsafe unless that replica is gone; see 'Replicas and leases')."
         },
         {
           "name": "olderThan",
           "type": "Duration",
-          "required": false
+          "required": false,
+          "about": "Only reclaim leases that expired at least this long ago (grace window)."
         }
       ],
       "returns": "[ rep<Issue> ]",
@@ -2697,14 +3263,7 @@
         "extern": {
           "cli": {
             "name": "reclaim",
-            "mount": "/",
-            "parameters": {
-              "where": {
-                "filters": {
-                  "from": "issue/Issue"
-                }
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2715,17 +3274,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "promote",
-      "summary": "Promote a wisp to a permanent bead",
+      "about": "Promote a wisp to a permanent bead.",
       "parameters": [
         {
           "name": "ref",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The wisp id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "reason",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "Reason for promotion.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "r"
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Issue>",
@@ -2733,15 +3308,7 @@
         "extern": {
           "cli": {
             "name": "promote",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              },
-              "reason": {
-                "short": "r"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2752,22 +3319,39 @@
       "safe": false,
       "idempotent": false,
       "cli": "set-state",
-      "summary": "Set operational state (creates event + updates label)",
+      "about": "Set operational state (creates event + updates label).",
       "parameters": [
         {
           "name": "ref",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "assignment",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "The dimension and its new value, as `<dimension>=<value>`.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         },
         {
           "name": "reason",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "Reason for the state change (recorded in event)."
         }
       ],
       "returns": "StateChange",
@@ -2775,15 +3359,7 @@
         "extern": {
           "cli": {
             "name": "set-state",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              },
-              "assignment": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2794,17 +3370,33 @@
       "safe": true,
       "idempotent": true,
       "cli": "state",
-      "summary": "Query the current value of a state dimension",
+      "about": "Query the current value of a state dimension.",
       "parameters": [
         {
           "name": "ref",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "dimension",
           "type": "text",
-          "required": true
+          "required": true,
+          "about": "The dimension.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "text",
@@ -2812,15 +3404,7 @@
         "extern": {
           "cli": {
             "name": "state",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              },
-              "dimension": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2831,37 +3415,50 @@
       "safe": false,
       "idempotent": false,
       "cli": "purge",
-      "summary": "Delete closed ephemeral beads to reclaim space",
+      "about": "Delete closed ephemeral beads to reclaim space.",
       "parameters": [
         {
           "name": "force",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Actually purge (without this, shows preview).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "f"
+              }
+            }
+          }
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Purge at most N beads this run, oldest-closed first (0 = no limit)."
         },
         {
           "name": "olderThan",
           "type": "Duration",
-          "required": false
+          "required": false,
+          "about": "Only purge beads closed more than N ago (e.g., 7d, 2w, 30, 36h)."
         },
         {
           "name": "pattern",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "Only purge beads matching ID glob pattern (e.g., *-wisp-*)."
         },
         {
           "name": "retainIds",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Retire every purged id with a permanent tombstone so it can never be created again (see --help)."
         },
         {
           "name": "wispsPlane",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Select every closed row in the wisps table, including --no-history beads (requires --older-than or --pattern)."
         }
       ],
       "returns": "PurgeReport",
@@ -2869,12 +3466,7 @@
         "extern": {
           "cli": {
             "name": "purge",
-            "mount": "/",
-            "parameters": {
-              "force": {
-                "short": "f"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2884,17 +3476,26 @@
       "operation": "claim",
       "safe": false,
       "idempotent": false,
-      "summary": "Claim an issue for the caller: `bd update --claim`",
+      "about": "Claim an issue for the caller: `bd update --claim`.",
       "parameters": [
         {
           "name": "ref",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue to claim.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "ttl",
           "type": "Duration",
-          "required": false
+          "required": false,
+          "about": "The claim's lease expires this long from now, instead of after the default lease length."
         }
       ],
       "returns": "rep<Issue>",
@@ -2905,12 +3506,7 @@
               "of": "stdlib/update",
               "flag": "claim"
             },
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -2921,12 +3517,13 @@
       "safe": true,
       "idempotent": true,
       "cli": "ready-count",
-      "summary": "How many issues are ready",
+      "about": "How many issues are ready.",
       "parameters": [
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which issues to consider."
         }
       ],
       "returns": "integer",
@@ -2946,12 +3543,13 @@
       "safe": true,
       "idempotent": true,
       "cli": "epic status",
-      "summary": "Show epic completion status",
+      "about": "Show epic completion status.",
       "parameters": [
         {
           "name": "eligibleOnly",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Show only epics eligible for closure."
         }
       ],
       "returns": "[ EpicProgress ]",
@@ -2970,32 +3568,63 @@
       "safe": false,
       "idempotent": false,
       "cli": "dep add",
-      "summary": "Add a dependency",
+      "about": "Add a dependency.",
       "parameters": [
         {
           "name": "source",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue that depends: the edge's source.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "target",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue it depends on: the edge's target.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1,
+                "flag": "blocked-by",
+                "aliases": [
+                  "depends-on"
+                ]
+              }
+            }
+          }
         },
         {
           "name": "file",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "Read dependency edges from JSONL file, or '-' for stdin."
         },
         {
           "name": "noCycleCheck",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "On bulk --file adds, skip per-edge cycle checks and the post-add cycle warning."
         },
         {
           "name": "type",
           "type": "DependencyType",
-          "required": false
+          "required": false,
+          "about": "Dependency type (blocks|tracks|related|parent-child|discovered-from|until|caused-by|validates|relates-to|supersedes).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "t",
+                "default": "blocks"
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Dependency>",
@@ -3003,23 +3632,7 @@
         "extern": {
           "cli": {
             "name": "dep add",
-            "mount": "/",
-            "parameters": {
-              "source": {
-                "positional": 0
-              },
-              "target": {
-                "positional": 1,
-                "flag": "blocked-by",
-                "aliases": [
-                  "depends-on"
-                ]
-              },
-              "type": {
-                "short": "t",
-                "default": "blocks"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3030,17 +3643,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "dep remove",
-      "summary": "Remove a dependency",
+      "about": "Remove a dependency.",
       "parameters": [
         {
           "name": "source",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue that depends: the edge's source.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "target",
           "type": "ref<Issue>",
-          "required": true
+          "required": true,
+          "about": "The issue it depended on: the edge's target.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "DeleteResult",
@@ -3048,18 +3677,10 @@
         "extern": {
           "cli": {
             "aliases": [
-              "dep rm"
+              "/dep/rm"
             ],
             "name": "dep remove",
-            "mount": "/",
-            "parameters": {
-              "source": {
-                "positional": 0
-              },
-              "target": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3070,22 +3691,48 @@
       "safe": true,
       "idempotent": true,
       "cli": "dep list",
-      "summary": "List dependencies or dependents of one or more issues",
+      "about": "List dependencies or dependents of one or more issues.",
       "parameters": [
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
         },
         {
           "name": "refs",
           "type": "[ ref<Issue> ]",
-          "required": false
+          "required": false,
+          "about": "The issue id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "direction",
           "type": "DepDirection",
-          "required": false
+          "required": false,
+          "about": "Direction: 'down' (dependencies), 'up' (dependents).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "default": "down"
+              }
+            }
+          }
         }
       ],
       "returns": "[ rep<Dependency> ]",
@@ -3093,20 +3740,7 @@
         "extern": {
           "cli": {
             "name": "dep list",
-            "mount": "/",
-            "parameters": {
-              "where": {
-                "filters": {
-                  "from": "issue/Issue"
-                }
-              },
-              "refs": {
-                "positional": 0
-              },
-              "direction": {
-                "default": "down"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3117,37 +3751,58 @@
       "safe": true,
       "idempotent": true,
       "cli": "dep tree",
-      "summary": "Show dependency tree",
+      "about": "Show dependency tree.",
       "parameters": [
         {
           "name": "ref",
           "type": "ref<Issue>",
-          "required": false
+          "required": false,
+          "about": "The issue id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "direction",
           "type": "DepDirection",
-          "required": false
+          "required": false,
+          "about": "Tree direction: 'down' (dependencies), 'up' (dependents), or 'both'."
         },
         {
           "name": "maxDepth",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Maximum tree depth to display (safety limit).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "d",
+                "default": 50
+              }
+            }
+          }
         },
         {
           "name": "reverse",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Show dependent tree (deprecated: use --direction=up)."
         },
         {
           "name": "showAllPaths",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Deprecated no-op: accepted and ignored."
         },
         {
           "name": "status",
           "type": "IssueStatus",
-          "required": false
+          "required": false,
+          "about": "Filter to only show issues with this status (open, in_progress, blocked, deferred, closed)."
         }
       ],
       "returns": "[ DependencyTreeNode ]",
@@ -3155,16 +3810,7 @@
         "extern": {
           "cli": {
             "name": "dep tree",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              },
-              "maxDepth": {
-                "short": "d",
-                "default": 50
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3175,17 +3821,33 @@
       "safe": true,
       "idempotent": true,
       "cli": "dep cycles",
-      "summary": "Detect dependency cycles",
+      "about": "Detect dependency cycles.",
       "parameters": [
         {
           "name": "includeTracks",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Also walk 'tracks' edges: reports every cycle the default walk finds plus cycles that close through a tracks edge.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "hidden": true
+              }
+            }
+          }
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Maximum cycles to print (0 = no limit).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "default": 50
+              }
+            }
+          }
         }
       ],
       "returns": "[ [ ref<Issue> ] ]",
@@ -3193,15 +3855,7 @@
         "extern": {
           "cli": {
             "name": "dep cycles",
-            "mount": "/",
-            "parameters": {
-              "includeTracks": {
-                "hidden": true
-              },
-              "limit": {
-                "default": 50
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3212,12 +3866,13 @@
       "safe": true,
       "idempotent": true,
       "cli": "dep count",
-      "summary": "How many dependency edges match",
+      "about": "How many dependency edges match.",
       "parameters": [
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which edges to count."
         }
       ],
       "returns": "integer",
@@ -3237,42 +3892,64 @@
       "safe": false,
       "idempotent": false,
       "cli": "gate create",
-      "summary": "Create a gate that blocks an issue",
+      "about": "Create a gate that blocks an issue.",
       "parameters": [
         {
           "name": "awaitId",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "Condition identifier (run ID, PR number, etc.)."
         },
         {
           "name": "blocks",
           "type": "ref<Issue>",
-          "required": false
+          "required": false,
+          "about": "Issue ID to block (required)."
         },
         {
           "name": "reason",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "Reason for the gate.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "r"
+              }
+            }
+          }
         },
         {
           "name": "repo",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "GitHub repository the gh:run/gh:pr condition is checked in (OWNER/REPO or HOST/OWNER/REPO)."
         },
         {
           "name": "timeout",
           "type": "Duration",
-          "required": false
+          "required": false,
+          "about": "Timeout duration (e.g., 2h, 30m)."
         },
         {
           "name": "title",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "Custom gate title (default: 'Gate: <type>')."
         },
         {
           "name": "type",
           "type": "GateType",
-          "required": false
+          "required": false,
+          "about": "Gate type (human, timer, gh:run, gh:pr).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "t",
+                "default": "human"
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Gate>",
@@ -3280,16 +3957,7 @@
         "extern": {
           "cli": {
             "name": "gate create",
-            "mount": "/",
-            "parameters": {
-              "reason": {
-                "short": "r"
-              },
-              "type": {
-                "short": "t",
-                "default": "human"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3300,22 +3968,49 @@
       "safe": true,
       "idempotent": true,
       "cli": "gate list",
-      "summary": "List gate issues",
+      "about": "List gate issues.",
       "parameters": [
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
         },
         {
           "name": "ref",
           "type": "ref<Issue>",
-          "required": false
+          "required": false,
+          "about": "The issue id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Limit results (default 50).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "n",
+                "default": 50
+              }
+            }
+          }
         }
       ],
       "returns": "ResourcePage",
@@ -3323,21 +4018,7 @@
         "extern": {
           "cli": {
             "name": "gate list",
-            "mount": "/",
-            "parameters": {
-              "where": {
-                "filters": {
-                  "from": "issue/Issue"
-                }
-              },
-              "ref": {
-                "positional": 0
-              },
-              "limit": {
-                "short": "n",
-                "default": 50
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3348,22 +4029,47 @@
       "safe": false,
       "idempotent": false,
       "cli": "gate check",
-      "summary": "Evaluate gates and close resolved ones",
+      "about": "Evaluate gates and close resolved ones.",
       "parameters": [
         {
           "name": "escalate",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Escalate failed/expired gates.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "e"
+              }
+            }
+          }
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Limit results (default 100).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "l",
+                "default": 100
+              }
+            }
+          }
         },
         {
           "name": "type",
           "type": "GateCheckScope",
-          "required": false
+          "required": false,
+          "about": "Gate type to check (gh, gh:run, gh:pr, timer, bead, all).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "t"
+              }
+            }
+          }
         }
       ],
       "returns": "[ GateCheck ]",
@@ -3371,19 +4077,7 @@
         "extern": {
           "cli": {
             "name": "gate check",
-            "mount": "/",
-            "parameters": {
-              "escalate": {
-                "short": "e"
-              },
-              "limit": {
-                "short": "l",
-                "default": 100
-              },
-              "type": {
-                "short": "t"
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3394,17 +4088,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "gate add-waiter",
-      "summary": "Add a waiter to a gate",
+      "about": "Add a waiter to a gate.",
       "parameters": [
         {
           "name": "gate",
           "type": "ref<Gate>",
-          "required": true
+          "required": true,
+          "about": "The gate id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "waiter",
           "type": "text",
-          "required": true
+          "required": true,
+          "about": "The waiter.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Gate>",
@@ -3412,15 +4122,7 @@
         "extern": {
           "cli": {
             "name": "gate add-waiter",
-            "mount": "/",
-            "parameters": {
-              "gate": {
-                "positional": 0
-              },
-              "waiter": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3431,22 +4133,40 @@
       "safe": false,
       "idempotent": false,
       "cli": "mol burn",
-      "summary": "Delete a molecule without creating a digest",
+      "about": "Delete a molecule without creating a digest.",
       "parameters": [
         {
           "name": "refs",
           "type": "[ ref<Molecule> ]",
-          "required": true
+          "required": true,
+          "about": "The molecule id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "force",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Skip confirmation prompt."
         },
         {
           "name": "yes",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Alias for --force (skip confirmation).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "y",
+                "hidden": true
+              }
+            }
+          }
         }
       ],
       "returns": "[ DeleteOutcome ]",
@@ -3454,16 +4174,7 @@
         "extern": {
           "cli": {
             "name": "mol burn",
-            "mount": "/",
-            "parameters": {
-              "refs": {
-                "positional": 0
-              },
-              "yes": {
-                "short": "y",
-                "hidden": true
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3474,22 +4185,32 @@
       "safe": true,
       "idempotent": true,
       "cli": "mol current",
-      "summary": "Show current position in molecule workflow",
+      "about": "Show current position in molecule workflow.",
       "parameters": [
         {
           "name": "ref",
           "type": "ref<Molecule>",
-          "required": false
+          "required": false,
+          "about": "The molecule id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "for",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "Show molecules for a specific agent/assignee."
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Maximum number of steps to display (0 = auto, use 'all' threshold)."
         }
       ],
       "returns": "[ MoleculeProgress ]",
@@ -3497,12 +4218,7 @@
         "extern": {
           "cli": {
             "name": "mol current",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3513,22 +4229,39 @@
       "safe": false,
       "idempotent": false,
       "cli": "mol distill",
-      "summary": "Extract a formula from an existing epic",
+      "about": "Extract a formula from an existing epic.",
       "parameters": [
         {
           "name": "epic",
           "type": "ref<Epic>",
-          "required": true
+          "required": true,
+          "about": "The epic id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "formula",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "The formula name.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         },
         {
           "name": "var",
           "type": "[ string ]",
-          "required": false
+          "required": false,
+          "about": "Replace value with {{variable}} placeholder (variable=value)."
         }
       ],
       "returns": "Formula",
@@ -3536,15 +4269,7 @@
         "extern": {
           "cli": {
             "name": "mol distill",
-            "mount": "/",
-            "parameters": {
-              "epic": {
-                "positional": 0
-              },
-              "formula": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3555,12 +4280,20 @@
       "safe": true,
       "idempotent": true,
       "cli": "mol progress",
-      "summary": "Show molecule progress summary",
+      "about": "Show molecule progress summary.",
       "parameters": [
         {
           "name": "ref",
           "type": "ref<Molecule>",
-          "required": false
+          "required": false,
+          "about": "The molecule id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "MoleculeStats",
@@ -3568,12 +4301,7 @@
         "extern": {
           "cli": {
             "name": "mol progress",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3584,22 +4312,32 @@
       "safe": false,
       "idempotent": false,
       "cli": "mol squash",
-      "summary": "Compress molecule execution into a digest",
+      "about": "Compress molecule execution into a digest.",
       "parameters": [
         {
           "name": "ref",
           "type": "ref<Molecule>",
-          "required": true
+          "required": true,
+          "about": "The molecule id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "keepChildren",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Don't delete ephemeral children after squash."
         },
         {
           "name": "summary",
           "type": "text",
-          "required": false
+          "required": false,
+          "about": "Agent-provided summary (bypasses auto-generation)."
         }
       ],
       "returns": "rep<Issue>",
@@ -3607,12 +4345,7 @@
         "extern": {
           "cli": {
             "name": "mol squash",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3623,12 +4356,13 @@
       "safe": false,
       "idempotent": false,
       "cli": "mol advance",
-      "summary": "Advance a molecule to its next step",
+      "about": "Advance a molecule to its next step. No bd command calls it today.",
       "parameters": [
         {
           "name": "ref",
           "type": "ref<Molecule>",
-          "required": true
+          "required": true,
+          "about": "The molecule."
         }
       ],
       "returns": "rep<Molecule>",
@@ -3648,12 +4382,13 @@
       "safe": false,
       "idempotent": false,
       "cli": "duplicates",
-      "summary": "Find and optionally merge duplicate issues",
+      "about": "Find and optionally merge duplicate issues.",
       "parameters": [
         {
           "name": "autoMerge",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Automatically merge all duplicates."
         }
       ],
       "returns": "[ DuplicateGroup ]",
@@ -3672,37 +4407,74 @@
       "safe": true,
       "idempotent": true,
       "cli": "find-duplicates",
-      "summary": "Find semantically similar issues using text analysis or AI",
+      "about": "Find semantically similar issues using text analysis or AI.",
       "parameters": [
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "about": "Where to look."
         },
         {
           "name": "where",
           "type": "QueryExpr",
-          "required": false
+          "required": false,
+          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
         },
         {
           "name": "limit",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Maximum number of pairs to show.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "n",
+                "default": 50
+              }
+            }
+          }
         },
         {
           "name": "method",
           "type": "\"mechanical\" | \"ai\"",
-          "required": false
+          "required": false,
+          "about": "Detection method: mechanical, ai.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "default": "mechanical"
+              }
+            }
+          }
         },
         {
           "name": "model",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "AI model to use (only with --method ai; default from config ai.model)."
         },
         {
           "name": "threshold",
           "type": "number",
-          "required": false
+          "required": false,
+          "about": "Similarity threshold (0.0-1.0, lower = more results).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "default": 0.5
+              }
+            }
+          }
         }
       ],
       "returns": "[ SimilarPair ]",
@@ -3710,27 +4482,10 @@
         "extern": {
           "cli": {
             "aliases": [
-              "find-dups"
+              "/find-dups"
             ],
             "name": "find-duplicates",
-            "mount": "/",
-            "parameters": {
-              "where": {
-                "filters": {
-                  "from": "issue/Issue"
-                }
-              },
-              "limit": {
-                "short": "n",
-                "default": 50
-              },
-              "method": {
-                "default": "mechanical"
-              },
-              "threshold": {
-                "default": 0.5
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3741,37 +4496,50 @@
       "safe": false,
       "idempotent": false,
       "cli": "edit",
-      "summary": "Edit an issue field in $EDITOR",
+      "about": "Edit an issue field in $EDITOR.",
       "parameters": [
         {
           "name": "ref",
           "type": "ref<any>",
-          "required": false
+          "required": false,
+          "about": "The id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "acceptance",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Edit the acceptance criteria."
         },
         {
           "name": "description",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Edit the description (default)."
         },
         {
           "name": "design",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Edit the design notes."
         },
         {
           "name": "notes",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Edit the notes."
         },
         {
           "name": "title",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Edit the title."
         }
       ],
       "returns": "rep<any>",
@@ -3779,12 +4547,7 @@
         "extern": {
           "cli": {
             "name": "edit",
-            "mount": "/",
-            "parameters": {
-              "ref": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3795,7 +4558,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "recompute-blocked",
-      "summary": "Recompute is_blocked for all issues (repairs stale flags after a pull)",
+      "about": "Recompute is_blocked for all issues (repairs stale flags after a pull).",
       "parameters": [],
       "returns": "RecomputeReport",
       "metadata": {
@@ -3813,22 +4576,32 @@
       "safe": false,
       "idempotent": false,
       "cli": "remember",
-      "summary": "Store a persistent memory",
+      "about": "Store a persistent memory.",
       "parameters": [
         {
           "name": "text",
           "type": "markdown",
-          "required": true
+          "required": true,
+          "about": "What to remember.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "force",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Store even when the write would cross the memories.budget-chars corpus budget (no effect when the budget is unset)."
         },
         {
           "name": "key",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "Explicit key for the memory (auto-generated from content if not set)."
         }
       ],
       "returns": "rep<Memory>",
@@ -3836,12 +4609,7 @@
         "extern": {
           "cli": {
             "name": "remember",
-            "mount": "/",
-            "parameters": {
-              "text": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3852,12 +4620,20 @@
       "safe": false,
       "idempotent": false,
       "cli": "forget",
-      "summary": "Remove a persistent memory",
+      "about": "Remove a persistent memory.",
       "parameters": [
         {
           "name": "key",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "The memory's key.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "DeleteResult",
@@ -3865,12 +4641,7 @@
         "extern": {
           "cli": {
             "name": "forget",
-            "mount": "/",
-            "parameters": {
-              "key": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3881,12 +4652,20 @@
       "safe": true,
       "idempotent": true,
       "cli": "memories",
-      "summary": "List or search persistent memories",
+      "about": "List or search persistent memories.",
       "parameters": [
         {
           "name": "search",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "The search.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "[ MemorySummary ]",
@@ -3894,12 +4673,7 @@
         "extern": {
           "cli": {
             "name": "memories",
-            "mount": "/",
-            "parameters": {
-              "search": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3910,12 +4684,20 @@
       "safe": true,
       "idempotent": true,
       "cli": "recall",
-      "summary": "Retrieve a specific memory",
+      "about": "Retrieve a specific memory.",
       "parameters": [
         {
           "name": "key",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "The memory's key.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "MemoryView",
@@ -3923,12 +4705,7 @@
         "extern": {
           "cli": {
             "name": "recall",
-            "mount": "/",
-            "parameters": {
-              "key": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -3939,52 +4716,61 @@
       "safe": true,
       "idempotent": true,
       "cli": "prime",
-      "summary": "Output AI-optimized workflow context",
+      "about": "Output AI-optimized workflow context.",
       "parameters": [
         {
           "name": "export",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Output default content (ignores PRIME.md override)."
         },
         {
           "name": "full",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Force full CLI output (ignore MCP detection)."
         },
         {
           "name": "hookJson",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Wrap output in the SessionStart hook JSON envelope (Claude Code, Gemini CLI, Codex)."
         },
         {
           "name": "maxMemories",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Cap injected persistent memories to N entries (0 = unlimited; falls back to the prime.max-memories config key)."
         },
         {
           "name": "maxMemoryChars",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "Cap the total bytes of injected memory entries, at whole-memory boundaries."
         },
         {
           "name": "mcp",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Force MCP mode (minimal output)."
         },
         {
           "name": "memoriesOnly",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Output only persistent memories for compact hook contexts."
         },
         {
           "name": "noMemories",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Omit the persistent memories section (ignored when --memories-only is set, which wins)."
         },
         {
           "name": "stealth",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Stealth mode (no git operations, flush only)."
         }
       ],
       "returns": "Prime",
@@ -4003,7 +4789,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "ping",
-      "summary": "Check database connectivity",
+      "about": "Check database connectivity.",
       "parameters": [],
       "returns": "HealthReport",
       "metadata": {
@@ -4021,7 +4807,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "config list",
-      "summary": "List all configuration",
+      "about": "List all configuration.",
       "parameters": [],
       "returns": "[ ConfigEntry ]",
       "metadata": {
@@ -4039,12 +4825,20 @@
       "safe": true,
       "idempotent": true,
       "cli": "config get",
-      "summary": "Get a configuration value",
+      "about": "Get a configuration value.",
       "parameters": [
         {
           "name": "key",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "The setting's key.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "ConfigEntry",
@@ -4052,12 +4846,7 @@
         "extern": {
           "cli": {
             "name": "config get",
-            "mount": "/",
-            "parameters": {
-              "key": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -4068,22 +4857,39 @@
       "safe": false,
       "idempotent": false,
       "cli": "config set",
-      "summary": "Set a configuration value",
+      "about": "Set a configuration value.",
       "parameters": [
         {
           "name": "key",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "The setting's key.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "value",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "The value.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         },
         {
           "name": "forceGitTracked",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Allow writing secret keys to git-tracked config files (use with caution)."
         }
       ],
       "returns": "ConfigEntry",
@@ -4091,15 +4897,7 @@
         "extern": {
           "cli": {
             "name": "config set",
-            "mount": "/",
-            "parameters": {
-              "key": {
-                "positional": 0
-              },
-              "value": {
-                "positional": 1
-              }
-            }
+            "mount": "/"
           }
         }
       }
@@ -4110,12 +4908,20 @@
       "safe": false,
       "idempotent": false,
       "cli": "config unset",
-      "summary": "Delete a configuration value",
+      "about": "Delete a configuration value.",
       "parameters": [
         {
           "name": "key",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "The setting's key.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "ConfigUnset",
@@ -4123,12 +4929,7 @@
         "extern": {
           "cli": {
             "name": "config unset",
-            "mount": "/",
-            "parameters": {
-              "key": {
-                "positional": 0
-              }
-            }
+            "mount": "/"
           }
         }
       }

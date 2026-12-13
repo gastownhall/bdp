@@ -1,6 +1,6 @@
 # CLI and retained profile discovery
 
-The [canonical CLI](bdp-cli.md) uses one v0.1 binding and the positive
+The [canonical CLI](../../specs/src/bdp-cli.lumen.md) uses one v0.1 binding and the positive
 [Core](../../specs/profiles/core/core.md)/[Write](../../specs/profiles/write/write.md)
 entries. These are specification contracts, independent of current implementation
 coverage. Optional [Events](events.md), when advertised, has its complete

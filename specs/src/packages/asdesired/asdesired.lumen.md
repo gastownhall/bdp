@@ -507,7 +507,7 @@ Generic operations: nothing in them needs to know what an issue is.
 
 ```lumen!
 ---: Show resources.
----extern.cli.aliases: [ "view" ]
+---extern.cli.aliases: [ "/view" ]
 readonly operation stdlib.show(
   ---: Where to look.
   scope: Scope,
@@ -669,7 +669,7 @@ type stdlib.CountGroup = {
 
 ```lumen!
 ---: Create a new issue (or batch from markdown/graph JSON).
----extern.cli.aliases: [ "new" ]
+---extern.cli.aliases: [ "/new" ]
 operation stdlib.create(
   ---: The title.
   ---extern.cli.positional: 0
@@ -1221,7 +1221,7 @@ type stdlib.TypeSummary = {
 
 ```lumen!
 ---: Add a comment to a resource.
----extern.cli.aliases: [ "comments add" ]
+---extern.cli.aliases: [ "/comments/add" ]
 operation stdlib.comment(
   ---: The resource to comment on.
   ---extern.cli.positional: 0
@@ -1883,7 +1883,7 @@ type issue.BlockedIssue = {
 
 ```lumen!
 ---: Show issue database overview and statistics.
----extern.cli.aliases: [ "stats" ]
+---extern.cli.aliases: [ "/stats" ]
 readonly operation issue.status(
   ---: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
   ---extern.cli.filters: { from: "issue/Issue" }
@@ -1943,7 +1943,7 @@ type issue.StatusSummary = {
 
 ```lumen!
 ---: Close one or more issues.
----extern.cli.aliases: [ "done" ]
+---extern.cli.aliases: [ "/done" ]
 operation issue.close(
   ---: The id.
   ---extern.cli.positional: 0
@@ -2158,7 +2158,7 @@ operation issue.unclaim(
 
 ```lumen!
 ---: Refresh the lease on an issue you hold in_progress.
----extern.cli.aliases: [ "hb" ]
+---extern.cli.aliases: [ "/hb" ]
 operation issue.heartbeat(
   ---: The id.
   ---extern.cli.positional: 0
@@ -2399,7 +2399,7 @@ operation issue.dep.add(
 
 ```lumen!
 ---: Remove a dependency.
----extern.cli.aliases: [ "dep rm" ]
+---extern.cli.aliases: [ "/dep/rm" ]
 operation issue.dep.remove(
   ---: "The issue that depends: the edge's source."
   ---extern.cli.positional: 0
@@ -2881,7 +2881,7 @@ operation issue.duplicates(
 
 ```lumen!
 ---: Find semantically similar issues using text analysis or AI.
----extern.cli.aliases: [ "find-dups" ]
+---extern.cli.aliases: [ "/find-dups" ]
 readonly operation issue.findDuplicates(
   ---: Where to look.
   scope: Scope,

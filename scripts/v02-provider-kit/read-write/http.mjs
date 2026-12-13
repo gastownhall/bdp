@@ -4,7 +4,7 @@
 // the byte count and a hash of the body, never a header or the body itself. Two things the
 // read-only transport does not do: send a body as raw bytes or with no Content-Type (patch's
 // media-type faults), and hold a live `sse` response open, reading its events as they arrive.
-import { HarnessError, hash, parseJson as parseStrictJson } from "../transport.mjs";
+import { HarnessError, hash, parseJson as parseStrictJson, stringifyJson } from "../transport.mjs";
 
 export function idPath(id) {
   // An id is a slash-bearing string; each segment is percent-encoded, and a bare `-` segment is
@@ -24,7 +24,7 @@ export function createClient({ scope, authorization, timeoutMs = 30000 }) {
       throw new HarnessError("Undeclared or credential-bearing navigation origin");
     for (const [name, value] of Object.entries(query ?? {}))
       if (value !== undefined)
-        url.searchParams.set(name, typeof value === "string" ? value : JSON.stringify(value));
+        url.searchParams.set(name, typeof value === "string" ? value : stringifyJson(value));
     return url;
   };
   const headersOf = (headers) => ({
@@ -42,7 +42,7 @@ export function createClient({ scope, authorization, timeoutMs = 30000 }) {
     if (body !== undefined) {
       if (body instanceof Uint8Array || typeof body === "string") init.body = body;
       else {
-        init.body = JSON.stringify(body);
+        init.body = stringifyJson(body);
         if (!Object.keys(init.headers).some((h) => h.toLowerCase() === "content-type"))
           init.headers["Content-Type"] = "application/json";
       }
@@ -173,6 +173,7 @@ export function mediaType(response) {
 // The read-only kit's strict parser: duplicate members and integers beyond the lossless range
 // are refused, not silently collapsed or rounded.
 export const parseJson = (text) => parseStrictJson(text);
+export { stringifyJson };
 
 export function parseJsonl(text) {
   return text

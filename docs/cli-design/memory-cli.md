@@ -4,7 +4,7 @@ This specification defines the `bd memory` commands that accompany the [Memory
 Bead and Link
 Types](https://github.com/gastownhall/bdp/blob/94f699b947382e3a52385b1895a941575fcc08cb/specs/types/memory/memory.md).
 It also shows how to use those Types with the [general
-CLI](bdp-cli.md#cli-specification). Memory is an optional package.
+CLI](../../specs/src/bdp-cli.lumen.md#cli-specification). Memory is an optional package.
 
 **Status: design draft.** The walkthrough is informative; the command reference
 specifies this CLI candidate. Examples are authored illustrations. Support in a
@@ -993,19 +993,19 @@ walkthrough discovers stored declarations and their Requires paths.
 
 The reference starts with rules shared by the Memory commands, followed by one
 entry per command. Each entry lists its accepted flags and defaults. The
-[general CLI specification](bdp-cli.md#cli-specification) defines shared flags;
+[general CLI specification](../../specs/src/bdp-cli.lumen.md#cli-specification) defines shared flags;
 this companion defines only the Memory-specific additions and restrictions.
 Universal `--help` is omitted from the listings.
 
 ### General CLI rules used here
 
-Use the general specification for [Scope selection](bdp-cli.md#scope-selection),
-[IDs and revision references](bdp-cli.md#reference-syntax),
-[creation IDs](bdp-cli.md#creation-ids),
-[revision guards](bdp-cli.md#write-revision-flags),
-[object inputs and edits](bdp-cli.md#object-inputs),
-[output controls](bdp-cli.md#output-controls) and
-[errors and exit status](bdp-cli.md#exit-status).
+Use the general specification for [Scope selection](../../specs/src/bdp-cli.lumen.md#scope-selection),
+[IDs and revision references](../../specs/src/bdp-cli.lumen.md#reference-syntax),
+[creation IDs](../../specs/src/bdp-cli.lumen.md#creation-ids),
+[revision guards](../../specs/src/bdp-cli.lumen.md#write-revision-flags),
+[object inputs and edits](../../specs/src/bdp-cli.lumen.md#object-inputs),
+[output controls](../../specs/src/bdp-cli.lumen.md#output-controls) and
+[errors and exit status](../../specs/src/bdp-cli.lumen.md#exit-status).
 A shared flag is accepted only where a command lists it. Scope-selection
 mechanics retain the general specification's Unreviewed status.
 
@@ -1053,7 +1053,7 @@ absent. An existing-ID edit preserves each omitted content property.
 #### Relationship creation
 
 All five relationship-creation commands use the endpoint forms of
-[`bd link create`](bdp-cli.md#bd-link-create). Each fixes its installed nominal
+[`bd link create`](../../specs/src/bdp-cli.lumen.md#bd-link-create). Each fixes its installed nominal
 Link Type, so there is no `--type` override or Type filter. Use the general Link
 command to create another Type or refinement.
 
@@ -1143,7 +1143,7 @@ An invalid, inaccessible or unavailable root, incompatible binding, or
 acquisition/work/output budget failure refuses the aggregate. It cannot become
 a successful empty or partial result. A depth frontier is visible; it proves
 neither a terminal successor, discovery of every governing rule nor compliance.
-Failures use the [general statuses](bdp-cli.md#exit-status) and preserve native
+Failures use the [general statuses](../../specs/src/bdp-cli.lumen.md#exit-status) and preserve native
 Problems.
 
 <a id="memory-output"></a>
@@ -1217,20 +1217,20 @@ bd memory remember [BODY] [--key ID | --id ID | --update REF]
 | `--key ID` | Derived from body | Choose the literal public ID for create-or-update. |
 | `--id ID` | Derived from body | Same identity choice as `--key`; the two conflict. |
 | `--update REF` | Create-or-update route | Require an existing, unpinned Memory and preserve omitted fields. |
-| `--type TYPE` | `memory` on creation | Choose Memory or a refinement for `--create-only`. See [Types](bdp-cli.md#type-selection). |
+| `--type TYPE` | `memory` on creation | Choose Memory or a refinement for `--create-only`. See [Types](../../specs/src/bdp-cli.lumen.md#type-selection). |
 | `--title TEXT` | Derived on create; preserved on edit | Set the title without changing the ID. |
 | `--body TEXT` | Required through one source on create; unchanged on edit | Set the body explicitly, including an empty body. |
 | `--status TEXT` | Absent on create; unchanged on edit | Set a nonblank descriptive label. |
 | `--body-file FILE` | No file input | Read the body from a UTF-8 file. |
 | `--stdin` | Off | Read the body explicitly from stdin; supplying false is invalid. |
-| `--properties JSON` | No supplied object | Initialize or merge declared properties under the existing Memory writer. See [object inputs](bdp-cli.md#object-inputs). |
+| `--properties JSON` | No supplied object | Initialize or merge declared properties under the existing Memory writer. See [object inputs](../../specs/src/bdp-cli.lumen.md#object-inputs). |
 | `--replace-properties JSON` | No replacement | Replace properties of an existing selected Memory. |
-| `--metadata JSON` | Empty on create; unchanged on edit | Initialize or merge metadata. See [object inputs](bdp-cli.md#object-inputs). |
+| `--metadata JSON` | Empty on create; unchanged on edit | Initialize or merge metadata. See [object inputs](../../specs/src/bdp-cli.lumen.md#object-inputs). |
 | `--replace-metadata JSON` | No replacement | Set the metadata object through the existing command's replacement mode. |
 | `--set-metadata KEY=VALUE` | No keyed edit | Set a metadata key; repeatable. |
 | `--unset-metadata KEY` | No keyed edit | Remove a metadata key; repeatable and combinable with sets. |
 | `--create-only` | Off | Require a new Memory with explicit `--key` or `--id`. |
-| `--if-revision REV` | No comparison | Guard an existing Memory edit using the [general revision grammar](bdp-cli.md#write-revision-flags). |
+| `--if-revision REV` | No comparison | Guard an existing Memory edit using the [general revision grammar](../../specs/src/bdp-cli.lumen.md#write-revision-flags). |
 | `--json` | Off | Preserve the top-level command's supported native structured result. |
 | `--quiet` | Off | Preserve the top-level command's quiet rendering. |
 
@@ -1355,7 +1355,7 @@ bd memory recall REF [--quiet]
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `REF` | Exactly one | A local Memory ID or full URL, optionally selecting its revision with the [shared syntax](bdp-cli.md#reference-syntax). |
+| `REF` | Exactly one | A local Memory ID or full URL, optionally selecting its revision with the [shared syntax](../../specs/src/bdp-cli.lumen.md#reference-syntax). |
 
 ##### Flags
 
@@ -1520,7 +1520,7 @@ bd memory forget REF [--if-revision REV] [--json] [--quiet]
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--if-revision REV` | No comparison | Guard the actual current Memory using the [general revision grammar](bdp-cli.md#write-revision-flags). |
+| `--if-revision REV` | No comparison | Guard the actual current Memory using the [general revision grammar](../../specs/src/bdp-cli.lumen.md#write-revision-flags). |
 | `--json` | Off | Preserve the top-level command's supported native deletion result. |
 | `--quiet` | Off | Preserve the top-level command's quiet rendering. |
 
@@ -1594,7 +1594,7 @@ OPTIONS:
 | `SOURCE` | Yes, positional or `--from` | Source Bead in an eligible References pair. |
 | `TARGET` | Yes, positional or `--to` | Context Bead in that correlated pair. |
 
-Each endpoint is a [Reference](bdp-cli.md#reference-syntax), subject to this Type's pin
+Each endpoint is a [Reference](../../specs/src/bdp-cli.lumen.md#reference-syntax), subject to this Type's pin
 rules.
 
 ##### Flags
@@ -1603,14 +1603,14 @@ rules.
 | --- | --- | --- |
 | `--from REF` | No separate binding | Supply SOURCE by flag. See [endpoint forms](#memory-endpoints). |
 | `--to REF` | No separate binding | Supply TARGET by flag. |
-| `--id ID` | Generated | Set the complete Link ID. See [creation IDs](bdp-cli.md#creation-ids). |
+| `--id ID` | Generated | Set the complete Link ID. See [creation IDs](../../specs/src/bdp-cli.lumen.md#creation-ids). |
 | `--id-root ROOT` | Ordinary allocation | Generate under a prefix; requires allocation support. |
-| `--properties JSON` | Not supplied | Initialize properties. See [object inputs](bdp-cli.md#object-inputs). |
+| `--properties JSON` | Not supplied | Initialize properties. See [object inputs](../../specs/src/bdp-cli.lumen.md#object-inputs). |
 | `--metadata JSON` | Not supplied | Initialize informational metadata. |
 | `--title TEXT` | Absent | Set the nonblank title property. |
 | `--body TEXT` | Absent | Set the nonblank body property. |
 | `--status TEXT` | Absent | Set descriptive, nonblank status text. |
-| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](bdp-cli.md#scope-selection). |
+| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](../../specs/src/bdp-cli.lumen.md#scope-selection). |
 | `--output-format FORMAT` | `default` | Use a supported common mutation format. See [output](#memory-output). |
 | `--long` | Off | Show full References and administrative details. |
 
@@ -1635,7 +1635,7 @@ Endpoint revision effects follow [common creation behavior](#memory-common-creat
 
 Ineligible endpoint pairs and self-Links refuse. Duplicate endpoint bindings or
 properties are usage errors. An owner guard is not accepted for this unowned
-relationship. Use the [common statuses](bdp-cli.md#exit-status); only a successful
+relationship. Use the [common statuses](../../specs/src/bdp-cli.lumen.md#exit-status); only a successful
 admitted write returns `0`. Ordinary allocation, Type, access and output
 failures keep their common diagnosis.
 
@@ -1680,14 +1680,14 @@ bd memory references REF... [--depth N]
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `REF...` | One or more | One or more Beads eligible for the selected References family. Each is a [Reference](bdp-cli.md#reference-syntax). |
+| `REF...` | One or more | One or more Beads eligible for the selected References family. Each is a [Reference](../../specs/src/bdp-cli.lumen.md#reference-syntax). |
 
 ##### Flags
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--depth N` | `1` | Set each root's hop allowance. See [traversal depth](#memory-depth). |
-| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](bdp-cli.md#scope-selection). |
+| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](../../specs/src/bdp-cli.lumen.md#scope-selection). |
 | `--output-format FORMAT` | `default` | Use shared graph output; nondefault formats remain [Unreviewed](#memory-output). |
 | `--long` | Off | Show full References and administrative details. |
 
@@ -1715,7 +1715,7 @@ relationship is created.
 
 Unsupported historical root/endpoint binding or a missing read-view adapter
 refuses; invalid, unavailable or inaccessible requested roots and budget
-exhaustion refuse the aggregate. Use the [common statuses](bdp-cli.md#exit-status).
+exhaustion refuse the aggregate. Use the [common statuses](../../specs/src/bdp-cli.lumen.md#exit-status).
 A successful root-only result is `0`; refusal is never disguised as that result.
 
 ##### Canonical CLI correspondence
@@ -1754,14 +1754,14 @@ bd memory referenced-by REF... [--depth N]
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `REF...` | One or more | One or more Beads eligible as targets in the selected References family. Each is a [Reference](bdp-cli.md#reference-syntax). |
+| `REF...` | One or more | One or more Beads eligible as targets in the selected References family. Each is a [Reference](../../specs/src/bdp-cli.lumen.md#reference-syntax). |
 
 ##### Flags
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--depth N` | `1` | Set each root's hop allowance. See [traversal depth](#memory-depth). |
-| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](bdp-cli.md#scope-selection). |
+| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](../../specs/src/bdp-cli.lumen.md#scope-selection). |
 | `--output-format FORMAT` | `default` | Use shared graph output; nondefault formats remain [Unreviewed](#memory-output). |
 | `--long` | Off | Show full References and administrative details. |
 
@@ -1788,7 +1788,7 @@ per-root membership, exact pins and bounds. No stored relationship is created.
 
 Unsupported historical root/endpoint binding or a missing read-view adapter
 refuses; invalid, unavailable or inaccessible requested roots and budget
-exhaustion refuse the aggregate. Use the [common statuses](bdp-cli.md#exit-status).
+exhaustion refuse the aggregate. Use the [common statuses](../../specs/src/bdp-cli.lumen.md#exit-status).
 A successful root-only result is `0`; refusal is never disguised as that result.
 
 ##### Canonical CLI correspondence
@@ -1835,7 +1835,7 @@ OPTIONS:
 | `OLD` | Yes, positional or `--from` | Retiring Memory or supported refinement. |
 | `NEW` | Yes, positional or `--to` | Replacement Memory or supported refinement. |
 
-Each endpoint is a [Reference](bdp-cli.md#reference-syntax), subject to this Type's pin
+Each endpoint is a [Reference](../../specs/src/bdp-cli.lumen.md#reference-syntax), subject to this Type's pin
 rules.
 
 ##### Flags
@@ -1844,15 +1844,15 @@ rules.
 | --- | --- | --- |
 | `--from REF` | No separate binding | Supply OLD by flag. See [endpoint forms](#memory-endpoints). |
 | `--to REF` | No separate binding | Supply NEW by flag. |
-| `--id ID` | Generated | Set the complete Link ID. See [creation IDs](bdp-cli.md#creation-ids). |
+| `--id ID` | Generated | Set the complete Link ID. See [creation IDs](../../specs/src/bdp-cli.lumen.md#creation-ids). |
 | `--id-root ROOT` | Ordinary allocation | Generate under a prefix; requires allocation support. |
-| `--properties JSON` | Not supplied | Initialize properties. See [object inputs](bdp-cli.md#object-inputs). |
+| `--properties JSON` | Not supplied | Initialize properties. See [object inputs](../../specs/src/bdp-cli.lumen.md#object-inputs). |
 | `--metadata JSON` | Not supplied | Initialize informational metadata. |
 | `--title TEXT` | Absent | Set the nonblank title property. |
 | `--body TEXT` | Absent | Set the nonblank body property. |
 | `--status TEXT` | Absent | Set descriptive, nonblank status text. |
 | `--if-source-revision TOKEN` | No source guard | Conditional product owner guard; see [revision guards](#memory-guards). |
-| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](bdp-cli.md#scope-selection). |
+| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](../../specs/src/bdp-cli.lumen.md#scope-selection). |
 | `--output-format FORMAT` | `default` | Use a supported common mutation format. See [output](#memory-output). |
 | `--long` | Off | Show full References and administrative details. |
 
@@ -1880,7 +1880,7 @@ Endpoint revision effects follow [common creation behavior](#memory-common-creat
 
 Pinned or ineligible endpoints, an existing outgoing successor, or a prospective
 cycle refuse. A stale admitted source guard is a revision mismatch. Use the
-[common statuses](bdp-cli.md#exit-status); only a successful admitted write returns
+[common statuses](../../specs/src/bdp-cli.lumen.md#exit-status); only a successful admitted write returns
 `0`. Ordinary allocation, Type, access and output failures keep their common
 diagnosis.
 
@@ -1921,14 +1921,14 @@ bd memory successor REF... [--depth N]
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `REF...` | One or more | One or more Memory Beads or supported refinements. Each is a [Reference](bdp-cli.md#reference-syntax). |
+| `REF...` | One or more | One or more Memory Beads or supported refinements. Each is a [Reference](../../specs/src/bdp-cli.lumen.md#reference-syntax). |
 
 ##### Flags
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--depth N` | `1000` | Set each root's hop allowance. See [traversal depth](#memory-depth). |
-| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](bdp-cli.md#scope-selection). |
+| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](../../specs/src/bdp-cli.lumen.md#scope-selection). |
 | `--output-format FORMAT` | `default` | Use shared graph output; nondefault formats remain [Unreviewed](#memory-output). |
 | `--long` | Off | Show full References and administrative details. |
 
@@ -1958,7 +1958,7 @@ membership, exact pins and bounds. No stored relationship is created.
 
 Unsupported historical root/endpoint binding or a missing read-view adapter
 refuses; invalid, unavailable or inaccessible requested roots and budget
-exhaustion refuse the aggregate. Use the [common statuses](bdp-cli.md#exit-status).
+exhaustion refuse the aggregate. Use the [common statuses](../../specs/src/bdp-cli.lumen.md#exit-status).
 A successful root-only result is `0`; refusal is never disguised as that result.
 
 ##### Canonical CLI correspondence
@@ -1994,14 +1994,14 @@ bd memory supersedes REF... [--depth N]
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `REF...` | One or more | One or more replacement Memory Beads or supported refinements. Each is a [Reference](bdp-cli.md#reference-syntax). |
+| `REF...` | One or more | One or more replacement Memory Beads or supported refinements. Each is a [Reference](../../specs/src/bdp-cli.lumen.md#reference-syntax). |
 
 ##### Flags
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--depth N` | `1` | Set each root's hop allowance. See [traversal depth](#memory-depth). |
-| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](bdp-cli.md#scope-selection). |
+| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](../../specs/src/bdp-cli.lumen.md#scope-selection). |
 | `--output-format FORMAT` | `default` | Use shared graph output; nondefault formats remain [Unreviewed](#memory-output). |
 | `--long` | Off | Show full References and administrative details. |
 
@@ -2027,7 +2027,7 @@ pins and bounds. No stored relationship is created.
 
 Unsupported historical root/endpoint binding or a missing read-view adapter
 refuses; invalid, unavailable or inaccessible requested roots and budget
-exhaustion refuse the aggregate. Use the [common statuses](bdp-cli.md#exit-status).
+exhaustion refuse the aggregate. Use the [common statuses](../../specs/src/bdp-cli.lumen.md#exit-status).
 A successful root-only result is `0`; refusal is never disguised as that result.
 
 ##### Canonical CLI correspondence
@@ -2074,7 +2074,7 @@ OPTIONS:
 | `SOURCE` | Yes, positional or `--from` | Constraint whose obligations include the dependency. |
 | `TARGET` | Yes, positional or `--to` | Necessary Constraint, maintained independently. |
 
-Each endpoint is a [Reference](bdp-cli.md#reference-syntax), subject to this Type's pin
+Each endpoint is a [Reference](../../specs/src/bdp-cli.lumen.md#reference-syntax), subject to this Type's pin
 rules.
 
 ##### Flags
@@ -2083,15 +2083,15 @@ rules.
 | --- | --- | --- |
 | `--from REF` | No separate binding | Supply SOURCE by flag. See [endpoint forms](#memory-endpoints). |
 | `--to REF` | No separate binding | Supply TARGET by flag. |
-| `--id ID` | Generated | Set the complete Link ID. See [creation IDs](bdp-cli.md#creation-ids). |
+| `--id ID` | Generated | Set the complete Link ID. See [creation IDs](../../specs/src/bdp-cli.lumen.md#creation-ids). |
 | `--id-root ROOT` | Ordinary allocation | Generate under a prefix; requires allocation support. |
-| `--properties JSON` | Not supplied | Initialize properties. See [object inputs](bdp-cli.md#object-inputs). |
+| `--properties JSON` | Not supplied | Initialize properties. See [object inputs](../../specs/src/bdp-cli.lumen.md#object-inputs). |
 | `--metadata JSON` | Not supplied | Initialize informational metadata. |
 | `--title TEXT` | Absent | Set the nonblank title property. |
 | `--body TEXT` | Absent | Set the nonblank body property. |
 | `--status TEXT` | Absent | Set descriptive, nonblank status text. |
 | `--if-source-revision TOKEN` | No source guard | Conditional product owner guard; see [revision guards](#memory-guards). |
-| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](bdp-cli.md#scope-selection). |
+| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](../../specs/src/bdp-cli.lumen.md#scope-selection). |
 | `--output-format FORMAT` | `default` | Use a supported common mutation format. See [output](#memory-output). |
 | `--long` | Off | Show full References and administrative details. |
 
@@ -2116,7 +2116,7 @@ Endpoint revision effects follow [common creation behavior](#memory-common-creat
 Ineligible Constraint endpoints, same-identity self-Links or unsupported
 pin/ownership combinations refuse. A cycle through distinct Constraint identities
 alone is not an error. A stale admitted source guard is a revision mismatch.
-Use the [common statuses](bdp-cli.md#exit-status); only a successful admitted write returns `0`. Ordinary allocation, Type, access and
+Use the [common statuses](../../specs/src/bdp-cli.lumen.md#exit-status); only a successful admitted write returns `0`. Ordinary allocation, Type, access and
 output failures keep their common diagnosis.
 
 ##### Canonical CLI correspondence
@@ -2153,14 +2153,14 @@ bd memory requirements REF... [--depth N]
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `REF...` | One or more | One or more Constraint Beads or supported refinements. Each is a [Reference](bdp-cli.md#reference-syntax). |
+| `REF...` | One or more | One or more Constraint Beads or supported refinements. Each is a [Reference](../../specs/src/bdp-cli.lumen.md#reference-syntax). |
 
 ##### Flags
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--depth N` | `1000` | Set each root's hop allowance. See [traversal depth](#memory-depth). |
-| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](bdp-cli.md#scope-selection). |
+| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](../../specs/src/bdp-cli.lumen.md#scope-selection). |
 | `--output-format FORMAT` | `default` | Use shared graph output; nondefault formats remain [Unreviewed](#memory-output). |
 | `--long` | Off | Show full References and administrative details. |
 
@@ -2189,7 +2189,7 @@ per-root membership, exact pins and bounds. No stored relationship is created.
 
 Unsupported historical root/endpoint binding or a missing read-view adapter
 refuses; invalid, unavailable or inaccessible requested roots and budget
-exhaustion refuse the aggregate. Use the [common statuses](bdp-cli.md#exit-status).
+exhaustion refuse the aggregate. Use the [common statuses](../../specs/src/bdp-cli.lumen.md#exit-status).
 A successful root-only result is `0`; refusal is never disguised as that result.
 
 ##### Canonical CLI correspondence
@@ -2225,14 +2225,14 @@ bd memory required-by REF... [--depth N]
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `REF...` | One or more | One or more Constraint Beads or supported refinements. Each is a [Reference](bdp-cli.md#reference-syntax). |
+| `REF...` | One or more | One or more Constraint Beads or supported refinements. Each is a [Reference](../../specs/src/bdp-cli.lumen.md#reference-syntax). |
 
 ##### Flags
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--depth N` | `1` | Set each root's hop allowance. See [traversal depth](#memory-depth). |
-| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](bdp-cli.md#scope-selection). |
+| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](../../specs/src/bdp-cli.lumen.md#scope-selection). |
 | `--output-format FORMAT` | `default` | Use shared graph output; nondefault formats remain [Unreviewed](#memory-output). |
 | `--long` | Off | Show full References and administrative details. |
 
@@ -2257,7 +2257,7 @@ pins and bounds. No stored relationship is created.
 
 Unsupported historical root/endpoint binding or a missing read-view adapter
 refuses; invalid, unavailable or inaccessible requested roots and budget
-exhaustion refuse the aggregate. Use the [common statuses](bdp-cli.md#exit-status).
+exhaustion refuse the aggregate. Use the [common statuses](../../specs/src/bdp-cli.lumen.md#exit-status).
 A successful root-only result is `0`; refusal is never disguised as that result.
 
 ##### Canonical CLI correspondence
@@ -2302,7 +2302,7 @@ OPTIONS:
 | `PARENT` | Yes, positional or `--from` | Parent Constraint that owns the defining Link. |
 | `CHILD` | Yes, positional or `--to` | Constraint being defined as this parent's child. |
 
-Each endpoint is a [Reference](bdp-cli.md#reference-syntax), subject to this Type's pin
+Each endpoint is a [Reference](../../specs/src/bdp-cli.lumen.md#reference-syntax), subject to this Type's pin
 rules.
 
 ##### Flags
@@ -2311,15 +2311,15 @@ rules.
 | --- | --- | --- |
 | `--from REF` | No separate binding | Supply PARENT by flag. See [endpoint forms](#memory-endpoints). |
 | `--to REF` | No separate binding | Supply CHILD by flag. |
-| `--id ID` | Generated | Set the complete Link ID. See [creation IDs](bdp-cli.md#creation-ids). |
+| `--id ID` | Generated | Set the complete Link ID. See [creation IDs](../../specs/src/bdp-cli.lumen.md#creation-ids). |
 | `--id-root ROOT` | Ordinary allocation | Generate under a prefix; requires allocation support. |
-| `--properties JSON` | Not supplied | Initialize properties. See [object inputs](bdp-cli.md#object-inputs). |
+| `--properties JSON` | Not supplied | Initialize properties. See [object inputs](../../specs/src/bdp-cli.lumen.md#object-inputs). |
 | `--metadata JSON` | Not supplied | Initialize informational metadata. |
 | `--title TEXT` | Absent | Set the nonblank title property. |
 | `--body TEXT` | Absent | Set the nonblank body property. |
 | `--status TEXT` | Absent | Set descriptive, nonblank status text. |
 | `--if-source-revision TOKEN` | No source guard | Conditional product owner guard; see [revision guards](#memory-guards). |
-| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](bdp-cli.md#scope-selection). |
+| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](../../specs/src/bdp-cli.lumen.md#scope-selection). |
 | `--output-format FORMAT` | `default` | Use a supported common mutation format. See [output](#memory-output). |
 | `--long` | Off | Show full References and administrative details. |
 
@@ -2344,7 +2344,7 @@ Endpoint revision effects follow [common creation behavior](#memory-common-creat
 
 A second live incoming Defines-family Link or a prospective defining cycle
 refuses. Ineligible endpoints and unsupported pin/ownership combinations also
-refuse; stale admitted source guards are revision mismatches. Use the [common statuses](bdp-cli.md#exit-status); only a successful admitted write returns `0`.
+refuse; stale admitted source guards are revision mismatches. Use the [common statuses](../../specs/src/bdp-cli.lumen.md#exit-status); only a successful admitted write returns `0`.
 Ordinary allocation, Type, access and output failures keep their common
 diagnosis.
 
@@ -2385,14 +2385,14 @@ bd memory definition REF... [--depth N]
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `REF...` | One or more | One or more Constraint Beads or supported refinements. Each is a [Reference](bdp-cli.md#reference-syntax). |
+| `REF...` | One or more | One or more Constraint Beads or supported refinements. Each is a [Reference](../../specs/src/bdp-cli.lumen.md#reference-syntax). |
 
 ##### Flags
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--depth N` | `1000` | Set each root's hop allowance. See [traversal depth](#memory-depth). |
-| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](bdp-cli.md#scope-selection). |
+| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](../../specs/src/bdp-cli.lumen.md#scope-selection). |
 | `--output-format FORMAT` | `default` | Use shared graph output; nondefault formats remain [Unreviewed](#memory-output). |
 | `--long` | Off | Show full References and administrative details. |
 
@@ -2422,7 +2422,7 @@ relationship is created.
 
 Unsupported historical root/endpoint binding or a missing read-view adapter
 refuses; invalid, unavailable or inaccessible requested roots and budget
-exhaustion refuse the aggregate. Use the [common statuses](bdp-cli.md#exit-status).
+exhaustion refuse the aggregate. Use the [common statuses](../../specs/src/bdp-cli.lumen.md#exit-status).
 A successful root-only result is `0`; refusal is never disguised as that result.
 
 ##### Canonical CLI correspondence
@@ -2458,14 +2458,14 @@ bd memory defined-by REF... [--depth N]
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `REF...` | One or more | One or more child Constraint Beads or supported refinements. Each is a [Reference](bdp-cli.md#reference-syntax). |
+| `REF...` | One or more | One or more child Constraint Beads or supported refinements. Each is a [Reference](../../specs/src/bdp-cli.lumen.md#reference-syntax). |
 
 ##### Flags
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--depth N` | `1` | Set each root's hop allowance. See [traversal depth](#memory-depth). |
-| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](bdp-cli.md#scope-selection). |
+| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](../../specs/src/bdp-cli.lumen.md#scope-selection). |
 | `--output-format FORMAT` | `default` | Use shared graph output; nondefault formats remain [Unreviewed](#memory-output). |
 | `--long` | Off | Show full References and administrative details. |
 
@@ -2491,7 +2491,7 @@ pins and bounds. No stored relationship is created.
 
 Unsupported historical root/endpoint binding or a missing read-view adapter
 refuses; invalid, unavailable or inaccessible requested roots and budget
-exhaustion refuse the aggregate. Use the [common statuses](bdp-cli.md#exit-status).
+exhaustion refuse the aggregate. Use the [common statuses](../../specs/src/bdp-cli.lumen.md#exit-status).
 A successful root-only result is `0`; refusal is never disguised as that result.
 
 ##### Canonical CLI correspondence
@@ -2538,7 +2538,7 @@ OPTIONS:
 | `SUBJECT` | Yes, positional or `--from` | Bead explicitly governed by the declaration. |
 | `CONSTRAINT` | Yes, positional or `--to` | Constraint or admitted refinement that governs it. |
 
-Each endpoint is a [Reference](bdp-cli.md#reference-syntax), subject to this Type's pin
+Each endpoint is a [Reference](../../specs/src/bdp-cli.lumen.md#reference-syntax), subject to this Type's pin
 rules.
 
 ##### Flags
@@ -2547,15 +2547,15 @@ rules.
 | --- | --- | --- |
 | `--from REF` | No separate binding | Supply SUBJECT by flag. See [endpoint forms](#memory-endpoints). |
 | `--to REF` | No separate binding | Supply CONSTRAINT by flag. |
-| `--id ID` | Generated | Set the complete Link ID. See [creation IDs](bdp-cli.md#creation-ids). |
+| `--id ID` | Generated | Set the complete Link ID. See [creation IDs](../../specs/src/bdp-cli.lumen.md#creation-ids). |
 | `--id-root ROOT` | Ordinary allocation | Generate under a prefix; requires allocation support. |
-| `--properties JSON` | Not supplied | Initialize properties. See [object inputs](bdp-cli.md#object-inputs). |
+| `--properties JSON` | Not supplied | Initialize properties. See [object inputs](../../specs/src/bdp-cli.lumen.md#object-inputs). |
 | `--metadata JSON` | Not supplied | Initialize informational metadata. |
 | `--title TEXT` | Absent | Set the nonblank title property. |
 | `--body TEXT` | Absent | Set the nonblank body property. |
 | `--status TEXT` | Absent | Set descriptive, nonblank status text. |
 | `--if-source-revision TOKEN` | No source guard | Conditional product owner guard; see [revision guards](#memory-guards). |
-| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](bdp-cli.md#scope-selection). |
+| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](../../specs/src/bdp-cli.lumen.md#scope-selection). |
 | `--output-format FORMAT` | `default` | Use a supported common mutation format. See [output](#memory-output). |
 | `--long` | Off | Show full References and administrative details. |
 
@@ -2582,7 +2582,7 @@ Endpoint revision effects follow [common creation behavior](#memory-common-creat
 An ineligible target, same-identity self-Link, missing source ownership support
 for the selected operation, or unsupported endpoint binding refuses. An admitted
 source guard applies only to an owned relationship; stale guards are revision
-mismatches. Use the [common statuses](bdp-cli.md#exit-status); only a successful admitted write
+mismatches. Use the [common statuses](../../specs/src/bdp-cli.lumen.md#exit-status); only a successful admitted write
 returns `0`. Ordinary allocation, Type, access and output failures keep their
 common diagnosis.
 
@@ -2623,13 +2623,13 @@ bd memory constraints SUBJECT...
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `SUBJECT...` | One or more | One or more subject Beads whose installed Types support the selected Subject To contract. Each is a [Reference](bdp-cli.md#reference-syntax). |
+| `SUBJECT...` | One or more | One or more subject Beads whose installed Types support the selected Subject To contract. Each is a [Reference](../../specs/src/bdp-cli.lumen.md#reference-syntax). |
 
 ##### Flags
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](bdp-cli.md#scope-selection). |
+| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](../../specs/src/bdp-cli.lumen.md#scope-selection). |
 | `--output-format FORMAT` | `default` | Use shared graph output; nondefault formats remain [Unreviewed](#memory-output). |
 | `--long` | Off | Show full References and administrative details. |
 
@@ -2667,7 +2667,7 @@ per-root membership, exact pins and bounds. No stored relationship is created.
 
 `--depth` is not accepted. Unsupported historical root/endpoint binding or a
 missing read-view adapter refuses; invalid, unavailable or inaccessible
-requested roots and budget exhaustion refuse the aggregate. Use the [common statuses](bdp-cli.md#exit-status). A successful root-only result is `0`; refusal is
+requested roots and budget exhaustion refuse the aggregate. Use the [common statuses](../../specs/src/bdp-cli.lumen.md#exit-status). A successful root-only result is `0`; refusal is
 never disguised as that result.
 
 ##### Canonical CLI correspondence
@@ -2708,13 +2708,13 @@ bd memory subjects CONSTRAINT...
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `CONSTRAINT...` | One or more | One or more Constraint Beads or supported refinements. Each is a [Reference](bdp-cli.md#reference-syntax). |
+| `CONSTRAINT...` | One or more | One or more Constraint Beads or supported refinements. Each is a [Reference](../../specs/src/bdp-cli.lumen.md#reference-syntax). |
 
 ##### Flags
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](bdp-cli.md#scope-selection). |
+| `--scope SCOPE` | Unreviewed | Relative-ID Scope selection; see [Scope selection](../../specs/src/bdp-cli.lumen.md#scope-selection). |
 | `--output-format FORMAT` | `default` | Use shared graph output; nondefault formats remain [Unreviewed](#memory-output). |
 | `--long` | Off | Show full References and administrative details. |
 
@@ -2743,7 +2743,7 @@ relationship is created.
 
 `--depth` is not accepted. Unsupported historical root/endpoint binding or a
 missing read-view adapter refuses; invalid, unavailable or inaccessible
-requested roots and budget exhaustion refuse the aggregate. Use the [common statuses](bdp-cli.md#exit-status). A successful root-only result is `0`; refusal is
+requested roots and budget exhaustion refuse the aggregate. Use the [common statuses](../../specs/src/bdp-cli.lumen.md#exit-status). A successful root-only result is `0`; refusal is
 never disguised as that result.
 
 ##### Canonical CLI correspondence
@@ -2764,10 +2764,10 @@ bd memory subjects csv-format
 
 ### Ordinary Bead and Link commands
 
-Use the general CLI for [creation](bdp-cli.md#bd-create),
-[point reads](bdp-cli.md#bd-show), [updates](bdp-cli.md#bd-update),
-[deletion](bdp-cli.md#bd-delete), [listing](bdp-cli.md#bd-list) and
-[versions](bdp-cli.md#bd-versions), with the corresponding Link commands for
+Use the general CLI for [creation](../../specs/src/bdp-cli.lumen.md#bd-create),
+[point reads](../../specs/src/bdp-cli.lumen.md#bd-show), [updates](../../specs/src/bdp-cli.lumen.md#bd-update),
+[deletion](../../specs/src/bdp-cli.lumen.md#bd-delete), [listing](../../specs/src/bdp-cli.lumen.md#bd-list) and
+[versions](../../specs/src/bdp-cli.lumen.md#bd-versions), with the corresponding Link commands for
 Link identities. Their flag definitions and edit modes are owned by that
 specification. Memory adds no second CRUD contract or implicit cascade.
 
@@ -2837,7 +2837,7 @@ install an executable catalog or change a product's selected source pin.
 The [Memory Type spec](https://github.com/gastownhall/bdp/blob/94f699b947382e3a52385b1895a941575fcc08cb/specs/types/memory/memory.md)
 is authoritative for Type meanings, properties, endpoint rules, ownership and
 graph invariants. This companion is authoritative for Memory command syntax,
-selection, results and CLI examples. The [general CLI](bdp-cli.md#cli-specification)
+selection, results and CLI examples. The [general CLI](../../specs/src/bdp-cli.lumen.md#cli-specification)
 owns shared flags. Introductory prose can use the same explanations without
 creating a second source of semantic rules.
 

@@ -46,7 +46,7 @@ unchanged; its issued context/limit cannot be resized. `--follow` has no total
 Event cap, implicit restart from now, or independent streaming-log requirement.
 Finite JSON is the baseline wire transport. An SSE adapter needs a future explicit
 binding; plain `text/event-stream` does not select this contract.
-The [HTTP CLI controls](bdp-cli.md#deferred-http-read-conditions-and-metadata)
+The [HTTP CLI controls](../../specs/src/bdp-cli.lumen.md#deferred-http-read-conditions-and-metadata)
 are deferred, including `--head` and conditional-header flags. They are not part
 of these commands. Core HTTP behavior does not select their CLI grammar; no
 conditional-response loop substitutes for Event continuation.

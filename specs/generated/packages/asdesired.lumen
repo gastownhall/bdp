@@ -2,7 +2,7 @@
 // scripts/lumen-md-extract.py (extract of the ```lumen!``` fences).
 
 /// description: Show resources.
-/// extern.cli.aliases: [ "view" ]
+/// extern.cli.aliases: [ "/view" ]
 readonly operation stdlib.show(
   /// description: Where to look.
   scope: Scope,
@@ -118,7 +118,7 @@ type CountGroup = {
 }
 
 /// description: Create a new issue (or batch from markdown/graph JSON).
-/// extern.cli.aliases: [ "new" ]
+/// extern.cli.aliases: [ "/new" ]
 operation stdlib.create(
   /// description: The title.
   /// extern.cli.positional: 0
@@ -564,7 +564,7 @@ type TypeSummary = {
 }
 
 /// description: Add a comment to a resource.
-/// extern.cli.aliases: [ "comments add" ]
+/// extern.cli.aliases: [ "/comments/add" ]
 operation stdlib.comment(
   /// description: The resource to comment on.
   /// extern.cli.positional: 0
@@ -1004,7 +1004,7 @@ type BlockedIssue = {
 }
 
 /// description: Show issue database overview and statistics.
-/// extern.cli.aliases: [ "stats" ]
+/// extern.cli.aliases: [ "/stats" ]
 readonly operation issue.status(
   /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
   /// extern.cli.filters: { from: "issue/Issue" }
@@ -1051,7 +1051,7 @@ type StatusSummary = {
 }
 
 /// description: Close one or more issues.
-/// extern.cli.aliases: [ "done" ]
+/// extern.cli.aliases: [ "/done" ]
 operation issue.close(
   /// description: The id.
   /// extern.cli.positional: 0
@@ -1203,7 +1203,7 @@ operation issue.unclaim(
 ) -> [ rep<Issue> ]
 
 /// description: Refresh the lease on an issue you hold in_progress.
-/// extern.cli.aliases: [ "hb" ]
+/// extern.cli.aliases: [ "/hb" ]
 operation issue.heartbeat(
   /// description: The id.
   /// extern.cli.positional: 0
@@ -1366,7 +1366,7 @@ operation issue.dep.add(
 ) -> rep<Dependency>
 
 /// description: Remove a dependency.
-/// extern.cli.aliases: [ "dep rm" ]
+/// extern.cli.aliases: [ "/dep/rm" ]
 operation issue.dep.remove(
   /// description: The issue that depends: the edge's source.
   /// extern.cli.positional: 0
@@ -1694,7 +1694,7 @@ operation issue.duplicates(
 ) -> [ DuplicateGroup ]
 
 /// description: Find semantically similar issues using text analysis or AI.
-/// extern.cli.aliases: [ "find-dups" ]
+/// extern.cli.aliases: [ "/find-dups" ]
 readonly operation issue.findDuplicates(
   /// description: Where to look.
   scope: Scope,

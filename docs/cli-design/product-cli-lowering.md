@@ -3,7 +3,7 @@
 Source inventory and design review map, October 25, 2026. The product source is
 [donnabox/beads `2c5667334`](https://github.com/donnabox/beads/tree/2c56673347b2bfb38022b3917580b58c7b2f6642),
 the Preview 3 integration head inspected for this pass. The target is the
-[canonical CLI draft](bdp-cli.md) in [BDP PR310](https://github.com/gastownhall/bdp/pull/310).
+[canonical CLI draft](../../specs/src/bdp-cli.lumen.md) in [BDP PR310](https://github.com/gastownhall/bdp/pull/310).
 This document proposes translations; it does not change either implementation or
 select new protocol capabilities.
 
@@ -492,7 +492,7 @@ need more than a name substitution. Candidate mappings remain design judgments.
    informational Links while preserving their ID. Canonical `link update` explicitly
    excludes endpoint/pin edits. Delete/create changes identity and is not equivalent.
    [Product Link update, lines 289–332][link-update];
-   [canonical exclusion](bdp-cli.md#bd-link-update).
+   [canonical exclusion](../../specs/src/bdp-cli.lumen.md#bd-link-update).
 2. **Atomic selection differs from a guarded edit of a chosen record.** Ready-claim,
    holder conditions, lease reclaim and lock queues are the sharpest examples. A
    batch of IDs selected earlier cannot imply selection at commit time.

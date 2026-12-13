@@ -13,6 +13,25 @@
 //   feedNoChangeEvent    emits an event for a put that changes nothing
 //   pinnedReturnsCurrent ignores ?revision=, answering with the current revision
 //   acceptProjectedImport  imports a stream marked projected
+//   patchTestIgnored     applies a patch whose test operation fails
+//   reviveIgnored        answers put with revive on a deleted id 410, as without it
+//   importDeletesOthers  completing an import deletes every resource its stream did not carry
+//   resumeDropsFilter    resumes a cut export from the cursor's offset, forgetting the where unless it is sent again
+//   resumeDropsProjection  resumes a cut export forgetting the select unless it is sent again
+//   resumeDropsRevisions resumes a cut revisions export as a current-state one
+//   resumeAcceptsDifferentSelection  resumes a cut export under the selection sent, not refusing one that differs
+//   reviveFeedUpdated    reports a revive on the changefeed as Updated
+//   reviveGuardsSkipped  skips If-Match and precondition on a revive, as it once did
+//   numbersRounded       stores a JSON number as the nearest double, silently, instead of refusing it
+//   filterRounded        reads a filter's numbers as doubles, so an eq on 2^53 + 1 finds 2^53 instead
+//   textNormalized       stores strings NFC-normalized
+//   reservedPutOpen, reservedPatchOpen, reservedDeleteOpen, reservedCreateOpen (exact requestedId),
+//   reservedCreatePrefixOpen (prefix requestedId)  each take that one write under sys/packages/, which nothing sanctions
+//   noAliases            advertises no aliases, so sys/aliases/ is an unsanctioned reserved root
+//   aliasesUnadvertisedWritable  advertises no aliases yet still takes writes under sys/aliases/
+//   supportedVersionsWithoutVersion  serves a supportedVersions list that leaves out its own version
+//   supportedVersionsDuplicate  serves a supportedVersions list that names its own version twice
+//   noChangeByBytes      decides a no-change write by serialized bytes, so member order counts
 //   camelConditions      advertises EnumerateCaps.conditions camelCased (`isType`)
 //   projectionDropsIdentity  drops `id` and `type` when a selector omits them
 //   callerProvenanceOpen accepts a call's provenance carrying service-only fields and a principal's basis
@@ -97,11 +116,11 @@ export async function startReference({ variant } = {}) {
       },
       pull: { sse: true, jsonl: true, filter: false, selector: false },
       create: { serverAllocatesId: true, clientProposedId: true, idempotencyKey: true },
-      put: { ifRevision: true, ifAbsent: true, precondition: true, revive: false },
+      put: { ifRevision: true, ifAbsent: true, precondition: true, revive: true },
       patch: { ifRevision: true, precondition: true },
       delete: { ifRevision: true, precondition: true, dryRun: true },
       revisions: v("closedRevisionsCaps") ? {} : { selector: true },
-      export: { revisions: true, selector: false },
+      export: { revisions: true, selector: true },
       import: v("oneShotPartial")
         ? { historyRestore: true, window: 100 }
         : { historyRestore: true },
@@ -111,7 +130,7 @@ export async function startReference({ variant } = {}) {
       storageClasses: ["durable"],
       revisionModel: "versioned",
       idModel: "permanent",
-      aliases: {},
+      ...(v("noAliases") || v("aliasesUnadvertisedWritable") ? {} : { aliases: {} }),
     },
   });
 
@@ -173,6 +192,20 @@ export async function startReference({ variant } = {}) {
     !id.split("/").includes("-") &&
     !id.startsWith("bdp/") &&
     !id.startsWith("/");
+  // WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT (core.lumen.md#PathString): this scope
+  // sanctions only the alias family, and only while it advertises aliases.
+  // A variant opens sys/packages/ to one verb only, so each probe is shown to catch it alone.
+  const openVerb = {
+    put: "reservedPutOpen",
+    patch: "reservedPatchOpen",
+    delete: "reservedDeleteOpen",
+    exact: "reservedCreateOpen",
+    prefix: "reservedCreatePrefixOpen",
+  };
+  const reserved = (id, verb) =>
+    (id.startsWith("bdp/") ||
+      (id.startsWith("sys/") && !(id.startsWith("sys/aliases/") && !v("noAliases")))) &&
+    !(v(openVerb[verb]) && id.startsWith("sys/packages/"));
   const strip = (body) => {
     if (!body || typeof body !== "object" || Array.isArray(body)) return body;
     const b = structuredClone(body);
@@ -256,7 +289,12 @@ export async function startReference({ variant } = {}) {
   const parseFilter = (raw) => {
     let f;
     try {
-      f = JSON.parse(raw);
+      // A filter value is read as the store holds it, so an integer beyond 2^53 compares exactly.
+      f = JSON.parse(raw, (_key, value, context) =>
+        typeof value === "number" && !v("filterRounded")
+          ? (exactNumber(value, context.source) ?? value)
+          : value,
+      );
     } catch {
       fail(400, "invalid-parameter", "Filter is not JSON");
     }
@@ -342,7 +380,7 @@ export async function startReference({ variant } = {}) {
         type: "application/jsonl",
         text: items
           .slice(start)
-          .map((r) => `${JSON.stringify(r)}\n`)
+          .map((r) => `${toJson(r)}\n`)
           .join(""),
       };
     if (format === "sse")
@@ -351,7 +389,7 @@ export async function startReference({ variant } = {}) {
         type: "text/event-stream",
         text: items
           .slice(start)
-          .map((r, i) => `id: ${n}.${start + i + 1}\ndata: ${JSON.stringify(r)}\n\n`)
+          .map((r, i) => `id: ${n}.${start + i + 1}\ndata: ${toJson(r)}\n\n`)
           .join(""),
       };
     if (format !== "page") fail(400, "invalid-parameter", "Unknown transport");
@@ -366,14 +404,56 @@ export async function startReference({ variant } = {}) {
   };
 
   // --- write primitives ------------------------------------------------------
+  // Serializes a stored BigInt as its exact integer text.
+  const toJson = (x) =>
+    JSON.stringify(x, (_k, val) => (typeof val === "bigint" ? JSON.rawJSON(String(val)) : val));
+  // A number's exact decimal value, from its JSON text: "1.0", "1e0" and "1" are one value.
+  const exactDecimal = (text) => {
+    const m = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text);
+    if (!m) return text;
+    let digits = (m[2] + (m[3] ?? "")).replace(/^0+/, "");
+    let exp = Number(m[4] ?? 0) - (m[3] ?? "").length;
+    if (digits === "") return "0";
+    while (digits.endsWith("0")) {
+      digits = digits.slice(0, -1);
+      exp += 1;
+    }
+    return `${m[1]}${digits}e${exp}`;
+  };
+  // ROUND-TRIP FIDELITY (core.lumen.md#rep): this store holds an integer beyond 2^53 exactly, as a
+  // BigInt (core.lumen.md#integer: no magnitude bound), and any other number as a double; it
+  // refuses a number it cannot give back exactly (400 validation-failed) rather than round it.
+  // A JSON number as this store holds it: a double where that is exact, else a BigInt for an
+  // integer, else undefined (a non-integer no double holds exactly).
+  const exactNumber = (value, source) => {
+    const exact = exactDecimal(source);
+    if (exact === exactDecimal(String(value))) return value;
+    const [digits, exp] = exact.split("e");
+    if (exp !== undefined && Number(exp) >= 0) return BigInt(digits + "0".repeat(Number(exp)));
+    return undefined;
+  };
   const readJson = (raw) => {
+    let inexact = false;
+    let parsed;
     try {
-      return JSON.parse(raw);
+      parsed = JSON.parse(raw, (_key, value, context) => {
+        if (typeof value === "number" && !v("numbersRounded")) {
+          const held = exactNumber(value, context.source);
+          if (held !== undefined) return held;
+          inexact = true;
+        }
+        if (typeof value === "string" && v("textNormalized")) return value.normalize("NFC");
+        return value;
+      });
     } catch {
       fail(400, "malformed-request", "The body is not JSON");
     }
+    if (inexact) fail(400, "validation-failed", "A number cannot be stored exactly");
+    return parsed;
   };
-  const checkGuards = (req, url, cur) => {
+  // A revive is guarded against the tombstone (core.lumen#put, REVIVE): If-Match against its
+  // revision, a precondition against its null body, so `missing` matches and other arms 412.
+  const checkGuards = (req, url, cur, onTombstone = false) => {
     const ifMatch = req.headers["if-match"];
     if (ifMatch !== undefined && !(v("missing412") && req.method === "DELETE")) {
       if (!cur || ifMatch !== `"${cur.id.rev}"`)
@@ -382,7 +462,8 @@ export async function startReference({ variant } = {}) {
     const pre = url.searchParams.get("precondition");
     if (pre !== null) {
       const f = parseFilter(pre);
-      if (!cur || cur.retired || !f.every((c) => matches(c, cur)))
+      const state = onTombstone ? { ...cur, body: null } : cur;
+      if (!cur || (cur.retired && !onTombstone) || !f.every((c) => matches(c, state)))
         fail(412, "precondition-failed", "The precondition does not hold");
     }
   };
@@ -417,7 +498,8 @@ export async function startReference({ variant } = {}) {
       else if (kind === "prefix")
         id = `${String(value).replace(/\/$/, "")}/${randomUUID().slice(0, 8)}`;
       else fail(400, "invalid-parameter", "Unknown requestedId arm");
-      if (!validId(id)) fail(400, "invalid-parameter", "Invalid id");
+      if (!validId(id) && !reserved(id, kind)) fail(400, "invalid-parameter", "Invalid id");
+      if (reserved(id, kind)) fail(400, "invalid-parameter", "A reserved root");
     } else id = `n/${randomUUID().slice(0, 12)}`;
     const response = await withLock(id, async () => {
       const cur = current(id);
@@ -483,7 +565,8 @@ export async function startReference({ variant } = {}) {
         if (cur || (!isAlias && aliasTarget(id) !== undefined))
           fail(409, "identity-taken", "The id is taken");
       }
-      if (cur?.retired && req.headers["if-none-match"] === undefined)
+      const revive = url.searchParams.get("revive") === "true" && !v("reviveIgnored");
+      if (cur?.retired && req.headers["if-none-match"] === undefined && !revive)
         fail(410, "resource-erased", "The resource is retired");
       if (
         !cur &&
@@ -491,7 +574,8 @@ export async function startReference({ variant } = {}) {
         (req.headers["if-match"] !== undefined || url.searchParams.has("precondition"))
       )
         fail(404, "resource-not-found", "No such resource");
-      checkGuards(req, url, cur);
+      if (!(v("reviveGuardsSkipped") && revive && cur?.retired))
+        checkGuards(req, url, cur, revive && cur?.retired === true);
       if (v("raceTwoWinners")) await gap();
       const next = {
         type: w.type,
@@ -499,7 +583,10 @@ export async function startReference({ variant } = {}) {
         body: withReadonly(strip(w.body)),
         ...(w.metadata ? { metadata: w.metadata } : {}),
       };
-      if (cur && isDeepStrictEqual(stateOf(next), stateOf(cur))) {
+      const same = v("noChangeByBytes")
+        ? toJson(stateOf(next)) === toJson(stateOf(cur ?? {}))
+        : isDeepStrictEqual(stateOf(next), stateOf(cur ?? {}));
+      if (cur && !cur.retired && same) {
         if (v("feedNoChangeEvent")) {
           const record = resources.get(id).revs.at(-1);
           feed.push({
@@ -520,7 +607,11 @@ export async function startReference({ variant } = {}) {
       }
       // The name its body claims, bound in the same commit: refused when another holds it.
       const name =
-        !isAlias && typeof next.body?.url === "string" && next.body.url.startsWith("/")
+        !isAlias &&
+        !v("noAliases") &&
+        !v("aliasesUnadvertisedWritable") &&
+        typeof next.body?.url === "string" &&
+        next.body.url.startsWith("/")
           ? next.body.url.slice(1)
           : null;
       const bound = name && current(`sys/aliases/${name}`);
@@ -529,7 +620,16 @@ export async function startReference({ variant } = {}) {
       if (name && current(name) && name !== id)
         fail(409, "identity-taken", `The name ${name} is a resource's id`);
       const txn = randomUUID();
-      const rep = commit(id, next, cur ? "updated" : "created", req, p, "create", txn);
+      const reviving = revive && cur?.retired === true;
+      const rep = reviving
+        ? commit(id, next, "created", req, p, "revive", txn)
+        : commit(id, next, cur ? "updated" : "created", req, p, "create", txn);
+      if (reviving && v("reviveFeedUpdated")) {
+        const { event } = feed.at(-1);
+        event.kind = "updated";
+        event.content = { kind: "full", representation: event.representation };
+        delete event.representation;
+      }
       if (name && !bound)
         commit(
           `sys/aliases/${name}`,
@@ -584,7 +684,7 @@ export async function startReference({ variant } = {}) {
         };
         const patched = merge
           ? { ...doc, body: { ...doc.body, ...ops.body } }
-          : applyPatch(doc, ops, fail);
+          : applyPatch(doc, ops, fail, v("patchTestIgnored"));
         const next = { ...patched, body: withReadonly(patched.body) };
         if (isDeepStrictEqual(stateOf(next), stateOf(cur)))
           return { status: 200, body: cur.id, headers: { ETag: `"${cur.id.rev}"` } };
@@ -600,7 +700,7 @@ export async function startReference({ variant } = {}) {
         body: shown.body,
         ...(cur.metadata ? { metadata: cur.metadata } : {}),
       };
-      const patched = applyPatch(doc, ops, fail);
+      const patched = applyPatch(doc, ops, fail, v("patchTestIgnored"));
       if (!patched.body || typeof patched.body !== "object" || Array.isArray(patched.body))
         fail(400, "invalid-parameter", "The patched representation has no body");
       for (const k of [...READONLY_BODY, ...COMPUTED_BODY]) {
@@ -758,7 +858,7 @@ export async function startReference({ variant } = {}) {
     const seen = resources.get(id)?.revs ?? [];
     if (!seen.length) fail(404, "resource-not-found", "No such resource");
     const sel = selectorOf(url);
-    if (v("latin1Cursors")) btoa(JSON.stringify({ r: id }));
+    if (v("latin1Cursors")) btoa(toJson({ r: id }));
     const window = new URL(url);
     if (v("revisionsLimitIgnored")) window.searchParams.delete("limit");
     return {
@@ -776,7 +876,7 @@ export async function startReference({ variant } = {}) {
         status: 200,
         type: "application/jsonl",
         text: `${currentAll()
-          .map((r) => JSON.stringify(r))
+          .map((r) => toJson(r))
           .join("\n")}\n`,
       };
     }
@@ -848,7 +948,7 @@ export async function startReference({ variant } = {}) {
             if (closed()) return;
             while (at < feed.length) {
               const e = eventAt(at++);
-              res.write(`id: c${at}\ndata: ${JSON.stringify(e)}\n\n`);
+              res.write(`id: c${at}\ndata: ${toJson(e)}\n\n`);
             }
             if (!closed()) waiting.add(send);
           };
@@ -870,7 +970,7 @@ export async function startReference({ variant } = {}) {
       return {
         status: 200,
         type: "application/jsonl",
-        text: items.map((e) => `${JSON.stringify(e)}\n`).join(""),
+        text: items.map((e) => `${toJson(e)}\n`).join(""),
       };
     return {
       status: 200,
@@ -880,13 +980,46 @@ export async function startReference({ variant } = {}) {
   const exportScope = (req, url, _p) => {
     if (url.searchParams.has("from"))
       fail(400, "invalid-parameter", "`from` applies only to a changefeed");
-    if (url.searchParams.has("select"))
-      fail(400, "invalid-parameter", "export select is not offered");
-    const history = url.searchParams.get("revisions") === "true";
-    const where = url.searchParams.get("where");
-    if (history && where !== null)
+    // A cut export hands its resume point in BDP-Cursor; the cursor carries the selection (where,
+    // the projection and revisions). A resume need not repeat it; one that does must repeat it
+    // exactly, compared as decoded JSON, or it faults 400 (core.lumen.md#export).
+    const after = url.searchParams.get("after");
+    const cut = after === null ? {} : JSON.parse(Buffer.from(after, "base64url").toString());
+    const sentWhere = url.searchParams.get("where");
+    const sentSel = selectorOf(url);
+    const sentHistory = url.searchParams.has("revisions")
+      ? url.searchParams.get("revisions") === "true"
+      : undefined;
+    if (after !== null && !v("resumeAcceptsDifferentSelection")) {
+      const differs =
+        (sentWhere !== null &&
+          (cut.w === null || !isDeepStrictEqual(parseFilter(sentWhere), parseFilter(cut.w)))) ||
+        (sentSel !== undefined && !isDeepStrictEqual(sentSel, cut.s ?? undefined)) ||
+        (sentHistory !== undefined && sentHistory !== cut.h);
+      if (differs)
+        fail(400, "invalid-parameter", "A resume must carry the selection its cursor came from");
+    }
+    // resumeAcceptsDifferentSelection keeps the cursor's selection, but lets any part sent replace it.
+    const loose = v("resumeAcceptsDifferentSelection");
+    const history =
+      after === null
+        ? sentHistory === true
+        : v("resumeDropsRevisions")
+          ? false
+          : loose && sentHistory !== undefined
+            ? sentHistory
+            : cut.h;
+    const where =
+      after === null || v("resumeDropsFilter") || (loose && sentWhere !== null) ? sentWhere : cut.w;
+    const sel =
+      after === null || v("resumeDropsProjection") || (loose && sentSel !== undefined)
+        ? sentSel
+        : (cut.s ?? undefined);
+    if (history && where !== null && where !== undefined)
       fail(400, "invalid-parameter", "A revisions export is never filtered");
-    const f = where === null ? undefined : parseFilter(where);
+    if (history && sel !== undefined)
+      fail(400, "invalid-parameter", "A revisions export is never projected");
+    const f = where === null || where === undefined ? undefined : parseFilter(where);
     let records;
     if (history) {
       records = [];
@@ -897,24 +1030,107 @@ export async function startReference({ variant } = {}) {
       records = currentAll();
       if (f) records = records.filter((rep) => f.every((c) => matches(c, rep)));
     }
+    const offset = cut.o ?? 0;
+    const limit = url.searchParams.has("limit") ? Number(url.searchParams.get("limit")) : Infinity;
+    const chunk = records.slice(offset, offset + limit).map((rep) => project(rep, sel));
+    const more = offset + chunk.length < records.length;
     const lines = [
-      {
-        kind: "export-begin",
-        scope: base,
-        cursor: `c${feed.length}`,
-        ...(f ? { filtered: true } : {}),
-      },
-      ...records,
-      { kind: "export-end", count: records.length },
+      ...(after === null
+        ? [
+            {
+              kind: "export-begin",
+              scope: base,
+              cursor: `c${feed.length}`,
+              ...(f ? { filtered: true } : {}),
+              ...(sel ? { projected: true } : {}),
+            },
+          ]
+        : []),
+      ...chunk,
+      ...(more ? [] : [{ kind: "export-end", count: records.length }]),
     ];
     return {
       status: 200,
       type: "application/jsonl",
-      text: `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`,
+      text: `${lines.map((l) => toJson(l)).join("\n")}\n`,
+      ...(more
+        ? {
+            headers: {
+              "BDP-Cursor": Buffer.from(
+                toJson({
+                  o: offset + chunk.length,
+                  h: history,
+                  w: where ?? null,
+                  s: sel ?? null,
+                }),
+              ).toString("base64url"),
+            },
+          }
+        : {}),
+    };
+  };
+  const importSessions = new Map();
+  // A resumable import: absolute ordinals, begin only in the first chunk, end only in the last.
+  const importChunk = (req, url, p, raw, importId) => {
+    const sess = importSessions.get(importId) ?? { through: 0, applied: 0, conflicted: 0 };
+    importSessions.set(importId, sess);
+    const from = Number(url.searchParams.get("fromOrdinal") ?? "1");
+    const records = raw
+      .split("\n")
+      .filter((l) => l.trim())
+      .map((l) => readJson(l));
+    const results = [];
+    const conflicts = [];
+    let complete = false;
+    let imported = 0;
+    records.forEach((rec, i) => {
+      const ordinal = from + i;
+      if (ordinal <= sess.through) {
+        results.push({ kind: "deduped", ordinal });
+        return;
+      }
+      if (rec.kind === "export-end") {
+        if (rec.count !== sess.applied + sess.conflicted)
+          fail(400, "malformed-request", "export-end count disagrees");
+        complete = true;
+      } else if (rec.kind !== "export-begin") {
+        const id = rec.id.id;
+        if (resources.has(id)) {
+          conflicts.push({ ordinal, id: { id }, reason: "The id is taken" });
+          sess.conflicted += 1;
+          results.push({ kind: "conflicted", ordinal, id: { id }, reason: "The id is taken" });
+          sess.through = ordinal;
+          return;
+        }
+        commit(
+          id,
+          { type: rec.type, body: withReadonly(strip(rec.body)) },
+          "created",
+          req,
+          p,
+          "import",
+        );
+        sess.applied += 1;
+        imported += 1;
+      }
+      if (rec.kind !== "export-end" || complete) results.push({ kind: "accepted", ordinal });
+      sess.through = ordinal;
+    });
+    return {
+      status: 200,
+      body: {
+        acceptedThrough: sess.through,
+        credit: 1000,
+        results,
+        complete,
+        tallies: { imported, skipped: 0, conflicts },
+      },
     };
   };
   const importScope = async (req, _url, p, raw) => {
     requireWriter(p);
+    const sessionId = _url.searchParams.get("importId");
+    if (sessionId) return importChunk(req, _url, p, raw, sessionId);
     const lines = raw.split("\n").filter((l) => l.trim());
     const records = lines.map((l) => readJson(l));
     if (records[0]?.kind !== "export-begin")
@@ -975,6 +1191,17 @@ export async function startReference({ variant } = {}) {
       results.push({ kind: "accepted", ordinal });
     });
     results.push({ kind: "accepted", ordinal: records.length });
+    if (v("importDeletesOthers"))
+      for (const [id] of [...resources])
+        if (id.includes("import-keeps") && !fresh.has(id) && !current(id)?.retired)
+          commit(
+            id,
+            { type: current(id).type, body: null, retired: true },
+            "deleted",
+            req,
+            p,
+            "import",
+          );
     return {
       status: 200,
       body: {
@@ -1030,7 +1257,7 @@ export async function startReference({ variant } = {}) {
       if (typeof args.text !== "string") fail(400, "invalid-parameter", "search takes text");
       const text = String(args.text ?? "");
       value = currentAll()
-        .filter((rep) => !rep.retired && JSON.stringify(rep.body).includes(text))
+        .filter((rep) => !rep.retired && toJson(rep.body).includes(text))
         .slice(0, args.limit ?? 20)
         .map((rep) => ({ resource: rep.id, score: 1 }));
     } else fail(404, "resource-not-found", "No such operation");
@@ -1084,6 +1311,21 @@ export async function startReference({ variant } = {}) {
         body: {
           version: "0.2.3",
           revision: "aa9bf97819675653868ba40c2fbb0208e0fc7b9e",
+          // One entry per version spoken, `version` among them (core.lumen.md#SupportedVersion).
+          supportedVersions: [
+            {
+              version: v("supportedVersionsWithoutVersion") ? "0.2.2" : "0.2.3",
+              spec: "https://github.com/gastownhall/bdp/blob/aa9bf97819675653868ba40c2fbb0208e0fc7b9e/specs/src/core/core.lumen.md",
+            },
+            ...(v("supportedVersionsDuplicate")
+              ? [
+                  {
+                    version: "0.2.3",
+                    spec: "https://github.com/gastownhall/bdp/blob/main/specs/src/core/core.lumen.md",
+                  },
+                ]
+              : []),
+          ],
           scope: base,
           base,
           links: { serviceMeta: `${base}sys/capabilities`, changes: `${base}sys/changes` },
@@ -1120,8 +1362,9 @@ export async function startReference({ variant } = {}) {
     const id = decode(path);
     if (m === "GET") return get(req, url, p, id);
     const target = id.startsWith("sys/aliases/") ? id : (aliasTarget(id) ?? id);
-    if (!validId(target) || (target.startsWith("sys/") && !target.startsWith("sys/aliases/")))
-      fail(400, "invalid-parameter", "Invalid id");
+    const verb = m.toLowerCase();
+    if (!validId(target) && !reserved(target, verb)) fail(400, "invalid-parameter", "Invalid id");
+    if (reserved(target, verb)) fail(400, "invalid-parameter", "A reserved root");
     if (m === "PUT") return put(req, url, p, target, raw);
     if (m === "PATCH") return patch(req, url, p, target, raw);
     if (m === "DELETE") return del(req, url, p, target);
@@ -1173,7 +1416,7 @@ export async function startReference({ variant } = {}) {
       out.live(res, () => closed);
       return;
     }
-    const text = out.text ?? JSON.stringify(out.body);
+    const text = out.text ?? toJson(out.body);
     // The request's cause, always; its transaction where it made exactly one commit (core.lumen D.6).
     const txn = req.txns.size === 1 ? { "BDP-Transaction": [...req.txns][0] } : {};
     res.writeHead(out.status, {
@@ -1212,7 +1455,7 @@ function encodeId(id) {
 }
 
 // RFC 6902 over the root-addressed representation.
-function applyPatch(doc, ops, fail) {
+function applyPatch(doc, ops, fail, ignoreTest = false) {
   const out = structuredClone(doc);
   const parts = (ptr) =>
     ptr === ""
@@ -1268,7 +1511,7 @@ function applyPatch(doc, ops, fail) {
       const [parent, key] = parentOf(op.path);
       parent[key] = value;
     } else if (op.op === "test") {
-      if (!isDeepStrictEqual(read(op.path), op.value))
+      if (!ignoreTest && !isDeepStrictEqual(read(op.path), op.value))
         fail(412, "precondition-failed", "test failed");
     } else fail(400, "malformed-request", `Unknown op ${op.op}`);
   }

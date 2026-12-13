@@ -2,7 +2,7 @@
 
 November 1, 2026. Iris supplied this contribution for the same PR337 editorial corpus. Root integrated
 the proposed [Transfer profile](../../specs/profiles/transfer/transfer.md) and its
-[CLI mapping](../cli-design/bdp-cli.md#proposed-transfer-commands) after receiving the
+[CLI mapping](../../specs/src/bdp-cli.lumen.md#proposed-transfer-commands) after receiving the
 exact input files. Core/Write/Types and protocol schemas remain unchanged.
 Original input hashes are recorded below; publication is not adoption or runtime
 qualification.
@@ -23,7 +23,7 @@ Canonical target: PR337 commit 72f92fe8293ee16a7cb7159507124592381e445a in /User
 | Write:915–999 | Final whole publication, net no-op, allocation-only effects, complete owner captures, optional Event transitions. Transfer must specify its historical admission composition rather than pretend CRUD mints original revisions. |
 | specs/profiles/types/types.md:85–128 | Scope-wide Types1 exact interpretation, rejectable selection, no silent base fallback, retained recovery. Package data cannot activate Types or select a new-import epoch. |
 | Types:2093–2267 | Exact installed identities and publication authority, preregistered import dependencies/no auto-install/default, retained availability versus retired new-affiliation eligibility. Retired fresh restoration remains an explicit admission gap. |
-| docs/cli-design/bdp-cli.md:200–246,614–632 | Cleo schema2 framing, emission versus result, output selection, unknown versus output failure and exact diagnosis-based exit mapping. Current stale Required Events heading is not propagated. |
+| specs/src/bdp-cli.lumen.md:200–246,614–632 | Cleo schema2 framing, emission versus result, output selection, unknown versus output failure and exact diagnosis-based exit mapping. Current stale Required Events heading is not propagated. |
 | docs/cli-design/read-output.md:1–133 | Descriptor binding, no contract claim before binding, masks are projections and cannot claim a complete transfer, stdout/stderr separation. |
 | docs/spec-review/cli-mismatches.md | CLI-01..08 corrections and shared profile/pack/output factoring are received from2aceaa9. The Transfer mapping does not undo them or invent another CLI authority. |
 
@@ -79,7 +79,7 @@ G1 is Donna's actual pending Scope identity discussion. G2 is complete portable 
 | Original Iris input | Original SHA-256 | Integrated location |
 | --- | --- | --- |
 | transfer-profile.md | 778eb507d373bdae0f5341092d4c4f87c464c93e137442226fd0ee6d5025a5c2 | [Transfer](../../specs/profiles/transfer/transfer.md) |
-| transfer-cli-mapping.md | 09c85abc2a954ba4611438b46bfd42328037632a1e85b6477aa77cfee3fb372e | [CLI section](../cli-design/bdp-cli.md#proposed-transfer-commands) |
+| transfer-cli-mapping.md | 09c85abc2a954ba4611438b46bfd42328037632a1e85b6477aa77cfee3fb372e | [CLI section](../../specs/src/bdp-cli.lumen.md#proposed-transfer-commands) |
 | review-notes.md | 2d723735144f2a5ac9c76b713a6933e013b9e1d1051fdd3feb34fa5c479a4db0 | This provenance/review note |
 
 Integration adjusts local navigation, document status and receiving-source notes;

@@ -2,13 +2,51 @@
 // provenance and the Problem surface.
 import { isDeepStrictEqual } from "node:util";
 import { Violation, applicableIf, requireThat } from "./errors.mjs";
-import { idPath, mediaType, parseJsonl } from "./http.mjs";
+import { idPath, mediaType, parseJsonl, stringifyJson } from "./http.mjs";
 import * as shape from "./contract.mjs";
 import { W, unchanged } from "./writes.mjs";
 import { PULL } from "./context.mjs";
 
 const BAD = ["malformed-request", "invalid-parameter", "validation-failed"];
 const esc = (k) => k.replaceAll("~", "~0").replaceAll("/", "~1");
+
+const JSONL = { Accept: "application/jsonl" };
+
+// Reads an export cut at limit 1, then follows BDP-Cursor resuming with `after` alone, a whole
+// next-chunk request (core.lumen.md#export), to export-end. Returns the first chunk's begin line,
+// its cursor, and every record of every chunk.
+async function resumedExport(ctx, query, what) {
+  const cut = await ctx.request("GET", "-/export", {
+    query: { ...query, limit: "1" },
+    headers: JSONL,
+  });
+  requireThat(cut.status === 200, `${what} with limit answered ${cut.status}`);
+  const first = parseJsonl(cut.text, "export chunk");
+  const begin = first[0];
+  requireThat(
+    begin?.kind === "export-begin",
+    `${what}: the first chunk must open with export-begin`,
+  );
+  const firstCursor = cut.headers["bdp-cursor"];
+  requireThat(
+    typeof firstCursor === "string" && firstCursor.length > 0,
+    `${what}: a chunk cut by limit must hand its BDP-Cursor`,
+  );
+  const records = first.slice(1).filter((l) => l.kind !== "export-end");
+  let ended = false;
+  let next = firstCursor;
+  for (let hops = 0; next && hops < 10000; hops += 1) {
+    const r = await ctx.request("GET", "-/export", { query: { after: next }, headers: JSONL });
+    requireThat(r.status === 200, `${what} resumed with after answered ${r.status}`);
+    for (const row of parseJsonl(r.text, "export chunk")) {
+      if (row.kind === "export-end") ended = true;
+      else records.push(row);
+    }
+    next = r.headers["bdp-cursor"];
+  }
+  requireThat(ended, `${what} resumed with after never reached export-end`);
+  return { begin, firstCursor, records };
+}
 
 async function expectCurrent(ctx, id, rev, what) {
   const r = await ctx.get(id);
@@ -74,6 +112,23 @@ function chain(ordered, what) {
         prev === ordered[i - 1].id.rev,
         `${what}: a revision's previousRevision does not name the revision before it`,
       );
+  });
+}
+
+function importRecord(ctx, id, text) {
+  return {
+    id: { id },
+    type: ctx.subject.type,
+    ...(ctx.subject.authority ? { authority: ctx.subject.authority } : {}),
+    body: ctx.body(ctx.text(text)),
+  };
+}
+
+function sendImport(ctx, lines, query = {}) {
+  return ctx.request("POST", "-/import", {
+    body: `${lines.map((l) => stringifyJson(l)).join("\n")}\n`,
+    headers: { "Content-Type": "application/jsonl" },
+    query,
   });
 }
 
@@ -870,7 +925,7 @@ export const historyObligations = [
         records.map((r) => ({ ...structuredClone(r), id: { ...r.id, id } }));
       const send = (lines) =>
         ctx.request("POST", "-/import", {
-          body: `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`,
+          body: `${lines.map((l) => stringifyJson(l)).join("\n")}\n`,
           headers: { "Content-Type": "application/jsonl" },
         });
       const id = ctx.fresh("imported");
@@ -994,7 +1049,7 @@ export const historyObligations = [
         { kind: "export-end", count: 2 },
       ];
       const r = await ctx.request("POST", "-/import", {
-        body: `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`,
+        body: `${lines.map((l) => stringifyJson(l)).join("\n")}\n`,
         headers: { "Content-Type": "application/jsonl" },
       });
       ctx.created.add(fresh);
@@ -1176,6 +1231,434 @@ export const historyObligations = [
         "delete",
       );
       ctx.fault(await ctx.get(created.id), 410, "resource-erased", "get of a retired resource");
+    },
+  },
+  {
+    id: "core.import.leaves-others",
+    needs: W,
+    title:
+      "Import sets the state of the resources its stream carries and leaves every other resource exactly as it was",
+    cites: ["core.lumen.md#import import (import never deletes a resource absent from the stream)"],
+    run: async (ctx) => {
+      applicableIf(ctx.caps.core.import !== undefined, "import is not advertised");
+      const keep = await ctx.create("import-keeps", ctx.body(ctx.text("import-keeps")));
+      const before = await ctx.read(keep.id);
+      const incoming = ctx.fresh("import-other");
+      const lines = [
+        { kind: "export-begin", scope: ctx.http.base.href, cursor: await ctx.headCursor() },
+        importRecord(ctx, incoming, "import-other"),
+        { kind: "export-end", count: 1 },
+      ];
+      ctx.json(await sendImport(ctx, lines), 200, "an import of one other resource");
+      ctx.created.add(incoming);
+      const after = await ctx.read(keep.id);
+      requireThat(
+        after.rep.id.rev === before.rep.id.rev && ctx.sameAuthored(after.rep.body, before.rep.body),
+        "An import deleted or rewrote a resource its stream did not carry",
+      );
+    },
+  },
+  {
+    id: "core.import.chunked",
+    needs: W,
+    title:
+      "An import sent in chunks keeps absolute ordinals: begin only in the first chunk, end only in the last, a re-offered ordinal is a no-op, and the whole load applies once",
+    cites: [
+      "core.lumen.md#import import (RESUMABLE over ABSOLUTE record ordinals; a re-offered ordinal is Deduped)",
+      "core.lumen.md#import import (ExportBegin only in the first batch, ExportEnd only in the final batch)",
+      "core.lumen.md#ImportAck ImportAck",
+    ],
+    run: async (ctx) => {
+      applicableIf(ctx.caps.core.import !== undefined, "import is not advertised");
+      applicableIf(
+        ctx.caps.core.import.window === undefined,
+        "the scope bounds its import window, so a chunk may be deferred",
+      );
+      const [a, b] = [ctx.fresh("import-chunk-a"), ctx.fresh("import-chunk-b")];
+      const importId = ctx.fresh("import-session");
+      const first = [
+        { kind: "export-begin", scope: ctx.http.base.href, cursor: await ctx.headCursor() },
+        importRecord(ctx, a, "import-chunk-a"),
+      ];
+      const ack1 = ctx.json(
+        await sendImport(ctx, first, { importId }),
+        200,
+        "the first chunk of an import",
+      );
+      ctx.created.add(a);
+      requireThat(ack1.complete !== true, "An import is not complete before its export-end");
+      requireThat(
+        ack1.acceptedThrough === 2,
+        `acceptedThrough is ${ack1.acceptedThrough} after the first two records, not 2`,
+      );
+      const seen = await ctx.read(a);
+      const again = ctx.json(
+        await sendImport(ctx, first, { importId }),
+        200,
+        "the first chunk offered again",
+      );
+      requireThat(
+        Array.isArray(again.results) &&
+          again.results.length === 2 &&
+          again.results.every((r) => r.kind === "deduped"),
+        "A re-offered ordinal at or below acceptedThrough must be Deduped, a no-op",
+      );
+      const unchanged = await ctx.read(a);
+      requireThat(
+        unchanged.rep.id.rev === seen.rep.id.rev,
+        "Re-offering an applied chunk minted a revision",
+      );
+      const last = [importRecord(ctx, b, "import-chunk-b"), { kind: "export-end", count: 2 }];
+      const ack2 = ctx.json(
+        await sendImport(ctx, last, { importId, fromOrdinal: "3" }),
+        200,
+        "the final chunk of an import",
+      );
+      ctx.created.add(b);
+      requireThat(ack2.complete === true, "The chunk carrying export-end must complete the import");
+      requireThat(
+        ack2.acceptedThrough === 4,
+        `acceptedThrough is ${ack2.acceptedThrough} after four records, not 4`,
+      );
+      await ctx.read(b);
+    },
+  },
+  {
+    id: "core.import.tombstone",
+    needs: W,
+    title:
+      "A history import applies a tombstone record by minting the tombstone: the imported id reads as retired and its history ends in the tombstone",
+    cites: [
+      "core.lumen.md#import import (a TOMBSTONE record is applied by MINTING the tombstone revision in commit order)",
+      "core.lumen.md#ImportCaps ImportCaps.historyRestore",
+    ],
+    run: async (ctx) => {
+      applicableIf(ctx.caps.core.import !== undefined, "import is not advertised");
+      applicableIf(
+        ctx.caps.core.import.historyRestore && ctx.caps.core.export.revisions,
+        "history restore is not advertised",
+      );
+      const gone = await ctx.create("import-tombstone", ctx.body(ctx.text("import-tombstone")));
+      ctx.json(await ctx.delete(gone.id), 200, "delete");
+      const source = await exportLines(ctx, { revisions: "true" });
+      const mine = source.records.filter((r) => r.id.id === gone.id);
+      requireThat(
+        mine.length === 2 && mine.at(-1).retired === true,
+        "The export does not end the resource's history in its tombstone",
+      );
+      const id = ctx.fresh("imported-tombstone");
+      const lines = [
+        source.begin,
+        ...mine.map((r) => ({ ...structuredClone(r), id: { ...r.id, id } })),
+        { kind: "export-end", count: mine.length },
+      ];
+      ctx.json(await sendImport(ctx, lines), 200, "import of a history ending in a tombstone");
+      ctx.fault(await ctx.get(id), 410, "resource-erased", "get of the imported, retired id");
+      const items = await ctx.revisions(id);
+      requireThat(
+        items.length === 2 && items.some((i) => i.retired === true),
+        "The imported history does not end in the tombstone",
+      );
+    },
+  },
+  {
+    id: "core.export.resume-keeps-selection",
+    needs: W,
+    title:
+      "A current-state export cut by limit resumes with after alone and continues the same where: nothing outside the filter appears, nothing inside it is missed",
+    cites: [
+      "core.lumen.md#export export (a cursor carries the selection of the read it came from; resuming with after alone is a whole next-chunk request)",
+      "core.lumen.md#export export (an intermediate chunk hands its resume point in BDP-Cursor and omits ExportEnd)",
+    ],
+    run: async (ctx) => {
+      const marker = ctx.text("export-resume");
+      const mineIds = [
+        (await ctx.create("export-resume-a", ctx.body(marker))).id,
+        (await ctx.create("export-resume-b", ctx.body(marker))).id,
+      ];
+      const other = (await ctx.create("export-resume-c", ctx.body(ctx.text("export-resume-other"))))
+        .id;
+      const where = [ctx.eq(["body", ctx.subject.textField], marker)];
+      const cut = await ctx.request("GET", "-/export", {
+        query: { where, limit: "1" },
+        headers: { Accept: "application/jsonl" },
+      });
+      requireThat(cut.status === 200, `export with limit answered ${cut.status}`);
+      const lines = parseJsonl(cut.text, "export chunk");
+      requireThat(
+        lines[0]?.kind === "export-begin" && lines[0].filtered === true,
+        "The first chunk of a filtered export opens with export-begin, filtered",
+      );
+      requireThat(lines.at(-1)?.kind !== "export-end", "A non-final chunk must omit export-end");
+      const cursor = cut.headers["bdp-cursor"];
+      requireThat(
+        typeof cursor === "string" && cursor.length > 0,
+        "A non-final chunk must hand its BDP-Cursor",
+      );
+      const got = lines.filter((l) => l.kind !== "export-begin").map((l) => l.id.id);
+      let next = cursor;
+      for (let hops = 0; next && hops < 10; hops += 1) {
+        const r = await ctx.request("GET", "-/export", {
+          query: { after: next },
+          headers: { Accept: "application/jsonl" },
+        });
+        requireThat(r.status === 200, `export resumed with after answered ${r.status}`);
+        const rows = parseJsonl(r.text, "export chunk");
+        for (const row of rows) if (row.kind !== "export-end") got.push(row.id.id);
+        next = r.headers["bdp-cursor"];
+      }
+      requireThat(
+        !got.includes(other),
+        "A resumed export dropped its filter: a resource outside the where appeared",
+      );
+      requireThat(
+        mineIds.every((id) => got.filter((g) => g === id).length === 1),
+        "A resumed export missed or repeated a resource inside the where",
+      );
+    },
+  },
+  {
+    id: "core.export.resume-keeps-projection",
+    needs: W,
+    title:
+      "A projected export cut by limit resumes with after alone and keeps its select: every resumed record is projected",
+    cites: [
+      "core.lumen.md#export export (a cursor carries the selection of the read it came from: the projection as well as the where)",
+      "core.lumen.md#ExportCaps ExportCaps.selector",
+    ],
+    run: async (ctx) => {
+      applicableIf(ctx.caps.core.export.selector, "export does not advertise selector");
+      const marker = ctx.text("export-resume-projection");
+      await ctx.create("export-resume-projection-a", ctx.body(marker));
+      await ctx.create("export-resume-projection-b", ctx.body(marker));
+      const text = ctx.subject.textField;
+      const { begin, records } = await resumedExport(
+        ctx,
+        {
+          where: [ctx.eq(["body", text], marker)],
+          select: { omit: [`/body/${esc(text)}`] },
+        },
+        "a projected export",
+      );
+      requireThat(begin.projected === true, "A projected export must open with projected: true");
+      requireThat(records.length >= 2, "A projected export cut at limit 1 resumed nothing");
+      requireThat(
+        records.every((r) => !Object.hasOwn(r.body ?? {}, text)),
+        "A resumed export dropped its projection: a record carries the member its select omitted",
+      );
+    },
+  },
+  {
+    id: "core.export.resume-keeps-revisions",
+    needs: W,
+    title:
+      "A revisions export cut by limit resumes with after alone and stays a revisions export: every revision, in order",
+    cites: [
+      "core.lumen.md#export export (a cursor carries the selection of the read it came from: revisions as well as the where)",
+      "core.lumen.md#ExportCaps ExportCaps.revisions",
+    ],
+    run: async (ctx) => {
+      applicableIf(ctx.caps.core.export.revisions, "export does not advertise revisions");
+      const created = await ctx.create("export-resume-history", ctx.body(ctx.text("history-1")));
+      const second = ctx.okRef(
+        await ctx.put(created.id, ctx.writeBody(ctx.body(ctx.text("history-2")))),
+        "put",
+      );
+      const { records } = await resumedExport(ctx, { revisions: "true" }, "a revisions export");
+      const mine = records.filter((r) => r.id?.id === created.id).map((r) => r.id.rev);
+      requireThat(
+        isDeepStrictEqual(mine, [created.rev, second.rev]),
+        "A resumed export dropped revisions: the resource's two revisions are not both there, in order",
+      );
+    },
+  },
+  {
+    id: "core.export.resume-differing-selection",
+    needs: W,
+    title:
+      "A resume that repeats its cursor's selection is served; one that carries a different where, select or revisions faults 400 invalid-parameter",
+    cites: [
+      "core.lumen.md#export export (a resuming request that carries selection parameters MUST carry the selection the cursor came from; one that differs faults 400 invalid-parameter)",
+    ],
+    run: async (ctx) => {
+      const marker = ctx.text("export-resume-differ");
+      await ctx.create("export-resume-differ-a", ctx.body(marker));
+      await ctx.create("export-resume-differ-b", ctx.body(marker));
+      const where = [ctx.eq(["body", ctx.subject.textField], marker)];
+      const cut = await ctx.request("GET", "-/export", {
+        query: { where, limit: "1" },
+        headers: JSONL,
+      });
+      requireThat(cut.status === 200, `export with limit answered ${cut.status}`);
+      const after = cut.headers["bdp-cursor"];
+      requireThat(
+        typeof after === "string" && after.length > 0,
+        "A non-final chunk must hand its BDP-Cursor",
+      );
+      const same = await ctx.request("GET", "-/export", {
+        query: { after, where },
+        headers: JSONL,
+      });
+      requireThat(
+        same.status === 200,
+        `a resume repeating its cursor's where answered ${same.status}`,
+      );
+      const differing = [
+        [
+          "a different where",
+          { where: [ctx.eq(["body", ctx.subject.textField], `${marker}-other`)] },
+        ],
+        ["revisions", { revisions: "true" }],
+      ];
+      if (ctx.caps.core.export.selector)
+        differing.push(["a select", { select: { include: ["/type"] } }]);
+      for (const [what, query] of differing)
+        ctx.fault(
+          await ctx.request("GET", "-/export", { query: { after, ...query }, headers: JSONL }),
+          400,
+          "invalid-parameter",
+          `an export resumed with ${what}, unlike its cursor`,
+        );
+    },
+  },
+  {
+    id: "core.put.revive",
+    needs: W,
+    title:
+      "put with revive brings a deleted resource back as a new live revision continuing its history; without revive it is still 410, and revive on a scope that does not advertise it is 400",
+    cites: [
+      "core.lumen.md#put put (REVIVE: a new live revision, previousRevision the tombstone, inception revive)",
+      "core.lumen.md#PutCaps PutCaps.revive (advertised false declines 400)",
+      "core.lumen.md#IdModel IdModel (a deleted resource may return only as itself, by a put with revive)",
+      "core.lumen.md#put put (REVIVE: the changefeed reports a revive as Created, not Updated)",
+      "core.lumen.md#put put (REVIVE: a precondition with revive is evaluated against the tombstone, whose body is null)",
+    ],
+    run: async (ctx) => {
+      const created = await ctx.create("revive", ctx.body(ctx.text("revive")));
+      const tomb = ctx.json(await ctx.delete(created.id), 200, "delete");
+      const again = ctx.writeBody(ctx.body(ctx.text("revived")));
+      if (!ctx.caps.core.put.revive) {
+        ctx.fault(
+          await ctx.put(created.id, again, { query: { revive: "true" } }),
+          400,
+          "invalid-parameter",
+          "put with revive where it is not advertised",
+        );
+        return;
+      }
+      ctx.fault(
+        await ctx.put(created.id, again),
+        410,
+        "resource-erased",
+        "put on a deleted id without revive",
+      );
+      const start = await ctx.headCursor();
+      const ref = ctx.okRef(
+        await ctx.put(created.id, again, { query: { revive: "true" } }),
+        "put with revive",
+      );
+      const { events } = await ctx.pullToHead(start);
+      const revived = events.filter((e) => e.subject?.id === created.id);
+      requireThat(
+        revived.length === 1 && revived[0].kind === "created" && revived[0].subject.rev === ref.rev,
+        "The changefeed must report a revive once, as Created, at the revived revision",
+      );
+      requireThat(
+        revived[0].representation?.provenance?.inception === "revive",
+        "A revive's Created event must carry the post-image, its inception revive",
+      );
+      const { rep } = await ctx.read(created.id);
+      requireThat(
+        rep.retired !== true && rep.id.rev === ref.rev,
+        "A revived resource must read live at its new revision",
+      );
+      requireThat(
+        rep.provenance?.previousRevision === tomb.rev && rep.provenance?.inception === "revive",
+        "A revive continues the history from the tombstone and records inception revive",
+      );
+      const fresh = ctx.fresh("revive-unused");
+      ctx.json(
+        await ctx.put(fresh, again, { query: { revive: "true" } }),
+        [200, 201],
+        "put with revive at an unused id is an ordinary put",
+      );
+      ctx.created.add(fresh);
+      // A precondition sent with revive is evaluated against the tombstone, whose body is null:
+      // missing on a body field matches, has and compare do not.
+      const conditions = ctx.caps.core.enumerate?.conditions ?? [];
+      if (
+        !ctx.caps.core.put.precondition ||
+        !conditions.includes("has") ||
+        !conditions.includes("missing")
+      )
+        return;
+      const text = ctx.text("revive-guard");
+      const guarded = await ctx.create("revive-guard", ctx.body(text));
+      ctx.json(await ctx.delete(guarded.id), 200, "delete");
+      const field = ["body", ctx.subject.textField];
+      for (const [what, cond] of [
+        ["has", { kind: "has", field }],
+        ["compare", ctx.eq(field, text)],
+      ])
+        ctx.fault(
+          await ctx.put(guarded.id, again, { query: { revive: "true", precondition: [cond] } }),
+          412,
+          "precondition-failed",
+          `put with revive and a ${what} precondition on a body field`,
+        );
+      ctx.fault(await ctx.get(guarded.id), 410, "resource-erased", "get after a refused revive");
+      const held = ctx.okRef(
+        await ctx.put(guarded.id, again, {
+          query: { revive: "true", precondition: [{ kind: "missing", field }] },
+        }),
+        "put with revive and a missing precondition on a body field",
+      );
+      const back = await ctx.read(guarded.id);
+      requireThat(
+        back.rep.retired !== true && back.rep.id.rev === held.rev,
+        "A revive whose missing precondition held must read live at its new revision",
+      );
+    },
+  },
+  {
+    id: "core.patch.test-op",
+    needs: W,
+    title:
+      "A JSON Patch whose test operation fails is refused 412 precondition-failed and changes nothing; one whose test holds applies",
+    cites: [
+      "core.lumen.md#patch patch (a failed JSON Patch test operation faults precondition-failed, 412)",
+    ],
+    run: async (ctx) => {
+      const field = ctx.subject.textField;
+      const path = `/body/${esc(field)}`;
+      const body = ctx.body(ctx.text("patch-test"));
+      const created = await ctx.create("patch-test", body);
+      ctx.fault(
+        await ctx.patch(created.id, [
+          { op: "test", path, value: "not the stored text" },
+          { op: "replace", path, value: "never applied" },
+        ]),
+        412,
+        "precondition-failed",
+        "a patch whose test fails",
+      );
+      const { rep } = await ctx.read(created.id);
+      requireThat(
+        rep.id.rev === created.rev && ctx.sameAuthored(rep.body, body),
+        "A patch whose test failed changed the resource",
+      );
+      const next = ctx.text("patch-tested");
+      ctx.okRef(
+        await ctx.patch(created.id, [
+          { op: "test", path, value: body[field] },
+          { op: "replace", path, value: next },
+        ]),
+        "a patch whose test holds",
+      );
+      requireThat(
+        (await ctx.read(created.id)).rep.body[field] === next,
+        "A patch whose test holds did not apply",
+      );
     },
   },
 ];

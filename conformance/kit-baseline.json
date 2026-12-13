@@ -4,6 +4,7 @@
     "core.descriptors",
     "core.enumerate-formats",
     "core.history",
+    "core.point-read",
     "core.representations",
     "core.stability"
   ],

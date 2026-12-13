@@ -2612,7 +2612,11 @@ mod tests {
         // whether or not the id exists, and that refusal takes precedence over `404` (#622):
         // +1, counted, not yet registered (kit `core.absence` still expects `404`). The
         // denominator is unchanged.
-        const OBLIGATIONS: usize = 163;
+        //
+        // 163 -> 164: `?sort=` carries the URL-encoded JSON of its `[SortKey]` array, as `?where=`
+        // carries its `Filter`; a value that is not one faults `400` (#901): +1, counted, not yet
+        // registered. The denominator is unchanged.
+        const OBLIGATIONS: usize = 164;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

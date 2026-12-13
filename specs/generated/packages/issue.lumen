@@ -111,6 +111,9 @@ type Issue is Bead {
   /// description: Computed: the create actor, projected from provenance; never authored.
   computed createdBy: text,
 
+  /// description: Computed: the current revision's `provenance.committedAt`, the last-write time; never authored.
+  computed updatedAt: Timestamp,
+
   /// description: Read-only: the session that closed the issue.
   readonly closedBySession:  text,
 
@@ -579,7 +582,7 @@ command compareAndSetMetadata(
 
 /// description: Sweep closed/stale issues — the prune/purge batch (differs only in tier defaults). (`issue/purge`, `issue/prune`.)
 /// extern.cli.name: "purge"
-/// extern.cli.aliases: [prune]
+/// extern.cli.aliases: [/prune]
 /// bdp.path: issue/sweepIssues
 command sweepIssues(
     /// description: Which tier to sweep.

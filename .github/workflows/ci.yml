@@ -68,6 +68,8 @@ jobs:
         run: python3 -B scripts/check-description-length.py
       - name: Check every member the source declares is in its generated schema
         run: python3 -B scripts/check-schema-members.py
+      - name: Check the CLI spec covers the core wire, both ways
+        run: python3 -B scripts/check-cli-coverage.py
       - name: Check every generated object schema accepts a minimal instance
         run: node scripts/check-schema-satisfiable.mjs
 
@@ -113,7 +115,7 @@ jobs:
       - run: pnpm smoke:current
       # Extend the existing built Node entry with every other current Node control.
       # No shadow target route is adopted; pure controls guard this complete list.
-      - run: pnpm test:cli:built scripts/canonical-call.node-test.mjs scripts/packed-workspace.node-test.mjs scripts/perf/reference-trends.node-test.mjs scripts/spec-review-lab.node-test.mjs scripts/wire-discrimination.node-test.mjs scripts/v02-read-write-provider-kit.node-test.mjs scripts/open-union-lowering.node-test.mjs scripts/openapi-query-params.node-test.mjs scripts/nonsettable-required.node-test.mjs scripts/cli-hints.node-test.mjs
+      - run: pnpm test:cli:built scripts/canonical-call.node-test.mjs scripts/packed-workspace.node-test.mjs scripts/perf/reference-trends.node-test.mjs scripts/spec-review-lab.node-test.mjs scripts/wire-discrimination.node-test.mjs scripts/v02-read-write-provider-kit.node-test.mjs scripts/open-union-lowering.node-test.mjs scripts/openapi-query-params.node-test.mjs scripts/nonsettable-required.node-test.mjs scripts/cli-hints.node-test.mjs scripts/generic-instances.node-test.mjs
       - name: Preserve read-cohort evidence gate exit policy
         run: pnpm evidence:verify || test $? -eq 2
 

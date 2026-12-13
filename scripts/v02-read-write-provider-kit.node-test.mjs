@@ -87,6 +87,26 @@ const broken = [
   ["feedNoChangeEvent", "core.feed.every-write"],
   ["pinnedReturnsCurrent", "core.versions.pinned"],
   ["acceptProjectedImport", "core.import.round-trip"],
+  ["reviveIgnored", "core.put.revive"],
+  ["patchTestIgnored", "core.patch.test-op"],
+  ["importDeletesOthers", "core.import.leaves-others"],
+  ["resumeDropsFilter", "core.export.resume-keeps-selection"],
+  ["resumeDropsProjection", "core.export.resume-keeps-projection"],
+  ["resumeDropsRevisions", "core.export.resume-keeps-revisions"],
+  ["resumeAcceptsDifferentSelection", "core.export.resume-differing-selection"],
+  ["reviveFeedUpdated", "core.put.revive"],
+  ["reviveGuardsSkipped", "core.put.revive"],
+  ["numbersRounded", "core.put.exact-scalars"],
+  ["textNormalized", "core.put.exact-scalars"],
+  ["supportedVersionsWithoutVersion", "core.discovery"],
+  ["supportedVersionsDuplicate", "core.discovery"],
+  ["reservedPutOpen", "core.write.reserved-roots"],
+  ["reservedPatchOpen", "core.write.reserved-roots"],
+  ["reservedDeleteOpen", "core.write.reserved-roots"],
+  ["reservedCreateOpen", "core.write.reserved-roots"],
+  ["reservedCreatePrefixOpen", "core.write.reserved-roots"],
+  ["filterRounded", "core.filter.eq-large-integer"],
+  ["noChangeByBytes", "core.put.no-change-json-equality"],
   ["camelConditions", "core.discovery"],
   ["projectionDropsIdentity", "core.projection"],
   ["callerProvenanceOpen", "core.call.provenance"],
@@ -130,6 +150,38 @@ for (const [variant, id] of broken)
     assert.equal(report.state, "fail");
     assert.equal(report.exitCode, 1);
     assert.equal(report.claimEligible, false);
+  });
+
+// Integers have no protocol magnitude bound (core.lumen.md#integer). A scope whose data already
+// holds one beyond 2^53 is read exactly: before the checker carried such integers as BigInt, every
+// changefeed and export read of it was a harness error.
+test("a scope already holding an integer beyond 2^53 passes every obligation", async () => {
+  const fixture = await serveReadWriteFixture();
+  try {
+    const seeded = await fetch(new URL("seed/large-integer", fixture.scope), {
+      method: "PUT",
+      headers: { Authorization: fixture.authorization, "Content-Type": "application/json" },
+      body: '{"type":"note","body":{"title":"seed","note":"seed"},"metadata":{"n":123456789012345678901234567890}}',
+    });
+    assert.ok([200, 201].includes(seeded.status), `seed put answered ${seeded.status}`);
+    const report = await runReadWrite(fixture, { maxPages: 1000 });
+    assert.deepEqual(notPassing(report), []);
+    assert.equal(report.state, "pass");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+// A scope that does not advertise aliases sanctions nothing under sys/aliases/ (core.lumen.md#reserved
+// roots): a put there is refused like any other reserved-root write, and one that takes it fails.
+for (const [variant, expected] of [
+  ["noAliases", "pass"],
+  ["aliasesUnadvertisedWritable", "fail"],
+])
+  test(`core.write.reserved-roots on a scope without aliases: ${variant}`, async () => {
+    const report = await run(variant);
+    const row = report.obligations.find((o) => o.id === "core.write.reserved-roots");
+    assert.equal(row?.state, expected, row?.reason);
   });
 
 test("a focused run cannot qualify", async () => {

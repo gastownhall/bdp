@@ -1,6 +1,11 @@
 // Independent observable assertions for optional read-only stdlib operations.
 import { requireThat, resource, reference } from "./contract.mjs";
 import { canonical, identity, projected } from "./evaluate.mjs";
+import { stringifyJson } from "./transport.mjs";
+
+// The rev a reference to `r` carries: none for an Intrinsic, whose rev is a validator and never
+// rides a reference (core.lumen.md#StorageClass); the resource's own rev otherwise.
+const refRev = (r) => (r?.storageClass === "intrinsic" ? undefined : r?.id.rev);
 // Whole words only, punctuation excluded: a needle cut mid-word, or carrying a quote or a
 // bracket, asks a service to parse text the kit never meant as syntax.
 const searchWord = /[\p{L}\p{N}]{2,}/gu;
@@ -34,7 +39,7 @@ function searchNeedle(resources, scope) {
     // How wide a word is gets counted over the WHOLE body, since `search` matches resource
     // bodies and not merely the field the needle is drawn from. Field names ride along in the
     // count, which over-counts — the safe direction, as it can only prefer a rarer needle.
-    const body = JSON.stringify(r.body ?? null).toLowerCase();
+    const body = stringifyJson(r.body ?? null).toLowerCase();
     for (const w of new Set(body.match(searchWord) ?? []))
       carriers.set(w, (carriers.get(w) ?? 0) + 1);
     const text = searchableText(r);
@@ -84,7 +89,7 @@ export async function searchCase({ stdlib, stdlibRoot, resources, scope, invoke,
       identity(hit.resource, scope) === identity(witness.id, scope),
       "Search ignored its QueryExpr prefilter",
     );
-    requireThat(hit.resource.rev === witness.id.rev, "Search reference lost revision");
+    requireThat(hit.resource.rev === refRev(witness), "Search reference lost revision");
     requireThat(Number.isFinite(hit.score), "Search score must be finite");
     if (hit.snippet !== undefined)
       requireThat(
@@ -157,13 +162,11 @@ export async function sortingCase({
     ],
     where = { kind: "cond", condition: filter[0] };
   const sort = [
-    { field: sortOrdinal ? ["body", "ordinal"] : ["id", "id"], order: "desc" },
-    { field: ["id", "id"], order: "asc" },
+    { field: sortOrdinal ? ["body", "ordinal"] : ["id", "id"], direction: "desc" },
+    { field: ["id", "id"], direction: "asc" },
   ];
-  // stdlib query's `Sort` uses `order` (stdlib.lumen#Sort); core enumerate's `?sort=` is a [SortKey] whose
-  // key is `direction` (core.lumen#SortKey). Same fields and semantics — the enumerate path just needs the
-  // spec-correct key, so drive it with `direction`, not `order`.
-  const listSort = sort.map((k) => ({ field: k.field, direction: k.order }));
+  // stdlib query's `sort` and core enumerate's `?sort=` are both a [SortKey] (stdlib.lumen#query,
+  // core.lumen#SortKey), whose key is `direction`.
   const scalar = (a, b) => {
     if (typeof a === "number" && typeof b === "number") return a - b;
     const x = [...String(a)],
@@ -208,7 +211,7 @@ export async function sortingCase({
       "-/enumerate?" +
         new URLSearchParams({
           where: JSON.stringify(filter),
-          sort: JSON.stringify(listSort),
+          sort: JSON.stringify(sort),
           limit: String(Math.min(set.length, caps.core.enumerate.maxLimit ?? 100)),
         }),
     ),
@@ -232,7 +235,7 @@ export async function sortingCase({
       body: {
         arguments: [
           { name: "where", value: where },
-          { name: "sort", value: [{ field: ["id", "id"], order: "desc" }] },
+          { name: "sort", value: [{ field: ["id", "id"], direction: "desc" }] },
           { name: "request", value: { after: first, limit: 2 } },
         ],
         idempotencyKey: "sort-cursor-test",
@@ -290,7 +293,7 @@ export async function graphCase({ stdlib, stdlibRoot, resources, scope, invoke, 
           "Graph did not retain minimum BFS depth",
         );
         requireThat(
-          n.resource.rev === byKey.get(identity(n.resource, scope))?.id.rev,
+          n.resource.rev === refRev(byKey.get(identity(n.resource, scope))),
           "Graph node lost revision",
         );
       }
@@ -519,8 +522,14 @@ export async function historyCase({ caps, resources, scope, request, decoded, fa
     !!caps.core.revisions && caps.scope.revisionModel === "versioned",
     "Required versioned resource history capability is missing",
   );
-  const samples = [...new Map(resources.map((r) => [r.type, r])).values()].slice(0, 16);
+  // An Intrinsic keeps no history: `revisions` of one faults 400 invalid-parameter
+  // (core.lumen.md#StorageClass). The walk takes stored resources; one Intrinsic, if enumerated,
+  // is held to the refusal.
+  const stored = resources.filter((r) => r.storageClass !== "intrinsic");
+  const samples = [...new Map(stored.map((r) => [r.type, r])).values()].slice(0, 16);
   const pathOf = (r) => `${r.id.id.split("/").map(encodeURIComponent).join("/")}/-/revisions`;
+  const intrinsic = resources.find((r) => r.storageClass === "intrinsic");
+  if (intrinsic) await fault(`./${pathOf(intrinsic)}`, [400], "invalid-parameter");
   // Keep the HTTP request target valid: a proxy can reject invalid percent encoding before BDP
   // runs. A malformed `limit` reaches the history operation and must return a proper BDP Problem,
   // including reply context (core.lumen.md#ReadRequest: a malformed value faults 400).
