@@ -918,6 +918,9 @@ type integer is number
   integer occurs only inside `body` (which Core does not interpret) or in a filter/`eq` against a
   body member; its preservation is governed by the round-trip-fidelity rule ([[core.lumen#rep]]). An
   advertised exact numeric bound defers to 0.2.4 (#611).
+- BDP admits no exact-decimal type. A package declaration whose type is, or contains, Lumen's
+  `decimal` or `decimal128` is refused when the package is installed (in 0.2.3, when a service is
+  configured with it at start). An exact quantity travels as a string type instead.
 
 ### 1.7 Relationships — a relationship is a resource
 
