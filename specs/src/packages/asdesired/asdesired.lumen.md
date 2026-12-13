@@ -126,6 +126,8 @@ Donna, 2026-12-12: bd serve and bdp serve both host this design for the outcome 
 - **`delete.cascade` is accepted, and changes nothing yet.** No generic relationship makes one resource block another's delete until the dependency pass, so `retired` is just the target. `rev` is the tombstone's revision when the scope reports one, and absent otherwise.
 - **A `via` condition in a `where` is refused,** with `invalid-parameter`, until the dependency pass settles edges.
 - **`stdlib/create` refuses a `requestedId` under `sys/` or `bdp/`,** as Core's `create` does.
+- **A proxy forwards only the operations its scope declares.** An upstream's answer names channels in the upstream's scope, which the proxy can't pull and whose ids can collide with its own. So a proxy whose scope doesn't declare an operation composes it over the upstream's primitives, and the channels are its own. A proxy that does forward must rewrite channel ids to absolute ones.
+- **Cost depends on pushdown.** Lists show everything, so a filtered list over a scope that can't evaluate the whole `where` scans every resource and holds the matches in an opened channel. Pushing `where` down to the scope is what keeps that bounded. A service that can't push it down is conformant, but slow on large scopes.
 
 ### Still open
 
