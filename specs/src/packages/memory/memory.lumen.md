@@ -811,7 +811,7 @@ command remember(
 
     ---: Upsert onto this id instead of creating (`--key`).
     ---extern.cli.flag: key
-    key?:  Id,
+    key?:  ref<Memory>,
 
     ---: The Markdown content (`--body`).
     ---extern.cli.flag: body
@@ -839,7 +839,7 @@ Recall a Memory by id — returns its content (`title`/`status`/`body`), not the
 fn recall(
     ---: The Memory's id (positional 0).
     ---extern.cli.positional: 0
-    key: Id
+    key: ref<Memory>
   )
   ---: Its content as a `MemoryView`, without the provenance envelope.
   -> MemoryView
@@ -861,7 +861,7 @@ Forget a Memory by id — the Memory spelling of `delete`; returns the tombstone
 idempotent command forget(
     ---: The Memory's id (positional 0).
     ---extern.cli.positional: 0
-    key: Id
+    key: ref<Memory>
   )
   ---: The tombstone `Rev` ([[core.lumen#delete]]).
   -> Rev
