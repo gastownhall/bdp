@@ -13,6 +13,9 @@
  * accepts (openness), missing discriminator rejects. A closed control union proves the
  * projection fires ONLY under the directive — absent the hint, closed as before.
  *
+ * A union option that NAMES a record (`union { Created  Updated }`, not an inline `Tag { … }`) gets
+ * its `kind` tag on that record, as an inline option does, so the record can be closed (#791).
+ *
  * Red/green: remove `open_union`/the directive from the generator and the openness
  * assertions (unknown value string, unknown record kind) flip to rejection; restore
  * `additionalProperties: false` on the union's own arms and the #616 extension-member
@@ -177,4 +180,81 @@ test("a union WITHOUT the directive stays closed (projection fires only when dec
   const ctl = validatorFor("ClosedCtl");
   assert.equal(ctl({ kind: "one", a: "x" }), true, "a known closed arm validates");
   assert.equal(ctl({ kind: "three" }), false, "a closed union REJECTS an unknown arm");
+});
+
+// #791: an option that names a record. The tag is the option's name in kebab-case, declared on the
+// record itself, first and required, so the record stays closed and still validates a real event.
+// Red/green: drop the "tag the records a union names" pass and every assertion here fails.
+const NAMED = `## Thing
+/// description: demo base record
+type Thing {
+  at: string
+}
+
+## MadeOne
+/// description: demo option, a refinement of Thing
+type MadeOne is Thing {
+  made: string
+}
+
+## GoneAway
+/// description: demo option, a plain record
+type GoneAway {
+  why?: string
+}
+
+## Happened
+/// description: demo union whose options name records
+type Happened is union {
+  MadeOne
+  GoneAway
+}
+`;
+
+function lowerNamed() {
+  const dir = mkdtempSync(path.join(tmpdir(), "named-arms-"));
+  writeFileSync(path.join(dir, "n.lumen"), NAMED);
+  execFileSync("python3", [generator, path.join(dir, "n.lumen"), path.join(dir, "n.json")]);
+  return JSON.parse(readFileSync(path.join(dir, "n.json"), "utf8"));
+}
+
+test("a union option that names a record declares its kind on the record, which stays closed", () => {
+  const named = lowerNamed();
+  const d = named.$defs;
+  assert.deepEqual(d.MadeOne.properties.kind, { const: "made-one" });
+  assert.deepEqual(d.GoneAway.properties.kind, { const: "gone-away" });
+  assert.equal(d.MadeOne.required[0], "kind");
+  assert.equal(d.GoneAway.required[0], "kind");
+  assert.equal(d.MadeOne.additionalProperties, false);
+  assert.equal(d.GoneAway.additionalProperties, false);
+  assert.equal("kind" in d.Thing.properties, false, "the base is not an option and gets no tag");
+
+  const ajv = new Ajv2020({ strict: false, allowUnionTypes: true, validateFormats: false });
+  const { $id, ...rest } = named;
+  ajv.addSchema(rest, "named");
+  const v = ajv.compile({ $ref: "named#/$defs/Happened" });
+  assert.equal(v({ kind: "made-one", at: "t", made: "x" }), true, "a tagged event validates");
+  assert.equal(v({ kind: "gone-away" }), true);
+  assert.equal(v({ at: "t", made: "x" }), false, "an event with no tag is rejected");
+  assert.equal(v({ kind: "gone-away", at: "t" }), false, "a member the option lacks is rejected");
+  assert.equal(v({ kind: "made-one", at: "t", made: "x", extra: 1 }), false, "closed");
+});
+
+test("the shipped ChangeEvent options declare their kind and are closed", () => {
+  const core = JSON.parse(
+    readFileSync(path.join(scriptsDir, "../specs/generated/schema/core.schema.json"), "utf8"),
+  );
+  const tags = {
+    Created: "created",
+    Updated: "updated",
+    Deleted: "deleted",
+    CallEnter: "call-enter",
+    CallLeave: "call-leave",
+  };
+  for (const [name, tag] of Object.entries(tags)) {
+    const rec = core.$defs[name];
+    assert.deepEqual(rec.properties.kind, { const: tag }, name);
+    assert.equal(rec.required[0], "kind", name);
+    assert.equal(rec.additionalProperties, false, name);
+  }
 });

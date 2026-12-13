@@ -1218,6 +1218,10 @@
           "about": "Computed: the create actor, projected from provenance; never authored."
         },
         {
+          "name": "updatedAt",
+          "about": "Computed: the current revision's `provenance.committedAt`, the last-write time; never authored."
+        },
+        {
           "name": "closedBySession",
           "about": "Read-only: the session that closed the issue."
         },

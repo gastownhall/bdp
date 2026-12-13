@@ -330,13 +330,13 @@
       "safe": true,
       "idempotent": true,
       "cli": "stale",
-      "about": "Resources not updated within `olderThan` — the \"possibly abandoned\" view (native `bd stale`).",
+      "about": "Resources not updated within `days` — the \"possibly abandoned\" view (native `bd stale`).",
       "parameters": [
         {
-          "name": "olderThan",
-          "type": "Duration",
+          "name": "days",
+          "type": "integer",
           "required": true,
-          "about": "How long since the last update."
+          "about": "How many whole days since the last write; at least 1."
         },
         {
           "name": "where",

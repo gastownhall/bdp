@@ -636,7 +636,7 @@
         },
         {
           "name": "key",
-          "type": "Id",
+          "type": "ref<Memory>",
           "required": false,
           "about": "Upsert onto this id instead of creating (`--key`).",
           "metadata": {
@@ -684,7 +684,7 @@
       "parameters": [
         {
           "name": "key",
-          "type": "Id",
+          "type": "ref<Memory>",
           "required": true,
           "about": "The Memory's id (positional 0).",
           "metadata": {
@@ -719,7 +719,7 @@
       "parameters": [
         {
           "name": "key",
-          "type": "Id",
+          "type": "ref<Memory>",
           "required": true,
           "about": "The Memory's id (positional 0).",
           "metadata": {

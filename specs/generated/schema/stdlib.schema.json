@@ -154,8 +154,7 @@
           },
           "required": [
             "kind",
-            "edge",
-            "direction"
+            "edge"
           ],
           "additionalProperties": false
         }
@@ -340,7 +339,7 @@
           "$ref": "core.schema.json#/$defs/ResourceRef"
         },
         "resource": {
-          "$ref": "core.schema.json#/$defs/Resource"
+          "$ref": "core.schema.json#/$defs/rep"
         }
       },
       "required": [
