@@ -225,6 +225,7 @@ test("an operation with no hints still carries mount; a field hint lands on its 
   assert.deepEqual(catalog.types, [
     {
       type: "Thing",
+      refines: "Bead",
       properties: [
         { name: "priority", metadata: { extern: { cli: { short: "p", default: 2 } } } },
         { name: "plain" },
@@ -990,6 +991,7 @@ test("operations, parameters, types and properties carry their about; no summary
     {
       type: "Thing",
       about: "A thing.",
+      refines: "Bead",
       properties: [
         { name: "size", about: "How big it is.", metadata: { extern: { cli: { short: "s" } } } },
         { name: "note", about: "A note." },
@@ -1008,4 +1010,68 @@ test("no committed catalog carries a summary, and every operation carries its ab
       assert.equal(typeof c.about, "string", `${c.path} has no about`);
     }
   }
+});
+
+// Lydia/Shelly (bdp-rs#52): a client resolves a type word to its type from the catalog, and reads a
+// type's registrations from its metadata. So the catalog exports every bead type (a record whose
+// `refines` chain reaches Bead) with its `refines` and `abstract`, and each exported type's metadata
+// bag as the source wrote it. Red/green: drop EMPTY_TYPE_RE, the bead-type rule, or `preceding_meta`
+// from the generator and this fails.
+test("bead types export with refines, abstract and their metadata bag; a rel type does not", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "cli-hints-subtypes-"));
+  writeFileSync(
+    path.join(dir, "p.lumen"),
+    [
+      op("", "    id: string"),
+      "/// description: A unit of work.",
+      "/// bdp.create: p/create",
+      "/// bdp.update: p/update",
+      "/// bdp.cutCandidate: [ a, b ]",
+      "type Work is Bead {",
+      "  /// description: Its title.",
+      "  title: string,",
+      "}",
+      "",
+      "/// description: A kind of work.",
+      "abstract type Kind is Work {}",
+      "",
+      "/// description: A defect.",
+      "/// bdp.storageClass: ephemeral",
+      "type Bug is Kind {}",
+      "",
+      "type Link is rel<Work, Work> {}",
+      "type Plain {",
+      "  x: string,",
+      "}",
+      "",
+    ].join("\n"),
+  );
+  execFileSync("python3", [generator, path.join(dir, "p.lumen"), path.join(dir, "p.json")]);
+  const catalog = JSON.parse(readFileSync(path.join(dir, "p.json"), "utf8"));
+  assert.deepEqual(catalog.types, [
+    {
+      type: "Work",
+      about: "A unit of work.",
+      refines: "Bead",
+      properties: [{ name: "title", about: "Its title." }],
+      metadata: { bdp: { create: "p/create", update: "p/update", cutCandidate: ["a", "b"] } },
+    },
+    { type: "Kind", about: "A kind of work.", abstract: true, refines: "Work", properties: [] },
+    {
+      type: "Bug",
+      about: "A defect.",
+      refines: "Kind",
+      properties: [],
+      metadata: { bdp: { storageClass: "ephemeral" } },
+    },
+  ]);
+});
+
+test("every committed issue type word has a catalog type refining Issue", () => {
+  const catalog = JSON.parse(
+    readFileSync(path.join(root, "specs/generated/callables/issue.callables.json"), "utf8"),
+  );
+  const subtypes = catalog.types.filter((t) => t.refines === "Issue").map((t) => t.type);
+  assert.equal(subtypes.length, 13);
+  assert.equal(catalog.types.find((t) => t.type === "Issue").refines, "Bead");
 });
