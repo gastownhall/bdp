@@ -36,6 +36,7 @@ export const rowIds = [
   "core.http",
   "core.context",
   "core.projection",
+  "core.alias.overlay",
   "core.enumerate-filter",
   "core.enumerate-channel",
   "core.enumerate-formats",
@@ -483,6 +484,62 @@ export async function runV02Provider(target, options = {}) {
           "Selector changed retained identity/type or projected the wrong fields",
         );
       }
+      // The baseline params the selector lowers to (core.lumen.md#selector): `?include=` and
+      // `?omit=` carry comma-separated JSON Pointers, a leading `/` optional, and project as the
+      // `?select=` form of the same selector does.
+      for (const [params, selector] of [
+        ["include=/id,/type", { include: ["/id", "/type"] }],
+        ["include=id,type", { include: ["/id", "/type"] }],
+        ["omit=/body", { omit: ["/body"] }],
+        ["omit=id,type,body", { omit: ["/id", "/type", "/body"] }],
+      ]) {
+        const v = decoded(await request(`sys/capabilities?${params}`));
+        resource(v, { partial: true, revisionModel: caps.scope.revisionModel });
+        requireThat(
+          isDeepStrictEqual(v, projected(discovery, selector)),
+          `?${params} did not project as the selector it lowers to`,
+        );
+      }
+    },
+    // THE OVERLAY (core.lumen.md#Alias): on a scope advertising `aliases`, a bare id that names an
+    // Alias resolves through it, by transparent rewrite, to its target. `GET {name}` is served as
+    // `GET {target}` and answers `Content-Location: /{target}`, and `enumerate` filtered on
+    // `body.target` finds the name. A reader can only use the aliases the scope already holds, so a
+    // scope advertising `aliases` with none in its inventory leaves this not run.
+    "core.alias.overlay": async () => {
+      requiredValue(caps, "discovery");
+      ifOffered(caps.scope.aliases !== undefined, "aliases is not advertised");
+      requiredValue(resources, "inventory");
+      const live = new Map(resources.map((r) => [r.id.id, r]));
+      const alias = resources.find(
+        (r) =>
+          r.id.id.startsWith("sys/aliases/") &&
+          !r.retired &&
+          live.has(r.body?.target?.id) &&
+          !live.get(r.body.target.id).retired,
+      );
+      if (!alias) throw new NotRun("No alias with a live target to read through");
+      const name = alias.id.id.slice("sys/aliases/".length),
+        target = live.get(alias.body.target.id);
+      const r = await request(urlOf({ id: name }));
+      requireThat(r.status === 200, `GET of the alias name ${name} did not resolve`);
+      const v = decoded(r);
+      resource(v, { revisionModel: caps.scope.revisionModel });
+      requireThat(
+        isDeepStrictEqual(v.id, target.id),
+        "A read through an alias must return the target's id and rev",
+      );
+      requireThat(
+        r.headers["content-location"] === `/${target.id.id}`,
+        "A read through an alias must answer Content-Location naming the target",
+      );
+      const found = await list([
+        { kind: "compare", field: ["body", "target", "id"], op: "eq", value: target.id.id },
+      ]);
+      requireThat(
+        found.some((x) => x.id.id === alias.id.id),
+        "enumerate filtered on target must find the alias",
+      );
     },
     "core.enumerate-filter": async () => {
       requiredValue(caps, "discovery");

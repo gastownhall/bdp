@@ -35,9 +35,12 @@ export async function serveFixture(mutation = "none") {
     },
     packs: { stdlib: { query: { via: true }, count: {} } },
   };
-  // A scope advertising the alias overlay: the kit must FLAG the unexercised read
-  // obligation (Alias#2 -> not-run), never silently qualify it.
-  if (mutation === "aliases-advertised") caps.scope.aliases = {};
+  // A scope advertising the alias overlay (core.lumen.md#Alias). `aliases` holds an alias and
+  // serves the overlay; `aliases-advertised` advertises it with no alias to read through;
+  // `aliases-no-overlay` does not resolve a name; `aliases-no-content-location` resolves without
+  // naming the target.
+  const aliased = mutation.startsWith("aliases");
+  if (aliased) caps.scope.aliases = {};
   // A reusable/unversioned scope (reusable requires unversioned): the model-gated
   // §4 guarantees relax here (guarantee 1 "never reused" and guarantee 5 "revision changes"
   // are vacuous), so the kit must NOT fail them by model, only by offering.
@@ -92,6 +95,8 @@ export async function serveFixture(mutation = "none") {
       "intrinsic",
     ),
   ];
+  if (aliased && mutation !== "aliases-advertised")
+    data.push(wrap("sys/aliases/alpha", "alias", { target: { id: "a" } }));
   // Under `unversioned` a resource carries no `rev` (RevisionModel#1 / resource contract).
   if (mutation === "reusable") for (const r of data) delete r.id.rev;
   if (extended) {
@@ -335,6 +340,23 @@ export async function serveFixture(mutation = "none") {
     if (s.omit?.includes("/body")) delete out.body;
     return mutation === "selector" ? structuredClone(r) : out;
   }
+  // A read's selector: `?select=<JSON>` is the complete form, and `?include=` / `?omit=`
+  // (comma-separated JSON Pointers, the leading `/` optional) and `?expand=` (comma-separated names)
+  // are the baseline params it lowers to (core.lumen.md#selector). Mutation
+  // `selector-params-ignored` honors only `?select=`.
+  const selectorOf = (url) => {
+    if (url.searchParams.has("select")) return JSON.parse(url.searchParams.get("select"));
+    if (mutation === "selector-params-ignored") return undefined;
+    const s = {};
+    for (const k of ["include", "omit"])
+      if (url.searchParams.has(k))
+        s[k] = url.searchParams
+          .get(k)
+          .split(",")
+          .map((p) => (p === "" || p.startsWith("/") ? p : `/${p}`));
+    if (url.searchParams.has("expand")) s.expand = url.searchParams.get("expand").split(",");
+    return Object.keys(s).length ? s : undefined;
+  };
   const token = (stream, selection, offset) =>
     Buffer.from(JSON.stringify({ stream, selection, offset })).toString("base64url");
   const position = (t, stream, selection) => {
@@ -607,8 +629,10 @@ export async function serveFixture(mutation = "none") {
           value = "";
         }
       } else if (url.pathname === "/-/export") {
+        // export's only problem status is 400 (core.lumen.md#export), so history a scope does not
+        // offer (ExportCaps.revisions false) is refused 400 invalid-parameter.
         if (!extended && url.searchParams.get("revisions") === "true")
-          fail(422, "capability-not-supported");
+          fail(400, "invalid-parameter");
         contentType = "application/jsonl";
         // Export includes only Durable resources (core.lumen.md#StorageClass). The mutations break that each
         // way, an Intrinsic resource exported or a Durable one left out, in both exports or only in
@@ -713,9 +737,7 @@ export async function serveFixture(mutation = "none") {
           }
           listSort = keys;
         }
-        const selector = url.searchParams.has("select")
-          ? JSON.parse(url.searchParams.get("select"))
-          : undefined;
+        const selector = selectorOf(url);
         const items = sorted(
           mutation === "filter" ? data : data.filter((r) => where.every((c) => match(c, r))),
           listSort,
@@ -741,7 +763,14 @@ export async function serveFixture(mutation = "none") {
           value = open(mutation === "extended-history" ? [] : [found], url);
           res.setHeader("Cache-Control", "no-store");
         } else {
-          const found = data.find((r) => r.id.id === id);
+          // THE OVERLAY: a bare id naming an Alias resolves through it to its target, served as
+          // that read with Content-Location naming the target (core.lumen.md#Alias).
+          const binding = aliased && data.find((r) => r.id.id === `sys/aliases/${id}`);
+          const resolved =
+            binding && mutation !== "aliases-no-overlay" ? binding.body.target.id : id;
+          if (resolved !== id && mutation !== "aliases-no-content-location")
+            res.setHeader("Content-Location", `/${resolved}`);
+          const found = data.find((r) => r.id.id === resolved);
           if (!found) fail(404, "resource-not-found");
           // An Intrinsic's rev is a validator, so a show pinned to it is refused, at any rev
           // (core.lumen.md#StorageClass).
@@ -757,10 +786,7 @@ export async function serveFixture(mutation = "none") {
             res.end();
             return;
           }
-          value = select(
-            found,
-            url.searchParams.has("select") ? JSON.parse(url.searchParams.get("select")) : undefined,
-          );
+          value = select(found, selectorOf(url));
         }
       }
       if (mutation === "extra-envelope") {

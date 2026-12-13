@@ -320,6 +320,49 @@ for (const [mutation, id, expected] of [
     }
   });
 
+// `?include=` and `?omit=` are the baseline params a selector lowers to (core.lumen.md#selector);
+// a scope that honors only `?select=` fails core.projection.
+for (const [mutation, expected] of [
+  ["none", "pass"],
+  ["selector-params-ignored", "fail"],
+])
+  test(`core.projection reads the baseline selector params: ${mutation}`, async () => {
+    const f = await serveFixture(mutation);
+    try {
+      const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+      const row = r.obligations.find((x) => x.id === "core.projection");
+      assert.equal(row?.state, expected, JSON.stringify(row));
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+// THE OVERLAY (core.lumen.md#Alias): on a scope advertising `aliases`, GET {name} is served as
+// GET {target} with Content-Location naming the target, and enumerate on `body.target` finds the
+// name. A scope with no alias to read through leaves the check not run, never passed.
+for (const [mutation, expected] of [
+  ["none", "not-applicable"],
+  ["aliases", "pass"],
+  ["aliases-advertised", "not-run"],
+  ["aliases-no-overlay", "fail"],
+  ["aliases-no-content-location", "fail"],
+])
+  test(`core.alias.overlay: ${mutation}`, async () => {
+    const f = await serveFixture(mutation);
+    try {
+      const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+      const row = r.obligations.find((x) => x.id === "core.alias.overlay");
+      assert.equal(row?.state, expected, JSON.stringify(row));
+      if (expected === "fail" || expected === "pass")
+        assert.deepEqual(
+          r.obligations.filter((x) => x.state === "fail").map((x) => x.id),
+          expected === "fail" ? ["core.alias.overlay"] : [],
+        );
+    } finally {
+      await f.cleanup();
+    }
+  });
+
 // ServiceDescriptor.supportedVersions is optional: one SupportedVersion per BDP version the service
 // speaks, `version` among them (core.lumen.md#ServiceDescriptor, core.lumen.md#SupportedVersion).
 for (const [mutation, expected] of [
