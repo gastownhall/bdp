@@ -11,6 +11,15 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Core's requirements carry stable ids (#756).** Each of the 165 requirements the gate counts is
+  now an `[id] Title` heading under its declaration's `Requirements` section, the form the packages
+  already use (for example id `rev-opaque`, titled "A `Rev` is compared for equality only"). The id is the
+  requirement's permanent name; the title is a one-line summary; the text is unchanged. Principal's
+  `displayName` requirement moves from inside the type block to Principal's own `Requirements`
+  section, so it can carry an id. §4's fourteen store-wide guarantees stay a numbered list. No
+  obligation text changes, so no schema, OpenAPI, catalog or register change; in the extract the
+  one moved line now sits on `Principal` instead of its `displayName` member.
+
 - **A package catalog exports its bead types, with `refines`, `abstract` and their metadata.** The
   generated `*.callables.json` `types` list used to hold only records with CLI hints, so `issue`
   carried `Issue` and none of its 13 subtypes. It now also holds every bead type (a record whose
