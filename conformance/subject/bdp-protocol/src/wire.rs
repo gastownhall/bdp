@@ -598,15 +598,26 @@ pub fn protocol_to_headers(meta: &p::ProtocolMeta) -> Vec<(String, String)> {
     if let Some(txn) = &meta.transaction {
         h.push(("BDP-Transaction".into(), txn.0.to_string()));
     }
-    // (c) RATIFIED: base64url (no padding) — same encoding works in the header and in `?after=`.
-    if let Some(cur) = &meta.cursor {
-        h.push(("BDP-Cursor".into(), crate::http::b64url_encode(&cur.0)));
-    }
+    // `BDP-Cursor` RETIRED (#942): a continuation is a minted cursor URL, carried in a Page's
+    // `next` or a `Link: <cursor>; rel="next"` header, which the server writes where it mints one.
+    // A scope's own internal cursor never reaches the wire.
     // (b) RATIFIED: one `BDP-Warning` header line per warning (HTTP multi-value; no comma-ambiguity).
     for w in &meta.warnings {
         h.push(("BDP-Warning".into(), format!("{}: {}", w.code, w.detail)));
     }
     h
+}
+
+/// The `rel="next"` target of a `Link` header (core.lumen D.6), if there is one.
+pub fn link_next(v: &str) -> Option<String> {
+    v.split(',').find_map(|part| {
+        let (target, params) = part.trim().split_once(';')?;
+        let rel_next = params.split(';').any(|p| {
+            let p = p.trim();
+            p == "rel=\"next\"" || p == "rel=next"
+        });
+        rel_next.then(|| target.trim().trim_start_matches('<').trim_end_matches('>').to_string())
+    })
 }
 
 pub fn protocol_from_headers(resp: &crate::http::HttpResponse) -> p::ProtocolMeta {
@@ -620,8 +631,8 @@ pub fn protocol_from_headers(resp: &crate::http::HttpResponse) -> p::ProtocolMet
     if let Some(v) = resp.header_value("bdp-transaction") {
         m.transaction = Some(p::Transaction(Arc::from(v)));
     }
-    if let Some(v) = resp.header_value("bdp-cursor") {
-        m.cursor = Some(p::Cursor(Bytes::from(crate::http::b64url_decode(v))));
+    if let Some(next) = resp.header_value("link").and_then(link_next) {
+        m.cursor = Some(p::Cursor(Bytes::from(next.into_bytes())));
     }
     m.warnings = resp
         .header_values("bdp-warning")
@@ -827,30 +838,28 @@ impl WireProblem {
                 // ground, and the ruling landed on a status none of the three had.
                 (400, "validation-failed", "Constraint violation", Some(msg))
             }
-            // THE WRONG CHANNEL DIRECTION IS 405, and the spec names both codes. D.8: "405 pull /
-            // push on the wrong channel direction". Not 422: the direction is a property of the
-            // CHANNEL, not an advertised bound of the operation, so no smaller request succeeds —
-            // which is the test `limit-exceeded` exists for.
+            // THE DIRECTION REFUSALS LEFT THE WIRE with the channel (#942/#948): a cursor and a sink
+            // have no direction, so `channel-not-pullable`/`-pushable` are no longer codes. The
+            // store keeps its internal direction check; what it says on the wire is the truth from
+            // the outside — there is no readable (or writable) stream at that id, `404`.
             p::BdpError::ChannelNotPullable { channel, direction } => (
-                405,
-                "channel-not-pullable",
-                "Channel is not pullable",
-                Some(format!("{channel:?} declares direction `{direction}`; pull needs source or duplex")),
+                404,
+                "resource-not-found",
+                "No readable stream",
+                Some(format!("{channel:?} declares direction `{direction}`; nothing here is read")),
             ),
             p::BdpError::ChannelNotPushable { channel, direction } => (
-                405,
-                "channel-not-pushable",
-                "Channel is not pushable",
-                Some(format!("{channel:?} declares direction `{direction}`; push needs sink or duplex")),
+                404,
+                "resource-not-found",
+                "No writable stream",
+                Some(format!("{channel:?} declares direction `{direction}`; nothing here is written")),
             ),
-            // DERIVED, not cited — see `BdpError::ChannelClosed`. core.lumen says a terminal channel
-            // "faults" without naming a status; 405 and 422 are both spoken for on `push`, so 409 is
-            // what remains of its declared set.
+            // A CLOSED SINK IS GONE: an item pushed after close is `410` (core.lumen#push, D.8).
             p::BdpError::ChannelClosed { channel } => (
-                409,
-                "channel-closed",
-                "Channel is terminal",
-                Some(format!("{channel:?} is closed or failed and accepts no further events")),
+                410,
+                "resource-erased",
+                "Sink is closed",
+                Some(format!("{channel:?} is closed or aborted and accepts no further items")),
             ),
             // A MALFORMED payload is 400 `malformed-request`, not 422 `unprocessable`, and the old
             // mapping was wrong on BOTH members. `unprocessable` is absent from D.9's problem-code
@@ -946,13 +955,22 @@ pub struct WireEnumerateCaps {
     #[serde(default)] pub sort: bool,
     #[serde(rename = "compactFilter", default)] pub compact_filter: bool,
     #[serde(rename = "maxLimit", skip_serializing_if = "Option::is_none", default)] pub max_limit: Option<u32>,
+    /// core.lumen#EnumerateCaps `streams`: present iff `enumerate` reads Streams (the change log among
+    /// them), and what such a read honours.
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub streams: Option<WireStreamCaps>,
 }
+/// core.lumen#StreamCaps. The trait keeps these two flags on `PullCaps`, where they lived before
+/// #942 moved them to the stream side, so the wire record is filled from there.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WireStreamCaps {
+    #[serde(default)] pub filter: bool,
+    #[serde(default)] pub selector: bool,
+}
+/// core.lumen#PullCaps: transport support only.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WirePullCaps {
     #[serde(default)] pub sse: bool,
     #[serde(default)] pub jsonl: bool,
-    #[serde(default)] pub filter: bool,
-    #[serde(default)] pub selector: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireCreateCaps {
@@ -1078,9 +1096,10 @@ impl WireCoreCapabilities {
                         // This binding parses no compact filter syntax.
                         compact_filter: false,
                         max_limit: l.max_limit,
+                        streams: None,
                     })
                 }
-                C::Pull(x) => w.pull = Some(WirePullCaps { sse: x.sse, jsonl: x.jsonl, filter: x.filter, selector: x.selector }),
+                C::Pull(x) => w.pull = Some(WirePullCaps { sse: x.sse, jsonl: x.jsonl }),
                 C::Create(x) => {
                     w.create = Some(WireCreateCaps {
                         server_allocates_id: x.server_allocates_id,
@@ -1107,6 +1126,15 @@ impl WireCoreCapabilities {
                 _ => {}
             }
         }
+        // A scope that pulls reads its Streams through `enumerate`, so the stream half of the old
+        // `PullCaps` rides `EnumerateCaps.streams` (core.lumen#StreamCaps).
+        let pulls = caps.iter().find_map(|c| match c {
+            C::Pull(x) => Some(WireStreamCaps { filter: x.filter, selector: x.selector }),
+            _ => None,
+        });
+        if let Some(e) = w.enumerate.as_mut() {
+            e.streams = pulls;
+        }
         w
     }
 
@@ -1115,6 +1143,7 @@ impl WireCoreCapabilities {
         use p::*;
         let mut v: Vec<PrimitiveCapabilities> = Vec::new();
         v.push(PrimitiveCapabilities::Get(GetCaps { selector: self.show.selector }));
+        let streams = self.enumerate.as_ref().and_then(|e| e.streams.clone()).unwrap_or_default();
         if let Some(x) = self.enumerate {
             v.push(PrimitiveCapabilities::Enumerate(EnumerateCaps {
                 conditions: x.conditions.iter().filter_map(|s| condition_from_str(s)).collect(),
@@ -1123,7 +1152,7 @@ impl WireCoreCapabilities {
                 max_limit: x.max_limit,
             }));
         }
-        if let Some(x) = self.pull { v.push(PrimitiveCapabilities::Pull(PullCaps { sse: x.sse, jsonl: x.jsonl, filter: x.filter, selector: x.selector })); }
+        if let Some(x) = self.pull { v.push(PrimitiveCapabilities::Pull(PullCaps { sse: x.sse, jsonl: x.jsonl, filter: streams.filter, selector: streams.selector })); }
         if let Some(x) = self.create { v.push(PrimitiveCapabilities::Create(CreateCaps { server_allocates_id: x.server_allocates_id, client_proposed_id: x.client_proposed_id, idempotency_key: x.idempotency_key })); }
         if let Some(x) = self.put { v.push(PrimitiveCapabilities::Put(PutCaps { if_match: x.if_match, if_absent: x.if_absent })); }
         if let Some(x) = self.patch { v.push(PrimitiveCapabilities::Patch(PatchCaps { if_match: x.if_match })); }
@@ -1295,26 +1324,11 @@ impl WireScopeCapabilities {
 /// time with *"invalid type: newtype struct"* — an internally-tagged outer enum pulls its content
 /// through a buffering deserializer that `RawValue` rejects. Carries the same FRICTION as
 /// `WireRepresentation`: the spec would discriminate these structurally, not by an envelope tag.
-/// THE UNIVERSAL READ ENVELOPE — core.lumen's `Page` window, `{ items, cursor?, channel?, head? }`.
+/// THE UNIVERSAL READ ENVELOPE — core.lumen's `Page` window, `{ items, next?, head? }`.
 ///
-/// `channel` IS CARRIED ON A FIRST ANSWER ONLY. core.lumen#Page: "From `enumerate`, `revisions` or
-/// an operation, a `Page` carries `channel` when more values remain, or when the caller asked for
-/// `limit: 0`"; a `pull` window never carries one. It is a `ref<Channel>`, which erases on the wire
-/// to a `ResourceId` (`{id}`), and the channel is read at `/{id}/-/pull`.
-///
-/// RULED, AND IN FORCE AT THE FROZEN TAG, which is what makes emitting it catch-up rather than a
-/// wire change during a freeze. core.lumen (present at `bdp-core-0.2.3-rc1`, untouched by #448):
-/// "RESOLVED (return unified): EVERY read — `pull` (source) / `list` · `revisions` · the stdlib
-/// `query` · `export` (snapshot) — wire-returns a `Page` window `{ items, cursor, head? }` … so
-/// `list`/`query` return a Page, NOT a bare array."
-///
-/// `cursor` IS OMITTED, NOT NULL, when there is nothing further to resume from. core.lumen#Page and
-/// core.lumen#ResourcePage declare `cursor?: Cursor` with core.lumen#Cursor = string and "ABSENT
-/// once `head` is reached — a snapshot at head carries no cursor, and a live source always carries
-/// one". A `string` admits no `null`, so absence is the only conformant "done" signal; the earlier
-/// present-but-null here was a misreading of "null/absent" — the spec prose is ABSENT, not null, and
-/// the `Resource` envelope itself (never a bare array) already distinguishes "has an envelope, walk
-/// done" from "no envelope at all". Fixes gastownhall/bdp#505.
+/// `next` IS A CURSOR: an absolute URL this service minted (core.lumen#Cursor), followed with a
+/// `GET` (`pull`). It is OMITTED, NOT NULL, at the end of a finite sequence (core.lumen#Page, "THE
+/// END OF A FINITE SEQUENCE"); an infinite one always carries it, with `head: true` once caught up.
 ///
 /// `head` IS OPTIONAL IN THE SPEC and is therefore OMITTED when the scope does not say, rather than
 /// inferred. The tempting heuristic — `items.len() < limit` — is FALSE on a final page that exactly
@@ -1323,26 +1337,10 @@ impl WireScopeCapabilities {
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct WirePage<T> {
     pub items: Vec<T>,
-    /// Omitted once the walk is complete (ABSENT at head); a string while it continues. See the
-    /// type's own docs — the spec prose is "ABSENT once head is reached", not null.
     #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub cursor: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub channel: Option<WireResourceId>,
+    pub next: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub head: Option<bool>,
-}
-
-impl<T> WirePage<T> {
-    /// Wrap a window using the scope's OWN cursor/head, never a heuristic over `items`.
-    pub fn of(items: Vec<T>, protocol: &p::ProtocolMeta) -> Self {
-        Self {
-            items,
-            cursor: protocol.cursor.as_ref().map(|c| String::from_utf8_lossy(&c.0).into_owned()),
-            channel: None,
-            head: protocol.head,
-        }
-    }
 }
 
 /// One offered event on the wire — `{"ordinal": 7, "body": {...}}`, one per line.
@@ -1362,6 +1360,8 @@ pub enum WirePushResult {
     Accepted { ordinal: u64 },
     Deduped { ordinal: u64 },
     Deferred,
+    /// An item the sink processed and could not apply (core.lumen#PushResult `Conflicted`).
+    Conflicted { ordinal: u64, reason: String },
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -1372,6 +1372,16 @@ pub struct WirePushAck {
     pub credit: u64,
     #[serde(rename = "retryAfter", skip_serializing_if = "Option::is_none", default)]
     pub retry_after: Option<u64>,
+    /// The sink this ack belongs to, on the ack that opens one (core.lumen#import).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub sink: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub closed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub aborted: Option<bool>,
+    /// The factory's outcome, on the final ack (`import`'s `ImportReport`).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub report: Option<serde_json::Value>,
 }
 
 impl WirePushAck {
@@ -1389,6 +1399,10 @@ impl WirePushAck {
                 .collect(),
             credit: a.credit,
             retry_after: a.retry_after,
+            sink: None,
+            closed: None,
+            aborted: None,
+            report: None,
         }
     }
 
@@ -1401,7 +1415,7 @@ impl WirePushAck {
                 .map(|r| match r {
                     WirePushResult::Accepted { ordinal } => p::PushResult::Accepted(*ordinal),
                     WirePushResult::Deduped { ordinal } => p::PushResult::Deduped(*ordinal),
-                    WirePushResult::Deferred => p::PushResult::Deferred,
+                    WirePushResult::Deferred | WirePushResult::Conflicted { .. } => p::PushResult::Deferred,
                 })
                 .collect(),
             credit: self.credit,
@@ -1763,6 +1777,10 @@ mod tests {
         assert_eq!((s2, rev.code.as_str()), (412, "revision-mismatch"));
     }
 
+    fn headers_have(resp: &HttpResponse, name: &str) -> bool {
+        resp.header_value(name).is_some()
+    }
+
     #[test]
     fn protocol_envelope_roundtrips_through_headers() {
         let meta = p::ProtocolMeta {
@@ -1786,7 +1804,12 @@ mod tests {
         assert_eq!(back.rev.unwrap().0.as_ref(), "rev-9");
         assert_eq!(back.head, Some(true));
         assert_eq!(back.transaction.unwrap().0.as_ref(), "txn-1");
-        assert_eq!(back.cursor.unwrap().0.as_ref(), b"\x00\xffcur"); // (c) base64url round-trips
+        // (c) RETIRED: a store cursor never rides a header; a continuation is a minted cursor in a
+        // `Link: <…>; rel="next"` (D.6), which the server writes where it mints one.
+        assert!(!headers_have(&resp, "bdp-cursor"));
+        assert!(back.cursor.is_none());
+        let linked = HttpResponse { status: 200, headers: vec![("Link".into(), "<http://h/sys/cursors/1.MA>; rel=\"next\"".into())], body: vec![] };
+        assert_eq!(protocol_from_headers(&linked).cursor.unwrap().0.as_ref(), b"http://h/sys/cursors/1.MA");
         assert_eq!(back.warnings.len(), 2);
         assert_eq!(back.warnings[0].code, "a");
         assert_eq!(back.warnings[1].detail, "two");

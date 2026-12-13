@@ -18,6 +18,9 @@ pub enum Route {
     // The four the generated OpenAPI binds at the scope root, all behind the action fence.
     ScopeCreate,            // POST /-/create
     ScopeEnumerate,         // GET  /-/enumerate
+    /// `enumerate` of a Stream bead, `/sys/changes` among them (core.lumen#Stream): the same
+    /// operation as the scope form, with the Stream's id left of the fence.
+    StreamEnumerate(String), // GET  /{stream}/-/enumerate
     ScopeImport,            // POST /-/import
     ScopeExport,            // GET  /-/export
     // NOT bound by the OpenAPI's nine paths, so these stay on `:verb` as this subject's own
@@ -27,10 +30,11 @@ pub enum Route {
     ScopeCapabilities,      // GET  /sys/capabilities   (discovery)
     ServiceDescriptor,      // GET  /                   (the discovery signpost — floor)
     ScopeResolveAlias,      // GET  /:resolve-alias?name=NAME  (aliases capability)
-    /// The two CHANNEL routes, both fenced and both resource-targeted, exactly as the generated
-    /// OpenAPI binds them (`pathItem = "channel"`).
-    Pull(String),           // GET    /{channel}/-/pull
-    Push(String),           // POST   /{channel}/-/push
+    /// The two MINTED-URL routes (core.lumen#Cursor, core.lumen#Sink). A cursor and a sink are
+    /// URLs the service mints, so this subject mints them under its reserved `sys/` root, at the
+    /// forms the generated catalog declares; the `String` is the token after the root.
+    Pull(String),           // GET    /sys/cursors/{cursor}
+    Push(String),           // POST   /sys/sinks/{sink}
     Call(String),           // POST   /{opPath}/-/call
     /// A fence was present but its right-hand side is not a known protocol action. The spec is
     /// explicit that this faults 404, NOT 400: the fence split is deterministic, so the request is
@@ -65,8 +69,12 @@ pub enum Style {
 /// `/-/export`, `/-/import`, `/{opPath}/-/call`, `/{id}/-/revisions`. Adding a name here without
 /// a spec path re-opens the ambiguity the fence exists to close.
 const FENCE_ACTIONS: &[&str] = &[
-    "create", "enumerate", "export", "import", "call", "revisions", "pull", "push",
+    "create", "enumerate", "export", "import", "call", "revisions",
 ];
+
+/// Where this subject mints cursors and sinks (core.lumen#Cursor, core.lumen#Sink).
+pub const CURSOR_ROOT: &str = "sys/cursors/";
+pub const SINK_ROOT: &str = "sys/sinks/";
 
 /// Split a RAW path at the action fence.
 ///
@@ -111,8 +119,7 @@ pub fn parse_raw(method: &str, raw_path: &str, decoded_path: &str) -> (Route, St
             ("GET", "enumerate", true) => Route::ScopeEnumerate,
             ("GET", "export", true) => Route::ScopeExport,
             ("POST", "import", true) => Route::ScopeImport,
-            ("GET", "pull", false) => Route::Pull(id),
-            ("POST", "push", false) => Route::Push(id),
+            ("GET", "enumerate", false) => Route::StreamEnumerate(id),
             ("POST", "call", false) => Route::Call(id),
             ("GET", "revisions", false) => Route::Revisions(id),
             // Right action, wrong method or wrong id-ness (scope action with an id, or a
@@ -168,6 +175,19 @@ pub fn parse(method: &str, path: &str) -> (Route, Style) {
     //    a /sys bead — and is the mandatory floor alongside `get` and the `GET /` signpost.
     if method == "GET" && p == "sys/capabilities" {
         return (Route::ScopeCapabilities, Style::Restful);
+    }
+
+    // 4a) The minted URLs: a cursor is read with `GET`, a sink written with `POST`. One token
+    //    segment after the root, never empty; anything else under these roots is not a route.
+    if let Some(tok) = p.strip_prefix(CURSOR_ROOT) {
+        if method == "GET" && !tok.is_empty() && !tok.contains('/') {
+            return (Route::Pull(tok.to_string()), Style::Restful);
+        }
+    }
+    if let Some(tok) = p.strip_prefix(SINK_ROOT) {
+        if method == "POST" && !tok.is_empty() && !tok.contains('/') {
+            return (Route::Push(tok.to_string()), Style::Restful);
+        }
     }
 
     // 4b) A WRITE under a reserved root routes to its primitive, slash-bearing or not, so that the
@@ -270,7 +290,12 @@ mod tests {
         // A known action with the wrong method lands the same way.
         assert_eq!(super::parse_raw("DELETE", "/-/enumerate", "/-/enumerate").0, Route::UnknownAction);
         // A scope action given an id, or a resource action without one, likewise.
-        assert_eq!(super::parse_raw("GET", "/abc/-/enumerate", "/abc/-/enumerate").0, Route::UnknownAction);
+        assert_eq!(super::parse_raw("POST", "/abc/-/create", "/abc/-/create").0, Route::UnknownAction);
+        // `enumerate` with an id is the Stream form (core.lumen#Stream), not an unknown action.
+        assert_eq!(
+            super::parse_raw("GET", "/abc/-/enumerate", "/abc/-/enumerate").0,
+            Route::StreamEnumerate("abc".into())
+        );
         assert_eq!(super::parse_raw("POST", "/-/call", "/-/call").0, Route::UnknownAction);
     }
 

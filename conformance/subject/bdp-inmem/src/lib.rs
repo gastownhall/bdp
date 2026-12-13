@@ -225,13 +225,14 @@ impl InMemScope {
             .as_deref()
             .and_then(|p| serde_json::from_str(p).ok())
             .unwrap_or(serde_json::Value::Null);
-        // A resource that declares no direction is not a channel. `405` would claim it is a channel
-        // facing the wrong way; `404` says there is no channel here, which is what is true.
-        let direction = body
-            .get("direction")
-            .and_then(|d| d.as_str())
-            .ok_or_else(|| BdpError::NotFound(channel.clone()))?
-            .to_string();
+        // A STREAM bead declares its `itemSchema` (core.lumen#Stream) and no direction: it is read
+        // through `enumerate` and written only by this store, so internally it is `duplex`. A
+        // resource that declares neither is not a stream, and `404` says so.
+        let direction = match body.get("direction").and_then(|d| d.as_str()) {
+            Some(d) => d.to_string(),
+            None if body.get("itemSchema").is_some() => "duplex".to_string(),
+            None => return Err(BdpError::NotFound(channel.clone())),
+        };
         let floor = body.get("retentionFloor").and_then(|f| f.as_u64()).unwrap_or(0);
         // TERMINAL STATE IS DECLARED ON THE BEAD TOO, for the same reason as direction and for one
         // more: a `closed` flag on the in-memory event log would be set by NOTHING, since this
