@@ -93,16 +93,8 @@
       }
     },
     "pull": {
-      "route": "GET /{channel}/-/pull",
+      "route": "GET /sys/cursors/{cursor}",
       "fields": {
-        "after": {
-          "disp": "open",
-          "reason": "changefeed resume cursor (`after`) is unspelled on `pull`"
-        },
-        "from": {
-          "disp": "open",
-          "reason": "changefeed start point (`from`) is unspelled on `pull`"
-        },
         "limit": {
           "disp": "spelled",
           "via": "--limit"
@@ -115,8 +107,21 @@
       }
     },
     "push": {
-      "route": "POST /{channel}/-/push",
+      "route": "POST /sys/sinks/{sink}",
       "fields": {
+        "final": {
+          "disp": "open",
+          "reason": "closing a sink (`final`) is unspelled on `push`; the CLI takes a sink link and JSONL"
+        },
+        "abort": {
+          "disp": "open",
+          "reason": "abandoning a sink (`abort`) is unspelled on `push`"
+        },
+        "transport": {
+          "disp": "open",
+          "reason": "the reference client has no `--transport` flag on `push` (page batches vs one streamed jsonl request)",
+          "ref": "core.lumen#push"
+        },
         "<body>": {
           "disp": "open",
           "reason": "push payload (JSONL) input mechanism is unspelled; stdin/`--file` input is deferred (§Open)"
@@ -177,6 +182,10 @@
         "limit": {
           "disp": "spelled",
           "via": "--limit"
+        },
+        "from": {
+          "disp": "open",
+          "reason": "the start ordinal of an infinite Stream (`from`) is unspelled on `list`; a saved position is resumed by `pull <cursor>`"
         }
       }
     },
@@ -220,10 +229,6 @@
           "disp": "open",
           "reason": "export `revisions` (include history in the snapshot) is unspelled"
         },
-        "after": {
-          "disp": "spelled",
-          "via": "--cursor"
-        },
         "limit": {
           "disp": "spelled",
           "via": "--limit"
@@ -233,29 +238,21 @@
     "import": {
       "route": "POST /-/import",
       "fields": {
-        "importId": {
-          "disp": "open",
-          "reason": "import option is unspelled in the core CLI (the import flag cluster: importId/fromOrdinal/dedup/allowStale/dryRun/idRoot)"
-        },
-        "fromOrdinal": {
-          "disp": "open",
-          "reason": "import option is unspelled in the core CLI (the import flag cluster: importId/fromOrdinal/dedup/allowStale/dryRun/idRoot)"
-        },
         "dedup": {
           "disp": "open",
-          "reason": "import option is unspelled in the core CLI (the import flag cluster: importId/fromOrdinal/dedup/allowStale/dryRun/idRoot)"
+          "reason": "import option is unspelled in the core CLI (the import flag cluster: dedup/allowStale/dryRun/idRoot)"
         },
         "allowStale": {
           "disp": "open",
-          "reason": "import option is unspelled in the core CLI (the import flag cluster: importId/fromOrdinal/dedup/allowStale/dryRun/idRoot)"
+          "reason": "import option is unspelled in the core CLI (the import flag cluster: dedup/allowStale/dryRun/idRoot)"
         },
         "dryRun": {
           "disp": "open",
-          "reason": "import option is unspelled in the core CLI (the import flag cluster: importId/fromOrdinal/dedup/allowStale/dryRun/idRoot)"
+          "reason": "import option is unspelled in the core CLI (the import flag cluster: dedup/allowStale/dryRun/idRoot)"
         },
         "idRoot": {
           "disp": "open",
-          "reason": "import option is unspelled in the core CLI (the import flag cluster: importId/fromOrdinal/dedup/allowStale/dryRun/idRoot)"
+          "reason": "import option is unspelled in the core CLI (the import flag cluster: dedup/allowStale/dryRun/idRoot)"
         },
         "<body>": {
           "disp": "open",

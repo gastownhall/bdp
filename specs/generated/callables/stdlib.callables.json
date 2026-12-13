@@ -7,7 +7,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "query",
-      "about": "The full query — `enumerate`'s rich sibling: the first matches, and a channel holding them all.",
+      "about": "The full query — `enumerate`'s rich sibling: the first matches, and a cursor to the rest.",
       "parameters": [
         {
           "name": "scope",
@@ -37,11 +37,11 @@
           "name": "limit",
           "type": "integer",
           "required": false,
-          "about": "The most resources in the reply itself; `0` sends none and always opens the channel."
+          "about": "The most resources in the reply itself; `0` sends none, with a `next` from the first."
         }
       ],
       "returns": "ResourcePage",
-      "returnsAbout": "The first matching resources, and when more remain the channel holding them all.",
+      "returnsAbout": "The first matching resources, and when more remain a `next` cursor to the rest.",
       "metadata": {
         "extern": {
           "cli": {
@@ -559,9 +559,9 @@
         },
         {
           "name": "memberType",
-          "type": "\"type\" | \"operation\" | \"channel\"",
+          "type": "\"type\" | \"operation\" | \"stream\"",
           "required": false,
-          "about": "Filter to one refinement — BeadType (`\"type\"`) / Operation / Channel. Absent ⇒ all three."
+          "about": "Filter to one refinement — BeadType (`\"type\"`) / Operation / Stream. Absent ⇒ all three."
         }
       ],
       "returns": "[ PackageMember ]",

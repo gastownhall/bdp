@@ -398,7 +398,7 @@ ROUTES = {
     "show": "/{id}", "create": "/-/create", "put": "/{id}", "patch": "/{id}",
     "delete": "/{id}", "enumerate": "/-/enumerate", "revisions": "/{id}/-/revisions",
     "call": "/{opPath}/-/call", "cancel": "/{asyncResultId}/-/cancel",
-    "pull": "/{channel}/-/pull", "push": "/{channel}/-/push",
+    "pull": "/sys/cursors/{cursor}", "push": "/sys/sinks/{sink}",
     "export": "/-/export", "import": "/-/import",
 }
 

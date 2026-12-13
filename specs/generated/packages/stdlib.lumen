@@ -42,7 +42,7 @@ type QueryExpr is union {
   via  { edge: PathString, direction: "out" | "in" = "out", where?: QueryExpr }
 }
 
-/// description: The full query — `enumerate`'s rich sibling: the first matches, and a channel holding them all.
+/// description: The full query — `enumerate`'s rich sibling: the first matches, and a cursor to the rest.
 /// extern.cli.name: "query"
 /// bdp.path: stdlib/query
 fn query(
@@ -58,10 +58,10 @@ fn query(
     /// description: Projects each resource.
     select?: selector,
 
-    /// description: The most resources in the reply itself; `0` sends none and always opens the channel.
+    /// description: The most resources in the reply itself; `0` sends none, with a `next` from the first.
     limit?: integer
   ) -> ResourcePage
-  /// returns.description: The first matching resources, and when more remain the channel holding them all.
+  /// returns.description: The first matching resources, and when more remain a `next` cursor to the rest.
 
 /// description: How a search matches — `lexical` (substring / full-text, the floor for any `search` service).
 type SearchMode is "lexical" | "semantic" | "hybrid"
@@ -395,7 +395,7 @@ fn reflect(
     /// description: Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL).
     authority?:  Authority,
 
-    /// description: Filter to one refinement — BeadType (`"type"`) / Operation / Channel. Absent ⇒ all three.
-    memberType?: "type" | "operation" | "channel"
+    /// description: Filter to one refinement — BeadType (`"type"`) / Operation / Stream. Absent ⇒ all three.
+    memberType?: "type" | "operation" | "stream"
   ) -> [ PackageMember ]
   /// returns.description: Whole [[core.lumen#PackageMember]] beads.

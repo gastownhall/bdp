@@ -255,14 +255,14 @@ A `QueryExpr` is internally tagged with a `kind` discriminator, the convention o
 
 #### `query`
 
-The current resources in `scope` that match a `QueryExpr`, ordered by `sort` and projected by `select`: the first of them in the reply, and a channel holding them all. `bd query`.
+The current resources in `scope` that match a `QueryExpr`, ordered by `sort` and projected by `select`: the first of them in the reply, and a `next` cursor to the rest. `bd query`.
 
-The full query — `enumerate`'s rich sibling. The current resources in `scope` matching a boolean/traversal `QueryExpr`, ordered by `sort`, projected by `select`. The capability form of `enumerate(where: Filter)`; a flat `Filter` is the degenerate case. The reply carries the first matching resources, and a channel that carries the rest when more remain, read with core `pull` ([[core.lumen#pull]]). The query travels once, in the call.
+The full query — `enumerate`'s rich sibling. The current resources in `scope` matching a boolean/traversal `QueryExpr`, ordered by `sort`, projected by `select`. The capability form of `enumerate(where: Filter)`; a flat `Filter` is the degenerate case. The reply carries the first matching resources, and a `next` cursor that reads the rest when more remain, followed with core `pull` ([[core.lumen#pull]]). The query travels once, in the call.
 
 `sort` is a list of core `SortKey`s, so it orders exactly as `enumerate` does ([[core.lumen#SortKey]]): `direction` defaults to `asc`, values compare in core's JSON-scalar total order, and a resource missing the field sorts before every present value under `asc` and after them under `desc`.
 
 ```lumen!
----: The full query — `enumerate`'s rich sibling: the first matches, and a channel holding them all.
+---: The full query — `enumerate`'s rich sibling: the first matches, and a cursor to the rest.
 ---extern.cli.name: "query"
 ---bdp.path: stdlib/query
 fn query(
@@ -278,24 +278,24 @@ fn query(
     ---: Projects each resource.
     select?: selector,
 
-    ---: The most resources in the reply itself; `0` sends none and always opens the channel.
+    ---: The most resources in the reply itself; `0` sends none, with a `next` from the first.
     limit?: integer
   )
-  ---: The first matching resources, and when more remain the channel holding them all.
+  ---: The first matching resources, and when more remain a `next` cursor to the rest.
   -> ResourcePage
 ```
 
 It is the capability form of `enumerate(where: Filter)`, of which a flat `Filter` is the degenerate case.
 
 ```http
-POST /sys/packages/stdlib/query/-/call        →  the first resources, a channel and a cursor if more remain
-GET  /{channel}/-/pull?after={cursor}&limit=50 →  the next page
-GET  /{channel}/-/pull?after=…                 →  the page after that
+POST /sys/packages/stdlib/query/-/call   →  the first resources, and a `next` cursor if more remain
+GET  {next}?limit=50                     →  the next page, with its own `next`
+GET  {that next}                         →  the page after that
 ```
 
-A result that fits in the reply takes one request and makes no channel. Each later page is a plain `GET` that carries only a position and a size; the query is never sent again.
+A result that fits in the reply takes one request and mints no cursor. Each later page is a plain `GET` on the cursor the service minted, carrying at most a window size; the query is never sent again.
 
-The messages in full. The operation is called at its path from the root, as any installed package member is ([[core.lumen#call]]): `/sys/packages/stdlib/query` where the package is installed under the binding `stdlib`. The reply is `call`'s usual outcome, and its value is a [[core.lumen#ResourcePage]], the same shape `enumerate` answers with. The channel's id, read as a path from the root, is the `pull` address.
+The messages in full. The operation is called at its path from the root, as any installed package member is ([[core.lumen#call]]): `/sys/packages/stdlib/query` where the package is installed under the binding `stdlib`. The reply is `call`'s usual outcome, and its value is a [[core.lumen#ResourcePage]], the same shape `enumerate` answers with. Its `next` is an absolute URL ([[core.lumen#Cursor]]), and fetching it is the `pull`.
 
 ```http
 POST /sys/packages/stdlib/query/-/call
@@ -307,13 +307,12 @@ POST /sys/packages/stdlib/query/-/call
 200
 { "outcome": { "kind": "success", "value": {
     "items": [ { …a resource… }, { …a resource… } ],
-    "channel": { "id": "…the channel's id…" },
-    "cursor": "…" } }, … }
+    "next": "https://…the cursor the service minted…" } }, … }
 
-GET /…the channel's id…/-/pull?after=…the cursor…&limit=50
+GET https://…the cursor…?limit=50
 
 200
-{ "items": [ { …a resource… }, { …a resource… } ], "cursor": "…" }
+{ "items": [ { …a resource… }, { …a resource… } ], "next": "https://…" }
 ```
 
 ##### Requirements
@@ -324,35 +323,35 @@ GET /…the channel's id…/-/pull?after=…the cursor…&limit=50
 
 ###### [query-checked-on-call] Arguments are checked on the call
 
-A malformed or unsupported argument faults on the **call**, and no channel is made. It never faults later, on a `pull`. A `scope` left out is `null`: the store being addressed.
+A malformed or unsupported argument faults on the **call**, and no cursor is minted. It never faults later, on a `pull`. A `scope` left out is `null`: the store being addressed.
 
 ###### [query-safe] The call is a read and may be retried
 
-The operation reads; the only thing it may make is its own channel. A client MAY send the call again after a lost reply. Each call makes its own channel, and a channel that is never read is the service's to retire.
+The operation reads; the only thing it may make is its own cursors. A client MAY send the call again after a lost reply. Each call mints its own cursors, and a cursor that is never read is the service's to forget.
 
-###### [query-result] The reply carries the first resources, and a channel and cursor only when more remain
+###### [query-result] The reply carries the first resources, and a cursor only when more remain
 
-`items` holds the first matching resources, in order, at most `limit`. The scope's `EnumerateCaps.maxLimit` ([[core.lumen#EnumerateCaps]]) bounds `limit`, and a call without `limit` gets the size core `enumerate` would give. `limit: 0` sends no resources and always opens the channel; a `limit` below `0` faults `invalid-parameter` (`400`) on the call.
+`items` holds the first matching resources, in order, at most `limit`. The scope's `EnumerateCaps.maxLimit` ([[core.lumen#EnumerateCaps]]) bounds `limit`, and a call without `limit` gets the size core `enumerate` would give. `limit: 0` sends no resources, with a `next` that reads from the first; a `limit` below `0` faults `invalid-parameter` (`400`) on the call.
 
-`channel` is present exactly when resources remain after `items`, or when `limit` is `0`. With it comes `cursor`, the position in the channel just after `items` (absent when `items` is empty), so the caller continues with `pull` and `after` set to it. An absent `channel` means `items` is the whole result, and the service makes no channel. A service SHOULD do no work for the channel until it is first read, since a caller that wanted only the first resources never reads it.
+`next` is present exactly when resources remain after `items`, or when `limit` is `0`; it reads from just after `items`. An absent `next` means `items` is the whole result. A service SHOULD do no work for the rest of the result until its cursor is first fetched, since a caller that wanted only the first resources never reads it.
 
-###### [query-channel] The channel carries the whole result, and ends
+###### [query-cursor] The cursor reads the rest of the result, and the result ends
 
-`channel` refers to a finite `source` channel that the service creates for the call, as Core allows an operation to return one ([[core.lumen#pull]]). It carries one event for each matching resource, in order, from the first, so its first events are the resources in `items` and the reply's `cursor` points just past them. Each event is the resource's representation itself, projected under `select`, with nothing wrapped around it, so the `items` of a `Page` of this channel are what the reply's `items` holds. The `Page` does not carry `head`. A `pull` with neither `after` nor `from` starts at the channel's first event. `EnumerateCaps.maxLimit` bounds `limit` on a `pull` of this channel too.
+`next` is a cursor the service mints for the call, as Core allows an operation to answer one ([[core.lumen#Page]]). The windows it reads continue the result in order: each value is the resource's representation itself, projected under `select`, with nothing wrapped around it, so each window's `items` are what the reply's `items` holds. A `Page` of this result does not carry `head`. `EnumerateCaps.maxLimit` bounds the `limit` a `pull` sets too.
 
-The channel ends after its last event, as Core states for a finite channel ([[core.lumen#pull]]). The channel's id is the service's to choose and is opaque to the caller. A cursor of this channel means nothing without the channel's id: a client that hands a cursor to its user to resume with hands over both.
+The result ends after its last resource, as Core states for a finite sequence ([[core.lumen#pull]]): the last window carries no `next`. A cursor is opaque to the caller and is the whole address, so a client that hands a cursor to its user to resume with hands over just the URL.
 
 ###### [query-fixed] A delivered position is fixed
 
-Once a position has been delivered it is fixed: a later read of that position delivers the same resource, at the same place in the order. The resources in the reply's `items` are delivered: a `pull` from the channel's beginning delivers them again, at the same positions. Positions not yet delivered are not fixed. So a service has a choice. It MAY settle the whole result at the call (the matching resources and their order) and project each page as it is read. Or it MAY work the result out as the caller reads, keeping only what it has delivered.
+Once a position has been delivered it is fixed: a later read of that position delivers the same resource, at the same place in the order. Fetching a cursor again answers the same window ([[core.lumen#Cursor]]). Positions not yet delivered are not fixed. So a service has a choice. It MAY settle the whole result at the call (the matching resources and their order) and project each page as it is read. Or it MAY work the result out as the caller reads, keeping only what it has delivered.
 
 A later read of a delivered position MAY carry the representation first delivered or the resource's current one. Whether a resource written while the read is in progress appears is not specified, as it is not for core `enumerate`.
 
-###### [query-transient] The channel is transient
+###### [query-transient] The cursors are transient
 
-The channel is `Ephemeral` ([[core.lumen#StorageClass]]), so it is never exported. An ended channel stays readable until the service retires it; the service MAY retire it once it has ended, or when it has gone unread for a time the service chooses. A `pull` of a retired channel faults `resource-erased` (`410`), and the caller invokes the operation again.
+A cursor stays good for as long as the service chooses to keep it; after that a `pull` of it faults `cursor-expired` (`410`), and the caller invokes the operation again ([[core.lumen#Cursor]]).
 
-The caller that made the channel can read it. Whether any other caller can is the service's choice; a read it refuses faults `forbidden` (`403`).
+The caller that made the call can read its cursors. Whether any other caller can is the service's choice; a read it refuses faults `forbidden` (`403`).
 
 #### Requirements
 
@@ -1180,9 +1179,9 @@ The member-introspection surface. It is the one new op in this increment. Everyt
 
 #### `reflect`
 
-Enumerates the `PackageMember`s a scope hosts: its reflected type, operation and channel declarations (native `bd reflect`).
+Enumerates the `PackageMember`s a scope hosts: its reflected type, operation and stream declarations (native `bd reflect`).
 
-Enumerate the PackageMembers a scope hosts — its reflected type / operation / channel DECLARATIONS (native `bd reflect`). A NAMED entry point over `enumerate` of [[core.lumen#PackageMember]]: `memberType` is an `isType` filter over the three refinements (absent ⇒ all three), and `authority` filters on each member's own `packageAuthority` ([[core.lumen#PackageMember]]) so it is BINDING-INDEPENDENT — it catches every binding of one authoritative body. Pure/safe, rides [[core.lumen#call]] — NO new wire.
+Enumerate the PackageMembers a scope hosts — its reflected type / operation / stream DECLARATIONS (native `bd reflect`). A NAMED entry point over `enumerate` of [[core.lumen#PackageMember]]: `memberType` is an `isType` filter over the three refinements (absent ⇒ all three), and `authority` filters on each member's own `packageAuthority` ([[core.lumen#PackageMember]]) so it is BINDING-INDEPENDENT — it catches every binding of one authoritative body. Pure/safe, rides [[core.lumen#call]] — NO new wire.
 
 ```lumen!
 ---: Enumerate the PackageMembers a scope hosts.
@@ -1192,8 +1191,8 @@ fn reflect(
     ---: Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL).
     authority?:  Authority,
 
-    ---: Filter to one refinement — BeadType (`"type"`) / Operation / Channel. Absent ⇒ all three.
-    memberType?: "type" | "operation" | "channel"
+    ---: Filter to one refinement — BeadType (`"type"`) / Operation / Stream. Absent ⇒ all three.
+    memberType?: "type" | "operation" | "stream"
   )
   ---: Whole [[core.lumen#PackageMember]] beads.
   -> [ PackageMember ]
@@ -1211,11 +1210,11 @@ It is a named entry point over `enumerate` of [[core.lumen#PackageMember]]. `mem
 
 ###### [reflect-filters] How the filters lower
 
-`memberType` selects the refinement: `"type"` is BeadType, `"operation"` is Operation, and `"channel"` is Channel. It lowers to a core `isType { type: <that refinement>, match: "is-a" }` condition ([[core.lumen#listCondition]]); absent returns all PackageMembers. `authority`, when given, is matched against each member's `packageAuthority` (an [[core.lumen#Authority]] URL); absent returns every authority in scope.
+`memberType` selects the refinement: `"type"` is BeadType, `"operation"` is Operation, and `"stream"` is Stream. It lowers to a core `isType { type: <that refinement>, match: "is-a" }` condition ([[core.lumen#listCondition]]); absent returns all PackageMembers. `authority`, when given, is matched against each member's `packageAuthority` (an [[core.lumen#Authority]] URL); absent returns every authority in scope.
 
 ###### [reflect-result] Results are whole member beads
 
-The result carries whole [[core.lumen#PackageMember]] beads. The caller reads `memberName` and, depending on the refinement, `bodySchema`, `signature` or the channel schemas. A `select?` projection rides the generic `enumerate` path and is not re-declared here.
+The result carries whole [[core.lumen#PackageMember]] beads. The caller reads `memberName` and, depending on the refinement, `bodySchema`, `signature` or the stream's `itemSchema`. A `select?` projection rides the generic `enumerate` path and is not re-declared here.
 
 ###### [reflect-addressing] Where a member is addressed
 

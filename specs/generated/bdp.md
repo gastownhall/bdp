@@ -76,7 +76,7 @@ There is one reference world. A resource names another only through a
 keeps "which resource" and "which version" in one place instead of two.
 
 Two first path segments are reserved: `bdp` for the protocol's own routes, and
-`sys` for in-band system resources such as the changefeed at `/sys/changes`.
+`sys` for in-band system resources such as the change log at `/sys/changes`.
 
 A scope may also give a resource a second name — an alias. An alias is not a
 special operation; it is itself a resource, an [Alias](core.md#Alias) bead that
@@ -245,37 +245,39 @@ The type path is also the resource's **type**. The type is not a stored field; i
 the type's id. A filter that asks "is this an issue?" tests the path by prefix.
 
 A [BeadSchema](core.md#BeadSchema) is a type represented as a value — the form an
-operation or channel schema takes, and the form that lowers to a JSON Schema for
+operation's or a stream's schema takes, and the form that lowers to a JSON Schema for
 consumers outside BDP. Writing a type down as a published definition — and
-discovering the types, operations and channels a scope installs — is the work of a
+discovering the types, operations and streams a scope installs — is the work of a
 stdlib profile, not Core; Core needs only the type path and the authority that
 qualifies it.
 
-## 6. Channels and the streaming model
+## 6. Streams, cursors and sinks
 
-Some resources are read as a sequence rather than a single value. A
-[Channel](core.md#Channel) is such a sequence — an event stream with a declared event
-schema, a direction, and delivery characteristics. The changefeed is the
-built-in example.
+Some things are read as a sequence rather than a single value: a scope's current
+resources, and a [Stream](core.md#Stream) — a descriptor bead for a readable sequence
+with a declared item schema, a retention policy and a delivery mode. The change log at
+`/sys/changes` is the built-in Stream.
 
 A sequence is finite or infinite: a finite one ends, and an infinite one can always
-grow. A channel declares which it is; `export` and the channels `enumerate` and
-`revisions` open are always finite. A reader consumes a sequence in one of three
-patterns, and each primitive's declared type says which it accepts. Windowed JSON
-returns one page at a time and is the floor every service offers. Bulk JSONL returns
-the whole sequence, one item per line. Live SSE follows the sequence as it grows.
-`pull` accepts all three, and the bulk backup path, `export`, is JSONL. The channel
-factories, `enumerate` and `revisions`, answer first in JSON (the first members, a
-channel holding them all from the first, and a cursor where those members stop, so the
-next `pull` looks like every later one). One [Cursor](core.md#Cursor) spans a
-channel's three patterns: page through in JSON, catch up in JSONL, then hand the same
-cursor to SSE to follow.
+grow. A Stream declares which it is; the scope's resources and a resource's revisions
+are finite. [enumerate](core.md#enumerate) reads a sequence: it takes the selection once and
+answers a [Page](core.md#Page) — the first values, and a `next` [Cursor](core.md#Cursor)
+while more remain. A cursor is an absolute URL the service mints, and
+[pull](core.md#pull) follows it, in one of three patterns. Windowed JSON returns one
+page at a time and is the floor every service offers. Bulk JSONL returns a run of
+values, one per line, naming the next cursor in a `Link` header. Live SSE follows
+the sequence as it grows. One cursor spans the three: page through in JSON, catch up
+in JSONL, then hand the same cursor to SSE to follow. Fetching a cursor again never
+skips a value, and the enumerate URL is the restartable start of the sequence — what
+one piece of code hands another.
 
-[pull](core.md#pull) reads a channel. [push](core.md#push) writes one — the dual of
-pull, and the channel's version of bulk import. How far back a cursor can resume
-is the channel's [Retention](core.md#Retention); below the floor, a stale cursor faults
-and the reader resyncs. The request bundle for any streaming read is a
-[ReadRequest](core.md#ReadRequest), and a windowed response is a [Page](core.md#Page).
+Writing mirrors reading. A factory — [import](core.md#import), or an operation that takes
+streaming input — answers a [Sink](core.md#Sink), an absolute URL minted fresh for one
+writer, and [push](core.md#push) writes to it. Each push is acknowledged with the
+position taken so far; a re-pushed ordinal is a harmless no-op; the writer closes the
+sink explicitly, and the final acknowledgement carries the outcome. How far back a
+cursor can resume is the Stream's [Retention](core.md#Retention); below the floor, a stale
+cursor faults and the reader resyncs.
 
 ## 7. Operations — call and the reply model
 
@@ -341,11 +343,11 @@ user-defined callable. A service advertises which it offers.
   model ([IdModel](core.md#IdModel)), not a property of `delete` — never under
   `permanent`, possibly under `reusable` (§1).
 - [show](core.md#show), [enumerate](core.md#enumerate) and [revisions](core.md#revisions) are the
-  reads — one resource, a scope's current resources (`GET /-/enumerate`, beside
-  `GET /` for discovery), and one resource's history. `enumerate`
-  and `revisions` are channel factories: they answer with the first members, a
-  channel holding them all, and a cursor where they stop, so the selection is sent once
-  and every later page is a `pull`.
+  reads — one resource, a sequence (the scope's current resources at
+  `GET /-/enumerate`, beside `GET /` for discovery, or a Stream), and one resource's
+  history. `enumerate` and `revisions` answer with the first values and a `next`
+  cursor while more remain, so the selection is sent once and every later page is a
+  `pull` of a cursor.
 
 The write operations take guards, and every guard rides the request line — a
 header or the query string — never the body, so a `put` body stays exactly the
@@ -360,10 +362,11 @@ write applies only if the current resource satisfies a flat-AND filter, and a mi
 faults `precondition-failed` (412). There is no revision-keyed read cursor; a
 specific revision is read with `show` under `?revision=`.
 
-## 9. Change events and the changefeed
+## 9. Change events and the change log
 
-Every store has one built-in changefeed — a channel at `/sys/changes` whose
-events are what the write operations commit. Read it with `pull`.
+A store that reads Streams has one built-in change log — the Stream at
+`/sys/changes` whose events are what the write operations commit. Read it with
+`enumerate` (`GET /sys/changes/-/enumerate`), then follow its cursors with `pull`.
 
 A [ChangeEvent](core.md#ChangeEvent) reports one committed change to one resource, sorted
 by lifecycle: [Created](core.md#Created), [Updated](core.md#Updated),
@@ -372,7 +375,7 @@ One commit produces exactly one event per resource changed, however many times
 the request touched it. A failed request and a no-change request produce none. An
 event is durable with its change — never committed without its event, never
 published for a change that did not commit. A change that arrives by replication
-still appears on the feed.
+still appears in the change log.
 
 An event carries the new revision and the time, and three correlation tokens
 spread from a shared [ChangeEnvelope](core.md#ChangeEnvelope): its call, its cause, and its
@@ -381,20 +384,20 @@ them to one initiation, and sees which committed atomically — without a second
 query. An update's payload is either a full post-image or a patch; a delete
 carries explicit provenance, because there is no post-image to carry it.
 
-The feed also carries two operation-frame boundaries, `CallEnter` and `CallLeave`,
+The change log also carries two operation-frame boundaries, `CallEnter` and `CallLeave`,
 that bracket the resource events an operation caused: the enter names the
 operation, the leave carries its outcome. They are emitted for an **unsafe**
 operation only — a safe (read-only) operation makes no change and leaves no frame,
 and its boundaries are read instead from the request/reply pair, which already
 carries the same call, cause, and transaction tokens plus the outcome. So an unsafe
-operation that changed nothing is still visible on the feed — its enter and leave
-bracket no resource events — while a read leaves the feed untouched. These two arms
+operation that changed nothing is still visible in the change log — its enter and
+leave bracket no resource events — while a read leaves the change log untouched. These two arms
 carry no `subject`; the subject-bearing fields belong to the resource arms alone.
 
 ## 10. Export and import
 
-Export and the changefeed are the bulk and live faces of one thing. The feed
-streams every commit as it happens; [export](core.md#export) serialises the same
+Export and the change log are the bulk and live faces of one thing. The change log
+carries every commit as it happens; [export](core.md#export) serialises the same
 representations as a backup.
 
 An export is JSON Lines: a begin record, one resource per line, an end record. A
@@ -402,13 +405,14 @@ reader refuses a file that ends without the end record, so a truncated backup is
 never taken for whole. By default an export is the current state; with
 `--revisions` it is every revision in order — a true backup, from which the
 revision chain can be rebuilt. The export reads from the authoritative revision
-store, so it is a backup even when the live feed has been compacted. It is cut at
-a [Cursor](core.md#Cursor), so a consumer can resume the feed from where the backup
-ends.
+store, so it is a backup even when the change log has been compacted. Its cut is
+a [Cursor](core.md#Cursor) into `/sys/changes`, so a consumer follows the change log
+from where the backup ends.
 
-[import](core.md#import) is the bulk write path. It replays a history file in commit
-order to rebuild the chain, or sets current state from a state file. It is not a
-filter operation.
+[import](core.md#import) is the bulk write path. It answers a sink the export is pushed
+to — or, with the export inline, loads it in one request — and replays a history
+file in commit order to rebuild the chain, or sets current state from a state file.
+It is not a filter operation.
 
 ## 11. The HTTP binding
 

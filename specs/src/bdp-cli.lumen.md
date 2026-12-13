@@ -119,17 +119,17 @@ collection read is `GET /-/enumerate` ([core.lumen#ServiceDescriptor]).
 |---|---|---|---|
 | `scope` | discovery | `GET /sys/capabilities` | the mandatory floor; a `show` on a `/sys` bead → `rep<Capabilities>`; §7 |
 | `show <ref>` | show | `GET /{id}` | → a `rep` |
-| `list` | enumerate | `GET /-/enumerate` | → a `Page`: the first resources, and a channel holding the whole sequence; `items` are full `rep`s |
+| `list [stream]` | enumerate | `GET /-/enumerate` | → a `Page`: the first resources (or a Stream's values, `GET /{stream}/-/enumerate`), and a `next` cursor while more remain; `items` are full `rep`s |
 | `create …` | create | `POST /-/create` | body = the rep (`body: any`); §6 |
 | `put <ref> …` | put | `PUT /{id}` | create-or-replace; `If-Match` guard; `--revive` puts over a tombstone (`?revive=true`) |
 | `update <ref> …` | patch | `PATCH /{id}` | root-addressed JSON-Patch; §6 |
 | `delete <ref>` | delete | `DELETE /{id}` | needs `--force`; tombstones; `?cascade`, `?dryRun` |
 | `revisions <ref>` | revisions | `GET /{id}/-/revisions` | history → a `Page`. The fence, **not** a bare `/revisions` suffix — ids contain slashes |
 | `call <path> …` | call | `POST /{opPath}/-/call` | one request; arguments below |
-| `pull [channel]` | pull | `GET /{channel}/-/pull` | default `sys/changes` (the changefeed); `transport` picks `page`, `jsonl` or `sse` |
-| `push <channel>` | push | `POST /{channel}/-/push` | append JSONL to a sink Channel |
+| `pull <cursor>` | pull | `GET /sys/cursors/{cursor}` | follows a cursor (a `next` link) — the URL the service minted, as the catalog writes it (core.lumen D.1); `transport` picks `page`, `jsonl` or `sse` |
+| `push <sink>` | push | `POST /sys/sinks/{sink}` | writes JSONL to a sink a factory minted (`import` answers one) |
 | `export` | export | `GET /-/export` | JSONL snapshot (a scope action, under the fence — `/bdp/*` is static artifacts only) |
-| `import` | import | `POST /-/import` | JSONL load → `ImportAck` |
+| `import` | import | `POST /-/import` | opens an import sink, or loads JSONL in one request → `PushAck` |
 
 > **The id/action ambiguity, and how 0.2.3 settled it.** This section used to specify a
 > `:verb` suffix (`GET /{id}:revisions`) and route `list`/`create` at the bare root, on the
@@ -142,10 +142,12 @@ collection read is `GET /-/enumerate` ([core.lumen#ServiceDescriptor]).
 > above is the 0.2.3 wire, and the live deployed reference serves it.
 
 > **The table follows the wire as of 2026-12-11** (spec `b4124d24`): `get` became `show`, `list`
-> became `enumerate`, `cancel` left the wire, and `pull` and `push` moved behind the fence. The
-> reference client (bdp-rs) keeps the command names `show` and `list`. `import` resumes (it
-> re-offers from `acceptedThrough` until the ack is `complete`) and refuses a stream that does not
-> end with `ExportEnd`, the same reader obligation `export` discharges on the way out.
+> became `enumerate`, `cancel` left the wire, and `pull` and `push` moved behind the fence. Since
+> then a channel is no longer a resource: `pull` follows a cursor and `push` writes to a sink, each
+> a URL the service minted. The reference client (bdp-rs) keeps the command names `show` and
+> `list`. `import` answers a sink; the client pushes to it, resuming from `acceptedThrough + 1`
+> until the final acknowledgement (`closed`), and the sink refuses a stream that does not end with
+> `ExportEnd`, the same reader obligation `export` discharges on the way out.
 > `scripts/check-cli-coverage.py` checks this table against the generated wire on every run.
 
 **Capability gating.** A scope advertises which primitives it offers; **absent means not
@@ -750,8 +752,8 @@ WIRE gap for Lydia is #498 (A-001). The rest is issue.lumen/CLI work I own, plus
 | memories.get | GET /memories/{key} | memories.get | memory.lumen: core `get` / `recall` / `show` over `Memory` | memory | ok (doc B-102) |
 | memories.remember | POST /memories | memories.remember | memory.lumen `remember` command (upsert) | memory | ok (doc B-102) |
 | memories.forget | DELETE /memories/{key} | memories.forget | memory.lumen `forget` command (= `delete`, idempotent) | memory | ok (doc B-102) |
-| events.list | GET /events | events.list | primitive `pull` (page / `from` ordinal) | primitives | ok |
-| events.watch | GET /events:watch | events.watch | primitive `pull` (`sse` follow) | primitives | ok |
+| events.list | GET /events | events.list | primitive `enumerate` of `/sys/changes` (`from` ordinal), then `pull` | primitives | ok |
+| events.watch | GET /events:watch | events.watch | primitive `pull` of a change-log cursor (`sse` follow) | primitives | ok |
 
 ### A.2 misalignment registry
 
@@ -979,7 +981,7 @@ doc-writing, not wire surgery. (§B.4.)
 | config | `config.get`/`.set`/`.list`/`.unset` | ops `getConfig`/`setConfig`/`listConfig`/`unsetConfig` | §9 is `bdpd serve` only; **client cmds undocumented** | **B-103** (doc) |
 | admin | — (bd `compact`/`gc`/`purge`, non-v0) | ops `maintain`/`purge`/`recompute`/`health` | undocumented | **B-103** (doc; BDP-native extra) |
 | memory | `memories.list`/`.get`/`.remember`/`.forget` | memory `memories`/`recall`/`remember`/`forget` (+ 5 rel ops) | **absent** | **B-102** (doc) |
-| events / changefeed | `events.list`/`.watch` | core `pull` (`page`/`from`; `sse`) | §3 `pull` ✓ | **coherent** |
+| events / change log | `events.list`/`.watch` | core `enumerate` of `/sys/changes` (`from`), then `pull` (`page`; `sse`) | §3 `pull` ✓ | **coherent** |
 | aliases | — (not v0 HTTP) | `core.lumen#Alias` (`put`/`delete`/`get`/`list`) | §8 ✓ (+`create` now) | **coherent** (Reading 1) |
 
 ### B.3 Divergence registry (continues Appendix A's `A-NNN` with `B-NNN`)

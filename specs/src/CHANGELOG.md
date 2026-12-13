@@ -11,6 +11,30 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **BREAKING — streams, cursors and sinks replace channels (#942, #948).** A `Stream` bead
+  (wire type path `"stream"`, beside `"operation"` and `"beadtype"`) replaces `Channel` (`"channel"`)
+  as the descriptor of a readable sequence: `itemSchema`, `retention`, `finite?` and `delivery?`
+  (`broadcast` | `single`); `direction`, `pushSchema`, `pullSchema` and `cardinality` are gone.
+  `enumerate` reads the scope (`/-/enumerate`) or a Stream (`/{stream}/-/enumerate`), takes the
+  selection once plus `from` on an infinite Stream, refuses `sort` on a Stream, and answers
+  `Page<T> { items, next?, head? }`: `Page.cursor` and `Page.channel` become one `next`, a
+  `Cursor` that is now an absolute URL the service mints. `pull` is a `GET` on that URL
+  (`limit` and `transport` only; `after`, `from` and `ReadRequest` are gone), a `jsonl` read names
+  the next cursor in `Link: <…>; rel="next"` instead of `BDP-Cursor`, and every `enumerate` and
+  `pull` answer is `Cache-Control: no-store`. `/sys/changes` is a Stream, read with
+  `GET /sys/changes/-/enumerate`. `PullCaps` keeps only `sse` and `jsonl`; the Stream selection
+  flags move to `EnumerateCaps.streams` (`StreamCaps`). On the write side a factory answers a
+  `Sink<T>` URL and `push` writes to it (`POST <sink>`, with `final`, `abort` and a `page` or
+  `jsonl` transport); `import` becomes a sink factory answering a `PushAck` (which gains `sink`,
+  `closed`, `aborted`, `report`, and a `Conflicted` result), and sheds `importId` and
+  `fromOrdinal`; `ImportAck`, `ImportResult` and `ImportId` are gone. The `/{channel}/-/pull` and
+  `/{channel}/-/push` routes are retired; the catalog writes `pull` at `/sys/cursors/{cursor}` and
+  `push` at `/sys/sinks/{sink}` (D.1). `channel-not-pullable` and `channel-not-pushable` leave the
+  Problem register (eighteen codes). `export` continues by its `rel="next"` cursor instead of
+  `after`, and its cut is a cursor into `/sys/changes`; `revisions` answers a `Page` with `next`.
+  stdlib `query` answers a `next` cursor, and `reflect`'s `memberType` `"channel"` becomes
+  `"stream"`.
+
 - **Core's requirements carry stable ids (#756).** Each of the 165 requirements the gate counts is
   now an `[id] Title` heading under its declaration's `Requirements` section, the form the packages
   already use (for example id `rev-opaque`, titled "A `Rev` is compared for equality only"). The id is the
