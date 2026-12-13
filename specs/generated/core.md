@@ -2423,8 +2423,7 @@ What the resource arms (Created / Updated / Deleted) add to [ChangeEnvelope](#Ch
 type ResourceChange is ChangeEnvelope {
   subject:           ResourceId,
   subjectType?:      PathString,
-  subjectAuthority?: Authority,
-  ...: any
+  subjectAuthority?: Authority
 }
 ```
 
@@ -2442,8 +2441,7 @@ A resource admitted. Full post-image; its provenance is the representation's pro
 
 ```lumen
 type Created is ResourceChange {
-  representation: Resource,
-  ...: any
+  representation: Resource
 }
 ```
 
@@ -2461,8 +2459,7 @@ A resource changed.
 
 ```lumen
 type Updated is ResourceChange {
-  content: ChangeContent,
-  ...: any
+  content: ChangeContent
 }
 ```
 
@@ -2478,8 +2475,7 @@ A resource retired — the tombstone. No post-image, so provenance is explicit; 
 
 ```lumen
 type Deleted is ResourceChange {
-  provenance: Provenance,
-  ...: any
+  provenance: Provenance
 }
 ```
 
@@ -2497,8 +2493,7 @@ An operation frame opened — the open boundary of an unsafe call on the changef
 
 ```lumen
 type CallEnter is ChangeEnvelope {
-  operation: ref<Operation>,
-  ...: any
+  operation: ref<Operation>
 }
 ```
 
@@ -2516,8 +2511,7 @@ An operation frame closed — the close boundary of an unsafe call.
 
 ```lumen
 type CallLeave is ChangeEnvelope {
-  outcome: Outcome<any, any>,
-  ...: any
+  outcome: Outcome<any, any>
 }
 ```
 
