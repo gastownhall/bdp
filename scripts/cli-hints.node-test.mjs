@@ -1146,9 +1146,21 @@ test("the generator refuses a mode flag that is a universal flag", () => {
 });
 
 test("the universal flags come from bdp-cli §2's table", () => {
-  const src = readFileSync(path.join(path.dirname(generator), "..", "specs/src/bdp-cli.lumen.md"), "utf8");
+  const src = readFileSync(
+    path.join(path.dirname(generator), "..", "specs/src/bdp-cli.lumen.md"),
+    "utf8",
+  );
   const section = src.split(/^## 2\. Universal flags/m)[1].split(/^## /m)[0];
-  for (const f of ["scope", "principal", "select", "include", "omit", "expand", "output-mode", "if-revision"]) {
+  for (const f of [
+    "scope",
+    "principal",
+    "select",
+    "include",
+    "omit",
+    "expand",
+    "output-mode",
+    "if-revision",
+  ]) {
     assert.match(section, new RegExp("`--" + f + "\\b"), `§2 lost --${f}`);
   }
 });
