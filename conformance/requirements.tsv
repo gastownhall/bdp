@@ -21,7 +21,7 @@ a903987c586fabc2	tested	-	core.create.closed,core.put.round-trip,core.patch.read
 9bfb21bc7c8be349	tested	-	core.delete.tombstone,core.versions.pinned	-	A TOMBSTONE — the final revision [[core.lumen#delete]] mints — carries `retired:
 dedd6b1868a07318	partial	3	core.projection	nested partial members untested	`id` and `type` are present on every `ProjectedResource`; a `selector` never dro
 df3483ca4bd35fee	needs	3	-	package mounting under sys/packages	Two first path segments are reserved — `bdp` (the protocol's own fixed routes an
-dd36f9d965d6d98d	needs	1	-	writes under sys/ and bdp/ refused (#836)	WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT. A `create`, `put`, `patch` 
+dd36f9d965d6d98d	partial	1	core.write.reserved-roots	import's per-record refusal of an unsanctioned reserved-root record untested (group 4 import PR)	WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT. A `create`, `put`, `patch` 
 b1824d91c3e4f7f9	needs	2	-	the /-/ fence on the raw path	A bare `-` segment is reserved everywhere as the ACTION FENCE: in any path the s
 2265ef8250d1963d	needs	2	-	a pinned authority stays frozen	The pair (authority, type) fully qualifies a type. `authority.rev` MAY pin the d
 450d24fbd4f7afe6	needs	3	-	authority on an unversioned scope	`Authority` is a `ResourceRef`, so it FOLLOWS THE SCOPE'S REVISION MODEL: under 
@@ -36,6 +36,7 @@ e94a524cbd418707	tested	-	core.rev.intrinsic,an_intrinsic_resource_is_not_pinnab
 3868d647499af5f4	partial	3	core.discovery.versioned,core.rev.every-resource	versioned scopes only	Whether revisions are kept is a SCOPE-WIDE property, not per-resource: a scope's
 17db3869a31dde0c	schema	-	-	-	A `Duration` is an ISO 8601 duration in the grammar of RFC 3339 Appendix A, with
 9908824e153fd1c3	tested	-	core.put.exact-scalars,core.filter.eq-large-integer	-	The wire value is an integer-valued JSON number with NO protocol-imposed magnitu
+a57a0423826624db	untestable	-	-	in 0.2.3 packages are fixed by service configuration at start; no wire install to probe (#888)	BDP admits no exact-decimal type. A package declaration whose type is, or contains, Lumen's `decimal` or `decimal128` is refused when the package is installed (in 0.2.3, when a service is configured with it at start). An exact quantity travels as a string type instead.
 de25cef1e6e12069	needs	2	-	creating a relationship leaves its endpoints' revisions alone	A relationship IS a resource (a bead — its authority is an authoritative body): 
 b14ada4c1c18a60c	partial	1	delete_restricted_by_dependent_409,delete_cascade_reaps_dependents,delete_with_dangle_dependent_succeeds	our server only	Nothing distinguishes a relationship but its structural `source`/`target` pair —
 7a99bcb31978bd1d	needs	2	-	unique relationships derive one id	`unique` is the optional uniqueness modifier — `unique rel<F, T>` keys the relat

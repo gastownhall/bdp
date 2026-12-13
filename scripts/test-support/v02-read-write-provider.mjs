@@ -25,6 +25,10 @@
 //   numbersRounded       stores a JSON number as the nearest double, silently, instead of refusing it
 //   filterRounded        reads a filter's numbers as doubles, so an eq on 2^53 + 1 finds 2^53 instead
 //   textNormalized       stores strings NFC-normalized
+//   reservedPutOpen, reservedPatchOpen, reservedDeleteOpen, reservedCreateOpen (exact requestedId),
+//   reservedCreatePrefixOpen (prefix requestedId)  each take that one write under sys/packages/, which nothing sanctions
+//   noAliases            advertises no aliases, so sys/aliases/ is an unsanctioned reserved root
+//   aliasesUnadvertisedWritable  advertises no aliases yet still takes writes under sys/aliases/
 //   supportedVersionsWithoutVersion  serves a supportedVersions list that leaves out its own version
 //   supportedVersionsDuplicate  serves a supportedVersions list that names its own version twice
 //   noChangeByBytes      decides a no-change write by serialized bytes, so member order counts
@@ -126,7 +130,7 @@ export async function startReference({ variant } = {}) {
       storageClasses: ["durable"],
       revisionModel: "versioned",
       idModel: "permanent",
-      aliases: {},
+      ...(v("noAliases") || v("aliasesUnadvertisedWritable") ? {} : { aliases: {} }),
     },
   });
 
@@ -188,6 +192,20 @@ export async function startReference({ variant } = {}) {
     !id.split("/").includes("-") &&
     !id.startsWith("bdp/") &&
     !id.startsWith("/");
+  // WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT (core.lumen.md#PathString): this scope
+  // sanctions only the alias family, and only while it advertises aliases.
+  // A variant opens sys/packages/ to one verb only, so each probe is shown to catch it alone.
+  const openVerb = {
+    put: "reservedPutOpen",
+    patch: "reservedPatchOpen",
+    delete: "reservedDeleteOpen",
+    exact: "reservedCreateOpen",
+    prefix: "reservedCreatePrefixOpen",
+  };
+  const reserved = (id, verb) =>
+    (id.startsWith("bdp/") ||
+      (id.startsWith("sys/") && !(id.startsWith("sys/aliases/") && !v("noAliases")))) &&
+    !(v(openVerb[verb]) && id.startsWith("sys/packages/"));
   const strip = (body) => {
     if (!body || typeof body !== "object" || Array.isArray(body)) return body;
     const b = structuredClone(body);
@@ -480,7 +498,8 @@ export async function startReference({ variant } = {}) {
       else if (kind === "prefix")
         id = `${String(value).replace(/\/$/, "")}/${randomUUID().slice(0, 8)}`;
       else fail(400, "invalid-parameter", "Unknown requestedId arm");
-      if (!validId(id)) fail(400, "invalid-parameter", "Invalid id");
+      if (!validId(id) && !reserved(id, kind)) fail(400, "invalid-parameter", "Invalid id");
+      if (reserved(id, kind)) fail(400, "invalid-parameter", "A reserved root");
     } else id = `n/${randomUUID().slice(0, 12)}`;
     const response = await withLock(id, async () => {
       const cur = current(id);
@@ -588,7 +607,11 @@ export async function startReference({ variant } = {}) {
       }
       // The name its body claims, bound in the same commit: refused when another holds it.
       const name =
-        !isAlias && typeof next.body?.url === "string" && next.body.url.startsWith("/")
+        !isAlias &&
+        !v("noAliases") &&
+        !v("aliasesUnadvertisedWritable") &&
+        typeof next.body?.url === "string" &&
+        next.body.url.startsWith("/")
           ? next.body.url.slice(1)
           : null;
       const bound = name && current(`sys/aliases/${name}`);
@@ -1339,8 +1362,9 @@ export async function startReference({ variant } = {}) {
     const id = decode(path);
     if (m === "GET") return get(req, url, p, id);
     const target = id.startsWith("sys/aliases/") ? id : (aliasTarget(id) ?? id);
-    if (!validId(target) || (target.startsWith("sys/") && !target.startsWith("sys/aliases/")))
-      fail(400, "invalid-parameter", "Invalid id");
+    const verb = m.toLowerCase();
+    if (!validId(target) && !reserved(target, verb)) fail(400, "invalid-parameter", "Invalid id");
+    if (reserved(target, verb)) fail(400, "invalid-parameter", "A reserved root");
     if (m === "PUT") return put(req, url, p, target, raw);
     if (m === "PATCH") return patch(req, url, p, target, raw);
     if (m === "DELETE") return del(req, url, p, target);

@@ -702,6 +702,8 @@ A whole number — JSON `number` restricted to an integer value.
 
 > **Normative.** The wire value is an integer-valued JSON number with NO protocol-imposed magnitude bound; `i64` is a client MAPPING HINT, not a wire limit. A client SHOULD follow I-JSON (RFC 7493 §2.2 — exact integers within ±(2^53 - 1)) where it cannot carry a wider integer exactly. An arbitrary-magnitude integer occurs only inside `body` (which Core does not interpret) or in a filter/`eq` against a body member; its preservation is governed by the round-trip-fidelity rule ([rep](#rep)). An advertised exact numeric bound defers to 0.2.4 (#611).
 
+> **Normative.** BDP admits no exact-decimal type. A package declaration whose type is, or contains, Lumen's `decimal` or `decimal128` is refused when the package is installed (in 0.2.3, when a service is configured with it at start). An exact quantity travels as a string type instead.
+
 ```lumen
 type integer is number
 ```
@@ -2423,8 +2425,7 @@ What the resource arms (Created / Updated / Deleted) add to [ChangeEnvelope](#Ch
 type ResourceChange is ChangeEnvelope {
   subject:           ResourceId,
   subjectType?:      PathString,
-  subjectAuthority?: Authority,
-  ...: any
+  subjectAuthority?: Authority
 }
 ```
 
@@ -2442,8 +2443,7 @@ A resource admitted. Full post-image; its provenance is the representation's pro
 
 ```lumen
 type Created is ResourceChange {
-  representation: Resource,
-  ...: any
+  representation: Resource
 }
 ```
 
@@ -2461,8 +2461,7 @@ A resource changed.
 
 ```lumen
 type Updated is ResourceChange {
-  content: ChangeContent,
-  ...: any
+  content: ChangeContent
 }
 ```
 
@@ -2478,8 +2477,7 @@ A resource retired — the tombstone. No post-image, so provenance is explicit; 
 
 ```lumen
 type Deleted is ResourceChange {
-  provenance: Provenance,
-  ...: any
+  provenance: Provenance
 }
 ```
 
@@ -2497,8 +2495,7 @@ An operation frame opened — the open boundary of an unsafe call on the changef
 
 ```lumen
 type CallEnter is ChangeEnvelope {
-  operation: ref<Operation>,
-  ...: any
+  operation: ref<Operation>
 }
 ```
 
@@ -2516,8 +2513,7 @@ An operation frame closed — the close boundary of an unsafe call.
 
 ```lumen
 type CallLeave is ChangeEnvelope {
-  outcome: Outcome<any, any>,
-  ...: any
+  outcome: Outcome<any, any>
 }
 ```
 

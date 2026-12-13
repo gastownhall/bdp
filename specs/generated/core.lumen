@@ -292,6 +292,7 @@ type SemVer is string
 ## integer
 /// description: A whole number — JSON `number` restricted to an integer value.
 /// normative: The wire value is an integer-valued JSON number with NO protocol-imposed magnitude bound; `i64` is a client MAPPING HINT, not a wire limit. A client SHOULD follow I-JSON (RFC 7493 §2.2 — exact integers within ±(2^53 - 1)) where it cannot carry a wider integer exactly. An arbitrary-magnitude integer occurs only inside `body` (which Core does not interpret) or in a filter/`eq` against a body member; its preservation is governed by the round-trip-fidelity rule ([[core.lumen#rep]]). An advertised exact numeric bound defers to 0.2.4 (#611).
+/// normative: BDP admits no exact-decimal type. A package declaration whose type is, or contains, Lumen's `decimal` or `decimal128` is refused when the package is installed (in 0.2.3, when a service is configured with it at start). An exact quantity travels as a string type instead.
 /// jsonschema = { type = "integer" }
 type integer is number
 
@@ -1029,48 +1030,42 @@ type ResourceChange is ChangeEnvelope {
   /// description: The subject's type path (= `type.id`), denormalized for filtering.
   subjectType?:      PathString,
   /// description: The authoritative body that defines the subject's type — a document or registry, denormalized. Absent ⇒ ad-hoc.
-  subjectAuthority?: Authority,
-  ...: any
+  subjectAuthority?: Authority
 }
 
 ## Created
 /// description: A resource admitted. Full post-image; its provenance is the representation's provenance.
 type Created is ResourceChange {
   /// description: The full post-image of the new resource; its provenance is the change's provenance.
-  representation: Resource,
-  ...: any
+  representation: Resource
 }
 
 ## Updated
 /// description: A resource changed.
 type Updated is ResourceChange {
   /// description: The change payload — a full post-image or a patch delta (see [[core.lumen#ChangeContent]]).
-  content: ChangeContent,
-  ...: any
+  content: ChangeContent
 }
 
 ## Deleted
 /// description: A resource retired — the tombstone. No post-image, so provenance is explicit; `subject.rev` is the tombstone revision.
 type Deleted is ResourceChange {
   /// description: Explicit provenance for the retirement — there is no post-image to carry it.
-  provenance: Provenance,
-  ...: any
+  provenance: Provenance
 }
 
 ## CallEnter
 /// description: An operation frame opened — the open boundary of an unsafe call on the changefeed.
 type CallEnter is ChangeEnvelope {
   /// description: The operation whose frame opened.
-  operation: ref<Operation>,
-  ...: any
+  operation: ref<Operation>
 }
 
 ## CallLeave
 /// description: An operation frame closed — the close boundary of an unsafe call.
 type CallLeave is ChangeEnvelope {
   /// description: How the call settled — the domain Result or a non-domain fate, with its value.
-  outcome: Outcome<any, any>,
-  ...: any
+  outcome: Outcome<any, any>
 }
 
 ## ChangeContent

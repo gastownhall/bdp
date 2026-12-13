@@ -11,6 +11,11 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **BDP admits no exact-decimal type (#888, Donna 2026-12-11).** A package declaration whose type
+  is, or contains, Lumen's `decimal` or `decimal128` is refused when the package is installed; an
+  exact quantity travels as a string type. No package source uses either today, so no schema,
+  OpenAPI or catalog changes. One new Core requirement.
+
 - **Operations, parameters, properties and return clauses carry their description (#873).** A
   package member (operation, type or channel), a `ParameterDeclaration`, a `BeadSchema` `Record`
   property and the new `Signature.returns` each gain `about?: Markdown`; the last three also gain
@@ -23,6 +28,14 @@ Draft changes toward the next release (pre-1.0, status: draft).
   named the arms `Durable` / `Ephemeral` / `Intrinsic`; the wire was already lowercase. No schema,
   OpenAPI or catalog change. The two wire examples that showed `storageClass: Durable` now show
   `"durable"`.
+- **The change-event records declare their `kind` tag, and are closed (#791).** Each record
+  `ChangeEvent` names as an option (`Created`, `Updated`, `Deleted`, `CallEnter`, `CallLeave`) now
+  declares the tag it already carried on the wire, `kind: "created"` and so on: the option's name in
+  kebab-case, required. With the tag declared, the `...: any` added to the six change-event records
+  as a stopgap is removed, so they are closed as their source always meant. Schema and OpenAPI
+  change: an event carrying a member Core does not declare no longer validates. The generator
+  applies the same rule to any union option that names a record; today only `ChangeEvent` has any.
+
 - **The change-event records say they are open.** `ResourceChange`, `Created`, `Updated`,
   `Deleted`, `CallEnter` and `CallLeave` are written `is` their base plus `...: any`, in place of a
   record spread. They were already open on the wire (each arm's `kind` tag rides there); the

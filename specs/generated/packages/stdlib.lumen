@@ -116,7 +116,7 @@ type GraphNode {
 /// description: One relationship traversed — the edge resource itself and its endpoints.
 type GraphEdge {
   /// description: The edge resource.
-  edge:   ref<resource>,
+  edge:   ref<rel<any, any>>,
 
   /// description: Its type path.
   type:   PathString,
@@ -227,7 +227,7 @@ type ShowManyHit {
   ref:      ref<any>,
 
   /// description: The resolved representation, projected by `select`.
-  resource: Resource
+  resource: rep<any>
 }
 
 /// description: One ref that did not resolve in [[stdlib.lumen#showMany]].
@@ -245,12 +245,12 @@ type KvEntry is Bead {
   value: string,
 }
 
-/// description: Resources not updated within `olderThan` — the "possibly abandoned" view (native `bd stale`).
+/// description: Resources not updated within `days` — the "possibly abandoned" view (native `bd stale`).
 /// extern.cli.name: "stale"
 /// bdp.path: stdlib/stale
 fn stale(
-    /// description: How long since the last update.
-    olderThan: Duration,
+    /// description: How many whole days since the last write; at least 1.
+    days: integer,
 
     /// description: Pre-filters the set.
     where?: QueryExpr,
