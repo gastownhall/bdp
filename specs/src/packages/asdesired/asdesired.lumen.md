@@ -116,6 +116,17 @@ Donna, 2026-12-12: this design settles the names of the generic family, by bdp-c
 
 bd looks an operation up by package and name, never by bare name, because `create` and `update` exist in both `stdlib` and `issue`. That change is in donnabox/beads, into `stage2/bd-connect`.
 
+### How a service answers stdlib (interim, for bd serve and bdp serve)
+
+Donna, 2026-12-12: bd serve and bdp serve both host this design for the outcome playtests, so they must answer the same where the signatures leave room. These answers hold until a ruling replaces one. Shelly found them building bdp-rs's stdlib (2026-12-13).
+
+- **Paging is Core's.** A list answers a `ResourcePage`. Its `cursor` resumes the sequence with Core's `pull` (as its `after`), and a first answer carries the `channel` that holds the whole sequence. No stdlib list takes an `after` of its own. A service that assembles a list from one `enumerate` passes that read's cursor and channel through. `count` answers one number and doesn't page.
+- **`select` is applied by the service.** A stdlib answer may be assembled from several primitive reads, so the service applies Core's `selector` to each item itself, with Core's semantics. It MAY pass the selector down to a primitive read where the scope offers one. Refusing `select` is not conformant.
+- **`delete.dryRun` is false on the wire,** as on Core's `delete`. bd's preview-by-default is the CLI default (`extern.cli.default: true`), not a wire default.
+- **`delete.cascade` is accepted, and changes nothing yet.** No generic relationship makes one resource block another's delete until the dependency pass, so `retired` is just the target. `rev` is the tombstone's revision when the scope reports one, and absent otherwise.
+- **A `via` condition in a `where` is refused,** with `invalid-parameter`, until the dependency pass settles edges.
+- **`stdlib/create` refuses a `requestedId` under `sys/` or `bdp/`,** as Core's `create` does.
+
 ### Still open
 
 1. **The override flag.** Its name, and whether one filter per type is enough: today `list` and `query` hide different things, so one filter makes `bd query --default-filter` also hide templates and gates. Also the name of the setting that turns it on.
