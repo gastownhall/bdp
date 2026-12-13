@@ -75,47 +75,6 @@
       ],
       "additionalProperties": false
     },
-    "Priority": {
-      "description": "An issue's priority, 0 (P0, the highest) to 4.",
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 4
-    },
-    "IssueStatus": {
-      "description": "An issue's status label, such as `open` or `in_progress`; the provider may define more.",
-      "type": "string",
-      "minLength": 1
-    },
-    "IssueType": {
-      "description": "The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).",
-      "enum": [
-        "bug",
-        "feature",
-        "task",
-        "epic",
-        "chore",
-        "decision",
-        "spike",
-        "story",
-        "milestone",
-        "message",
-        "molecule",
-        "gate",
-        "event"
-      ]
-    },
-    "WispType": {
-      "description": "An ephemeral issue's kind, which sets how long it lives before compaction.",
-      "enum": [
-        "heartbeat",
-        "ping",
-        "patrol",
-        "gc_report",
-        "recovery",
-        "error",
-        "escalation"
-      ]
-    },
     "UpdateOutcome": {
       "description": "What happened to one id in a `stdlib.update` call.",
       "type": "object",
@@ -332,6 +291,29 @@
       ],
       "additionalProperties": false
     },
+    "Priority": {
+      "description": "An issue's priority, 0 (P0, the highest) to 4.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "IssueStatus": {
+      "description": "An issue's status label, such as `open` or `in_progress`; the provider may define more.",
+      "type": "string",
+      "minLength": 1
+    },
+    "WispType": {
+      "description": "An ephemeral issue's kind, which sets how long it lives before compaction.",
+      "enum": [
+        "heartbeat",
+        "ping",
+        "patrol",
+        "gc_report",
+        "recovery",
+        "error",
+        "escalation"
+      ]
+    },
     "ReadySort": {
       "description": "How ready work is ordered.",
       "enum": [
@@ -403,6 +385,24 @@
         "templates"
       ],
       "additionalProperties": false
+    },
+    "IssueType": {
+      "description": "The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).",
+      "enum": [
+        "bug",
+        "feature",
+        "task",
+        "epic",
+        "chore",
+        "decision",
+        "spike",
+        "story",
+        "milestone",
+        "message",
+        "molecule",
+        "gate",
+        "event"
+      ]
     },
     "StateChange": {
       "description": "One state dimension's change on an issue.",

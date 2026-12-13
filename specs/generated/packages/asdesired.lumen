@@ -45,7 +45,7 @@ readonly operation stdlib.list(
   /// description: Where to look.
   scope: Scope,
 
-  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
@@ -78,9 +78,6 @@ readonly operation stdlib.query(
   /// extern.cli.default: 50
   limit?: integer,
 
-  /// description: Include closed resources even when the expression does not test status or close time.
-  /// extern.cli.short: a
-  all?: bool,
 
   /// description: Projects each resource. The selector flags and the text selector send it (G3).
   select?: selector
@@ -91,7 +88,7 @@ readonly operation stdlib.count(
   /// description: Where to look.
   scope: Scope,
 
-  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
@@ -117,281 +114,51 @@ type CountGroup = {
   count: integer
 }
 
-/// description: Create a new issue (or batch from markdown/graph JSON).
+/// description: Create a resource of a type; a type that registers its own create gets that operation's behavior.
 /// extern.cli.aliases: [ "/new" ]
 operation stdlib.create(
-  /// description: The title.
+  /// description: The scope to create the resource in.
+  scope: Scope,
+
+  /// description: The type to create. At the CLI, the subcommand (`bd create task`), or the scope's default type.
   /// extern.cli.positional: 0
-  /// extern.cli.flag: title
-  title?: string,
+  type: PathString,
 
-  /// description: Acceptance criteria.
-  acceptance?: text,
+  /// description: The body that defines `type`; absent, the service resolves it from `type`.
+  authority?: Authority,
 
-  /// description: Allow empty description input from stdin or file.
-  allowEmptyDescription?: bool,
+  /// description: The new resource's properties, in the type's shape (a JSON object at the CLI).
+  /// extern.cli.flag: properties
+  body?: any,
 
-  /// description: Append to existing notes (with newline separator).
-  appendNotes?: text,
+  /// description: The id to give the new resource; absent, the service mints one.
+  /// extern.cli.flag: id
+  requestedId?: RequestedId,
 
-  /// description: Assignee.
-  /// extern.cli.short: a
-  assignee?: string,
-
-  /// description: Additional context for the issue.
-  context?: text,
-
-  /// description: Defer until date (issue hidden from bd ready until then).
-  /// extern.cli.hidden: true
-  defer?: Timestamp,
-
-  /// description: Issue description.
-  /// extern.cli.short: d
-  /// extern.cli.source: { file: "body-file", stdin: true }
-  /// extern.cli.flag: description
-  /// extern.cli.aliases: [ "body", "message" ]
-  description?: text,
-
-  /// description: Design notes.
-  /// extern.cli.source: { file: "design-file" }
-  /// extern.cli.flag: design
-  design?: text,
-
-  /// description: Due date/time.
-  due?: Timestamp,
-
-  /// description: Create as ephemeral (short-lived, subject to TTL compaction).
-  ephemeral?: bool,
-
-  /// description: Time estimate in minutes (e.g., 60 for 1 hour).
-  /// extern.cli.short: e
-  estimate?: integer,
-
-  /// description: Entity URI who caused this event (requires --type=event).
-  eventActor?: text,
-
-  /// description: Event category (e.g., patrol.muted, agent.started) (requires --type=event).
-  eventCategory?: text,
-
-  /// description: Event-specific JSON data (requires --type=event).
-  eventPayload?: text,
-
-  /// description: Entity URI or bead ID affected (requires --type=event).
-  eventTarget?: text,
-
-  /// description: External reference (e.g., 'gh-9', 'jira-ABC', Linear URL).
-  externalRef?: string,
-
-  /// description: Create one issue per ## heading (### fields attach to that issue).
-  /// extern.cli.short: f
-  file?: string,
-
-  /// description: Force creation even if prefix doesn't match database prefix.
-  force?: bool,
-
-  /// description: Labels (comma-separated).
-  /// extern.cli.short: l
-  /// extern.cli.aliases: [ "label" ]
-  labels?: [ string ],
-
-  /// description: Set custom metadata (JSON object, or @file.json to read from file).
+  /// description: An open sidecar the protocol does not interpret.
   metadata?: Metadata,
 
-  /// description: Molecule type: swarm (multi-agent), patrol (recurring ops), work (default).
-  molType?: MolType,
-
-  /// description: Skip Dolt commit history without making GC-eligible (for permanent agent beads).
-  noHistory?: bool,
-
-  /// description: Don't inherit labels from parent issue.
-  noInheritLabels?: bool,
-
-  /// description: Notes.
-  notes?: text,
-
-  /// description: Parent issue ID for hierarchical child (e.g., 'bd-a3f8e9').
-  parent?: ref<Issue>,
-
-  /// description: Priority (0-4 or P0-P4, 0=highest).
-  /// extern.cli.short: p
-  /// extern.cli.default: 2
-  priority?: Priority,
-
-  /// description: Target repository for issue (overrides auto-routing).
-  repo?: string,
-
-  /// description: Output only the issue ID (for scripting).
-  silent?: bool,
-
-  /// description: Required skills for this issue.
-  skills?: [ text ],
-
-  /// description: Link to specification document.
-  specId?: string,
-
-  /// description: Initial status.
-  /// extern.cli.short: s
-  status?: IssueStatus,
-
-  /// description: Storage class: versioned, unversioned, or ephemeral (default: storage-class.<type> config, else versioned).
-  storageClass?: "versioned" | "unversioned" | "ephemeral",
-
-  /// description: Issue type (bug|feature|task|epic|chore|decision|spike|story|milestone).
-  /// extern.cli.short: t
-  /// extern.cli.default: "task"
-  type?: IssueType,
-
-  /// description: Validate description contains required sections for issue type.
-  validate?: bool,
-
-  /// description: Spawner issue ID to wait for (creates waits-for dependency for fanout gate).
-  waitsFor?: ref<Issue>,
-
-  /// description: Gate type: all-children (wait for all) or any-children (wait for first).
-  /// extern.cli.default: "all-children"
-  waitsForGate?: "all-children" | "any-children",
-
-  /// description: Wisp type for TTL-based compaction: heartbeat, ping, patrol, gc_report, recovery, error, escalation.
-  wispType?: WispType
+  /// description: A replay key; a repeated create with the same key answers the first result.
+  idempotencyKey?: IdempotencyKey
 ) -> rep<any>
 
-/// description: An issue's priority, 0 (P0, the highest) to 4.
-/// jsonschema: { minimum: 0, maximum: 4 }
-type Priority is integer
-
-/// description: An issue's status label, such as `open` or `in_progress`; the provider may define more.
-/// jsonschema: { minLength: 1 }
-type IssueStatus is string
-
-/// description: The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).
-type IssueType =
-  "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "spike" | "story" | "milestone"
-  | "message" | "molecule" | "gate" | "event"
-
-/// description: An ephemeral issue's kind, which sets how long it lives before compaction.
-type WispType = "heartbeat" | "ping" | "patrol" | "gc_report" | "recovery" | "error" | "escalation"
-
-/// description: Update one or more issues.
+/// description: Change one or more resources; each ref gets its own type's update.
 operation stdlib.update(
-  /// description: The id.
+  /// description: The resources to change, from the positional arguments.
   /// extern.cli.positional: 0
-  refs?: [ ref<any> ],
+  refs: [ ref<any> ],
 
-  /// description: Acceptance criteria.
-  /// extern.cli.aliases: [ "acceptance-criteria" ]
-  acceptance?: text,
+  /// description: Properties to set, merged into each body (a JSON object at the CLI).
+  set?: any,
 
-  /// description: Add labels (repeatable).
-  /// extern.cli.short: l
-  addLabel?: [ string ],
+  /// description: Properties to remove from each body.
+  unset?: [ FieldPath ],
 
-  /// description: Allow empty description replacement when reading from stdin or file.
-  allowEmptyDescription?: bool,
-
-  /// description: Append to existing notes (with newline separator).
-  appendNotes?: text,
-
-  /// description: Assignee ('', '-' or whitespace-only text unassigns).
-  /// extern.cli.short: a
-  assignee?: string,
-
-  /// description: Set gate await_id (e.g., GitHub run ID for gh:run gates).
-  awaitId?: string,
-
-  /// description: Clear the notes field (--notes '' is refused: an empty value is usually a dead command substitution).
-  clearNotes?: bool,
-
-  /// description: Defer until date (empty to clear).
-  /// extern.cli.hidden: true
-  defer?: Timestamp,
-
-  /// description: Issue description.
-  /// extern.cli.short: d
-  /// extern.cli.source: { file: "body-file", stdin: true }
-  /// extern.cli.flag: description
-  /// extern.cli.aliases: [ "body", "message" ]
-  description?: text,
-
-  /// description: Design notes.
-  /// extern.cli.source: { file: "design-file" }
-  /// extern.cli.flag: design
-  design?: text,
-
-  /// description: Due date/time (empty to clear).
-  due?: Timestamp,
-
-  /// description: Mark issue as ephemeral (wisp) - not exported to JSONL.
-  ephemeral?: bool,
-
-  /// description: Time estimate in minutes (e.g., 60 for 1 hour).
-  /// extern.cli.short: e
-  estimate?: integer,
-
-  /// description: External reference (e.g., 'gh-9', 'jira-ABC', Linear URL).
-  externalRef?: string,
-
-  /// description: Override refusals: let -a/--assignee overwrite another actor's live in_progress claim.
-  force?: bool,
-
-  /// description: Clear no-history flag (re-enable Dolt commit history).
-  history?: bool,
-
-  /// description: Apply the update only if the current assignee equals this value (--if-assignee '' requires unassigned).
-  ifAssignee?: string,
-
-  /// description: Apply the write only if the issue's current revision equals this value.
+  /// description: Change only if the current revision is this one. Only with a single ref.
   ifRevision?: Rev,
 
-  /// description: Apply the update only if the current status equals this value.
-  ifStatus?: IssueStatus,
-
-  /// description: Set custom metadata (JSON object, or @file.json to read from file).
-  metadata?: Metadata,
-
-  /// description: Mark issue as no-history (skip Dolt commits, not GC-eligible).
-  noHistory?: bool,
-
-  /// description: Replace the notes field (requires --force over existing non-empty notes; --clear-notes clears; --append-notes.
-  notes?: text,
-
-  /// description: New parent issue ID (reparents the issue, use empty string to remove parent).
-  parent?: ref<Issue>,
-
-  /// description: Mark issue as persistent (promote wisp to regular issue).
-  persistent?: bool,
-
-  /// description: Priority (0-4 or P0-P4, 0=highest).
-  /// extern.cli.short: p
-  priority?: Priority,
-
-  /// description: Remove labels (repeatable).
-  removeLabel?: [ string ],
-
-  /// description: Claude Code session ID for status=closed (or set CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID env var).
-  session?: text,
-
-  /// description: Set labels, replacing all existing (repeatable).
-  setLabels?: [ string ],
-
-  /// description: Set metadata key=value (repeatable, e.g., --set-metadata team=platform).
-  setMetadata?: [ string ],
-
-  /// description: Link to specification document.
-  specId?: string,
-
-  /// description: New status.
-  /// extern.cli.short: s
-  status?: IssueStatus,
-
-  /// description: New title.
-  title?: string,
-
-  /// description: New type (bug|feature|task|epic|chore|decision|spike|story|milestone).
-  /// extern.cli.short: t
-  type?: IssueType,
-
-  /// description: Remove metadata key (repeatable, e.g., --unset-metadata team).
-  unsetMetadata?: [ string ]
+  /// description: Change only a resource that satisfies this filter; otherwise its outcome is `blocked`.
+  precondition?: Filter
 ) -> [ UpdateOutcome ]
 
 /// description: What happened to one id in a `stdlib.update` call.
@@ -438,7 +205,7 @@ readonly operation stdlib.search(
   /// description: Where to look.
   scope: Scope,
 
-  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
@@ -465,7 +232,7 @@ readonly operation stdlib.stale(
   /// description: Where to look.
   scope: Scope,
 
-  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
@@ -485,7 +252,7 @@ readonly operation stdlib.lint(
   /// description: Where to look.
   scope: Scope,
 
-  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
@@ -650,26 +417,12 @@ readonly operation stdlib.children(
   parent: ref<any>
 ) -> ResourcePage
 
-/// description: Identify orphaned issues (referenced in commits but still open).
-operation stdlib.orphans(
-  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
-  /// extern.cli.filters: { from: "issue/Issue" }
-  where?: QueryExpr,
-
-  /// description: Show full commit information.
-  details?: bool,
-
-  /// description: Close orphaned issues with confirmation.
-  /// extern.cli.short: f
-  fix?: bool
-) -> ResourcePage
-
 /// description: Export issues to JSONL format.
 readonly operation stdlib.export(
   /// description: Where to look.
   scope: Scope,
 
-  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
@@ -933,9 +686,311 @@ operation stdlib.metadata.compareAndSet(
   value: any
 ) -> rep<any>
 
+/// description: Create an issue (or several, from a markdown file); the create `issue/Issue` registers.
+/// extern.cli.name: "create-issue"
+/// extern.cli.hidden: true
+operation issue.create(
+  /// description: The scope to create the issue in.
+  scope: Scope,
+
+  /// description: The issue's type path; at the CLI, the type word (`bug` is `issue/Bug`) from the subcommand or `--type`.
+  /// extern.cli.short: t
+  /// extern.cli.default: "issue/Task"
+  type?: PathString,
+
+  /// description: The body that defines `type`; absent, the service resolves it from `type`.
+  authority?: Authority,
+
+  /// description: More properties, in the type's shape (a JSON object at the CLI); a typed parameter sets the same property.
+  /// extern.cli.flag: properties
+  body?: any,
+
+  /// description: The id to give the new issue; absent, the service mints one.
+  /// extern.cli.flag: id
+  requestedId?: RequestedId,
+
+  /// description: A replay key; a repeated create with the same key answers the first result.
+  idempotencyKey?: IdempotencyKey,
+
+  /// description: The title.
+  /// extern.cli.positional: 0
+  /// extern.cli.flag: title
+  title?: string,
+
+  /// description: Acceptance criteria.
+  acceptance?: text,
+
+  /// description: Allow empty description input from stdin or file.
+  allowEmptyDescription?: bool,
+
+  /// description: Append to existing notes (with newline separator).
+  appendNotes?: text,
+
+  /// description: Assignee.
+  /// extern.cli.short: a
+  assignee?: string,
+
+  /// description: Additional context for the issue.
+  context?: text,
+
+  /// description: Defer until date (issue hidden from bd ready until then).
+  /// extern.cli.hidden: true
+  defer?: Timestamp,
+
+  /// description: Issue description.
+  /// extern.cli.short: d
+  /// extern.cli.source: { file: "body-file", stdin: true }
+  /// extern.cli.flag: description
+  /// extern.cli.aliases: [ "body", "message" ]
+  description?: text,
+
+  /// description: Design notes.
+  /// extern.cli.source: { file: "design-file" }
+  /// extern.cli.flag: design
+  design?: text,
+
+  /// description: Due date/time.
+  due?: Timestamp,
+
+  /// description: Create as ephemeral (short-lived, subject to TTL compaction).
+  ephemeral?: bool,
+
+  /// description: Time estimate in minutes (e.g., 60 for 1 hour).
+  /// extern.cli.short: e
+  estimate?: integer,
+
+  /// description: Entity URI who caused this event (requires --type=event).
+  eventActor?: text,
+
+  /// description: Event category (e.g., patrol.muted, agent.started) (requires --type=event).
+  eventCategory?: text,
+
+  /// description: Event-specific JSON data (requires --type=event).
+  eventPayload?: text,
+
+  /// description: Entity URI or bead ID affected (requires --type=event).
+  eventTarget?: text,
+
+  /// description: External reference (e.g., 'gh-9', 'jira-ABC', Linear URL).
+  externalRef?: string,
+
+  /// description: Create one issue per ## heading (### fields attach to that issue).
+  /// extern.cli.short: f
+  file?: string,
+
+  /// description: Force creation even if prefix doesn't match database prefix.
+  force?: bool,
+
+  /// description: Labels (comma-separated).
+  /// extern.cli.short: l
+  /// extern.cli.aliases: [ "label" ]
+  labels?: [ string ],
+
+  /// description: Set custom metadata (JSON object, or @file.json to read from file).
+  metadata?: Metadata,
+
+  /// description: Molecule type: swarm (multi-agent), patrol (recurring ops), work (default).
+  molType?: MolType,
+
+  /// description: Skip Dolt commit history without making GC-eligible (for permanent agent beads).
+  noHistory?: bool,
+
+  /// description: Don't inherit labels from parent issue.
+  noInheritLabels?: bool,
+
+  /// description: Notes.
+  notes?: text,
+
+  /// description: Parent issue ID for hierarchical child (e.g., 'bd-a3f8e9').
+  parent?: ref<Issue>,
+
+  /// description: Priority (0-4 or P0-P4, 0=highest).
+  /// extern.cli.short: p
+  /// extern.cli.default: 2
+  priority?: Priority,
+
+  /// description: Target repository for issue (overrides auto-routing).
+  repo?: string,
+
+  /// description: Output only the issue ID (for scripting).
+  silent?: bool,
+
+  /// description: Required skills for this issue.
+  skills?: [ text ],
+
+  /// description: Link to specification document.
+  specId?: string,
+
+  /// description: Initial status.
+  /// extern.cli.short: s
+  status?: IssueStatus,
+
+  /// description: Storage class: versioned, unversioned, or ephemeral (default: storage-class.<type> config, else versioned).
+  storageClass?: "versioned" | "unversioned" | "ephemeral",
+
+
+  /// description: Validate description contains required sections for issue type.
+  validate?: bool,
+
+  /// description: Spawner issue ID to wait for (creates waits-for dependency for fanout gate).
+  waitsFor?: ref<Issue>,
+
+  /// description: Gate type: all-children (wait for all) or any-children (wait for first).
+  /// extern.cli.default: "all-children"
+  waitsForGate?: "all-children" | "any-children",
+
+  /// description: Wisp type for TTL-based compaction: heartbeat, ping, patrol, gc_report, recovery, error, escalation.
+  wispType?: WispType
+) -> rep<any>
+
+/// description: An issue's priority, 0 (P0, the highest) to 4.
+/// jsonschema: { minimum: 0, maximum: 4 }
+type Priority is integer
+
+/// description: An issue's status label, such as `open` or `in_progress`; the provider may define more.
+/// jsonschema: { minLength: 1 }
+type IssueStatus is string
+
+/// description: An ephemeral issue's kind, which sets how long it lives before compaction.
+type WispType = "heartbeat" | "ping" | "patrol" | "gc_report" | "recovery" | "error" | "escalation"
+
+/// description: Update one or more issues; the update `issue/Issue` registers.
+/// extern.cli.name: "update-issue"
+/// extern.cli.hidden: true
+operation issue.update(
+  /// description: The id.
+  /// extern.cli.positional: 0
+  refs: [ ref<any> ],
+
+  /// description: Properties to set, merged into each body (a JSON object at the CLI).
+  set?: any,
+
+  /// description: Properties to remove from each body.
+  unset?: [ FieldPath ],
+
+  /// description: Change only an issue that satisfies this filter; otherwise its outcome is `blocked`.
+  precondition?: Filter,
+
+  /// description: Acceptance criteria.
+  /// extern.cli.aliases: [ "acceptance-criteria" ]
+  acceptance?: text,
+
+  /// description: Add labels (repeatable).
+  /// extern.cli.short: l
+  addLabel?: [ string ],
+
+  /// description: Allow empty description replacement when reading from stdin or file.
+  allowEmptyDescription?: bool,
+
+  /// description: Append to existing notes (with newline separator).
+  appendNotes?: text,
+
+  /// description: Assignee ('', '-' or whitespace-only text unassigns).
+  /// extern.cli.short: a
+  assignee?: string,
+
+  /// description: Set gate await_id (e.g., GitHub run ID for gh:run gates).
+  awaitId?: string,
+
+  /// description: Clear the notes field (--notes '' is refused: an empty value is usually a dead command substitution).
+  clearNotes?: bool,
+
+  /// description: Defer until date (empty to clear).
+  /// extern.cli.hidden: true
+  defer?: Timestamp,
+
+  /// description: Issue description.
+  /// extern.cli.short: d
+  /// extern.cli.source: { file: "body-file", stdin: true }
+  /// extern.cli.flag: description
+  /// extern.cli.aliases: [ "body", "message" ]
+  description?: text,
+
+  /// description: Design notes.
+  /// extern.cli.source: { file: "design-file" }
+  /// extern.cli.flag: design
+  design?: text,
+
+  /// description: Due date/time (empty to clear).
+  due?: Timestamp,
+
+  /// description: Mark issue as ephemeral (wisp) - not exported to JSONL.
+  ephemeral?: bool,
+
+  /// description: Time estimate in minutes (e.g., 60 for 1 hour).
+  /// extern.cli.short: e
+  estimate?: integer,
+
+  /// description: External reference (e.g., 'gh-9', 'jira-ABC', Linear URL).
+  externalRef?: string,
+
+  /// description: Override refusals: let -a/--assignee overwrite another actor's live in_progress claim.
+  force?: bool,
+
+  /// description: Clear no-history flag (re-enable Dolt commit history).
+  history?: bool,
+
+  /// description: Apply the update only if the current assignee equals this value (--if-assignee '' requires unassigned).
+  ifAssignee?: string,
+
+  /// description: Apply the write only if the issue's current revision equals this value.
+  ifRevision?: Rev,
+
+  /// description: Apply the update only if the current status equals this value.
+  ifStatus?: IssueStatus,
+
+  /// description: Set custom metadata (JSON object, or @file.json to read from file).
+  metadata?: Metadata,
+
+  /// description: Mark issue as no-history (skip Dolt commits, not GC-eligible).
+  noHistory?: bool,
+
+  /// description: Replace the notes field (requires --force over existing non-empty notes; --clear-notes clears; --append-notes.
+  notes?: text,
+
+  /// description: New parent issue ID (reparents the issue, use empty string to remove parent).
+  parent?: ref<Issue>,
+
+  /// description: Mark issue as persistent (promote wisp to regular issue).
+  persistent?: bool,
+
+  /// description: Priority (0-4 or P0-P4, 0=highest).
+  /// extern.cli.short: p
+  priority?: Priority,
+
+  /// description: Remove labels (repeatable).
+  removeLabel?: [ string ],
+
+  /// description: Claude Code session ID for status=closed (or set CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID env var).
+  session?: text,
+
+  /// description: Set labels, replacing all existing (repeatable).
+  setLabels?: [ string ],
+
+  /// description: Set metadata key=value (repeatable, e.g., --set-metadata team=platform).
+  setMetadata?: [ string ],
+
+  /// description: Link to specification document.
+  specId?: string,
+
+  /// description: New status.
+  /// extern.cli.short: s
+  status?: IssueStatus,
+
+  /// description: New title.
+  title?: string,
+
+  /// description: New type path; at the CLI, a type word (`bug` is `issue/Bug`).
+  /// extern.cli.short: t
+  type?: PathString,
+
+  /// description: Remove metadata key (repeatable, e.g., --unset-metadata team).
+  unsetMetadata?: [ string ]
+) -> [ UpdateOutcome ]
+
 /// description: Show ready work (open, no active blockers).
 operation issue.ready(
-  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
@@ -979,7 +1034,7 @@ type ReadySort = "priority" | "hybrid" | "oldest"
 
 /// description: Show blocked issues.
 readonly operation issue.blocked(
-  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
@@ -1006,7 +1061,7 @@ type BlockedIssue = {
 /// description: Show issue database overview and statistics.
 /// extern.cli.aliases: [ "/stats" ]
 readonly operation issue.status(
-  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
@@ -1153,6 +1208,11 @@ operation issue.q(
   type?: IssueType
 ) -> ref<Issue>
 
+/// description: The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).
+type IssueType =
+  "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "spike" | "story" | "milestone"
+  | "message" | "molecule" | "gate" | "event"
+
 /// description: Append a note to an issue.
 operation issue.note(
   /// description: The issue.
@@ -1215,7 +1275,7 @@ operation issue.heartbeat(
 
 /// description: Revert stale-lease in_progress issues back to ready (dead-worker recovery).
 operation issue.reclaim(
-  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
@@ -1379,7 +1439,7 @@ operation issue.dep.remove(
 
 /// description: List dependencies or dependents of one or more issues.
 readonly operation issue.dep.list(
-  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
@@ -1493,7 +1553,7 @@ type GateCheckScope = "gh" | "gh:run" | "gh:pr" | "timer" | "bead" | "all"
 
 /// description: List gate issues.
 readonly operation issue.gate.list(
-  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
@@ -1699,7 +1759,7 @@ readonly operation issue.findDuplicates(
   /// description: Where to look.
   scope: Scope,
 
-  /// description: Which resources. bd builds it from the filter flags (G2) and the type's default hiding.
+  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
@@ -1744,6 +1804,20 @@ operation issue.edit(
 
 /// description: Recompute is_blocked for all issues (repairs stale flags after a pull).
 operation issue.recomputeBlocked() -> RecomputeReport
+
+/// description: Identify orphaned issues (referenced in commits but still open).
+operation issue.orphans(
+  /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
+  /// extern.cli.filters: { from: "issue/Issue" }
+  where?: QueryExpr,
+
+  /// description: Show full commit information.
+  details?: bool,
+
+  /// description: Close orphaned issues with confirmation.
+  /// extern.cli.short: f
+  fix?: bool
+) -> ResourcePage
 
 /// description: Store a persistent memory.
 operation memory.remember(

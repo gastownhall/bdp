@@ -79,7 +79,7 @@
           "name": "where",
           "type": "QueryExpr",
           "required": false,
-          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "about": "Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.",
           "metadata": {
             "extern": {
               "cli": {
@@ -175,19 +175,6 @@
           }
         },
         {
-          "name": "all",
-          "type": "bool",
-          "required": false,
-          "about": "Include closed resources even when the expression does not test status or close time.",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "short": "a"
-              }
-            }
-          }
-        },
-        {
           "name": "select",
           "type": "selector",
           "required": false,
@@ -222,7 +209,7 @@
           "name": "where",
           "type": "QueryExpr",
           "required": false,
-          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "about": "Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.",
           "metadata": {
             "extern": {
               "cli": {
@@ -256,196 +243,55 @@
       "safe": false,
       "idempotent": false,
       "cli": "create",
-      "about": "Create a new issue (or batch from markdown/graph JSON).",
+      "about": "Create a resource of a type; a type that registers its own create gets that operation's behavior.",
       "parameters": [
         {
-          "name": "title",
-          "type": "string",
-          "required": false,
-          "about": "The title.",
+          "name": "scope",
+          "type": "Scope",
+          "required": true,
+          "about": "The scope to create the resource in."
+        },
+        {
+          "name": "type",
+          "type": "PathString",
+          "required": true,
+          "about": "The type to create. At the CLI, the subcommand (`bd create task`), or the scope's default type.",
           "metadata": {
             "extern": {
               "cli": {
-                "positional": 0,
-                "flag": "title"
+                "positional": 0
               }
             }
           }
         },
         {
-          "name": "acceptance",
-          "type": "text",
+          "name": "authority",
+          "type": "Authority",
           "required": false,
-          "about": "Acceptance criteria."
+          "about": "The body that defines `type`; absent, the service resolves it from `type`."
         },
         {
-          "name": "allowEmptyDescription",
-          "type": "bool",
+          "name": "body",
+          "type": "any",
           "required": false,
-          "about": "Allow empty description input from stdin or file."
-        },
-        {
-          "name": "appendNotes",
-          "type": "text",
-          "required": false,
-          "about": "Append to existing notes (with newline separator)."
-        },
-        {
-          "name": "assignee",
-          "type": "string",
-          "required": false,
-          "about": "Assignee.",
+          "about": "The new resource's properties, in the type's shape (a JSON object at the CLI).",
           "metadata": {
             "extern": {
               "cli": {
-                "short": "a"
+                "flag": "properties"
               }
             }
           }
         },
         {
-          "name": "context",
-          "type": "text",
+          "name": "requestedId",
+          "type": "RequestedId",
           "required": false,
-          "about": "Additional context for the issue."
-        },
-        {
-          "name": "defer",
-          "type": "Timestamp",
-          "required": false,
-          "about": "Defer until date (issue hidden from bd ready until then).",
+          "about": "The id to give the new resource; absent, the service mints one.",
           "metadata": {
             "extern": {
               "cli": {
-                "hidden": true
-              }
-            }
-          }
-        },
-        {
-          "name": "description",
-          "type": "text",
-          "required": false,
-          "about": "Issue description.",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "short": "d",
-                "source": {
-                  "file": "body-file",
-                  "stdin": true
-                },
-                "flag": "description",
-                "aliases": [
-                  "body",
-                  "message"
-                ]
-              }
-            }
-          }
-        },
-        {
-          "name": "design",
-          "type": "text",
-          "required": false,
-          "about": "Design notes.",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "source": {
-                  "file": "design-file"
-                },
-                "flag": "design"
-              }
-            }
-          }
-        },
-        {
-          "name": "due",
-          "type": "Timestamp",
-          "required": false,
-          "about": "Due date/time."
-        },
-        {
-          "name": "ephemeral",
-          "type": "bool",
-          "required": false,
-          "about": "Create as ephemeral (short-lived, subject to TTL compaction)."
-        },
-        {
-          "name": "estimate",
-          "type": "integer",
-          "required": false,
-          "about": "Time estimate in minutes (e.g., 60 for 1 hour).",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "short": "e"
-              }
-            }
-          }
-        },
-        {
-          "name": "eventActor",
-          "type": "text",
-          "required": false,
-          "about": "Entity URI who caused this event (requires --type=event)."
-        },
-        {
-          "name": "eventCategory",
-          "type": "text",
-          "required": false,
-          "about": "Event category (e.g., patrol.muted, agent.started) (requires --type=event)."
-        },
-        {
-          "name": "eventPayload",
-          "type": "text",
-          "required": false,
-          "about": "Event-specific JSON data (requires --type=event)."
-        },
-        {
-          "name": "eventTarget",
-          "type": "text",
-          "required": false,
-          "about": "Entity URI or bead ID affected (requires --type=event)."
-        },
-        {
-          "name": "externalRef",
-          "type": "string",
-          "required": false,
-          "about": "External reference (e.g., 'gh-9', 'jira-ABC', Linear URL)."
-        },
-        {
-          "name": "file",
-          "type": "string",
-          "required": false,
-          "about": "Create one issue per ## heading (### fields attach to that issue).",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "short": "f"
-              }
-            }
-          }
-        },
-        {
-          "name": "force",
-          "type": "bool",
-          "required": false,
-          "about": "Force creation even if prefix doesn't match database prefix."
-        },
-        {
-          "name": "labels",
-          "type": "[ string ]",
-          "required": false,
-          "about": "Labels (comma-separated).",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "short": "l",
-                "aliases": [
-                  "label"
-                ]
+                "flag": "id"
               }
             }
           }
@@ -454,139 +300,13 @@
           "name": "metadata",
           "type": "Metadata",
           "required": false,
-          "about": "Set custom metadata (JSON object, or @file.json to read from file)."
+          "about": "An open sidecar the protocol does not interpret."
         },
         {
-          "name": "molType",
-          "type": "MolType",
+          "name": "idempotencyKey",
+          "type": "IdempotencyKey",
           "required": false,
-          "about": "Molecule type: swarm (multi-agent), patrol (recurring ops), work (default)."
-        },
-        {
-          "name": "noHistory",
-          "type": "bool",
-          "required": false,
-          "about": "Skip Dolt commit history without making GC-eligible (for permanent agent beads)."
-        },
-        {
-          "name": "noInheritLabels",
-          "type": "bool",
-          "required": false,
-          "about": "Don't inherit labels from parent issue."
-        },
-        {
-          "name": "notes",
-          "type": "text",
-          "required": false,
-          "about": "Notes."
-        },
-        {
-          "name": "parent",
-          "type": "ref<Issue>",
-          "required": false,
-          "about": "Parent issue ID for hierarchical child (e.g., 'bd-a3f8e9')."
-        },
-        {
-          "name": "priority",
-          "type": "Priority",
-          "required": false,
-          "about": "Priority (0-4 or P0-P4, 0=highest).",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "short": "p",
-                "default": 2
-              }
-            }
-          }
-        },
-        {
-          "name": "repo",
-          "type": "string",
-          "required": false,
-          "about": "Target repository for issue (overrides auto-routing)."
-        },
-        {
-          "name": "silent",
-          "type": "bool",
-          "required": false,
-          "about": "Output only the issue ID (for scripting)."
-        },
-        {
-          "name": "skills",
-          "type": "[ text ]",
-          "required": false,
-          "about": "Required skills for this issue."
-        },
-        {
-          "name": "specId",
-          "type": "string",
-          "required": false,
-          "about": "Link to specification document."
-        },
-        {
-          "name": "status",
-          "type": "IssueStatus",
-          "required": false,
-          "about": "Initial status.",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "short": "s"
-              }
-            }
-          }
-        },
-        {
-          "name": "storageClass",
-          "type": "\"versioned\" | \"unversioned\" | \"ephemeral\"",
-          "required": false,
-          "about": "Storage class: versioned, unversioned, or ephemeral (default: storage-class.<type> config, else versioned)."
-        },
-        {
-          "name": "type",
-          "type": "IssueType",
-          "required": false,
-          "about": "Issue type (bug|feature|task|epic|chore|decision|spike|story|milestone).",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "short": "t",
-                "default": "task"
-              }
-            }
-          }
-        },
-        {
-          "name": "validate",
-          "type": "bool",
-          "required": false,
-          "about": "Validate description contains required sections for issue type."
-        },
-        {
-          "name": "waitsFor",
-          "type": "ref<Issue>",
-          "required": false,
-          "about": "Spawner issue ID to wait for (creates waits-for dependency for fanout gate)."
-        },
-        {
-          "name": "waitsForGate",
-          "type": "\"all-children\" | \"any-children\"",
-          "required": false,
-          "about": "Gate type: all-children (wait for all) or any-children (wait for first).",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "default": "all-children"
-              }
-            }
-          }
-        },
-        {
-          "name": "wispType",
-          "type": "WispType",
-          "required": false,
-          "about": "Wisp type for TTL-based compaction: heartbeat, ping, patrol, gc_report, recovery, error, escalation."
+          "about": "A replay key; a repeated create with the same key answers the first result."
         }
       ],
       "returns": "rep<any>",
@@ -608,13 +328,13 @@
       "safe": false,
       "idempotent": false,
       "cli": "update",
-      "about": "Update one or more issues.",
+      "about": "Change one or more resources; each ref gets its own type's update.",
       "parameters": [
         {
           "name": "refs",
           "type": "[ ref<any> ]",
-          "required": false,
-          "about": "The id.",
+          "required": true,
+          "about": "The resources to change, from the positional arguments.",
           "metadata": {
             "extern": {
               "cli": {
@@ -624,292 +344,28 @@
           }
         },
         {
-          "name": "acceptance",
-          "type": "text",
+          "name": "set",
+          "type": "any",
           "required": false,
-          "about": "Acceptance criteria.",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "aliases": [
-                  "acceptance-criteria"
-                ]
-              }
-            }
-          }
+          "about": "Properties to set, merged into each body (a JSON object at the CLI)."
         },
         {
-          "name": "addLabel",
-          "type": "[ string ]",
+          "name": "unset",
+          "type": "[ FieldPath ]",
           "required": false,
-          "about": "Add labels (repeatable).",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "short": "l"
-              }
-            }
-          }
-        },
-        {
-          "name": "allowEmptyDescription",
-          "type": "bool",
-          "required": false,
-          "about": "Allow empty description replacement when reading from stdin or file."
-        },
-        {
-          "name": "appendNotes",
-          "type": "text",
-          "required": false,
-          "about": "Append to existing notes (with newline separator)."
-        },
-        {
-          "name": "assignee",
-          "type": "string",
-          "required": false,
-          "about": "Assignee ('', '-' or whitespace-only text unassigns).",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "short": "a"
-              }
-            }
-          }
-        },
-        {
-          "name": "awaitId",
-          "type": "string",
-          "required": false,
-          "about": "Set gate await_id (e.g., GitHub run ID for gh:run gates)."
-        },
-        {
-          "name": "clearNotes",
-          "type": "bool",
-          "required": false,
-          "about": "Clear the notes field (--notes '' is refused: an empty value is usually a dead command substitution)."
-        },
-        {
-          "name": "defer",
-          "type": "Timestamp",
-          "required": false,
-          "about": "Defer until date (empty to clear).",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "hidden": true
-              }
-            }
-          }
-        },
-        {
-          "name": "description",
-          "type": "text",
-          "required": false,
-          "about": "Issue description.",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "short": "d",
-                "source": {
-                  "file": "body-file",
-                  "stdin": true
-                },
-                "flag": "description",
-                "aliases": [
-                  "body",
-                  "message"
-                ]
-              }
-            }
-          }
-        },
-        {
-          "name": "design",
-          "type": "text",
-          "required": false,
-          "about": "Design notes.",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "source": {
-                  "file": "design-file"
-                },
-                "flag": "design"
-              }
-            }
-          }
-        },
-        {
-          "name": "due",
-          "type": "Timestamp",
-          "required": false,
-          "about": "Due date/time (empty to clear)."
-        },
-        {
-          "name": "ephemeral",
-          "type": "bool",
-          "required": false,
-          "about": "Mark issue as ephemeral (wisp) - not exported to JSONL."
-        },
-        {
-          "name": "estimate",
-          "type": "integer",
-          "required": false,
-          "about": "Time estimate in minutes (e.g., 60 for 1 hour).",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "short": "e"
-              }
-            }
-          }
-        },
-        {
-          "name": "externalRef",
-          "type": "string",
-          "required": false,
-          "about": "External reference (e.g., 'gh-9', 'jira-ABC', Linear URL)."
-        },
-        {
-          "name": "force",
-          "type": "bool",
-          "required": false,
-          "about": "Override refusals: let -a/--assignee overwrite another actor's live in_progress claim."
-        },
-        {
-          "name": "history",
-          "type": "bool",
-          "required": false,
-          "about": "Clear no-history flag (re-enable Dolt commit history)."
-        },
-        {
-          "name": "ifAssignee",
-          "type": "string",
-          "required": false,
-          "about": "Apply the update only if the current assignee equals this value (--if-assignee '' requires unassigned)."
+          "about": "Properties to remove from each body."
         },
         {
           "name": "ifRevision",
           "type": "Rev",
           "required": false,
-          "about": "Apply the write only if the issue's current revision equals this value."
+          "about": "Change only if the current revision is this one. Only with a single ref."
         },
         {
-          "name": "ifStatus",
-          "type": "IssueStatus",
+          "name": "precondition",
+          "type": "Filter",
           "required": false,
-          "about": "Apply the update only if the current status equals this value."
-        },
-        {
-          "name": "metadata",
-          "type": "Metadata",
-          "required": false,
-          "about": "Set custom metadata (JSON object, or @file.json to read from file)."
-        },
-        {
-          "name": "noHistory",
-          "type": "bool",
-          "required": false,
-          "about": "Mark issue as no-history (skip Dolt commits, not GC-eligible)."
-        },
-        {
-          "name": "notes",
-          "type": "text",
-          "required": false,
-          "about": "Replace the notes field (requires --force over existing non-empty notes; --clear-notes clears; --append-notes."
-        },
-        {
-          "name": "parent",
-          "type": "ref<Issue>",
-          "required": false,
-          "about": "New parent issue ID (reparents the issue, use empty string to remove parent)."
-        },
-        {
-          "name": "persistent",
-          "type": "bool",
-          "required": false,
-          "about": "Mark issue as persistent (promote wisp to regular issue)."
-        },
-        {
-          "name": "priority",
-          "type": "Priority",
-          "required": false,
-          "about": "Priority (0-4 or P0-P4, 0=highest).",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "short": "p"
-              }
-            }
-          }
-        },
-        {
-          "name": "removeLabel",
-          "type": "[ string ]",
-          "required": false,
-          "about": "Remove labels (repeatable)."
-        },
-        {
-          "name": "session",
-          "type": "text",
-          "required": false,
-          "about": "Claude Code session ID for status=closed (or set CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID env var)."
-        },
-        {
-          "name": "setLabels",
-          "type": "[ string ]",
-          "required": false,
-          "about": "Set labels, replacing all existing (repeatable)."
-        },
-        {
-          "name": "setMetadata",
-          "type": "[ string ]",
-          "required": false,
-          "about": "Set metadata key=value (repeatable, e.g., --set-metadata team=platform)."
-        },
-        {
-          "name": "specId",
-          "type": "string",
-          "required": false,
-          "about": "Link to specification document."
-        },
-        {
-          "name": "status",
-          "type": "IssueStatus",
-          "required": false,
-          "about": "New status.",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "short": "s"
-              }
-            }
-          }
-        },
-        {
-          "name": "title",
-          "type": "string",
-          "required": false,
-          "about": "New title."
-        },
-        {
-          "name": "type",
-          "type": "IssueType",
-          "required": false,
-          "about": "New type (bug|feature|task|epic|chore|decision|spike|story|milestone).",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "short": "t"
-              }
-            }
-          }
-        },
-        {
-          "name": "unsetMetadata",
-          "type": "[ string ]",
-          "required": false,
-          "about": "Remove metadata key (repeatable, e.g., --unset-metadata team)."
+          "about": "Change only a resource that satisfies this filter; otherwise its outcome is `blocked`."
         }
       ],
       "returns": "[ UpdateOutcome ]",
@@ -1006,7 +462,7 @@
           "name": "where",
           "type": "QueryExpr",
           "required": false,
-          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "about": "Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.",
           "metadata": {
             "extern": {
               "cli": {
@@ -1093,7 +549,7 @@
           "name": "where",
           "type": "QueryExpr",
           "required": false,
-          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "about": "Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.",
           "metadata": {
             "extern": {
               "cli": {
@@ -1161,7 +617,7 @@
           "name": "where",
           "type": "QueryExpr",
           "required": false,
-          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "about": "Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.",
           "metadata": {
             "extern": {
               "cli": {
@@ -1598,59 +1054,6 @@
       }
     },
     {
-      "path": "stdlib/orphans",
-      "operation": "orphans",
-      "safe": false,
-      "idempotent": false,
-      "cli": "orphans",
-      "about": "Identify orphaned issues (referenced in commits but still open).",
-      "parameters": [
-        {
-          "name": "where",
-          "type": "QueryExpr",
-          "required": false,
-          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "filters": {
-                  "from": "issue/Issue"
-                }
-              }
-            }
-          }
-        },
-        {
-          "name": "details",
-          "type": "bool",
-          "required": false,
-          "about": "Show full commit information."
-        },
-        {
-          "name": "fix",
-          "type": "bool",
-          "required": false,
-          "about": "Close orphaned issues with confirmation.",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "short": "f"
-              }
-            }
-          }
-        }
-      ],
-      "returns": "ResourcePage",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "name": "orphans",
-            "mount": "/"
-          }
-        }
-      }
-    },
-    {
       "path": "stdlib/export",
       "operation": "export",
       "safe": true,
@@ -1668,7 +1071,7 @@
           "name": "where",
           "type": "QueryExpr",
           "required": false,
-          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "about": "Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.",
           "metadata": {
             "extern": {
               "cli": {
@@ -2435,6 +1838,739 @@
       }
     },
     {
+      "path": "issue/create",
+      "operation": "create",
+      "safe": false,
+      "idempotent": false,
+      "cli": "create-issue",
+      "about": "Create an issue (or several, from a markdown file); the create `issue/Issue` registers.",
+      "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true,
+          "about": "The scope to create the issue in."
+        },
+        {
+          "name": "type",
+          "type": "PathString",
+          "required": false,
+          "about": "The issue's type path; at the CLI, the type word (`bug` is `issue/Bug`) from the subcommand or `--type`.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "t",
+                "default": "issue/Task"
+              }
+            }
+          }
+        },
+        {
+          "name": "authority",
+          "type": "Authority",
+          "required": false,
+          "about": "The body that defines `type`; absent, the service resolves it from `type`."
+        },
+        {
+          "name": "body",
+          "type": "any",
+          "required": false,
+          "about": "More properties, in the type's shape (a JSON object at the CLI); a typed parameter sets the same property.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "properties"
+              }
+            }
+          }
+        },
+        {
+          "name": "requestedId",
+          "type": "RequestedId",
+          "required": false,
+          "about": "The id to give the new issue; absent, the service mints one.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "id"
+              }
+            }
+          }
+        },
+        {
+          "name": "idempotencyKey",
+          "type": "IdempotencyKey",
+          "required": false,
+          "about": "A replay key; a repeated create with the same key answers the first result."
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "about": "The title.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0,
+                "flag": "title"
+              }
+            }
+          }
+        },
+        {
+          "name": "acceptance",
+          "type": "text",
+          "required": false,
+          "about": "Acceptance criteria."
+        },
+        {
+          "name": "allowEmptyDescription",
+          "type": "bool",
+          "required": false,
+          "about": "Allow empty description input from stdin or file."
+        },
+        {
+          "name": "appendNotes",
+          "type": "text",
+          "required": false,
+          "about": "Append to existing notes (with newline separator)."
+        },
+        {
+          "name": "assignee",
+          "type": "string",
+          "required": false,
+          "about": "Assignee.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "a"
+              }
+            }
+          }
+        },
+        {
+          "name": "context",
+          "type": "text",
+          "required": false,
+          "about": "Additional context for the issue."
+        },
+        {
+          "name": "defer",
+          "type": "Timestamp",
+          "required": false,
+          "about": "Defer until date (issue hidden from bd ready until then).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "hidden": true
+              }
+            }
+          }
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": false,
+          "about": "Issue description.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "d",
+                "source": {
+                  "file": "body-file",
+                  "stdin": true
+                },
+                "flag": "description",
+                "aliases": [
+                  "body",
+                  "message"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "design",
+          "type": "text",
+          "required": false,
+          "about": "Design notes.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "source": {
+                  "file": "design-file"
+                },
+                "flag": "design"
+              }
+            }
+          }
+        },
+        {
+          "name": "due",
+          "type": "Timestamp",
+          "required": false,
+          "about": "Due date/time."
+        },
+        {
+          "name": "ephemeral",
+          "type": "bool",
+          "required": false,
+          "about": "Create as ephemeral (short-lived, subject to TTL compaction)."
+        },
+        {
+          "name": "estimate",
+          "type": "integer",
+          "required": false,
+          "about": "Time estimate in minutes (e.g., 60 for 1 hour).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "e"
+              }
+            }
+          }
+        },
+        {
+          "name": "eventActor",
+          "type": "text",
+          "required": false,
+          "about": "Entity URI who caused this event (requires --type=event)."
+        },
+        {
+          "name": "eventCategory",
+          "type": "text",
+          "required": false,
+          "about": "Event category (e.g., patrol.muted, agent.started) (requires --type=event)."
+        },
+        {
+          "name": "eventPayload",
+          "type": "text",
+          "required": false,
+          "about": "Event-specific JSON data (requires --type=event)."
+        },
+        {
+          "name": "eventTarget",
+          "type": "text",
+          "required": false,
+          "about": "Entity URI or bead ID affected (requires --type=event)."
+        },
+        {
+          "name": "externalRef",
+          "type": "string",
+          "required": false,
+          "about": "External reference (e.g., 'gh-9', 'jira-ABC', Linear URL)."
+        },
+        {
+          "name": "file",
+          "type": "string",
+          "required": false,
+          "about": "Create one issue per ## heading (### fields attach to that issue).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "f"
+              }
+            }
+          }
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "required": false,
+          "about": "Force creation even if prefix doesn't match database prefix."
+        },
+        {
+          "name": "labels",
+          "type": "[ string ]",
+          "required": false,
+          "about": "Labels (comma-separated).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "l",
+                "aliases": [
+                  "label"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "metadata",
+          "type": "Metadata",
+          "required": false,
+          "about": "Set custom metadata (JSON object, or @file.json to read from file)."
+        },
+        {
+          "name": "molType",
+          "type": "MolType",
+          "required": false,
+          "about": "Molecule type: swarm (multi-agent), patrol (recurring ops), work (default)."
+        },
+        {
+          "name": "noHistory",
+          "type": "bool",
+          "required": false,
+          "about": "Skip Dolt commit history without making GC-eligible (for permanent agent beads)."
+        },
+        {
+          "name": "noInheritLabels",
+          "type": "bool",
+          "required": false,
+          "about": "Don't inherit labels from parent issue."
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "about": "Notes."
+        },
+        {
+          "name": "parent",
+          "type": "ref<Issue>",
+          "required": false,
+          "about": "Parent issue ID for hierarchical child (e.g., 'bd-a3f8e9')."
+        },
+        {
+          "name": "priority",
+          "type": "Priority",
+          "required": false,
+          "about": "Priority (0-4 or P0-P4, 0=highest).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "p",
+                "default": 2
+              }
+            }
+          }
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "required": false,
+          "about": "Target repository for issue (overrides auto-routing)."
+        },
+        {
+          "name": "silent",
+          "type": "bool",
+          "required": false,
+          "about": "Output only the issue ID (for scripting)."
+        },
+        {
+          "name": "skills",
+          "type": "[ text ]",
+          "required": false,
+          "about": "Required skills for this issue."
+        },
+        {
+          "name": "specId",
+          "type": "string",
+          "required": false,
+          "about": "Link to specification document."
+        },
+        {
+          "name": "status",
+          "type": "IssueStatus",
+          "required": false,
+          "about": "Initial status.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "s"
+              }
+            }
+          }
+        },
+        {
+          "name": "storageClass",
+          "type": "\"versioned\" | \"unversioned\" | \"ephemeral\"",
+          "required": false,
+          "about": "Storage class: versioned, unversioned, or ephemeral (default: storage-class.<type> config, else versioned)."
+        },
+        {
+          "name": "validate",
+          "type": "bool",
+          "required": false,
+          "about": "Validate description contains required sections for issue type."
+        },
+        {
+          "name": "waitsFor",
+          "type": "ref<Issue>",
+          "required": false,
+          "about": "Spawner issue ID to wait for (creates waits-for dependency for fanout gate)."
+        },
+        {
+          "name": "waitsForGate",
+          "type": "\"all-children\" | \"any-children\"",
+          "required": false,
+          "about": "Gate type: all-children (wait for all) or any-children (wait for first).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "default": "all-children"
+              }
+            }
+          }
+        },
+        {
+          "name": "wispType",
+          "type": "WispType",
+          "required": false,
+          "about": "Wisp type for TTL-based compaction: heartbeat, ping, patrol, gc_report, recovery, error, escalation."
+        }
+      ],
+      "returns": "rep<any>",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "create-issue",
+            "hidden": true,
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/update",
+      "operation": "update",
+      "safe": false,
+      "idempotent": false,
+      "cli": "update-issue",
+      "about": "Update one or more issues; the update `issue/Issue` registers.",
+      "parameters": [
+        {
+          "name": "refs",
+          "type": "[ ref<any> ]",
+          "required": true,
+          "about": "The id.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
+        },
+        {
+          "name": "set",
+          "type": "any",
+          "required": false,
+          "about": "Properties to set, merged into each body (a JSON object at the CLI)."
+        },
+        {
+          "name": "unset",
+          "type": "[ FieldPath ]",
+          "required": false,
+          "about": "Properties to remove from each body."
+        },
+        {
+          "name": "precondition",
+          "type": "Filter",
+          "required": false,
+          "about": "Change only an issue that satisfies this filter; otherwise its outcome is `blocked`."
+        },
+        {
+          "name": "acceptance",
+          "type": "text",
+          "required": false,
+          "about": "Acceptance criteria.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "aliases": [
+                  "acceptance-criteria"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "addLabel",
+          "type": "[ string ]",
+          "required": false,
+          "about": "Add labels (repeatable).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "l"
+              }
+            }
+          }
+        },
+        {
+          "name": "allowEmptyDescription",
+          "type": "bool",
+          "required": false,
+          "about": "Allow empty description replacement when reading from stdin or file."
+        },
+        {
+          "name": "appendNotes",
+          "type": "text",
+          "required": false,
+          "about": "Append to existing notes (with newline separator)."
+        },
+        {
+          "name": "assignee",
+          "type": "string",
+          "required": false,
+          "about": "Assignee ('', '-' or whitespace-only text unassigns).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "a"
+              }
+            }
+          }
+        },
+        {
+          "name": "awaitId",
+          "type": "string",
+          "required": false,
+          "about": "Set gate await_id (e.g., GitHub run ID for gh:run gates)."
+        },
+        {
+          "name": "clearNotes",
+          "type": "bool",
+          "required": false,
+          "about": "Clear the notes field (--notes '' is refused: an empty value is usually a dead command substitution)."
+        },
+        {
+          "name": "defer",
+          "type": "Timestamp",
+          "required": false,
+          "about": "Defer until date (empty to clear).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "hidden": true
+              }
+            }
+          }
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": false,
+          "about": "Issue description.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "d",
+                "source": {
+                  "file": "body-file",
+                  "stdin": true
+                },
+                "flag": "description",
+                "aliases": [
+                  "body",
+                  "message"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "design",
+          "type": "text",
+          "required": false,
+          "about": "Design notes.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "source": {
+                  "file": "design-file"
+                },
+                "flag": "design"
+              }
+            }
+          }
+        },
+        {
+          "name": "due",
+          "type": "Timestamp",
+          "required": false,
+          "about": "Due date/time (empty to clear)."
+        },
+        {
+          "name": "ephemeral",
+          "type": "bool",
+          "required": false,
+          "about": "Mark issue as ephemeral (wisp) - not exported to JSONL."
+        },
+        {
+          "name": "estimate",
+          "type": "integer",
+          "required": false,
+          "about": "Time estimate in minutes (e.g., 60 for 1 hour).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "e"
+              }
+            }
+          }
+        },
+        {
+          "name": "externalRef",
+          "type": "string",
+          "required": false,
+          "about": "External reference (e.g., 'gh-9', 'jira-ABC', Linear URL)."
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "required": false,
+          "about": "Override refusals: let -a/--assignee overwrite another actor's live in_progress claim."
+        },
+        {
+          "name": "history",
+          "type": "bool",
+          "required": false,
+          "about": "Clear no-history flag (re-enable Dolt commit history)."
+        },
+        {
+          "name": "ifAssignee",
+          "type": "string",
+          "required": false,
+          "about": "Apply the update only if the current assignee equals this value (--if-assignee '' requires unassigned)."
+        },
+        {
+          "name": "ifRevision",
+          "type": "Rev",
+          "required": false,
+          "about": "Apply the write only if the issue's current revision equals this value."
+        },
+        {
+          "name": "ifStatus",
+          "type": "IssueStatus",
+          "required": false,
+          "about": "Apply the update only if the current status equals this value."
+        },
+        {
+          "name": "metadata",
+          "type": "Metadata",
+          "required": false,
+          "about": "Set custom metadata (JSON object, or @file.json to read from file)."
+        },
+        {
+          "name": "noHistory",
+          "type": "bool",
+          "required": false,
+          "about": "Mark issue as no-history (skip Dolt commits, not GC-eligible)."
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "about": "Replace the notes field (requires --force over existing non-empty notes; --clear-notes clears; --append-notes."
+        },
+        {
+          "name": "parent",
+          "type": "ref<Issue>",
+          "required": false,
+          "about": "New parent issue ID (reparents the issue, use empty string to remove parent)."
+        },
+        {
+          "name": "persistent",
+          "type": "bool",
+          "required": false,
+          "about": "Mark issue as persistent (promote wisp to regular issue)."
+        },
+        {
+          "name": "priority",
+          "type": "Priority",
+          "required": false,
+          "about": "Priority (0-4 or P0-P4, 0=highest).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "p"
+              }
+            }
+          }
+        },
+        {
+          "name": "removeLabel",
+          "type": "[ string ]",
+          "required": false,
+          "about": "Remove labels (repeatable)."
+        },
+        {
+          "name": "session",
+          "type": "text",
+          "required": false,
+          "about": "Claude Code session ID for status=closed (or set CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID env var)."
+        },
+        {
+          "name": "setLabels",
+          "type": "[ string ]",
+          "required": false,
+          "about": "Set labels, replacing all existing (repeatable)."
+        },
+        {
+          "name": "setMetadata",
+          "type": "[ string ]",
+          "required": false,
+          "about": "Set metadata key=value (repeatable, e.g., --set-metadata team=platform)."
+        },
+        {
+          "name": "specId",
+          "type": "string",
+          "required": false,
+          "about": "Link to specification document."
+        },
+        {
+          "name": "status",
+          "type": "IssueStatus",
+          "required": false,
+          "about": "New status.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "s"
+              }
+            }
+          }
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": false,
+          "about": "New title."
+        },
+        {
+          "name": "type",
+          "type": "PathString",
+          "required": false,
+          "about": "New type path; at the CLI, a type word (`bug` is `issue/Bug`).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "t"
+              }
+            }
+          }
+        },
+        {
+          "name": "unsetMetadata",
+          "type": "[ string ]",
+          "required": false,
+          "about": "Remove metadata key (repeatable, e.g., --unset-metadata team)."
+        }
+      ],
+      "returns": "[ UpdateOutcome ]",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "update-issue",
+            "hidden": true,
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
       "path": "issue/ready",
       "operation": "ready",
       "safe": false,
@@ -2446,7 +2582,7 @@
           "name": "where",
           "type": "QueryExpr",
           "required": false,
-          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "about": "Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.",
           "metadata": {
             "extern": {
               "cli": {
@@ -2556,7 +2692,7 @@
           "name": "where",
           "type": "QueryExpr",
           "required": false,
-          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "about": "Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.",
           "metadata": {
             "extern": {
               "cli": {
@@ -2617,7 +2753,7 @@
           "name": "where",
           "type": "QueryExpr",
           "required": false,
-          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "about": "Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.",
           "metadata": {
             "extern": {
               "cli": {
@@ -3234,7 +3370,7 @@
           "name": "where",
           "type": "QueryExpr",
           "required": false,
-          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "about": "Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.",
           "metadata": {
             "extern": {
               "cli": {
@@ -3697,7 +3833,7 @@
           "name": "where",
           "type": "QueryExpr",
           "required": false,
-          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "about": "Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.",
           "metadata": {
             "extern": {
               "cli": {
@@ -3974,7 +4110,7 @@
           "name": "where",
           "type": "QueryExpr",
           "required": false,
-          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "about": "Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.",
           "metadata": {
             "extern": {
               "cli": {
@@ -4419,7 +4555,7 @@
           "name": "where",
           "type": "QueryExpr",
           "required": false,
-          "about": "Which resources. bd builds it from the filter flags (G2) and the type's default hiding.",
+          "about": "Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.",
           "metadata": {
             "extern": {
               "cli": {
@@ -4565,6 +4701,59 @@
         "extern": {
           "cli": {
             "name": "recompute-blocked",
+            "mount": "/"
+          }
+        }
+      }
+    },
+    {
+      "path": "issue/orphans",
+      "operation": "orphans",
+      "safe": false,
+      "idempotent": false,
+      "cli": "orphans",
+      "about": "Identify orphaned issues (referenced in commits but still open).",
+      "parameters": [
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false,
+          "about": "Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": {
+                  "from": "issue/Issue"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "details",
+          "type": "bool",
+          "required": false,
+          "about": "Show full commit information."
+        },
+        {
+          "name": "fix",
+          "type": "bool",
+          "required": false,
+          "about": "Close orphaned issues with confirmation.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "short": "f"
+              }
+            }
+          }
+        }
+      ],
+      "returns": "ResourcePage",
+      "metadata": {
+        "extern": {
+          "cli": {
+            "name": "orphans",
             "mount": "/"
           }
         }
