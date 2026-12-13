@@ -11,6 +11,15 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Core's requirements carry stable ids (#756).** Each of the 165 requirements the gate counts is
+  now an `[id] Title` heading under its declaration's `Requirements` section, the form the packages
+  already use (for example id `rev-opaque`, titled "A `Rev` is compared for equality only"). The id is the
+  requirement's permanent name; the title is a one-line summary; the text is unchanged. Principal's
+  `displayName` requirement moves from inside the type block to Principal's own `Requirements`
+  section, so it can carry an id. §4's fourteen store-wide guarantees stay a numbered list. No
+  obligation text changes, so no schema, OpenAPI, catalog or register change; in the extract the
+  one moved line now sits on `Principal` instead of its `displayName` member.
+
 - **BDP admits no exact-decimal type (#888, Donna 2026-12-11).** A package declaration whose type
   is, or contains, Lumen's `decimal` or `decimal128` is refused when the package is installed; an
   exact quantity travels as a string type. No package source uses either today, so no schema,

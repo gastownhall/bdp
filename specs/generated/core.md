@@ -514,6 +514,8 @@ An identity that took part in a change — a person, agent or service account. A
 
 An identity that took part in a change — a person, agent or service account.
 
+> **Normative.** `displayName` is never identity and never a matching/resolution key.
+
 ```lumen
 type Principal {
   id:           AbsoluteUri,
