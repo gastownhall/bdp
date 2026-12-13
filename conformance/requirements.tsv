@@ -21,7 +21,7 @@ a903987c586fabc2	tested	-	core.create.closed,core.put.round-trip,core.patch.read
 9bfb21bc7c8be349	tested	-	core.delete.tombstone,core.versions.pinned	-	A TOMBSTONE — the final revision [[core.lumen#delete]] mints — carries `retired:
 dedd6b1868a07318	partial	3	core.projection	nested partial members untested	`id` and `type` are present on every `ProjectedResource`; a `selector` never dro
 df3483ca4bd35fee	needs	3	-	package mounting under sys/packages	Two first path segments are reserved — `bdp` (the protocol's own fixed routes an
-dd36f9d965d6d98d	partial	1	core.write.reserved-roots	import's per-record refusal of an unsanctioned reserved-root record untested (group 4 import PR)	WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT. A `create`, `put`, `patch` 
+dd36f9d965d6d98d	partial	1	core.write.reserved-roots,a_write_under_a_reserved_root_is_refused_400_invalid_parameter	import's per-record refusal of an unsanctioned reserved-root record untested (group 4 import PR)	WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT. A `create`, `put`, `patch` 
 b1824d91c3e4f7f9	needs	2	-	the /-/ fence on the raw path	A bare `-` segment is reserved everywhere as the ACTION FENCE: in any path the s
 2265ef8250d1963d	needs	2	-	a pinned authority stays frozen	The pair (authority, type) fully qualifies a type. `authority.rev` MAY pin the d
 450d24fbd4f7afe6	needs	3	-	authority on an unversioned scope	`Authority` is a `ResourceRef`, so it FOLLOWS THE SCOPE'S REVISION MODEL: under 
@@ -113,7 +113,7 @@ af2637671aaa7e79	partial	2	core.delete.dry-run,delete_dry_run_previews_without_c
 293956022cf4a008	needs	2	-	filter and sort on computed members	`where` and `sort` may name any member of the resource as it is read, `computed`
 835508cf8f5b72b5	needs	2	-	select refused where not advertised, on enumerate	A `select` on a scope advertising [[core.lumen#EnumerateCaps]] `selector: false`
 ef812b5a2afde504	tested	-	core.versions.history,core.versions.window	-	`revisions` is a channel factory, as `enumerate` is ([[core.lumen#enumerate]]), 
-8579359c8d0ec223	partial	2	core.projection	only omit is exercised	Query-string encoding — the three fields lower to the baseline params `?include=
+8579359c8d0ec223	partial	2	core.projection	?include= and ?omit= (with and without the leading /) exercised; ?expand= untested	Query-string encoding — the three fields lower to the baseline params `?include=
 cacbfad00353edd6	needs	2	-	include and omit combined	COMBINE RULES. `include` applies first, then `omit` SUBTRACTS from the included 
 2e25c9674420349b	needs	2	-	unknown expand name is refused	An `expand` name is judged against the SCOPE, never against each resource read. 
 d17ac919e210cf48	needs	2	-	guard carried in the body envelope	Support is OPTIONAL and advertised ([[core.lumen#ScopeCapabilities]] `bodyFormSp

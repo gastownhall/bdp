@@ -149,7 +149,7 @@ export async function sortingCase({
   request,
   decoded,
   fault,
-  stdlibRoot,
+  follow,
 }) {
   requireThat(caps.core.enumerate?.sort === true, "Required server sorting capability is missing");
   // Numbers order numerically, for `enumerate` and the stdlib `query` alike: the JSON-scalar total
@@ -188,20 +188,11 @@ export async function sortingCase({
         scalar(a.id.id, b.id.id),
     )
     .map((r) => identity(r.id, scope));
-  const collected = [];
-  let after, first;
-  do {
-    const p = await invoke("query", {
-      where,
-      sort,
-      request: { limit: 2, ...(after ? { after } : {}) },
-    });
-    requireThat(Array.isArray(p.items), "Sorted query did not return Page");
-    if (!first) first = p.cursor;
-    collected.push(...p.items.map((r) => identity(r.id, scope)));
-    after = p.cursor;
-    if (collected.length > set.length) requireThat(false, "Sorted cursor repeats results");
-  } while (after);
+  // The query is sent once, two resources in the reply and the rest pulled from its channel
+  // (stdlib.lumen#query: [query-result], [query-channel]), so the order is checked across both.
+  const collected = (
+    await follow(await invoke("query", { where, sort, limit: 2 }), { name: "query" })
+  ).all.map((r) => identity(r.id, scope));
   requireThat(
     canonical(collected) === canonical(expected),
     "Query sorting/continuation order is wrong",
@@ -229,18 +220,6 @@ export async function sortingCase({
     [400],
     "invalid-parameter",
   );
-  if (first)
-    await fault(`${stdlibRoot}/query/-/call`, [400, 410, 422], undefined, {
-      method: "POST",
-      body: {
-        arguments: [
-          { name: "where", value: where },
-          { name: "sort", value: [{ field: ["id", "id"], direction: "desc" }] },
-          { name: "request", value: { after: first, limit: 2 } },
-        ],
-        idempotencyKey: "sort-cursor-test",
-      },
-    });
 }
 export async function graphCase({ stdlib, stdlibRoot, resources, scope, invoke, fault }) {
   const edge = resources.find((r) => r.body?.source?.id && r.body?.target?.id);
