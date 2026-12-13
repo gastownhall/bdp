@@ -612,8 +612,11 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 - A primitive returns its value or **faults** with an RFC 9457 `Problem` (the non-2xx body).
 - A `call` returns an `Outcome`, internally `kind`-tagged: `success` (200) · `failure` (409,
   a declared domain `E`) · `fault` (the Problem's status) · `canceled` (202-settled async).
-- Exit status: `0` ok · `3` capability-not-supported (501) · `4` a 4xx (not-found, conflict,
-  domain failure) · `5` other. The Problem/Outcome body is always emitted.
+- Exit status: `0` ok · `3` the problem code `capability-not-supported`, at whatever status it
+  comes (Core D.8 sends it as 405, never 501) · `4` any other 4xx (not-found, conflict, domain
+  failure) · `5` other, a bare 501 with no code included. The exit keys on the problem's `code`,
+  never on the status alone, and every command maps a Problem the same way: a primitive, `call`
+  and `reflect` alike. The Problem/Outcome body is always emitted.
 - **The `Outcome` kinds mapped onto those statuses**, which the list above left implicit:
   `success` → `0` · `failure` → `4` (it IS the "domain failure" that row names) ·
   `fault` → the Problem's own status, by the same mapping a pre-dispatch Problem takes, so one
