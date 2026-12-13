@@ -124,11 +124,11 @@ collection read is `GET /-/enumerate` ([core.lumen#ServiceDescriptor]).
 | `put <ref> …` | put | `PUT /{id}` | create-or-replace; `If-Match` guard; `--revive` puts over a tombstone (`?revive=true`) |
 | `update <ref> …` | patch | `PATCH /{id}` | root-addressed JSON-Patch; §6 |
 | `delete <ref>` | delete | `DELETE /{id}` | needs `--force`; tombstones; `?cascade`, `?dryRun` |
-| `revisions <ref>` | revisions | `GET /{id}/-/revisions` | history → a `Page`. The fence, **not** a bare `/revisions` suffix — ids contain slashes |
+| `revisions <ref>` | enumerate | `GET /sys/revisions/{id}/-/enumerate` | history → a `Page`. Core retired the `revisions` primitive (#946); the CLI command now reads the history mirror |
 | `call <path> …` | call | `POST /{opPath}/-/call` | one request; arguments below |
-| `pull [channel]` | pull | `GET /{channel}/-/pull` | default `sys/changes` (the changefeed); `transport` picks `page`, `jsonl` or `sse` |
-| `push <channel>` | push | `POST /{channel}/-/push` | append JSONL to a sink Channel |
-| `export` | export | `GET /-/export` | JSONL snapshot (a scope action, under the fence — `/bdp/*` is static artifacts only) |
+| `pull [channel]` | pull | `GET /{enumerator}/-/pull` | reads an enumerator; the changefeed is now opened with `GET /sys/changes/-/enumerate` (#942), and this command's `sys/changes` default moves there in a CLI follow-up; `transport` picks `page`, `jsonl` or `sse` |
+| `push <stream>` | push | `POST /{stream}/-/push` | append JSONL to a declared stream that accepts `push` |
+| `export` | enumerate | `GET /-/enumerate` | JSONL backup file. Core retired the `export` primitive (#946): the CLI enumerates the scope (or `/sys/revisions`), pulls the enumerator in `jsonl`, and frames the values with `ExportBegin`/`ExportEnd` |
 | `import` | import | `POST /-/import` | JSONL load → `ImportAck` |
 
 > **The id/action ambiguity, and how 0.2.3 settled it.** This section used to specify a

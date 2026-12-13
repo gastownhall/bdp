@@ -76,7 +76,7 @@ There is one reference world. A resource names another only through a
 keeps "which resource" and "which version" in one place instead of two.
 
 Two first path segments are reserved: `bdp` for the protocol's own routes, and
-`sys` for in-band system resources such as the changefeed at `/sys/changes`.
+`sys` for in-band system resources such as the change log at `/sys/changes`.
 
 A scope may also give a resource a second name — an alias. An alias is not a
 special operation; it is itself a resource, an [Alias](core.md#Alias) bead that
@@ -245,37 +245,38 @@ The type path is also the resource's **type**. The type is not a stored field; i
 the type's id. A filter that asks "is this an issue?" tests the path by prefix.
 
 A [BeadSchema](core.md#BeadSchema) is a type represented as a value — the form an
-operation or channel schema takes, and the form that lowers to a JSON Schema for
+operation or enumerable schema takes, and the form that lowers to a JSON Schema for
 consumers outside BDP. Writing a type down as a published definition — and
-discovering the types, operations and channels a scope installs — is the work of a
+discovering the types, operations and enumerables a scope installs — is the work of a
 stdlib profile, not Core; Core needs only the type path and the authority that
 qualifies it.
 
-## 6. Channels and the streaming model
+## 6. Enumerables and the streaming model
 
-Some resources are read as a sequence rather than a single value. A
-[Channel](core.md#Channel) is such a sequence — an event stream with a declared event
-schema, a direction, and delivery characteristics. The changefeed is the
-built-in example.
+Some resources are read as a sequence rather than a single value. An
+[Enumerable](core.md#Enumerable) is such a resource: it holds a sequence of values of one item type,
+with a retention and a finiteness. The scope itself is one (its current resources), and so are
+the history at `/sys/revisions`, the change log at `/sys/changes`, and the read side of a
+declared stream. The history and the change log each mirror the id space:
+`/sys/revisions/{id}` and `/sys/changes/{id}` hold one resource's entries.
 
-A sequence is finite or infinite: a finite one ends, and an infinite one can always
-grow. A channel declares which it is; `export` and the channels `enumerate` and
-`revisions` open are always finite. A reader consumes a sequence in one of three
-patterns, and each primitive's declared type says which it accepts. Windowed JSON
-returns one page at a time and is the floor every service offers. Bulk JSONL returns
-the whole sequence, one item per line. Live SSE follows the sequence as it grows.
-`pull` accepts all three, and the bulk backup path, `export`, is JSONL. The channel
-factories, `enumerate` and `revisions`, answer first in JSON (the first members, a
-channel holding them all from the first, and a cursor where those members stop, so the
-next `pull` looks like every later one). One [Cursor](core.md#Cursor) spans a
-channel's three patterns: page through in JSON, catch up in JSONL, then hand the same
-cursor to SSE to follow.
+[enumerate](core.md#enumerate) is the one way to read an enumerable. It takes the selection once
+(`where`, `sort`, the projection, and where to start) and answers with the first values and an
+[Enumerator](core.md#Enumerator), a read handle holding the rest, with a cursor where the first values
+stop. [pull](core.md#pull) reads an enumerator, in one of three patterns. Windowed JSON returns
+one page at a time and is the floor every service offers. Bulk JSONL returns the whole sequence,
+one item per line. Live SSE follows the sequence as it grows. One [Cursor](core.md#Cursor) spans
+the three: page through in JSON, catch up in JSONL, then hand the same cursor to SSE to follow.
 
-[pull](core.md#pull) reads a channel. [push](core.md#push) writes one — the dual of
-pull, and the channel's version of bulk import. How far back a cursor can resume
-is the channel's [Retention](core.md#Retention); below the floor, a stale cursor faults
-and the reader resyncs. The request bundle for any streaming read is a
-[ReadRequest](core.md#ReadRequest), and a windowed response is a [Page](core.md#Page).
+A sequence is finite or infinite: a finite one ends, and an infinite one can always grow. The
+scope and the history are finite; the change log is infinite. How far back a cursor can resume
+is the enumerable's [Retention](core.md#Retention): down to that floor a stored cursor resumes
+exactly, and below it a stale cursor faults and the reader resyncs. A `pull`'s input is a
+[ReadRequest](core.md#ReadRequest) (a position, a window and a pattern), and a windowed response is a
+[Page](core.md#Page).
+
+[push](core.md#push) appends to a declared stream that accepts it. The write side is not part of
+the enumerable model and awaits its own design.
 
 ## 7. Operations — call and the reply model
 
@@ -340,12 +341,12 @@ user-defined callable. A service advertises which it offers.
   provenance. Whether a retired id may be minted again is the scope's declared id
   model ([IdModel](core.md#IdModel)), not a property of `delete` — never under
   `permanent`, possibly under `reusable` (§1).
-- [show](core.md#show), [enumerate](core.md#enumerate) and [revisions](core.md#revisions) are the
-  reads — one resource, a scope's current resources (`GET /-/enumerate`, beside
-  `GET /` for discovery), and one resource's history. `enumerate`
-  and `revisions` are channel factories: they answer with the first members, a
-  channel holding them all, and a cursor where they stop, so the selection is sent once
-  and every later page is a `pull`.
+- [show](core.md#show) and [enumerate](core.md#enumerate) are the reads — one resource, and any
+  enumerable: the scope's current resources (`GET /-/enumerate`, beside `GET /` for
+  discovery), the history (`/sys/revisions[/{id}]`), or the change log
+  (`/sys/changes[/{id}]`). `enumerate` answers with the first values, an enumerator holding
+  the rest, and a cursor where they stop, so the selection is sent once and every later
+  page is a `pull`.
 
 The write operations take guards, and every guard rides the request line — a
 header or the query string — never the body, so a `put` body stays exactly the
@@ -362,8 +363,9 @@ specific revision is read with `show` under `?revision=`.
 
 ## 9. Change events and the changefeed
 
-Every store has one built-in changefeed — a channel at `/sys/changes` whose
-events are what the write operations commit. Read it with `pull`.
+A store may offer one built-in change log — an enumerable at `/sys/changes` whose
+events are what the write operations commit. Read it with `enumerate`, from a stored cursor,
+from a backup's cut, or from an ordinal.
 
 A [ChangeEvent](core.md#ChangeEvent) reports one committed change to one resource, sorted
 by lifecycle: [Created](core.md#Created), [Updated](core.md#Updated),
@@ -391,20 +393,18 @@ operation that changed nothing is still visible on the feed — its enter and le
 bracket no resource events — while a read leaves the feed untouched. These two arms
 carry no `subject`; the subject-bearing fields belong to the resource arms alone.
 
-## 10. Export and import
+## 10. Backup and import
 
-Export and the changefeed are the bulk and live faces of one thing. The feed
-streams every commit as it happens; [export](core.md#export) serialises the same
-representations as a backup.
+A backup and the change log are the bulk and live faces of one thing. The log holds every
+commit as it happens; a backup serialises the same representations.
 
-An export is JSON Lines: a begin record, one resource per line, an end record. A
-reader refuses a file that ends without the end record, so a truncated backup is
-never taken for whole. By default an export is the current state; with
-`--revisions` it is every revision in order — a true backup, from which the
-revision chain can be rebuilt. The export reads from the authoritative revision
-store, so it is a backup even when the live feed has been compacted. It is cut at
-a [Cursor](core.md#Cursor), so a consumer can resume the feed from where the backup
-ends.
+A backup is an `enumerate` of the scope (current state) or of the history (every revision in
+order — a true backup, from which the revision chain can be rebuilt), with its enumerator
+pulled in JSONL. The first answer of either read carries the change-log CUT it was taken at,
+so a consumer follows the log from where the backup ends and converges. The backup FILE is
+JSON Lines: a begin record carrying the cut, one resource per line, an end record. A reader
+refuses a file that ends without the end record, so a truncated backup is never taken for
+whole.
 
 [import](core.md#import) is the bulk write path. It replays a history file in commit
 order to rebuild the chain, or sets current state from a state file. It is not a
@@ -448,8 +448,8 @@ permanence is not among them: whether a retired id is ever reused is a scope-wid
 trait (the id model, §1), held under `permanent` and not under `reusable`.
 
 There are no fixed tiers. The floor is `show` and a readable `/sys/capabilities`;
-everything else — enumerate, the writes, pull and push, the operation calls, and export
-and import — is offered à la carte. A service advertises exactly what it offers
+everything else — enumerate, the writes, pull and push, the operation calls, and import —
+is offered à la carte. A service advertises exactly what it offers
 through discovery (its [Capabilities](core.md#Capabilities)): a primitive is supported if and
 only if it is advertised, and a
 request that needs an un-offered primitive is refused `capability-not-supported`. A

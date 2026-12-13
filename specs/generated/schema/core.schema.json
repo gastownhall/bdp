@@ -851,7 +851,7 @@
       "additionalProperties": false
     },
     "PackageMember": {
-      "description": "The abstract identity base shared by a package's three member kinds — a BeadType, an Operation, or a Channel.",
+      "description": "The abstract identity base shared by a package's three member kinds — a BeadType, an Operation, or an Enumerable.",
       "type": "object",
       "properties": {
         "packageAuthority": {
@@ -992,21 +992,25 @@
       "type": "object",
       "properties": {
         "items": {
-          "description": "The values in this window, in order (`ChangeEvent` for the changefeed).",
+          "description": "The values in this window, in order (`ChangeEvent` for the change log).",
           "type": "array",
           "items": {}
         },
         "cursor": {
-          "description": "Where the next `pull` of this sequence resumes (its `after`); opaque.",
+          "description": "Where the next read of this sequence resumes (its `after`); opaque.",
           "$ref": "#/$defs/Cursor"
         },
-        "channel": {
-          "description": "The channel holding the whole sequence from its first value, read with `pull`; on a first answer only.",
+        "enumerator": {
+          "description": "The enumerator holding the sequence from where the read started, read with `pull`; first answer only.",
           "$ref": "#/$defs/ResourceRef"
         },
         "head": {
           "description": "Caught up with an infinite sequence?",
           "type": "boolean"
+        },
+        "cut": {
+          "description": "The change-log position this read was taken at; on the first answer over the scope or the history.",
+          "$ref": "#/$defs/Cursor"
         }
       },
       "required": [
@@ -1015,27 +1019,31 @@
       "additionalProperties": false
     },
     "ResourcePage": {
-      "description": "A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.",
+      "description": "A `Page` of (possibly projected) representations — what `enumerate` of the scope or history answers.",
       "type": "object",
       "properties": {
         "items": {
-          "description": "The values in this window, in order (`ChangeEvent` for the changefeed).",
+          "description": "The values in this window, in order (`ChangeEvent` for the change log).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/ProjectedResource"
           }
         },
         "cursor": {
-          "description": "Where the next `pull` of this sequence resumes (its `after`); opaque.",
+          "description": "Where the next read of this sequence resumes (its `after`); opaque.",
           "$ref": "#/$defs/Cursor"
         },
-        "channel": {
-          "description": "The channel holding the whole sequence from its first value, read with `pull`; on a first answer only.",
+        "enumerator": {
+          "description": "The enumerator holding the sequence from where the read started, read with `pull`; first answer only.",
           "$ref": "#/$defs/ResourceRef"
         },
         "head": {
           "description": "Caught up with an infinite sequence?",
           "type": "boolean"
+        },
+        "cut": {
+          "description": "The change-log position this read was taken at; on the first answer over the scope or the history.",
+          "$ref": "#/$defs/Cursor"
         }
       },
       "required": [
@@ -1052,16 +1060,12 @@
       ]
     },
     "ReadRequest": {
-      "description": "The input to a primitive that returns a sequence — where to resume, how much, the pattern, and shaping.",
+      "description": "The input to `pull` — where to resume, how much, and the pattern.",
       "type": "object",
       "properties": {
         "after": {
           "description": "Resume at an opaque cursor (exact).",
           "$ref": "#/$defs/Cursor"
-        },
-        "from": {
-          "description": "Start at a known ordinal (xor `after`).",
-          "$ref": "#/$defs/Ordinal"
         },
         "limit": {
           "description": "Cap the window size.",
@@ -1070,24 +1074,16 @@
         "transport": {
           "description": "The pattern `pull` answers in (`page`/`jsonl`/`sse`); no other read takes one.",
           "$ref": "#/$defs/Transport"
-        },
-        "filter": {
-          "description": "Filter the stream.",
-          "$ref": "#/$defs/Filter"
-        },
-        "select": {
-          "description": "Project each event.",
-          "$ref": "#/$defs/selector"
         }
       },
       "additionalProperties": false
     },
     "Cursor": {
-      "description": "Opaque, transport-independent resume token, bound to one stream and the selection it came from; refused elsewhere.",
+      "description": "Opaque, transport-independent resume token, bound to one enumerable and the selection it came from; refused elsewhere.",
       "type": "string"
     },
     "Ordinal": {
-      "description": "An event's position in its stream; monotone within one Channel.",
+      "description": "A value's position in its sequence; monotone within one enumerable.",
       "type": "integer"
     },
     "PushEvent": {
@@ -1095,11 +1091,11 @@
       "type": "object",
       "properties": {
         "ordinal": {
-          "description": "The pusher-assigned position, for a keyed (idempotent) append; absent, the channel assigns one.",
+          "description": "The pusher-assigned position, for a keyed (idempotent) append; absent, the stream assigns one.",
           "$ref": "#/$defs/Ordinal"
         },
         "body": {
-          "description": "The event payload — the channel's `pushSchema` type."
+          "description": "The event payload — of the type the stream accepts."
         }
       },
       "required": [
@@ -1123,7 +1119,7 @@
           }
         },
         "credit": {
-          "description": "How many more events the channel will accept right now (admission credit); `0` means hold and retry.",
+          "description": "How many more events the stream will accept right now (admission credit); `0` means hold and retry.",
           "type": "integer"
         },
         "retryAfter": {
@@ -1181,8 +1177,8 @@
         "propertyName": "kind"
       }
     },
-    "Channel": {
-      "description": "A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics.",
+    "Enumerable": {
+      "description": "An enumerable descriptor bead body — its item schema, retention and finiteness.",
       "type": "object",
       "properties": {
         "packageAuthority": {
@@ -1197,44 +1193,35 @@
           "description": "What the member is and does, for a reader.",
           "$ref": "#/$defs/Markdown"
         },
-        "pushSchema": {
-          "description": "What `push` accepts; null on a source (pull-only).",
+        "itemSchema": {
+          "description": "The type of each item.",
           "$ref": "#/$defs/BeadSchema"
-        },
-        "pullSchema": {
-          "description": "What `pull` delivers; null on a sink (push-only).",
-          "$ref": "#/$defs/BeadSchema"
-        },
-        "direction": {
-          "description": "The advertised facet — source · sink · duplex.",
-          "enum": [
-            "source",
-            "sink",
-            "duplex"
-          ]
         },
         "retention": {
           "description": "How far back a cursor can resume.",
           "$ref": "#/$defs/Retention"
         },
-        "cardinality": {
-          "description": "Delivery cardinality — single or broadcast.",
-          "enum": [
-            "single",
-            "broadcast"
-          ]
-        },
         "finite": {
-          "description": "True when the channel ends after a last value; absent or false, it is infinite.",
+          "description": "True when the sequence ends after a last value; absent or false, it is infinite.",
           "type": "boolean"
         }
       },
       "required": [
         "memberName",
-        "direction",
-        "retention",
-        "cardinality"
+        "itemSchema",
+        "retention"
       ],
+      "additionalProperties": false
+    },
+    "Enumerator": {
+      "description": "A read handle — the descriptor of an enumerator `enumerate` or an operation opened.",
+      "type": "object",
+      "properties": {
+        "finite": {
+          "description": "True when the enumerator ends after a last value; absent or false, it is infinite.",
+          "type": "boolean"
+        }
+      },
       "additionalProperties": false
     },
     "Retention": {
@@ -1582,7 +1569,7 @@
         "limit-exceeded",
         "rate-limited",
         "capability-not-supported",
-        "channel-not-pullable",
+        "not-enumerable",
         "channel-not-pushable",
         "temporarily-unavailable"
       ]
@@ -2463,7 +2450,7 @@
       }
     },
     "ExportRecord": {
-      "description": "One line of an export.",
+      "description": "One line of a backup file.",
       "oneOf": [
         {
           "$ref": "#/$defs/ExportBegin"
@@ -2477,7 +2464,7 @@
       ]
     },
     "ExportBegin": {
-      "description": "The opening line — the Scope and the cursor the export was cut at (where a consumer resumes the changefeed).",
+      "description": "The opening line — the Scope and the cut the backup was taken at (where a consumer follows the change log from).",
       "type": "object",
       "properties": {
         "kind": {
@@ -2485,11 +2472,11 @@
           "const": "export-begin"
         },
         "scope": {
-          "description": "The scope this export covers.",
+          "description": "The scope this backup covers.",
           "$ref": "#/$defs/AbsoluteHttpUrl"
         },
         "cursor": {
-          "description": "The cut the export was taken at — where a consumer resumes the changefeed.",
+          "description": "The cut the backup was taken at (the read's `cut`) — where a consumer follows the change log from.",
           "$ref": "#/$defs/Cursor"
         },
         "filtered": {
@@ -2791,7 +2778,7 @@
           "$ref": "#/$defs/AbsoluteHttpUrl"
         },
         "changes": {
-          "description": "`changes` (BDP extension relation `tag:bdp.dev,2026:rel/changes`) — the scope's changefeed Channel (`/sys/changes`).",
+          "description": "`changes` (BDP extension relation `tag:bdp.dev,2026:rel/changes`) — the scope's change log (`/sys/changes`).",
           "$ref": "#/$defs/AbsoluteHttpUrl"
         }
       },
@@ -2829,7 +2816,7 @@
           "$ref": "#/$defs/EnumerateCaps"
         },
         "pull": {
-          "description": "Present iff the `pull` OPERATION is offered — this advertises the operation, not a channel inventory.",
+          "description": "Present iff the `pull` OPERATION is offered — this advertises the operation, not an enumerator inventory.",
           "$ref": "#/$defs/PullCaps"
         },
         "create": {
@@ -2847,14 +2834,6 @@
         "delete": {
           "description": "Present iff `delete` is offered. See [[core.lumen#DeleteCaps]].",
           "$ref": "#/$defs/DeleteCaps"
-        },
-        "revisions": {
-          "description": "Present iff prior revisions are addressable (`revisions`); offered only by a `versioned` scope.",
-          "$ref": "#/$defs/RevisionsCaps"
-        },
-        "export": {
-          "description": "Present iff `export` is offered. See [[core.lumen#ExportCaps]].",
-          "$ref": "#/$defs/ExportCaps"
         },
         "import": {
           "description": "Present iff `import` is offered. See [[core.lumen#ImportCaps]].",
@@ -2980,13 +2959,23 @@
         "maxLimit": {
           "description": "The maximum page size, when capped.",
           "type": "integer"
+        },
+        "changes": {
+          "description": "Whether the change log (`/sys/changes` and its mirrors) can be enumerated.",
+          "type": "boolean"
+        },
+        "revisions": {
+          "description": "Whether the history (`/sys/revisions` and its mirrors) can be enumerated; `versioned` only.",
+          "type": "boolean"
         }
       },
       "required": [
         "conditions",
         "selector",
         "sort",
-        "compactFilter"
+        "compactFilter",
+        "changes",
+        "revisions"
       ],
       "additionalProperties": false
     },
@@ -3005,7 +2994,7 @@
       ]
     },
     "PullCaps": {
-      "description": "Limits advertised for `pull` (the changefeed and declared streams).",
+      "description": "Limits advertised for `pull` (the enumerators `enumerate` and operations open).",
       "type": "object",
       "properties": {
         "sse": {
@@ -3015,21 +3004,11 @@
         "jsonl": {
           "description": "Whether bulk `jsonl` transport is offered.",
           "type": "boolean"
-        },
-        "filter": {
-          "description": "Whether a `where` filter is honored on the stream.",
-          "type": "boolean"
-        },
-        "selector": {
-          "description": "Whether a `select` projection is honored on each item.",
-          "type": "boolean"
         }
       },
       "required": [
         "sse",
-        "jsonl",
-        "filter",
-        "selector"
+        "jsonl"
       ],
       "additionalProperties": false
     },
@@ -3136,39 +3115,6 @@
       ],
       "additionalProperties": false
     },
-    "RevisionsCaps": {
-      "description": "Limits advertised for `revisions`; present only on a `versioned` scope (prior revisions are addressable).",
-      "type": "object",
-      "properties": {
-        "selector": {
-          "description": "Whether a `select` projection is honored on `revisions`.",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "selector"
-      ],
-      "additionalProperties": false
-    },
-    "ExportCaps": {
-      "description": "Limits advertised for `export`.",
-      "type": "object",
-      "properties": {
-        "revisions": {
-          "description": "Whether the export can include prior revisions (history), not only the current state.",
-          "type": "boolean"
-        },
-        "selector": {
-          "description": "Whether a `select` projection is honored on the export — advertised per-op, as the other reads advertise their own.",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "revisions",
-        "selector"
-      ],
-      "additionalProperties": false
-    },
     "ImportCaps": {
       "description": "Limits advertised for `import`.",
       "type": "object",
@@ -3196,7 +3142,7 @@
           "type": "integer"
         },
         "window": {
-          "description": "The admission window — how many events the channel will take before backpressure, when bounded.",
+          "description": "The admission window — how many events a stream will take before backpressure, when bounded.",
           "type": "integer"
         }
       },

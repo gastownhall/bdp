@@ -18,9 +18,9 @@ out_path = sys.argv[2] if len(sys.argv) > 2 else None
 # route table (Appendix D §13.1): operationId -> literal path template
 ROUTES = {
     "show": "/{id}", "create": "/-/create", "put": "/{id}", "patch": "/{id}",
-    "delete": "/{id}", "enumerate": "/-/enumerate", "revisions": "/{id}/-/revisions",
+    "delete": "/{id}", "enumerate": "/-/enumerate",
     "call": "/{opPath}/-/call", "cancel": "/{asyncResultId}/-/cancel",
-    "pull": "/{channel}/-/pull", "push": "/{channel}/-/push", "export": "/-/export", "import": "/-/import",
+    "pull": "/{enumerator}/-/pull", "push": "/{stream}/-/push", "import": "/-/import",
 }
 
 def split_top(s, sep=','):
