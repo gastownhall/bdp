@@ -125,18 +125,32 @@ def build_operation(opid, hint, desc):
     if hint.get("tags"):
         op["tags"] = hint["tags"]
     # parameters
+    # Two inputs may share one carrier: `put`'s `ifRevision` (`If-Match: "<Rev>"`) and
+    # `ifPresent` (`If-Match: *`) are both the `If-Match` header. OpenAPI identifies a parameter by
+    # its name and location, so they publish as ONE parameter whose schema admits either value.
     params = []
+    by_carrier = {}
     for key, p in (hint.get("params") or {}).items():
         if not isinstance(p, dict):
             continue
         where, value, extra = param_schema(p.get("schema"))
-        params.append({
-            "name": p.get("name", key),
-            "in": p.get("in", "query"),
+        name, loc = p.get("name", key), p.get("in", "query")
+        prior = by_carrier.get((name, loc))
+        if prior is not None:
+            if where != "schema" or "schema" not in prior or extra:
+                raise SystemExit(f"{opid}: {name} ({loc}) is declared twice and cannot be merged")
+            prior["schema"] = {"anyOf": prior["schema"].get("anyOf", [prior["schema"]]) + [value]}
+            prior["required"] = prior["required"] and bool(p.get("required", False))
+            continue
+        param = {
+            "name": name,
+            "in": loc,
             "required": bool(p.get("required", False)),
             where: value,
             **extra,
-        })
+        }
+        by_carrier[(name, loc)] = param
+        params.append(param)
     if params:
         op["parameters"] = params
     # request body

@@ -1285,6 +1285,25 @@ impl<S: BdpScope> Server<S> {
         // GUARDS RIDE THE REQUEST LINE, never the body. Read them here: before this, `do_put`
         // read no headers at all, so an `If-Match` was accepted and ignored and the client got a
         // `200` believing it held a concurrency guard.
+        //
+        // `If-Match: *` is the replace-if-present guard (`ifPresent`), not a revision. This scope
+        // advertises `ifPresent: false`, so it refuses `*` rather than comparing it as a `Rev`,
+        // which would fault `revision-mismatch` on a resource that is there. And `If-Match` with
+        // `If-None-Match: *` asks for a resource that both is and is not there: `400`.
+        if is_star(req.header("if-match")) {
+            return unadvertised(
+                "put",
+                "ifPresent",
+                "this scope advertises `ifPresent: false`; retry without `If-Match: *`",
+            );
+        }
+        if req.header("if-match").is_some() && is_star(req.header("if-none-match")) {
+            return unadvertised(
+                "put",
+                "ifRevision",
+                "`If-Match` and `If-None-Match: *` contradict each other; send one",
+            );
+        }
         let guards = p::Guards {
             if_revision: req.header("if-match").map(|s| p::Rev(std::sync::Arc::from(s))),
             // `If-None-Match: *` is the only form that means "apply only if absent". Any other
@@ -1404,6 +1423,10 @@ impl<S: BdpScope> Server<S> {
         if let Some(refusal) = self.reserved_root_refusal("patch", id_seg, true) {
             return refusal;
         }
+        // `If-Match: *` (`ifPresent`) is a `put` guard only; `patch` reads `If-Match` as a revision.
+        if is_star(req.header("if-match")) {
+            return unadvertised("patch", "ifPresent", "patch defines no `ifPresent` guard: `If-Match: *` is a put guard");
+        }
         let target = resource_id_from(id_seg, None);
         let patch = p::JsonPatch(p::RawJson(bytes::Bytes::copy_from_slice(&req.body)));
         let if_rev = req.header("if-match").map(|s| p::Rev(std::sync::Arc::from(s)));
@@ -1445,6 +1468,10 @@ impl<S: BdpScope> Server<S> {
         }
         if let Some(refusal) = self.reserved_root_refusal("delete", id_seg, true) {
             return refusal;
+        }
+        // `If-Match: *` (`ifPresent`) is a `put` guard only; `delete` reads `If-Match` as a revision.
+        if is_star(req.header("if-match")) {
+            return unadvertised("delete", "ifPresent", "delete defines no `ifPresent` guard: `If-Match: *` is a put guard");
         }
         let target = resource_id_from(id_seg, None);
         let if_rev = req.header("if-match").map(|s| p::Rev(std::sync::Arc::from(s)));
@@ -1833,6 +1860,11 @@ fn parse_sort(req: &HttpRequest) -> Result<Vec<p::SortKey>, HttpResponse> {
 ///
 /// `capability` carries `<op>.<field>` so the member names the flag a caller can look up in
 /// discovery, the same key shape the gate's `required_caps_fields()` uses.
+/// Whether a header carries the bare `*` of `If-Match: *` / `If-None-Match: *`.
+fn is_star(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "*")
+}
+
 fn unadvertised(op: &str, field: &str, detail: &str) -> HttpResponse {
     problem_response(&p::BdpError::InvalidParameter {
         capability: format!("{op}.{field}"),

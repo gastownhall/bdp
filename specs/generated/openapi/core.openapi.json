@@ -126,7 +126,14 @@
             "in": "header",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/Rev"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Rev"
+                },
+                {
+                  "const": "*"
+                }
+              ]
             }
           },
           {
@@ -4124,6 +4131,10 @@
             "description": "Whether the `ifAbsent` (If-None-Match: *) create-if-absent guard is honored.",
             "type": "boolean"
           },
+          "ifPresent": {
+            "description": "Whether the `ifPresent` (If-Match: *) replace-if-present guard is honored.",
+            "type": "boolean"
+          },
           "precondition": {
             "description": "Whether the `?precondition=` state guard is honored.",
             "type": "boolean"
@@ -4136,6 +4147,7 @@
         "required": [
           "ifRevision",
           "ifAbsent",
+          "ifPresent",
           "precondition",
           "revive"
         ],

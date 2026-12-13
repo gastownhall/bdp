@@ -2620,7 +2620,13 @@ mod tests {
         // 164 -> 165: BDP admits no exact-decimal type; a package declaring `decimal` or
         // `decimal128` is refused when installed (#888): +1, counted, not yet registered. The
         // denominator is unchanged.
-        const OBLIGATIONS: usize = 165;
+        //
+        // 165 -> 166: `put` carries a replace-if-present guard, `If-Match: *`, which faults
+        // `precondition-failed` (412) on an absent or retired id; `If-Match: "<Rev>"` on an id that
+        // never held a revision is `412`, never `404` (Donna, 2026-12-13): +1, counted, not yet
+        // registered. The WRITE GUARDS requirement is reworded to name four guards, and its
+        // register row is re-keyed. The denominator is unchanged.
+        const OBLIGATIONS: usize = 166;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

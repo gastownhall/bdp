@@ -2367,7 +2367,7 @@ So `GET /` is free to be the discovery signpost, and nothing collides with an id
 | show | `GET` | `/{id}` | `?include=`/`?omit=`/`?expand=` (or `?select=`) projection; `?revision=` time-travel |
 | enumerate | `GET` | `/-/enumerate` | enumerate the scope → a `Page` (the first resources, the channel holding them all, and where they stop) |
 | create | `POST` | `/-/create` | body = the rep (`body: any`); fail-if-exists → `identity-taken` |
-| put | `PUT` | `/{id}` | `If-Match` (OCC) · `If-None-Match: *` (create-if-absent) · `?precondition=` (state guard) |
+| put | `PUT` | `/{id}` | `If-Match` (OCC) · `If-None-Match: *` (create-if-absent) · `If-Match: *` (replace-if-present) · `?precondition=` (state guard) |
 | patch | `PATCH` | `/{id}` | `json-patch+json` body · `If-Match` · `?precondition=` |
 | delete | `DELETE` | `/{id}` | `If-Match` · `?precondition=` |
 | revisions | `GET` | `/{id}/-/revisions` | the resource's history → `Page` |
@@ -2536,6 +2536,11 @@ openapi:
       name: If-None-Match
       schema: "\"*\""
       required: false
+    ifPresent:
+      in: header
+      name: If-Match
+      schema: "\"*\""
+      required: false
     precondition:
       in: query
       name: precondition
@@ -2576,6 +2581,8 @@ idempotent command put(
       Create-if-absent guard → `If-None-Match: *`. Apply only if no resource exists at the id; else
       `identity-taken` (409).
     ifAbsent?:   bool,
+    ---: Replace-if-present guard → `If-Match: *`. Apply only if a live resource is there; else `412`.
+    ifPresent?:  bool,
     ---: State guard → `?precondition=`.
     precondition?: Filter,
     ---: Bring a deleted resource back → `?revive=true`. On a live or unused id, an ordinary `put`.
@@ -2587,7 +2594,7 @@ idempotent command put(
 - `precondition` — State guard → `?precondition=`. Apply only if the current resource satisfies this Filter; else `precondition-failed`. Rides the query string, not the body.
 
 Note: a separate id proposal was folded into the `resource` ref. The guards
-(ifRevision/ifAbsent/precondition) are request metadata — headers and the query
+(ifRevision/ifAbsent/ifPresent/precondition) are request metadata — headers and the query
 string — so the body is only ever the resource. See the guard rule above.
 
 Whether a write "changes nothing" is decided as [[core.lumen#Rev]] states: the
@@ -2611,13 +2618,15 @@ representation is equal as a JSON value to the current one. Stored bytes never d
   silently obeyed-then-dropped.
 - WRITE GUARDS ARE PRECONDITIONS, NEVER BODY. A guard rides the request line (a header or the
   query string), never the payload — so a `put` body stays exactly the resource representation and
-  a `patch` body stays exactly the JSON Patch, unwrapped and correctly typed. Three guards,
-  carried by `put`, `patch` and `delete` (`put` also carries the second): (1) `ifRevision` →
-  `If-Match: "<Rev>"` (the `Rev` as a double-quoted strong entity-tag, RFC 9110 §8.8.3), the
+  a `patch` body stays exactly the JSON Patch, unwrapped and correctly typed. Four guards,
+  carried by `put`, `patch` and `delete` (`put` alone also carries the second and third): (1)
+  `ifRevision` → `If-Match: "<Rev>"` (the `Rev` as a double-quoted strong entity-tag, RFC 9110 §8.8.3), the
   optimistic-concurrency / revision guard — a stale value makes no change and faults
   `revision-mismatch` (412); (2) `ifAbsent` → `If-None-Match: *`, create-if-absent — the write
   applies only if nothing is there, else faults `identity-taken` (409 — the same status as a
-  `create` collision, so a client has one id-taken handler) (`put` only); (3) `precondition` →
+  `create` collision, so a client has one id-taken handler) (`put` only); (3) `ifPresent` →
+  `If-Match: *`, replace-if-present — the write applies only if a live resource is there, else
+  faults `precondition-failed` (412) (`put` only); (4) `precondition` →
   `?precondition=<Filter>`, a STATE guard — the write applies only if the current resource
   satisfies the Filter, else faults `precondition-failed` (412). The state guard is the same
   flat-AND [[core.lumen#Filter]] grammar `enumerate` uses, projected onto the query string exactly like
@@ -2630,6 +2639,18 @@ representation is equal as a JSON value to the current one. Stored bytes never d
   spill rejects an over-budget guard with `request-too-large`. See Appendix D. There is no
   revision-keyed read cursor: streaming reads resume by `after` (Cursor) xor `from` (Ordinal); a
   specific revision is read by `show` under `?revision=`.
+- PRESENCE GUARDS. Together `ifAbsent` and `ifPresent` let a `put` say which of its two effects
+  it means: with neither it is an upsert, with `If-None-Match: *` it only creates, and with
+  `If-Match: *` it only replaces. `If-Match: *` is satisfied by a live resource and by nothing
+  else: on an id never used, or one whose current revision is a tombstone, it faults
+  `precondition-failed` (412) and writes nothing, so a `put` under it never creates and never
+  revives, `revive` or not. `If-Match: "<Rev>"` on an id that has never held a revision faults
+  `revision-mismatch` (412), never `404`: there is no current revision for it to match. A request
+  carrying both `If-Match` and `If-None-Match: *` asks for contradictory states and faults `400`
+  (`invalid-parameter`). `ifPresent` is a `put` guard only: `patch` and `delete` read `If-Match`
+  as a revision and refuse `*` with `400` (`invalid-parameter`). A scope offering it advertises
+  [[core.lumen#PutCaps]] `ifPresent: true`; one advertising `false` refuses `If-Match: *` with
+  `400` (`invalid-parameter`).
 - REVIVE. `revive` (`?revive=true`, CLI `--revive`) brings a deleted resource back. On a deleted
   id, `put` with `revive` mints a new live revision continuing the same history: the tombstone's
   revision is its `previousRevision`, and its `inception` is `revive`. Without `revive`, a `put`
@@ -4299,6 +4320,8 @@ type PutCaps {
   ---: |
     Whether the `ifAbsent` (If-None-Match: *) create-if-absent guard is honored.
   ifAbsent:     bool,
+  ---: Whether the `ifPresent` (If-Match: *) replace-if-present guard is honored.
+  ifPresent:    bool,
   ---: Whether the `?precondition=` state guard is honored.
   precondition: bool,
   ---: Whether `revive` (`?revive=true`) is honored, bringing a deleted resource back.
@@ -4704,6 +4727,7 @@ the JSON Patch. Four guards:
 | `create` | fail-if-exists is create's nature | `identity-taken` (409) |
 | `If-Match: "<Rev>"` | revision / OCC guard (put/patch/delete). `<Rev>` in any header is the double-quoted strong entity-tag (RFC 9110 §8.8.3). | stale ⇒ `revision-mismatch` (412) |
 | `If-None-Match: *` | create-if-absent (put) | present ⇒ `identity-taken` (409 — one id-taken status, shared with create) |
+| `If-Match: *` | replace-if-present (put) | absent or retired ⇒ `precondition-failed` (412) |
 | `?precondition=<Filter>` | STATE guard (put/patch/delete): the current resource must satisfy the flat-AND [[core.lumen#Filter]] (the same grammar `enumerate`'s `where` uses, projected onto the query string) | fails ⇒ `precondition-failed` (412) |
 
 A `precondition` too large for the URL budget MAY spill to an OPTIONAL, advertised
@@ -4830,8 +4854,9 @@ The body is the value alone; the context rides in the headers.
 
 - **409** — call → a declared failure (ruled); any id collision — `create` fail-if-exists OR
   `put` + `If-None-Match: *` (`identity-taken`); also some Problems
-- **412** — a failed guard on put / patch / delete — a stale `If-Match` (`revision-mismatch`)
-  or a `precondition` the resource does not satisfy (`precondition-failed`). A
+- **412** — a failed guard on put / patch / delete — a stale `If-Match` (`revision-mismatch`),
+  an `If-Match: *` with no live resource (`precondition-failed`), or a `precondition` the
+  resource does not satisfy (`precondition-failed`). A
   present `If-None-Match: *` collision is NOT 412: it is `identity-taken` (409).
 - **413** — CLIENT-REACTIVE, never origin-declared (`request-too-large`): a request refused as too
   large. NO operation declares it — ruling D undeclared it from `put`/`patch`/`delete` —

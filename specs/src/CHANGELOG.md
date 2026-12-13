@@ -11,6 +11,16 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **`put` can refuse to create: `If-Match: *` (Donna, 2026-12-13).** A new `put` guard, `ifPresent`,
+  carried as `If-Match: *`, applies the write only if a live resource is at the id; on an unused or
+  deleted id it faults `precondition-failed` (412) and writes nothing, so it never creates and
+  never revives. With `If-None-Match: *` (create only) and no guard (upsert), a `put` can now say
+  which effect it means. `If-Match: "<Rev>"` on an id that never held a revision is `412`, never
+  `404`; `If-Match` with `If-None-Match: *` is `400`; and `patch` and `delete` refuse `If-Match: *`
+  with `400`. `PutCaps` gains a required `ifPresent`, so every capability document must now say
+  whether the guard is honored. OpenAPI publishes `put`'s `If-Match` as one header admitting a
+  `Rev` or `*`. One new Core requirement; the WRITE GUARDS requirement now names four guards.
+
 - **A package catalog exports its bead types, with `refines`, `abstract` and their metadata.** The
   generated `*.callables.json` `types` list used to hold only records with CLI hints, so `issue`
   carried `Issue` and none of its 13 subtypes. It now also holds every bead type (a record whose

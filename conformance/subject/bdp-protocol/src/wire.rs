@@ -965,6 +965,7 @@ pub struct WirePutCaps {
     #[serde(rename = "ifRevision", default)] pub if_match: bool,
     #[serde(default)] pub precondition: bool,
     #[serde(rename = "ifAbsent", default)] pub if_absent: bool,
+    #[serde(rename = "ifPresent", default)] pub if_present: bool,
     #[serde(default)] pub revive: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1088,7 +1089,7 @@ impl WireCoreCapabilities {
                         idempotency_key: x.idempotency_key,
                     })
                 }
-                C::Put(x) => w.put = Some(WirePutCaps { if_match: x.if_match, if_absent: x.if_absent, precondition: false, revive: false }),
+                C::Put(x) => w.put = Some(WirePutCaps { if_match: x.if_match, if_absent: x.if_absent, if_present: false, precondition: false, revive: false }),
                 C::Patch(x) => w.patch = Some(WirePatchCaps { if_match: x.if_match, precondition: false }),
                 C::Delete(x) => w.delete = Some(WireDeleteCaps {
                     if_match: x.if_match,
