@@ -15,6 +15,7 @@
     "core.discovery.permanent",
     "core.discovery.versioned",
     "core.discovery.writes",
-    "core.enumerate.json-only"
+    "core.enumerate.json-only",
+    "core.write.reserved-roots"
   ]
 }

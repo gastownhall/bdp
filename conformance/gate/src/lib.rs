@@ -3383,7 +3383,12 @@ mod tests {
         //
         // 33 -> 34: `intrinsic_not_pinnable`, the 400 for a pinned read or `revisions` of an
         // Intrinsic resource (#695). A REGISTERED code.
-        const DIRECT_SITES: usize = 34;
+        //
+        // 34 -> 35: `refuse_reserved_root`, the one literal site for every client write under a
+        // reserved root (`sys`, `bdp`) nothing sanctions -- `create`'s `requestedId`, `put`,
+        // `patch`, `delete` and each `apply` member (core.lumen#PathString, #925). `(400,
+        // "invalid-parameter")`, a REGISTERED code.
+        const DIRECT_SITES: usize = 35;
         assert!(
             sites.len() == DIRECT_SITES,
             "the direct-producer scan found {} `problem_body` sites, expected {DIRECT_SITES}. {} \
