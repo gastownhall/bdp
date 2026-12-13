@@ -792,8 +792,8 @@ loss. Sidebar at §Open/deferred `ListCaps.sort`.
 **A-002 — `issues.delete` is a batch/collection custom method; BDP `delete` is per-id.** _Axis 3 (CLI
 shape). Severity: degrades (ergonomic). Disposition: stdlib `batch` + CLI facade._ beads 1.3.4
 `POST /v0/beads/issues:delete` deletes many ids in one call (`bd delete <id...>`, `--from-file`); BDP
-`delete` is single-id. Multi-id delete maps to stdlib `batch` over `delete`, and the `bdp delete` CLI can
-accept multiple ids and fan out. Cascade/dry-run parity (`bd delete --cascade/--dry-run`) is separately
+`delete` is single-id. Multi-id delete maps to stdlib `deleteMany`, one call for all the ids; the CLI never
+fans it out to one `delete` per id, and refuses the multi-id form on a scope without `deleteMany`. Cascade/dry-run parity (`bd delete --cascade/--dry-run`) is separately
 covered by the in-flight #515 delete-referential-integrity change. Resolved at stdlib/CLI level, not a core
 gap. _(Revisit in the stdlib phase.)_
 
