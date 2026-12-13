@@ -261,8 +261,9 @@ const capabilityRecords = {
     compactFilter: "bool",
     "matchModes?": "matchModes",
     "maxLimit?": "bound",
+    "streams?": "streams",
   }, // core.lumen.md#EnumerateCaps
-  pull: { sse: "bool", jsonl: "bool", filter: "bool", selector: "bool" }, // core.lumen.md#PullCaps
+  pull: { sse: "bool", jsonl: "bool" }, // core.lumen.md#PullCaps
   create: { serverAllocatesId: "bool", clientProposedId: "bool", idempotencyKey: "bool" }, // core.lumen.md#CreateCaps
   put: { ifRevision: "bool", ifAbsent: "bool", precondition: "bool", revive: "bool" }, // core.lumen.md#PutCaps
   patch: { ifRevision: "bool", precondition: "bool" }, // core.lumen.md#PatchCaps
@@ -308,6 +309,12 @@ export function capabilities(value) {
             v.every((k) => conditionKinds.includes(k)),
           "Invalid enumerate condition advertisement",
         );
+      // core.lumen.md#StreamCaps: what an `enumerate` of a Stream honours.
+      if (kind === "streams") {
+        record(v, ["filter", "selector"], ["filter", "selector"]);
+        boolean(v.filter);
+        boolean(v.selector);
+      }
       // core.lumen.md#EnumerateCaps `matchModes`: the `matches` modes the scope honours.
       if (kind === "matchModes")
         requireThat(
@@ -369,27 +376,23 @@ export function capabilities(value) {
   if (value.packs !== undefined) requireThat(object(value.packs), "Packs must be a record");
   return value;
 }
-// core.lumen.md#Page. A window of a FINITE sequence (`enumerate`, `revisions`, the `pull` of a channel
-// they open) ends where it carries no `cursor`; an infinite one always carries one, with `head: true`
-// once caught up. `channel` appears only on a first answer (`opening`), naming the channel by its
-// `ref<Channel>`, which is a resource id (core.lumen.md#ref).
-export function page(value, { finite = false, opening = false } = {}) {
-  record(value, ["items", "cursor", "channel", "head"], ["items"]);
+// core.lumen.md#Page. A window of a FINITE sequence (`enumerate` of the scope, `revisions`, a `pull`
+// of the cursors they answer) ends where it carries no `next`; an infinite one always carries one,
+// with `head: true` once caught up. `next` is a Cursor: an absolute URL the service minted
+// (core.lumen.md#Cursor).
+export function page(value, { finite = false } = {}) {
+  record(value, ["items", "next", "head"], ["items"]);
   requireThat(Array.isArray(value.items), "Page items must be an array");
   if (value.head !== undefined) boolean(value.head);
-  if (value.cursor !== undefined && value.cursor !== null) string(value.cursor);
-  if (value.channel !== undefined) {
-    requireThat(opening, "Only a first answer names a channel");
-    reference(value.channel);
+  if (value.next !== undefined && value.next !== null) {
+    string(value.next);
+    requireThat(/^https?:\/\//.test(value.next), "A cursor is an absolute URL");
   }
   if (finite)
-    requireThat(
-      value.cursor !== null,
-      "The end of a finite sequence is an absent cursor, not null",
-    );
+    requireThat(value.next !== null, "The end of a finite sequence is an absent next, not null");
   else
     requireThat(
-      value.head === true || typeof value.cursor === "string",
+      value.head === true || typeof value.next === "string",
       "Nonterminal Page needs a continuation cursor",
     );
 }
@@ -438,7 +441,7 @@ export function reply(value, status = 200) {
 }
 // The fixed type paths the core authority gives a package's member kinds (core.lumen.md#Authority): no
 // `core/` prefix, and a relationship type beneath `beadtype`.
-export const memberTypes = ["beadtype", "beadtype/relationship-type", "operation", "channel"];
+export const memberTypes = ["beadtype", "beadtype/relationship-type", "operation", "stream"];
 const memberIdentity = ["packageAuthority", "memberName", "about"];
 // The annotations Core gives a declaration (#881): `about` is Markdown text, `metadata` an open
 // Metadata object (core.lumen.md#Metadata).
@@ -559,27 +562,17 @@ export function descriptor(value) {
       );
     }
   }
-  if (kind === "channel") {
-    // Channel (core.lumen.md#Channel).
+  if (kind === "stream") {
+    // Stream (core.lumen.md#Stream).
     record(
       body,
-      [...memberIdentity, "pushSchema", "pullSchema", "direction", "retention", "cardinality"],
-      ["memberName", "direction", "retention", "cardinality"],
+      [...memberIdentity, "itemSchema", "retention", "finite", "delivery"],
+      ["memberName", "itemSchema", "retention"],
     );
-    requireThat(["source", "sink", "duplex"].includes(body.direction), "Invalid channel direction");
-    requireThat(["single", "broadcast"].includes(body.cardinality), "Invalid channel cardinality");
-    const push = body.pushSchema != null,
-      pull = body.pullSchema != null;
-    if (push) beadSchema(body.pushSchema);
-    if (pull) beadSchema(body.pullSchema);
-    requireThat(
-      body.direction === "source"
-        ? pull && !push
-        : body.direction === "sink"
-          ? push && !pull
-          : push && pull,
-      "Channel schemas disagree with its direction",
-    );
+    beadSchema(body.itemSchema);
+    if (body.finite !== undefined) boolean(body.finite);
+    if (body.delivery !== undefined)
+      requireThat(["broadcast", "single"].includes(body.delivery), "Invalid stream delivery");
     const retention = (r) => {
       requireThat(object(r), "Retention must be tagged");
       if (r.kind === "forever") record(r, ["kind"], ["kind"]);

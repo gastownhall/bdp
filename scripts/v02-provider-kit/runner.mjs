@@ -66,11 +66,11 @@ const ifOffered = (condition, reason) => {
   if (!condition) throw new NotApplicable(reason);
 };
 const cond = (condition) => ({ kind: "cond", condition });
-// The changefeed is the channel at /sys/changes (core.lumen.md#§3.2). Its events are pulled at
-// the action fence, GET /{channel}/-/pull, and a bare GET /{channel} is a `get` of the channel's
-// own resource (core.lumen.md#pull); `push` rides POST /{channel}/-/push (core.lumen.md#push).
+// The change log is the Stream at /sys/changes (core.lumen.md#§3.2). It is read with `enumerate` at
+// the action fence, GET /sys/changes/-/enumerate, and followed by its cursors (core.lumen.md#pull); a
+// bare GET /sys/changes is a `get` of the Stream bead itself (core.lumen.md#Stream).
 const CHANNEL = "sys/changes",
-  PULL = `${CHANNEL}/-/pull`;
+  PULL = `${CHANNEL}/-/enumerate`;
 // The standard library is an installed package. Each operation it offers is an Operation resource
 // at /sys/packages/<binding>/<memberName> (core.lumen.md#PathString) and is called at that path, its path
 // from the root: Core gives `call` no short form (core.lumen.md#call), and `stdlib/<op>` is not an address
@@ -111,7 +111,7 @@ export async function runV02Provider(target, options = {}) {
     if (scope === "uri") return ref.id;
     return new URL(ref.id.split("/").map(encodeURIComponent).join("/"), scope).href;
   };
-  // A channel is read like any other resource: the fence keeps its events off the bare path (core.lumen.md#pull).
+  // A Stream bead is read like any other resource: its values are read through `enumerate` (core.lumen.md#Stream).
   const pointUrl = (r) => urlOf(r.id);
   const decoded = (r, expected = 200) => {
     requireThat(r.status === expected, "Unexpected HTTP status");
@@ -171,58 +171,49 @@ export async function runV02Provider(target, options = {}) {
         check(r);
         result.push(r);
       }
-      if (p.head === true || p.cursor == null) return result;
-      requireThat(!tokens.has(p.cursor), "Continuation cursor made no progress");
-      tokens.add(p.cursor);
-      after = p.cursor;
+      if (p.head === true || p.next == null) return result;
+      requireThat(!tokens.has(p.next), "Continuation cursor made no progress");
+      tokens.add(p.next);
+      after = p.next;
       if (n && n % 100 === 0) progress({ stream: name, pages: n, items: result.length });
     }
     throw new HarnessError("Read exceeded checker page bound");
   };
-  // `enumerate` and `revisions` OPEN A CHANNEL (core.lumen.md#enumerate, core.lumen.md#revisions): the
-  // first answer is a Page carrying the first members and, when more remain (or `limit` is 0), the
-  // channel holding every member from the first, with the cursor where `items` stops. The rest is
-  // `pull`ed from that channel (core.lumen.md#pull); a pull with no `after` starts at its first member.
-  // A window of the channel carries a cursor while it continues and none once it delivers the last
-  // member, so the walk ends there.
-  const pullOf = (channel, params = {}) =>
-    request(
-      `${urlOf(channel)}/-/pull?${new URLSearchParams(
-        Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined)),
-      )}`,
-    );
-  const drain = async (channel, after, { check = () => {}, name = "stream", limit } = {}) => {
+  // `enumerate` and `revisions` answer a Page (core.lumen.md#enumerate, core.lumen.md#revisions): the
+  // first values and, while more remain, `next` — a cursor, an absolute URL the service minted. The
+  // rest is `pull`ed by following it (core.lumen.md#pull); the caller may override only `limit`. A
+  // window carries `next` while the sequence continues and none once it delivers the last value.
+  const pullAt = (next, limit) => {
+    if (limit === undefined) return request(next);
+    const u = new URL(next);
+    u.searchParams.set("limit", String(limit));
+    return request(u.href);
+  };
+  const drain = async (next, { check = () => {}, name = "stream", limit } = {}) => {
     const result = [],
       tokens = new Set();
     for (let n = 0; n < (options.maxPages ?? 10000); n++) {
-      const p = decoded(await pullOf(channel, { after, limit }));
+      const p = decoded(await pullAt(next, limit));
       page(p, { finite: true });
       for (const r of p.items) {
         check(r);
         result.push(r);
       }
-      if (p.cursor === undefined) return result;
-      requireThat(!tokens.has(p.cursor), "Continuation cursor made no progress");
-      tokens.add(p.cursor);
-      after = p.cursor;
+      if (p.next === undefined) return result;
+      requireThat(!tokens.has(p.next), "Continuation cursor made no progress");
+      tokens.add(p.next);
+      next = p.next;
       if (n && n % 100 === 0) progress({ stream: name, pages: n, items: result.length });
     }
     throw new HarnessError("Read exceeded checker page bound");
   };
-  // A first answer and the channel behind it, whether the answer came from a read or as a call's
-  // value (stdlib query's ResourcePage, stdlib.lumen#query: [query-result], [query-channel]).
+  // A first answer and the cursors behind it, whether the answer came from a read or as a call's
+  // value (stdlib query's ResourcePage, stdlib.lumen#query: [query-result], [query-cursor]).
   const follow = async (first, { check = () => {}, name = "stream", limit } = {}) => {
-    page(first, { finite: true, opening: true });
+    page(first, { finite: true });
     for (const r of first.items) check(r);
-    if (first.channel === undefined) {
-      requireThat(first.cursor === undefined, "A first answer with a cursor must name its channel");
-      return { first, all: first.items };
-    }
-    requireThat(
-      first.items.length === 0 || typeof first.cursor === "string",
-      "A first answer naming a channel past its items must carry the cursor where they stop",
-    );
-    const rest = await drain(first.channel, first.cursor, { check, name, limit });
+    if (first.next === undefined) return { first, all: first.items };
+    const rest = await drain(first.next, { check, name, limit });
     return { first, all: [...first.items, ...rest] };
   };
   const opened = async (target, options) => follow(decoded(await request(target)), options);
@@ -269,8 +260,8 @@ export async function runV02Provider(target, options = {}) {
     safeCalls.add(v.callId);
     return v.outcome.value;
   };
-  // stdlib query answers its first resources and, when more remain, a channel holding them all
-  // (stdlib.lumen#query: [query-result], [query-channel]); the rest is pulled from the channel, so
+  // stdlib query answers its first resources and, when more remain, a `next` cursor
+  // (stdlib.lumen#query: [query-result], [query-cursor]); the rest is pulled from the cursor, so
   // the query is sent once.
   const queryAll = async (where, select) =>
     (
@@ -675,11 +666,10 @@ export async function runV02Provider(target, options = {}) {
         [400],
       );
     },
-    // A channel holds EVERY member from the first, and a position it has delivered is fixed
-    // (core.lumen.md#enumerate, core.lumen.md#call): walking it reconstructs the set, a mid-walk cursor
-    // resumes at the same place, and a pull with no `after` starts at the first member again. Order is
-    // only kept WITHIN one enumeration ("an order the service chooses and keeps for that enumeration"),
-    // so every comparison here stays inside one channel.
+    // A cursor is bound to its sequence and the selection it came from, and fetching it again never
+    // skips a value (core.lumen.md#Cursor): walking the cursors reconstructs the set, and a mid-walk
+    // cursor read twice gives the same rest. Order is only kept WITHIN one enumeration ("an order the
+    // service chooses and keeps for that enumeration"), so every comparison stays inside one walk.
     "core.enumerate-channel": async () => {
       requiredValue(caps, "discovery");
       ifOffered(caps.core.enumerate, "Enumerate is not offered");
@@ -690,78 +680,54 @@ export async function runV02Provider(target, options = {}) {
         "An enumerate answer must carry Cache-Control: no-store",
       );
       const first = decoded(opening);
-      page(first, { finite: true, opening: true });
+      page(first, { finite: true });
       if (resources.length > 1) {
         requireThat(
-          first.items.length === 1 &&
-            first.channel !== undefined &&
-            typeof first.cursor === "string",
-          "Enumerate with limit 1 over more members must answer one, the channel and a cursor",
+          first.items.length === 1 && typeof first.next === "string",
+          "Enumerate with limit 1 over more members must answer one and a next cursor",
         );
-        const rest = await drain(first.channel, first.cursor, { limit: 1, name: "enumerate" });
+        const rest = await drain(first.next, { limit: 1, name: "enumerate" });
         const walk = [...first.items, ...rest];
         sameSet(walk, resources);
-        // Resume from a mid-walk cursor: the same suffix, in the same order.
-        const mid = decoded(await pullOf(first.channel, { after: first.cursor, limit: 1 }));
-        page(mid, { finite: true });
-        if (typeof mid.cursor === "string")
-          requireThat(
-            isDeepStrictEqual(
-              await drain(first.channel, mid.cursor, { name: "enumerate" }),
-              walk.slice(2),
-            ),
-            "Resuming the channel from a mid-walk cursor did not give the rest of the walk",
-          );
-        // A bare pull, after the walk has reached the end, starts again at the first member.
+        // Fetching the same cursor again never skips a value: the same rest, in the same order.
         requireThat(
-          isDeepStrictEqual(await drain(first.channel, undefined, { name: "enumerate" }), walk),
-          "A pull with no after did not start at the channel's first member",
-        );
-        // `from` is for a monotonic stream; a pull of an enumerate channel refuses it
-        // (core.lumen.md#ReadRequest), and supplying both resume points is malformed.
-        await fault(`${urlOf(first.channel)}/-/pull?from=1`, [400], "invalid-parameter");
-        await fault(
-          `${urlOf(first.channel)}/-/pull?from=0&after=${encodeURIComponent(first.cursor)}`,
-          [400],
+          isDeepStrictEqual(await drain(first.next, { name: "enumerate" }), rest),
+          "Following the same cursor again did not give the same rest of the walk",
         );
       }
-      // `limit: 0` sends no members, always names the channel, and carries no cursor.
+      // `limit: 0` sends no members and a cursor at the start.
       const none = decoded(await request("-/enumerate?limit=0"));
-      page(none, { finite: true, opening: true });
+      page(none, { finite: true });
       requireThat(
-        none.items.length === 0 && none.channel !== undefined && none.cursor === undefined,
-        "Enumerate with limit 0 must answer no members, the channel and no cursor",
+        none.items.length === 0 && typeof none.next === "string",
+        "Enumerate with limit 0 must answer no members and a next cursor",
       );
-      sameSet(await drain(none.channel, undefined, { name: "enumerate" }), resources);
+      sameSet(await drain(none.next, { name: "enumerate" }), resources);
       // Below 0 is refused (core.lumen.md#enumerate).
       await fault("-/enumerate?limit=-1", [400], "invalid-parameter");
       const bound = caps.core.enumerate.maxLimit;
-      // Everything fits: no channel and no cursor.
+      // Everything fits: no next.
       if (resources.length <= (bound ?? resources.length)) {
         const all = decoded(await request(`-/enumerate?limit=${resources.length}`));
-        page(all, { finite: true, opening: true });
-        requireThat(
-          all.channel === undefined && all.cursor === undefined,
-          "An answer that holds every member must name no channel and no cursor",
-        );
+        page(all, { finite: true });
+        requireThat(all.next === undefined, "An answer that holds every member must carry no next");
         sameSet(all.items, resources);
       }
       // `maxLimit` is a ceiling a read pages past: a `limit` above it clamps to `maxLimit` items
-      // and a resume cursor, and is not a fault (core.lumen.md#§2.2, core.lumen.md#CoreCapabilities).
+      // and a next cursor, and is not a fault (core.lumen.md#§2.2, core.lumen.md#CoreCapabilities).
       if (bound !== undefined) {
         const normal = decoded(await request("-/enumerate"));
-        page(normal, { finite: true, opening: true });
+        page(normal, { finite: true });
         requireThat(
           normal.items.length <= bound,
           "A first answer exceeded the advertised maxLimit",
         );
         const over = decoded(await request(`-/enumerate?limit=${bound + 1}`));
-        page(over, { finite: true, opening: true });
+        page(over, { finite: true });
         requireThat(
           over.items.length === Math.min(resources.length, bound) &&
-            (resources.length <= bound ||
-              (over.channel !== undefined && typeof over.cursor === "string")),
-          "A limit above maxLimit must clamp to maxLimit items, the channel and a cursor",
+            (resources.length <= bound || typeof over.next === "string"),
+          "A limit above maxLimit must clamp to maxLimit items and a next cursor",
         );
       }
     },
@@ -829,35 +795,34 @@ export async function runV02Provider(target, options = {}) {
       if (resources.length < 2)
         throw new NotRun("Two visible resources are needed for continuation");
       const where = cond(guard());
-      // [query-result]: with more remaining than `limit`, the reply carries the channel and the
-      // cursor just past its items.
+      // [query-result]: with more remaining than `limit`, the reply carries `next`, the cursor just
+      // past its items.
       const first = await invoke("query", { where, limit: 1 });
-      page(first, { finite: true, opening: true });
+      page(first, { finite: true });
       requireThat(
-        first.items.length === 1 && first.channel && typeof first.cursor === "string",
-        "A query with more than limit matches must answer a channel and a cursor",
+        first.items.length === 1 && typeof first.next === "string",
+        "A query with more than limit matches must answer a next cursor",
       );
       requireThat(first.head === undefined, "A query result does not carry head");
-      // [query-channel]: the channel continues from the cursor, and ends.
-      const rest = await drain(first.channel, first.cursor, { name: "query", limit: 1 });
+      // [query-cursor]: the cursor continues the result, and it ends.
+      const rest = await drain(first.next, { name: "query", limit: 1 });
       requireThat(
         rest.length > 0 && rest.every((r) => r.id.id !== first.items[0].id.id),
         "The query channel repeated the reply's items",
       );
-      // [query-fixed]: the channel holds the whole result from its first event, so a pull from the
-      // beginning delivers the reply's items again, at the same positions.
-      const again = await drain(first.channel, undefined, { name: "query" });
+      // Fetching the same cursor again never skips a value (core.lumen.md#Cursor): the same rest.
+      const again = await drain(first.next, { name: "query" });
       requireThat(
-        canonical(again.map((r) => r.id)) === canonical([...first.items, ...rest].map((r) => r.id)),
-        "A pull from the channel's beginning did not deliver the same result in the same order",
+        canonical(again.map((r) => r.id)) === canonical(rest.map((r) => r.id)),
+        "Following the same cursor again did not deliver the same rest in the same order",
       );
       // [query-result]: `limit: 0` sends no resources and always opens the channel; a `limit`
       // below 0 faults invalid-parameter on the call.
       const none = await invoke("query", { where, limit: 0 });
-      page(none, { finite: true, opening: true });
+      page(none, { finite: true });
       requireThat(
-        none.items.length === 0 && none.channel && none.cursor === undefined,
-        "limit 0 must answer no items, a channel and no cursor",
+        none.items.length === 0 && typeof none.next === "string",
+        "limit 0 must answer no items and a next cursor",
       );
       await fault(`${stdlibRoot}/query/-/call`, [400], "invalid-parameter", {
         method: "POST",
@@ -1044,21 +1009,22 @@ export async function runV02Provider(target, options = {}) {
     },
     "core.feed": async () => {
       requiredValue(caps, "discovery");
-      ifOffered(caps.core.pull, "Pull is not offered");
-      if (caps.core.pull.filter || caps.core.pull.selector)
-        throw new NotRun("Filtered/projected event streams need additional qualification cases");
-      // A bare GET of the changefeed is a `get` of its channel resource (core.lumen.md#pull), a source whose
-      // `pullSchema` is the ChangeEvent (core.lumen.md#Channel, core.lumen.md#§3.2), never a page of its events.
-      const channel = decoded(await request(CHANNEL));
-      resource(channel, { revisionModel: caps.scope.revisionModel });
+      // The change log is offered iff `enumerate` reads Streams (core.lumen.md#EnumerateCaps `streams`).
+      const streams = caps.core.enumerate?.streams;
+      ifOffered(streams, "The change log is not offered");
+      if (streams.filter || streams.selector)
+        throw new NotRun("Filtered/projected change-log reads need additional qualification cases");
+      // A bare GET of the change log is a `get` of its Stream bead (core.lumen.md#Stream), whose
+      // `itemSchema` is the ChangeEvent (core.lumen.md#§3.2), never a page of its values.
+      const stream = decoded(await request(CHANNEL));
+      resource(stream, { revisionModel: caps.scope.revisionModel });
       requireThat(
-        channel.id.id === CHANNEL && !Object.hasOwn(channel, "items"),
-        "A bare GET of the changefeed must return its channel resource, not its events",
+        stream.id.id === CHANNEL && !Object.hasOwn(stream, "items"),
+        "A bare GET of the change log must return its Stream bead, not its values",
       );
-      // The changefeed's type is the core authority's fixed path `channel` (core.lumen.md#Authority).
-      requireThat(channel.type === "channel", "The changefeed resource must be a channel");
-      descriptor(channel);
-      requireThat(channel.body.direction === "source", "The changefeed must be a source channel");
+      // The change log's type is the core authority's fixed path `stream` (core.lumen.md#Authority).
+      requireThat(stream.type === "stream", "The change log resource must be a stream");
+      descriptor(stream);
       const r = decoded(await request(PULL));
       page(r);
       r.items.forEach((e) => {
@@ -1067,34 +1033,33 @@ export async function runV02Provider(target, options = {}) {
       let p = r;
       const cursors = new Set();
       while (!p.head) {
-        if (!p.cursor || cursors.has(p.cursor))
-          throw new Violation("Changefeed continuation made no progress");
-        cursors.add(p.cursor);
-        p = decoded(await request(`${PULL}?after=${encodeURIComponent(p.cursor)}`));
+        if (!p.next || cursors.has(p.next))
+          throw new Violation("Change-log continuation made no progress");
+        cursors.add(p.next);
+        p = decoded(await request(p.next));
         page(p);
         p.items.forEach((e) => {
           changeEvent(e, caps.scope.revisionModel);
         });
       }
       requireThat(
-        typeof p.cursor === "string",
-        "At-head changefeed must supply a cursor for future resumption",
+        typeof p.next === "string",
+        "An infinite Stream always carries next, also at head",
       );
-      initialFeed = p.cursor;
-      const again = decoded(await request(`${PULL}?after=${encodeURIComponent(initialFeed)}`));
+      initialFeed = p.next;
+      const again = decoded(await request(initialFeed));
       page(again);
-      if (caps.core.pull.jsonl) {
-        const stream = await request(
-          `${PULL}?transport=jsonl&after=${encodeURIComponent(initialFeed)}`,
-          { headers: { Accept: "application/jsonl" } },
-        );
+      if (caps.core.pull?.jsonl) {
+        const lines = await request(initialFeed, {
+          headers: { transport: "jsonl", Accept: "application/jsonl" },
+        });
         requireThat(
-          stream.status === 200 &&
-            (stream.headers["content-type"] ?? "").split(";")[0] === "application/jsonl",
+          lines.status === 200 &&
+            (lines.headers["content-type"] ?? "").split(";")[0] === "application/jsonl",
           "Advertised JSONL pull is missing",
         );
-        if (stream.text.trim())
-          stream.text
+        if (lines.text.trim())
+          lines.text
             .trimEnd()
             .split("\n")
             .map(parseJson)
@@ -1102,20 +1067,23 @@ export async function runV02Provider(target, options = {}) {
               changeEvent(e, caps.scope.revisionModel);
             });
       }
-
-      if (!caps.core.pull.sse)
-        await fault(`${PULL}?transport=sse`, [400, 406, 422], "capability-not-supported");
+      if (!caps.core.pull?.sse)
+        await fault(initialFeed, [400, 406, 422, 501], undefined, {
+          headers: { transport: "sse" },
+        });
     },
     "core.live": async () => {
       ifOffered(caps.core.pull?.sse || options.requiredSse, "SSE not offered");
       requireThat(caps.core.pull?.sse === true, "Required live SSE capability is missing");
       const cursor = requiredValue(initialFeed, "feed cursor");
       for (const init of [
+        // An SSE connection follows the cursor; a dropped one reconnects to the same cursor with
+        // `Last-Event-ID` (core.lumen.md#pull).
+        { path: cursor, headers: { Accept: "text/event-stream", transport: "sse" } },
         {
-          path: `${PULL}?transport=sse&after=${encodeURIComponent(cursor)}`,
-          headers: { Accept: "text/event-stream" },
+          path: cursor,
+          headers: { Accept: "text/event-stream", transport: "sse", "Last-Event-ID": "0" },
         },
-        { path: PULL, headers: { Accept: "text/event-stream", "Last-Event-ID": cursor } },
       ]) {
         const r = await request(init.path, { headers: init.headers, observeForMs: 300 });
         requireThat(
@@ -1139,8 +1107,8 @@ export async function runV02Provider(target, options = {}) {
           }
         }
       }
-      await fault(`${PULL}?transport=sse&after=invalid-cursor`, [400, 410, 422], undefined, {
-        headers: { Accept: "text/event-stream" },
+      await fault("sys/cursors/invalid-cursor", [400, 404, 410, 422], undefined, {
+        headers: { Accept: "text/event-stream", transport: "sse" },
       });
     },
     "core.export": async () => {
@@ -1192,8 +1160,9 @@ export async function runV02Provider(target, options = {}) {
           "Export retires a resource the inventory lists",
         );
       }
-      if (caps.core.pull) {
-        const p = decoded(await request(`${PULL}?after=${encodeURIComponent(begin.cursor)}`));
+      // The export's cut is a cursor into the change log (core.lumen.md#export).
+      if (caps.core.enumerate?.streams) {
+        const p = decoded(await request(begin.cursor));
         page(p);
       }
       if (caps.core.export.revisions) {
@@ -1235,7 +1204,7 @@ export async function runV02Provider(target, options = {}) {
       requiredValue(initialFeed, "feed");
       const events = await collect(
         (after) =>
-          request(`${PULL}?after=${encodeURIComponent(after ?? initialFeed)}`).then(decoded),
+          request(after ?? initialFeed).then(decoded),
         { check: (e) => changeEvent(e, caps.scope.revisionModel) },
       );
       requireThat(
@@ -1255,23 +1224,14 @@ export async function runV02Provider(target, options = {}) {
       const targetId = `provider-kit-refusal-${randomUUID()}`;
       for (const method of ["PUT", "PATCH", "DELETE", "POST"])
         await fault(targetId, [405, 422], "capability-not-supported", { method, body: {} });
-      // The changefeed is a source (core.lumen.md#§3.2), so a push at its fence (core.lumen.md#push) faults 405
-      // `channel-not-pushable` (core.lumen.md#push, core.lumen.md#D.8), or `capability-not-supported` where push itself is
-      // not offered (core.lumen.md#D.8).
-      if (caps.core.pull) {
-        const p = await fault(`${CHANNEL}/-/push`, [405], undefined, {
+      // A Stream is not written through a fence: `push` writes only to a sink a factory minted
+      // (core.lumen.md#push), so a POST to a retired `-/push` action names nothing (`404`).
+      if (caps.core.enumerate?.streams)
+        await fault(`${CHANNEL}/-/push`, [404], undefined, {
           method: "POST",
           body: "{}\n",
           headers: { "Content-Type": "application/jsonl" },
         });
-        requireThat(
-          (caps.core.push
-            ? ["channel-not-pushable"]
-            : ["channel-not-pushable", "capability-not-supported"]
-          ).includes(p.code),
-          "A push to the changefeed must be refused channel-not-pushable",
-        );
-      }
       if (!caps.core.revisions)
         await fault("sys/capabilities/-/revisions", [405, 422], "capability-not-supported");
     },

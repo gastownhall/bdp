@@ -34,7 +34,7 @@ export const coreObligations = [
       "core.lumen.md#Capabilities Capabilities (a Bead: get /sys/capabilities is a rep)",
       "core.lumen.md#CoreCapabilities CoreCapabilities",
       "core.lumen.md#ScopeCapabilities ScopeCapabilities",
-      "core.lumen.md#ShowCaps ShowCaps, EnumerateCaps, PullCaps",
+      "core.lumen.md#ShowCaps ShowCaps, EnumerateCaps, StreamCaps, PullCaps",
       "core.lumen.md#ExportCaps ExportCaps, ImportCaps",
       "core.lumen.md#ConditionKind ConditionKind (RC3.1: the wire kind, kebab-cased)",
       "core.lumen.md#ServiceLinks ServiceLinks",
@@ -147,10 +147,20 @@ export const coreObligations = [
         );
       closedRecord(
         caps.core.enumerate,
-        ["conditions", "selector", "sort", "compactFilter", "matchModes", "maxLimit"],
+        ["conditions", "selector", "sort", "compactFilter", "matchModes", "maxLimit", "streams"],
         ["conditions", "selector", "sort", "compactFilter"],
         "EnumerateCaps",
       );
+      // core.lumen.md#StreamCaps: present iff `enumerate` reads Streams.
+      if (caps.core.enumerate.streams !== undefined) {
+        closedRecord(
+          caps.core.enumerate.streams,
+          ["filter", "selector"],
+          ["filter", "selector"],
+          "StreamCaps",
+        );
+        booleans(caps.core.enumerate.streams, ["filter", "selector"], "StreamCaps");
+      }
       booleans(caps.core.enumerate, ["selector", "sort", "compactFilter"], "EnumerateCaps");
       requireThat(
         Array.isArray(caps.core.enumerate.conditions),
@@ -162,13 +172,8 @@ export const coreObligations = [
           "EnumerateCaps.conditions advertises a value that is not a ConditionKind: each is the wire `kind`, kebab-cased",
         );
       }
-      closedRecord(
-        caps.core.pull,
-        ["sse", "jsonl", "filter", "selector"],
-        ["sse", "jsonl", "filter", "selector"],
-        "PullCaps",
-      );
-      booleans(caps.core.pull, ["sse", "jsonl", "filter", "selector"], "PullCaps");
+      closedRecord(caps.core.pull, ["sse", "jsonl"], ["sse", "jsonl"], "PullCaps");
+      booleans(caps.core.pull, ["sse", "jsonl"], "PullCaps");
       closedRecord(
         caps.core.export,
         ["revisions", "selector"],

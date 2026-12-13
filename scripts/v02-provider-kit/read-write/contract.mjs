@@ -41,8 +41,6 @@ export const problemCodes = [
   "limit-exceeded",
   "rate-limited",
   "capability-not-supported",
-  "channel-not-pullable",
-  "channel-not-pushable",
 ];
 
 // Problem (core.lumen:994-1016): RFC 9457 plus `code` and `retry`; open; the HTTP status
@@ -189,20 +187,18 @@ export function provenance(value, what = "provenance") {
   );
 }
 
-// Page<T> / ResourcePage (core.lumen.md#Page, core.lumen.md#ResourcePage). `channel` appears only on
-// a first answer (`opening`) of `enumerate`, `revisions` or an operation, naming the channel by its
-// `ref<Channel>`, a resource id (core.lumen.md#ref).
-export function page(value, what = "Page", { opening = false } = {}) {
-  closedRecord(value, ["items", "cursor", "channel", "head"], ["items"], what);
+// Page<T> / ResourcePage (core.lumen.md#Page, core.lumen.md#ResourcePage). `next` is a Cursor: an
+// absolute URL the service minted, absent at the end of a finite sequence (core.lumen.md#Cursor).
+export function page(value, what = "Page") {
+  closedRecord(value, ["items", "next", "head"], ["items"], what);
   requireThat(Array.isArray(value.items), `${what}.items must be an array`);
-  if (value.cursor !== undefined)
-    requireThat(typeof value.cursor === "string", `${what}.cursor must be a string`);
+  if (value.next !== undefined)
+    requireThat(
+      typeof value.next === "string" && /^https?:\/\//.test(value.next),
+      `${what}.next must be an absolute URL`,
+    );
   if (value.head !== undefined)
     requireThat(typeof value.head === "boolean", `${what}.head must be a boolean`);
-  if (value.channel !== undefined) {
-    requireThat(opening, `${what} names a channel, which only a first answer does`);
-    ref(value.channel, { what: `${what}.channel` });
-  }
 }
 
 // DeleteResult (core.lumen:128-137).
