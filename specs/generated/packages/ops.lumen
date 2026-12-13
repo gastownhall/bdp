@@ -6,6 +6,7 @@
 /// extern.cli.aliases: [/ops/ping]
 /// bdp.path: ops/health
 fn health() -> HealthReport
+/// returns.description: A `HealthReport`, even when a stage fails (see [[#health-status]]).
 
 /// description: What `health` returns — overall status, optional per-stage timings (resolve / open / query).
 type HealthReport {
@@ -41,6 +42,7 @@ fn getConfig(
     /// description: The key to read.
     key: ConfigKey
   ) -> ConfigEntry?
+  /// returns.description: The `ConfigEntry`, or absent when the key is not set.
 
 /// description: List configuration entries, optionally under a key prefix.
 /// extern.cli.name: "config list"
@@ -49,6 +51,7 @@ fn listConfig(
     /// description: Only list keys under this prefix, such as `jira.`. Omit it to list everything.
     prefix?: string
   ) -> [ ConfigEntry ]
+  /// returns.description: The matching entries.
 
 /// description: Set a configuration value.
 /// extern.cli.name: "config set"
@@ -60,6 +63,7 @@ command setConfig(
     /// description: The value to store.
     value: string
   ) -> ConfigEntry
+  /// returns.description: The resulting `ConfigEntry`.
 
 /// description: Remove a configuration value.
 /// extern.cli.name: "config unset"
@@ -68,6 +72,7 @@ command unsetConfig(
     /// description: The key to remove.
     key: ConfigKey
   ) -> Rev
+  /// returns.description: The revision of the change.
 
 /// description: Reclaim storage and compact internal history/state — the generic maintenance sweep.
 /// extern.cli.name: "maintain"
@@ -80,6 +85,7 @@ command maintain(
     /// description: Limit the sweep to state older than this duration.
     olderThan?: Duration
   ) -> MaintenanceReport
+  /// returns.description: A `MaintenanceReport` of what the sweep did (or, under `dryRun`, would do).
 
 /// description: What `maintain` reports — bytes reclaimed (when known).
 type MaintenanceReport {
@@ -118,6 +124,7 @@ command purge(
     /// description: Only purge resources whose id matches this pattern.
     pattern?: string
   ) -> PurgeReport
+  /// returns.description: A `PurgeReport` of what was removed (or, under `dryRun`, would be).
 
 /// description: What `purge` removed — the primary count plus cascaded dependent counts.
 type PurgeReport {
@@ -147,6 +154,7 @@ command recompute(
     /// description: Report how many rows *would* be corrected, without changing them.
     dryRun: bool = false
   ) -> RecomputeReport
+  /// returns.description: A `RecomputeReport` with the number of rows corrected (or, under `dryRun`, that would be).
 
 /// description: How many projection rows were corrected (or would be, under `dryRun`).
 type RecomputeReport {

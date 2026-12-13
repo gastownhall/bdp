@@ -10,6 +10,7 @@
       "about": "A liveness + latency probe — resolve the scope, open the store, run a trivial read.",
       "parameters": [],
       "returns": "HealthReport",
+      "returnsAbout": "A `HealthReport`, even when a stage fails (see [[#health-status]]).",
       "metadata": {
         "extern": {
           "cli": {
@@ -38,6 +39,7 @@
         }
       ],
       "returns": "ConfigEntry?",
+      "returnsAbout": "The `ConfigEntry`, or absent when the key is not set.",
       "metadata": {
         "extern": {
           "cli": {
@@ -63,6 +65,7 @@
         }
       ],
       "returns": "[ ConfigEntry ]",
+      "returnsAbout": "The matching entries.",
       "metadata": {
         "extern": {
           "cli": {
@@ -94,6 +97,7 @@
         }
       ],
       "returns": "ConfigEntry",
+      "returnsAbout": "The resulting `ConfigEntry`.",
       "metadata": {
         "extern": {
           "cli": {
@@ -119,6 +123,7 @@
         }
       ],
       "returns": "Rev",
+      "returnsAbout": "The revision of the change.",
       "metadata": {
         "extern": {
           "cli": {
@@ -150,6 +155,7 @@
         }
       ],
       "returns": "MaintenanceReport",
+      "returnsAbout": "A `MaintenanceReport` of what the sweep did (or, under `dryRun`, would do).",
       "metadata": {
         "extern": {
           "cli": {
@@ -196,6 +202,7 @@
         }
       ],
       "returns": "PurgeReport",
+      "returnsAbout": "A `PurgeReport` of what was removed (or, under `dryRun`, would be).",
       "metadata": {
         "extern": {
           "cli": {
@@ -227,6 +234,7 @@
         }
       ],
       "returns": "RecomputeReport",
+      "returnsAbout": "A `RecomputeReport` with the number of rows corrected (or, under `dryRun`, that would be).",
       "metadata": {
         "extern": {
           "cli": {

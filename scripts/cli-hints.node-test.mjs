@@ -816,6 +816,71 @@ test("a Duration default must be ISO 8601", () => {
   assert.match(r.stderr, /ISO 8601/);
 });
 
+// bdp#873 Q2: a return clause's description is Core's `Signature.returns.about`. The extract keeps
+// it as `/// returns.description:` after the rejoined `) -> T` line, and the catalog carries it as
+// `returnsAbout`. A literal union option's description has no slot yet and is still lifted out.
+// Red/green: drop the `returns.description` line from `_rejoin_unprojected`, or its capture in the
+// generator, and this fails.
+test("a return clause's description reaches the catalog as returnsAbout (#873)", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "returns-about-"));
+  const md = [
+    "---",
+    "extern.cli.mount: /",
+    "---",
+    "# p",
+    "",
+    "```lumen!",
+    "module p {",
+    "command make(",
+    "    ---: The name.",
+    "    name: string",
+    "  )",
+    "  ---: The made thing, with a comma.",
+    "  -> any",
+    "",
+    "type Choice is",
+    "  ---: The first.",
+    '  "a"',
+    '  | "b"',
+    "}",
+    "```",
+    "",
+  ].join("\n");
+  writeFileSync(path.join(dir, "p.lumen.md"), md);
+  execFileSync("python3", [
+    "-c",
+    "import importlib.util,sys;s=importlib.util.spec_from_file_location('x',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);open(sys.argv[3],'w').write(m.extract(open(sys.argv[2]).read(),'p.lumen.md',lower=True))",
+    path.join(root, "scripts", "lumen-md-extract.py"),
+    path.join(dir, "p.lumen.md"),
+    path.join(dir, "p.lumen"),
+  ]);
+  const lumen = readFileSync(path.join(dir, "p.lumen"), "utf8");
+  assert.match(lumen, /\) -> any\n\s*\/\/\/ returns\.description: The made thing, with a comma\./);
+  assert.match(lumen, /type Choice is "a" \| "b"/, "a union option is still rejoined");
+  assert.doesNotMatch(lumen, /The first\./, "a union option's description is still lifted out");
+  execFileSync("python3", [
+    generator,
+    path.join(dir, "p.lumen"),
+    path.join(dir, "p.json"),
+    path.join(dir, "p.lumen.md"),
+  ]);
+  const [c] = JSON.parse(readFileSync(path.join(dir, "p.json"), "utf8")).callables;
+  assert.equal(c.returns, "any");
+  assert.equal(c.returnsAbout, "The made thing, with a comma.");
+});
+
+test("every committed catalog entry whose source describes its return clause carries returnsAbout", () => {
+  for (const pkg of ["issue", "memory", "ops", "stdlib"]) {
+    const catalog = JSON.parse(
+      readFileSync(path.join(root, `specs/generated/callables/${pkg}.callables.json`), "utf8"),
+    );
+    const extract = readFileSync(path.join(root, `specs/generated/packages/${pkg}.lumen`), "utf8");
+    const described = (extract.match(/^\s*\/\/\/ returns\.description:/gm) ?? []).length;
+    const carried = catalog.callables.filter((c) => typeof c.returnsAbout === "string").length;
+    assert.equal(carried, described, pkg);
+  }
+});
+
 // #912: `cli-flag-clash` counts short flags too. asdesired `issue/ready` had `sort` with `short: s`
 // and a `status` filter with `short: s` on the same command, and the build accepted it. Red/green:
 // drop `own_shorts` / `type_filter_shorts` from the generator and the three refusals pass the build.

@@ -24,6 +24,12 @@
 # Core has no package resource to hang it on (#735). Keys outside the vocabulary, a `default` that
 # does not type-check against its parameter, or non-contiguous positional slots are errors.
 #
+# The catalog's names are its own, flat, and map onto Core's `Operation` / `Signature` when a
+# service loads an entry: `returns` (the success type, as Lumen text) is `Signature.success`,
+# `errors` is `Signature.failure`, `returnsAbout` is `Signature.returns.about`, and each
+# parameter is a `ParameterDeclaration`. `returns` stays a string because every catalog reader
+# takes it as one; nesting the return clause's text under it would break them all.
+#
 # Usage: lumen-to-callables.py SRC.lumen [OUT.json [SRC.lumen.md]]
 import re, sys, json, os, glob
 
@@ -336,8 +342,13 @@ while i < n:
         start = i
         body, bdepth = [], 0
         param_hints, pending, param_about, pending_about = {}, {}, {}, None
+        returns_about = None
         while i < n:
             ln = src[i]; st = ln.strip()
+            ra = re.match(r'^\s*/// returns\.description: ?(.*)$', ln)
+            if ra and body and bdepth <= 0:
+                # the return clause's description, which the extractor puts after `) -> T`
+                returns_about = ra.group(1).strip(); i += 1; continue
             ph = HINT_RE.match(ln)
             if ph and body:
                 pending[ph.group(1)] = (ph.group(2), i + 1); i += 1; continue
@@ -382,7 +393,8 @@ while i < n:
             op_hints['name'] = (json.dumps(cli_name), start + 1)
         ops.append({'markers': om.group(1), 'kind': om.group(2), 'name': op_name,
                     'desc': desc, 'cli': cli_name, 'path': path, 'body': body,
-                    'op_hints': op_hints, 'param_hints': param_hints, 'param_about': param_about})
+                    'op_hints': op_hints, 'param_hints': param_hints, 'param_about': param_about,
+                    'returns_about': returns_about})
         desc, cli_name, path_meta, op_hints = None, None, None, {}
         continue
     if s == '' or s.startswith('##') or re.match(r'^(?:abstract\s+)?type\s', s):
@@ -833,6 +845,9 @@ for op in ops:
         entry["returns"] = success
     if errors:
         entry["errors"] = errors
+    if op['returns_about']:
+        # the return clause's own description: Core's `Signature.returns.about` (bdp#873 Q2)
+        entry["returnsAbout"] = op['returns_about']
     if hints:
         entry["metadata"] = {"extern": {"cli": hints}}
     catalog["callables"].append(entry)
