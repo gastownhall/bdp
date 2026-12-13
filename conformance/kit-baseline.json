@@ -10,6 +10,7 @@
   ],
   "read-write": [
     "core.create.server-id",
+    "core.declared-statuses",
     "core.discovery",
     "core.discovery.call",
     "core.discovery.permanent",
