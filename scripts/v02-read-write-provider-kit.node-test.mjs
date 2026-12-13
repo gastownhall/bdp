@@ -100,6 +100,11 @@ const broken = [
   ["textNormalized", "core.put.exact-scalars"],
   ["supportedVersionsWithoutVersion", "core.discovery"],
   ["supportedVersionsDuplicate", "core.discovery"],
+  ["reservedPutOpen", "core.write.reserved-roots"],
+  ["reservedPatchOpen", "core.write.reserved-roots"],
+  ["reservedDeleteOpen", "core.write.reserved-roots"],
+  ["reservedCreateOpen", "core.write.reserved-roots"],
+  ["reservedCreatePrefixOpen", "core.write.reserved-roots"],
   ["filterRounded", "core.filter.eq-large-integer"],
   ["noChangeByBytes", "core.put.no-change-json-equality"],
   ["camelConditions", "core.discovery"],
@@ -166,6 +171,18 @@ test("a scope already holding an integer beyond 2^53 passes every obligation", a
     await fixture.cleanup();
   }
 });
+
+// A scope that does not advertise aliases sanctions nothing under sys/aliases/ (core.lumen.md#reserved
+// roots): a put there is refused like any other reserved-root write, and one that takes it fails.
+for (const [variant, expected] of [
+  ["noAliases", "pass"],
+  ["aliasesUnadvertisedWritable", "fail"],
+])
+  test(`core.write.reserved-roots on a scope without aliases: ${variant}`, async () => {
+    const report = await run(variant);
+    const row = report.obligations.find((o) => o.id === "core.write.reserved-roots");
+    assert.equal(row?.state, expected, row?.reason);
+  });
 
 test("a focused run cannot qualify", async () => {
   const report = await run(undefined, { only: ["core.put.replace"] });

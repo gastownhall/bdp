@@ -7,7 +7,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "health",
-      "summary": "A liveness + latency probe — resolve the scope, open the store, run a trivial read",
+      "about": "A liveness + latency probe — resolve the scope, open the store, run a trivial read.",
       "parameters": [],
       "returns": "HealthReport",
       "returnsAbout": "A `HealthReport`, even when a stage fails (see [[#health-status]]).",
@@ -29,12 +29,13 @@
       "safe": true,
       "idempotent": true,
       "cli": "config get",
-      "summary": "Read one configuration value",
+      "about": "Read one configuration value.",
       "parameters": [
         {
           "name": "key",
           "type": "ConfigKey",
-          "required": true
+          "required": true,
+          "about": "The key to read."
         }
       ],
       "returns": "ConfigEntry?",
@@ -54,12 +55,13 @@
       "safe": true,
       "idempotent": true,
       "cli": "config list",
-      "summary": "List configuration entries, optionally under a key prefix",
+      "about": "List configuration entries, optionally under a key prefix.",
       "parameters": [
         {
           "name": "prefix",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "Only list keys under this prefix, such as `jira.`. Omit it to list everything."
         }
       ],
       "returns": "[ ConfigEntry ]",
@@ -79,17 +81,19 @@
       "safe": false,
       "idempotent": false,
       "cli": "config set",
-      "summary": "Set a configuration value",
+      "about": "Set a configuration value.",
       "parameters": [
         {
           "name": "key",
           "type": "ConfigKey",
-          "required": true
+          "required": true,
+          "about": "The key to set."
         },
         {
           "name": "value",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "The value to store."
         }
       ],
       "returns": "ConfigEntry",
@@ -109,12 +113,13 @@
       "safe": false,
       "idempotent": false,
       "cli": "config unset",
-      "summary": "Remove a configuration value",
+      "about": "Remove a configuration value.",
       "parameters": [
         {
           "name": "key",
           "type": "ConfigKey",
-          "required": true
+          "required": true,
+          "about": "The key to remove."
         }
       ],
       "returns": "Rev",
@@ -134,17 +139,19 @@
       "safe": false,
       "idempotent": false,
       "cli": "maintain",
-      "summary": "Reclaim storage and compact internal history/state — the generic maintenance sweep",
+      "about": "Reclaim storage and compact internal history/state — the generic maintenance sweep.",
       "parameters": [
         {
           "name": "dryRun",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Preview the sweep without changing anything."
         },
         {
           "name": "olderThan",
           "type": "Duration",
-          "required": false
+          "required": false,
+          "about": "Limit the sweep to state older than this duration."
         }
       ],
       "returns": "MaintenanceReport",
@@ -167,27 +174,31 @@
       "safe": false,
       "idempotent": false,
       "cli": "purge",
-      "summary": "HARD-delete closed and ephemeral resources and their dependent edges, reclaiming space",
+      "about": "HARD-delete closed and ephemeral resources and their dependent edges, reclaiming space.",
       "parameters": [
         {
           "name": "dryRun",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Report the counts without deleting anything."
         },
         {
           "name": "olderThan",
           "type": "Duration",
-          "required": false
+          "required": false,
+          "about": "Only purge resources older than this duration."
         },
         {
           "name": "storageClass",
           "type": "StorageClass",
-          "required": false
+          "required": false,
+          "about": "Only purge resources in this storage class."
         },
         {
           "name": "pattern",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "Only purge resources whose id matches this pattern."
         }
       ],
       "returns": "PurgeReport",
@@ -207,17 +218,19 @@
       "safe": false,
       "idempotent": false,
       "cli": "recompute",
-      "summary": "Recompute a scope's denormalized / `computed` projections from their source",
+      "about": "Recompute a scope's denormalized / `computed` projections from their source.",
       "parameters": [
         {
           "name": "projection",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "The one projection to rebuild. Omit it to rebuild all of them."
         },
         {
           "name": "dryRun",
           "type": "bool",
-          "required": false
+          "required": false,
+          "about": "Report how many rows *would* be corrected, without changing them."
         }
       ],
       "returns": "RecomputeReport",
