@@ -124,10 +124,13 @@ impl Store {
 /// is what makes a note's id a 404 here rather than a 409.
 const ASYNC_RESULT_KIND: &str = "asyncResult";
 
-/// The intrinsic stdlib `reflect` callable's operation id. Served by the scope ITSELF — never
-/// seeded as an Operation bead — so a client can discover a scope's members without a bootstrap
-/// write. It rides the same `POST /{op}/-/call` route as every other callable.
-const STDLIB_REFLECT_ID: &str = "stdlib/reflect";
+/// The intrinsic stdlib `reflect` callable's operation id — its PATH-FROM-ROOT, which is its call
+/// address. Served by the scope ITSELF — never seeded as an Operation bead — so a client can
+/// discover a scope's members without a bootstrap write. It rides the same `POST /{op}/-/call`
+/// route as every other callable. An installed package member lives at
+/// `/sys/packages/<binding>/<name>`, and this subject installs stdlib at binding `stdlib`; the
+/// short `stdlib/reflect` address is dropped and is not answered (#727).
+const STDLIB_REFLECT_ID: &str = "sys/packages/stdlib/reflect";
 
 /// The stdlib package authority `reflect` members carry. SUBJECT-CHOSEN: the conformance subject is
 /// suite-internal (see conformance/Cargo.toml — "no upstream to track or re-vendor from"), so this
@@ -2772,10 +2775,15 @@ fn builtin_of(properties: Option<&str>) -> Option<Builtin> {
 /// THE AUTHORITY FILTER. When `authority` is given, members are kept iff their `packageAuthority.id`
 /// matches — so filtering by `reflect`'s own authority keeps it, and an unused URL empties the set.
 ///
-/// READ-OR-FAULT. An out-of-enum `memberType`, an unknown argument, a duplicate argument, or a
-/// malformed envelope FAULTS `invalid-parameter` (400) — a BARE Problem (no Outcome), the pre-return
-/// channel, which is where a bad declared-input VALUE belongs (core.lumen `export`/`select`
-/// precedent). It must NOT degrade to a 200 return-all.
+/// READ-OR-FAULT. Two distinct conditions, two distinct codes (core.lumen's own fault split):
+///   - An out-of-enum `memberType`, an unknown argument, a duplicate argument, or a non-string
+///     `name` — a DECLARED input with a bad VALUE — faults `invalid-parameter` (400), the
+///     `export`/`select` precedent.
+///   - A body that does not PARSE as JSON faults `malformed-request` (400): an unparseable payload
+///     is malformed, not a bad declared value (#704).
+/// Both are a BARE Problem (no Outcome), the pre-return channel; neither may degrade to a 200
+/// return-all. The gate witnesses each: `reflect rejects out of enum member type` and
+/// `reflect rejects malformed envelope`.
 fn reflect_outcome(request: &Request) -> Result<BdpResult<CallOutcome>, BdpError> {
     // A bad declared-input value faults `invalid-parameter`, carrying the field as `capability`
     // (the subject's InvalidParameter extension member — see WireProblem::from_error). The wire
@@ -2785,8 +2793,11 @@ fn reflect_outcome(request: &Request) -> Result<BdpResult<CallOutcome>, BdpError
         detail,
     };
 
-    let body: serde_json::Value = serde_json::from_slice(&request.0 .0)
-        .map_err(|e| bad(format!("reflect request body is not JSON: {e}")))?;
+    // A body that does not PARSE is malformed, not a bad declared value: `malformed-request`
+    // (`BdpError::Unprocessable`), not `invalid-parameter` (#704).
+    let body: serde_json::Value = serde_json::from_slice(&request.0 .0).map_err(|e| {
+        BdpError::Unprocessable(format!("reflect request body is not JSON: {e}"))
+    })?;
 
     let mut member_type: Option<String> = None;
     let mut authority: Option<String> = None;

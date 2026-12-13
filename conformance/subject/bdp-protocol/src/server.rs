@@ -31,6 +31,10 @@ pub struct Server<S: BdpScope> {
 /// client-written id can collide with one: a client write under `sys/` is refused except an alias.
 const OPENED_CHANNEL_ROOT: &str = "sys/channels/";
 
+/// The one family Core sanctions writes under inside a reserved root: the alias beads at
+/// `sys/aliases/{name}`, and only while the scope advertises `aliases` (core.lumen#Alias).
+const ALIAS_ROOT: &str = "sys/aliases/";
+
 /// The finite channels this binding's `enumerate` and `revisions` open (core.lumen#enumerate: "A
 /// CHANNEL FACTORY").
 ///
@@ -136,6 +140,40 @@ impl<S: BdpScope> Server<S> {
                 HttpResponse::json(400, problem_body(400, "bad-request", "Unroutable request"))
             }
         }
+    }
+
+    /// THE RESERVED-ROOT REFUSAL (core.lumen#PathString, #925): "WRITES UNDER A RESERVED ROOT ARE
+    /// REFUSED BY DEFAULT". A client `create`, `put`, `patch` or `delete` whose id — for `create`,
+    /// whose `requestedId`, either arm — lies under `sys` or `bdp` is refused `400
+    /// invalid-parameter`, unless the resource that owns the path sanctions the verb. Core
+    /// sanctions exactly one family: the alias writes at `sys/aliases/{name}`, and only while the
+    /// scope advertises `aliases`. Nothing under `sys/packages/` is sanctioned.
+    ///
+    /// WHY HERE, IN THE WIRE HANDLERS, AND NOT IN THE STORE. The rule binds CLIENT writes. The
+    /// subject's own system resources are not client writes and never pass through here: the
+    /// channels `enumerate`/`revisions` open under `sys/channels/` live in this binding's
+    /// `OpenedChannels`, not the store, and the intrinsic stdlib `reflect` at
+    /// `sys/packages/stdlib/reflect` is served by the scope without a bead. A check in the store's
+    /// `put` would also bind every internal commit, which is not what the rule says.
+    ///
+    /// `exact` is whether the write names its id exactly: `put`/`patch`/`delete` always do, and a
+    /// `create` does only on the `exact` arm. An alias's name is always the caller's
+    /// (core.lumen#Alias: a `create` under `sys/aliases/` with the `prefix` arm is refused), so a
+    /// `prefix` proposal is refused even where aliases are sanctioned.
+    fn reserved_root_refusal(&self, verb: &str, id: &str, exact: bool) -> Option<HttpResponse> {
+        if !crate::route::is_reserved_root(id) {
+            return None;
+        }
+        let alias_name = id.trim_start_matches('/').strip_prefix(ALIAS_ROOT).unwrap_or("");
+        if exact && !alias_name.is_empty() && self.scope_advertises_aliases() {
+            return None;
+        }
+        Some(refuse_reserved_root(verb, id))
+    }
+
+    /// Does the wrapped scope ADVERTISE `aliases`? Read from `capabilities()`, never assumed.
+    fn scope_advertises_aliases(&self) -> bool {
+        self.scope.capabilities().iter().any(|c| matches!(c, p::PrimitiveCapabilities::Aliases(_)))
     }
 
     /// Capability discovery: advertise the wrapped scope's REAL `capabilities()` so a client (e.g.
@@ -279,6 +317,22 @@ impl<S: BdpScope> Server<S> {
                 ),
             );
         }
+        // A write-set is made of the same four writes, so the reserved-root refusal holds for each
+        // member (core.lumen#PathString); one refused member refuses the whole set, before commit.
+        for w in &wwrites {
+            let (verb, id, exact) = match w {
+                WireWrite::Create { draft } => match draft.requested_id.as_ref() {
+                    Some(r) => ("create", r.value.as_str(), r.kind == "exact"),
+                    None => continue,
+                },
+                WireWrite::Put { resource, .. } => ("put", resource.id.as_str(), true),
+                WireWrite::Patch { resource, .. } => ("patch", resource.id.as_str(), true),
+                WireWrite::Delete { resource, .. } => ("delete", resource.id.as_str(), true),
+            };
+            if let Some(refusal) = self.reserved_root_refusal(verb, id, exact) {
+                return refusal;
+            }
+        }
         let writes: Vec<p::Write> = wwrites.into_iter().map(|w| w.into_trait()).collect();
         match self.scope.apply(&writes).await {
             Ok(res) if res.not_implemented => unmapped("apply not implemented by this scope"),
@@ -354,6 +408,14 @@ impl<S: BdpScope> Server<S> {
         // is `None` for the `prefix` arm. Keying it on the lowered value would let a `prefix`
         // proposal through a scope advertising `clientProposedId: false` and have it mint an id
         // anyway: the refusal would skip the one arm it cannot lower.
+        // A `requestedId` under a reserved root is refused whichever arm carries it
+        // (core.lumen#PathString). Checked before the arm and `clientProposedId` declines, so the
+        // refusal names the root rather than an arm this scope happens not to support.
+        if let Some(r) = wreq.requested_id.as_ref() {
+            if let Some(refusal) = self.reserved_root_refusal("create", &r.value, r.kind == "exact") {
+                return refusal;
+            }
+        }
         let requested_arm = wreq.requested_id.as_ref().map(|r| r.kind.clone());
         if requested_arm.is_some() && self.create_caps().is_some_and(|cc| !cc.client_proposed_id) {
             return unadvertised(
@@ -1186,6 +1248,9 @@ impl<S: BdpScope> Server<S> {
             Err(e) => return write_body_parse_refusal("CreateRequest", &e),
         };
         let target = resource_id_from(id_seg, None);
+        if let Some(refusal) = self.reserved_root_refusal("put", id_seg, true) {
+            return refusal;
+        }
         // `requestedId` ON `put` IS REFUSED, NOT IGNORED, and it is the ONE member of this shared
         // type that is neither writable nor ignorable. core.lumen#put: "`requestedId` is the one
         // `WriteBody` member that is neither: it is a `create`-only input, NOT a representation
@@ -1336,6 +1401,9 @@ impl<S: BdpScope> Server<S> {
                 )
             }
         }
+        if let Some(refusal) = self.reserved_root_refusal("patch", id_seg, true) {
+            return refusal;
+        }
         let target = resource_id_from(id_seg, None);
         let patch = p::JsonPatch(p::RawJson(bytes::Bytes::copy_from_slice(&req.body)));
         let if_rev = req.header("if-match").map(|s| p::Rev(std::sync::Arc::from(s)));
@@ -1374,6 +1442,9 @@ impl<S: BdpScope> Server<S> {
                     "delete defines no `ifAbsent` guard: `If-None-Match` is not a delete parameter",
                 ),
             );
+        }
+        if let Some(refusal) = self.reserved_root_refusal("delete", id_seg, true) {
+            return refusal;
         }
         let target = resource_id_from(id_seg, None);
         let if_rev = req.header("if-match").map(|s| p::Rev(std::sync::Arc::from(s)));
@@ -1802,6 +1873,18 @@ fn write_body_parse_refusal(what: &str, e: &serde_json::Error) -> HttpResponse {
     } else {
         HttpResponse::json(400, problem_body(400, "malformed-request", &detail))
     }
+}
+
+/// The reserved-root refusal itself (core.lumen#PathString). ONE literal site for all four writes
+/// and `apply`, so the gate's direct-producer scan sees it as `(400, "invalid-parameter")`.
+fn refuse_reserved_root(verb: &str, id: &str) -> HttpResponse {
+    let detail = format!(
+        "`{verb}` of `{id}` is refused: a write under a reserved root (`sys`, `bdp`) is refused \
+         unless the resource that owns the path sanctions it (core.lumen#PathString). Core \
+         sanctions only the alias writes at `sys/aliases/{{name}}`, and only while the scope \
+         advertises `aliases`; nothing under `sys/packages/` is sanctioned."
+    );
+    HttpResponse::json(400, problem_body(400, "invalid-parameter", &detail))
 }
 
 fn unmapped(detail: &str) -> HttpResponse {
