@@ -918,6 +918,9 @@ type integer is number
   integer occurs only inside `body` (which Core does not interpret) or in a filter/`eq` against a
   body member; its preservation is governed by the round-trip-fidelity rule ([[core.lumen#rep]]). An
   advertised exact numeric bound defers to 0.2.4 (#611).
+- BDP admits no exact-decimal type. A package declaration whose type is, or contains, Lumen's
+  `decimal` or `decimal128` is refused when the package is installed (in 0.2.3, when a service is
+  configured with it at start). An exact quantity travels as a string type instead.
 
 ### 1.7 Relationships — a relationship is a resource
 
@@ -3415,8 +3418,7 @@ type ResourceChange is ChangeEnvelope {
   ---: |
     The authoritative body that defines the subject's type — a document or registry, denormalized.
     Absent ⇒ ad-hoc.
-  subjectAuthority?: Authority,
-  ...: any
+  subjectAuthority?: Authority
 }
 ```
 
@@ -3426,8 +3428,7 @@ type ResourceChange is ChangeEnvelope {
 ---: A resource admitted. Full post-image; its provenance is the representation's provenance.
 type Created is ResourceChange {
   ---: The full post-image of the new resource; its provenance is the change's provenance.
-  representation: Resource,
-  ...: any
+  representation: Resource
 }
 ```
 
@@ -3439,8 +3440,7 @@ A resource changed. `content` is the orthogonal encoding axis — `full` carries
 ---: A resource changed.
 type Updated is ResourceChange {
   ---: The change payload — a full post-image or a patch delta (see [[core.lumen#ChangeContent]]).
-  content: ChangeContent,
-  ...: any
+  content: ChangeContent
 }
 ```
 
@@ -3452,8 +3452,7 @@ type Updated is ResourceChange {
   tombstone revision.
 type Deleted is ResourceChange {
   ---: Explicit provenance for the retirement — there is no post-image to carry it.
-  provenance: Provenance,
-  ...: any
+  provenance: Provenance
 }
 ```
 
@@ -3465,8 +3464,7 @@ An operation frame opened — the open boundary of an unsafe call on the changef
 ---: An operation frame opened — the open boundary of an unsafe call on the changefeed.
 type CallEnter is ChangeEnvelope {
   ---: The operation whose frame opened.
-  operation: ref<Operation>,
-  ...: any
+  operation: ref<Operation>
 }
 ```
 
@@ -3478,8 +3476,7 @@ An operation frame closed — the close boundary of an unsafe call. Carries the 
 ---: An operation frame closed — the close boundary of an unsafe call.
 type CallLeave is ChangeEnvelope {
   ---: How the call settled — the domain Result or a non-domain fate, with its value.
-  outcome: Outcome<any, any>,
-  ...: any
+  outcome: Outcome<any, any>
 }
 ```
 
