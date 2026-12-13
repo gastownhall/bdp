@@ -579,6 +579,8 @@ Generic operations: nothing in them needs to know what an issue is.
 
 `bd show`. Also `bd view`.
 
+`current` is issue meaning, and it moves out of stdlib (*Still open* item 7). Until then, a scope that hosts the issue package answers it as described below. A scope without the issue package refuses it with `invalid-parameter` ("`current` needs the issue package"). bd's fallback to the last issue the workspace touched is local to bd, so a server never does it.
+
 ```lumen!
 ---: Show resources.
 ---extern.cli.aliases: [ "/view" ]
@@ -713,7 +715,10 @@ readonly operation stdlib.count(
 
 ##### `ResourceCount` and `CountGroup`
 
-What `stdlib.count` answers. Without `groupBy` there is only the total. With it, one group per distinct value at that field, and resources with no value there share one group whose `key` is absent.
+What `stdlib.count` answers. Without `groupBy` there is only the total. With it, one group per distinct value at that field, and resources with no value there share one group whose `key` is absent. Interim answers, so that bd serve and bdp serve agree until `groupBy` is ruled (#810 gap 1):
+- `groupBy` is a Core `FieldPath`, root-addressed like every Core field path (`["body","status"]`).
+- The key is the JSON value at the path. An array value is one key, not one group per element.
+- Groups come in descending `count`, then by key in JSON order. `total` counts every match, so it equals the sum of the groups.
 
 ```lumen!
 ---: How many resources match, in all and optionally per group.
@@ -786,7 +791,7 @@ operation stdlib.update(
   ---: Properties to set, merged into each body (a JSON object at the CLI).
   set?: any,
 
-  ---: Properties to remove from each body.
+  ---: Properties to remove, as root-addressed field paths (`["body","due"]`).
   unset?: [ FieldPath ],
 
   ---: Change only if the current revision is this one. Only with a single ref.

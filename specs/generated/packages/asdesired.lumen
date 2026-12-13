@@ -154,7 +154,7 @@ operation stdlib.update(
   /// description: Properties to set, merged into each body (a JSON object at the CLI).
   set?: any,
 
-  /// description: Properties to remove from each body.
+  /// description: Properties to remove, as root-addressed field paths (`["body","due"]`).
   unset?: [ FieldPath ],
 
   /// description: Change only if the current revision is this one. Only with a single ref.

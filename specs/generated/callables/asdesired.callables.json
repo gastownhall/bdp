@@ -359,7 +359,7 @@
           "name": "unset",
           "type": "[ FieldPath ]",
           "required": false,
-          "about": "Properties to remove from each body."
+          "about": "Properties to remove, as root-addressed field paths (`[\"body\",\"due\"]`)."
         },
         {
           "name": "ifRevision",
