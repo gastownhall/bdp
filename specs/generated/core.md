@@ -1786,7 +1786,7 @@ fn call(
 
 Dispatch is implicit: a request routes to the target resource. Beads take client CRUD (create/put/patch/delete/enumerate/revisions); the three model-specific primitives live with their models (§1.2 `show`, §2.2 `pull`/`push`, §2.3 `call`). This section is the uniform write/read surface over any resource, then the export & change-notification cluster.
 
-**The HTTP route table** (relative to a scope's base URL). Each primitive's `openapi.pathItem` (resource / scope / stream / cursor / sink / operation) resolves to a concrete route below. The URL space has three parts:
+**The HTTP route table** (relative to a scope's base URL). Each primitive's `openapi.pathItem` (resource / scope / sequence / next / sink / operation) resolves to a concrete route below. The URL space has three parts:
 
 - **an id space** — a resource is `/{id}`, where `{id}` is a free, slash-bearing string;
 - **noun roots** — `/sys/*` for in-band system RESOURCES (addressed and read with `show`, e.g. `/sys/changes`, `/sys/capabilities`) and `/bdp/*` for the protocol's own fixed routes & artifacts (`/bdp/openapi` — static artifacts only);
@@ -3443,7 +3443,7 @@ The lowering is deterministic and structure-preserving: a Lumen declaration and 
 | `openapi` key | OpenAPI |
 |---|---|
 | `method` | the HTTP method |
-| `pathItem` | the path (resource / scope / cursor / sink / operation) |
+| `pathItem` | the path, named by the parameter it carries (resource / scope / sequence / next / sink / operation) |
 | `operationId`, `tags` | `operationId`, `tags` |
 | `params { in: query }` | a query parameter (e.g. `?revision=`, `?limit=`) |
 | `params { in: header }` | a header parameter (`If-Match`, `Accept`) |

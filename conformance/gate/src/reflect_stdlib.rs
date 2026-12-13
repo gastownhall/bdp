@@ -176,7 +176,7 @@ pub fn expected_reflect_surface() -> BTreeSet<CallableSurfaceId> {
         p("memberType"),
         v("memberType", "type"),
         v("memberType", "operation"),
-        v("memberType", "channel"),
+        v("memberType", "stream"),
         CallableSurfaceId::Return(op.clone(), "[ PackageMember ]".to_string()),
     ]
     .into_iter()

@@ -665,23 +665,13 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         // value (and none) to `/-/enumerate`, `/{id}/-/revisions` and `/-/export` and asserts each
         // answers 200 in its one pattern, and `pull_is_the_one_read_that_admits_sse` covers the half
         // where `pull` reads it.
-        text: "`transport` is a parameter of `pull` only. `enumerate`, `revisions` and `export` take none: each has one pattern, and a `transport` sent to one of them is not read.",
+        text: "Of the reads, `transport` is a parameter of `pull` only. `enumerate`, `revisions` and `export` take none: each has one pattern, and a `transport` sent to one of them is not read.",
         disposition: Disposition::Behavioural,
         evidence: "the_transport_is_read_only_by_pull — every transport value (and none) to enumerate, revisions and export answers 200 in that read's one pattern (a Page; a Page; jsonl), and the pull side is pinned by the pull sse case.",
     },
-    Registration {
-        text: "Supplying both `after` and `from` is malformed and faults `400`.",
-        disposition: Disposition::SurfaceBearing,
-        // CORRECTED: this cited `op/list/fault/400` and `op/revisions/fault/400` too, which was
-        // wrong when written — `after`/`from` are declared ONLY on `pull`, so the trigger could not
-        // reach those ops. The ledger test passed it because it checks the cited rows are REAL
-        // denominator rows, not that the trigger REACHES them, and it cannot check the latter: the
-        // surface model is `Op | Fault` with no params in it. Same grounded-vs-reachable error that
-        // was corrected in the README and left live here, because nobody grepped for its other home.
-        // gastownhall/bdp#432 declares `after` on list/revisions/export; re-add those two rows in
-        // the same unit that lands it, not before.
-        evidence: "op/pull/fault/400",
-    },
+    // RETIRED (#942, 2026-12-13): "Supplying both `after` and `from` is malformed and faults
+    // `400`" left with `after`; a saved position is resumed by fetching its cursor, and `from`
+    // moved to `enumerate` of an infinite Stream ([stream-start-from]), counted and not registered.
     Registration {
         text: "`put` replaces resource state wholesale (a full-state write), NOT a merge.",
         disposition: Disposition::Waived,
@@ -698,20 +688,17 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         // unit tests, IS on-obligation rather than the "reader-side strictness" it was shipped as.
         // Still WAIVED, not Behavioural: "any reader" is not fully discharged while `import` — the
         // other reader — is unbound. The export half is covered by `export_truncation_tests`.
-        text: "The completed read is the truncation conformance point: a whole export — a one-shot reader's entire file, or a resumable import AT the call that consumes `ExportEnd` (the ack bearing `complete`) — MUST end with an `ExportEnd`, and a reader that takes a whole export lacking it refuses it (`400`). An intermediate resume chunk is a PREFIX by design: it is acked (`acceptedThrough`, not `complete`) and re-offered from, never refused for want of a terminator.",
+        text: "The completed read is the truncation conformance point: a whole export — a one-shot reader's entire file, or an `import` sink AT the push that closes it (the final acknowledgement, bearing `closed`) — MUST end with an `ExportEnd`, and a reader that takes a whole export lacking it refuses it (`400`). An intermediate push to an `import` sink is a PREFIX by design: it is acked (`acceptedThrough`, not `closed`) and resumed from, never refused for want of a terminator.",
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#430 item 9",
     },
     Registration {
-        text: "`import` is a bulk WRITE (put/create), not a filter/read; a history file is replayed in commit order (history-restore), otherwise it sets current state.",
+        text: "`import` is a bulk WRITE (put/create), not a filter/read; a history file is replayed in commit order (history-restore), otherwise it sets current state. Each record is applied as those writes apply, so transactions, the change log and provenance apply to it.",
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#430 item 10",
     },
-    Registration {
-        text: "Import is RESUMABLE over ABSOLUTE record ordinals. A record's ordinal is `fromOrdinal + its index` in the delivered `records` array (`fromOrdinal` omitted ⇒ `1`), so the stream position survives chunking across requests even though each array restarts at index 0; `importId` names the session the scope keys `acceptedThrough` on, and a one-shot import omits both. `import` is non-blocking: the scope processes a prefix up to its current admission `credit` (advertised as `window`), marks the remainder `Deferred`, and returns `acceptedThrough` (the high-water ordinal PROCESSED) with `credit` and an optional `retryAfter`. The importer holds the deferred tail and re-offers from `acceptedThrough + 1` (`fromOrdinal = acceptedThrough + 1`); a record whose absolute ordinal is `≤ acceptedThrough` is a benign no-op reported `Deduped`, never a fault. This resume-idempotency is the model's own, not the caller's strategy.",
-        disposition: Disposition::Waived,
-        evidence: "gastownhall/bdp#430 item 11",
-    },
+    // RETIRED (#948, 2026-12-13): #430 item 11, import resuming over `importId`/`fromOrdinal`.
+    // `import` is now a sink factory and resumes as every sink does ([push-eof-is-interruption]).
     // #452 LANDED (the retired-target arm). The spec reworded this line in lockstep (#645) and the
     // subject now rejects a non-tombstone record whose target id is RETIRED as a per-record
     // `Conflicted`, never a request-level `410` (#646). KEPT Waived, NOT flipped to Behavioural:
@@ -722,12 +709,12 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     // whole-line Behavioural would be the half-true registration this ledger exists to stop (cf. the
     // no-change note above, and item 14's sibling partial below). The residual stays #430 item 12.
     Registration {
-        text: "`acceptedThrough` is the last PROCESSED record — applied OR rejected — NOT the last success. A `Conflicted` record counts toward `acceptedThrough`, so resume SKIPS it and never re-offers it; a dropped-and-resumed import converges to the same per-record fates as one uninterrupted call. A record the scope cannot apply is rejected PER-RECORD as `Conflicted` (`reason` naming the cause), never a request-level fault — INCLUDING a non-tombstone record whose target id is RETIRED in the scope (the unpinned write a bare `put` would alone fault `410`): under `import` it is one `Conflicted` result and the load continues. A TOMBSTONE record is the distinct case — it is APPLIED by minting the tombstone (below). So `import`'s request-level faults stay `400` — a malformed stream or a static-bound breach, not a per-record apply failure — and `415` (`unsupported-media-type`) for a body that is not `application/jsonl`, including one that omits `Content-Type` (present-or-fault, as for a direct `patch`; Appendix D.7).",
+        text: "`acceptedThrough` is the last PROCESSED record — applied OR rejected — NOT the last success. A `Conflicted` record counts toward `acceptedThrough`, so resume SKIPS it and never re-offers it; an interrupted and resumed import converges to the same per-record fates as one uninterrupted push. A record the scope cannot apply is rejected PER-RECORD as `Conflicted` (`reason` naming the cause), never a request-level fault — INCLUDING a non-tombstone record whose target id is RETIRED in the scope (the unpinned write a bare `put` would alone fault `410`): under `import` it is one `Conflicted` result and the load continues. A TOMBSTONE record is the distinct case — it is APPLIED by minting the tombstone (below). So `import`'s request-level faults stay `400` — a malformed stream or a static-bound breach, not a per-record apply failure — and `415` (`unsupported-media-type`) for a body carrying records that is not `application/jsonl`, including one that omits `Content-Type` (present-or-fault, as for a direct `patch`; Appendix D.7).",
         disposition: Disposition::Waived,
         evidence: "PARTIAL, kept Waived. gastownhall/bdp#430 item 12 for the whole line. gastownhall/bdp#452 ruled the retired-target arm -- a non-tombstone record onto a RETIRED id is one `Conflicted` result, never a request-level `410` -- and that arm is now behaviourally exercised by import_retired_target_is_per_record_conflicted (id_model=Permanent only; it retires an id, confirms it reads back Erased, imports a live record onto it, and asserts a client 200 not a 410, a `conflicted` result whose `reason` names the erased target, the load CONTINUED past the conflict (an `accepted` arm plus the live record reads back), and tallies.conflicts records the id). NOT flipped to Behavioural because the line is five clauses and the case reaches ~one-and-a-half: acceptedThrough-is-last-PROCESSED, a Conflicted record COUNTS toward acceptedThrough so resume SKIPS it, a dropped-and-resumed import CONVERGES to the same per-record fates, a TOMBSTONE record is APPLIED by minting, and apply-failure for causes OTHER than a retired target are all unexercised. A whole-line Behavioural is the half-true registration this ledger exists to stop; the residual stays #430 item 12",
     },
     Registration {
-        text: "TWO idempotencies ride import and MUST NOT be conflated. Resume-idempotency is protocol-level: a re-offered ordinal ≤ `acceptedThrough` is a no-op, independent of content. Content `dedup` ([[core.lumen#ImportStrategy]]) is a merge strategy: a record whose resource is already present is skipped. Both surface as `Deduped`, but the first is keyed on the stream ordinal and the second on resource presence — they coincide only by accident.",
+        text: "TWO idempotencies ride import and MUST NOT be conflated. Resume-idempotency is the sink's own: a re-pushed ordinal at or below `acceptedThrough` is a no-op, independent of content. Content `dedup` ([[core.lumen#ImportStrategy]]) is a merge strategy: a record whose resource is already present is skipped. Both surface as `Deduped`, but the first is keyed on the record's ordinal and the second on resource presence — they coincide only by accident.",
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#430 item 13",
     },
@@ -752,7 +739,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     // true of clause 1 alone. A PARTIALLY DISCHARGED obligation is a real state and this ledger has
     // no word for it. Recorded rather than rounded to whichever bucket flattered the count.
     Registration {
-        text: "A service offering a read MUST HONOR the floor controls it accepts — not merely declare them: `after` (resume from the cursor), `limit` (window the result), and `transport` (encode in the selected transport) — and MUST fault `400` on a malformed value. Silently ignoring a resume cursor or a transport selector — returning the whole set from the start, or the default encoding, as if the param were absent — is NON-CONFORMANT (the silent-failure class, like a dropped `where`). A declared floor param is a promise to act on it.",
+        text: "A service offering a read MUST HONOR the controls it accepts — not merely declare them: `limit` (window the result) and `transport` (encode in the selected transport) — and MUST fault `400` on a malformed value. Silently ignoring a window size or a transport selector — returning the whole set, or the default encoding, as if the parameter were absent — is NON-CONFORMANT (the silent-failure class, like a dropped `where`). A declared parameter is a promise to act on it. **Windows.** On the `page` pattern every response is a `Page` window `{ items, next?, head? }`: the sequence is the logical whole, and `Page` is its one-request window, so `pull` returns a Page, never a bare array. `enumerate` and `revisions` answer with a [[core.lumen#Page]] too, and the later windows their `next` reads are Pages, so every window has one shape. `export` is the exception: a bulk backup, it is a `jsonl` stream framed by `ExportBegin` and `ExportEnd`. A `next` reads from just AFTER the window's last item; it is ABSENT at the end of a finite sequence, never a `null` sentinel, and an infinite one always carries it. With `limit` absent a request returns the whole current set in one Page, BOUNDED by the service's advertised `maxLimit`: a larger set returns `maxLimit` items and a `next`, never an unbounded page. A `limit` ABOVE `maxLimit` CLAMPS the same way and is NOT a fault, because `maxLimit` is a page ceiling the caller pages past. (Contrast `limit-exceeded` (`400`), kept for a static bound a request CANNOT page past, such as `maxBatch` on a write.)",
         disposition: Disposition::Waived,
         evidence: "PARTIAL, kept Waived. gastownhall/bdp#430 item 14 for the obligation. The malformed-value clause is covered by an_invalid_limit_is_an_invalid_parameter_400 (grounding op/enumerate/fault/400 and op/revisions/fault/400; was op/list/fault/400 before Core retired `list`); MUST-HONOR-after/limit by every_read_returns_a_page_and_a_walk_terminates, which walks the channel an `enumerate` opens to exhaustion by `pull` with `after`/`limit` and asserts the windows reconstruct the set exactly; `transport` is now read only by `pull` (the single-pattern reads answer their one pattern, pinned by the_transport_is_read_only_by_pull). What remains is the POSITIVE honor of `transport`: a LIVE source actually ENCODING in the selected transport (pull with `transport=sse`). Refusal is not honor, so that clause is still unexercised -- tracked gastownhall/bdp#647 (the #451 refuse-vs-encode split; the refusal question #643 is closed, this is its residual). Kept Waived because honoring the selected transport on `pull` is the clause's core and is not yet proven",
     },
@@ -768,11 +755,8 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         // Covering `op/import/fault/422` would prove only that the HARD bound faults. The content
         // here is the DISTINCTION from it, so the row says nothing about the soft path. Re-points
         // to Behavioural when a case proves credit:0 + Deferred exists and is not a 422.
-    Registration {
-        text: "Backpressure — an `ImportAck` carrying `credit: 0` and a deferred tail — is soft and temporal, not an error, exactly as [[core.lumen#push]]. It is distinct from `limit-exceeded` (`400`), the hard rejection of a request that exceeds a static capability bound, fixed by shrinking the request. `dryRun` ([[core.lumen#ImportStrategy]]) is inherently one-shot — nothing durable is written, so nothing can be resumed — and returns a single `complete` ack.",
-        disposition: Disposition::Waived,
-        evidence: "gastownhall/bdp#430 item 16",
-    },
+    // RETIRED (#948, 2026-12-13): #430 item 16, `ImportAck` backpressure; import's acknowledgement
+    // is now `push`'s, whose own backpressure rule ([push-backpressure-not-error]) carries it.
     // #498/#548 — `list` (now `enumerate`) gains a `sort` wire param; a scope advertising `sort: true` MUST honor the
     // ordering (the advertise-but-ignore path is forbidden) and a malformed sort field faults 400.
     // REWORDED by #610 (RC5): v0 is no longer LEXICAL — ordering now uses listCondition's JSON-scalar
@@ -800,7 +784,7 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     // Behavioural on a case that forces >=2 chunks (small `limit`) and asserts the frame placement
     // and that resuming by each chunk's `BDP-Cursor` reconstructs the whole export — #713.
     Registration {
-        text: "An export CUT ACROSS REQUESTS by `limit`/`after` (resumed by cut `Cursor` — NOT a windowed `Page`, since `export` is jsonl and never paged) frames its chunks as a resumable `import` reassembles them ([[core.lumen#ExportEnd]]): `ExportBegin` opens the FIRST chunk only; a non-final chunk hands its resume point to the next in the `BDP-Cursor` response header (Appendix D.6) — the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7), since a jsonl stream has no envelope to hold it — and omits `ExportEnd`; the FINAL chunk carries `ExportEnd` and no `BDP-Cursor`, its `count` the WHOLE export (every Resource line across all chunks), which is the figure a reassembling reader validates `count` against. An intermediate chunk is a PREFIX: no `ExportBegin`, no `ExportEnd`, re-offered from by `after`.",
+        text: "An export CUT ACROSS REQUESTS by `limit` frames its chunks as an `import` sink reassembles them ([[core.lumen#ExportEnd]]): `ExportBegin` opens the FIRST chunk only; a non-final chunk names the next in a `Link: <cursor>; rel=\"next\"` response header (Appendix D.6) — the jsonl form of the `Page` body's `next` — and omits `ExportEnd`; the FINAL chunk carries `ExportEnd` and no `rel=\"next\"` link, its `count` the WHOLE export (every Resource line across all chunks), which is the figure a reassembling reader validates `count` against. An intermediate chunk is a PREFIX: no `ExportBegin`, no `ExportEnd`. The caller fetches each chunk's cursor (`pull`, in `jsonl`) for the next.",
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#713 — the loopback / read-only subjects return a single-chunk export (ExportBegin, resource lines, ExportEnd in one response), so no case drives the first-chunk / intermediate-prefix / last-chunk frame placement or the `BDP-Cursor` carrier; discharging needs a case that forces >=2 chunks via a small `limit` and asserts begin-on-first-only, `BDP-Cursor`-on-every-non-final, end-on-last-only with the whole-export `count`, and that resuming each chunk by the prior `BDP-Cursor` reconstructs the export exactly",
     },
@@ -846,12 +830,8 @@ pub const OBLIGATION_CASE_BINDINGS: &[(&str, &[&str])] = &[
         "`enumerate`, `revisions` and `export` take none",
         &["transport is read only by pull"],
     ),
-    // "Supplying both `after` and `from` is malformed and faults `400`." — bound to the case that
-    // actually sends BOTH resume points, not the invalid-limit case that also colours op/pull/fault/400.
-    (
-        "malformed and faults",
-        &["pull/400 both after+from (mutually exclusive resume)"],
-    ),
+    // The `after`-with-`from` binding left with its line (#942, 2026-12-13): `after` is gone, and
+    // `from` moved to `enumerate` of an infinite Stream.
     // "`field` is a root-addressed `FieldPath` … a first segment that is not an envelope field
     // faults `400` … the same malformed-field rule as `Filter`." — bound to the case that drives
     // BOTH halves: the subject HONORS the ordering (asc/desc reverse) and REFUSES a bad field 400.
@@ -1964,7 +1944,7 @@ mod tests {
         // `push` is `command push(`, `put` is `idempotent command put(`. If a future rewrite
         // collapses them this still holds; if the parser regresses to one form, it fails.
         assert!(signature_params("show").iter().any(|(n, _)| n == "resource"));
-        assert!(signature_params("push").iter().any(|(n, _)| n == "events"));
+        assert!(signature_params("push").iter().any(|(n, _)| n == "items"));
         assert!(signature_params("put").iter().any(|(n, _)| n == "body"));
     }
 
@@ -2111,7 +2091,9 @@ mod tests {
         ("import", &[400, 415]),
         // `list` RETIRED: Core replaced it with `enumerate`, a channel factory at `/-/enumerate`
         // declaring the same single `400` (a bad `limit`, `sort` field or refused transport).
-        ("enumerate", &[400]),
+        // #942 (2026-12-13): `enumerate` reads the scope or a Stream, so it adds 404 (an id that
+        // names no Stream) and 410 (`cursor-expired`, a `from` below a Stream's retention floor).
+        ("enumerate", &[400, 404, 410]),
         // 415 pins the request media type to application/json-patch+json, so any other type faults.
         //
         // 400 has TWO triggers for this one row: a body that is not a JSON-Patch array, and
@@ -2129,8 +2111,12 @@ mod tests {
         // per-channel" is normative, pulling a channel that does not exist is a legitimate request,
         // and `pull`'s other three statuses are each spoken for — 405 is direction, 410 is the
         // retention floor, 400 is malformed. Raised pre-merge, declared in the same change.
-        ("pull", &[400, 404, 405, 410]),
-        ("push", &[400, 405, 409]),
+        // #942/#948 (2026-12-13): `pull` follows a minted cursor and `push` writes to a minted sink,
+        // so the direction refusals (`405`) and push's terminal-channel `409` go. 404 is a URL that
+        // names no cursor or sink; 410 an expired cursor, or a sink that is expired, closed or
+        // aborted.
+        ("pull", &[400, 404, 410]),
+        ("push", &[400, 404, 410]),
         ("put", &[400, 409, 410, 412]),
         ("revisions", &[400, 404]),
     ];
@@ -2172,7 +2158,8 @@ mod tests {
         }
         // 46 -> 47: `import` declares `415` (`unsupported-media-type`), present-or-fault as for a
         // direct `patch` (ruled 2026-12-11, #759 follow-up). Claimed by `import_wrong_media_type_415`.
-        assert_eq!(actual.len(), 47, "the v0.2.3 surface is 47 rows (12 ops + 35 faults)");
+        // 47 -> 48 (#942/#948, 2026-12-13): enumerate +404 +410; pull -405; push -405 -409 +404 +410.
+        assert_eq!(actual.len(), 48, "the v0.2.3 surface is 48 rows (12 ops + 36 faults)");
     }
 
     /// The STANDING GENERATOR WITNESS: the surface derived from the normative `core.lumen` source must
@@ -2204,7 +2191,7 @@ mod tests {
         (8, "A cause minted once per incoming request, stamped on every effect it sets off."),
         (9, "A durable change record per resource per commit — none for a failed or no-change request."),
         (10, "Provenance saved with the change, immutable, never invented."),
-        (11, "Where `pull` is offered, a changefeed at /sys/changes carrying every commit (replication included); where `pull` is not offered there is no changefeed, though the commit record (9) and its provenance (10) are still kept."),
+        (11, "Where the change log is offered ([[core.lumen#EnumerateCaps]] `streams`), a change log at /sys/changes carrying every commit (replication included); where it is not offered there is no change log, though the commit record (9) and its provenance (10) are still kept."),
         (12, "Where `export` is offered, an export consistent with itself, with the cursor that matches it."),
         (13, "An authorization view — a hidden resource reads exactly as a missing one."),
         (14, "Where `delete` is offered, deletion that does not erase — under `permanent` the id stays accounted for, and where the scope is also `versioned` the tombstone revision is kept. A `reusable` scope retains neither record ([[core.lumen#delete]]); that is the declared model, not a breach of this guarantee."),
@@ -2620,7 +2607,21 @@ mod tests {
         // 164 -> 165: BDP admits no exact-decimal type; a package declaring `decimal` or
         // `decimal128` is refused when installed (#888): +1, counted, not yet registered. The
         // denominator is unchanged.
-        const OBLIGATIONS: usize = 165;
+        //
+        // 165 -> 172 (#942/#948, Donna 2026-12-13): streams, cursors and sinks replace channels.
+        // 55 lines left and 62 arrived; most are rewordings (channel -> Stream / change log,
+        // `cursor` -> `next`). Retired outright (13): pull's direction, absent-channel, fence and
+        // default-start rules, `after` xor `from`, `from` on pull only, a cursor carrying its
+        // selection on export, push's direction and fence rules, the channel direction/schema
+        // rule, ended-is-not-retired, import's resumable ordinals and `ImportAck` backpressure.
+        // New (20): four cursor rules (minted URL, retry never skips, validity, state), three pull
+        // rules (at the cursor, unknown/expired, no-store), four Stream rules (read by enumerate,
+        // fixed order, `from`, `single` delivery), five sink rules (fresh single writer, close,
+        // abort, EOF is an interruption, the factory defines an item), an operation answering a
+        // sink, and three import rules (sink factory, closes on `ExportEnd`, `dryRun`). All new
+        // ones counted, not yet registered; seven registrations re-pointed at their reworded text
+        // and three retired with their lines. The denominator's rows move with pull/push/enumerate.
+        const OBLIGATIONS: usize = 172;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
@@ -3092,7 +3093,10 @@ mod tests {
         //
         // 19 -> 20: `temporarily-unavailable` joins with its own D.8 `503` row (#615); the 5xx band
         // stays off-surface.
-        const REGISTRY: usize = 20;
+        //
+        // 20 -> 18 (#942/#948, 2026-12-13): `channel-not-pullable` and `channel-not-pushable` leave
+        // with the channel; a cursor and a sink have no direction to refuse.
+        const REGISTRY: usize = 18;
         assert!(
             codes.len() == REGISTRY,
             "`$defs/ProblemCode` has {} members, expected {REGISTRY}. {} Either way, re-derive \
@@ -3257,7 +3261,10 @@ mod tests {
         // The six it missed all named REGISTERED codes, so the used-but-unregistered result was
         // right while the method was incomplete — a number correct for a reason that would not have
         // held if any of those six had been unregistered.
-        const VERB_SITES: usize = 12;
+        //
+        // 12 -> 10 (#942/#948, 2026-12-13): the two channel-direction codes left the spec, and with
+        // them their fault-verb sites.
+        const VERB_SITES: usize = 10;
         assert!(
             found.len() == VERB_SITES,
             "{} codes named by a fault verb, expected {VERB_SITES}. {} Either way the two registry \
@@ -3274,7 +3281,7 @@ mod tests {
                  collecting non-codes; check the discrimination assertions below."
             }
         );
-        for want in ["channel-not-pullable", "identity-taken", "revision-mismatch"] {
+        for want in ["cursor-expired", "identity-taken", "revision-mismatch"] {
             assert!(
                 found.iter().any(|c| c == want),
                 "{want:?} is named by a fault verb in core.lumen but the parse missed it: {found:?}"
