@@ -147,6 +147,10 @@ type Issue is Bead {
   computed createdBy: text,
 
   ---: |
+    Computed: the current revision's `provenance.committedAt`, the last-write time; never authored.
+  computed updatedAt: Timestamp,
+
+  ---: |
     Read-only: the session that closed the issue.
   readonly closedBySession:  text,
 
@@ -178,6 +182,7 @@ type Issue is Bead {
 
 - `status` — A free, provider-configured status label such as `open` or `in_progress`. It is not the canonical open/closed signal; `closedAt` is.
 - `createdBy` — Computed: the create actor, projected from provenance (the sibling of `updatedAt`) for wire-shape parity with native `created_by`; never authored.
+- `updatedAt` — Computed: the current revision's `provenance.committedAt` ([[core.lumen#Provenance]]), projected onto the body for wire-shape parity with native `updated_at`. The datum lives in provenance; this is a read-only derived view, never a stored or authored field (the same logic as `labels` and `comments`).
 - `leaseExpiresAt` — Read-only: when the current claim lease expires; absent when unclaimed. Lease and heartbeat state is ephemeral and node-local.
 
 **Computed versus read-only.** A `computed` field is *derived* and revision-transparent. A `readonly` field is service-stored state: callers cannot set it, but it is not revision-transparent. The reference backend proved the distinction: a lease is stored, not recomputed.

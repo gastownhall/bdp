@@ -7,17 +7,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "reference",
-      "summary": "Create a References Link between a Memory and any resource (the Memory on either end; unowned; §1.3.1)",
+      "about": "Create a References Link between a Memory and any resource (the Memory on either end; unowned; §1.3.1).",
       "parameters": [
         {
           "name": "source",
           "type": "ref<resource>",
-          "required": true
+          "required": true,
+          "about": "One end of the link (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "referent",
           "type": "ref<resource>",
-          "required": true
+          "required": true,
+          "about": "The other end (positional 1).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "rep<References>",
@@ -28,15 +44,7 @@
         "extern": {
           "cli": {
             "name": "reference",
-            "mount": "/memory",
-            "parameters": {
-              "source": {
-                "positional": 0
-              },
-              "referent": {
-                "positional": 1
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -47,17 +55,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "supersede",
-      "summary": "Record that OLD is superseded by NEW — creates the ≤1 outgoing, acyclic `SupersededBy` Link owned by OLD (§1.3.2)",
+      "about": "Record that OLD is superseded by NEW — creates the ≤1 outgoing, acyclic `SupersededBy` Link owned by OLD (§1.3.2).",
       "parameters": [
         {
           "name": "old",
           "type": "ref<Memory>",
-          "required": true
+          "required": true,
+          "about": "The Memory being replaced (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "new",
           "type": "ref<Memory>",
-          "required": true
+          "required": true,
+          "about": "Its replacement (positional 1).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "rep<SupersededBy>",
@@ -68,15 +92,7 @@
         "extern": {
           "cli": {
             "name": "supersede",
-            "mount": "/memory",
-            "parameters": {
-              "old": {
-                "positional": 0
-              },
-              "new": {
-                "positional": 1
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -87,17 +103,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "requires",
-      "summary": "Record that one Constraint requires another — creates the owned, cyclic `Requires` Link (§1.3.3)",
+      "about": "Record that one Constraint requires another — creates the owned, cyclic `Requires` Link (§1.3.3).",
       "parameters": [
         {
           "name": "dependent",
           "type": "ref<Constraint>",
-          "required": true
+          "required": true,
+          "about": "The Constraint that requires (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "dependency",
           "type": "ref<Constraint>",
-          "required": true
+          "required": true,
+          "about": "The Constraint it requires (positional 1).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Requires>",
@@ -108,15 +140,7 @@
         "extern": {
           "cli": {
             "name": "requires",
-            "mount": "/memory",
-            "parameters": {
-              "dependent": {
-                "positional": 0
-              },
-              "dependency": {
-                "positional": 1
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -127,17 +151,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "subrequirement",
-      "summary": "Nest a Constraint as a subrequirement of another",
+      "about": "Nest a Constraint as a subrequirement of another.",
       "parameters": [
         {
           "name": "parent",
           "type": "ref<Constraint>",
-          "required": true
+          "required": true,
+          "about": "The enclosing Constraint (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "child",
           "type": "ref<Constraint>",
-          "required": true
+          "required": true,
+          "about": "The Constraint nested under it (positional 1).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "rep<Subrequirement>",
@@ -148,15 +188,7 @@
         "extern": {
           "cli": {
             "name": "subrequirement",
-            "mount": "/memory",
-            "parameters": {
-              "parent": {
-                "positional": 0
-              },
-              "child": {
-                "positional": 1
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -167,17 +199,33 @@
       "safe": false,
       "idempotent": false,
       "cli": "subject-to",
-      "summary": "Declare that a Bead is subject to a Constraint — creates the owned `SubjectTo` Link (§1.3.5)",
+      "about": "Declare that a Bead is subject to a Constraint — creates the owned `SubjectTo` Link (§1.3.5).",
       "parameters": [
         {
           "name": "subject",
           "type": "ref<Bead>",
-          "required": true
+          "required": true,
+          "about": "The governed Bead (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "constraint",
           "type": "ref<Constraint>",
-          "required": true
+          "required": true,
+          "about": "The Constraint that governs it (positional 1).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 1
+              }
+            }
+          }
         }
       ],
       "returns": "rep<SubjectTo>",
@@ -188,15 +236,7 @@
         "extern": {
           "cli": {
             "name": "subject-to",
-            "mount": "/memory",
-            "parameters": {
-              "subject": {
-                "positional": 0
-              },
-              "constraint": {
-                "positional": 1
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -207,17 +247,33 @@
       "safe": true,
       "idempotent": true,
       "cli": "references",
-      "summary": "The direct-and-onward context of a resource",
+      "about": "The direct-and-onward context of a resource.",
       "parameters": [
         {
           "name": "root",
           "type": "ref<resource>",
-          "required": true
+          "required": true,
+          "about": "Where to start (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "depth",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "How many hops to follow (`--depth`).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "depth"
+              }
+            }
+          }
         }
       ],
       "returns": "[ rep<resource> ]",
@@ -225,15 +281,7 @@
         "extern": {
           "cli": {
             "name": "references",
-            "mount": "/memory",
-            "parameters": {
-              "root": {
-                "positional": 0
-              },
-              "depth": {
-                "flag": "depth"
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -244,12 +292,20 @@
       "safe": true,
       "idempotent": true,
       "cli": "referenced-by",
-      "summary": "The resources that directly reference the root — the incoming References (one hop)",
+      "about": "The resources that directly reference the root — the incoming References (one hop). (`memory/referenced-by`.)",
       "parameters": [
         {
           "name": "root",
           "type": "ref<resource>",
-          "required": true
+          "required": true,
+          "about": "The resource whose referrers to list (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "[ rep<resource> ]",
@@ -257,12 +313,7 @@
         "extern": {
           "cli": {
             "name": "referenced-by",
-            "mount": "/memory",
-            "parameters": {
-              "root": {
-                "positional": 0
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -273,17 +324,33 @@
       "safe": true,
       "idempotent": true,
       "cli": "successor",
-      "summary": "The replacement path from a Memory — the acyclic SupersededBy chain of successors, followed to `depth`",
+      "about": "The replacement path from a Memory — the acyclic SupersededBy chain of successors, followed to `depth`.",
       "parameters": [
         {
           "name": "root",
           "type": "ref<Memory>",
-          "required": true
+          "required": true,
+          "about": "The Memory to start from (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "depth",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "How many successors to follow (`--depth`).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "depth"
+              }
+            }
+          }
         }
       ],
       "returns": "[ MemorySummary ]",
@@ -291,15 +358,7 @@
         "extern": {
           "cli": {
             "name": "successor",
-            "mount": "/memory",
-            "parameters": {
-              "root": {
-                "positional": 0
-              },
-              "depth": {
-                "flag": "depth"
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -310,12 +369,20 @@
       "safe": true,
       "idempotent": true,
       "cli": "supersedes",
-      "summary": "The Memories directly superseded BY the root — the incoming SupersededBy Links (one hop)",
+      "about": "The Memories directly superseded BY the root — the incoming SupersededBy Links (one hop). (`memory/supersedes`.)",
       "parameters": [
         {
           "name": "root",
           "type": "ref<Memory>",
-          "required": true
+          "required": true,
+          "about": "The Memory whose predecessors to list (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "[ MemorySummary ]",
@@ -323,12 +390,7 @@
         "extern": {
           "cli": {
             "name": "supersedes",
-            "mount": "/memory",
-            "parameters": {
-              "root": {
-                "positional": 0
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -339,17 +401,33 @@
       "safe": true,
       "idempotent": true,
       "cli": "requirements",
-      "summary": "A Constraint's requirements — the Constraints reached by following Requires from the root(s), to `depth`",
+      "about": "A Constraint's requirements — the Constraints reached by following Requires from the root(s), to `depth`.",
       "parameters": [
         {
           "name": "root",
           "type": "ref<Constraint>",
-          "required": true
+          "required": true,
+          "about": "The Constraint to start from (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "depth",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "How many hops to follow (`--depth`).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "depth"
+              }
+            }
+          }
         }
       ],
       "returns": "[ MemorySummary ]",
@@ -357,15 +435,7 @@
         "extern": {
           "cli": {
             "name": "requirements",
-            "mount": "/memory",
-            "parameters": {
-              "root": {
-                "positional": 0
-              },
-              "depth": {
-                "flag": "depth"
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -376,12 +446,20 @@
       "safe": true,
       "idempotent": true,
       "cli": "required-by",
-      "summary": "The Constraints that directly require the root — the incoming Requires Links (one hop)",
+      "about": "The Constraints that directly require the root — the incoming Requires Links (one hop). (`memory/required-by`.)",
       "parameters": [
         {
           "name": "root",
           "type": "ref<Constraint>",
-          "required": true
+          "required": true,
+          "about": "The Constraint whose dependents to list (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "[ MemorySummary ]",
@@ -389,12 +467,7 @@
         "extern": {
           "cli": {
             "name": "required-by",
-            "mount": "/memory",
-            "parameters": {
-              "root": {
-                "positional": 0
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -405,17 +478,33 @@
       "safe": true,
       "idempotent": true,
       "cli": "subrequirements",
-      "summary": "A Constraint's subrequirements — its child subrequirements over the Subrequirement subgraph",
+      "about": "A Constraint's subrequirements — its child subrequirements over the Subrequirement subgraph.",
       "parameters": [
         {
           "name": "root",
           "type": "ref<Constraint>",
-          "required": true
+          "required": true,
+          "about": "The parent Constraint (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "depth",
           "type": "integer",
-          "required": false
+          "required": false,
+          "about": "How many levels to descend (`--depth`).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "depth"
+              }
+            }
+          }
         }
       ],
       "returns": "[ MemorySummary ]",
@@ -423,15 +512,7 @@
         "extern": {
           "cli": {
             "name": "subrequirements",
-            "mount": "/memory",
-            "parameters": {
-              "root": {
-                "positional": 0
-              },
-              "depth": {
-                "flag": "depth"
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -442,12 +523,20 @@
       "safe": true,
       "idempotent": true,
       "cli": "parent",
-      "summary": "The ≤1 parent of a Constraint — the incoming Subrequirement Link (one hop; 0 or 1)",
+      "about": "The ≤1 parent of a Constraint — the incoming Subrequirement Link (one hop; 0 or 1). (`memory/parent`.)",
       "parameters": [
         {
           "name": "root",
           "type": "ref<Constraint>",
-          "required": true
+          "required": true,
+          "about": "The Constraint whose parent to find (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "[ MemorySummary ]",
@@ -455,12 +544,7 @@
         "extern": {
           "cli": {
             "name": "parent",
-            "mount": "/memory",
-            "parameters": {
-              "root": {
-                "positional": 0
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -471,12 +555,20 @@
       "safe": true,
       "idempotent": true,
       "cli": "constraints",
-      "summary": "The obligations explicitly governing a subject",
+      "about": "The obligations explicitly governing a subject.",
       "parameters": [
         {
           "name": "subject",
           "type": "ref<Bead>",
-          "required": true
+          "required": true,
+          "about": "The governed Bead (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "[ MemorySummary ]",
@@ -484,12 +576,7 @@
         "extern": {
           "cli": {
             "name": "constraints",
-            "mount": "/memory",
-            "parameters": {
-              "subject": {
-                "positional": 0
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -500,12 +587,20 @@
       "safe": true,
       "idempotent": true,
       "cli": "subjects",
-      "summary": "The subjects directly subject to a Constraint — the incoming SubjectTo Links (one hop, direct only)",
+      "about": "The subjects directly subject to a Constraint — the incoming SubjectTo Links (one hop, direct only).",
       "parameters": [
         {
           "name": "constraint",
           "type": "ref<Constraint>",
-          "required": true
+          "required": true,
+          "about": "The Constraint whose subjects to list (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "[ rep<Bead> ]",
@@ -513,12 +608,7 @@
         "extern": {
           "cli": {
             "name": "subjects",
-            "mount": "/memory",
-            "parameters": {
-              "constraint": {
-                "positional": 0
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -529,22 +619,46 @@
       "safe": false,
       "idempotent": false,
       "cli": "remember",
-      "summary": "Remember a Memory — create one, or upsert onto `--key` when given; the Memory spelling of `put`/`create` (§2.A)",
+      "about": "Remember a Memory — create one, or upsert onto `--key` when given; the Memory spelling of `put`/`create` (§2.A).",
       "parameters": [
         {
           "name": "title",
           "type": "string",
-          "required": true
+          "required": true,
+          "about": "The Memory's title (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         },
         {
           "name": "key",
-          "type": "Id",
-          "required": false
+          "type": "ref<Memory>",
+          "required": false,
+          "about": "Upsert onto this id instead of creating (`--key`).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "key"
+              }
+            }
+          }
         },
         {
           "name": "body",
           "type": "markdown",
-          "required": false
+          "required": false,
+          "about": "The Markdown content (`--body`).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "body"
+              }
+            }
+          }
         }
       ],
       "returns": "MemoryView",
@@ -555,18 +669,7 @@
             "aliases": [
               "/remember"
             ],
-            "mount": "/memory",
-            "parameters": {
-              "title": {
-                "positional": 0
-              },
-              "key": {
-                "flag": "key"
-              },
-              "body": {
-                "flag": "body"
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -577,12 +680,20 @@
       "safe": true,
       "idempotent": true,
       "cli": "recall",
-      "summary": "Recall a Memory by id — returns its content (`title`/`status`/`body`), not the provenance envelope",
+      "about": "Recall a Memory by id — returns its content (`title`/`status`/`body`), not the provenance envelope.",
       "parameters": [
         {
           "name": "key",
-          "type": "Id",
-          "required": true
+          "type": "ref<Memory>",
+          "required": true,
+          "about": "The Memory's id (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "MemoryView",
@@ -593,12 +704,7 @@
             "aliases": [
               "/recall"
             ],
-            "mount": "/memory",
-            "parameters": {
-              "key": {
-                "positional": 0
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -609,12 +715,20 @@
       "safe": false,
       "idempotent": true,
       "cli": "forget",
-      "summary": "Forget a Memory by id — the Memory spelling of `delete`; returns the tombstone `Rev` ([[core.lumen#delete]])",
+      "about": "Forget a Memory by id — the Memory spelling of `delete`; returns the tombstone `Rev` ([[core.lumen#delete]]).",
       "parameters": [
         {
           "name": "key",
-          "type": "Id",
-          "required": true
+          "type": "ref<Memory>",
+          "required": true,
+          "about": "The Memory's id (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "Rev",
@@ -625,12 +739,7 @@
             "aliases": [
               "/forget"
             ],
-            "mount": "/memory",
-            "parameters": {
-              "key": {
-                "positional": 0
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -641,12 +750,20 @@
       "safe": true,
       "idempotent": true,
       "cli": "memories",
-      "summary": "List Memories — the Memory spelling of `enumerate`, optionally narrowed by `searchText`",
+      "about": "List Memories — the Memory spelling of `enumerate`, optionally narrowed by `searchText`.",
       "parameters": [
         {
           "name": "searchText",
           "type": "string",
-          "required": false
+          "required": false,
+          "about": "Narrows the list (positional 0).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "positional": 0
+              }
+            }
+          }
         }
       ],
       "returns": "[ MemorySummary ]",
@@ -657,12 +774,7 @@
             "aliases": [
               "/memories"
             ],
-            "mount": "/memory",
-            "parameters": {
-              "searchText": {
-                "positional": 0
-              }
-            }
+            "mount": "/memory"
           }
         }
       }
@@ -671,23 +783,46 @@
   "types": [
     {
       "type": "Memory",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "properties": {
-              "title": {
+      "about": "Memory — a unit of arbitrary knowledge.",
+      "properties": [
+        {
+          "name": "title",
+          "about": "An optional named-content label (`--title`).",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "flag": "title"
-              },
-              "body": {
+              }
+            }
+          }
+        },
+        {
+          "name": "body",
+          "about": "The Markdown content (`--body`). It may be empty.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "flag": "body"
-              },
-              "status": {
+              }
+            }
+          }
+        },
+        {
+          "name": "status",
+          "about": "An optional descriptive label (`--status`). It adds no workflow transition.",
+          "metadata": {
+            "extern": {
+              "cli": {
                 "flag": "status"
               }
             }
           }
+        },
+        {
+          "name": "supersededBy",
+          "about": "Computed: the Memory's successor, if it has one (see [[#memory-superseded-by-computed]])."
         }
-      }
+      ]
     }
   ]
 }

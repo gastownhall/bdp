@@ -364,7 +364,7 @@
         },
         "resource": {
           "description": "The resolved representation, projected by `select`.",
-          "$ref": "core.schema.json#/$defs/Resource"
+          "$ref": "core.schema.json#/$defs/rep"
         }
       },
       "required": [

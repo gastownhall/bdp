@@ -206,9 +206,9 @@ def lower_inline_record(body):
             # `...Name` SPREAD: Name's members, inlined in place. This used to be read as the
             # open marker alone, so a spread record published only its own members — every
             # ChangeEnvelope member was missing from the schema while the source declared it.
-            # The record STAYS OPEN, as before: ChangeEvent's arms are records whose `kind`
-            # tag is on the wire but declared nowhere, so closing them would reject every real
-            # event. Closing waits for the arm's `kind` to be generated.
+            # The record STAYS OPEN, as before: a spread implied openness when ChangeEvent's
+            # records were written as spreads. They are `is` refinements now, tagged and closed
+            # (#791), so no core record relies on this any more.
             target = RECORD_BODIES.get(sm.group(1))
             if target is None:
                 WARN.append(f"[spread] {field}: not a record declared `type {sm.group(1)} = {{ … }}`")
@@ -853,6 +853,28 @@ for _n in list(REFINED):
     _f = flat_record(_n)
     if _f is not None:
         defs[_n] = {k: _f[k] for k in (["description"] if "description" in _f else []) + [k for k in _f if k != "description"]}
+
+# --- tag the records a union names as its options (#791) ----------------------------------
+# A union option written inline (`Tag { … }`) gets `kind: { const: "<tag>" }` in lower_arm. An
+# option that NAMES a record (`union { Created  Updated … }`) refs that record's def, which
+# declared no `kind`, so the discriminator named a property no option declared, and the records
+# had to stay open for any real event to validate. The tag is the option's name in kebab-case
+# (core.lumen, the convention of Outcome and ChangeEvent), so it goes on the record itself: first
+# among its members, and required. A record two unions name gets one tag, since the tag is its
+# own name. Runs after `is` flattening, so it tags the record a refinement produced.
+for _name, _d in list(defs.items()):
+    if _d.get("discriminator", {}).get("propertyName") != "kind":
+        continue
+    for _arm in _d.get("oneOf", []):
+        _t = _arm.get("$ref", "").rsplit("/", 1)[-1] if "$ref" in _arm else None
+        _rec = defs.get(_t)
+        if not _rec or _rec.get("type") != "object":
+            continue                    # a named union (Outcome's `Result`) carries its own tags
+        _props = _rec.get("properties", {})
+        if "kind" in _props and _props["kind"] != {"const": _kebab(_t)}:
+            sys.exit(f"{_t}: declares `kind` as something other than its union tag \"{_kebab(_t)}\"")
+        _rec["properties"] = {"kind": {"const": _kebab(_t)}} | {k: v for k, v in _props.items() if k != "kind"}
+        _rec["required"] = ["kind"] + [r for r in _rec.get("required", []) if r != "kind"]
 
 PROJ_INPROGRESS = set()   # cycle guard
 
