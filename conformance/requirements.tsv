@@ -136,7 +136,15 @@ ccea6820951d0758	partial	1	core.import.chunked	a bounded window with a deferred 
 c81af33ab5a3a6f2	tested	-	core.discovery	-	`GET /` returns a ServiceDescriptor, not the scope's resource collection — the s
 db16ac85c5802754	partial	3	core.discovery	-	Relations — `service-desc` → `/bdp/openapi` (the static OpenAPI contract) and `s
 0be3377eae717188	tested	-	core.unoffered	-	Every scope offers `show` and a readable `/sys/capabilities`. A caller reads it 
-6fce8de72b36cef8	tested	-	core.discovery,the_capabilities_read_conforms_to_the_resource_schema	-	`GET /sys/capabilities` is a `show` of the `/sys/capabilities` bead, and answers
+a396c90d60b7c2e4	tested	-	core.discovery,the_capabilities_read_conforms_to_the_resource_schema	-	`GET /sys/capabilities` is a `show` of the `/sys/capabilities` bead, and answers
+bbd86518d238eda6	needs	2	-	kit: deferred to the package capabilities kit (lumen#104 step 4); no probe yet	A package is installed iff its binding is a key of `packages`. Installing, upgra
+52fe2a44d5ddb2ce	needs	3	-	kit: deferred to the package capabilities kit (lumen#104 step 4); no probe yet	Each key is a [[core.lumen#LocalName]], and the same binding addresses the packa
+21e35cda4b66b590	needs	2	-	kit: deferred to the package capabilities kit (lumen#104 step 4); no probe yet	An installed package's operation is offered iff it is a key of `operations`; a r
+11bdab17236e5f67	needs	2	-	kit: deferred to the package capabilities kit (lumen#104 step 4); no probe yet	A package's required operations (every operation its source does not mark `bdp.o
+687a9fceafca2bf6	needs	2	-	kit: deferred to the package capabilities kit (lumen#104 step 4); no probe yet	`package`, `authority` and `version` identify the package a caller binds by; two
+7e80597a7b2f5d74	needs	2	-	kit: deferred to the package capabilities kit (lumen#104 step 4); no probe yet	The record is closed at this layer. Each package's own generated capabilities ty
+e96409d59530beb7	needs	2	-	kit: deferred to the package capabilities kit (lumen#104 step 4); no probe yet	The limit rules are core's ([[core.lumen#CoreCapabilities]]): a NUMERIC limit is
+558cad06fc9100c0	needs	1	-	kit: deferred to the package capabilities kit (lumen#104 step 4); no probe yet	The service enforces every limit it advertises, so a caller that ignores a limit
 9b2625be5a16eee7	partial	2	core.discovery.writes	checked for some capabilities, not all	An advertised capability value GOVERNS behaviour; it is not decorative. A scope 
 ec25a46ab9fae921	tested	-	core.discovery.permanent	-	THE SCOPE-WIDE TRAITS DO NOT COMBINE FREELY. `versioned` ([[core.lumen#RevisionM
 1c8177c58af4a8ee	partial	3	core.discovery.versioned,core.versions.pinned	versioned scopes only	`versioned` ⇒ the scope mints revisions; write refs are `pinned`, pinned-revisio

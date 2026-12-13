@@ -2616,7 +2616,15 @@ mod tests {
         // 163 -> 164: `?sort=` carries the URL-encoded JSON of its `[SortKey]` array, as `?where=`
         // carries its `Filter`; a value that is not one faults `400` (#901): +1, counted, not yet
         // registered. The denominator is unchanged.
-        const OBLIGATIONS: usize = 164;
+        //
+        // 164 -> 172: `/sys/capabilities` advertises installed packages (lumen#104 step 4,
+        // `Capabilities.packages`, `PackageCapabilities`, `OperationCaps`): +8, counted, not yet
+        // registered (installed iff a key, and the `rev` change; the binding key; an operation
+        // offered iff a key; required operations always present; package identity; closed at
+        // this layer; core's limit rules; every advertised limit enforced). The discovery
+        // `GET /sys/capabilities` line is REWORDED (`packages` replaces "any package members").
+        // No operation or declared status changes, so the denominator is unchanged.
+        const OBLIGATIONS: usize = 172;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
