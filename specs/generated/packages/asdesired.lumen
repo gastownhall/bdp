@@ -435,7 +435,7 @@ readonly operation stdlib.export(
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
-  /// description: Exclude issues created by this identity (repeatable; also reads export.exclude_owners config).
+  /// description: Exclude issues created by these identities (bd also reads export.exclude_owners config).
   excludeOwner?: [ string ],
 
   /// description: Include persistent memories (from 'bd remember') in the export.
@@ -558,7 +558,7 @@ operation stdlib.label.add(
   /// extern.cli.positional: 0
   refs: [ ref<any> ],
 
-  /// description: The labels, comma-separated.
+  /// description: The labels.
   /// extern.cli.positional: 1
   labels: [ text ]
 ) -> [ LabelChange ]
@@ -569,7 +569,7 @@ operation stdlib.label.remove(
   /// extern.cli.positional: 0
   refs: [ ref<any> ],
 
-  /// description: The labels, comma-separated.
+  /// description: The labels.
   /// extern.cli.positional: 1
   labels: [ text ],
 
@@ -798,7 +798,7 @@ operation issue.create(
   /// description: Force creation even if prefix doesn't match database prefix.
   force?: bool,
 
-  /// description: Labels (comma-separated).
+  /// description: Labels.
   /// extern.cli.short: l
   /// extern.cli.aliases: [ "label" ]
   labels?: [ string ],
@@ -892,7 +892,7 @@ operation issue.update(
   /// extern.cli.aliases: [ "acceptance-criteria" ]
   acceptance?: text,
 
-  /// description: Add labels (repeatable).
+  /// description: Add labels.
   /// extern.cli.short: l
   addLabel?: [ string ],
 
@@ -978,16 +978,16 @@ operation issue.update(
   /// extern.cli.short: p
   priority?: Priority,
 
-  /// description: Remove labels (repeatable).
+  /// description: Remove labels.
   removeLabel?: [ string ],
 
   /// description: Claude Code session ID for status=closed (or set CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID env var).
   session?: text,
 
-  /// description: Set labels, replacing all existing (repeatable).
+  /// description: Set labels, replacing all existing ones.
   setLabels?: [ string ],
 
-  /// description: Set metadata key=value (repeatable, e.g., --set-metadata team=platform).
+  /// description: Set metadata, each as key=value (e.g., --set-metadata team=platform).
   setMetadata?: [ string ],
 
   /// description: Link to specification document.
@@ -1007,7 +1007,7 @@ operation issue.update(
   /// extern.cli.short: t
   type?: PathString,
 
-  /// description: Remove metadata key (repeatable, e.g., --unset-metadata team).
+  /// description: Remove metadata keys (e.g., --unset-metadata team).
   unsetMetadata?: [ string ]
 ) -> [ UpdateOutcome ]
 

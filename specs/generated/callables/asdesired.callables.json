@@ -1098,7 +1098,7 @@
           "name": "excludeOwner",
           "type": "[ string ]",
           "required": false,
-          "about": "Exclude issues created by this identity (repeatable; also reads export.exclude_owners config)."
+          "about": "Exclude issues created by these identities (bd also reads export.exclude_owners config)."
         },
         {
           "name": "includeMemories",
@@ -1355,7 +1355,7 @@
           "name": "labels",
           "type": "[ text ]",
           "required": true,
-          "about": "The labels, comma-separated.",
+          "about": "The labels.",
           "metadata": {
             "extern": {
               "cli": {
@@ -1400,7 +1400,7 @@
           "name": "labels",
           "type": "[ text ]",
           "required": true,
-          "about": "The labels, comma-separated.",
+          "about": "The labels.",
           "metadata": {
             "extern": {
               "cli": {
@@ -2112,7 +2112,7 @@
           "name": "labels",
           "type": "[ string ]",
           "required": false,
-          "about": "Labels (comma-separated).",
+          "about": "Labels.",
           "metadata": {
             "extern": {
               "cli": {
@@ -2318,7 +2318,7 @@
           "name": "addLabel",
           "type": "[ string ]",
           "required": false,
-          "about": "Add labels (repeatable).",
+          "about": "Add labels.",
           "metadata": {
             "extern": {
               "cli": {
@@ -2529,7 +2529,7 @@
           "name": "removeLabel",
           "type": "[ string ]",
           "required": false,
-          "about": "Remove labels (repeatable)."
+          "about": "Remove labels."
         },
         {
           "name": "session",
@@ -2541,13 +2541,13 @@
           "name": "setLabels",
           "type": "[ string ]",
           "required": false,
-          "about": "Set labels, replacing all existing (repeatable)."
+          "about": "Set labels, replacing all existing ones."
         },
         {
           "name": "setMetadata",
           "type": "[ string ]",
           "required": false,
-          "about": "Set metadata key=value (repeatable, e.g., --set-metadata team=platform)."
+          "about": "Set metadata, each as key=value (e.g., --set-metadata team=platform)."
         },
         {
           "name": "specId",
@@ -2597,7 +2597,7 @@
           "name": "unsetMetadata",
           "type": "[ string ]",
           "required": false,
-          "about": "Remove metadata key (repeatable, e.g., --unset-metadata team)."
+          "about": "Remove metadata keys (e.g., --unset-metadata team)."
         }
       ],
       "returns": "[ UpdateOutcome ]",

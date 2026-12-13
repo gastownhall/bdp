@@ -135,6 +135,10 @@ Donna, 2026-12-12: bd serve and bdp serve both host this design for the outcome 
 - **A refusal because of the issue's state is the operation's own failure, not 412.** Core's 412 means a guard the client sent has failed, and these requests sent none: closing a blocked issue, claiming a claimed one, writing a template or a pinned issue, overriding another actor's claim without `force`. An operation with a single target answers `call`'s 409 with `Reply.failure` carrying its failure code (`issue-blocked`, `already-claimed`). An operation that answers one outcome per ref makes it that ref's outcome: `blocked`, with `reason` carrying the same code. Where each operation declares its failure codes is gastownhall/bdp#638's ruling (with #672). A plain `put` or `patch` refused for the issue's state has no home yet; that is on #638 too.
 - **Cost depends on pushdown.** Lists show everything, so a filtered list over a scope that can't evaluate the whole `where` scans every resource and holds the matches in an opened channel. Pushing `where` down to the scope is what keeps that bounded. A service that can't push it down is conformant, but slow on large scopes.
 
+### Array arguments at the CLI
+
+Donna, 2026-12-13 (bdp-cli): every array parameter takes the same spellings, so an `about` here never says "comma-separated" or "repeatable". A flag takes a comma-separated list in one argument (CSV quoting for a value with a comma), and a repeated flag appends: `--label a,b --label c` is `["a", "b", "c"]`. An array in the last positional slot takes the rest of the positional arguments.
+
 ### Still open
 
 1. **The override flag.** Its name, and whether one filter per type is enough: today `list` and `query` hide different things, so one filter makes `bd query --default-filter` also hide templates and gates. Also the name of the setting that turns it on.
@@ -1221,7 +1225,7 @@ readonly operation stdlib.export(
   ---extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
-  ---: Exclude issues created by this identity (repeatable; also reads export.exclude_owners config).
+  ---: Exclude issues created by these identities (bd also reads export.exclude_owners config).
   excludeOwner?: [ string ],
 
   ---: Include persistent memories (from 'bd remember') in the export.
@@ -1393,7 +1397,7 @@ operation stdlib.label.add(
   ---extern.cli.positional: 0
   refs: [ ref<any> ],
 
-  ---: The labels, comma-separated.
+  ---: The labels.
   ---extern.cli.positional: 1
   labels: [ text ]
 )
@@ -1411,7 +1415,7 @@ operation stdlib.label.remove(
   ---extern.cli.positional: 0
   refs: [ ref<any> ],
 
-  ---: The labels, comma-separated.
+  ---: The labels.
   ---extern.cli.positional: 1
   labels: [ text ],
 
@@ -1728,7 +1732,7 @@ operation issue.create(
   ---: Force creation even if prefix doesn't match database prefix.
   force?: bool,
 
-  ---: Labels (comma-separated).
+  ---: Labels.
   ---extern.cli.short: l
   ---extern.cli.aliases: [ "label" ]
   labels?: [ string ],
@@ -1843,7 +1847,7 @@ operation issue.update(
   ---extern.cli.aliases: [ "acceptance-criteria" ]
   acceptance?: text,
 
-  ---: Add labels (repeatable).
+  ---: Add labels.
   ---extern.cli.short: l
   addLabel?: [ string ],
 
@@ -1929,16 +1933,16 @@ operation issue.update(
   ---extern.cli.short: p
   priority?: Priority,
 
-  ---: Remove labels (repeatable).
+  ---: Remove labels.
   removeLabel?: [ string ],
 
   ---: Claude Code session ID for status=closed (or set CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID env var).
   session?: text,
 
-  ---: Set labels, replacing all existing (repeatable).
+  ---: Set labels, replacing all existing ones.
   setLabels?: [ string ],
 
-  ---: Set metadata key=value (repeatable, e.g., --set-metadata team=platform).
+  ---: Set metadata, each as key=value (e.g., --set-metadata team=platform).
   setMetadata?: [ string ],
 
   ---: Link to specification document.
@@ -1958,7 +1962,7 @@ operation issue.update(
   ---extern.cli.short: t
   type?: PathString,
 
-  ---: Remove metadata key (repeatable, e.g., --unset-metadata team).
+  ---: Remove metadata keys (e.g., --unset-metadata team).
   unsetMetadata?: [ string ]
 )
   -> [ stdlib.UpdateOutcome ]
