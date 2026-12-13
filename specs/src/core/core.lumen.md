@@ -86,7 +86,8 @@ model closed 2026-11-16; where an older dated ruling conflicts, this list wins
     mandatory floor; discovery advertises which others, and how each behaves.
     Built-in data primitives are NOT Operations.
 10. `committedAt` and `inception` are server-supplied on write, never request
-    input; a Request's `provenance` is the caller's part only.
+    input, except in a faithful history restore ([[core.lumen#import]]), which applies
+    them as recorded; a Request's `provenance` is the caller's part only.
 
 open / parked (not in this file): the scheduler (deadline, timeout, graceful
 cancel + compensation), and asynchronous invocation with it; the `/sys/` scheme beyond `/sys/changes`; capability
@@ -751,7 +752,7 @@ type Provenance {
   principals:        [ Principal ],
   ---: How the Resource's present period began — freshly created, imported, revived, or unknown.
   inception:         "create" | "import" | "revive" | "unknown",
-  ---: When this revision committed; server-supplied, never request input.
+  ---: When this revision committed; server-supplied (a faithful restore applies the recorded value).
   committedAt:       Timestamp,
   ---: The before-image pointer — the basis for compensation.
   previousRevision?: Rev,
@@ -771,7 +772,9 @@ type Provenance {
 
 Provenance is data, not evidence — Core does not claim it is true. It describes one change and is
 not copied forward (the sole exception is `inception`). `committedAt` and `inception` are
-server-supplied, never caller input; a request that changes nothing records none, and one request
+server-supplied, never caller input, with one exception: a faithful history restore
+([[core.lumen#import]]) applies each revision's recorded provenance as the export carries it. A
+request that changes nothing records none, and one request
 that mints several revisions records provenance on each. A service MUST NOT invent a principal to
 fill an absent role; a caller cannot supply `basis` (`channel-authenticated` is service-assigned
 only, and `authority` then names that service).
@@ -4011,7 +4014,10 @@ windowed `Page`.
 
 `where`/`select` are the op's projection and are legal ONLY on a current-state export. A
 `--revisions` (history) export REFUSES either (`400`): a true backup is neither filtered nor
-projected, so every revision and the `previousRevision` chain survive intact. A current-state
+projected, so every revision and the `previousRevision` chain survive intact in the stream.
+Whether a restore reproduces them as recorded is the target's to say: a scope advertising
+[[core.lumen#ImportCaps]] `faithfulRestore` does, and any other re-stamps them
+([[core.lumen#import]]). A current-state
 export that carries `where` sets `filtered: true` in its `ExportBegin`, and one that carries
 `select` sets `projected: true` ([[core.lumen#ExportBegin]]); a current-state export with
 neither, and every `--revisions` export, omits both.
@@ -4236,6 +4242,36 @@ command import(
 
 `import` is a bulk WRITE (put/create), not a filter/read; a history file is replayed in commit
 order (history-restore), otherwise it sets current state.
+
+###### [import-faithful-restore] A faithful history restore applies each revision as recorded
+
+A scope advertising [[core.lumen#ImportCaps]] `faithfulRestore: true` restores a history stream
+FAITHFULLY. Each revision is applied with the service-set envelope members its record carries
+(`createdAt`, `retired`, and its `provenance`, `committedAt` and `inception` included) and with
+its `computed`/`readonly` body members, exactly as recorded, so the restored history read back by
+`revisions`, or exported again, carries the same revisions with the same members in the same
+order. This is the one write in Core that takes those members from the caller; `create` and
+`put` still refuse or ignore them ([[core.lumen#rep]]). Two members are the target's own: each
+`rev` is minted by the target, as every `Rev` is by the scope that holds it, and each
+`previousRevision` names the restored predecessor, which is the recorded one wherever the target
+mints the same `Rev` for the same revision. A restored revision keeps its recorded `inception`;
+it is not re-marked `import`.
+
+###### [import-restamping-restore] Without `faithfulRestore`, a history restore re-stamps
+
+A scope advertising `historyRestore: true` and `faithfulRestore: false` replays a history stream
+through its ordinary writes: each revision is stamped by the target — its own `createdAt`,
+`committedAt` and provenance — and its `computed`/`readonly` body members are refused or ignored
+as on `create` and `put`. Not advertising `faithfulRestore` is how a scope says its restore
+re-stamps. Every import that is not a faithful restore, a current-state import included, begins
+the period of a resource it creates with `inception: import`.
+
+###### [import-faithful-restore-may-refuse] A scope may refuse a faithful restore with `403`
+
+A faithful restore writes historic times and principals, so a scope MAY refuse one with `403`
+(`forbidden`) to a caller it does not trust with history. It refuses the request before applying
+any record, and never answers by quietly re-stamping: a caller that asked for a history restore
+of a scope advertising `faithfulRestore: true` gets the history as recorded, or a refusal.
 
 ###### [import-refuses-projected] `import` refuses a projected stream and accepts a filtered one
 
@@ -4818,6 +4854,8 @@ type ExportCaps {
 type ImportCaps {
   ---: Whether importing prior revisions (history restore) is honored.
   historyRestore: bool,
+  ---: Whether a history restore applies each revision's service-set and read-only members as recorded.
+  faithfulRestore: bool,
   ---: |
     The admission window — how many export records the scope will accept before backpressure, when
     bounded.
@@ -4825,6 +4863,7 @@ type ImportCaps {
 }
 ```
 
+- `faithfulRestore` — Whether a history restore is faithful: each revision is applied with the service-set envelope members and `computed`/`readonly` body members its record carries, rather than re-stamped ([[core.lumen#import]]). Meaningful only beside `historyRestore: true`; a scope advertising `historyRestore: false` advertises `false` here.
 - `window` — The admission window — how many export records the scope will accept before backpressure, when bounded. Its PRESENCE advertises resumable/backpressured import ([[core.lumen#ImportAck]]); absent ⇒ one-shot import only (a single `complete` ack, no resume). Mirrors [[core.lumen#PushCaps]] `window`.
 
 #### `PushCaps`

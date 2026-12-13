@@ -179,11 +179,11 @@ export const coreObligations = [
       if (caps.core.import !== undefined) {
         closedRecord(
           caps.core.import,
-          ["historyRestore", "window"],
-          ["historyRestore"],
+          ["historyRestore", "faithfulRestore", "window"],
+          ["historyRestore", "faithfulRestore"],
           "ImportCaps",
         );
-        booleans(caps.core.import, ["historyRestore"], "ImportCaps");
+        booleans(caps.core.import, ["historyRestore", "faithfulRestore"], "ImportCaps");
       }
       ctx.caps = caps;
     },

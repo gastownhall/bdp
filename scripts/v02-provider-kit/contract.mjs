@@ -275,7 +275,7 @@ const capabilityRecords = {
   }, // core.lumen.md#DeleteCaps
   revisions: { selector: "bool" }, // core.lumen.md#RevisionsCaps
   export: { revisions: "bool", selector: "bool" }, // core.lumen.md#ExportCaps
-  import: { historyRestore: "bool", "window?": "bound" }, // core.lumen.md#ImportCaps
+  import: { historyRestore: "bool", faithfulRestore: "bool", "window?": "bound" }, // core.lumen.md#ImportCaps
   push: { "maxBatch?": "bound", "window?": "bound" }, // core.lumen.md#PushCaps
   call: {}, // core.lumen.md#CallCaps
 };

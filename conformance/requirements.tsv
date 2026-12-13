@@ -29,7 +29,7 @@ f6adf8c56bbf905c	partial	2	a_create_preserves_the_package_authority	server resol
 fdd577df4acc66cf	needs	2	-	the Core authority value	THE CORE AUTHORITY is a pinned reference to the core specification itself: `{ "s
 4cbdaadec1dbd7f9	needs	2	-	the fixed Core type paths	FIXED CORE TYPE PATHS — reserved and STATED, not merely derivable. The core auth
 56d992845479e811	needs	2	-	an ad-hoc type is never a Core subtype	A type with no authority (an ad-hoc type) is never `is-a` a Core type, whatever 
-8934bc4fd8509915	partial	2	core.provenance	multi-revision requests untested	Provenance is data, not evidence — Core does not claim it is true. It describes 
+d6d4b47984c6901c	partial	2	core.provenance	multi-revision requests and the faithful-restore exception untested	Provenance is data, not evidence — Core does not claim it is true. It describes 
 b84f8cc9eb9041c4	schema	-	-	-	Open union — a reader MUST tolerate an unrecognized basis, and the GENERATED JSO
 2396be4116a1bb78	tested	-	core.call.provenance	-	A caller supplies only this shape. Its `principals` carry only caller-assertable
 e94a524cbd418707	tested	-	core.rev.intrinsic,an_intrinsic_resource_is_not_pinnable	-	An `intrinsic` resource (computed, not stored — e.g. `/sys/capabilities` and the
@@ -127,7 +127,10 @@ d46d16b33160b080	partial	2	core.sorting,enumerate_sort_is_honored_and_a_bad_fiel
 f079b6f7d0cf309e	needs	3	-	call frames on the changefeed	CallEnter / CallLeave bound an operation's frame on the feed — the open carries 
 6f90b0cb88130866	tested	-	core.export.current,core.import.round-trip	-	`filtered: true` marks an export whose resource set was narrowed by `where`; eac
 a810bbb7b049a04d	tested	-	core.export.revisions,export_refuses_projection_parameters_400	-	`export` honors only `after` and `limit` of `request` ([[core.lumen#ReadRequest]
-4cb07d93254ce943	tested	-	core.export.revisions,core.export.current	-	`where`/`select` are the op's projection and are legal ONLY on a current-state e
+fe7a9cfa5744894d	partial	3	core.export.revisions,core.export.current	the restore clause (#744) is untested; the export refusal is	`where`/`select` are the op's projection and are legal ONLY on a current-state e
+de7ef1360afe93d0	needs	1	-	faithful restore (#744): no server advertises faithfulRestore yet	A scope advertising [[core.lumen#ImportCaps]] `faithfulRestore: true` restores a
+77b79a05a28b8e1c	needs	2	-	re-stamping restore and inception: import (#744)	A scope advertising `historyRestore: true` and `faithfulRestore: false` replays 
+d0b9cb7a3a6ce72c	needs	3	-	403 on a faithful restore needs a second identity	A faithful restore writes historic times and principals, so a scope MAY refuse o
 866e1b519ffee7c2	needs	2	-	export select refused where not advertised	`select` is honored iff the scope advertises it ([[core.lumen#ExportCaps]] `sele
 65f2d5fe9393425b	partial	1	core.import.retired-target	two failures at one id untested	A conflict is keyed on the stream `ordinal`, never on `id`. An id-keyed list can
 600f8bc993503ce3	tested	-	core.import.round-trip	-	`import` REFUSES (`400`) a stream whose opening `ExportBegin` carries `projected

@@ -997,6 +997,9 @@ pub struct WireExportCaps {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireImportCaps {
     #[serde(rename = "historyRestore", default)] pub history_restore: bool,
+    // Faithful restore (#744) is not implemented: a history import here re-stamps, and
+    // advertising `false` is how the scope says so.
+    #[serde(rename = "faithfulRestore", default)] pub faithful_restore: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WirePushCaps {
@@ -1099,7 +1102,7 @@ impl WireCoreCapabilities {
                 }),
                 C::Revisions(x) => w.revisions = Some(WireRevisionsCaps { selector: x.selector }),
                 C::Export(x) => w.export = Some(WireExportCaps { revisions: x.revisions, selector: x.selector }),
-                C::Import(x) => w.import = Some(WireImportCaps { history_restore: x.history_restore }),
+                C::Import(x) => w.import = Some(WireImportCaps { history_restore: x.history_restore, faithful_restore: false }),
                 C::Push(x) => w.push = Some(WirePushCaps { max_batch: x.max_batch, window: x.window }),
                 C::Call(_) => w.call = Some(WireCallCaps {}),
                 // Not in the core record: packs, the alias overlay, the changefeed, and scope traits.

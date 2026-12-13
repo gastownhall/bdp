@@ -122,8 +122,8 @@ export async function startReference({ variant } = {}) {
       revisions: v("closedRevisionsCaps") ? {} : { selector: true },
       export: { revisions: true, selector: true },
       import: v("oneShotPartial")
-        ? { historyRestore: true, window: 100 }
-        : { historyRestore: true },
+        ? { historyRestore: true, faithfulRestore: false, window: 100 }
+        : { historyRestore: true, faithfulRestore: false },
       call: {},
     },
     scope: {

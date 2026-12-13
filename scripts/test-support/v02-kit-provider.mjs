@@ -57,7 +57,7 @@ export async function serveFixture(mutation = "none") {
       put: { ifRevision: true, ifAbsent: true, precondition: false, revive: false },
       patch: { ifRevision: true, precondition: false },
       delete: { ifRevision: true, precondition: false, dryRun: false },
-      import: { historyRestore: false },
+      import: { historyRestore: false, faithfulRestore: false },
       call: {},
     });
   // The scope's data is Durable, as a store's authored resources are; its capabilities and

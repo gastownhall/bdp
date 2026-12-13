@@ -2620,7 +2620,15 @@ mod tests {
         // 164 -> 165: BDP admits no exact-decimal type; a package declaring `decimal` or
         // `decimal128` is refused when installed (#888): +1, counted, not yet registered. The
         // denominator is unchanged.
-        const OBLIGATIONS: usize = 165;
+        //
+        // 165 -> 168: faithful history restore is an advertised import capability (#744, Donna
+        // 2026-12-13, ruling C): a scope advertising `ImportCaps.faithfulRestore` applies each
+        // revision's service-set and read-only members as recorded; one advertising `false`
+        // re-stamps, and every other import begins a created resource's period with `inception:
+        // import`; a scope MAY refuse a faithful restore with `403`: +3, counted, not yet
+        // registered. The provenance and history-export requirements are reworded to name the
+        // exception, and their register rows are re-keyed. The denominator is unchanged.
+        const OBLIGATIONS: usize = 168;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

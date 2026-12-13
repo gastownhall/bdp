@@ -11,6 +11,16 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **A history restore can be faithful, and a scope says whether it is (#744, Donna 2026-12-13).**
+  `ImportCaps` gains a required `faithfulRestore`. A scope advertising it restores a history stream
+  with each revision's service-set envelope members (`createdAt`, `retired`, `provenance`,
+  `committedAt`, `inception`) and `computed`/`readonly` body members exactly as recorded; `rev` is
+  the target's own and `previousRevision` names the restored predecessor. A scope advertising
+  `false` re-stamps through its ordinary writes, and every import that is not a faithful restore
+  begins a created resource's period with `inception: import`. A scope MAY refuse a faithful
+  restore with `403` to a caller it does not trust with history. The history-export and provenance
+  requirements now name the exception. Three new Core requirements; two reworded.
+
 - **Core's requirements carry stable ids (#756).** Each of the 165 requirements the gate counts is
   now an `[id] Title` heading under its declaration's `Requirements` section, the form the packages
   already use (for example id `rev-opaque`, titled "A `Rev` is compared for equality only"). The id is the

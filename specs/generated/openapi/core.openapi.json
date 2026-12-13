@@ -1353,7 +1353,7 @@
             ]
           },
           "committedAt": {
-            "description": "When this revision committed; server-supplied, never request input.",
+            "description": "When this revision committed; server-supplied (a faithful restore applies the recorded value).",
             "$ref": "#/components/schemas/Timestamp"
           },
           "previousRevision": {
@@ -4232,13 +4232,18 @@
             "description": "Whether importing prior revisions (history restore) is honored.",
             "type": "boolean"
           },
+          "faithfulRestore": {
+            "description": "Whether a history restore applies each revision's service-set and read-only members as recorded.",
+            "type": "boolean"
+          },
           "window": {
             "description": "The admission window — how many export records the scope will accept before backpressure, when bounded.",
             "type": "integer"
           }
         },
         "required": [
-          "historyRestore"
+          "historyRestore",
+          "faithfulRestore"
         ],
         "additionalProperties": false
       },
@@ -4341,7 +4346,7 @@
             ]
           },
           "committedAt": {
-            "description": "When this revision committed; server-supplied, never request input.",
+            "description": "When this revision committed; server-supplied (a faithful restore applies the recorded value).",
             "$ref": "#/components/schemas/Timestamp"
           },
           "previousRevision": {

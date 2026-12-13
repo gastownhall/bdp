@@ -150,7 +150,7 @@ const core023 = () => ({
     },
     revisions: { selector: true },
     export: { revisions: true, selector: true },
-    import: { historyRestore: true, window: 100 },
+    import: { historyRestore: true, faithfulRestore: false, window: 100 },
     push: { maxBatch: 10, window: 100 },
     call: {},
   },

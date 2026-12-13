@@ -30,7 +30,7 @@ Recorded as decisions so the design does not read as drift. These reflect the mo
 7. Dispatch is implicit — a request routes to its target resource (a bead takes CRUD, an Operation takes `call`, a Channel takes `pull`/`push`). No dispatch table.
 8. error model. A data primitive returns its success value directly and faults with a Problem (an HTTP status). `Result<T,E>` / `Outcome<T,E>` are `call`'s alone — the declared success/failure of a user Operation. Writes return a pinned ref; reads return a resource; `delete` returns the tombstone Rev.
 9. The primitives are a subset a service may offer, with `show` and discovery the mandatory floor; discovery advertises which others, and how each behaves. Built-in data primitives are NOT Operations.
-10. `committedAt` and `inception` are server-supplied on write, never request input; a Request's `provenance` is the caller's part only.
+10. `committedAt` and `inception` are server-supplied on write, never request input, except in a faithful history restore ([import](#import)), which applies them as recorded; a Request's `provenance` is the caller's part only.
 
 open / parked (not in this file): the scheduler (deadline, timeout, graceful cancel + compensation), and asynchronous invocation with it; the `/sys/` scheme beyond `/sys/changes`; capability discovery; full filter / query / search / count / graph (corelib capabilities, advertised, not base); Transfer; the `canceled` HTTP status; the deferred types pass (BeadSchema ⇄ TypeRef); scope relocation — identity across a scope's move to a new URL (#62).
 
@@ -481,7 +481,7 @@ Who took part in the change that made a revision, how the Resource's present per
 
 Who took part in the change that made a revision, how the Resource's present period began, and when.
 
-> **Normative.** Provenance is data, not evidence — Core does not claim it is true. It describes one change and is not copied forward (the sole exception is `inception`). `committedAt` and `inception` are server-supplied, never caller input; a request that changes nothing records none, and one request that mints several revisions records provenance on each. A service MUST NOT invent a principal to fill an absent role; a caller cannot supply `basis` (`channel-authenticated` is service-assigned only, and `authority` then names that service).
+> **Normative.** Provenance is data, not evidence — Core does not claim it is true. It describes one change and is not copied forward (the sole exception is `inception`). `committedAt` and `inception` are server-supplied, never caller input, with one exception: a faithful history restore ([import](#import)) applies each revision's recorded provenance as the export carries it. A request that changes nothing records none, and one request that mints several revisions records provenance on each. A service MUST NOT invent a principal to fill an absent role; a caller cannot supply `basis` (`channel-authenticated` is service-assigned only, and `authority` then names that service).
 
 ```lumen
 type Provenance {
@@ -498,7 +498,7 @@ type Provenance {
 |---|---|---|
 | `principals` | `[ Principal ]` | The principals who took part in the change. May be empty for observed or baseline revisions. |
 | `inception` | `"create" \| "import" \| "revive" \| "unknown"` | How the Resource's present period began — freshly created, imported, revived, or unknown. |
-| `committedAt` | `Timestamp` | When this revision committed; server-supplied, never request input. |
+| `committedAt` | `Timestamp` | When this revision committed; server-supplied (a faithful restore applies the recorded value). |
 | `previousRevision?` | `Rev` | The before-image pointer — the basis for compensation. |
 | `message?` | `string` | An optional free-text note describing the change. |
 | `metadata?` | `Metadata` | Per-revision opaque data (data, open). |
@@ -2628,7 +2628,7 @@ Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource li
 
 > **Normative.** `export` honors only `after` and `limit` of `request` ([ReadRequest](#ReadRequest)); `request.filter`, `request.select` and `request.from` are rejected `400` — filtering and projection are the op's own `where`/`select`, and `export` resumes by cut `Cursor`, not a fresh ordinal. It takes no `transport`. The success media type is `application/jsonl` — `export` is jsonl-native, self-framed by `ExportBegin`/`ExportEnd`, since a backup is a stream, not a windowed `Page`.
 
-> **Normative.** `where`/`select` are the op's projection and are legal ONLY on a current-state export. A `--revisions` (history) export REFUSES either (`400`): a true backup is neither filtered nor projected, so every revision and the `previousRevision` chain survive intact. A current-state export that carries `where` sets `filtered: true` in its `ExportBegin`, and one that carries `select` sets `projected: true` ([ExportBegin](#ExportBegin)); a current-state export with neither, and every `--revisions` export, omits both.
+> **Normative.** `where`/`select` are the op's projection and are legal ONLY on a current-state export. A `--revisions` (history) export REFUSES either (`400`): a true backup is neither filtered nor projected, so every revision and the `previousRevision` chain survive intact in the stream. Whether a restore reproduces them as recorded is the target's to say: a scope advertising [ImportCaps](#ImportCaps) `faithfulRestore` does, and any other re-stamps them ([import](#import)). A current-state export that carries `where` sets `filtered: true` in its `ExportBegin`, and one that carries `select` sets `projected: true` ([ExportBegin](#ExportBegin)); a current-state export with neither, and every `--revisions` export, omits both.
 
 > **Normative.** `select` is honored iff the scope advertises it ([ExportCaps](#ExportCaps) `selector`), exactly as `show`/`enumerate`/`pull` advertise their own selector per-op — selector support MAY differ across reads. A scope advertising `selector: false` faults a `select` request `400` (`invalid-parameter`): the capability is advertised, so a client reads it and omits `select` rather than being refused.
 
@@ -2807,6 +2807,12 @@ The bulk write path — put/create under If-Match with id remap; a history file 
 The bulk write path — put/create under If-Match with id remap.
 
 > **Normative.** `import` is a bulk WRITE (put/create), not a filter/read; a history file is replayed in commit order (history-restore), otherwise it sets current state.
+
+> **Normative.** A scope advertising [ImportCaps](#ImportCaps) `faithfulRestore: true` restores a history stream FAITHFULLY. Each revision is applied with the service-set envelope members its record carries (`createdAt`, `retired`, and its `provenance`, `committedAt` and `inception` included) and with its `computed`/`readonly` body members, exactly as recorded, so the restored history read back by `revisions`, or exported again, carries the same revisions with the same members in the same order. This is the one write in Core that takes those members from the caller; `create` and `put` still refuse or ignore them ([rep](#rep)). Two members are the target's own: each `rev` is minted by the target, as every `Rev` is by the scope that holds it, and each `previousRevision` names the restored predecessor, which is the recorded one wherever the target mints the same `Rev` for the same revision. A restored revision keeps its recorded `inception`; it is not re-marked `import`.
+
+> **Normative.** A scope advertising `historyRestore: true` and `faithfulRestore: false` replays a history stream through its ordinary writes: each revision is stamped by the target — its own `createdAt`, `committedAt` and provenance — and its `computed`/`readonly` body members are refused or ignored as on `create` and `put`. Not advertising `faithfulRestore` is how a scope says its restore re-stamps. Every import that is not a faithful restore, a current-state import included, begins the period of a resource it creates with `inception: import`.
+
+> **Normative.** A faithful restore writes historic times and principals, so a scope MAY refuse one with `403` (`forbidden`) to a caller it does not trust with history. It refuses the request before applying any record, and never answers by quietly re-stamping: a caller that asked for a history restore of a scope advertising `faithfulRestore: true` gets the history as recorded, or a refusal.
 
 > **Normative.** `import` REFUSES (`400`) a stream whose opening `ExportBegin` carries `projected: true` ([ExportBegin](#ExportBegin)): a cut-down record would overwrite the whole resource. It ACCEPTS a `filtered` stream, whose records are whole resources. The refusal is read off the first record, before any resource is applied.
 
@@ -3316,6 +3322,7 @@ Limits advertised for `import`.
 ```lumen
 type ImportCaps {
   historyRestore: bool,
+  faithfulRestore: bool,
   window?:        integer
 }
 ```
@@ -3323,8 +3330,10 @@ type ImportCaps {
 | Member | Type | Description |
 |---|---|---|
 | `historyRestore` | `bool` | Whether importing prior revisions (history restore) is honored. |
+| `faithfulRestore` | `bool` | Whether a history restore applies each revision's service-set and read-only members as recorded. |
 | `window?` | `integer` | The admission window — how many export records the scope will accept before backpressure, when bounded. |
 
+- `faithfulRestore` — Whether a history restore is faithful: each revision is applied with the service-set envelope members and `computed`/`readonly` body members its record carries, rather than re-stamped ([import](#import)). Meaningful only beside `historyRestore: true`; a scope advertising `historyRestore: false` advertises `false` here.
 - `window` — The admission window — how many export records the scope will accept before backpressure, when bounded. Its PRESENCE advertises resumable/backpressured import ([ImportAck](#ImportAck)); absent ⇒ one-shot import only (a single `complete` ack, no resume). Mirrors [PushCaps](#PushCaps) `window`.
 
 <a id="PushCaps"></a>
