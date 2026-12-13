@@ -2644,7 +2644,10 @@ async fn put_target(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
 // obligation here, so the ledger correspondence is untouched.
 // ============================================================================
 
-const REFLECT_CALL_TARGET: &str = "/stdlib/reflect/-/call";
+// THE CALL ADDRESS IS THE MEMBER'S PATH-FROM-ROOT (#727): an installed package member lives at
+// `/sys/packages/<binding>/<name>`, and the subject installs stdlib at binding `stdlib`. The short
+// `/stdlib/reflect/-/call` form is dropped (Donna's 2026-12-09 ruling on #727) and is no longer sent.
+const REFLECT_CALL_TARGET: &str = "/sys/packages/stdlib/reflect/-/call";
 
 /// Build a reflect call body in the core.lumen#Request envelope
 /// `{"arguments":[{"name","value"}]}`.
@@ -2790,6 +2793,123 @@ async fn reflect_rejects_out_of_enum_member_type(host: &str) -> Result<Vec<Surfa
     }
     if code != "invalid-parameter" {
         return Err(format!("the fault code must be `invalid-parameter`, got {code:?}"));
+    }
+    Ok(vec![])
+}
+
+/// CASE 4 — a body that does not PARSE faults `malformed-request` (400), DISTINCT from the
+/// out-of-enum `invalid-parameter` fault of CASE 3 (core.lumen's malformed-body rule vs its
+/// bad-declared-value rule, #704). Gives the parse-failure path its own witness, so the subject's
+/// two-code split is exercised, not merely documented. Additive: claims no SurfaceId row and binds
+/// no obligation (not in `REFLECT_CASE_BINDINGS`).
+async fn reflect_rejects_malformed_envelope(host: &str) -> Result<Vec<SurfaceId>, String> {
+    let (status, code) = raw_problem(
+        host,
+        "POST",
+        REFLECT_CALL_TARGET,
+        ctype("application/json"),
+        b"this is not json",
+    )
+    .await?;
+    if status != 400 {
+        return Err(format!("a non-JSON reflect body must fault 400, got {status}"));
+    }
+    if code != "malformed-request" {
+        return Err(format!("an unparseable envelope must fault `malformed-request`, got {code:?}"));
+    }
+    Ok(vec![])
+}
+
+/// WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT (core.lumen#PathString; #836, #925). A
+/// `create`, `put`, `patch` or `delete` whose id lies under `sys` or `bdp` faults `400
+/// invalid-parameter` unless the owning resource sanctions the verb, and a `create` whose
+/// `requestedId` (either arm) lies under one is covered too. Core sanctions only the alias writes at
+/// `sys/aliases/{name}`, and only while the scope advertises `aliases`; nothing under
+/// `sys/packages/` is sanctioned.
+///
+/// THE ALIAS PROBE NEEDS A SCOPE WITHOUT `aliases`, and the subject is one: it advertises no
+/// `aliases` trait. That is READ from `/sys/capabilities` rather than assumed, and if a later
+/// subject advertises it the alias probe is skipped (a write there would then be sanctioned) while
+/// every other probe still runs. Additive: claims no SurfaceId row.
+async fn a_write_under_a_reserved_root_is_refused_400_invalid_parameter(
+    host: &str,
+) -> Result<Vec<SurfaceId>, String> {
+    let (st, caps) = raw_body(host, "GET", "/sys/capabilities", Vec::new(), b"").await?;
+    if st != 200 {
+        return Err(format!("GET /sys/capabilities must answer 200, got {st}"));
+    }
+    let caps: serde_json::Value = serde_json::from_str(&caps)
+        .map_err(|e| format!("/sys/capabilities is not JSON: {e}"))?;
+    let advertises_aliases = !caps["body"]["scope"]["aliases"].is_null();
+    let client_proposed_id = caps["body"]["core"]["create"]["clientProposedId"] == true;
+
+    let json = || ctype("application/json");
+    let write_body = serde_json::to_vec(&serde_json::json!({
+        "type": "note",
+        "body": { "text": "reserved-root" }
+    }))
+    .unwrap();
+
+    let mut puts = vec![
+        ("/sys/packages/gate-reserved/member", "put under sys/packages/, which nothing sanctions"),
+        ("/bdp/gate-reserved", "put under bdp/"),
+        ("/sys/gate-reserved", "put under sys/ outside any sanctioned family"),
+    ];
+    if !advertises_aliases {
+        puts.push(("/sys/aliases/gate-reserved", "put under sys/aliases/ on a scope without aliases"));
+    }
+    for (target, what) in puts {
+        let got = raw_problem(host, "PUT", target, json(), &write_body).await?;
+        expect_problem(got, 400, "invalid-parameter", what)?;
+    }
+
+    // `patch` and `delete` are writes too: refused for the ROOT, whether or not anything is there.
+    let got = raw_problem(
+        host,
+        "PATCH",
+        "/sys/packages/gate-reserved/member",
+        ctype("application/json-patch+json"),
+        br#"[{"op":"add","path":"/body/x","value":1}]"#,
+    )
+    .await?;
+    expect_problem(got, 400, "invalid-parameter", "patch under sys/packages/")?;
+    if !advertises_aliases {
+        let got = raw_problem(
+            host,
+            "PATCH",
+            "/sys/aliases/gate-reserved",
+            ctype("application/json-patch+json"),
+            br#"[{"op":"add","path":"/body/x","value":1}]"#,
+        )
+        .await?;
+        expect_problem(got, 400, "invalid-parameter", "patch under sys/aliases/ on a scope without aliases")?;
+    }
+    let got = raw_problem(host, "DELETE", "/bdp/gate-reserved", Vec::new(), b"").await?;
+    expect_problem(got, 400, "invalid-parameter", "delete under bdp/")?;
+
+    // A `create`'s `requestedId` under a reserved root is refused, EITHER arm. Only on a scope that
+    // honors `requestedId` at all; one advertising `clientProposedId: false` refuses every
+    // proposal anyway, which proves nothing about the root.
+    if client_proposed_id {
+        for (kind, value) in [
+            ("exact", "sys/packages/gate-reserved/created"),
+            ("prefix", "sys/packages/gate-reserved/"),
+            ("exact", "bdp/gate-reserved-created"),
+        ] {
+            let draft = serde_json::to_vec(&serde_json::json!({
+                "type": "note",
+                "body": { "text": "reserved-root" },
+                "requestedId": { "kind": kind, "value": value }
+            }))
+            .unwrap();
+            let got = raw_problem(host, "POST", "/-/create", json(), &draft).await?;
+            expect_problem(
+                got,
+                400,
+                "invalid-parameter",
+                &format!("create with a {kind} requestedId of {value:?}"),
+            )?;
+        }
     }
     Ok(vec![])
 }
@@ -6463,6 +6583,24 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
         &mut failures,
         &mut ran_ok,
         reflect_rejects_out_of_enum_member_type(&addr),
+    )
+    .await;
+    record(
+        "reflect rejects malformed envelope",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        reflect_rejects_malformed_envelope(&addr),
+    )
+    .await;
+
+    // ---- reserved roots (core.lumen#PathString; additive, claims no core rows) ----
+    record(
+        "write under a reserved root is refused 400 invalid-parameter",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        a_write_under_a_reserved_root_is_refused_400_invalid_parameter(&addr),
     )
     .await;
 
