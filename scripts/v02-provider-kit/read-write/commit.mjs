@@ -201,7 +201,7 @@ export const commitObligations = [
       "core.lumen.md#PathString PathString (an id is a string; only bdp, sys and a bare - are reserved)",
       "core.lumen.md#Cursor Cursor (opaque, bound to its stream)",
       "core.lumen.md#ReadRequest ReadRequest (a read MUST honor after and limit)",
-      "core.lumen.md#export export (resumes by a cut Cursor)",
+      "core.lumen.md#ExportRecord the backup file (its read resumes by Cursor)",
     ],
     run: async (ctx) => {
       const text = ctx.text("any-id");
@@ -364,65 +364,6 @@ export const commitObligations = [
     },
   },
   {
-    id: "core.versions.window",
-    needs: W,
-    title:
-      "revisions honors limit: a first answer of one is one revision, the channel and a cursor, and the channel walks every revision in order",
-    cites: [
-      "core.lumen.md#ReadRequest ReadRequest (a read MUST honor after and limit; ignoring one is non-conformant)",
-      "core.lumen.md#revisions revisions (a channel factory, as enumerate is)",
-      "core.lumen.md#ResourcePage ResourcePage",
-      "core.lumen.md#RevisionsCaps RevisionsCaps",
-    ],
-    run: async (ctx) => {
-      const created = await ctx.create("window", ctx.body(ctx.text("window-1")));
-      for (const n of [2, 3])
-        ctx.okRef(
-          await ctx.put(created.id, ctx.writeBody(ctx.body(ctx.text(`window-${n}`)))),
-          `put ${n}`,
-        );
-      const first = ctx.json(
-        await ctx.request("GET", `${idPath(created.id)}/-/revisions`, { query: { limit: "1" } }),
-        200,
-        "revisions?limit=1",
-      );
-      shape.page(first, "revisions Page", { opening: true });
-      requireThat(
-        first.items.length === 1,
-        `revisions?limit=1 returned ${first.items.length} revisions`,
-      );
-      requireThat(
-        first.channel !== undefined && typeof first.cursor === "string",
-        "revisions?limit=1 of three revisions names no channel or carries no cursor",
-      );
-      const all = await ctx.revisions(created.id, { limit: "1" });
-      requireThat(
-        all.length === 3 && new Set(all.map((r) => r.id.rev)).size === 3,
-        `Walking revisions one at a time gave ${all.length}, not the 3 revisions`,
-      );
-      // `limit: 0` sends no revisions, always names the channel, and carries no cursor; the
-      // channel still holds the whole history (core.lumen.md#revisions, as enumerate).
-      const none = ctx.json(
-        await ctx.request("GET", `${idPath(created.id)}/-/revisions`, { query: { limit: "0" } }),
-        200,
-        "revisions?limit=0",
-      );
-      shape.page(none, "revisions Page", { opening: true });
-      requireThat(
-        none.items.length === 0 && none.channel !== undefined && none.cursor === undefined,
-        "revisions?limit=0 must answer no revisions, the channel and no cursor",
-      );
-      const held = await ctx.drain(none.channel, undefined, { what: "revisions" });
-      requireThat(
-        isDeepStrictEqual(
-          held.map((r) => r.id.rev),
-          all.map((r) => r.id.rev),
-        ),
-        "The channel revisions?limit=0 opens does not hold the same history, oldest first",
-      );
-    },
-  },
-  {
     id: "core.put.created-at",
     needs: W,
     title:
@@ -430,7 +371,7 @@ export const commitObligations = [
     cites: [
       "core.lumen.md#rep rep.createdAt (the resource's birth time, denormalized onto every revision)",
       "core.lumen.md#rep rep (createdAt is service-set)",
-      "core.lumen.md#export export (a backup keeps createdAt)",
+      "core.lumen.md#ExportRecord the backup file (a backup keeps createdAt)",
     ],
     run: async (ctx) => {
       const created = await ctx.create("created-at", ctx.body(ctx.text("created-at")));

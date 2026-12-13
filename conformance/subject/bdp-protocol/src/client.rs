@@ -956,7 +956,7 @@ impl BdpScope for RemoteScope {
     }
 
     /// `GET /{id}/-/revisions`, then `pull`s of the channel it opens — the same walk as
-    /// `enumerate` (core.lumen#revisions), resumed by [`walk_cursor`].
+    /// `enumerate` (the retired core.lumen revisions section (#946)), resumed by [`walk_cursor`].
     ///
     /// A 404 here means the id never existed in this scope. It does NOT mean "retired" — that is
     /// `get`'s `410`, which `revisions` does not declare, so this client never synthesises an

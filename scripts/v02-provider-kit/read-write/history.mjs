@@ -10,43 +10,6 @@ import { PULL } from "./context.mjs";
 const BAD = ["malformed-request", "invalid-parameter", "validation-failed"];
 const esc = (k) => k.replaceAll("~", "~0").replaceAll("/", "~1");
 
-const JSONL = { Accept: "application/jsonl" };
-
-// Reads an export cut at limit 1, then follows BDP-Cursor resuming with `after` alone, a whole
-// next-chunk request (core.lumen.md#export), to export-end. Returns the first chunk's begin line,
-// its cursor, and every record of every chunk.
-async function resumedExport(ctx, query, what) {
-  const cut = await ctx.request("GET", "-/export", {
-    query: { ...query, limit: "1" },
-    headers: JSONL,
-  });
-  requireThat(cut.status === 200, `${what} with limit answered ${cut.status}`);
-  const first = parseJsonl(cut.text, "export chunk");
-  const begin = first[0];
-  requireThat(
-    begin?.kind === "export-begin",
-    `${what}: the first chunk must open with export-begin`,
-  );
-  const firstCursor = cut.headers["bdp-cursor"];
-  requireThat(
-    typeof firstCursor === "string" && firstCursor.length > 0,
-    `${what}: a chunk cut by limit must hand its BDP-Cursor`,
-  );
-  const records = first.slice(1).filter((l) => l.kind !== "export-end");
-  let ended = false;
-  let next = firstCursor;
-  for (let hops = 0; next && hops < 10000; hops += 1) {
-    const r = await ctx.request("GET", "-/export", { query: { after: next }, headers: JSONL });
-    requireThat(r.status === 200, `${what} resumed with after answered ${r.status}`);
-    for (const row of parseJsonl(r.text, "export chunk")) {
-      if (row.kind === "export-end") ended = true;
-      else records.push(row);
-    }
-    next = r.headers["bdp-cursor"];
-  }
-  requireThat(ended, `${what} resumed with after never reached export-end`);
-  return { begin, firstCursor, records };
-}
 
 async function expectCurrent(ctx, id, rev, what) {
   const r = await ctx.get(id);
@@ -95,7 +58,7 @@ async function lifecycle(ctx, name, { remove = true } = {}) {
 }
 
 // Revisions in commit order: `revisions` is the history of one resource, oldest first
-// (core.lumen.md#revisions).
+// (core.lumen.md#Enumerable).
 function commitOrder(items, revs) {
   const listed = items.map((i) => i.id.rev);
   if (isDeepStrictEqual(listed, revs)) return items;
@@ -184,76 +147,6 @@ export const historyObligations = [
     ],
     run: async (ctx) => {
       await lifecycle(ctx, "mint");
-    },
-  },
-  {
-    id: "core.versions.history",
-    needs: W,
-    title:
-      "/{id}/-/revisions opens a channel of every revision once, in commit order, chained by previousRevision; JSON only; its channel refuses from",
-    cites: [
-      "core.lumen.md#revisions revisions",
-      "core.lumen.md#rep rep (a tombstone appears in revisions)",
-      "core.lumen.md#Provenance Provenance.previousRevision",
-      "core.lumen.md#Transport Transport (the first answer of revisions is JSON only: jsonl faults 400)",
-      "core.lumen.md#ReadRequest ReadRequest (from on a pull of a channel revisions opened: 400 invalid-parameter)",
-      "core.lumen.md#Page Page (the end of a finite sequence carries no cursor)",
-    ],
-    run: async (ctx) => {
-      const seq = await lifecycle(ctx, "history");
-      const items = await ctx.revisions(seq.id);
-      const ordered = commitOrder(items, seq.revs);
-      chain(ordered, "revisions");
-      for (const [i, item] of ordered.slice(0, 3).entries())
-        requireThat(
-          ctx.sameAuthored(item.body, seq.bodies[i]),
-          `revision ${i + 1} does not carry the body written`,
-        );
-      requireThat(
-        ordered[3].retired === true && ordered[3].body === null,
-        "The last revision of a deleted resource must be its tombstone",
-      );
-      const paged = await ctx.revisions(seq.id, { limit: 1 });
-      requireThat(
-        isDeepStrictEqual(
-          paged.map((i) => i.id.rev),
-          items.map((i) => i.id.rev),
-        ),
-        "Paging revisions with limit=1 does not yield the same sequence",
-      );
-      // `revisions` takes no `transport` (only `pull` does): one sent is not read, and the answer
-      // is still a JSON Page (core.lumen.md#Transport).
-      ctx.json(
-        await ctx.request("GET", `${idPath(seq.id)}/-/revisions`, {
-          headers: { transport: "jsonl" },
-          query: { limit: "1" },
-        }),
-        200,
-        "revisions with transport jsonl",
-      );
-      // `revisions` takes no position; the channel it opens is resumed only by `after`. A
-      // `limit` of 0 opens it (that answer's shape is core.versions.window's to check).
-      const opened = ctx.json(
-        await ctx.request("GET", `${idPath(seq.id)}/-/revisions`, { query: { limit: "0" } }),
-        200,
-        "revisions with limit 0",
-      );
-      shape.page(opened, "revisions Page", { opening: true });
-      if (opened.channel !== undefined)
-        ctx.fault(
-          await ctx.request("GET", `${idPath(opened.channel.id)}/-/pull`, {
-            query: { from: "1" },
-          }),
-          400,
-          "invalid-parameter",
-          "pull of a revisions channel with from",
-        );
-      ctx.fault(
-        await ctx.request("GET", `${idPath(ctx.fresh("never"))}/-/revisions`),
-        404,
-        "resource-not-found",
-        "revisions of an id that never existed",
-      );
     },
   },
   {
@@ -666,9 +559,9 @@ export const historyObligations = [
         "enumerate with limit 0",
       );
       shape.page(opened, "enumerate Page", { opening: true });
-      requireThat(opened.channel !== undefined, "enumerate with limit 0 must name its channel");
+      requireThat(opened.enumerator !== undefined, "enumerate with limit 0 must name its channel");
       ctx.fault(
-        await ctx.request("GET", `${idPath(opened.channel.id)}/-/pull`, { query: { from: "1" } }),
+        await ctx.request("GET", `${idPath(opened.enumerator.id)}/-/pull`, { query: { from: "1" } }),
         400,
         "invalid-parameter",
         "pull of an enumerate channel with from",
@@ -788,117 +681,6 @@ export const historyObligations = [
     },
   },
   {
-    id: "core.export.revisions",
-    needs: W,
-    title:
-      "export ?revisions=true is a whole jsonl backup with every revision in commit order; it refuses where, select and from, and ignores a sent transport",
-    cites: [
-      "core.lumen.md#export export (revisions emits every revision in order; refuses where/select; jsonl only)",
-      "core.lumen.md#ExportRecord ExportRecord, ExportBegin, ExportEnd",
-      "core.lumen.md#ExportCaps ExportCaps.revisions",
-      "core.lumen.md#ReadRequest ReadRequest (from refused 400 invalid-parameter)",
-    ],
-    run: async (ctx) => {
-      if (!ctx.caps.core.export.revisions) {
-        ctx.fault(
-          await ctx.request("GET", "-/export", { query: { revisions: "true" } }),
-          400,
-          "invalid-parameter",
-          "a revisions export where it is not advertised",
-        );
-        return;
-      }
-      const seq = await lifecycle(ctx, "export");
-      const { begin, records } = await exportLines(ctx, { revisions: "true" });
-      requireThat(
-        begin.filtered === undefined && begin.projected === undefined,
-        "A revisions export must omit filtered and projected",
-      );
-      const mine = records.filter((r) => r.id.id === seq.id).map((r) => r.id.rev);
-      requireThat(
-        isDeepStrictEqual(mine, seq.revs),
-        "The revisions export does not carry every revision of the resource in order",
-      );
-      ctx.fault(
-        await ctx.request("GET", "-/export", {
-          query: { revisions: "true", where: [ctx.eq(["type"], ctx.subject.type)] },
-        }),
-        400,
-        BAD,
-        "a revisions export with where",
-      );
-      ctx.fault(
-        await ctx.request("GET", "-/export", {
-          query: { revisions: "true", select: { include: ["/type"] } },
-        }),
-        400,
-        BAD,
-        "a revisions export with select",
-      );
-      // `export` takes no `transport` (only `pull` does): one sent is not read, and the answer is
-      // still `jsonl` (core.lumen.md#Transport).
-      const unread = await ctx.request("GET", "-/export", { headers: { transport: "page" } });
-      requireThat(unread.status === 200, `export with transport page answered ${unread.status}`);
-      requireThat(
-        mediaType(unread) === "application/jsonl",
-        "export with transport page must still answer application/jsonl",
-      );
-      ctx.fault(
-        await ctx.request("GET", "-/export", { query: { from: "1" } }),
-        400,
-        "invalid-parameter",
-        "export with from",
-      );
-    },
-  },
-  {
-    id: "core.export.current",
-    needs: W,
-    title:
-      "A current-state export carries each resource at its current revision; a where marks it filtered; its cursor resumes the feed",
-    cites: [
-      "core.lumen.md#ExportBegin ExportBegin (filtered marks a where, projected a select)",
-      "core.lumen.md#export export",
-      "core.lumen.md#ExportBegin ExportBegin.cursor (where a consumer resumes the changefeed)",
-      "core.lumen.md#§4 guarantee 12",
-    ],
-    run: async (ctx) => {
-      const text = ctx.text("export-current");
-      const created = await ctx.create("export-current", ctx.body(text));
-      const now = ctx.okRef(
-        await ctx.put(created.id, ctx.writeBody(ctx.body(`${text} v2`))),
-        "put",
-      );
-      const whole = await exportLines(ctx, {});
-      requireThat(
-        whole.begin.filtered === undefined && whole.begin.projected === undefined,
-        "An unfiltered, unprojected current-state export must omit filtered and projected",
-      );
-      const mine = whole.records.filter((r) => r.id.id === created.id);
-      requireThat(
-        mine.length === 1 && mine[0].id.rev === now.rev,
-        "A current-state export must carry the resource once, at its current revision",
-      );
-      const filtered = await exportLines(ctx, {
-        where: [ctx.eq(["body", ctx.subject.textField], `${text} v2`)],
-      });
-      requireThat(
-        filtered.begin.filtered === true && filtered.begin.projected === undefined,
-        "A current-state export with where (and no select) must set filtered: true and omit projected",
-      );
-      requireThat(
-        filtered.records.length === 1 && filtered.records[0].id.id === created.id,
-        "export where did not select exactly the matching resource",
-      );
-      const p = ctx.json(
-        await ctx.request("GET", PULL, { query: { after: whole.begin.cursor } }),
-        200,
-        "pull from the export cursor",
-      );
-      shape.page(p, "changefeed Page");
-    },
-  },
-  {
     id: "core.import.round-trip",
     needs: W,
     title:
@@ -913,7 +695,7 @@ export const historyObligations = [
     ],
     run: async (ctx) => {
       applicableIf(ctx.caps.core.import !== undefined, "import is not advertised");
-      const history = ctx.caps.core.import.historyRestore && ctx.caps.core.export.revisions;
+      const history = ctx.caps.core.import.historyRestore && ctx.caps.core.enumerate.revisions;
       const seq = await lifecycle(ctx, "import-source", { remove: false });
       const source = await exportLines(ctx, history ? { revisions: "true" } : {});
       const mine = source.records.filter((r) => r.id.id === seq.id);
@@ -1335,7 +1117,7 @@ export const historyObligations = [
     run: async (ctx) => {
       applicableIf(ctx.caps.core.import !== undefined, "import is not advertised");
       applicableIf(
-        ctx.caps.core.import.historyRestore && ctx.caps.core.export.revisions,
+        ctx.caps.core.import.historyRestore && ctx.caps.core.enumerate.revisions,
         "history restore is not advertised",
       );
       const gone = await ctx.create("import-tombstone", ctx.body(ctx.text("import-tombstone")));
@@ -1359,166 +1141,6 @@ export const historyObligations = [
         items.length === 2 && items.some((i) => i.retired === true),
         "The imported history does not end in the tombstone",
       );
-    },
-  },
-  {
-    id: "core.export.resume-keeps-selection",
-    needs: W,
-    title:
-      "A current-state export cut by limit resumes with after alone and continues the same where: nothing outside the filter appears, nothing inside it is missed",
-    cites: [
-      "core.lumen.md#export export (a cursor carries the selection of the read it came from; resuming with after alone is a whole next-chunk request)",
-      "core.lumen.md#export export (an intermediate chunk hands its resume point in BDP-Cursor and omits ExportEnd)",
-    ],
-    run: async (ctx) => {
-      const marker = ctx.text("export-resume");
-      const mineIds = [
-        (await ctx.create("export-resume-a", ctx.body(marker))).id,
-        (await ctx.create("export-resume-b", ctx.body(marker))).id,
-      ];
-      const other = (await ctx.create("export-resume-c", ctx.body(ctx.text("export-resume-other"))))
-        .id;
-      const where = [ctx.eq(["body", ctx.subject.textField], marker)];
-      const cut = await ctx.request("GET", "-/export", {
-        query: { where, limit: "1" },
-        headers: { Accept: "application/jsonl" },
-      });
-      requireThat(cut.status === 200, `export with limit answered ${cut.status}`);
-      const lines = parseJsonl(cut.text, "export chunk");
-      requireThat(
-        lines[0]?.kind === "export-begin" && lines[0].filtered === true,
-        "The first chunk of a filtered export opens with export-begin, filtered",
-      );
-      requireThat(lines.at(-1)?.kind !== "export-end", "A non-final chunk must omit export-end");
-      const cursor = cut.headers["bdp-cursor"];
-      requireThat(
-        typeof cursor === "string" && cursor.length > 0,
-        "A non-final chunk must hand its BDP-Cursor",
-      );
-      const got = lines.filter((l) => l.kind !== "export-begin").map((l) => l.id.id);
-      let next = cursor;
-      for (let hops = 0; next && hops < 10; hops += 1) {
-        const r = await ctx.request("GET", "-/export", {
-          query: { after: next },
-          headers: { Accept: "application/jsonl" },
-        });
-        requireThat(r.status === 200, `export resumed with after answered ${r.status}`);
-        const rows = parseJsonl(r.text, "export chunk");
-        for (const row of rows) if (row.kind !== "export-end") got.push(row.id.id);
-        next = r.headers["bdp-cursor"];
-      }
-      requireThat(
-        !got.includes(other),
-        "A resumed export dropped its filter: a resource outside the where appeared",
-      );
-      requireThat(
-        mineIds.every((id) => got.filter((g) => g === id).length === 1),
-        "A resumed export missed or repeated a resource inside the where",
-      );
-    },
-  },
-  {
-    id: "core.export.resume-keeps-projection",
-    needs: W,
-    title:
-      "A projected export cut by limit resumes with after alone and keeps its select: every resumed record is projected",
-    cites: [
-      "core.lumen.md#export export (a cursor carries the selection of the read it came from: the projection as well as the where)",
-      "core.lumen.md#ExportCaps ExportCaps.selector",
-    ],
-    run: async (ctx) => {
-      applicableIf(ctx.caps.core.export.selector, "export does not advertise selector");
-      const marker = ctx.text("export-resume-projection");
-      await ctx.create("export-resume-projection-a", ctx.body(marker));
-      await ctx.create("export-resume-projection-b", ctx.body(marker));
-      const text = ctx.subject.textField;
-      const { begin, records } = await resumedExport(
-        ctx,
-        {
-          where: [ctx.eq(["body", text], marker)],
-          select: { omit: [`/body/${esc(text)}`] },
-        },
-        "a projected export",
-      );
-      requireThat(begin.projected === true, "A projected export must open with projected: true");
-      requireThat(records.length >= 2, "A projected export cut at limit 1 resumed nothing");
-      requireThat(
-        records.every((r) => !Object.hasOwn(r.body ?? {}, text)),
-        "A resumed export dropped its projection: a record carries the member its select omitted",
-      );
-    },
-  },
-  {
-    id: "core.export.resume-keeps-revisions",
-    needs: W,
-    title:
-      "A revisions export cut by limit resumes with after alone and stays a revisions export: every revision, in order",
-    cites: [
-      "core.lumen.md#export export (a cursor carries the selection of the read it came from: revisions as well as the where)",
-      "core.lumen.md#ExportCaps ExportCaps.revisions",
-    ],
-    run: async (ctx) => {
-      applicableIf(ctx.caps.core.export.revisions, "export does not advertise revisions");
-      const created = await ctx.create("export-resume-history", ctx.body(ctx.text("history-1")));
-      const second = ctx.okRef(
-        await ctx.put(created.id, ctx.writeBody(ctx.body(ctx.text("history-2")))),
-        "put",
-      );
-      const { records } = await resumedExport(ctx, { revisions: "true" }, "a revisions export");
-      const mine = records.filter((r) => r.id?.id === created.id).map((r) => r.id.rev);
-      requireThat(
-        isDeepStrictEqual(mine, [created.rev, second.rev]),
-        "A resumed export dropped revisions: the resource's two revisions are not both there, in order",
-      );
-    },
-  },
-  {
-    id: "core.export.resume-differing-selection",
-    needs: W,
-    title:
-      "A resume that repeats its cursor's selection is served; one that carries a different where, select or revisions faults 400 invalid-parameter",
-    cites: [
-      "core.lumen.md#export export (a resuming request that carries selection parameters MUST carry the selection the cursor came from; one that differs faults 400 invalid-parameter)",
-    ],
-    run: async (ctx) => {
-      const marker = ctx.text("export-resume-differ");
-      await ctx.create("export-resume-differ-a", ctx.body(marker));
-      await ctx.create("export-resume-differ-b", ctx.body(marker));
-      const where = [ctx.eq(["body", ctx.subject.textField], marker)];
-      const cut = await ctx.request("GET", "-/export", {
-        query: { where, limit: "1" },
-        headers: JSONL,
-      });
-      requireThat(cut.status === 200, `export with limit answered ${cut.status}`);
-      const after = cut.headers["bdp-cursor"];
-      requireThat(
-        typeof after === "string" && after.length > 0,
-        "A non-final chunk must hand its BDP-Cursor",
-      );
-      const same = await ctx.request("GET", "-/export", {
-        query: { after, where },
-        headers: JSONL,
-      });
-      requireThat(
-        same.status === 200,
-        `a resume repeating its cursor's where answered ${same.status}`,
-      );
-      const differing = [
-        [
-          "a different where",
-          { where: [ctx.eq(["body", ctx.subject.textField], `${marker}-other`)] },
-        ],
-        ["revisions", { revisions: "true" }],
-      ];
-      if (ctx.caps.core.export.selector)
-        differing.push(["a select", { select: { include: ["/type"] } }]);
-      for (const [what, query] of differing)
-        ctx.fault(
-          await ctx.request("GET", "-/export", { query: { after, ...query }, headers: JSONL }),
-          400,
-          "invalid-parameter",
-          `an export resumed with ${what}, unlike its cursor`,
-        );
     },
   },
   {

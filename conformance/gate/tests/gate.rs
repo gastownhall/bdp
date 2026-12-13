@@ -1990,7 +1990,7 @@ async fn the_client_advertises_what_it_forwards(r: &RemoteScope) -> Result<Vec<S
     let caps = r.capabilities();
     for (name, present) in [
         ("enumerate", caps.iter().any(|c| matches!(c, C::Enumerate(_)))),
-        ("export", caps.iter().any(|c| matches!(c, C::Export(_)))),
+        // `export` left the core record with its retirement (#946, 2026-12-13).
         ("call", caps.iter().any(|c| matches!(c, C::Call(_)))),
     ] {
         if !present {
@@ -3837,7 +3837,7 @@ async fn an_invalid_limit_is_an_invalid_parameter_400(host: &str) -> Result<Vec<
     let mut covered = Vec::new();
 
     // `limit=-1` is refused on both channel factories: core.lumen#enumerate's `limit` faults `400`
-    // (`invalid-parameter`) below zero, and core.lumen#revisions follows enumerate's `limit` rules
+    // (`invalid-parameter`) below zero, and the retired core.lumen revisions section (#946) follows enumerate's `limit` rules
     // and states the same fault.
     for (op_name, path, bad) in [
         ("enumerate", "/-/enumerate", "abc"),
@@ -3987,14 +3987,15 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
     }
 
     // ONE REVISION FITS: core.lumen#enumerate, "If every match fits, the answer names no channel
-    // and no cursor" — which `revisions` shares (core.lumen#revisions). A `limit` is sent because an
+    // and no cursor" — which `revisions` shares (the retired core.lumen revisions section (#946)). A `limit` is sent because an
     // ABSENT one is the service's choice, and only an explicit window makes "fits" a fact.
     let fits = page_body(host, "/page-walk-1/-/revisions?limit=5").await?;
     page_envelope("/page-walk-1/-/revisions?limit=5", &fits)?;
-    if fits.get("channel").is_some() || fits.get("cursor").is_some() {
+    // `Page.channel` is `Page.enumerator` on the wire since #942/#946 (2026-12-13).
+    if fits.get("enumerator").is_some() || fits.get("cursor").is_some() {
         return Err(format!(
             "`/page-walk-1/-/revisions?limit=5` holds ONE revision, so it fits: the answer must name \
-             no channel and no cursor (core.lumen#enumerate, which core.lumen#revisions shares): {fits}"
+             no channel and no cursor (core.lumen#enumerate, which the retired core.lumen revisions section (#946) shares): {fits}"
         ));
     }
 
@@ -4022,12 +4023,12 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
         return Err(format!("`{first_target}` sent {} items; `items` holds at most `limit`", first_ids.len()));
     }
     let channel = first
-        .get("channel")
+        .get("enumerator")
         .and_then(|c| c.get("id"))
         .and_then(|i| i.as_str())
         .ok_or_else(|| {
             format!(
-                "`{first_target}` leaves more than it sends but names no `channel` with an `id` \
+                "`{first_target}` leaves more than it sends but names no `enumerator` with an `id` \
                  (core.lumen#enumerate: \"If more remain, it names a channel ... and carries a \
                  cursor\"): {first}"
             )
@@ -4122,7 +4123,7 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
     // a pull with no `after` then starts at the first value.
     let zero = page_body(host, "/-/enumerate?limit=0").await?;
     page_envelope("/-/enumerate?limit=0", &zero)?;
-    let zero_channel = zero.get("channel").and_then(|c| c.get("id")).and_then(|i| i.as_str());
+    let zero_channel = zero.get("enumerator").and_then(|c| c.get("id")).and_then(|i| i.as_str());
     if !page_ids(&zero)?.is_empty() || zero.get("cursor").is_some() || zero_channel.is_none() {
         return Err(format!(
             "`/-/enumerate?limit=0` must send no items, name a channel and carry no cursor \
@@ -4761,11 +4762,14 @@ async fn pull_of_an_absent_channel_404(r: &RemoteScope, host: &str) -> Result<Ve
     Ok(vec![fault("pull", 404)])
 }
 
-/// `pull` on a `sink`-only channel → 405 `channel-not-pullable`. Covers op/pull/fault/405.
+/// `pull` of a resource that is not an enumerator → 405 `not-enumerable`. Covers op/pull/fault/405.
 ///
-/// NAMED BY THE SPEC, both the status and the code: core.lumen#pull says "Valid on a
-/// `source`/`duplex` channel; a `sink`-only channel faults `channel-not-pullable`", and D.8 grounds
-/// the status — "405 pull / push on the wrong channel direction".
+/// NAMED BY THE SPEC, both the status and the code (#942/#946, 2026-12-13): core.lumen
+/// [pull-absent-or-retired-enumerator] says "`pull` of a resource that is present but is not an
+/// enumerator faults `405` (`not-enumerable`)", and D.8 grounds the status. Before #942 this was
+/// `channel-not-pullable`, the wrong direction of a duplex-model channel; a read handle has no
+/// direction now. The subject's `sink` channel is the not-an-enumerator witness until its
+/// follow-up.
 ///
 /// NOT 422, and the case asserts the code to hold that line. A direction is a property of the
 /// CHANNEL, not an advertised bound of the operation, so no smaller request would succeed — which
@@ -4774,7 +4778,7 @@ async fn pull_on_a_sink_is_not_pullable_405(r: &RemoteScope, host: &str) -> Resu
     seed_channel(r, "ch-sink", "sink", serde_json::json!({})).await?;
     let (status, code) = raw_problem(host, "GET", "/ch-sink/-/pull", Vec::new(), b"").await?;
     match (status, code.as_str()) {
-        (405, "channel-not-pullable") => Ok(vec![fault("pull", 405)]),
+        (405, "not-enumerable") => Ok(vec![fault("pull", 405)]),
         // 405 HAS TWO MEANINGS AND THIS ROW MUST ONLY CLAIM ONE. D.8: "405 pull / push on the
         // wrong channel direction; patch where a Scope offers no patch" -- so the same status also
         // answers an UN-OFFERED PRIMITIVE, with `capability-not-supported` (core.lumen#Capabilities, the
@@ -4787,14 +4791,14 @@ async fn pull_on_a_sink_is_not_pullable_405(r: &RemoteScope, host: &str) -> Resu
         // gate row rather than inside a count.
         (405, "capability-not-supported") => Ok(Vec::new()),
         (405, c) => Err(format!(
-            "405 but the code was `{c}` -- neither `channel-not-pullable` (wrong direction) nor \
+            "405 but the code was `{c}` -- neither `not-enumerable` (not an enumerator) nor \
              `capability-not-supported` (primitive not offered), which are D.8's two readings of \
              this status"
         )),
         (422, _) => Err("a sink answered 422; the direction is the channel's, not an advertised \
                          bound of pull, so there is no smaller request that would work"
             .into()),
-        (s, c) => Err(format!("expected 405 channel-not-pullable on a sink, got {s} / {c}")),
+        (s, c) => Err(format!("expected 405 not-enumerable on a sink, got {s} / {c}")),
     }
 }
 
@@ -6707,6 +6711,21 @@ const RESIDUAL: &[(&str, &str)] = &[
     // became a false claim the moment the case covered the row, and the staleness guard below said
     // so by name (RESIDUAL records 1 row now COVERED) — this is that arm of the guard firing on
     // PROGRESS, the easy one to mistake for a regression, so it is recorded rather than just deleted.
+    (
+        "op/enumerate/fault/405",
+        "NEW with #942/#946 (2026-12-13): `enumerate` of a resource that is not an Enumerable faults \
+         405 `not-enumerable`. The subject routes `enumerate` only at the scope root `/-/enumerate`, \
+         so no request reaches a non-Enumerable target. CLOSES WHEN the subject follow-up serves \
+         `/{id}/-/enumerate` and a case enumerates a plain resource.",
+    ),
+    (
+        "op/enumerate/fault/410",
+        "NEW with #942/#946 (2026-12-13): `enumerate` from a start below a log's retention floor \
+         faults 410 `cursor-expired`. The subject serves no change log or declared stream as an \
+         Enumerable and its `enumerate` takes no `after`/`from`, so no start position reaches a \
+         floor. CLOSES WHEN the subject follow-up serves `/sys/changes/-/enumerate` with a bounded \
+         retention and a case starts below it.",
+    ),
 ];
 
 /// WHY NO UNDECLARATION IS PROPOSED HERE, though two of the three look like candidates.
@@ -6907,11 +6926,11 @@ async fn the_typed_client_requests_every_operation_at_its_declared_path_inner() 
     drive!("delete", r.delete(rid.clone(), None, false, false));
     let no_filter = ListFilter(vec![]);
     drive!("enumerate", r.list(&no_filter, &[], Page::default()));
-    drive!("export", r.export(&no_filter, None, false, Page::default()));
+    // `export` and `revisions` are retired (#946, 2026-12-13): they have no declared route to
+    // compare against, so they are not driven here.
     drive!("import", r.import(&stream, ImportStrategy::SetCurrent));
     drive!("pull", r.pull(&rid, Page::default(), None, None));
     drive!("push", r.push(&rid, &events));
-    drive!("revisions", r.revisions(&rid, None, Page::default()));
     drive!("call", r.call(&rid, Request(RawJson(Bytes::from_static(b"{}"))), CallMode::Sync));
 
     // NOT VACUOUS: a recording per declared operation, each with a real request line. If the drive

@@ -603,10 +603,10 @@ pub struct PushCaps {
 /// `selector` joined this record in RC3 (core.lumen#DeleteCaps) and main REQUIRES it: "Whether a
 /// `select` projection is honored on the export — advertised per-op, as `get`/`enumerate`/`pull`
 /// advertise their own." A scope advertising `selector: false` faults a `select` request 400
-/// `invalid-parameter` (core.lumen#export).
+/// `invalid-parameter` (the retired core.lumen export section (#946)).
 pub struct ExportCaps { pub revisions: bool, pub selector: bool }
 
-/// `revisions`' limit record — core.lumen#RevisionsCaps. Present only on a `versioned` scope.
+/// `revisions`' limit record — the retired core.lumen RevisionsCaps (#946). Present only on a `versioned` scope.
 #[derive(Clone, Debug, Default)]
 pub struct RevisionsCaps { pub selector: bool }
 
@@ -801,7 +801,7 @@ pub enum BdpError {
     ///
     /// Wire: 400 `invalid-parameter`. Grounded in D.8's 422 membership test (D.8,
     /// "a fault belongs at 422 IFF shrinking the request fixes it") and in the spec's own worked
-    /// case for this exact shape (core.lumen#export): "A scope advertising `selector: false` faults a
+    /// case for this exact shape (the retired core.lumen export section (#946)): "A scope advertising `selector: false` faults a
     /// `select` request `400` (`invalid-parameter`): the capability is advertised, so a client reads
     /// it and omits `select` rather than being refused."
     ///
@@ -993,7 +993,7 @@ pub trait BdpScope: Send + Sync {
 
     /// `revisions` — the history of ONE resource. Id-targeted like `get`, windowed like `list`.
     ///
-    /// On the wire `revisions` is a channel factory, as `enumerate` is (core.lumen#revisions): the
+    /// On the wire `revisions` is a channel factory, as `enumerate` is (the retired core.lumen revisions section (#946)): the
     /// binding opens the channel over this store-side read, exactly as it does for `list`.
     ///
     /// WHETHER HISTORY EXISTS AT ALL IS A SCOPE TRAIT, not a property of the resource: store-wide

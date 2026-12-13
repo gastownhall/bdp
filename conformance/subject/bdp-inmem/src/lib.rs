@@ -197,7 +197,7 @@ impl InMemScope {
     /// A channel's declared descriptor — `direction` and its retention floor — read from the
     /// channel RESOURCE's body.
     ///
-    /// THE DESCRIPTOR IS THE BEAD, not scope configuration, which is what core.lumen#Channel means
+    /// THE DESCRIPTOR IS THE BEAD, not scope configuration, which is what core.lumen#Enumerator (formerly Channel) means
     /// by `Channel is Bead`: "A channel-descriptor bead body — its two event schemas, direction,
     /// and delivery characteristics. Its resource is `rep<Channel>`." So a test declares a channel
     /// by CREATING one, and `pull`/`push` read what it declared. Holding direction in scope state
@@ -1139,7 +1139,7 @@ fn cmp_sort_value(
 /// fault was invisible to every test here — they all drive only the advertised value, so no arm
 /// ever disagreed.
 ///
-/// SCOPED TO THE THREE READS THE SPEC NAMES. core.lumen#export establishes that `get`/`list`/`pull`
+/// SCOPED TO THE THREE READS THE SPEC NAMES. the retired core.lumen export section (#946) establishes that `get`/`list`/`pull`
 /// advertise their own selector per-op and then states generally that "a scope advertising
 /// `selector: false` faults a `select` request `400` (`invalid-parameter`)". That reaches `get`,
 /// `pull` and `export`. It does NOT reach `changes` (not a declared operation), `revisions`
@@ -1182,7 +1182,7 @@ fn advertised_option(caps: &[PrimitiveCapabilities], op: &str, field: &str) -> O
         ("export", "selector", PrimitiveCapabilities::Export(x)) => Some(x.selector),
         ("pull", "selector", PrimitiveCapabilities::Pull(x)) => Some(x.selector),
         ("pull", "filter", PrimitiveCapabilities::Pull(x)) => Some(x.filter),
-        // `revisions` advertises its own selector per-op (core.lumen#RevisionsCaps, added in #487):
+        // `revisions` advertises its own selector per-op (the retired core.lumen RevisionsCaps (#946), added in #487):
         // a scope advertising `selector: false` faults a `select` request `400`, exactly as
         // get/list/export do. Before #487 `RevisionsCaps` was `{}`, so this had no arm and the
         // refusal could only name the bare op; now the field exists and the refusal names it.
@@ -1265,7 +1265,7 @@ fn rhs_text(v: &RawJson) -> String {
 /// BOTH refusal paths here are now `InvalidParameter` (400 `invalid-parameter`), and they are NOT
 /// the same defect:
 ///   - an unadvertised condition KIND is a capability this scope declines by advertisement, the
-///     case D.8's membership test and core.lumen#export settle;
+///     case D.8's membership test and the retired core.lumen export section (#946) settle;
 ///   - an unwired SUB-OPTION (`In`, `Glob`, `Regex`) is UNRULED, and TWO OF THE THREE READINGS
 ///     MAKE THE CARRIER BELOW WRONG. Saying that first, because it is the direction that costs
 ///     me: an earlier version of this note called it "a class D.8's dichotomy does not reach",
@@ -1537,7 +1537,7 @@ impl BdpScope for InMemScope {
         //   1. `show`'s annotation DECLARES the parameter (core.lumen#show,
         //      `select = { in = "query", schema = "selector", required = false }`);
         //   2. `GetCaps.selector` exists and this scope advertises it `false`;
-        //   3. core.lumen#export names `get` among the ops advertising a selector per-op;
+        //   3. the retired core.lumen export section (#946) names `get` among the ops advertising a selector per-op;
         //   4. `get` declares `problem = { status = [404,410] }` — NO 400 and NO 422.
         //
         // SO NO CONFORMANT ANSWER EXISTS. Dropping it silently violates the advertisement;
@@ -1545,7 +1545,7 @@ impl BdpScope for InMemScope {
         // under the freeze. That differs in kind from every other cell held today, where one
         // answer was right and we did not know which — here neither is available, by construction.
         //
-        // I GROUNDED THIS ON core.lumen#export AND NEVER READ `get`'s DECLARED SET, which I had derived myself
+        // I GROUNDED THIS ON the retired core.lumen export section (#946) AND NEVER READ `get`'s DECLARED SET, which I had derived myself
         // earlier in the same session — `get [404, 410]` was in my own output. I read that clause for the
         // clause I came for and skipped the one check that would have stopped me. `pull`
         // ([400,404,405,410]) and `export` ([400]) both declare their 400, so only this site is
@@ -1926,7 +1926,7 @@ impl BdpScope for InMemScope {
     ///
     /// AND IT CONTRADICTS `pull` IN THIS SAME FILE. `pull` advertises `selector: false` too and
     /// faults `400 invalid-parameter` for a selector. Same advertisement, opposite behaviour, one
-    /// subject — and `pull` is the one with a spec precedent behind it (core.lumen#export).
+    /// subject — and `pull` is the one with a spec precedent behind it (the retired core.lumen export section (#946)).
     ///
     /// WHY IT IS RECORDED RATHER THAN FIXED, and the two halves are not equally blocked:
     ///   * THE SILENCE IS WRONG UNDER EVERY READING. Dropping a requested projection while
@@ -2156,7 +2156,7 @@ impl BdpScope for InMemScope {
             //   - core.lumen#push says the same for `push`;
             //   - D.8 states the membership test outright — 422 "IFF shrinking the
             //     request fixes it";
-            //   - core.lumen#export works this exact shape the other way: a capability advertised
+            //   - the retired core.lumen export section (#946) works this exact shape the other way: a capability advertised
             //     `false` faults `400` (`invalid-parameter`).
             //
             // `historyRestore` is a bool. No smaller stream imports under it, so it fails the test
@@ -2212,7 +2212,7 @@ impl BdpScope for InMemScope {
     /// both bind their filter and use it, so the silent-drop population is exactly these two.
     ///
     /// NOT FIXED, and the grounding is genuinely thinner here than it was for the selector.
-    /// core.lumen#export gives the selector a general sentence — "a scope advertising
+    /// the retired core.lumen export section (#946) gives the selector a general sentence — "a scope advertising
     /// `selector: false` faults a `select` request `400` (`invalid-parameter`)" — and there is no
     /// per-op equivalent for `filter`. THAT REST ON A READING, NOT ON AN ABSENCE, and the first
     /// version of this note got the evidence wrong while getting the conclusion right.
@@ -2242,7 +2242,7 @@ impl BdpScope for InMemScope {
         if direction == "sink" {
             return Err(BdpError::ChannelNotPullable { channel: channel.clone(), direction });
         }
-        // 400, and this is the case the spec itself works: core.lumen#export rules `select` under
+        // 400, and this is the case the spec itself works: the retired core.lumen export section (#946) rules `select` under
         // `ExportCaps.selector: false` a `400` (`invalid-parameter`) — "the capability is
         // advertised, so a client reads it and omits `select` rather than being refused" — and
         // says selector support is advertised per-op, `pull` among them. The exact parallel.

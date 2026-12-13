@@ -41,7 +41,7 @@ export const problemCodes = [
   "limit-exceeded",
   "rate-limited",
   "capability-not-supported",
-  "channel-not-pullable",
+  "not-enumerable",
   "channel-not-pushable",
 ];
 
@@ -189,19 +189,23 @@ export function provenance(value, what = "provenance") {
   );
 }
 
-// Page<T> / ResourcePage (core.lumen.md#Page, core.lumen.md#ResourcePage). `channel` appears only on
-// a first answer (`opening`) of `enumerate`, `revisions` or an operation, naming the channel by its
-// `ref<Channel>`, a resource id (core.lumen.md#ref).
+// Page<T> / ResourcePage (core.lumen.md#Page, core.lumen.md#ResourcePage). `enumerator` and `cut`
+// appear only on a first answer (`opening`) of `enumerate` or an operation; `enumerator` names it by
+// its `ref<Enumerator>`, a resource id (core.lumen.md#ref).
 export function page(value, what = "Page", { opening = false } = {}) {
-  closedRecord(value, ["items", "cursor", "channel", "head"], ["items"], what);
+  closedRecord(value, ["items", "cursor", "enumerator", "head", "cut"], ["items"], what);
   requireThat(Array.isArray(value.items), `${what}.items must be an array`);
   if (value.cursor !== undefined)
     requireThat(typeof value.cursor === "string", `${what}.cursor must be a string`);
   if (value.head !== undefined)
     requireThat(typeof value.head === "boolean", `${what}.head must be a boolean`);
-  if (value.channel !== undefined) {
-    requireThat(opening, `${what} names a channel, which only a first answer does`);
-    ref(value.channel, { what: `${what}.channel` });
+  if (value.enumerator !== undefined) {
+    requireThat(opening, `${what} names an enumerator, which only a first answer does`);
+    ref(value.enumerator, { what: `${what}.enumerator` });
+  }
+  if (value.cut !== undefined) {
+    requireThat(opening, `${what} carries a cut, which only a first answer does`);
+    requireThat(typeof value.cut === "string", `${what}.cut must be a string`);
   }
 }
 

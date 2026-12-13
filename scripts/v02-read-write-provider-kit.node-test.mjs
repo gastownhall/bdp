@@ -79,7 +79,6 @@ test("every obligation cites a Core anchor that exists", () => {
 });
 
 const broken = [
-  ["closedRevisionsCaps", "core.discovery.versioned"],
   ["missing412", "core.guard.if-match"],
   ["raceTwoWinners", "core.concurrency"],
   ["patchMergeFallback", "core.patch.media-type"],
@@ -90,10 +89,6 @@ const broken = [
   ["reviveIgnored", "core.put.revive"],
   ["patchTestIgnored", "core.patch.test-op"],
   ["importDeletesOthers", "core.import.leaves-others"],
-  ["resumeDropsFilter", "core.export.resume-keeps-selection"],
-  ["resumeDropsProjection", "core.export.resume-keeps-projection"],
-  ["resumeDropsRevisions", "core.export.resume-keeps-revisions"],
-  ["resumeAcceptsDifferentSelection", "core.export.resume-differing-selection"],
   ["reviveFeedUpdated", "core.put.revive"],
   ["reviveGuardsSkipped", "core.put.revive"],
   ["numbersRounded", "core.put.exact-scalars"],
@@ -125,7 +120,6 @@ const broken = [
   ["transactionOnNoChange", "core.reply.transaction"],
   ["claimTxnSplit", "core.transaction.shared"],
   ["eventNoCause", "core.cause"],
-  ["revisionsLimitIgnored", "core.versions.window"],
   ["createdAtMoves", "core.put.created-at"],
   ["putCreates201", "core.put.create"],
   // Every resource of a versioned scope carries a rev, not only those written (core.lumen.md#rep,

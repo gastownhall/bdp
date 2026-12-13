@@ -296,6 +296,8 @@ pub const SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE: &[(&str, &str, &str)] = &
     ("GET", "/:resolve-alias", "the `aliases` capability, not a Core primitive — no declared path exists to diverge from."),
     ("POST", "/:apply", "the batch-write pack (`apply`), which advertises under its own package. The catalog read by this gate is CORE-ONLY (#577), so a pack route is outside the witness, not against it."),
     ("POST", "/:eval", "the query pack (`eval`), same disposition as `apply`."),
+    ("GET", "/-/export", "the RETIRED `export` primitive (#946, 2026-12-13): Core reads a backup with `enumerate` of `/` or `/sys/revisions`, pulled in `jsonl`. The subject still answers `/-/export` until its follow-up moves the backup read to `enumerate`; this entry goes then."),
+    ("GET", "/path-witness-id/-/revisions", "the RETIRED `revisions` primitive (keyed by the witness id, since a subject-own route carries no extracted id) (#946, 2026-12-13): Core reads history with `enumerate` of `/sys/revisions/{id}`. The subject still answers `/{id}/-/revisions` until its follow-up serves the history mirror; this entry goes then."),
 ];
 
 /// A concrete id that no declared path and no action word contains, so that substituting it into a
@@ -306,10 +308,11 @@ pub const SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE: &[(&str, &str, &str)] = &
 /// could drift apart.
 pub const PATH_WITNESS_ID: &str = "path-witness-id";
 
-/// The 12 core primitives, for sanity-checking the denominator against the spec surface.
-pub const CORE_PRIMITIVES: [&str; 12] = [
-    "show", "pull", "push", "call", "create", "put", "patch", "delete", "enumerate",
-    "revisions", "export", "import",
+/// The 10 core primitives, for sanity-checking the denominator against the spec surface.
+/// `revisions` and `export` were retired in #946 (2026-12-13): history is an `enumerate` of
+/// `/sys/revisions`, and a bulk read is an `enumerate` pulled in `jsonl`.
+pub const CORE_PRIMITIVES: [&str; 10] = [
+    "show", "pull", "push", "call", "create", "put", "patch", "delete", "enumerate", "import",
 ];
 
 /// The NORMATIVE source the catalog is generated from, also read live. Pairing this with
@@ -634,9 +637,9 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
     },
     // #695. Waived because two clauses have no case; the HTTP answers do.
     Registration {
-        text: "The wire answers for an `intrinsic` resource are fixed. A `show` pinned to a `rev` (by `?revision=` or a ref that pins `rev`) faults `400` (`invalid-parameter`), at any `rev`, the current one included. `revisions` of it faults `400` (`invalid-parameter`) too. A reference to an Intrinsic never carries `rev`. A conditional `show` with `If-None-Match: \"<rev>\"` answers `304 Not Modified` when the validator is unchanged, and the current representation otherwise.",
+        text: "The wire answers for an `intrinsic` resource are fixed. A `show` pinned to a `rev` (by `?revision=` or a ref that pins `rev`) faults `400` (`invalid-parameter`), at any `rev`, the current one included. An `enumerate` of its history (`/sys/revisions/{id}`) faults `400` (`invalid-parameter`) too. A reference to an Intrinsic never carries `rev`. A conditional `show` with `If-None-Match: \"<rev>\"` answers `304 Not Modified` when the validator is unchanged, and the current representation otherwise.",
         disposition: Disposition::Waived,
-        evidence: "gastownhall/bdp#695 — PARTIAL. `an_intrinsic_resource_is_not_pinnable` asserts on `/sys/capabilities` that `?revision=` (current or not) and `revisions` fault `400 invalid-parameter`, and that `If-None-Match` answers `304` at the validator and `200` otherwise. Not covered: a ref that pins `rev`, and that no reference to an Intrinsic carries one",
+        evidence: "gastownhall/bdp#695 — PARTIAL. `an_intrinsic_resource_is_not_pinnable` asserts on `/sys/capabilities` that `?revision=` (current or not) and `revisions` fault `400 invalid-parameter`, and that `If-None-Match` answers `304` at the validator and `200` otherwise. Not covered: a ref that pins `rev`, that no reference to an Intrinsic carries one, and the history-mirror form (`/sys/revisions/{id}/-/enumerate`) #946 moved the refusal to -- the case still drives the subject's retired `/{id}/-/revisions` until its follow-up",
     },
     Registration {
         text: "A `Rev` is opaque: compared for equality only, never parsed or inspected.",
@@ -649,7 +652,8 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         evidence: "gastownhall/bdp#430 item 2",
     },
     Registration {
-        text: "Export (the primitive) includes only `durable` resources; `StorageClass` is per-resource, so a `durable` scope MAY hold individual `ephemeral` resources, and an `ephemeral` resource is local state that is NEVER included in an export stream; `intrinsic` is computed by the service, not stored.",
+        // Re-registered against its #946 wording: the backup is a file, not the `export` primitive.
+        text: "A backup file ([[core.lumen#ExportRecord]]) includes only `durable` resources: its writer leaves out a value whose `storageClass` is not `durable`. `StorageClass` is per-resource, so a `durable` scope MAY hold individual `ephemeral` resources, and an `ephemeral` resource is local state that is NEVER included in a backup; `intrinsic` is computed by the service, not stored.",
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#430 item 3",
     },
@@ -665,23 +669,14 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         // value (and none) to `/-/enumerate`, `/{id}/-/revisions` and `/-/export` and asserts each
         // answers 200 in its one pattern, and `pull_is_the_one_read_that_admits_sse` covers the half
         // where `pull` reads it.
-        text: "`transport` is a parameter of `pull` only. `enumerate`, `revisions` and `export` take none: each has one pattern, and a `transport` sent to one of them is not read.",
+        text: "`transport` is a parameter of `pull` only. `enumerate` takes none: it has one pattern, and a `transport` sent to it is not read.",
         disposition: Disposition::Behavioural,
         evidence: "the_transport_is_read_only_by_pull — every transport value (and none) to enumerate, revisions and export answers 200 in that read's one pattern (a Page; a Page; jsonl), and the pull side is pinned by the pull sse case.",
     },
-    Registration {
-        text: "Supplying both `after` and `from` is malformed and faults `400`.",
-        disposition: Disposition::SurfaceBearing,
-        // CORRECTED: this cited `op/list/fault/400` and `op/revisions/fault/400` too, which was
-        // wrong when written — `after`/`from` are declared ONLY on `pull`, so the trigger could not
-        // reach those ops. The ledger test passed it because it checks the cited rows are REAL
-        // denominator rows, not that the trigger REACHES them, and it cannot check the latter: the
-        // surface model is `Op | Fault` with no params in it. Same grounded-vs-reachable error that
-        // was corrected in the README and left live here, because nobody grepped for its other home.
-        // gastownhall/bdp#432 declares `after` on list/revisions/export; re-add those two rows in
-        // the same unit that lands it, not before.
-        evidence: "op/pull/fault/400",
-    },
+    // RETIRED (#942/#946, 2026-12-13): "Supplying both `after` and `from` is malformed and faults
+    // `400`" moved to `enumerate`, which now takes the start position; the reworded requirement
+    // ([enumerate-start-position]) is counted and not yet registered, since the subject's
+    // `enumerate` takes neither parameter until its follow-up.
     Registration {
         text: "`put` replaces resource state wholesale (a full-state write), NOT a merge.",
         disposition: Disposition::Waived,
@@ -793,17 +788,8 @@ pub const EXPECTED_OBLIGATIONS: &[Registration] = &[
         disposition: Disposition::Waived,
         evidence: "gastownhall/bdp#709 — the in-memory subject is a loopback with no HTTP response headers, so there is no behavioural case; discharging needs the bdp-protocol server to emit `Vary` on a negotiated read plus a shared-cache witness (a plain GET warms the page, then the same URL with `transport: jsonl` must be refused, confirming `Vary: transport`)",
     },
-    // #630 item 4 — how an export CUT ACROSS REQUESTS frames its chunks: begin-on-first,
-    // `BDP-Cursor` carrying the resume point on every non-final chunk, end-on-last with the whole
-    // export's count. WAIVED: the loopback / read-only subjects return a single-chunk export, so
-    // nothing drives the multi-chunk frame placement or the `BDP-Cursor` carrier yet. Flips to
-    // Behavioural on a case that forces >=2 chunks (small `limit`) and asserts the frame placement
-    // and that resuming by each chunk's `BDP-Cursor` reconstructs the whole export — #713.
-    Registration {
-        text: "An export CUT ACROSS REQUESTS by `limit`/`after` (resumed by cut `Cursor` — NOT a windowed `Page`, since `export` is jsonl and never paged) frames its chunks as a resumable `import` reassembles them ([[core.lumen#ExportEnd]]): `ExportBegin` opens the FIRST chunk only; a non-final chunk hands its resume point to the next in the `BDP-Cursor` response header (Appendix D.6) — the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7), since a jsonl stream has no envelope to hold it — and omits `ExportEnd`; the FINAL chunk carries `ExportEnd` and no `BDP-Cursor`, its `count` the WHOLE export (every Resource line across all chunks), which is the figure a reassembling reader validates `count` against. An intermediate chunk is a PREFIX: no `ExportBegin`, no `ExportEnd`, re-offered from by `after`.",
-        disposition: Disposition::Waived,
-        evidence: "gastownhall/bdp#713 — the loopback / read-only subjects return a single-chunk export (ExportBegin, resource lines, ExportEnd in one response), so no case drives the first-chunk / intermediate-prefix / last-chunk frame placement or the `BDP-Cursor` carrier; discharging needs a case that forces >=2 chunks via a small `limit` and asserts begin-on-first-only, `BDP-Cursor`-on-every-non-final, end-on-last-only with the whole-export `count`, and that resuming each chunk by the prior `BDP-Cursor` reconstructs the export exactly",
-    },
+    // #630 item 4 (export chunk framing, #713) RETIRED with the `export` primitive (#946,
+    // 2026-12-13): a backup is now an `enumerate` pulled in `jsonl`, whose framing is `pull`'s.
 ];
 
 /// EXECUTED-CASE BINDING — which tier-2 case actually discharges each discharged obligation.
@@ -840,18 +826,16 @@ pub const OBLIGATION_CASE_BINDINGS: &[(&str, &[&str])] = &[
         "records no provenance, and produces no event",
         &["a no-change write keeps the revision (obligation, no new row)"],
     ),
-    // "`transport` is a parameter of `pull` only. `enumerate`, `revisions` and `export` take none"
-    // — bound to the case that WALKS those three with every value and asserts each one's pattern.
+    // "`transport` is a parameter of `pull` only. `enumerate` takes none" — bound to the case that
+    // WALKS the single-pattern reads with every value and asserts each one's pattern. (Before #946
+    // the line named `revisions` and `export` too; the subject still answers them, and the case
+    // still walks them.)
     (
-        "`enumerate`, `revisions` and `export` take none",
+        "`enumerate` takes none",
         &["transport is read only by pull"],
     ),
-    // "Supplying both `after` and `from` is malformed and faults `400`." — bound to the case that
-    // actually sends BOTH resume points, not the invalid-limit case that also colours op/pull/fault/400.
-    (
-        "malformed and faults",
-        &["pull/400 both after+from (mutually exclusive resume)"],
-    ),
+    // The `after`-with-`from` binding left with its line (#942/#946): the start position moved to
+    // `enumerate` ([enumerate-start-position]), counted and not yet registered.
     // "`field` is a root-addressed `FieldPath` … a first segment that is not an envelope field
     // faults `400` … the same malformed-field rule as `Filter`." — bound to the case that drives
     // BOTH halves: the subject HONORS the ordering (asc/desc reverse) and REFUSES a bad field 400.
@@ -1889,7 +1873,7 @@ mod tests {
         assert_eq!(
             lowering.len(),
             CORE_PRIMITIVES.len(),
-            "input lowering must cover all 12 primitives; got {}",
+            "input lowering must cover all 10 primitives; got {}",
             lowering.len()
         );
 
@@ -1983,18 +1967,19 @@ mod tests {
         // `enumerate` and `revisions` left this list when Core made them channel factories: their
         // signatures no longer carry a `request?: ReadRequest` (the `pull` of the channel they open
         // does), so asserting the exclusion on them would pass by having nothing to exclude.
-        for op in ["pull", "export"] {
+        // `export` left with #946 (retired), so `pull` is the one op whose `ReadRequest` remains.
+        for op in ["pull"] {
             let l = lowering.iter().find(|l| l.op == op).expect(op);
             assert!(
                 !l.declared.iter().any(|d| d == "request"),
-                "`{op}`'s `request?: ReadRequest` lowers to after/from/limit/transport and must not \
+                "`{op}`'s `request?: ReadRequest` lowers to after/limit/transport and must not \
                  be counted as an uncarried input"
             );
         }
     }
 
     #[test]
-    fn denominator_has_12_ops_and_matches_core_primitives() {
+    fn denominator_has_10_ops_and_matches_core_primitives() {
         let d = denominator();
         let ops: BTreeSet<&str> = d
             .iter()
@@ -2004,7 +1989,7 @@ mod tests {
             })
             .collect();
         let expected: BTreeSet<&str> = CORE_PRIMITIVES.iter().copied().collect();
-        assert_eq!(ops, expected, "OpenAPI ops must equal the 12 core primitives");
+        assert_eq!(ops, expected, "OpenAPI ops must equal the 10 core primitives");
     }
 
     /// The v0.2.3 tier-1 surface, written out ROW BY ROW: each primitive and its declared `>=400`
@@ -2106,12 +2091,14 @@ mod tests {
         // `cascade`-typed structural dependent dangling (scope-enforced; see DeleteCaps
         // `referentialIntegrity`). Scope-DEPENDENT, so NOT in tests/gate.rs SCOPE_INDEPENDENT_ROWS.
         ("delete", &[400, 404, 409, 412]),
-        ("export", &[400]),
         ("show", &[400, 404, 410]),
         ("import", &[400, 415]),
         // `list` RETIRED: Core replaced it with `enumerate`, a channel factory at `/-/enumerate`
         // declaring the same single `400` (a bad `limit`, `sort` field or refused transport).
-        ("enumerate", &[400]),
+        // #942/#946 (2026-12-13): `enumerate` reads any Enumerable, so it adds 405 (`not-enumerable`,
+        // a resource that is not an Enumerable) and 410 (`cursor-expired`, a start below a log's
+        // retention floor).
+        ("enumerate", &[400, 405, 410]),
         // 415 pins the request media type to application/json-patch+json, so any other type faults.
         //
         // 400 has TWO triggers for this one row: a body that is not a JSON-Patch array, and
@@ -2132,7 +2119,6 @@ mod tests {
         ("pull", &[400, 404, 405, 410]),
         ("push", &[400, 405, 409]),
         ("put", &[400, 409, 410, 412]),
-        ("revisions", &[400, 404]),
     ];
 
     fn expected_surface() -> BTreeSet<SurfaceId> {
@@ -2172,7 +2158,9 @@ mod tests {
         }
         // 46 -> 47: `import` declares `415` (`unsupported-media-type`), present-or-fault as for a
         // direct `patch` (ruled 2026-12-11, #759 follow-up). Claimed by `import_wrong_media_type_415`.
-        assert_eq!(actual.len(), 47, "the v0.2.3 surface is 47 rows (12 ops + 35 faults)");
+        // 47 -> 44 (#942/#946, 2026-12-13): `revisions` (3 rows) and `export` (2 rows) are retired,
+        // and `enumerate` gains 405 and 410.
+        assert_eq!(actual.len(), 44, "the v0.2.3 surface is 44 rows (10 ops + 34 faults)");
     }
 
     /// The STANDING GENERATOR WITNESS: the surface derived from the normative `core.lumen` source must
@@ -2199,13 +2187,13 @@ mod tests {
         (3, "A body and metadata it stores and does NOT interpret."),
         (4, "A storage class per resource — `durable` | `ephemeral` | `intrinsic`; whether revisions are kept is the scope's revisionModel, not a per-resource field."),
         (5, "Under `versioned` ([[core.lumen#RevisionModel]]), a revision per resource that changes exactly when its state changes. Under `unversioned` no revision is minted and `rev` is absent everywhere (an Intrinsic's validator `rev` aside, [[core.lumen#StorageClass]]), so this guarantee is vacuous rather than violated."),
-        (6, "History where offered — prior revisions addressable; offered or not, discoverable."),
+        (6, "History where offered — prior revisions addressable at `/sys/revisions`; offered or not, discoverable."),
         (7, "A transaction marker shared by everything committed together."),
         (8, "A cause minted once per incoming request, stamped on every effect it sets off."),
         (9, "A durable change record per resource per commit — none for a failed or no-change request."),
         (10, "Provenance saved with the change, immutable, never invented."),
-        (11, "Where `pull` is offered, a changefeed at /sys/changes carrying every commit (replication included); where `pull` is not offered there is no changefeed, though the commit record (9) and its provenance (10) are still kept."),
-        (12, "Where `export` is offered, an export consistent with itself, with the cursor that matches it."),
+        (11, "Where the change log is offered, a change log at /sys/changes carrying every commit (replication included); where it is not offered there is no change log, though the commit record (9) and its provenance (10) are still kept."),
+        (12, "Where the change log is offered, a read of the scope or the history with the cut that matches it: following the change log from the cut converges on the scope's state."),
         (13, "An authorization view — a hidden resource reads exactly as a missing one."),
         (14, "Where `delete` is offered, deletion that does not erase — under `permanent` the id stays accounted for, and where the scope is also `versioned` the tombstone revision is kept. A `reusable` scope retains neither record ([[core.lumen#delete]]); that is the declared model, not a breach of this guarantee."),
     ];
@@ -2620,7 +2608,17 @@ mod tests {
         // 164 -> 165: BDP admits no exact-decimal type; a package declaring `decimal` or
         // `decimal128` is refused when installed (#888): +1, counted, not yet registered. The
         // denominator is unchanged.
-        const OBLIGATIONS: usize = 165;
+        //
+        // 165 -> 168 (#942/#946, Donna 2026-12-13): every sequence is read with `enumerate`, and
+        // `revisions` and `export` are retired. -8 retired: `revisions` as a factory, four `export`
+        // rules (after/limit, unfiltered history, advertised select, chunk framing), the two
+        // `ReadRequest` start-position rules, and the channel direction/schema rule. +11 new:
+        // `pull` takes no selection, cursors resume to the retention floor, the Enumerable is read
+        // only by `enumerate`, a work queue is not an Enumerable, the Enumerator is a pull-only
+        // handle, and `enumerate`'s history order, log reads, mirror addressing, cut, start
+        // position and `not-enumerable` refusal. All new ones counted, not yet registered; four
+        // reworded registrations are re-pointed at their new text. The denominator moves 47 -> 44.
+        const OBLIGATIONS: usize = 168;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
@@ -3170,13 +3168,14 @@ mod tests {
         let fields = core_capability_fields();
         assert_eq!(
             fields.len(),
-            12,
-            "CoreCapabilities parsed to {} fields, not the twelve core.lumen declares (the eleven \
-             rc2 primitives plus `call`, made core in #487) — the parse has drifted and \
+            10,
+            "CoreCapabilities parsed to {} fields, not the ten core.lumen declares (the eleven \
+             rc2 primitives plus `call`, made core in #487, less `revisions` and `export`, retired \
+             in #946) — the parse has drifted and \
              the wire-side check built on it is measuring the wrong set: {fields:?}",
             fields.len()
         );
-        for want in ["show", "enumerate", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push", "call"] {
+        for want in ["show", "enumerate", "pull", "create", "put", "patch", "delete", "import", "push", "call"] {
             assert!(
                 fields.iter().any(|f| f == want),
                 "{want:?} is missing from the parsed CoreCapabilities fields, so a conformant \
@@ -3274,7 +3273,9 @@ mod tests {
                  collecting non-codes; check the discrimination assertions below."
             }
         );
-        for want in ["channel-not-pullable", "identity-taken", "revision-mismatch"] {
+        // `channel-not-pullable` left the registry in #942 (a read handle has no direction); the
+        // read-side refusal is now `not-enumerable`.
+        for want in ["not-enumerable", "identity-taken", "revision-mismatch"] {
             assert!(
                 found.iter().any(|c| c == want),
                 "{want:?} is named by a fault verb in core.lumen but the parse missed it: {found:?}"
@@ -3447,7 +3448,8 @@ mod tests {
         let keys = capability_keys_the_wire_can_emit();
         // The twelve core primitives are the fields of `WireCoreCapabilities` (#487 put call in
         // core, and the rework added push and revisions; `cancel` left with async invocation).
-        const WIRE_KEYS: usize = 12;
+        // 12 -> 10 (#946, 2026-12-13): `revisions` and `export` retired from the core record.
+        const WIRE_KEYS: usize = 10;
         assert!(
             keys.len() == WIRE_KEYS,
             "scanned {} `WireCoreCapabilities` fields, expected {WIRE_KEYS}. {} The emittable check is \
@@ -3461,7 +3463,7 @@ mod tests {
                  before updating WIRE_KEYS."
             }
         );
-        for want in ["show", "enumerate", "pull", "create", "put", "patch", "delete", "export", "import"] {
+        for want in ["show", "enumerate", "pull", "create", "put", "patch", "delete", "import"] {
             assert!(
                 keys.iter().any(|k| k == want),
                 "{want:?} is a CoreCapabilities field the wire plainly does emit, but the scan \
@@ -3794,11 +3796,13 @@ mod tests {
             Route::ScopeCreate => Serving::Primitive("create", None),
             Route::ScopeEnumerate => Serving::Primitive("enumerate", None),
             Route::ScopeImport => Serving::Primitive("import", None),
-            Route::ScopeExport => Serving::Primitive("export", None),
+            // `export` and `revisions` were retired from Core in #946; the subject still answers them
+            // until its follow-up, so they are its own routes, registered with that reason.
+            Route::ScopeExport => Serving::SubjectOwn,
             Route::Pull(id) => Serving::Primitive("pull", Some(id)),
             Route::Push(id) => Serving::Primitive("push", Some(id)),
             Route::Call(id) => Serving::Primitive("call", Some(id)),
-            Route::Revisions(id) => Serving::Primitive("revisions", Some(id)),
+            Route::Revisions(_) => Serving::SubjectOwn,
             Route::Get(id) => Serving::Primitive("show", Some(id)),
             Route::Put(id) => Serving::Primitive("put", Some(id)),
             Route::Patch(id) => Serving::Primitive("patch", Some(id)),
@@ -3859,7 +3863,8 @@ mod tests {
         }
         // The subject's own verbs, so the enumeration REACHES its extra surface instead of leaving
         // the register to be checked only against itself.
-        for w in ["apply", "eval", "resolve-alias", "capabilities"] {
+        // `export` and `revisions` are the subject's retired primitives (#946), still answered.
+        for w in ["apply", "eval", "resolve-alias", "capabilities", "export", "revisions"] {
             push(w);
         }
         // A word that is in no vocabulary, so the space contains paths that must route NOWHERE.
@@ -4085,7 +4090,7 @@ mod tests {
         let want: BTreeSet<&str> = CORE_PRIMITIVES.into_iter().collect();
         assert_eq!(
             reached, want,
-            "the candidate space reaches {} of the 12 primitives. A primitive the space never \
+            "the candidate space reaches {} of the 10 primitives. A primitive the space never \
              routes to is a primitive whose path this check does not measure at all",
             reached.len()
         );
@@ -4205,19 +4210,20 @@ mod tests {
 
         // And an operation the catalog declares NOWHERE while the subject still answers it — the
         // "served at an undeclared path" arm in its strongest form.
-        let without_revisions: Vec<DeclaredRoute> =
-            declared_routes().into_iter().filter(|r| r.op != "revisions").collect();
+        // (`revisions` served this demonstration until #946 retired it; `import` stands in.)
+        let without_import: Vec<DeclaredRoute> =
+            declared_routes().into_iter().filter(|r| r.op != "import").collect();
         assert!(
-            undeclared_servings(&without_revisions, SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE)
+            undeclared_servings(&without_import, SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE)
                 .iter()
-                .any(|e| e.contains("`revisions`") && e.contains("no path at all")),
+                .any(|e| e.contains("`import`") && e.contains("no path at all")),
             "an operation the subject serves and the catalog declares nowhere must red"
         );
     }
 
     #[test]
     fn the_cross_check_reds_on_an_unregistered_subject_route() {
-        // THE REGISTER'S OTHER ARM: with the register empty, the subject's own five routes are
+        // THE REGISTER'S OTHER ARM: with the register empty, the subject's own seven routes are
         // unaccounted for and must each red. An empty result here would mean the register is
         // suppressing rather than accounting.
         let unregistered = undeclared_servings(&declared_routes(), &[]);

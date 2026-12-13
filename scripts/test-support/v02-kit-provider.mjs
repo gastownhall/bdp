@@ -24,9 +24,10 @@ export async function serveFixture(mutation = "none") {
         sort: false,
         compactFilter: false,
         maxLimit: 2,
+        changes: false,
+        revisions: false,
       },
-      pull: { sse: false, jsonl: true, filter: false, selector: false },
-      export: { revisions: false, selector: false },
+      pull: { sse: false, jsonl: true },
     },
     scope: {
       storageClasses: ["durable"],
@@ -110,8 +111,6 @@ export async function serveFixture(mutation = "none") {
     caps.core.enumerate.sort = true;
     caps.packs.stdlib.query.sortOrder = "scalar";
     caps.core.pull.sse = true;
-    caps.core.revisions = { selector: false };
-    caps.core.export.revisions = true;
     Object.assign(caps.packs.stdlib, {
       search: { modes: ["lexical"] },
       graph: { maxGraphDepth: 4 },
@@ -386,8 +385,8 @@ export async function serveFixture(mutation = "none") {
     const id = `sys/channels/${channels.size + 1}`;
     channels.set(id, items);
     return n === 0
-      ? { items: [], channel: { id } }
-      : { items: items.slice(0, n), channel: { id }, cursor: token(id, "", n) };
+      ? { items: [], enumerator: { id } }
+      : { items: items.slice(0, n), enumerator: { id }, cursor: token(id, "", n) };
   };
   const pullChannel = (id, url) => {
     const items = channels.get(id);
@@ -588,8 +587,8 @@ export async function serveFixture(mutation = "none") {
             limit === undefined ? undefined : Math.min(limit, caps.core.enumerate.maxLimit),
           );
           // Mutation `query-channel-short`: a channel that ends one resource early.
-          if (mutation === "query-channel-short" && result.channel)
-            channels.set(result.channel.id, projected.slice(0, -1));
+          if (mutation === "query-channel-short" && result.enumerator)
+            channels.set(result.enumerator.id, projected.slice(0, -1));
         }
         if (!["query", "count"].includes(name)) result = optional(name, args, items, fail);
         if (mutation === "count" && typeof result === "number") result = String(result);

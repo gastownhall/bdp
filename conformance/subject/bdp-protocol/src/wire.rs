@@ -831,11 +831,14 @@ impl WireProblem {
             // push on the wrong channel direction". Not 422: the direction is a property of the
             // CHANNEL, not an advertised bound of the operation, so no smaller request succeeds —
             // which is the test `limit-exceeded` exists for.
+            // #942/#946: a read handle has no direction, so the read-side refusal is `not-enumerable`
+            // (405): what was asked to be read is not an Enumerable. The subject's `sink` channel
+            // still raises it on `pull` until its follow-up.
             p::BdpError::ChannelNotPullable { channel, direction } => (
                 405,
-                "channel-not-pullable",
-                "Channel is not pullable",
-                Some(format!("{channel:?} declares direction `{direction}`; pull needs source or duplex")),
+                "not-enumerable",
+                "Not enumerable",
+                Some(format!("{channel:?} declares direction `{direction}` and cannot be read")),
             ),
             p::BdpError::ChannelNotPushable { channel, direction } => (
                 405,
@@ -861,7 +864,7 @@ impl WireProblem {
             p::BdpError::Unprocessable(m) => (400, "malformed-request", "Malformed request", Some(m.clone())),
             // A WELL-FORMED request exercising a capability advertised `false`. 400, not 422, by the
             // same membership test: no smaller request succeeds. The spec works this exact case
-            // (core.lumen#export) — `select` under `ExportCaps.selector: false` faults 400
+            // (the retired core.lumen export section (#946)) — `select` under `ExportCaps.selector: false` faults 400
             // `invalid-parameter`, "the capability is advertised, so a client reads it and omits
             // `select` rather than being refused". `capability` rides so the client is told WHICH
             // advertised flag refused it, the same service `limit-exceeded`'s members do for a bound.
@@ -946,13 +949,17 @@ pub struct WireEnumerateCaps {
     #[serde(default)] pub sort: bool,
     #[serde(rename = "compactFilter", default)] pub compact_filter: bool,
     #[serde(rename = "maxLimit", skip_serializing_if = "Option::is_none", default)] pub max_limit: Option<u32>,
+    // #942/#946: whether the change log (`/sys/changes`) and the history (`/sys/revisions`) are
+    // offered. This subject serves neither as an Enumerable yet, so both are advertised false.
+    #[serde(default)] pub changes: bool,
+    #[serde(default)] pub revisions: bool,
 }
+/// #942: `pull` reads a position and a window only, so `filter`/`selector` left the wire record;
+/// the selection travels once, on `enumerate`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WirePullCaps {
     #[serde(default)] pub sse: bool,
     #[serde(default)] pub jsonl: bool,
-    #[serde(default)] pub filter: bool,
-    #[serde(default)] pub selector: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireCreateCaps {
@@ -986,15 +993,6 @@ pub struct WireDeleteCaps {
     #[serde(rename = "dryRun", default)] pub dry_run: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct WireRevisionsCaps {
-    #[serde(default)] pub selector: bool,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct WireExportCaps {
-    #[serde(default)] pub revisions: bool,
-    #[serde(default)] pub selector: bool,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireImportCaps {
     #[serde(rename = "historyRestore", default)] pub history_restore: bool,
 }
@@ -1023,8 +1021,6 @@ pub struct WireCoreCapabilities {
     #[serde(skip_serializing_if = "Option::is_none", default)] pub put: Option<WirePutCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub patch: Option<WirePatchCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub delete: Option<WireDeleteCaps>,
-    #[serde(skip_serializing_if = "Option::is_none", default)] pub revisions: Option<WireRevisionsCaps>,
-    #[serde(skip_serializing_if = "Option::is_none", default)] pub export: Option<WireExportCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub import: Option<WireImportCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub push: Option<WirePushCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub call: Option<WireCallCaps>,
@@ -1078,9 +1074,11 @@ impl WireCoreCapabilities {
                         // This binding parses no compact filter syntax.
                         compact_filter: false,
                         max_limit: l.max_limit,
+                        changes: false,
+                        revisions: false,
                     })
                 }
-                C::Pull(x) => w.pull = Some(WirePullCaps { sse: x.sse, jsonl: x.jsonl, filter: x.filter, selector: x.selector }),
+                C::Pull(x) => w.pull = Some(WirePullCaps { sse: x.sse, jsonl: x.jsonl }),
                 C::Create(x) => {
                     w.create = Some(WireCreateCaps {
                         server_allocates_id: x.server_allocates_id,
@@ -1097,8 +1095,8 @@ impl WireCoreCapabilities {
                     cascade: x.cascade,
                     dry_run: x.dry_run,
                 }),
-                C::Revisions(x) => w.revisions = Some(WireRevisionsCaps { selector: x.selector }),
-                C::Export(x) => w.export = Some(WireExportCaps { revisions: x.revisions, selector: x.selector }),
+                // `revisions` and `export` are retired from Core (#946): not in the core record.
+                C::Revisions(_) | C::Export(_) => {}
                 C::Import(x) => w.import = Some(WireImportCaps { history_restore: x.history_restore }),
                 C::Push(x) => w.push = Some(WirePushCaps { max_batch: x.max_batch, window: x.window }),
                 C::Call(_) => w.call = Some(WireCallCaps {}),
@@ -1123,13 +1121,11 @@ impl WireCoreCapabilities {
                 max_limit: x.max_limit,
             }));
         }
-        if let Some(x) = self.pull { v.push(PrimitiveCapabilities::Pull(PullCaps { sse: x.sse, jsonl: x.jsonl, filter: x.filter, selector: x.selector })); }
+        if let Some(x) = self.pull { v.push(PrimitiveCapabilities::Pull(PullCaps { sse: x.sse, jsonl: x.jsonl, filter: false, selector: false })); }
         if let Some(x) = self.create { v.push(PrimitiveCapabilities::Create(CreateCaps { server_allocates_id: x.server_allocates_id, client_proposed_id: x.client_proposed_id, idempotency_key: x.idempotency_key })); }
         if let Some(x) = self.put { v.push(PrimitiveCapabilities::Put(PutCaps { if_match: x.if_match, if_absent: x.if_absent })); }
         if let Some(x) = self.patch { v.push(PrimitiveCapabilities::Patch(PatchCaps { if_match: x.if_match })); }
         if let Some(x) = self.delete { v.push(PrimitiveCapabilities::Delete(DeleteCaps { if_match: x.if_match, referential_integrity: x.referential_integrity, cascade: x.cascade, dry_run: x.dry_run })); }
-        if let Some(x) = self.revisions { v.push(PrimitiveCapabilities::Revisions(RevisionsCaps { selector: x.selector })); }
-        if let Some(x) = self.export { v.push(PrimitiveCapabilities::Export(ExportCaps { revisions: x.revisions, selector: x.selector })); }
         if let Some(x) = self.import { v.push(PrimitiveCapabilities::Import(ImportCaps { history_restore: x.history_restore })); }
         if let Some(x) = self.push { v.push(PrimitiveCapabilities::Push(PushCaps { max_batch: x.max_batch, window: x.window })); }
         if self.call.is_some() { v.push(PrimitiveCapabilities::Call(CallCaps { async_supported: false })); }
@@ -1327,7 +1323,8 @@ pub struct WirePage<T> {
     /// type's own docs — the spec prose is "ABSENT once head is reached", not null.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub cursor: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
+    /// On the wire this is `enumerator` (#942/#946 renamed `Page.channel`); the Rust name stays.
+    #[serde(rename = "enumerator", skip_serializing_if = "Option::is_none", default)]
     pub channel: Option<WireResourceId>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub head: Option<bool>,
@@ -1568,8 +1565,11 @@ mod tests {
         assert_eq!(push.window, Some(2));
         let get = back.iter().find_map(|c| match c { PrimitiveCapabilities::Get(g) => Some(g), _ => None }).unwrap();
         assert!(get.selector);
-        let revisions = back.iter().find_map(|c| match c { PrimitiveCapabilities::Revisions(r) => Some(r), _ => None }).unwrap();
-        assert!(revisions.selector, "revisions.selector lost over the wire");
+        // `revisions` is retired from the core record (#946): it does not cross the wire.
+        assert!(
+            !back.iter().any(|c| matches!(c, PrimitiveCapabilities::Revisions(_))),
+            "a retired `revisions` capability crossed the wire"
+        );
         assert!(back.iter().any(|c| matches!(c, PrimitiveCapabilities::Call(_))), "call lost over the wire");
     }
 
@@ -1690,7 +1690,7 @@ mod tests {
             "identity-taken", "validation-failed", "type-not-installed", "cursor-expired",
             "request-too-large", "limit-exceeded", "rate-limited", "temporarily-unavailable",
             "capability-not-supported", "callable-not-found", "callable-unavailable",
-            "mode-not-supported", "mode-refused", "channel-not-pullable", "channel-not-pushable",
+            "mode-not-supported", "mode-refused", "not-enumerable", "channel-not-pushable",
         ];
         let samples = [
             p::BdpError::Unprocessable("x".into()),

@@ -509,7 +509,7 @@ impl<S: BdpScope> Server<S> {
     /// A PROJECTION IS REFUSED for the same reason, and it was silently dropped while this read was
     /// `list`: nothing here read `select`/`include`/`omit`/`expand`. This subject implements no
     /// projection, so a scope advertising `EnumerateCaps.selector: false` declines it `400`, the
-    /// advertised-false rule `export` states (core.lumen#export).
+    /// advertised-false rule `export` states (the retired core.lumen export section (#946)).
     async fn do_enumerate(&self, req: &HttpRequest) -> HttpResponse {
         // ONE PATTERN: core.lumen#Transport, "`transport` is a parameter of `pull` only" — the first
         // answer of `enumerate` is a `Page`, and a `transport` header sent to it is not read.
@@ -1061,7 +1061,7 @@ impl<S: BdpScope> Server<S> {
 
     /// `GET /{id}/-/revisions` — one resource's history, oldest first, as a CHANNEL FACTORY: the
     /// first revisions in a `Page` and, when more remain or `limit` is `0`, the channel holding
-    /// every revision (core.lumen#revisions). The same first-answer rules as `enumerate`.
+    /// every revision (the retired core.lumen revisions section (#946)). The same first-answer rules as `enumerate`.
     ///
     /// The id is taken from the path and NOT from a `?revision=` pin: a pinned read is `get`'s job
     /// and asking for the history *of one revision* is incoherent. So `revisions` deliberately
@@ -1078,11 +1078,11 @@ impl<S: BdpScope> Server<S> {
             Ok(l) => l,
             Err(resp) => return resp,
         };
-        // THE PROJECTION TRAVELS ONCE, on the `revisions` request (core.lumen#revisions), so it is
+        // THE PROJECTION TRAVELS ONCE, on the `revisions` request (the retired core.lumen revisions section (#946)), so it is
         // handed to the scope here and refused there when `RevisionsCaps.selector` is false. It was
         // dropped on this path before, answering a projected request with full representations.
         let selector = selector_from(req);
-        // A CHANNEL FACTORY, as `enumerate` is (core.lumen#revisions): every revision, oldest
+        // A CHANNEL FACTORY, as `enumerate` is (the retired core.lumen revisions section (#946)): every revision, oldest
         // first, walked to the end of the store's own windows, then the first answer cut from it.
         let mut values: Vec<serde_json::Value> = Vec::new();
         let mut after: Option<p::Cursor> = None;
@@ -1807,14 +1807,14 @@ fn parse_sort(req: &HttpRequest) -> Result<Vec<p::SortKey>, HttpResponse> {
 /// the advertise side of a dual: the matching `limit-exceeded` (422) is the enforce side." Four
 /// normative lines say otherwise for a BOOLEAN field — core.lumen#push and :1552 both scope
 /// `limit-exceeded` to a request "that exceeds a static capability bound, fixed by shrinking the
-/// request"; D.8 states the membership test outright; and core.lumen#export works this
+/// request"; D.8 states the membership test outright; and the retired core.lumen export section (#946) works this
 /// exact shape as `400` (`invalid-parameter`). `ifMatch: false` is a bool: no smaller request
 /// succeeds, so dropping the guard is not shrinking it.
 ///
 /// AND D.8 STATES THIS SPLIT VERBATIM, which is a better carrier than the derivation this comment
 /// originally gave. D.8: "The line is therefore drawn by the caps record, not by
 /// the sentence — in an operation's vocabulary and advertised false is a decline it can state,
-/// outside its vocabulary is malformed." I reached the same split from core.lumen#export's selector precedent
+/// outside its vocabulary is malformed." I reached the same split from the retired core.lumen export section (#946)'s selector precedent
 /// plus the D.9 vocabulary argument and did not find this line until afterwards; a reader is owed
 /// the direct carrier, not my route to it.
 ///

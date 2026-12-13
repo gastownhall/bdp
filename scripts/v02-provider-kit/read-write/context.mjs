@@ -258,7 +258,7 @@ export function createContext({ http, subject, concurrency, maxPages }) {
   };
 
   // `enumerate` and `revisions` OPEN A CHANNEL over a finite sequence (core.lumen.md#enumerate,
-  // core.lumen.md#revisions): the first answer is a Page of the first values and, when more remain
+  // core.lumen.md#Enumerable): the first answer is a Page of the first values and, when more remain
   // (or `limit` is 0), the `channel` holding every value from the first and the `cursor` where
   // `items` stops. The rest is pulled from the channel (core.lumen.md#pull); its last window
   // carries no cursor. `pullLimit` sizes each window of the channel.
@@ -284,7 +284,7 @@ export function createContext({ http, subject, concurrency, maxPages }) {
     const first = ctx.json(await ctx.request("GET", path, { query }), 200, what);
     shape.page(first, `${what} Page`, { opening: true });
     for (const item of first.items) check(item);
-    if (first.channel === undefined) {
+    if (first.enumerator === undefined) {
       requireThat(
         first.cursor === undefined,
         `${what} carries a cursor but names no channel to resume it on`,
@@ -295,7 +295,7 @@ export function createContext({ http, subject, concurrency, maxPages }) {
       first.items.length === 0 || first.cursor !== undefined,
       `${what} names a channel past its items but no cursor where they stop`,
     );
-    const rest = await ctx.drain(first.channel, first.cursor, {
+    const rest = await ctx.drain(first.enumerator, first.cursor, {
       limit: pullLimit ?? query.limit,
       what: `${what} channel`,
       check,

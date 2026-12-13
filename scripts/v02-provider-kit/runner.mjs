@@ -17,7 +17,6 @@ import { canonical, filter, identity, projected, query, supertypesOf } from "./e
 import {
   duplicatesCase,
   graphCase,
-  historyCase,
   lintCase,
   searchCase,
   similarCase,
@@ -54,10 +53,8 @@ export const rowIds = [
   "core.sorting",
   "core.feed",
   "core.live",
-  "core.export",
   "core.safe-reads",
   "core.unoffered",
-  "core.history",
   "core.restart",
 ];
 export class NotApplicable extends Error {}
@@ -179,7 +176,7 @@ export async function runV02Provider(target, options = {}) {
     }
     throw new HarnessError("Read exceeded checker page bound");
   };
-  // `enumerate` and `revisions` OPEN A CHANNEL (core.lumen.md#enumerate, core.lumen.md#revisions): the
+  // `enumerate` and `revisions` OPEN A CHANNEL (core.lumen.md#enumerate, core.lumen.md#Enumerable): the
   // first answer is a Page carrying the first members and, when more remain (or `limit` is 0), the
   // channel holding every member from the first, with the cursor where `items` stops. The rest is
   // `pull`ed from that channel (core.lumen.md#pull); a pull with no `after` starts at its first member.
@@ -214,7 +211,7 @@ export async function runV02Provider(target, options = {}) {
   const follow = async (first, { check = () => {}, name = "stream", limit } = {}) => {
     page(first, { finite: true, opening: true });
     for (const r of first.items) check(r);
-    if (first.channel === undefined) {
+    if (first.enumerator === undefined) {
       requireThat(first.cursor === undefined, "A first answer with a cursor must name its channel");
       return { first, all: first.items };
     }
@@ -222,7 +219,7 @@ export async function runV02Provider(target, options = {}) {
       first.items.length === 0 || typeof first.cursor === "string",
       "A first answer naming a channel past its items must carry the cursor where they stop",
     );
-    const rest = await drain(first.channel, first.cursor, { check, name, limit });
+    const rest = await drain(first.enumerator, first.cursor, { check, name, limit });
     return { first, all: [...first.items, ...rest] };
   };
   const opened = async (target, options) => follow(decoded(await request(target)), options);
@@ -694,34 +691,34 @@ export async function runV02Provider(target, options = {}) {
       if (resources.length > 1) {
         requireThat(
           first.items.length === 1 &&
-            first.channel !== undefined &&
+            first.enumerator !== undefined &&
             typeof first.cursor === "string",
           "Enumerate with limit 1 over more members must answer one, the channel and a cursor",
         );
-        const rest = await drain(first.channel, first.cursor, { limit: 1, name: "enumerate" });
+        const rest = await drain(first.enumerator, first.cursor, { limit: 1, name: "enumerate" });
         const walk = [...first.items, ...rest];
         sameSet(walk, resources);
         // Resume from a mid-walk cursor: the same suffix, in the same order.
-        const mid = decoded(await pullOf(first.channel, { after: first.cursor, limit: 1 }));
+        const mid = decoded(await pullOf(first.enumerator, { after: first.cursor, limit: 1 }));
         page(mid, { finite: true });
         if (typeof mid.cursor === "string")
           requireThat(
             isDeepStrictEqual(
-              await drain(first.channel, mid.cursor, { name: "enumerate" }),
+              await drain(first.enumerator, mid.cursor, { name: "enumerate" }),
               walk.slice(2),
             ),
             "Resuming the channel from a mid-walk cursor did not give the rest of the walk",
           );
         // A bare pull, after the walk has reached the end, starts again at the first member.
         requireThat(
-          isDeepStrictEqual(await drain(first.channel, undefined, { name: "enumerate" }), walk),
+          isDeepStrictEqual(await drain(first.enumerator, undefined, { name: "enumerate" }), walk),
           "A pull with no after did not start at the channel's first member",
         );
         // `from` is for a monotonic stream; a pull of an enumerate channel refuses it
         // (core.lumen.md#ReadRequest), and supplying both resume points is malformed.
-        await fault(`${urlOf(first.channel)}/-/pull?from=1`, [400], "invalid-parameter");
+        await fault(`${urlOf(first.enumerator)}/-/pull?from=1`, [400], "invalid-parameter");
         await fault(
-          `${urlOf(first.channel)}/-/pull?from=0&after=${encodeURIComponent(first.cursor)}`,
+          `${urlOf(first.enumerator)}/-/pull?from=0&after=${encodeURIComponent(first.cursor)}`,
           [400],
         );
       }
@@ -729,10 +726,10 @@ export async function runV02Provider(target, options = {}) {
       const none = decoded(await request("-/enumerate?limit=0"));
       page(none, { finite: true, opening: true });
       requireThat(
-        none.items.length === 0 && none.channel !== undefined && none.cursor === undefined,
+        none.items.length === 0 && none.enumerator !== undefined && none.cursor === undefined,
         "Enumerate with limit 0 must answer no members, the channel and no cursor",
       );
-      sameSet(await drain(none.channel, undefined, { name: "enumerate" }), resources);
+      sameSet(await drain(none.enumerator, undefined, { name: "enumerate" }), resources);
       // Below 0 is refused (core.lumen.md#enumerate).
       await fault("-/enumerate?limit=-1", [400], "invalid-parameter");
       const bound = caps.core.enumerate.maxLimit;
@@ -741,7 +738,7 @@ export async function runV02Provider(target, options = {}) {
         const all = decoded(await request(`-/enumerate?limit=${resources.length}`));
         page(all, { finite: true, opening: true });
         requireThat(
-          all.channel === undefined && all.cursor === undefined,
+          all.enumerator === undefined && all.cursor === undefined,
           "An answer that holds every member must name no channel and no cursor",
         );
         sameSet(all.items, resources);
@@ -760,7 +757,7 @@ export async function runV02Provider(target, options = {}) {
         requireThat(
           over.items.length === Math.min(resources.length, bound) &&
             (resources.length <= bound ||
-              (over.channel !== undefined && typeof over.cursor === "string")),
+              (over.enumerator !== undefined && typeof over.cursor === "string")),
           "A limit above maxLimit must clamp to maxLimit items, the channel and a cursor",
         );
       }
@@ -834,19 +831,19 @@ export async function runV02Provider(target, options = {}) {
       const first = await invoke("query", { where, limit: 1 });
       page(first, { finite: true, opening: true });
       requireThat(
-        first.items.length === 1 && first.channel && typeof first.cursor === "string",
+        first.items.length === 1 && first.enumerator && typeof first.cursor === "string",
         "A query with more than limit matches must answer a channel and a cursor",
       );
       requireThat(first.head === undefined, "A query result does not carry head");
       // [query-channel]: the channel continues from the cursor, and ends.
-      const rest = await drain(first.channel, first.cursor, { name: "query", limit: 1 });
+      const rest = await drain(first.enumerator, first.cursor, { name: "query", limit: 1 });
       requireThat(
         rest.length > 0 && rest.every((r) => r.id.id !== first.items[0].id.id),
         "The query channel repeated the reply's items",
       );
       // [query-fixed]: the channel holds the whole result from its first event, so a pull from the
       // beginning delivers the reply's items again, at the same positions.
-      const again = await drain(first.channel, undefined, { name: "query" });
+      const again = await drain(first.enumerator, undefined, { name: "query" });
       requireThat(
         canonical(again.map((r) => r.id)) === canonical([...first.items, ...rest].map((r) => r.id)),
         "A pull from the channel's beginning did not deliver the same result in the same order",
@@ -856,7 +853,7 @@ export async function runV02Provider(target, options = {}) {
       const none = await invoke("query", { where, limit: 0 });
       page(none, { finite: true, opening: true });
       requireThat(
-        none.items.length === 0 && none.channel && none.cursor === undefined,
+        none.items.length === 0 && none.enumerator && none.cursor === undefined,
         "limit 0 must answer no items, a channel and no cursor",
       );
       await fault(`${stdlibRoot}/query/-/call`, [400], "invalid-parameter", {
@@ -1048,7 +1045,7 @@ export async function runV02Provider(target, options = {}) {
       if (caps.core.pull.filter || caps.core.pull.selector)
         throw new NotRun("Filtered/projected event streams need additional qualification cases");
       // A bare GET of the changefeed is a `get` of its channel resource (core.lumen.md#pull), a source whose
-      // `pullSchema` is the ChangeEvent (core.lumen.md#Channel, core.lumen.md#§3.2), never a page of its events.
+      // `pullSchema` is the ChangeEvent (core.lumen.md#Enumerable, core.lumen.md#§3.2), never a page of its events.
       const channel = decoded(await request(CHANNEL));
       resource(channel, { revisionModel: caps.scope.revisionModel });
       requireThat(
@@ -1143,92 +1140,6 @@ export async function runV02Provider(target, options = {}) {
         headers: { Accept: "text/event-stream" },
       });
     },
-    "core.export": async () => {
-      requiredValue(caps, "discovery");
-      ifOffered(caps.core.export, "Export is not offered");
-      const r = await request("-/export", {
-        headers: { Accept: "application/jsonl" },
-      });
-      requireThat(
-        r.status === 200 && (r.headers["content-type"] ?? "").split(";")[0] === "application/jsonl",
-        "Export must offer JSONL",
-      );
-
-      const lines = r.text.trimEnd().split("\n").map(parseJson),
-        begin = lines.shift(),
-        end = lines.pop();
-      requireThat(
-        begin?.kind === "export-begin" &&
-          begin.scope === target.scope &&
-          typeof begin.cursor === "string",
-        "Missing or malformed export begin",
-      );
-      requireThat(
-        end?.kind === "export-end" && end.count === lines.length,
-        "Export is truncated or count is wrong",
-      );
-      for (const r of lines) resource(r, { revisionModel: caps.scope.revisionModel });
-      // Export includes only Durable resources (core.lumen.md#StorageClass): never an Ephemeral one, and never
-      // an Intrinsic one, which is computed by the service and not stored. A resource that states
-      // no storage class is taken as Durable.
-      const durable = (r) => (r.storageClass ?? "durable") === "durable";
-      requireThat(lines.every(durable), "Export holds a resource that is not Durable");
-      // A retired resource's current state is its tombstone, and a current-state export may carry
-      // it (core.lumen.md#import: "a current-state import of a tombstone leaves the id retired"). `list` gives
-      // the current resources, so the inventory is compared with the export's live records, and a
-      // tombstone must not be of a resource the inventory holds.
-      const live = lines.filter((r) => r.retired !== true);
-      if (resources) {
-        const expected = resources.filter(durable);
-        sameSet(live, expected);
-        const byId = new Map(expected.map((r) => [key(r), canonical(r)]));
-        requireThat(
-          live.every((r) => canonical(r) === byId.get(key(r))),
-          "Export post-images differ from the same baseline inventory",
-        );
-        const listed = new Set(resources.map(key));
-        requireThat(
-          lines.every((r) => r.retired !== true || !listed.has(key(r))),
-          "Export retires a resource the inventory lists",
-        );
-      }
-      if (caps.core.pull) {
-        const p = decoded(await request(`${PULL}?after=${encodeURIComponent(begin.cursor)}`));
-        page(p);
-      }
-      if (caps.core.export.revisions) {
-        const history = await request("-/export?revisions=true", {
-          headers: { Accept: "application/jsonl" },
-        });
-        requireThat(history.status === 200, "History export unavailable");
-        const records = history.text.trimEnd().split("\n").map(parseJson),
-          begin = records.shift(),
-          end = records.pop();
-        requireThat(
-          begin?.kind === "export-begin" &&
-            typeof begin.cursor === "string" &&
-            end?.kind === "export-end" &&
-            end.count === records.length,
-          "History export incomplete",
-        );
-        requireThat(records.every(durable), "History export holds a resource that is not Durable");
-        const keys = new Set();
-        for (const r of records) {
-          resource(r);
-          const k = canonical([key(r), r.id.rev]);
-          requireThat(!keys.has(k), "History export repeats a revision");
-          keys.add(k);
-        }
-        // Checked against the inventory when it completed, like the current-state export above.
-        for (const r of (resources ?? []).filter(durable))
-          requireThat(
-            keys.has(canonical([key(r), r.id.rev])),
-            "History export omits a known revision",
-          );
-      }
-      if (!caps.core.export.revisions)
-        await fault("-/export?revisions=true", [400], "invalid-parameter");
-    },
     "core.safe-reads": async () => {
       requiredValue(caps, "discovery");
       ifOffered(caps.core.pull, "Pull is not offered");
@@ -1272,22 +1183,8 @@ export async function runV02Provider(target, options = {}) {
           "A push to the changefeed must be refused channel-not-pushable",
         );
       }
-      if (!caps.core.revisions)
-        await fault("sys/capabilities/-/revisions", [405, 422], "capability-not-supported");
-    },
-    "core.history": async () => {
-      requiredValue(caps, "discovery");
-      ifOffered(caps.core.revisions || options.requiredHistory, "Prior history is not offered");
-      requiredValue(resources, "inventory");
-      await historyCase({
-        caps,
-        resources,
-        scope: target.scope,
-        request,
-        decoded,
-        fault,
-        opened,
-      });
+      // The un-offered `revisions` probe left with the primitive (#946): history is now an
+      // `enumerate` of `/sys/revisions`.
     },
     "core.restart": async () => {
       requiredValue(caps, "discovery");

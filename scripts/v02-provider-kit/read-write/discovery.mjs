@@ -35,7 +35,7 @@ export const coreObligations = [
       "core.lumen.md#CoreCapabilities CoreCapabilities",
       "core.lumen.md#ScopeCapabilities ScopeCapabilities",
       "core.lumen.md#ShowCaps ShowCaps, EnumerateCaps, PullCaps",
-      "core.lumen.md#ExportCaps ExportCaps, ImportCaps",
+      "core.lumen.md#ImportCaps ImportCaps",
       "core.lumen.md#ConditionKind ConditionKind (RC3.1: the wire kind, kebab-cased)",
       "core.lumen.md#ServiceLinks ServiceLinks",
       "core.lumen.md#AbsoluteHttpUrl AbsoluteHttpUrl (RC3.1)",
@@ -110,8 +110,6 @@ export const coreObligations = [
         "put",
         "patch",
         "delete",
-        "revisions",
-        "export",
         "import",
         "push",
         "call",
@@ -140,18 +138,32 @@ export const coreObligations = [
       if (caps.scope.aliases !== undefined)
         requireThat(isObject(caps.scope.aliases), "AliasCaps must be an object");
       // The read side this profile relies on.
-      for (const p of ["enumerate", "pull", "export"])
+      // `export` was retired in #946: a backup is an `enumerate` pulled in `jsonl`.
+      for (const p of ["enumerate", "pull"])
         requireThat(
           caps.core[p] !== undefined,
           `A read/write scope must advertise \`${p}\` for this profile`,
         );
       closedRecord(
         caps.core.enumerate,
-        ["conditions", "selector", "sort", "compactFilter", "matchModes", "maxLimit"],
-        ["conditions", "selector", "sort", "compactFilter"],
+        [
+          "conditions",
+          "selector",
+          "sort",
+          "compactFilter",
+          "matchModes",
+          "maxLimit",
+          "changes",
+          "revisions",
+        ],
+        ["conditions", "selector", "sort", "compactFilter", "changes", "revisions"],
         "EnumerateCaps",
       );
-      booleans(caps.core.enumerate, ["selector", "sort", "compactFilter"], "EnumerateCaps");
+      booleans(
+        caps.core.enumerate,
+        ["selector", "sort", "compactFilter", "changes", "revisions"],
+        "EnumerateCaps",
+      );
       requireThat(
         Array.isArray(caps.core.enumerate.conditions),
         "EnumerateCaps.conditions must be an array",
@@ -162,20 +174,8 @@ export const coreObligations = [
           "EnumerateCaps.conditions advertises a value that is not a ConditionKind: each is the wire `kind`, kebab-cased",
         );
       }
-      closedRecord(
-        caps.core.pull,
-        ["sse", "jsonl", "filter", "selector"],
-        ["sse", "jsonl", "filter", "selector"],
-        "PullCaps",
-      );
-      booleans(caps.core.pull, ["sse", "jsonl", "filter", "selector"], "PullCaps");
-      closedRecord(
-        caps.core.export,
-        ["revisions", "selector"],
-        ["revisions", "selector"],
-        "ExportCaps",
-      );
-      booleans(caps.core.export, ["revisions", "selector"], "ExportCaps");
+      closedRecord(caps.core.pull, ["sse", "jsonl"], ["sse", "jsonl"], "PullCaps");
+      booleans(caps.core.pull, ["sse", "jsonl"], "PullCaps");
       if (caps.core.import !== undefined) {
         closedRecord(
           caps.core.import,
@@ -191,24 +191,16 @@ export const coreObligations = [
   {
     id: "core.discovery.versioned",
     needs: D,
-    title: "The scope is versioned and advertises revisions with a closed RevisionsCaps",
+    title: "The scope is versioned",
     cites: [
-      "core.lumen.md#CoreCapabilities CoreCapabilities.revisions (present iff versioned)",
       "core.lumen.md#RevisionModel RevisionModel",
-      "core.lumen.md#RevisionsCaps RevisionsCaps { selector: bool }",
-      "core.lumen.md#Appendix C Appendix C (a record lowers closed)",
+      "core.lumen.md#EnumerateCaps EnumerateCaps.revisions (the history, versioned only)",
     ],
     run: async ({ caps }) => {
       requireThat(
         caps.scope.revisionModel === "versioned",
         "revisionModel is not `versioned`; this profile qualifies a versioned scope",
       );
-      requireThat(
-        caps.core.revisions !== undefined,
-        "A versioned scope must advertise `revisions`",
-      );
-      closedRecord(caps.core.revisions, ["selector"], ["selector"], "RevisionsCaps");
-      booleans(caps.core.revisions, ["selector"], "RevisionsCaps");
     },
   },
   {
@@ -308,7 +300,7 @@ export const coreObligations = [
       "core.lumen.md#ResourcePage ResourcePage (items: [ProjectedResource])",
       "core.lumen.md#selector selector (baseline ?omit=; type/id are never dropped)",
       "core.lumen.md#ShowCaps ShowCaps.selector, EnumerateCaps.selector",
-      "core.lumen.md#RevisionsCaps RevisionsCaps.selector",
+      "core.lumen.md#EnumerateCaps EnumerateCaps.selector",
     ],
     run: async (ctx) => {
       const c = ctx.caps.core;

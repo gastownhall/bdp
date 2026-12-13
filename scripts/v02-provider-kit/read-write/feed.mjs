@@ -62,7 +62,7 @@ export const feedObligations = [
     cites: [
       "core.lumen.md#pull pull (rides the action fence at GET /{channel}/-/pull; a bare GET /{channel} is a get of the descriptor)",
       "core.lumen.md#push push (POST /{channel}/-/push)",
-      "core.lumen.md#Channel Channel (direction and the two schemas constrain each other)",
+      "core.lumen.md#Enumerable Enumerable (the pre-#942 direction/schema check is kept until the kit moves the changefeed to enumerate)",
       "core.lumen.md#PackageMember PackageMember (a Channel is one, and states its memberName)",
       "core.lumen.md#BeadSchema BeadSchema (its wire form is the internally tagged union)",
       "core.lumen.md#Retention Retention",
@@ -278,7 +278,7 @@ export const feedObligations = [
     cites: [
       "core.lumen.md#Transport Transport (`transport` is a parameter of `pull` only; enumerate and revisions take none)",
       "core.lumen.md#enumerate enumerate (answers with a Page)",
-      "core.lumen.md#revisions revisions (answers with a Page)",
+      "core.lumen.md#Enumerable the history (answers with a Page)",
     ],
     run: async (ctx) => {
       const created = await ctx.create("json-only", ctx.body(ctx.text("json-only")));
@@ -324,11 +324,11 @@ export const feedObligations = [
         "An enumerate answer must carry Cache-Control: no-store",
       );
       requireThat(
-        first.items.length === 1 && first.channel !== undefined && first.cursor !== undefined,
+        first.items.length === 1 && first.enumerator !== undefined && first.cursor !== undefined,
         "enumerate with limit 1 over three matches must answer one, the channel and a cursor",
       );
       // Walking the channel from the cursor reconstructs the set exactly.
-      const rest = await ctx.drain(first.channel, first.cursor, { limit: 1, what: "enumerate" });
+      const rest = await ctx.drain(first.enumerator, first.cursor, { limit: 1, what: "enumerate" });
       const walk = [...first.items, ...rest].map((r) => r.id.id);
       requireThat(
         walk.length === 3 && isDeepStrictEqual([...walk].sort(), [...ids].sort()),
@@ -336,7 +336,7 @@ export const feedObligations = [
       );
       // A mid-walk cursor resumes at the same place: the same suffix, in the same order.
       const mid = ctx.json(
-        await ctx.pullChannel(first.channel, { after: first.cursor, limit: 1 }),
+        await ctx.pullChannel(first.enumerator, { after: first.cursor, limit: 1 }),
         200,
         "pull of the enumerate channel",
       );
@@ -345,7 +345,7 @@ export const feedObligations = [
         mid.items.length === 1 && mid.items[0].id.id === walk[1] && mid.cursor !== undefined,
         "A window of one from the first cursor must be the second member, with a cursor",
       );
-      const tail = await ctx.drain(first.channel, mid.cursor, { what: "enumerate" });
+      const tail = await ctx.drain(first.enumerator, mid.cursor, { what: "enumerate" });
       requireThat(
         isDeepStrictEqual(
           tail.map((r) => r.id.id),
@@ -354,7 +354,7 @@ export const feedObligations = [
         "Resuming the enumerate channel from a mid-walk cursor does not give the rest of the walk",
       );
       // A pull with no `after`, after the walk has reached the end, starts at the first member.
-      const again = await ctx.drain(first.channel, undefined, { what: "enumerate" });
+      const again = await ctx.drain(first.enumerator, undefined, { what: "enumerate" });
       requireThat(
         isDeepStrictEqual(
           again.map((r) => r.id.id),
@@ -363,7 +363,7 @@ export const feedObligations = [
         "A pull of the enumerate channel with no after does not start at its first member",
       );
       ctx.fault(
-        await ctx.request("GET", `${idPath(first.channel.id)}/-/pull`, { query: { from: "1" } }),
+        await ctx.request("GET", `${idPath(first.enumerator.id)}/-/pull`, { query: { from: "1" } }),
         400,
         "invalid-parameter",
         "pull of an enumerate channel with from",
@@ -376,10 +376,10 @@ export const feedObligations = [
       );
       shape.page(none, "enumerate Page", { opening: true });
       requireThat(
-        none.items.length === 0 && none.channel !== undefined && none.cursor === undefined,
+        none.items.length === 0 && none.enumerator !== undefined && none.cursor === undefined,
         "enumerate with limit 0 must answer no members, the channel and no cursor",
       );
-      const all = await ctx.drain(none.channel, undefined, { what: "enumerate" });
+      const all = await ctx.drain(none.enumerator, undefined, { what: "enumerate" });
       requireThat(
         isDeepStrictEqual(all.map((r) => r.id.id).sort(), [...walk].sort()),
         "The channel enumerate opens with limit 0 does not hold every match",
@@ -392,7 +392,7 @@ export const feedObligations = [
       );
       shape.page(whole, "enumerate Page", { opening: true });
       requireThat(
-        whole.items.length === 3 && whole.channel === undefined && whole.cursor === undefined,
+        whole.items.length === 3 && whole.enumerator === undefined && whole.cursor === undefined,
         "An answer holding every match must name no channel and no cursor",
       );
       ctx.fault(

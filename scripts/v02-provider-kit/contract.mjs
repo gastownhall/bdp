@@ -261,8 +261,10 @@ const capabilityRecords = {
     compactFilter: "bool",
     "matchModes?": "matchModes",
     "maxLimit?": "bound",
+    changes: "bool",
+    revisions: "bool",
   }, // core.lumen.md#EnumerateCaps
-  pull: { sse: "bool", jsonl: "bool", filter: "bool", selector: "bool" }, // core.lumen.md#PullCaps
+  pull: { sse: "bool", jsonl: "bool" }, // core.lumen.md#PullCaps
   create: { serverAllocatesId: "bool", clientProposedId: "bool", idempotencyKey: "bool" }, // core.lumen.md#CreateCaps
   put: { ifRevision: "bool", ifAbsent: "bool", precondition: "bool", revive: "bool" }, // core.lumen.md#PutCaps
   patch: { ifRevision: "bool", precondition: "bool" }, // core.lumen.md#PatchCaps
@@ -273,8 +275,6 @@ const capabilityRecords = {
     "cascade?": "bool",
     "dryRun?": "bool",
   }, // core.lumen.md#DeleteCaps
-  revisions: { selector: "bool" }, // core.lumen.md#RevisionsCaps
-  export: { revisions: "bool", selector: "bool" }, // core.lumen.md#ExportCaps
   import: { historyRestore: "bool", "window?": "bound" }, // core.lumen.md#ImportCaps
   push: { "maxBatch?": "bound", "window?": "bound" }, // core.lumen.md#PushCaps
   call: {}, // core.lumen.md#CallCaps
@@ -344,11 +344,11 @@ export function capabilities(value) {
     !(value.scope.revisionModel === "versioned" && value.scope.idModel === "reusable"),
     "versioned+reusable is a forbidden scope-trait combination",
   );
-  // core.lumen.md#CoreCapabilities: `revisions` is offered only by a versioned scope.
-  if (value.core.revisions !== undefined)
+  // core.lumen.md#EnumerateCaps: the history (`revisions`) is offered only by a versioned scope.
+  if (value.core.enumerate?.revisions === true)
     requireThat(
       value.scope.revisionModel === "versioned",
-      "Revisions are offered only by a versioned scope",
+      "History is offered only by a versioned scope",
     );
   // core.lumen.md#IdModel: a reusable scope offering `delete` advertises `precondition` on delete.
   if (value.scope.idModel === "reusable" && value.core.delete !== undefined)
@@ -369,18 +369,22 @@ export function capabilities(value) {
   if (value.packs !== undefined) requireThat(object(value.packs), "Packs must be a record");
   return value;
 }
-// core.lumen.md#Page. A window of a FINITE sequence (`enumerate`, `revisions`, the `pull` of a channel
-// they open) ends where it carries no `cursor`; an infinite one always carries one, with `head: true`
-// once caught up. `channel` appears only on a first answer (`opening`), naming the channel by its
-// `ref<Channel>`, which is a resource id (core.lumen.md#ref).
+// core.lumen.md#Page. A window of a FINITE sequence (`enumerate`, the `pull` of an enumerator it
+// opens) ends where it carries no `cursor`; an infinite one always carries one, with `head: true`
+// once caught up. `enumerator` and `cut` appear only on a first answer (`opening`); `enumerator`
+// names it by its `ref<Enumerator>`, which is a resource id (core.lumen.md#ref).
 export function page(value, { finite = false, opening = false } = {}) {
-  record(value, ["items", "cursor", "channel", "head"], ["items"]);
+  record(value, ["items", "cursor", "enumerator", "head", "cut"], ["items"]);
   requireThat(Array.isArray(value.items), "Page items must be an array");
   if (value.head !== undefined) boolean(value.head);
   if (value.cursor !== undefined && value.cursor !== null) string(value.cursor);
-  if (value.channel !== undefined) {
-    requireThat(opening, "Only a first answer names a channel");
-    reference(value.channel);
+  if (value.enumerator !== undefined) {
+    requireThat(opening, "Only a first answer names an enumerator");
+    reference(value.enumerator);
+  }
+  if (value.cut !== undefined) {
+    requireThat(opening, "Only a first answer carries a cut");
+    string(value.cut);
   }
   if (finite)
     requireThat(
@@ -560,7 +564,7 @@ export function descriptor(value) {
     }
   }
   if (kind === "channel") {
-    // Channel (core.lumen.md#Channel).
+    // Channel (core.lumen.md#Enumerable).
     record(
       body,
       [...memberIdentity, "pushSchema", "pullSchema", "direction", "retention", "cardinality"],

@@ -1825,7 +1825,8 @@ A `pull` resuming from a cursor below its enumerable's retention floor faults `4
 An enumerator is a resource (`rep<Enumerator>`, [[core.lumen#Enumerator]]), so its absence and retirement
 resolve as `show`'s do: `pull` of an ABSENT enumerator faults `404` (`resource-not-found`), and
 `pull` of a RETIRED enumerator faults `410` (`resource-erased`) — distinct from `cursor-expired`,
-the other `410` (below the retention floor). Offering `pull` advertises the operation, not a
+the other `410` (below the retention floor). `pull` of a resource that is present but is not an
+enumerator faults `405` (`not-enumerable`). Offering `pull` advertises the operation, not an
 enumerator inventory: enumerators exist only as `enumerate` and operations open them.
 
 ###### [pull-action-fence] `pull` reads values at the action fence, not the descriptor
@@ -5205,7 +5206,8 @@ The body is the value alone; the context rides in the headers.
 ---id: d8-405
 ```
 
-- **405** — `not-enumerable` — `enumerate` of a resource that is not an enumerable;
+- **405** — `not-enumerable` — `enumerate` of a resource that is not an enumerable, or `pull` of
+  one that is not an enumerator;
   `channel-not-pushable` — `push` to a target that does not accept it; `capability-not-supported` — patch where a Scope offers no patch, or any
   un-offered primitive (an un-offered primitive is declined here, never 501)
 - **410** — `resource-erased` — `show` of an erased resource, or `pull` of a retired enumerator; `cursor-expired` — `enumerate` or `pull` from a cursor below the retention floor

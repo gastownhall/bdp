@@ -5,7 +5,6 @@
 //
 // `variant` switches on one deliberate defect, so the kit can be shown to fail the right
 // obligation (see scripts/v02-read-write-provider-kit.node-test.mjs):
-//   closedRevisionsCaps  advertises `revisions: {}` (RevisionsCaps lacks `selector`)
 //   missing412           ignores a stale If-Match on delete
 //   raceTwoWinners       checks guards without serializing the commit
 //   reuseTombstone       lets create re-admit a retired id
@@ -113,14 +112,14 @@ export async function startReference({ variant } = {}) {
         sort: false,
         compactFilter: false,
         maxLimit: 100,
+        changes: false,
+        revisions: true,
       },
-      pull: { sse: true, jsonl: true, filter: false, selector: false },
+      pull: { sse: true, jsonl: true },
       create: { serverAllocatesId: true, clientProposedId: true, idempotencyKey: true },
       put: { ifRevision: true, ifAbsent: true, precondition: true, revive: true },
       patch: { ifRevision: true, precondition: true },
       delete: { ifRevision: true, precondition: true, dryRun: true },
-      revisions: v("closedRevisionsCaps") ? {} : { selector: true },
-      export: { revisions: true, selector: true },
       import: v("oneShotPartial")
         ? { historyRestore: true, window: 100 }
         : { historyRestore: true },
@@ -352,8 +351,8 @@ export async function startReference({ variant } = {}) {
     const id = `sys/channels/${channels.size + 1}`;
     channels.set(id, items);
     return n === 0
-      ? { items: [], channel: { id } }
-      : { items: items.slice(0, n), channel: { id }, cursor: `${channels.size}.${n}` };
+      ? { items: [], enumerator: { id } }
+      : { items: items.slice(0, n), enumerator: { id }, cursor: `${channels.size}.${n}` };
   };
   const firstAnswerGuards = (req, url) => {
     if (url.searchParams.has("from"))

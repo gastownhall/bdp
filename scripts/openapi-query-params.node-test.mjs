@@ -55,7 +55,7 @@ test("?sort= is a JSON-encoded array of SortKey", () => {
 test("selector lists are comma-separated typed arrays", () => {
   const items = { include: "JsonPointer", omit: "JsonPointer", expand: "LocalName" };
   const found = params.filter((p) => p.name in items);
-  assert.equal(found.length, 9, "include/omit/expand on show, enumerate and revisions");
+  assert.equal(found.length, 6, "include/omit/expand on show and enumerate (revisions retired in #946)");
   for (const p of found) {
     assert.deepEqual(p.schema, { type: "array", items: ref(items[p.name]) }, `${p.path} ${p.name}`);
     assert.equal(p.style, "form", `${p.path} ${p.name}`);

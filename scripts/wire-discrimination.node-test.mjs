@@ -11,10 +11,10 @@ import { condition, validateCondition } from "./v02-provider-kit/evaluate.mjs";
 const enumerated = async (f, opening) => {
   const first = await fetch(opening).then((x) => x.json());
   const items = [...first.items];
-  if (!first.channel) return items;
+  if (!first.enumerator) return items;
   for (let after = first.cursor; ; ) {
     const q = after === undefined ? "" : `?after=${encodeURIComponent(after)}`;
-    const p = await fetch(`${f.scope}${first.channel.id}/-/pull${q}`).then((x) => x.json());
+    const p = await fetch(`${f.scope}${first.enumerator.id}/-/pull${q}`).then((x) => x.json());
     items.push(...p.items);
     if (p.cursor === undefined) return items;
     after = p.cursor;
@@ -45,7 +45,6 @@ for (const [mutation, row] of [
   ["duplicates", "stdlib.duplicates"],
   ["similar", "stdlib.similar"],
   ["lint", "stdlib.lint"],
-  ["history", "core.history"],
   ["live", "core.live"],
 ])
   test(`checker catches broken optional wire behavior: ${mutation}`, async () => {
@@ -99,7 +98,14 @@ test("EnumerateCaps requires a boolean compactFilter, rejecting both omission an
   const caps = () => ({
     core: {
       show: { selector: true },
-      enumerate: { conditions: [], selector: true, sort: false, compactFilter: false },
+      enumerate: {
+        conditions: [],
+        selector: true,
+        sort: false,
+        compactFilter: false,
+        changes: false,
+        revisions: false,
+      },
     },
     scope: { storageClasses: [], revisionModel: "versioned", idModel: "permanent" },
   });
@@ -136,8 +142,10 @@ const core023 = () => ({
       sort: true,
       compactFilter: false,
       maxLimit: 100,
+      changes: false,
+      revisions: false,
     },
-    pull: { sse: true, jsonl: true, filter: false, selector: false },
+    pull: { sse: true, jsonl: true },
     create: { serverAllocatesId: true, clientProposedId: true, idempotencyKey: true },
     put: { ifRevision: true, ifAbsent: true, precondition: true, revive: false },
     patch: { ifRevision: true, precondition: true },
@@ -148,8 +156,6 @@ const core023 = () => ({
       cascade: true,
       dryRun: true,
     },
-    revisions: { selector: true },
-    export: { revisions: true, selector: true },
     import: { historyRestore: true, window: 100 },
     push: { maxBatch: 10, window: 100 },
     call: {},
@@ -204,12 +210,19 @@ for (const [name, mutate] of [
   ["a non-boolean delete dryRun", (c) => (c.core.delete.dryRun = 1)],
   // core.lumen.md#DeleteCaps: `cascade` requires `referentialIntegrity`.
   ["delete cascade without referentialIntegrity", (c) => delete c.core.delete.referentialIntegrity],
-  // core.lumen.md#RevisionsCaps: RevisionsCaps carries a required `selector`.
-  ["revisions without selector", (c) => (c.core.revisions = {})],
-  // core.lumen.md#CoreCapabilities: `revisions` is offered only by a versioned scope.
-  ["revisions on an unversioned scope", (c) => (c.scope.revisionModel = "unversioned")],
-  // core.lumen.md#ExportCaps: ExportCaps' `selector` is required.
-  ["export without selector", (c) => delete c.core.export.selector],
+  // core.lumen.md#EnumerateCaps: the history (`revisions`) is offered only by a versioned scope.
+  [
+    "history on an unversioned scope",
+    (c) => {
+      c.core.enumerate.revisions = true;
+      c.scope.revisionModel = "unversioned";
+    },
+  ],
+  // core.lumen.md#EnumerateCaps: `changes` and `revisions` are required booleans.
+  ["enumerate without changes", (c) => delete c.core.enumerate.changes],
+  // core.lumen.md#CoreCapabilities: `revisions` and `export` were retired in #946.
+  ["a retired revisions record", (c) => (c.core.revisions = { selector: true })],
+  ["a retired export record", (c) => (c.core.export = { revisions: true, selector: true })],
   // core.lumen.md#ImportCaps: ImportCaps' `window` is a bound.
   ["a zero import window", (c) => (c.core.import.window = 0)],
   // core.lumen.md#CallCaps: CallCaps is empty and closed; asynchronous invocation is not in Core.
@@ -298,14 +311,12 @@ for (const [mutation, expected] of [
     }
   });
 
-// An enumerated Intrinsic is computed, not stored: a show pinned to its rev and `revisions` of it
-// are each 400 invalid-parameter (core.lumen.md#StorageClass). The kit samples it as Core answers
-// it, and fails a scope that pins or keeps history for one.
+// An enumerated Intrinsic is computed, not stored: a show pinned to its rev is 400
+// invalid-parameter (core.lumen.md#StorageClass). The kit samples it as Core answers it, and fails
+// a scope that pins one. (The history half left with the `revisions` primitive, #946.)
 for (const [mutation, id, expected] of [
   ["extended", "core.point-read", "pass"],
-  ["extended", "core.history", "pass"],
   ["extended-intrinsic-pinnable", "core.point-read", "fail"],
-  ["extended-intrinsic-has-history", "core.history", "fail"],
 ])
   test(`an enumerated Intrinsic is read as Core answers it: ${mutation} ${id}`, async () => {
     const f = await serveFixture(mutation);
@@ -431,46 +442,18 @@ test("a Core 0.2.3 scope that takes writes passes discovery and fails read-only 
 });
 
 // When the inventory fails, the rows that compare against it wait for it instead of throwing
-// into a harness error; export still checks the export on its own.
+// into a harness error.
 test("rows that compare against the inventory wait for it when it fails", async () => {
   const f = await serveFixture("extended-no-inventory");
   try {
     const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
     const state = (id) => r.obligations.find((x) => x.id === id)?.state;
     assert.equal(state("core.inventory"), "fail");
-    assert.equal(state("core.export"), "pass");
     assert.equal(state("core.sorting"), "not-run");
-    assert.equal(state("core.history"), "not-run");
   } finally {
     await f.cleanup();
   }
 });
-
-// Export includes only Durable resources (core.lumen.md#StorageClass). The fixture's data is Durable and its
-// capabilities and channel are Intrinsic, so core.export expects exactly the Durable ones, in the
-// current-state export and in the history export, and fails either export when it holds an
-// Intrinsic resource or omits a Durable one.
-for (const [mutation, expected] of [
-  ["extended", "pass"],
-  ["extended-export-intrinsic", "fail"],
-  ["extended-export-omits-durable", "fail"],
-  ["extended-history-export-intrinsic", "fail"],
-  ["extended-history-export-omits-durable", "fail"],
-  // A retired resource's tombstone is a Resource (core.lumen.md#rep) a current-state export may
-  // carry (core.lumen.md#import); the list does not hold it. One for a resource the list holds is a contradiction.
-  ["extended-export-tombstone", "pass"],
-  ["extended-export-retires-listed", "fail"],
-])
-  test(`core.export expects exactly the Durable resources: ${mutation}`, async () => {
-    const f = await serveFixture(mutation);
-    try {
-      const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
-      const row = r.obligations.find((x) => x.id === "core.export");
-      assert.equal(row?.state, expected, JSON.stringify(row));
-    } finally {
-      await f.cleanup();
-    }
-  });
 
 // A type is declared by a BeadType (core.lumen.md#BeadType), a PackageMember (core.lumen.md#PackageMember) under the
 // fixed type path `beadtype` (core.lumen.md#Authority): its `memberName`, its structure as a BeadSchema value (the
@@ -679,7 +662,7 @@ test("core.enumerate-channel expects a limit above maxLimit to clamp", async () 
     const p = await over.json();
     assert.equal(p.items.length, 2);
     assert.equal(typeof p.cursor, "string");
-    assert.equal(typeof p.channel?.id, "string");
+    assert.equal(typeof p.enumerator?.id, "string");
     const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
     assert.equal(r.obligations.find((x) => x.id === "core.enumerate-channel")?.state, "pass");
   } finally {
