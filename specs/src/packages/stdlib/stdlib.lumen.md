@@ -206,7 +206,7 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 | `search-mode-unsupported` | A `SearchMode` the service does not offer. |
 | `match-mode-unsupported` | A `matches.using` the service does not offer, such as `regex`. |
 | `graph-depth-exceeded` | A depth past `maxGraphDepth`. |
-| `limit-exceeded` | A batch past `maxBatch`. This is core's existing 422 static-bound code, not a new `batch-*` code. |
+| `limit-exceeded` | A batch past `maxBatch`. This is core's existing `400` static-bound code ([[core.lumen#ProblemCode]]), not a new `batch-*` code. |
 | `nested-batch-unsupported` | A batch item whose op is `stdlib/batch`. |
 | `atomic-unsupported` | An atomic batch before the atomic lowering lands. |
 | `capability-not-supported` | A `deleteMany` with `cascade: true` against a scope that does not advertise `cascade` ([[core.lumen#DeleteCaps]]). |
@@ -485,7 +485,7 @@ One relationship traversed — the edge resource itself and its endpoints, denor
 ---: One relationship traversed — the edge resource itself and its endpoints.
 type GraphEdge {
   ---: The edge resource.
-  edge:   ref<resource>,
+  edge:   ref<rel<any, any>>,
 
   ---: Its type path.
   type:   PathString,
@@ -776,7 +776,7 @@ type ShowManyHit {
   ref:      ref<any>,
 
   ---: The resolved representation, projected by `select`.
-  resource: Resource
+  resource: rep<any>
 }
 ```
 
@@ -858,17 +858,17 @@ A `KvEntry` is an ordinary resource, with its own revision and provenance. It is
 
 #### `stale`
 
-Resources not updated within `olderThan`: the "possibly abandoned" view (native `bd stale`).
+Resources not updated within `days`: the "possibly abandoned" view (native `bd stale`).
 
-Resources not updated within `olderThan` — the "possibly abandoned" view (native `bd stale`). A NAMED entry point over `query`: it composes the `updatedAt`-age predicate so callers need not hand-roll it. Generic over any resource carrying an `updatedAt`.
+Resources not updated within `days` — the "possibly abandoned" view (native `bd stale`). A NAMED entry point over `query`: it composes the staleness predicate so callers need not hand-roll it. Staleness is measured from the CURRENT revision's `provenance.committedAt` ([[core.lumen#Provenance]]) — the last-write time, server-set and universal — so it is generic over EVERY resource, not only those carrying a body timestamp.
 
 ```lumen!
----: Resources not updated within `olderThan` — the "possibly abandoned" view (native `bd stale`).
+---: Resources not updated within `days` — the "possibly abandoned" view (native `bd stale`).
 ---extern.cli.name: "stale"
 ---bdp.path: stdlib/stale
 fn stale(
-    ---: How long since the last update.
-    olderThan: Duration,
+    ---: How many whole days since the last write; at least 1.
+    days: integer,
 
     ---: Pre-filters the set.
     where?: QueryExpr,
@@ -880,13 +880,13 @@ fn stale(
   -> [ Resource ]
 ```
 
-It is a named entry point over `query` that builds the `updatedAt`-age predicate, so callers need not write it by hand. It works over any resource that carries an `updatedAt`.
+It is a named entry point over `query` that builds the staleness predicate, so callers need not write it by hand. Staleness is measured from the current revision's `provenance.committedAt` ([[core.lumen#Provenance]]): the last-write time, which the server sets on every resource. So `stale` works over any resource, not only those that carry a body timestamp. `days` is a plain integer because the native flag is `--days`, a plain integer; no duration string is parsed.
 
 ##### Requirements
 
 ###### [stale-generic-predicate] Only the age predicate lives here
 
-`stale` reads or faults. The generic predicate is `updatedAt` age only. A package MAY refine it in its own `stale`-flavoured op; `issue`, for example, also excludes actively leased or claimed work and filters by status. Those refinements do not live here.
+`stale` reads or faults. The generic predicate is the age of `["provenance","committedAt"]` (the current revision's commit time) only, in whole `days`; `days` is at least 1. A package MAY refine it in its own `stale`-flavoured op; `issue`, for example, also excludes actively leased or claimed work and filters by status. Those refinements do not live here.
 
 ### §3.3 Duplicate detection
 

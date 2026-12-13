@@ -271,11 +271,11 @@
       "safe": true,
       "idempotent": true,
       "cli": "stale",
-      "summary": "Resources not updated within `olderThan` — the \"possibly abandoned\" view (native `bd stale`)",
+      "summary": "Resources not updated within `days` — the \"possibly abandoned\" view (native `bd stale`)",
       "parameters": [
         {
-          "name": "olderThan",
-          "type": "Duration",
+          "name": "days",
+          "type": "integer",
           "required": true
         },
         {
