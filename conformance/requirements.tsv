@@ -58,14 +58,14 @@ c3c0f5fe548df0d2	partial	3	reflect_declares_and_serves_its_members	-	PackageMemb
 a446a5fe67661c8f	needs	2	-	supertypes computed from refines	`refines` names the immediate parent type — a [[core.lumen#TypeRef]] that MAY be
 f603150581e627f8	needs	2	-	relationship types get a relationship descriptor	A relationship type is not a side-facet but a REFINEMENT — its descriptor is a [
 b23b91b7f4d00c98	needs	3	-	relationship fields inherit and narrow	A relationship type's lineage roots at core `rel` (a canonical [[core.lumen#Type
-6520d300b39a8c83	partial	2	pull_of_an_absent_channel_404	retired channel untested	A `GET` on a URL that names no cursor the service minted faults `404` (`resource
+6520d300b39a8c83	tested	-	pull_refusals_404_and_400,a_cursor_below_the_retention_floor_expires_410	-	A `GET` on a URL that names no cursor the service minted faults `404` (`resource
 4ab5a4397263e896	partial	2	core.enumerate.channel,every_read_returns_a_page_and_a_walk_terminates	end of stream on sse and jsonl untested	THE END OF A FINITE SEQUENCE. A read that delivers the last value of a finite se
 e5a53496b71f7602	tested	-	core.enumerate.json-only,core.export.revisions	-	The first answer of `enumerate` and `revisions` is a `Page` ([[core.lumen#Page]]
 b46d6098d0f95bce	needs	3	-	conflicting transport header and query	`transport` is carried as the request header `transport`. A scope MAY ALSO honou
 645715a204a680a4	tested	-	core.feed.resume	-	On `pull`, an OMITTED `transport` resolves to `page` BEFORE any capability check
 441e3b6a447ae0f7	needs	1	-	re-pushing an ordinal does not duplicate or overwrite	Writing is idempotent on `(sink, ordinal)`. A keyed item — one carrying a writer
 93053414765c3166	needs	1	-	deferred events are reported, not dropped	On the `page` transport backpressure rides the acknowledgement, not a reverse st
-20c3457750d74fd0	partial	2	a_batch_over_max_batch_is_limit_exceeded_400	soft backpressure untested	Backpressure — a `PushAck` carrying `credit: 0` and a deferred tail — is soft an
+20c3457750d74fd0	needs	2	-	soft backpressure untested (the import sink grants fixed credit)	Backpressure — a `PushAck` carrying `credit: 0` and a deferred tail — is soft an
 bb35ddf4e8a1ddcd	needs	2	-	events do not revise the channel or reach the changefeed	A Stream bead's revision does NOT change when values arrive — the bead is not th
 c5159db3386446e5	partial	3	core.enumerate.channel	-	A Stream is FINITE or INFINITE, fixed when it is created. An INFINITE Stream has
 c21340aa625ef6dc	needs	3	-	effect markers are consistent	The effect markers (`pure`/`safe`/`idempotent`/`atomic`) are three-valued — pres
@@ -137,22 +137,22 @@ c82c1011bd06f350	partial	3	core.discovery.versioned,core.versions.pinned	version
 bfe4e5642354c6cd	needs	2	-	a reusable scope offering delete advertises precondition	A scope declaring `reusable` and offering `delete` MUST advertise `precondition`
 ef6f6513b35bbb0e	partial	2	core.enumerate-filter	not every spelling is sent	Each value IS the wire `kind` discriminator — the kebab-cased [[core.lumen#listC
 4d68837919b92198	needs	2	-	a description is served verbatim from about	A declaration's description lives in ONE place, its `about`: a package member's
-fc2bb92132974364	needs	2	-	-	A cursor is an absolute URL, and only the service mints one. A client never buil
-630ce48d4e8eb03d	needs	2	-	-	Fetching the same cursor again never skips a value: it answers the window it ans
-e2c11e5c8bc0ef07	needs	2	-	-	A cursor into an infinite Stream is good down to the Stream's retention floor ([
+fc2bb92132974364	partial	2	every_read_returns_a_page_and_a_walk_terminates	-	A cursor is an absolute URL, and only the service mints one. A client never buil
+630ce48d4e8eb03d	partial	2	every_read_returns_a_page_and_a_walk_terminates	-	Fetching the same cursor again never skips a value: it answers the window it ans
+e2c11e5c8bc0ef07	partial	2	a_cursor_below_the_retention_floor_expires_410	-	A cursor into an infinite Stream is good down to the Stream's retention floor ([
 b75be8e850b5c37e	needs	2	-	-	How a cursor holds its read is the service's choice: it may encode the whole pos
-82689e3d6bc9ddb3	needs	2	-	-	`pull` is a `GET` on the cursor's URL, and the cursor is the whole address: ther
+82689e3d6bc9ddb3	partial	2	every_read_returns_a_page_and_a_walk_terminates	-	`pull` is a `GET` on the cursor's URL, and the cursor is the whole address: ther
 744279bb79cf2cb1	needs	2	-	-	A `pull` answer MUST carry `Cache-Control: no-store`, as an `enumerate` answer d
-f14f5c4215f33e67	needs	2	-	-	A Stream's values are read with `enumerate` at `/{stream}/-/enumerate` and the c
-f659ca3a62c26631	needs	2	-	-	A Stream's order is its own: values come in the order the Stream assigns them, e
-4263f35580b42e95	needs	2	-	-	On an infinite Stream, `enumerate` takes `from`, an [[core.lumen#Ordinal]], as t
+f14f5c4215f33e67	partial	2	enumerate_of_a_stream_and_of_nothing	-	A Stream's values are read with `enumerate` at `/{stream}/-/enumerate` and the c
+f659ca3a62c26631	partial	2	enumerate_of_a_stream_and_of_nothing	-	A Stream's order is its own: values come in the order the Stream assigns them, e
+4263f35580b42e95	partial	2	a_cursor_below_the_retention_floor_expires_410	-	On an infinite Stream, `enumerate` takes `from`, an [[core.lumen#Ordinal]], as t
 2c4c2f2030bafde5	needs	2	-	-	`delivery: single` makes a Stream a work queue: each value goes to exactly one r
 ddcaebd9d611d7d0	needs	2	-	-	A factory mints a FRESH sink for each call, private to the caller it answered. A
 a53b47218ca42e39	needs	2	-	-	A sink closes only when its writer says so: a push with `final=true`, or an item
-0567fbd34c38b0c6	needs	2	-	-	A push with `abort=true`, on either transport, abandons the sink. It carries no 
-c369544cfb935768	needs	2	-	-	A request body that ends without `final` or `abort` — a dropped connection, or a
+0567fbd34c38b0c6	partial	2	push_refusals_404_and_400	-	A push with `abort=true`, on either transport, abandons the sink. It carries no 
+c369544cfb935768	partial	2	an_import_sink_round_trips	-	A request body that ends without `final` or `abort` — a dropped connection, or a
 037e977fb6d0ac0c	needs	2	-	-	What a pushed item does is the definition of the factory that minted the sink. A
 295e2dc52d8f8c22	needs	2	-	-	An operation that takes streaming input answers a [[core.lumen#Sink]], minted fr
-e850907fc970b14b	needs	2	-	-	`import` is a SINK FACTORY ([[core.lumen#Sink]]). With an empty body it answers 
-4d5d220034a0409b	needs	2	-	-	An `import` sink's own end record is `ExportEnd`: the push that delivers it clos
+e850907fc970b14b	partial	2	an_import_sink_round_trips	-	`import` is a SINK FACTORY ([[core.lumen#Sink]]). With an empty body it answers 
+4d5d220034a0409b	partial	2	an_import_sink_round_trips	-	An `import` sink's own end record is `ExportEnd`: the push that delivers it clos
 49054d49ff239b28	needs	2	-	-	`dryRun` ([[core.lumen#ImportStrategy]]) writes nothing: each record is validate

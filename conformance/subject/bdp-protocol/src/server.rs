@@ -927,7 +927,7 @@ impl<S: BdpScope> Server<S> {
             return bad("invalid-parameter", "an `abort` push carries no items");
         }
 
-        let mut closing = None;
+        let closing;
         {
             let mut table = self.minted.lock().unwrap();
             let expired = serial < table.next;

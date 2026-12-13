@@ -197,7 +197,7 @@ impl InMemScope {
     /// A channel's declared descriptor — `direction` and its retention floor — read from the
     /// channel RESOURCE's body.
     ///
-    /// THE DESCRIPTOR IS THE BEAD, not scope configuration, which is what core.lumen#Channel means
+    /// THE DESCRIPTOR IS THE BEAD, not scope configuration, which is what core.lumen#Stream means
     /// by `Channel is Bead`: "A channel-descriptor bead body — its two event schemas, direction,
     /// and delivery characteristics. Its resource is `rep<Channel>`." So a test declares a channel
     /// by CREATING one, and `pull`/`push` read what it declared. Holding direction in scope state

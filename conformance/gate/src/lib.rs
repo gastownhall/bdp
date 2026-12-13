@@ -298,6 +298,20 @@ pub const SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE: &[(&str, &str, &str)] = &
     ("POST", "/:eval", "the query pack (`eval`), same disposition as `apply`."),
 ];
 
+/// A SECOND FORM OF A DECLARED PRIMITIVE that the catalog cannot write down (#942, 2026-12-13).
+///
+/// `enumerate` reads the scope (`/-/enumerate`, the declared path) or a Stream bead, whose id goes
+/// left of the fence: `GET /{stream}/-/enumerate` (core.lumen#Stream, `[stream-read-with-enumerate]`).
+/// The generator writes one path per operation, so the Stream form is stated in Core's route table
+/// and prose, and the subject serves it. An entry here names the primitive, the shape and why; the
+/// undeclared-serving check accepts exactly these, and nothing else at an undeclared path.
+pub const PRIMITIVE_FORMS_THE_CATALOG_DOES_NOT_DECLARE: &[(&str, &str, &str, &str)] = &[(
+    "enumerate",
+    "GET",
+    "/{}/-/enumerate",
+    "`enumerate` of a Stream bead (core.lumen#Stream); the catalog writes only the scope form, `/-/enumerate`",
+)];
+
 /// A concrete id that no declared path and no action word contains, so that substituting it into a
 /// path template and then replacing it back out cannot hit anything else.
 ///
@@ -3364,7 +3378,7 @@ mod tests {
         // 29 -> 31: `do_pull` now reads `from` instead of hardcoding it to `None` (the executed-case
         // binding follow-up). Two literal refusals the scanner sees: a malformed `from` value faults
         // `(400, "invalid-parameter")`, and `after` + `from` supplied together -- mutually exclusive
-        // resume points per core.lumen#ReadRequest -- fault `(400, "malformed-request")`. BOTH codes
+        // resume points per the then `ReadRequest` -- fault `(400, "malformed-request")`. BOTH codes
         // are REGISTERED (D.8's 400 row names both), so `DIRECT_CODES_NOT_REGISTERED` does not move.
         //
         // 31 -> 32: `do_list` carries `?sort=` (#548/#498). `parse_sort`'s one literal refusal -- a
@@ -3380,7 +3394,7 @@ mod tests {
         // 33 -> 34: `list` retired for `enumerate`, a channel factory, and the binding now serves
         // `pull` of the channels `enumerate`/`revisions` open (`Server::pull_opened`). ONE literal
         // refusal site the scanner sees, shared by two triggers: `from` on such a pull
-        // (core.lumen#ReadRequest) and an `after` that is not a cursor of that channel
+        // (the then `ReadRequest`) and an `after` that is not a cursor of that channel
         // (core.lumen#Cursor). Both `(400, "invalid-parameter")`, REGISTERED, so
         // `DIRECT_CODES_NOT_REGISTERED` does not move.
         //
@@ -3395,7 +3409,10 @@ mod tests {
         // reserved root (`sys`, `bdp`) nothing sanctions -- `create`'s `requestedId`, `put`,
         // `patch`, `delete` and each `apply` member (core.lumen#PathString, #925). `(400,
         // "invalid-parameter")`, a REGISTERED code.
-        const DIRECT_SITES: usize = 35;
+        //
+        // 35 -> 36 (#942/#948, 2026-12-13): the channel `pull`/`push` handlers left with their
+        // routes, and the minted-cursor and sink handlers arrived (not-minted, expired, closed).
+        const DIRECT_SITES: usize = 36;
         assert!(
             sites.len() == DIRECT_SITES,
             "the direct-producer scan found {} `problem_body` sites, expected {DIRECT_SITES}. {} \
@@ -3800,6 +3817,7 @@ mod tests {
         match route {
             Route::ScopeCreate => Serving::Primitive("create", None),
             Route::ScopeEnumerate => Serving::Primitive("enumerate", None),
+            Route::StreamEnumerate(id) => Serving::Primitive("enumerate", Some(id)),
             Route::ScopeImport => Serving::Primitive("import", None),
             Route::ScopeExport => Serving::Primitive("export", None),
             Route::Pull(id) => Serving::Primitive("pull", Some(id)),
@@ -3866,7 +3884,9 @@ mod tests {
         }
         // The subject's own verbs, so the enumeration REACHES its extra surface instead of leaving
         // the register to be checked only against itself.
-        for w in ["apply", "eval", "resolve-alias", "capabilities"] {
+        // and the roots it mints cursors and sinks under (#942/#948), so a minted-URL route is in
+        // the space even when a mutated catalog no longer names its root.
+        for w in ["apply", "eval", "resolve-alias", "capabilities", "cursors", "sinks"] {
             push(w);
         }
         // A word that is in no vocabulary, so the space contains paths that must route NOWHERE.
@@ -3904,6 +3924,7 @@ mod tests {
                     format!("/:{a}"),               // the custom-method form at the scope root
                     format!("/{a}"),                // the action word used as a bare id
                     format!("/sys/{a}"),            // the reserved system root
+                    format!("/sys/{a}/{PATH_WITNESS_ID}"), // a token minted under it (#942)
                 ] {
                     out.push((m.to_string(), path));
                 }
@@ -3975,7 +3996,10 @@ mod tests {
                 ));
                 continue;
             };
-            if d.method != method || d.shape() != shape {
+            let second_form = PRIMITIVE_FORMS_THE_CATALOG_DOES_NOT_DECLARE
+                .iter()
+                .any(|(o, m, sh, _)| *o == op && *m == method && *sh == shape);
+            if (d.method != method || d.shape() != shape) && !second_form {
                 out.push(format!(
                     "the subject serves `{op}` at `{method} {shape}`, but the catalog declares it \
                      at `{} {}`",
@@ -4057,10 +4081,13 @@ mod tests {
         };
         assert_eq!(shape_of("show"), "GET /{}", "the bare parameterised resource family");
         assert_eq!(shape_of("create"), "POST /-/create", "the fenced scope family, no parameter");
-        assert_eq!(shape_of("pull"), "GET /{}/-/pull", "the fenced resource family, parameterised");
+        assert_eq!(shape_of("revisions"), "GET /{}/-/revisions", "the fenced resource family, parameterised");
+        // #942/#948: a cursor and a sink are minted URLs, written in the catalog under `sys/`.
+        assert_eq!(shape_of("pull"), "GET /sys/cursors/{}", "the minted-cursor family");
+        assert_eq!(shape_of("push"), "POST /sys/sinks/{}", "the minted-sink family");
         // `render` must put the id in the slot rather than returning the template.
         let pull = declared_route("pull").expect("pull is declared");
-        assert_eq!(pull.render("abc"), "/abc/-/pull");
+        assert_eq!(pull.render("abc"), "/sys/cursors/abc");
         assert_eq!(declared_route("create").expect("create is declared").render("abc"), "/-/create");
     }
 
@@ -4205,7 +4232,7 @@ mod tests {
         push.path = "/{channel}".to_string();
         let extra = undeclared_servings(&mutated, SUBJECT_ROUTES_THE_CATALOG_DOES_NOT_DECLARE);
         assert!(
-            extra.iter().any(|e| e.contains("`push`") && e.contains("/-/push")),
+            extra.iter().any(|e| e.contains("`push`") && e.contains("/sys/sinks/")),
             "a subject serving push behind a fence the catalog no longer declares must red, naming \
              push and the path it served at; got {extra:?}"
         );
