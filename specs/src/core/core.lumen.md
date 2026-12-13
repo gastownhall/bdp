@@ -269,6 +269,7 @@ Safe point read — resolve a `ref<T>` to the current representation `rep<T>`, o
 bdp:
   kind: primitive
   primitive: show
+  caps: ShowCaps
 about: Safe point read — resolve a `ref<T>` to the current representation `rep<T>`.
 openapi:
   operationId: show
@@ -1576,6 +1577,8 @@ Takes values out of a Channel — the changefeed (well-known `/sys/changes`) or 
 bdp:
   kind: primitive
   primitive: pull
+  caps: PullCaps
+  optional: true
 about: Read a Channel — the changefeed (well-known `/sys/changes`) or a declared stream.
 openapi:
   operationId: pull
@@ -1817,6 +1820,8 @@ Append one or more events to a Channel. The pusher offers a batch and the channe
 bdp:
   kind: primitive
   primitive: push
+  caps: PushCaps
+  optional: true
 about: Append one or more events to a Channel.
 openapi:
   operationId: push
@@ -2256,7 +2261,7 @@ type Problem {
 Invoke an Operation. Returns the Outcome directly (200 on success / 409 on a declared failure / Problem status on `fault`). The only primitive with the rich Outcome.
 
 ```lumen!
----bdp: { kind: "primitive", primitive: "call" }
+---bdp: { kind: "primitive", primitive: "call", caps: "CallCaps", optional: true }
 ---: Invoke an Operation.
 ```
 
@@ -2432,6 +2437,8 @@ Admit a new Bead at `POST /-/create` (under the action fence; the bare root `GET
 bdp:
   kind: primitive
   primitive: create
+  caps: CreateCaps
+  optional: true
 about: Admit a new Bead at `POST /-/create` (under the action fence; the bare root `GET /` is the ServiceDescriptor).
 openapi:
   operationId: create
@@ -2516,6 +2523,8 @@ Upsert / remember — idempotent full-state write. Create-or-replace; the lifecy
 bdp:
   kind: primitive
   primitive: put
+  caps: PutCaps
+  optional: true
 about: Upsert / remember — idempotent full-state write.
 openapi:
   operationId: put
@@ -2653,6 +2662,8 @@ JSON Patch over the resource representation, ROOT-addressed (`/body/…`, `/meta
 bdp:
   kind: primitive
   primitive: patch
+  caps: PatchCaps
+  optional: true
 about: JSON Patch over the resource representation, ROOT-addressed (`/body/…`, `/metadata/…`, `/type`, `/authority`).
 openapi:
   operationId: patch
@@ -2727,6 +2738,8 @@ Retire a Resource, minting a final (tombstone) revision. Idempotent. A `dangle`-
 bdp:
   kind: primitive
   primitive: delete
+  caps: DeleteCaps
+  optional: true
 about: Retire a Resource, minting a final (tombstone) revision.
 openapi:
   operationId: delete
@@ -2891,6 +2904,8 @@ Enumerate the scope: its first current resources matching `where`, ordered by `s
 bdp:
   kind: primitive
   primitive: enumerate
+  caps: EnumerateCaps
+  optional: true
 about: Enumerate the scope — its first matching resources, and a channel holding them all.
 openapi:
   operationId: enumerate
@@ -3001,6 +3016,8 @@ The history of one resource, oldest first: its first revisions, and a channel ho
 bdp:
   kind: primitive
   primitive: revisions
+  caps: RevisionsCaps
+  optional: true
 about: The history of one resource — its first revisions, and a channel holding them all.
 openapi:
   operationId: revisions
@@ -3576,6 +3593,8 @@ Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource li
 bdp:
   kind: primitive
   primitive: export
+  caps: ExportCaps
+  optional: true
 about: Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource line each, `ExportEnd`).
 openapi:
   operationId: export
@@ -3787,6 +3806,8 @@ The bulk write path — put/create under If-Match with id remap; a history file 
 bdp:
   kind: primitive
   primitive: import
+  caps: ImportCaps
+  optional: true
 about: The bulk write path — put/create under If-Match with id remap.
 openapi:
   operationId: import
@@ -4156,9 +4177,7 @@ type AliasCaps { ...: any }
 The installed packages, as a map from each one's local binding to what that binding holds. A map, not one member per package, because bindings are chosen at install and can't be fixed property names; `Capabilities` stays closed, and no binding name is reserved.
 
 ```lumen!
----: |
-  The installed packages, keyed by local binding (a [[core.lumen#LocalName]], the same segment as
-  `/sys/packages/<binding>`).
+---: The installed packages, keyed by local binding, as at `/sys/packages/<binding>`.
 type InstalledPackages { ...: PackageCapabilities }
 ```
 
@@ -4305,7 +4324,8 @@ type EnumerateCaps {
   compactFilter: bool,
   ---: The `matches` modes the scope honours, when it says; absent, only `conditions` is known.
   matchModes?: [ "substring" | "glob" | "regex" ],
-  ---: The maximum page size, when capped.
+  ---: The maximum page size, when capped. A ceiling a read pages past: a larger `limit` clamps.
+  ---bdp.limit: clamp
   maxLimit?:  integer
 }
 ```

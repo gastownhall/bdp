@@ -12,6 +12,12 @@
  * A member with a DEFAULT (`m: T = v`) is never `required` either (#875, Lumen's rule B5): a
  * writer who omits it gets the default. Red/green: drop `opt = True` from the default branch of
  * parse_field and the defaulted-member assertions fail.
+ *
+ * An OPERATION is required in its package's generated `<Package>Capabilities` unless it carries
+ * `bdp.optional: true`, like a parameter (lumen#104 K4), and advertises the record its `bdp.caps`
+ * names, or `{}`. Core's hand-written CoreCapabilities must equal what its primitives' `bdp`
+ * attributes derive. Red/green: treat a missing `bdp.optional` as optional in
+ * package_capabilities, or drop one primitive's `optional: true`, and these fail.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -94,4 +100,100 @@ test("the shipped core schema does not require isType.match (#875)", () => {
   assert.ok("match" in isType.properties, "match is still a property");
   assert.equal(isType.properties.match.default, "is-a");
   assert.equal((isType.required ?? []).includes("match"), false);
+});
+
+const PKG = `module p {
+/// bdp.path: p/plain
+fn plain() -> any
+
+/// bdp.path: p/gate/limited
+/// bdp.caps: LimitCaps
+/// bdp.optional: true
+idempotent command limited() -> any
+}
+
+type LimitCaps {
+  max: integer
+}
+`;
+
+function lowerPkg(src) {
+  const dir = mkdtempSync(path.join(tmpdir(), "pkgcaps-"));
+  writeFileSync(path.join(dir, "p.lumen"), src);
+  execFileSync("python3", [generator, path.join(dir, "p.lumen"), path.join(dir, "p.json")], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  return JSON.parse(readFileSync(path.join(dir, "p.json"), "utf8")).$defs;
+}
+
+const shipped = (rel) =>
+  JSON.parse(readFileSync(new URL(`../specs/generated/${rel}`, import.meta.url), "utf8"));
+
+test("a package's operations are required unless bdp.optional, and advertise their bdp.caps (lumen#104)", () => {
+  const caps = lowerPkg(PKG).PCapabilities;
+  assert.deepEqual(caps.required, ["plain"], "required by default, like a parameter");
+  assert.deepEqual(caps.properties.plain, {
+    type: "object",
+    properties: {},
+    additionalProperties: false,
+  });
+  assert.deepEqual(
+    caps.properties["gate/limited"],
+    { $ref: "#/$defs/LimitCaps" },
+    "keyed by path without the package",
+  );
+  assert.equal(caps.additionalProperties, false, "closed at its version");
+});
+
+test("the generator refuses a bdp.caps that names no type, and a bdp.optional that is not true", () => {
+  assert.throws(
+    () => lowerPkg(PKG.replace("bdp.caps: LimitCaps", "bdp.caps: NoSuchCaps")),
+    /NoSuchCaps/,
+  );
+  assert.throws(
+    () => lowerPkg(PKG.replace("bdp.optional: true", "bdp.optional: false")),
+    /bdp\.optional/,
+  );
+});
+
+test("Core's CoreCapabilities equals what its primitives' bdp attributes derive (lumen#104)", () => {
+  const src = readFileSync(new URL("../specs/src/core/core.lumen.md", import.meta.url), "utf8");
+  const derived = {};
+  for (const m of src.matchAll(
+    /^ {2}primitive: (\w+)\n {2}caps: (\w+)(\n {2}optional: true)?$/gm,
+  )) {
+    derived[m[1]] = { caps: m[2], optional: Boolean(m[3]) };
+  }
+  for (const m of src.matchAll(
+    /^---bdp: \{ kind: "primitive", primitive: "(\w+)", caps: "(\w+)"(, optional: true)? \}$/gm,
+  )) {
+    derived[m[1]] = { caps: m[2], optional: Boolean(m[3]) };
+  }
+  const core = shipped("schema/core.schema.json").$defs.CoreCapabilities;
+  const written = {};
+  for (const [name, sch] of Object.entries(core.properties)) {
+    written[name] = {
+      caps: sch.$ref.split("/").pop(),
+      optional: !(core.required ?? []).includes(name),
+    };
+  }
+  assert.equal(Object.keys(derived).length, 12, "every core primitive is annotated");
+  assert.deepEqual(derived, written);
+});
+
+test("every shipped package publishes its capabilities type, with every catalog operation in it", () => {
+  for (const pkg of ["stdlib", "issue", "memory", "ops"]) {
+    const name = `${pkg[0].toUpperCase()}${pkg.slice(1)}Capabilities`;
+    const caps = shipped(`schema/${pkg}.schema.json`).$defs[name];
+    const ops = shipped(`callables/${pkg}.callables.json`).callables.map((c) =>
+      c.path.split("/").slice(1).join("/"),
+    );
+    assert.deepEqual(Object.keys(caps.properties).sort(), ops.sort(), pkg);
+  }
+  const stdlib = shipped("schema/stdlib.schema.json").$defs.StdlibCapabilities;
+  assert.equal(
+    stdlib.required,
+    undefined,
+    "every stdlib op is optional: a floor service offers none",
+  );
 });

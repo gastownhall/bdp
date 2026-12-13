@@ -133,6 +133,63 @@
         "corrected"
       ],
       "additionalProperties": false
+    },
+    "OpsCapabilities": {
+      "description": "The `ops` package's operations as this version advertises them (`/sys/capabilities` `packages.<binding>.operations`): present iff offered.",
+      "type": "object",
+      "properties": {
+        "health": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "config/get": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "config/list": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "config/set": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "config/unset": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "maintain": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "purge": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "recompute": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "health",
+        "config/get",
+        "config/list",
+        "config/set",
+        "config/unset",
+        "maintain",
+        "purge",
+        "recompute"
+      ],
+      "additionalProperties": false
     }
   }
 }

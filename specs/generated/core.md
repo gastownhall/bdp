@@ -3081,7 +3081,7 @@ The installed packages, as a map from each one's local binding to what that bind
 
 ### `InstalledPackages`
 
-The installed packages, keyed by local binding (a [LocalName](#LocalName), the same segment as `/sys/packages/<binding>`).
+The installed packages, keyed by local binding, as at `/sys/packages/<binding>`.
 
 > **Normative.** Each key is a [LocalName](#LocalName), and the same binding addresses the package at `/sys/packages/<binding>`.
 
@@ -3209,7 +3209,7 @@ type EnumerateCaps {
 | `sort` | `bool` | Whether server-side `sort` (the `?sort=` ordering param, a `[SortKey]`) is offered. |
 | `compactFilter` | `bool` | Whether the compact `?where=` dialect is accepted, in addition to the URL-encoded JSON Filter floor every scope accepts. |
 | `matchModes?` | `[ "substring" \| "glob" \| "regex" ]` | The `matches` modes the scope honours, when it says; absent, only `conditions` is known. |
-| `maxLimit?` | `integer` | The maximum page size, when capped. |
+| `maxLimit?` | `integer` | The maximum page size, when capped. A ceiling a read pages past: a larger `limit` clamps. |
 
 - `sort` — Whether server-side `sort` (the `?sort=` ordering param, a `[SortKey]`) is offered. A scope advertising `false` faults `400` (`invalid-parameter`) on a `sort` request; one advertising `true` MUST honor the ordering and MUST NOT silently ignore it (the advertised-capability-governs-behaviour rule, [CoreCapabilities](#CoreCapabilities)).
 - `matchModes` — optional. Present, it lists exactly the `matches` modes (`using`) the scope honours, and a `matches` in an unlisted mode faults `400` (`invalid-parameter`). Absent, a client knows nothing beyond `conditions`: a scope advertising `matches` may still decline a mode. A write's `precondition` takes the same modes, because its operators are a subset of `conditions`. It is the one sub-option a scope may advertise (D.8's `400` row).

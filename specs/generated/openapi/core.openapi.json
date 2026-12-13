@@ -3678,7 +3678,7 @@
         "additionalProperties": true
       },
       "InstalledPackages": {
-        "description": "The installed packages, keyed by local binding (a [[core.lumen#LocalName]], the same segment as `/sys/packages/<binding>`).",
+        "description": "The installed packages, keyed by local binding, as at `/sys/packages/<binding>`.",
         "type": "object",
         "properties": {},
         "additionalProperties": {

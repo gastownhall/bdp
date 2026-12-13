@@ -2488,6 +2488,165 @@
       "discriminator": {
         "propertyName": "kind"
       }
+    },
+    "IssueCapabilities": {
+      "description": "The `issue` package's operations as this version advertises them (`/sys/capabilities` `packages.<binding>.operations`): present iff offered.",
+      "type": "object",
+      "properties": {
+        "ready": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "ready-count": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "blocked": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "context": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "stats": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "claim": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "claim-next": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "unclaim": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "heartbeat": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "close": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "reopen": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "advance": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "defer": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "reclaim": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "comment": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "metadata/compare-and-set": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "sweepIssues": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "dep/add": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "dep/remove": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "dep/edges": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "dep/count": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "dep/list": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "dep/tree": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "dep/cycles": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "blocking-annotations": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "ready",
+        "ready-count",
+        "blocked",
+        "context",
+        "stats",
+        "claim",
+        "claim-next",
+        "unclaim",
+        "heartbeat",
+        "close",
+        "reopen",
+        "advance",
+        "defer",
+        "reclaim",
+        "comment",
+        "metadata/compare-and-set",
+        "sweepIssues",
+        "dep/add",
+        "dep/remove",
+        "dep/edges",
+        "dep/count",
+        "dep/list",
+        "dep/tree",
+        "dep/cycles",
+        "blocking-annotations"
+      ],
+      "additionalProperties": false
     }
   }
 }

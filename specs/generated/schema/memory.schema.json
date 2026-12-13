@@ -327,6 +327,129 @@
         "self-link",
         "ownership-unsupported"
       ]
+    },
+    "MemoryCapabilities": {
+      "description": "The `memory` package's operations as this version advertises them (`/sys/capabilities` `packages.<binding>.operations`): present iff offered.",
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "supersede": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "requires": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "subrequirement": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "subject-to": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "references": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "referenced-by": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "successor": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "supersedes": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "requirements": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "required-by": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "subrequirements": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "parent": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "constraints": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "subjects": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "remember": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "recall": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "forget": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "memories": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "reference",
+        "supersede",
+        "requires",
+        "subrequirement",
+        "subject-to",
+        "references",
+        "referenced-by",
+        "successor",
+        "supersedes",
+        "requirements",
+        "required-by",
+        "subrequirements",
+        "parent",
+        "constraints",
+        "subjects",
+        "remember",
+        "recall",
+        "forget",
+        "memories"
+      ],
+      "additionalProperties": false
     }
   }
 }

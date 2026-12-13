@@ -59,6 +59,61 @@
       ],
       "additionalProperties": false
     },
+    "QueryCaps": {
+      "description": "Limits advertised for `query`.",
+      "type": "object",
+      "properties": {
+        "via": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "via"
+      ],
+      "additionalProperties": false
+    },
+    "SearchCaps": {
+      "description": "Limits advertised for `search`.",
+      "type": "object",
+      "properties": {
+        "modes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SearchMode"
+          }
+        }
+      },
+      "required": [
+        "modes"
+      ],
+      "additionalProperties": false
+    },
+    "GraphCaps": {
+      "description": "Limits advertised for `graph`.",
+      "type": "object",
+      "properties": {
+        "maxGraphDepth": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "maxGraphDepth"
+      ],
+      "additionalProperties": false
+    },
+    "BatchCaps": {
+      "description": "Limits advertised for the many-item ops (`batch`, `showMany`, `deleteMany`).",
+      "type": "object",
+      "properties": {
+        "maxBatch": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "maxBatch"
+      ],
+      "additionalProperties": false
+    },
     "QueryExpr": {
       "description": "The full query predicate — the rich form of `enumerate`'s flat [[core.lumen#Filter]].",
       "oneOf": [
@@ -473,6 +528,61 @@
         "ref",
         "status"
       ],
+      "additionalProperties": false
+    },
+    "StdlibCapabilities": {
+      "description": "The `stdlib` package's operations as this version advertises them (`/sys/capabilities` `packages.<binding>.operations`): present iff offered.",
+      "type": "object",
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/QueryCaps"
+        },
+        "search": {
+          "$ref": "#/$defs/SearchCaps"
+        },
+        "graph": {
+          "$ref": "#/$defs/GraphCaps"
+        },
+        "batch": {
+          "$ref": "#/$defs/BatchCaps"
+        },
+        "count": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "showMany": {
+          "$ref": "#/$defs/BatchCaps"
+        },
+        "stale": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "duplicates": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "similar": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "lint": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "deleteMany": {
+          "$ref": "#/$defs/BatchCaps"
+        },
+        "reflect": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
       "additionalProperties": false
     }
   }

@@ -910,6 +910,57 @@ for _tname in projected_types:
             continue
         _props[_k] = project_schema(_props[_k])
 
+# --- a package's capabilities (lumen#104 K2/K4): `<Package>Capabilities`, the closed record of its
+# operations as they sit under `/sys/capabilities` `packages.<binding>.operations`. Derived, never
+# written by hand, from each operation's attributes: `bdp.path` (the key is the path without the
+# package), `bdp.caps` (the limits record it advertises; `{}` without one) and `bdp.optional`
+# (required unless `true`, like a parameter). Core is not a package: its CoreCapabilities is
+# hand-written, and a test derives it the same way and checks the two agree.
+def package_capabilities(lines):
+    ops, attrs = [], {}
+    for ln in lines:
+        am = re.match(r'^\s*/// (bdp\.(?:path|caps|optional)): ?(.*)$', ln)
+        if am:
+            attrs[am.group(1)] = am.group(2).strip(); continue
+        if ln.strip().startswith('///'):
+            continue
+        if re.match(r'^\s*(?:[a-z]+\s+)*(?:fn|command)\s+[A-Za-z_]\w*', ln) and 'bdp.path' in attrs:
+            ops.append(dict(attrs))
+        if ln.strip():
+            attrs = {}
+    if not ops:
+        return None
+    pkgs = {o['bdp.path'].split('/')[0] for o in ops}
+    if len(pkgs) != 1:
+        sys.exit(f"[capabilities] operations from more than one package: {sorted(pkgs)}")
+    pkg = pkgs.pop()
+    props, required = {}, []
+    for o in ops:
+        key = o['bdp.path'].split('/', 1)[1]
+        caps = o.get('bdp.caps')
+        if caps is not None and caps not in defs:
+            sys.exit(f"[capabilities] {o['bdp.path']}: bdp.caps names {caps!r}, which is not a declared type")
+        opt = o.get('bdp.optional')
+        if opt not in (None, 'true'):
+            sys.exit(f"[capabilities] {o['bdp.path']}: bdp.optional must be `true` or absent, not {opt!r}")
+        props[key] = ({"$ref": f"#/$defs/{caps}"} if caps
+                      else {"type": "object", "properties": {}, "additionalProperties": False})
+        if opt is None:
+            required.append(key)
+    sch = {"description": f"The `{pkg}` package's operations as this version advertises them "
+                          f"(`/sys/capabilities` `packages.<binding>.operations`): present iff offered.",
+           "type": "object", "properties": props}
+    if required:
+        sch["required"] = required
+    sch["additionalProperties"] = False
+    return pkg[:1].upper() + pkg[1:] + "Capabilities", sch
+
+_pc = package_capabilities(src)
+if _pc:
+    if _pc[0] in defs:
+        sys.exit(f"[capabilities] {_pc[0]} is generated; the source may not declare it")
+    defs[_pc[0]] = _pc[1]
+
 bundle = {
     "$schema": SCHEMA_URI,
     "$id": BUNDLE_ID,

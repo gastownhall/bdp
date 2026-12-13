@@ -194,7 +194,33 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 
 **CLI.** The package mounts its commands at the top of the `bd` tree (`extern.cli.mount: /`, in this file's front matter), and each op has a simple `extern.cli.name`. So the catalog renders `bd query`, `bd search`, `bd graph`, `bd batch` and `bd count` directly ([[core.lumen#discovery]]).
 
-**Bounds in discovery.** A service's limits ride in discovery as this package's capability metadata: the `SearchMode`s it supports, whether it offers `via` traversal, `maxGraphDepth`, and `maxBatch`.
+**Bounds in discovery.** A service's limits ride in discovery, in this package's entry under `/sys/capabilities` `packages` ([[core.lumen#PackageCapabilities]]): each offered op's limits, in the record its `bdp.caps` names. Every op is optional (`bdp.optional`), so a floor service offers none, and its entry lists only what it offers. The records:
+
+```lumen!
+---: Limits advertised for `query`.
+type QueryCaps {
+  ---: Whether `via` traversal is offered. Advertised `false`, a `via` declines `400`.
+  via: bool
+}
+
+---: Limits advertised for `search`.
+type SearchCaps {
+  ---: The search modes offered; `lexical` is the floor.
+  modes: [SearchMode]
+}
+
+---: Limits advertised for `graph`.
+type GraphCaps {
+  ---: The most hops a `graph` may take. A larger `depth` fails `graph-depth-exceeded`.
+  maxGraphDepth: integer
+}
+
+---: Limits advertised for the many-item ops (`batch`, `showMany`, `deleteMany`).
+type BatchCaps {
+  ---: The most items in one request. More fails `limit-exceeded`.
+  maxBatch: integer
+}
+```
 
 **Error model** (as `issue` §2.0). A safe query (`fn`) reads or faults with a `Problem` (malformed input, an unsupported capability) and declares no domain error. `batch` (`command`) carries each item's own `Outcome` and needs no top-level error. `Scope`, `Filter`, `listCondition`, `selector`, `ReadRequest`, `Outcome`, `rep`, `source`, `PathString` and `FieldPath` are core types.
 
@@ -265,6 +291,8 @@ The full query — `enumerate`'s rich sibling. The current resources in `scope` 
 ---: The full query — `enumerate`'s rich sibling: the first matches, and a channel holding them all.
 ---extern.cli.name: "query"
 ---bdp.path: stdlib/query
+---bdp.caps: QueryCaps
+---bdp.optional: true
 fn query(
     ---: Where to look.
     scope: Scope,
@@ -413,6 +441,8 @@ Ranked text search over resource bodies in `scope` — the matches for `text`, b
 ---: Ranked text search over resource bodies in `scope` — the matches for `text`, best first.
 ---extern.cli.name: "search"
 ---bdp.path: stdlib/search
+---bdp.caps: SearchCaps
+---bdp.optional: true
 fn search(
     scope:   Scope,
 
@@ -521,6 +551,8 @@ Traverse relationships from one or more roots into a `Subgraph`. `edgeTypes` res
 ---: Traverse relationships from one or more roots into a `Subgraph`.
 ---extern.cli.name: "graph"
 ---bdp.path: stdlib/graph
+---bdp.caps: GraphCaps
+---bdp.optional: true
 fn graph(
     ---: Where to start (positional).
     ---extern.cli.positional: 0
@@ -624,6 +656,8 @@ Run many invocations in one request. `atomic: false` (default) runs the items in
 ---: Run many invocations in one request.
 ---extern.cli.name: "batch"
 ---bdp.path: stdlib/batch
+---bdp.caps: BatchCaps
+---bdp.optional: true
 command batch(
     ---: The invocations.
     items: [ BatchItem ],
@@ -683,6 +717,7 @@ The number of current resources in `scope` matching `where` — the aggregate re
 ---: The number of current resources in `scope` matching `where`.
 ---extern.cli.name: "count"
 ---bdp.path: stdlib/count
+---bdp.optional: true
 fn count(
     ---: Where to count.
     scope:  Scope,
@@ -719,6 +754,8 @@ Miss-partitioned bulk point-read — resolve many refs within one scope against 
   snapshot.
 ---extern.cli.name: "show"
 ---bdp.path: stdlib/showMany
+---bdp.caps: BatchCaps
+---bdp.optional: true
 fn showMany(
     ---: The refs to resolve.
     refs:    [ ref<any> ],
@@ -866,6 +903,7 @@ Resources not updated within `olderThan` — the "possibly abandoned" view (nati
 ---: Resources not updated within `olderThan` — the "possibly abandoned" view (native `bd stale`).
 ---extern.cli.name: "stale"
 ---bdp.path: stdlib/stale
+---bdp.optional: true
 fn stale(
     ---: How long since the last update.
     olderThan: Duration,
@@ -903,6 +941,7 @@ Exact-content duplicate GROUPS — resources whose content (a declared `fields` 
   Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical.
 ---extern.cli.name: "duplicates"
 ---bdp.path: stdlib/duplicates
+---bdp.optional: true
 fn duplicates(
     ---: The type to check.
     type: PathString,
@@ -946,6 +985,7 @@ Similar (not identical) resource PAIRS, ranked — the fuzzy counterpart to `dup
   find-duplicates`).
 ---extern.cli.name: "similar"
 ---bdp.path: stdlib/similar
+---bdp.optional: true
 fn similar(
     ---: The type to check.
     type: PathString,
@@ -1030,6 +1070,7 @@ Validate resources against their TYPE's declared requirements and report what is
   missing/ill-formed.
 ---extern.cli.name: "lint"
 ---bdp.path: stdlib/lint
+---bdp.optional: true
 fn lint(
     ---: Scopes the set to check.
     where?: QueryExpr,
@@ -1081,6 +1122,8 @@ Multi-id retire — the stdlib facade over the core [[core.lumen#delete]] primit
 ---: Multi-id retire — the stdlib facade over the core `delete` primitive.
 ---extern.cli.name: "delete"
 ---bdp.path: stdlib/deleteMany
+---bdp.caps: BatchCaps
+---bdp.optional: true
 command deleteMany(
     refs:          [ unpinned<any> ],
 
@@ -1188,6 +1231,7 @@ Enumerate the PackageMembers a scope hosts — its reflected type / operation / 
 ---: Enumerate the PackageMembers a scope hosts.
 ---extern.cli.name: "reflect"
 ---bdp.path: stdlib/reflect
+---bdp.optional: true
 fn reflect(
     ---: Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL).
     authority?:  Authority,
