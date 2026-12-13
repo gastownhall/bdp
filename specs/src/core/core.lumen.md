@@ -2146,8 +2146,8 @@ close) answers the final acknowledgement again, and one carrying a new item faul
 
 A push with `abort=true`, on either transport, abandons the sink. It carries no items (one that
 does faults `400`, `invalid-parameter`), and its acknowledgement carries `aborted: true`. What the
-sink already applied stays applied: an abort undoes nothing. A caller that needs all or nothing
-runs the factory with `dryRun` first, where the factory offers it. There is no `DELETE` of a
+sink already applied stays applied: an abort undoes nothing. A dry run can detect errors in advance,
+but only an explicit atomicity guarantee from the factory makes the write all or nothing. There is no `DELETE` of a
 sink. An aborted sink takes nothing more, exactly as a closed one.
 
 ###### [push-eof-is-interruption] A body that ends without close or abort is an interruption

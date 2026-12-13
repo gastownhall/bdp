@@ -74,7 +74,7 @@ struct SinkState {
 struct Minted {
     next: u64,
     sequences: std::collections::BTreeMap<u64, Sequence>,
-    sinks: std::collections::HashMap<u64, SinkState>,
+    sinks: std::collections::HashMap<u64, std::sync::Arc<tokio::sync::Mutex<SinkState>>>,
 }
 
 /// How many finite sequences this subject holds before the oldest expires. A finite cursor lives
@@ -927,78 +927,80 @@ impl<S: BdpScope> Server<S> {
             return bad("invalid-parameter", "an `abort` push carries no items");
         }
 
-        let closing;
-        {
-            let mut table = self.minted.lock().unwrap();
+        let handle = {
+            let table = self.minted.lock().unwrap();
             let expired = serial < table.next;
-            let Some(sink) = table.sinks.get_mut(&serial) else {
+            let Some(sink) = table.sinks.get(&serial) else {
                 return if expired && !table.sequences.contains_key(&serial) {
                     HttpResponse::json(410, problem_body(410, "resource-erased", &format!("sink `{tok}` has expired")))
                 } else {
                     not_minted("sink", tok)
                 };
             };
-            if let Some(done) = &sink.outcome {
-                // A RETRY OF THE CLOSE gets the final ack again; a NEW item after it is `410`.
-                let new_item = items.iter().any(|(o, _)| o.map_or(true, |o| o > done.accepted_through));
-                if new_item {
-                    return HttpResponse::json(
-                        410,
-                        problem_body(410, "resource-erased", &format!("sink `{tok}` is closed and takes no new item")),
-                    );
-                }
-                return HttpResponse::json(200, serde_json::to_vec(done).unwrap());
+            sink.clone()
+        };
+        // Serialize only this sink through the store commit. A competing close
+        // or abort observes its terminal ack, never an intermediate state.
+        let mut sink = handle.lock().await;
+        if let Some(done) = &sink.outcome {
+            // A RETRY OF THE CLOSE gets the final ack again; a NEW item after it is `410`.
+            let new_item = items.iter().any(|(o, _)| o.map_or(true, |o| o > done.accepted_through));
+            if new_item {
+                return HttpResponse::json(
+                    410,
+                    problem_body(410, "resource-erased", &format!("sink `{tok}` is closed and takes no new item")),
+                );
             }
-            let mut results = Vec::new();
-            let mut ended = false;
-            for (ordinal, rec) in items {
-                let o = ordinal.unwrap_or(sink.accepted_through + 1);
-                if o <= sink.accepted_through {
-                    results.push(crate::wire::WirePushResult::Deduped { ordinal: o });
-                } else if o == sink.accepted_through + 1 && !ended {
-                    ended = matches!(rec, p::ExportRecord::End(_));
-                    sink.records.push(rec);
-                    sink.accepted_through = o;
-                    results.push(crate::wire::WirePushResult::Accepted { ordinal: o });
-                } else {
-                    // A gap, or past the end record: deferred, re-offered from `acceptedThrough + 1`.
-                    results.push(crate::wire::WirePushResult::Deferred);
-                }
-            }
-            let mut ack = crate::wire::WirePushAck {
-                accepted_through: sink.accepted_through,
-                results,
-                credit: if ended || final_ || abort { 0 } else { 64 },
-                retry_after: None,
-                sink: None,
-                closed: None,
-                aborted: None,
-                report: None,
-            };
-            if abort {
-                ack.aborted = Some(true);
-                sink.outcome = Some(ack.clone());
-                return HttpResponse::json(200, serde_json::to_vec(&ack).unwrap());
-            }
-            if !(ended || final_) {
-                return HttpResponse::json(200, serde_json::to_vec(&ack).unwrap());
-            }
-            closing = Some((sink.records.clone(), sink.strategy, ack));
+            return HttpResponse::json(200, serde_json::to_vec(done).unwrap());
         }
-        let (records, strategy, mut ack) = closing.expect("set above");
+        let mut results = Vec::new();
+        let mut ended = false;
+        for (ordinal, rec) in items {
+            let o = ordinal.unwrap_or(sink.accepted_through + 1);
+            if o <= sink.accepted_through {
+                results.push(crate::wire::WirePushResult::Deduped { ordinal: o });
+            } else if o == sink.accepted_through + 1 && !ended {
+                ended = matches!(rec, p::ExportRecord::End(_));
+                sink.records.push(rec);
+                sink.accepted_through = o;
+                results.push(crate::wire::WirePushResult::Accepted { ordinal: o });
+            } else {
+                // A gap, or past the end record: deferred, re-offered from `acceptedThrough + 1`.
+                results.push(crate::wire::WirePushResult::Deferred);
+            }
+        }
+        let mut ack = crate::wire::WirePushAck {
+            accepted_through: sink.accepted_through,
+            results,
+            credit: if ended || final_ || abort { 0 } else { 64 },
+            retry_after: None,
+            sink: None,
+            closed: None,
+            aborted: None,
+            report: None,
+        };
+        if abort {
+            ack.aborted = Some(true);
+            sink.outcome = Some(ack.clone());
+            return HttpResponse::json(200, serde_json::to_vec(&ack).unwrap());
+        }
+        if !(ended || final_) {
+            return HttpResponse::json(200, serde_json::to_vec(&ack).unwrap());
+        }
+        let records = &sink.records;
+        let strategy = sink.strategy;
         // CLOSE: the reassembled export must be WHOLE — begun, and ended by `ExportEnd`.
         if !matches!(records.last(), Some(p::ExportRecord::End(_))) {
             return bad("malformed-request", "the sink closed without an ExportEnd, so the export is truncated");
         }
-        match self.scope.import(&records, strategy).await {
+        match self.scope.import(records, strategy).await {
             Ok(res) if res.not_implemented => unmapped("import not implemented by this scope"),
             Ok(res) => {
                 let Some(report) = res.value else { return unmapped("import returned no value") };
                 ack.closed = Some(true);
                 ack.report = serde_json::from_slice(report.0 .0.as_ref()).ok();
-                if let Some(sink) = self.minted.lock().unwrap().sinks.get_mut(&serial) {
-                    sink.outcome = Some(ack.clone());
-                }
+                sink.outcome = Some(ack.clone());
+                sink.records.clear();
                 attach(HttpResponse::json(200, serde_json::to_vec(&ack).unwrap()), &res.protocol)
             }
             Err(e) => problem_response(&e),
@@ -1075,7 +1077,9 @@ impl<S: BdpScope> Server<S> {
                 let serial = table.serial();
                 table.sinks.insert(
                     serial,
-                    SinkState { strategy, records: Vec::new(), accepted_through: 0, outcome: None },
+                    std::sync::Arc::new(tokio::sync::Mutex::new(SinkState {
+                        strategy, records: Vec::new(), accepted_through: 0, outcome: None,
+                    })),
                 );
                 serial
             };

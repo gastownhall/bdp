@@ -4198,7 +4198,14 @@ async fn an_import_sink_round_trips(host: &str) -> Result<Vec<SurfaceId>, String
         return Err(format!("an empty push must answer the current ack (the writer resumes from it): {empty}"));
     }
     let last = push_lines(&lines[lines.len() - 1..], n);
-    let done = json_at(host, "POST", &target, jsonl.clone(), &last).await?;
+    let (close, concurrent_retry) = tokio::join!(
+        json_at(host, "POST", &target, jsonl.clone(), &last),
+        json_at(host, "POST", &target, jsonl.clone(), &last),
+    );
+    let done = close?;
+    if concurrent_retry? != done {
+        return Err("racing closes must observe the same final acknowledgement".into());
+    }
     if done.get("closed") != Some(&serde_json::Value::Bool(true)) || done.get("report").is_none() {
         return Err(format!("the push carrying `ExportEnd` must close the sink and answer the report: {done}"));
     }

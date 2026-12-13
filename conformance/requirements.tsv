@@ -149,7 +149,7 @@ f659ca3a62c26631	partial	2	enumerate_of_a_stream_and_of_nothing	-	A Stream's ord
 2c4c2f2030bafde5	needs	2	-	-	`delivery: single` makes a Stream a work queue: each value goes to exactly one r
 ddcaebd9d611d7d0	needs	2	-	-	A factory mints a FRESH sink for each call, private to the caller it answered. A
 a53b47218ca42e39	needs	2	-	-	A sink closes only when its writer says so: a push with `final=true`, or an item
-0567fbd34c38b0c6	partial	2	push_refusals_404_and_400	-	A push with `abort=true`, on either transport, abandons the sink. It carries no 
+321d709e7d56a782	partial	2	push_refusals_404_and_400	-	A push with `abort=true`, on either transport, abandons the sink. It carries no 
 c369544cfb935768	partial	2	an_import_sink_round_trips	-	A request body that ends without `final` or `abort` — a dropped connection, or a
 037e977fb6d0ac0c	needs	2	-	-	What a pushed item does is the definition of the factory that minted the sink. A
 295e2dc52d8f8c22	needs	2	-	-	An operation that takes streaming input answers a [[core.lumen#Sink]], minted fr
