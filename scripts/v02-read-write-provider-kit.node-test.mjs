@@ -116,9 +116,9 @@ const broken = [
   ["sseIgnoresLastEventId", "core.feed.sse"],
   ["enumerateJsonl", "core.enumerate.json-only"],
   ["patchLiteralPaths", "core.patch.read-only"],
-  ["importRetiredFault", "core.import.retired-target"],
+  ["importRetiredFault", "core.import.retired-target", "core.declared-statuses"],
   ["oneShotPartial", "core.import.one-shot-window"],
-  ["absentGuard404", "core.put.guard-absent"],
+  ["absentGuard404", "core.put.guard-absent", "core.declared-statuses"],
   ["redeleteGuardRefused", "core.delete.guarded-idempotent"],
   ["aliasChains", "core.alias.single-hop"],
   ["latin1Cursors", "core.cursor.any-id"],
@@ -137,15 +137,17 @@ const broken = [
   ["intrinsicNo304", "core.rev.intrinsic"],
 ];
 
-for (const [variant, id] of broken)
-  test(`the ${variant} variant fails ${id} and no other obligation`, async () => {
+// A variant may name more than one obligation: a fault outside its operation's declared statuses
+// also fails core.declared-statuses (gastownhall/bdp#452).
+for (const [variant, id, ...also] of broken)
+  test(`the ${variant} variant fails ${[id, ...also].join(" and ")} and no other obligation`, async () => {
     const report = await run(variant);
     const row = report.obligations.find((o) => o.id === id);
     assert.ok(row, `no obligation ${id}`);
     assert.equal(row.state, "fail", `${id} was ${row.state}: ${row.reason}`);
     assert.deepEqual(
       report.obligations.filter((o) => o.state === "fail").map((o) => o.id),
-      [id],
+      [id, ...also],
     );
     assert.equal(report.state, "fail");
     assert.equal(report.exitCode, 1);
