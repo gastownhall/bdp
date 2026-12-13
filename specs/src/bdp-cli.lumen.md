@@ -509,11 +509,11 @@ module issue {
 - [cli-command-derived] An operation's command is its path without the package, each segment lowered to a dashed word, unless `extern.cli.name` gives one. Two operations with the same command fail the build.
 - [cli-mode-no-command] An operation with `modeOf` has no command of its own. It is reached only through its flag, and giving it a `name` as well fails the build.
 - [cli-positional-rest] An array parameter in the last positional slot takes the rest of the positional arguments: `show a b c` sends `refs: ["a", "b", "c"]`. Positional slots are contiguous from 0.
-- [cli-array-spelling] An array-typed parameter or property is written in two ways, which combine:
-  - **Comma-separated in one argument:** a flag value, or a positional slot that is not the last, splits on commas. `--labels a,b` sends `["a", "b"]`.
+- [cli-array-spelling] An array-typed parameter or property given as a flag is written in two ways, which combine:
+  - **A comma list in one flag value:** `--labels a,b` sends `["a", "b"]`.
   - **A repeated flag appends:** `--labels a --labels b,c` sends `["a", "b", "c"]`, in order.
 
-  The last positional slot takes the rest of the arguments (`cli-positional-rest`), and each one may be comma-separated too. A value that contains a comma is written in double quotes, CSV style: `--labels '"a,b",c'` sends `["a,b", "c"]`. (Decided 2026-12-13, donnabox/lumen#108: asdesired uses both spellings, and bd's flag library accepts both.)
+  A flag value that contains a comma is written in double quotes, CSV style: `--labels '"a,b",c'` sends `["a,b", "c"]`. A positional argument is exactly one element and is never split: `close "a,b"` sends one ref, `a,b`, and an array in the last positional slot takes one element per remaining argument (`cli-positional-rest`). (Decided 2026-12-13, donnabox/lumen#108, following bd: its flag library splits flag values, and it reads each positional argument whole.)
 - [cli-own-flags] An operation's own flags come from its parameters, except a filter `where`. A parameter that is not positional and has no `source` has a flag, spelled by its `flag` hint or its dashed name. A positional parameter, or one with a `source`, has a flag only when its `flag` hint names one: `create --title` beside the title positional, `--description` beside `--body-file`. Each alias and each `source.file` adds one more. `cli-flag-clash` is checked against these, plus the operation's filter and selector flags, plus the flags of the modes that target it.
 
 ## 7. Introspection — `scope`, `type`, `pack`

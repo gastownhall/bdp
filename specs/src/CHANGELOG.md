@@ -19,8 +19,8 @@ Draft changes toward the next release (pre-1.0, status: draft).
   what a universal flag means binds to it with an explicit `flag` hint. Eight `stdlib` parameters do
   this: `scope` on `query`, `search` and `count`, `select` on `query`, `search`, `graph` and
   `showMany`, and `ifRevision` on `deleteMany`, so the `stdlib` catalog gains their `flag` hints.
-  New `cli-array-spelling`: an array is comma-separated in one argument, and a repeated flag
-  appends. The stale `cli.edge` paragraph now says edge sugar is not a hint yet. No wire, schema or
+  New `cli-array-spelling`: an array given as a flag takes a comma list in one value, and a repeated
+  flag appends; a positional argument is one element and is never split, as in bd. The stale `cli.edge` paragraph now says edge sugar is not a hint yet. No wire, schema or
   Core change.
 
 - **Core's requirements carry stable ids (#756).** Each of the 165 requirements the gate counts is
