@@ -575,5 +575,60 @@
         }
       }
     }
+  ],
+  "types": [
+    {
+      "type": "Annotation",
+      "about": "Annotation — a rev-neutral resource that points AT a target resource and carries its own payload.",
+      "abstract": true,
+      "refines": "Bead",
+      "properties": [
+        {
+          "name": "target",
+          "about": "The annotated resource, as a soft reference."
+        }
+      ]
+    },
+    {
+      "type": "Comment",
+      "about": "Comment — free-text commentary on a target resource.",
+      "refines": "Annotation",
+      "properties": [
+        {
+          "name": "body",
+          "about": "The comment text."
+        },
+        {
+          "name": "author",
+          "about": "Computed: the creating actor, projected from the Comment's provenance. It is not a write input."
+        },
+        {
+          "name": "inReplyTo",
+          "about": "Optional: a soft reference to the parent comment."
+        }
+      ]
+    },
+    {
+      "type": "Label",
+      "about": "Label — a named tag on a target resource.",
+      "refines": "Annotation",
+      "properties": [
+        {
+          "name": "name",
+          "about": "The tag. Together with `target`, it is the natural key, which 0.2.3 enforces with a package-layer upsert guard (§1.2)."
+        }
+      ]
+    },
+    {
+      "type": "KvEntry",
+      "about": "A general-purpose scoped key-value entry.",
+      "refines": "Bead",
+      "properties": [
+        {
+          "name": "value",
+          "about": "The entry's value, opaque text. The key is the resource `id`."
+        }
+      ]
+    }
   ]
 }
