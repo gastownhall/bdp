@@ -545,6 +545,11 @@ def param_block(owner, hinted, types, kind):
 # --- type-level hints: a record's field hints go on each property's own `metadata.extern.cli`
 # (bdp-cli §6.1), and the type's own hints on its BeadType bead's `metadata.extern.cli` -------
 TYPE_RE = re.compile(r'^(?:abstract\s+)?type\s+([A-Za-z_]\w*)\b[^{=]*(?:=\s*)?\{\s*$')
+# A record with no properties of its own, written on one line: `type Bug is Issue {}`.
+EMPTY_TYPE_RE = re.compile(r'^(?:abstract\s+)?type\s+([A-Za-z_]\w*)\b[^{=]*\{\s*\}\s*$')
+# A record header's `abstract` marker and its `is` clause (everything up to the opening brace).
+TYPE_HEAD_RE = re.compile(r'^(abstract\s+)?type\s+[A-Za-z_]\w*\s*(?:<[^>]*>)?\s*(?:is\s+([^{]*?))?\s*\{')
+META_RE = re.compile(r'^\s*/// ([A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*): ?(.*?)\s*$')
 FIELD_RE = re.compile(r'^\s*(?:(?:computed|readonly|initOnly|serviceManaged)\s+)*([A-Za-z_]\w*)\??\s*:\s*(.+?)\s*,?\s*$')
 def parse_flow(raw, where):
     """A one-line YAML flow value: `{ k: v, … }`, `[ a, b ]`, or a scalar, nested to any depth."""
@@ -618,6 +623,48 @@ def preceding_hints(k):
         j -= 1
     return hints
 
+def meta_value(raw, where):
+    """A metadata value as the source wrote it: a flow map or list, a quoted string, a bool,
+    null, a number, or else the bare text itself."""
+    raw = raw.strip()
+    if raw[:1] in '{[':
+        return parse_flow(raw, where)
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in '"\'':
+        return raw[1:-1]
+    if raw in ('true', 'false'):
+        return raw == 'true'
+    if raw in ('null', '~'):
+        return None
+    if re.fullmatch(r'-?(0|[1-9]\d*)', raw):
+        return int(raw)
+    if re.fullmatch(r'-?(0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?', raw):
+        return float(raw)
+    return raw
+
+def preceding_meta(k):
+    """The type's metadata bag: every `/// key: value` line in the comment block directly above
+    line k, nested by its dotted key, except `description` (the type's `about`) and `extern.cli.*`
+    (checked as type hints, then put back under `extern.cli`)."""
+    lines, j = [], k - 1
+    while j >= 0 and src[j].strip().startswith('//'):
+        lines.append(j)
+        j -= 1
+    bag = {}
+    for j in reversed(lines):
+        mm = META_RE.match(src[j])
+        if not mm or mm.group(1) == 'description' or mm.group(1).startswith('extern.cli.'):
+            continue
+        *path, leaf = mm.group(1).split('.')
+        node = bag
+        for seg in path:
+            node = node.setdefault(seg, {})
+            if not isinstance(node, dict):
+                fail(f"line {j + 1}: metadata `{mm.group(1)}` goes under a key that already has a value")
+        if leaf in node:
+            fail(f"line {j + 1}: metadata `{mm.group(1)}` is given twice")
+        node[leaf] = meta_value(mm.group(2), f"line {j + 1}")
+    return bag
+
 def preceding_about(k):
     """The description in the comment block directly above line k, or None."""
     j = k - 1
@@ -629,16 +676,19 @@ def preceding_about(k):
     return None
 
 
-type_hints = []
+type_hints, records = [], []
 i = 0
 while i < n:
-    tm = TYPE_RE.match(src[i].strip())
+    tm = TYPE_RE.match(src[i].strip()) or EMPTY_TYPE_RE.match(src[i].strip())
     if not tm:
         if re.match(r'^(?:abstract\s+)?type\s', src[i].strip()) and preceding_hints(i):
             fail(f"line {i + 1}: CLI type hints {sorted(preceding_hints(i))} go on a record type")
         i += 1; continue
-    own_hints, type_about = preceding_hints(i), preceding_about(i)
-    tname, fields, hinted, pending, depth = tm.group(1), {}, {}, {}, 1
+    own_hints, type_about, type_meta = preceding_hints(i), preceding_about(i), preceding_meta(i)
+    head = TYPE_HEAD_RE.match(src[i].strip())
+    parents = [x.strip() for x in split_top(head.group(2) or '')] if head else []
+    tname, fields, hinted, pending = tm.group(1), {}, {}, {}
+    depth = 0 if tm.re is EMPTY_TYPE_RE else 1
     prop_about, pending_about = {}, None
     i += 1
     while i < n and depth > 0:
@@ -670,12 +720,33 @@ while i < n:
         taken = {f['flag']: f"the filter on `{pn}`" for pn, prop in props.items()
                  for f in prop.get('filters', [])}
         cli['selectors'] = type_selectors(raw, f"line {line}", tname, fields, taken)
-    if cli or props:
-        # A hinted record lists every property, in declaration order, with its `about` and, when
-        # hinted, its own `metadata.extern.cli`: a CLI's create and update help needs them all.
+    # A record with exactly one named parent `refines` it; `is unique rel<…>` and lists don't.
+    refines = parents[0] if len(parents) == 1 and re.fullmatch(r'[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*', parents[0]) else None
+    records.append({"name": tname, "refines": refines, "hinted": bool(cli or props),
+                    "abstract": bool(head and head.group(1)), "about": type_about, "meta": type_meta,
+                    "fields": fields, "prop_about": prop_about, "props": props, "cli": cli})
+
+# A catalog exports each hinted record and each bead type: a record whose `refines` chain reaches
+# Core's `Bead`. A client resolves a type word (`bug`) to its type (`Bug`, refining `Issue`) here.
+_parent = {r["name"]: r["refines"] for r in records}
+def _is_bead(name, seen=()):
+    up = _parent.get(name)
+    if up is None or name in seen:
+        return False
+    return up.rsplit('.', 1)[-1] == 'Bead' or _is_bead(up, seen + (name,))
+
+for r in records:
+    if r["hinted"] or _is_bead(r["name"]):
+        tname, fields, prop_about, props, cli = r["name"], r["fields"], r["prop_about"], r["props"], r["cli"]
+        # Every property, in declaration order, with its `about` and, when hinted, its own
+        # `metadata.extern.cli`: a CLI's create and update help needs them all.
         entry = {"type": tname}
-        if type_about:
-            entry["about"] = type_about
+        if r["about"]:
+            entry["about"] = r["about"]
+        if r["abstract"]:
+            entry["abstract"] = True
+        if r["refines"]:
+            entry["refines"] = r["refines"]
         entry["properties"] = []
         for fname in fields:
             prop = {"name": fname}
@@ -684,8 +755,16 @@ while i < n:
             if fname in props:
                 prop["metadata"] = {"extern": {"cli": props[fname]}}
             entry["properties"].append(prop)
+        # The type's metadata bag, as the source wrote it (bdp `create`/`update` registrations
+        # among others), with its checked CLI hints under `extern.cli`.
+        meta = r["meta"]
         if cli:
-            entry["metadata"] = {"extern": {"cli": cli}}
+            ext = meta.setdefault("extern", {})
+            if not isinstance(ext, dict) or "cli" in ext:
+                fail(f"type {tname}: metadata `extern` clashes with its `extern.cli` hints")
+            ext["cli"] = cli
+        if meta:
+            entry["metadata"] = meta
         type_hints.append(entry)
 
 # --- checks across operations for the G1/G2/G4 hints (Donna, 2026-12-11) -----------------------

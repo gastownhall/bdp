@@ -1,6 +1,7 @@
 // The Core 0.2.3 read/write profile. Every obligation cites the normative text it checks, as
 // `core.lumen L<line> <anchor>` in specs/generated/core.lumen; a test holds each cited line to
 // existing text. Nothing here is read from any implementation.
+import { statusObligations } from "./statuses.mjs";
 import { applicableIf, requireThat } from "./errors.mjs";
 import { randomUUID } from "node:crypto";
 import { idPath } from "./http.mjs";
@@ -443,4 +444,6 @@ export const coreObligations = [
   ...feedObligations,
   ...commitObligations,
   ...revisionObligations,
+  // Last, so it holds every fault the run provoked.
+  ...statusObligations,
 ];
