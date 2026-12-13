@@ -41,6 +41,7 @@
         }
       ],
       "returns": "ResourcePage",
+      "returnsAbout": "The first matching resources, and when more remain the channel holding them all.",
       "metadata": {
         "extern": {
           "cli": {
@@ -130,6 +131,7 @@
         }
       ],
       "returns": "[ SearchHit ]",
+      "returnsAbout": "Up to `limit` hits, best first.",
       "metadata": {
         "extern": {
           "cli": {
@@ -215,6 +217,7 @@
         }
       ],
       "returns": "Subgraph",
+      "returnsAbout": "The `Subgraph` reached.",
       "metadata": {
         "extern": {
           "cli": {
@@ -246,6 +249,7 @@
         }
       ],
       "returns": "[ BatchResult ]",
+      "returnsAbout": "One `BatchResult` per item, in item order, each carrying that item's own `Outcome`.",
       "metadata": {
         "extern": {
           "cli": {
@@ -284,6 +288,7 @@
         }
       ],
       "returns": "integer",
+      "returnsAbout": "The count.",
       "metadata": {
         "extern": {
           "cli": {
@@ -315,6 +320,7 @@
         }
       ],
       "returns": "ShowManyResult",
+      "returnsAbout": "A `ShowManyResult`: the hits, each tagged with the ref the caller passed, and the refs that did not resolve.",
       "metadata": {
         "extern": {
           "cli": {
@@ -352,6 +358,7 @@
         }
       ],
       "returns": "[ Resource ]",
+      "returnsAbout": "The stale resources, at most `limit` of them.",
       "metadata": {
         "extern": {
           "cli": {
@@ -389,6 +396,7 @@
         }
       ],
       "returns": "[ DuplicateGroup ]",
+      "returnsAbout": "The duplicate groups, each with at least two members.",
       "metadata": {
         "extern": {
           "cli": {
@@ -444,6 +452,7 @@
         }
       ],
       "returns": "[ SimilarPair ]",
+      "returnsAbout": "The similar pairs, best first.",
       "metadata": {
         "extern": {
           "cli": {
@@ -475,6 +484,7 @@
         }
       ],
       "returns": "[ LintResult ]",
+      "returnsAbout": "One `LintResult` per resource with findings.",
       "metadata": {
         "extern": {
           "cli": {
@@ -523,6 +533,7 @@
         }
       ],
       "returns": "[ DeleteOutcome ]",
+      "returnsAbout": "One `DeleteOutcome` per requested target, in request order.",
       "metadata": {
         "extern": {
           "cli": {
@@ -554,6 +565,7 @@
         }
       ],
       "returns": "[ PackageMember ]",
+      "returnsAbout": "Whole [[core.lumen#PackageMember]] beads.",
       "metadata": {
         "extern": {
           "cli": {

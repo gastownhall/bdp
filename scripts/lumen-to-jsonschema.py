@@ -258,6 +258,11 @@ NON_SETTABLE = {'computed', 'readonly'}
 # `items = { … }` included, because the carrier always writes ` }@` after the closing brace
 # of the whole map and the attribute values themselves never contain `}@`.
 FIELD_JS = re.compile(r'^@js\{(.*?)\}@\s*', re.S)
+# A member's `/// description:` (its `---:` about, #886) is carried to the member it precedes as
+# `@dN@`, an index into FIELD_DESCS, so its text never passes through record splitting (it may hold
+# commas, braces or quotes). parse_field emits it as the property's `description`.
+FIELD_DESCS = []
+FIELD_DESC = re.compile(r'^@d(\d+)@\s*')
 
 def apply_field_js(sch, js):
     # The attribute's keywords join the field's schema in the order written, as the brace
@@ -272,7 +277,12 @@ def apply_field_js(sch, js):
     return sch
 
 def parse_field(field):
-    js = {}
+    js, about = {}, None
+    field = field.strip()
+    dmm = FIELD_DESC.match(field)
+    if dmm:
+        about = FIELD_DESCS[int(dmm.group(1))]
+        field = field[dmm.end():]
     jm = FIELD_JS.match(field)
     if jm:
         js = parse_meta(jm.group(1))
@@ -306,6 +316,8 @@ def parse_field(field):
         sch = apply_field_js(sch, js)
     if default is not None:
         sch = {**sch, "default": default}
+    if about:
+        sch = {"description": about, **{k: v for k, v in sch.items() if k != "description"}}
     return nm, opt, sch
 
 # --- pass 1: collect declarations. Works for both the `## Name` + `type Name` style
@@ -333,7 +345,7 @@ def parse_decls(src):
             i += 1; continue
         dmatch = DECL_RE.match(s)
         if dmatch:
-            name, body, bdepth, field_js = dmatch.group(1), [], 0, None
+            name, body, bdepth, field_js, field_desc = dmatch.group(1), [], 0, None, None
             while i < n:
                 ln = src[i]; st = ln.strip()
                 # once the decl is balanced and non-empty, the next decl / metadata / blank /
@@ -347,6 +359,10 @@ def parse_decls(src):
                 if fj and body:                         # a field's own jsonschema attribute
                     field_js = (field_js + ', ' if field_js else '') + fj.group(1).strip()
                     i += 1; continue
+                fd = re.match(r'^/// description: ?(.*)$', st)
+                if fd and body:                         # a member's own description (#886)
+                    field_desc = fd.group(1).strip()
+                    i += 1; continue
                 if st == '' or st.startswith('///') or st.startswith('//'):
                     i += 1; continue                    # interior blank / param-/// / comment (bdepth>0)
                 code = re.sub(r'\s+//.*$', '', ln)
@@ -356,6 +372,14 @@ def parse_decls(src):
                                  f"followed by `{code.strip()}`, not a member; it would be dropped")
                     code = re.sub(r'^(\s*)', lambda m: f'{m.group(1)}@js{{ {field_js} }}@ ', code, count=1)
                     field_js = None
+                if field_desc is not None:
+                    # only a member takes it: a description above a union arm, a literal option or a
+                    # spread is not a property's, and stays unprojected as before
+                    bare = re.sub(r'^\s*@js\{.*?\}@\s*', '', code, count=1, flags=re.S)
+                    if re.match(r'^\s*(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\??\s*:', bare):
+                        FIELD_DESCS.append(field_desc)
+                        code = re.sub(r'^(\s*)', lambda m: f'{m.group(1)}@d{len(FIELD_DESCS) - 1}@ ', code, count=1)
+                    field_desc = None
                 body.append(code)
                 bdepth += code.count('{') + code.count('[') - code.count('}') - code.count(']')
                 i += 1
@@ -760,6 +784,23 @@ PROJ_MEMO = {}            # def name -> name to reference (itself when nothing i
 # open base (additionalProperties not false) keeps X open. A base that is not a record cannot be
 # merged into: that def stays as it was and is reported.
 FLAT_MEMO = {}
+def _merge_member(prev, new):
+    """A member both a base and its refinement declare. The same schema apart from its description
+    is one member, not a narrowing (#886): keep the refinement's description, else the base's.
+    Otherwise both constraints hold, allOf[base's, refinement's]."""
+    if prev is None or prev == new:
+        return new
+    strip = lambda x: {k: v for k, v in x.items() if k != "description"} if isinstance(x, dict) else x
+    if strip(prev) == strip(new):
+        return new if "description" in new else prev
+    # a real narrowing: both constraints hold. The description describes the member, not one
+    # branch, so it sits beside the allOf (the refinement's, else the base's), where a reader
+    # looking at the property finds it.
+    about = (new.get("description") if isinstance(new, dict) else None) or \
+            (prev.get("description") if isinstance(prev, dict) else None)
+    merged = {"allOf": [strip(prev), strip(new)]}
+    return {"description": about, **merged} if about else merged
+
 def flat_record(name, seen=()):
     if name in FLAT_MEMO: return FLAT_MEMO[name]
     d = defs.get(name) if name in defs else BASE_DEFS.get(name)   # a base may live in another bundle
@@ -773,7 +814,7 @@ def flat_record(name, seen=()):
             base = {"properties": {}, "required": [], "additionalProperties": True}
             for p in parts:                     # several bases: the union of their members
                 for k, v in p.get("properties", {}).items():
-                    base["properties"][k] = v if k not in base["properties"] or base["properties"][k] == v else {"allOf": [base["properties"][k], v]}
+                    base["properties"][k] = _merge_member(base["properties"].get(k), v)
                 base["required"] += [r for r in p.get("required", []) if r not in base["required"]]
                 if p.get("additionalProperties") is False: base["additionalProperties"] = False
         if len(REFINED[name]) == 1 and base is None and own == {"type": "object", "properties": {}, "additionalProperties": False}:
@@ -787,7 +828,7 @@ def flat_record(name, seen=()):
             FLAT_MEMO[name] = None; return None
         props = dict(base.get("properties", {}))
         for k, v in own.get("properties", {}).items():
-            props[k] = v if k not in props or props[k] == v else {"allOf": [props[k], v]}
+            props[k] = _merge_member(props.get(k), v)
         req = list(base.get("required", [])) + [r for r in own.get("required", []) if r not in base.get("required", [])]
         flat = {k: v for k, v in d.items() if k != "allOf"}
         flat["type"] = "object"

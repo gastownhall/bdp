@@ -2616,7 +2616,11 @@ mod tests {
         // 163 -> 164: `?sort=` carries the URL-encoded JSON of its `[SortKey]` array, as `?where=`
         // carries its `Filter`; a value that is not one faults `400` (#901): +1, counted, not yet
         // registered. The denominator is unchanged.
-        const OBLIGATIONS: usize = 164;
+        //
+        // 164 -> 165: BDP admits no exact-decimal type; a package declaring `decimal` or
+        // `decimal128` is refused when installed (#888): +1, counted, not yet registered. The
+        // denominator is unchanged.
+        const OBLIGATIONS: usize = 165;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

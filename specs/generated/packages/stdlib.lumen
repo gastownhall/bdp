@@ -61,6 +61,7 @@ fn query(
     /// description: The most resources in the reply itself; `0` sends none and always opens the channel.
     limit?: integer
   ) -> ResourcePage
+  /// returns.description: The first matching resources, and when more remain the channel holding them all.
 
 /// description: How a search matches — `lexical` (substring / full-text, the floor for any `search` service).
 type SearchMode is "lexical" | "semantic" | "hybrid"
@@ -103,6 +104,7 @@ fn search(
     /// extern.cli.short: n
     limit?:  integer
   ) -> [ SearchHit ]
+  /// returns.description: Up to `limit` hits, best first.
 
 /// description: One resource reached by a traversal, with the fewest hops from any root at which it was found.
 type GraphNode {
@@ -156,6 +158,7 @@ fn graph(
     /// extern.cli.flag: select
     select?:    selector
   ) -> Subgraph
+  /// returns.description: The `Subgraph` reached.
 
 /// description: One invocation inside a `batch` — the op to run and its `arguments`.
 type BatchItem {
@@ -188,6 +191,7 @@ command batch(
     /// description: `false` (the default) runs the items independently and best-effort.
     atomic: bool = false
   ) -> [ BatchResult ]
+  /// returns.description: One `BatchResult` per item, in item order, each carrying that item's own `Outcome`.
 
 /// description: The number of current resources in `scope` matching `where`.
 /// extern.cli.name: "count"
@@ -200,6 +204,7 @@ fn count(
     /// extern.cli.flag: where
     where?: QueryExpr
   ) -> integer
+  /// returns.description: The count.
 
 /// description: Miss-partitioned bulk point-read — resolve many refs within one scope against a single consistent snapshot.
 /// extern.cli.name: "show"
@@ -211,6 +216,7 @@ fn showMany(
     /// description: Projects each hit.
     select?: selector
   ) -> ShowManyResult
+  /// returns.description: A `ShowManyResult`: the hits, each tagged with the ref the caller passed, and the refs that did not resolve.
 
 /// description: The result of `showMany` — the hits, each tagged with the ref passed, and the refs that did not resolve.
 type ShowManyResult {
@@ -258,6 +264,7 @@ fn stale(
     /// description: Caps the result.
     limit?: integer
   ) -> [ Resource ]
+  /// returns.description: The stale resources, at most `limit` of them.
 
 /// description: Exact-content duplicate GROUPS — resources whose content (a declared `fields` set) is identical.
 /// extern.cli.name: "duplicates"
@@ -272,6 +279,7 @@ fn duplicates(
     /// description: Pre-filters the set.
     where?: QueryExpr
   ) -> [ DuplicateGroup ]
+  /// returns.description: The duplicate groups, each with at least two members.
 
 /// description: A set of resources sharing identical content.
 type DuplicateGroup {
@@ -304,6 +312,7 @@ fn similar(
     /// description: Caps the result.
     limit?: integer
   ) -> [ SimilarPair ]
+  /// returns.description: The similar pairs, best first.
 
 /// description: One scored pair of similar resources.
 type SimilarPair {
@@ -330,6 +339,7 @@ fn lint(
     /// description: Caps the result.
     limit?: integer
   ) -> [ LintResult ]
+  /// returns.description: One `LintResult` per resource with findings.
 
 /// description: One resource's lint findings — the resource and its list of issues (missing sections, warnings).
 type LintResult {
@@ -358,6 +368,7 @@ command deleteMany(
     /// description: State guard. Retire a target only if it satisfies this Filter; else that target is `blocked`.
     precondition?: Filter
   ) -> [ DeleteOutcome ]
+  /// returns.description: One `DeleteOutcome` per requested target, in request order.
 
 /// description: The fate of one requested target in [[stdlib.lumen#deleteMany]].
 type DeleteOutcome {
@@ -387,3 +398,4 @@ fn reflect(
     /// description: Filter to one refinement — BeadType (`"type"`) / Operation / Channel. Absent ⇒ all three.
     memberType?: "type" | "operation" | "channel"
   ) -> [ PackageMember ]
+  /// returns.description: Whole [[core.lumen#PackageMember]] beads.

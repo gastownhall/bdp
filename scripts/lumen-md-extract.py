@@ -149,10 +149,12 @@ def lower_doc_comments(text, where='source'):
     return '\n'.join(_rejoin_unprojected(out, where))
 
 
-# The generators have no slot yet for a description on a RETURN CLAUSE (`-> T` on its own
-# line) or on an option of a LITERAL UNION written one option per line. Lowering lifts those
-# doc comments out and rejoins the lines into the one-line shape the generators parse
-# (`) -> T`, `type E = "a" | "b"`). Keyed metadata there is an error, never dropped.
+# A RETURN CLAUSE (`-> T` on its own line) and an option of a LITERAL UNION written one option
+# per line are rejoined into the one-line shape the generators parse (`) -> T`,
+# `type E = "a" | "b"`). A return clause's description is kept: it follows the rejoined line as
+# `/// returns.description: …`, which lumen-to-callables reads as the return clause's `about`
+# (bdp#873, Core `Signature.returns`). A union option's description has no slot yet and is lifted
+# out. Keyed metadata on either is an error, never dropped.
 _OPT_RE = re.compile(r'^\s*(\|\s*)?"[^"]*"\s*$')
 
 
@@ -163,13 +165,17 @@ def _rejoin_unprojected(out, where):
         if s.startswith('->') or (_OPT_RE.match(line) and res and
                                  (res[-1].rstrip().endswith('=') or _OPT_RE.match(res[-1].split('=')[-1] or '')
                                   or res[-1].lstrip().startswith('type ') or res[-1].lstrip().startswith('///'))):
+            about = None
             while res and res[-1].lstrip().startswith('///'):
                 if not res[-1].lstrip().startswith('/// description:'):
                     raise LoweringError(f'{where}: metadata on a return clause or union option is not '
                                         f'projected yet: {res[-1].strip()!r}')
-                res.pop()
+                about = res.pop().lstrip()[len('/// description:'):].strip()
             if res and (s.startswith('->') or res[-1].lstrip().startswith('type ')):
                 res[-1] = res[-1].rstrip() + ' ' + s
+                if s.startswith('->') and about:
+                    indent = re.match(r'^\s*', res[-1]).group(0)
+                    res.append(f'{indent}/// returns.description: {about}')
                 continue
         res.append(line)
     return res

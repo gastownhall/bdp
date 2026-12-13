@@ -24,6 +24,12 @@
 # Core has no package resource to hang it on (#735). Keys outside the vocabulary, a `default` that
 # does not type-check against its parameter, or non-contiguous positional slots are errors.
 #
+# The catalog's names are its own, flat, and map onto Core's `Operation` / `Signature` when a
+# service loads an entry: `returns` (the success type, as Lumen text) is `Signature.success`,
+# `errors` is `Signature.failure`, `returnsAbout` is `Signature.returns.about`, and each
+# parameter is a `ParameterDeclaration`. `returns` stays a string because every catalog reader
+# takes it as one; nesting the return clause's text under it would break them all.
+#
 # Usage: lumen-to-callables.py SRC.lumen [OUT.json [SRC.lumen.md]]
 import re, sys, json, os, glob
 
@@ -336,8 +342,13 @@ while i < n:
         start = i
         body, bdepth = [], 0
         param_hints, pending, param_about, pending_about = {}, {}, {}, None
+        returns_about = None
         while i < n:
             ln = src[i]; st = ln.strip()
+            ra = re.match(r'^\s*/// returns\.description: ?(.*)$', ln)
+            if ra and body and bdepth <= 0:
+                # the return clause's description, which the extractor puts after `) -> T`
+                returns_about = ra.group(1).strip(); i += 1; continue
             ph = HINT_RE.match(ln)
             if ph and body:
                 pending[ph.group(1)] = (ph.group(2), i + 1); i += 1; continue
@@ -382,7 +393,8 @@ while i < n:
             op_hints['name'] = (json.dumps(cli_name), start + 1)
         ops.append({'markers': om.group(1), 'kind': om.group(2), 'name': op_name,
                     'desc': desc, 'cli': cli_name, 'path': path, 'body': body,
-                    'op_hints': op_hints, 'param_hints': param_hints, 'param_about': param_about})
+                    'op_hints': op_hints, 'param_hints': param_hints, 'param_about': param_about,
+                    'returns_about': returns_about})
         desc, cli_name, path_meta, op_hints = None, None, None, {}
         continue
     if s == '' or s.startswith('##') or re.match(r'^(?:abstract\s+)?type\s', s):
@@ -739,9 +751,38 @@ type_filter_flags = {t['type']: {f['flag'] for prop in t['properties']
                                  for f in prop.get('metadata', {}).get('extern', {}).get('cli', {}).get('filters', [])}
                      for t in type_hints}
 
+# Short flags count in `cli-flag-clash` too (#912): `-s` is one flag however it was declared.
+def own_shorts(op):
+    """The short flags an operation's command has: each parameter's `short` hint. Two parameters
+    with the same short fail the build."""
+    shorts = {}
+    for prm in op['params']:
+        raw = _hint(op, prm['name'], 'short')
+        if not raw:
+            continue
+        sh = hint_value('short', raw, f"operation {op['name']}")
+        if sh in shorts:
+            fail(f"operation {op['name']}: `-{sh}` comes from both `{shorts[sh]}` and `{prm['name']}`")
+        shorts[sh] = prm['name']
+    return shorts
+
+type_filter_shorts = {}
+for t in type_hints:
+    shorts = {}
+    for prop in t['properties']:
+        for f in prop.get('metadata', {}).get('extern', {}).get('cli', {}).get('filters', []):
+            if 'short' not in f:
+                continue
+            sh = str(f['short'])
+            if sh in shorts:
+                fail(f"type {t['type']}: filter short `-{sh}` is on both `--{shorts[sh]}` and `--{f['flag']}`")
+            shorts[sh] = f['flag']
+    type_filter_shorts[t['type']] = shorts
+
 modes = {}
 for op in ops:
     flags = own_flags(op)
+    shorts = own_shorts(op)
     stdin = [prm['name'] for prm in op['params'] if _hint(op, prm['name'], 'source')
              and hint_value('source', _hint(op, prm['name'], 'source'), op['name']).get('stdin')]
     if len(stdin) > 1:
@@ -756,6 +797,10 @@ for op in ops:
         clash = sorted(type_filter_flags.get(frm.rsplit('/', 1)[-1], set()) & set(flags))
         if clash:
             fail(f"operation {op['name']}: filter flags of `{frm}` clash with its own flags: {', '.join(clash)}")
+        tshorts = type_filter_shorts.get(frm.rsplit('/', 1)[-1], {})
+        for sh in sorted(set(tshorts) & set(shorts)):
+            fail(f"operation {op['name']}: `-{sh}` comes from both `{shorts[sh]}` and the filter "
+                 f"`--{tshorts[sh]}` of `{frm}`")
     if 'modeOf' in op['op_hints']:
         raw, line = op['op_hints']['modeOf']
         mo = hint_value('modeOf', raw, f"line {line}")
@@ -800,6 +845,9 @@ for op in ops:
         entry["returns"] = success
     if errors:
         entry["errors"] = errors
+    if op['returns_about']:
+        # the return clause's own description: Core's `Signature.returns.about` (bdp#873 Q2)
+        entry["returnsAbout"] = op['returns_about']
     if hints:
         entry["metadata"] = {"extern": {"cli": hints}}
     catalog["callables"].append(entry)

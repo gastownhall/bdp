@@ -464,7 +464,7 @@ type CliSelector {
 
 - [cli-hint-closed] An `extern.cli` key that none of these types declares fails the build, and so does a value of the wrong type.
 - [cli-filter-arm] A `CliFilter` with `arm: "compare"` names an `op`. On any other arm, `op` is absent. A filter on an arm that takes no value (`has`, `missing`) is a bool flag.
-- [cli-flag-clash] On one command, no flag comes from two places: a parameter (its flag, an alias or a `source.file`), a mode, a filter or a selector. A clash fails the build.
+- [cli-flag-clash] On one command, no flag comes from two places: a parameter (its flag, an alias or a `source.file`), a mode, a filter or a selector. This holds for short flags as well as long ones: a parameter's `short` and a filter's `short` are both the same `-x`. A clash fails the build.
 - [cli-mode-unique] No two operations claim the same `modeOf` flag on the same operation.
 - [cli-stdin-once] At most one parameter of an operation sets `source.stdin`.
 - [cli-selector-checked] Every `CliSelector.selector` is a valid Core `selector`, and its `include` and `omit` pointers name properties the type declares.
@@ -792,8 +792,8 @@ loss. Sidebar at §Open/deferred `ListCaps.sort`.
 **A-002 — `issues.delete` is a batch/collection custom method; BDP `delete` is per-id.** _Axis 3 (CLI
 shape). Severity: degrades (ergonomic). Disposition: stdlib `batch` + CLI facade._ beads 1.3.4
 `POST /v0/beads/issues:delete` deletes many ids in one call (`bd delete <id...>`, `--from-file`); BDP
-`delete` is single-id. Multi-id delete maps to stdlib `batch` over `delete`, and the `bdp delete` CLI can
-accept multiple ids and fan out. Cascade/dry-run parity (`bd delete --cascade/--dry-run`) is separately
+`delete` is single-id. Multi-id delete maps to stdlib `deleteMany`, one call for all the ids; the CLI never
+fans it out to one `delete` per id, and refuses the multi-id form on a scope without `deleteMany`. Cascade/dry-run parity (`bd delete --cascade/--dry-run`) is separately
 covered by the in-flight #515 delete-referential-integrity change. Resolved at stdlib/CLI level, not a core
 gap. _(Revisit in the stdlib phase.)_
 
