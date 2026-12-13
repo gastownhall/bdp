@@ -208,8 +208,9 @@ export async function runV02Provider(target, options = {}) {
     }
     throw new HarnessError("Read exceeded checker page bound");
   };
-  const opened = async (target, { check = () => {}, name = "stream", limit } = {}) => {
-    const first = decoded(await request(target));
+  // A first answer and the channel behind it, whether the answer came from a read or as a call's
+  // value (stdlib query's ResourcePage, stdlib.lumen#query: [query-result], [query-channel]).
+  const follow = async (first, { check = () => {}, name = "stream", limit } = {}) => {
     page(first, { finite: true, opening: true });
     for (const r of first.items) check(r);
     if (first.channel === undefined) {
@@ -223,6 +224,7 @@ export async function runV02Provider(target, options = {}) {
     const rest = await drain(first.channel, first.cursor, { check, name, limit });
     return { first, all: [...first.items, ...rest] };
   };
+  const opened = async (target, options) => follow(decoded(await request(target)), options);
   const enumerateQuery = (where, extra = {}) =>
     new URLSearchParams({
       ...extra,
@@ -266,22 +268,23 @@ export async function runV02Provider(target, options = {}) {
     safeCalls.add(v.callId);
     return v.outcome.value;
   };
-  const queryAll = (where, select) =>
-    collect(
-      (after) =>
-        invoke("query", {
+  // stdlib query answers its first resources and, when more remain, a channel holding them all
+  // (stdlib.lumen#query: [query-result], [query-channel]); the rest is pulled from the channel, so
+  // the query is sent once.
+  const queryAll = async (where, select) =>
+    (
+      await follow(
+        await invoke("query", {
           where,
           ...(select ? { select } : {}),
-          request: {
-            limit: Math.min(caps.core.enumerate?.maxLimit ?? 100, 100),
-            ...(after ? { after } : {}),
-          },
+          limit: Math.min(caps.core.enumerate?.maxLimit ?? 100, 100),
         }),
-      {
-        check: (r) => resource(r, { partial: !!select, revisionModel: caps.scope.revisionModel }),
-        name: "query",
-      },
-    );
+        {
+          check: (r) => resource(r, { partial: !!select, revisionModel: caps.scope.revisionModel }),
+          name: "query",
+        },
+      )
+    ).all;
   const hasStdlib = (name) => !!stdlib && Object.hasOwn(stdlib, name);
   const restricted = () => {
     requiredValue(resources, "inventory");
@@ -768,26 +771,47 @@ export async function runV02Provider(target, options = {}) {
       requiredValue(resources, "inventory");
       if (resources.length < 2)
         throw new NotRun("Two visible resources are needed for continuation");
-      const where = cond(guard()),
-        first = await invoke("query", { where, request: { limit: 1 } });
-      page(first);
-      requireThat(first.cursor && !first.head, "Query lost continuation");
-      const second = await invoke("query", { where, request: { limit: 1, after: first.cursor } });
+      const where = cond(guard());
+      // [query-result]: with more remaining than `limit`, the reply carries the channel and the
+      // cursor just past its items.
+      const first = await invoke("query", { where, limit: 1 });
+      page(first, { finite: true, opening: true });
       requireThat(
-        first.items[0].id.id !== second.items[0]?.id.id,
-        "Query cursor repeated its last item",
+        first.items.length === 1 && first.channel && typeof first.cursor === "string",
+        "A query with more than limit matches must answer a channel and a cursor",
       );
-      const bad = {
-        arguments: [
-          { name: "scope", value: null },
-          { name: "where", value: { kind: "all", of: [] } },
-          { name: "request", value: { limit: 1, after: first.cursor } },
-        ],
-        idempotencyKey: randomUUID(),
-      };
-      await fault(`${stdlibRoot}/query/-/call`, [400, 410], undefined, {
+      requireThat(first.head === undefined, "A query result does not carry head");
+      // [query-channel]: the channel continues from the cursor, and ends.
+      const rest = await drain(first.channel, first.cursor, { name: "query", limit: 1 });
+      requireThat(
+        rest.length > 0 && rest.every((r) => r.id.id !== first.items[0].id.id),
+        "The query channel repeated the reply's items",
+      );
+      // [query-fixed]: the channel holds the whole result from its first event, so a pull from the
+      // beginning delivers the reply's items again, at the same positions.
+      const again = await drain(first.channel, undefined, { name: "query" });
+      requireThat(
+        canonical(again.map((r) => r.id)) === canonical([...first.items, ...rest].map((r) => r.id)),
+        "A pull from the channel's beginning did not deliver the same result in the same order",
+      );
+      // [query-result]: `limit: 0` sends no resources and always opens the channel; a `limit`
+      // below 0 faults invalid-parameter on the call.
+      const none = await invoke("query", { where, limit: 0 });
+      page(none, { finite: true, opening: true });
+      requireThat(
+        none.items.length === 0 && none.channel && none.cursor === undefined,
+        "limit 0 must answer no items, a channel and no cursor",
+      );
+      await fault(`${stdlibRoot}/query/-/call`, [400], "invalid-parameter", {
         method: "POST",
-        body: bad,
+        body: {
+          arguments: [
+            { name: "scope", value: null },
+            { name: "where", value: where },
+            { name: "limit", value: -1 },
+          ],
+          idempotencyKey: randomUUID(),
+        },
       });
     },
     "stdlib.query-rejections": async () => {
@@ -942,7 +966,7 @@ export async function runV02Provider(target, options = {}) {
         request,
         decoded,
         fault,
-        stdlibRoot,
+        follow,
       });
     },
     "stdlib.search": async () => {
