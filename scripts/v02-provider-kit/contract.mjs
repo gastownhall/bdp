@@ -347,7 +347,10 @@ export function capabilities(value) {
   // core.lumen.md#ScopeCapabilities `maxRequestContext`: never below the 4096-byte floor (D.5).
   if (value.scope.maxRequestContext !== undefined) {
     integer(value.scope.maxRequestContext);
-    requireThat(value.scope.maxRequestContext >= 4096, "maxRequestContext is below the 4096-byte floor");
+    requireThat(
+      value.scope.maxRequestContext >= 4096,
+      "maxRequestContext is below the 4096-byte floor",
+    );
   }
   // ScopeCapabilities.aliases (AliasCaps) — presence signals the scope-root alias overlay.
   if (value.scope.aliases !== undefined)

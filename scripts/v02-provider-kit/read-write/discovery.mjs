@@ -121,7 +121,14 @@ export const coreObligations = [
       booleans(caps.core.show, ["selector"], "ShowCaps");
       closedRecord(
         caps.scope,
-        ["storageClasses", "revisionModel", "idModel", "aliases", "bodyFormSpill", "maxRequestContext"],
+        [
+          "storageClasses",
+          "revisionModel",
+          "idModel",
+          "aliases",
+          "bodyFormSpill",
+          "maxRequestContext",
+        ],
         ["storageClasses", "revisionModel", "idModel"],
         "ScopeCapabilities",
       );
