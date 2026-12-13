@@ -21,7 +21,7 @@ a903987c586fabc2	tested	-	core.create.closed,core.put.round-trip,core.patch.read
 9bfb21bc7c8be349	tested	-	core.delete.tombstone,core.versions.pinned	-	A TOMBSTONE — the final revision [[core.lumen#delete]] mints — carries `retired:
 dedd6b1868a07318	partial	3	core.projection	nested partial members untested	`id` and `type` are present on every `ProjectedResource`; a `selector` never dro
 df3483ca4bd35fee	needs	3	-	package mounting under sys/packages	Two first path segments are reserved — `bdp` (the protocol's own fixed routes an
-dd36f9d965d6d98d	needs	1	-	writes under sys/ and bdp/ refused (#836)	WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT. A `create`, `put`, `patch` 
+dd36f9d965d6d98d	partial	1	core.write.reserved-roots	import's per-record refusal of an unsanctioned reserved-root record untested (group 4 import PR)	WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT. A `create`, `put`, `patch` 
 b1824d91c3e4f7f9	needs	2	-	the /-/ fence on the raw path	A bare `-` segment is reserved everywhere as the ACTION FENCE: in any path the s
 2265ef8250d1963d	needs	2	-	a pinned authority stays frozen	The pair (authority, type) fully qualifies a type. `authority.rev` MAY pin the d
 450d24fbd4f7afe6	needs	3	-	authority on an unversioned scope	`Authority` is a `ResourceRef`, so it FOLLOWS THE SCOPE'S REVISION MODEL: under 

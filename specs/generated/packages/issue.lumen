@@ -99,6 +99,9 @@ type Issue is Bead {
   /// description: Computed: the create actor, projected from provenance; never authored.
   computed createdBy: text,
 
+  /// description: Computed: the current revision's `provenance.committedAt`, the last-write time; never authored.
+  computed updatedAt: Timestamp,
+
   /// description: Read-only: the session that closed the issue.
   readonly closedBySession:  text,
 
