@@ -322,8 +322,10 @@ mechanism fits `update`'s patch, not `put`'s whole-rep replace; for a CAS'd whol
 use `update --replace-properties {…} --expect-property …`. The guards are **prepended**, so
 they compose with every modifier and are not subject to the whole-tree exclusivity.
 
-**Edge sugar.** A type's `cli.edge` hints render as repeatable create flags that also invoke an
-edge op (e.g. `--blocks <ref>` / `--blocked-by <ref>` → an `issue/dep/add` with `type: Blocks`).
+**Edge sugar is not a hint yet.** bd's create takes repeatable flags that also invoke an edge
+operation (`--blocks <ref>` / `--blocked-by <ref>` → an `issue/dep/add` with `type: Blocks`).
+§6.1 declares no hint for it, so no package projects these flags: a client that offers them
+hard-codes them. Adding an edge hint to the vocabulary is open.
 
 **Relationship field names.** `rel<F, T>` is `{ source, target }` (core.lumen) — so edge ops
 take `source`/`target` and a `Dependency`'s JSON carries `body.source`/`body.target`. (Not
@@ -385,7 +387,9 @@ type CliMode {
 type CliParameterHints {
   ---: Read from this positional slot, counted from 0, instead of a flag.
   positional?: integer,
-  ---: The long flag. Absent means the parameter's name in kebab case.
+  ---: |
+    The long flag. Absent means the parameter's name in kebab case. Naming one of the universal
+    flags (§2) binds the parameter to it instead (`cli-universal-bind`).
   flag?:       CliFlagName,
   ---: More long flags for the same value, such as `--body` for `--description`.
   aliases?:    [ CliFlagName ],
@@ -464,7 +468,8 @@ type CliSelector {
 
 - [cli-hint-closed] An `extern.cli` key that none of these types declares fails the build, and so does a value of the wrong type.
 - [cli-filter-arm] A `CliFilter` with `arm: "compare"` names an `op`. On any other arm, `op` is absent. A filter on an arm that takes no value (`has`, `missing`) is a bool flag.
-- [cli-flag-clash] On one command, no flag comes from two places: a parameter (its flag, an alias or a `source.file`), a mode, a filter or a selector. This holds for short flags as well as long ones: a parameter's `short` and a filter's `short` are both the same `-x`. A clash fails the build.
+- [cli-flag-clash] On one command, no flag comes from two places: a parameter (its flag, an alias or a `source.file`), a mode, a filter, a selector, or the universal flags of §2. This holds for short flags as well as long ones: a parameter's `short` and a filter's `short` are both the same `-x`. A clash fails the build. A package never declares a universal flag, however the flag would arise: a derived parameter name (`scope` is `--scope`), an alias, a `source.file`, a mode, a filter or a selector. (Donna, 2026-12-13, vetting `extern.cli` against Restish, donnabox/lumen#108.)
+- [cli-universal-bind] A parameter that means what a universal flag means binds to it by naming it in an explicit `flag` hint: `stdlib/query`'s `select` sets `flag: select`, so the universal `--select` fills it. A bound parameter has no flag of its own, and two parameters of one operation never bind the same universal flag. Only an explicit `flag` binds: a derived name that matches a universal flag fails the build (`cli-flag-clash`).
 - [cli-mode-unique] No two operations claim the same `modeOf` flag on the same operation.
 - [cli-stdin-once] At most one parameter of an operation sets `source.stdin`.
 - [cli-selector-checked] Every `CliSelector.selector` is a valid Core `selector`, and its `include` and `omit` pointers name properties the type declares.
@@ -504,6 +509,11 @@ module issue {
 - [cli-command-derived] An operation's command is its path without the package, each segment lowered to a dashed word, unless `extern.cli.name` gives one. Two operations with the same command fail the build.
 - [cli-mode-no-command] An operation with `modeOf` has no command of its own. It is reached only through its flag, and giving it a `name` as well fails the build.
 - [cli-positional-rest] An array parameter in the last positional slot takes the rest of the positional arguments: `show a b c` sends `refs: ["a", "b", "c"]`. Positional slots are contiguous from 0.
+- [cli-array-spelling] An array-typed parameter or property is written in two ways, which combine:
+  - **Comma-separated in one argument:** a flag value, or a positional slot that is not the last, splits on commas. `--labels a,b` sends `["a", "b"]`.
+  - **A repeated flag appends:** `--labels a --labels b,c` sends `["a", "b", "c"]`, in order.
+
+  The last positional slot takes the rest of the arguments (`cli-positional-rest`), and each one may be comma-separated too. A value that contains a comma is written in double quotes, CSV style: `--labels '"a,b",c'` sends `["a,b", "c"]`. (Decided 2026-12-13, donnabox/lumen#108: asdesired uses both spellings, and bd's flag library accepts both.)
 - [cli-own-flags] An operation's own flags come from its parameters, except a filter `where`. A parameter that is not positional and has no `source` has a flag, spelled by its `flag` hint or its dashed name. A positional parameter, or one with a `source`, has a flag only when its `flag` hint names one: `create --title` beside the title positional, `--description` beside `--body-file`. Each alias and each `source.file` adds one more. `cli-flag-clash` is checked against these, plus the operation's filter and selector flags, plus the flags of the modes that target it.
 
 ## 7. Introspection — `scope`, `type`, `pack`

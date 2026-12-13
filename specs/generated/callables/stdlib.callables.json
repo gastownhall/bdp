@@ -13,7 +13,14 @@
           "name": "scope",
           "type": "Scope",
           "required": true,
-          "about": "Where to look."
+          "about": "Where to look.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "scope"
+              }
+            }
+          }
         },
         {
           "name": "where",
@@ -31,7 +38,14 @@
           "name": "select",
           "type": "selector",
           "required": false,
-          "about": "Projects each resource."
+          "about": "Projects each resource.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "select"
+              }
+            }
+          }
         },
         {
           "name": "limit",
@@ -62,7 +76,14 @@
         {
           "name": "scope",
           "type": "Scope",
-          "required": true
+          "required": true,
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "scope"
+              }
+            }
+          }
         },
         {
           "name": "text",
@@ -271,7 +292,14 @@
           "name": "scope",
           "type": "Scope",
           "required": true,
-          "about": "Where to count."
+          "about": "Where to count.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "scope"
+              }
+            }
+          }
         },
         {
           "name": "where",
@@ -316,7 +344,14 @@
           "name": "select",
           "type": "selector",
           "required": false,
-          "about": "Projects each hit."
+          "about": "Projects each hit.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "select"
+              }
+            }
+          }
         }
       ],
       "returns": "ShowManyResult",
@@ -523,7 +558,14 @@
           "name": "ifRevision",
           "type": "Rev",
           "required": false,
-          "about": "Revision guard; SINGLE-ref only (faults `400` when `len(refs) ≠ 1`)."
+          "about": "Revision guard; SINGLE-ref only (faults `400` when `len(refs) ≠ 1`).",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "flag": "if-revision"
+              }
+            }
+          }
         },
         {
           "name": "precondition",

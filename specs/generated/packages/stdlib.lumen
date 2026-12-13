@@ -47,6 +47,7 @@ type QueryExpr is union {
 /// bdp.path: stdlib/query
 fn query(
     /// description: Where to look.
+    /// extern.cli.flag: scope
     scope: Scope,
 
     /// description: The predicate.
@@ -56,6 +57,7 @@ fn query(
     sort?: [ SortKey ],
 
     /// description: Projects each resource.
+    /// extern.cli.flag: select
     select?: selector,
 
     /// description: The most resources in the reply itself; `0` sends none and always opens the channel.
@@ -82,6 +84,7 @@ type SearchHit {
 /// extern.cli.name: "search"
 /// bdp.path: stdlib/search
 fn search(
+    /// extern.cli.flag: scope
     scope:   Scope,
 
     /// description: What to search for (positional).
@@ -198,6 +201,7 @@ command batch(
 /// bdp.path: stdlib/count
 fn count(
     /// description: Where to count.
+    /// extern.cli.flag: scope
     scope:  Scope,
 
     /// description: The predicate (`--where`).
@@ -214,6 +218,7 @@ fn showMany(
     refs:    [ ref<any> ],
 
     /// description: Projects each hit.
+    /// extern.cli.flag: select
     select?: selector
   ) -> ShowManyResult
   /// returns.description: A `ShowManyResult`: the hits, each tagged with the ref the caller passed, and the refs that did not resolve.
@@ -363,6 +368,7 @@ command deleteMany(
     dryRun:       bool = false,
 
     /// description: Revision guard; SINGLE-ref only (faults `400` when `len(refs) ≠ 1`).
+    /// extern.cli.flag: if-revision
     ifRevision?:   Rev,
 
     /// description: State guard. Retire a target only if it satisfies this Filter; else that target is `blocked`.

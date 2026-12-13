@@ -267,6 +267,7 @@ The full query — `enumerate`'s rich sibling. The current resources in `scope` 
 ---bdp.path: stdlib/query
 fn query(
     ---: Where to look.
+    ---extern.cli.flag: scope
     scope: Scope,
 
     ---: The predicate.
@@ -276,6 +277,7 @@ fn query(
     sort?: [ SortKey ],
 
     ---: Projects each resource.
+    ---extern.cli.flag: select
     select?: selector,
 
     ---: The most resources in the reply itself; `0` sends none and always opens the channel.
@@ -414,6 +416,7 @@ Ranked text search over resource bodies in `scope` — the matches for `text`, b
 ---extern.cli.name: "search"
 ---bdp.path: stdlib/search
 fn search(
+    ---extern.cli.flag: scope
     scope:   Scope,
 
     ---: What to search for (positional).
@@ -685,6 +688,7 @@ The number of current resources in `scope` matching `where` — the aggregate re
 ---bdp.path: stdlib/count
 fn count(
     ---: Where to count.
+    ---extern.cli.flag: scope
     scope:  Scope,
 
     ---: The predicate (`--where`).
@@ -724,6 +728,7 @@ fn showMany(
     refs:    [ ref<any> ],
 
     ---: Projects each hit.
+    ---extern.cli.flag: select
     select?: selector
   )
   ---: |
@@ -1092,6 +1097,7 @@ command deleteMany(
     dryRun:       bool = false,
 
     ---: Revision guard; SINGLE-ref only (faults `400` when `len(refs) ≠ 1`).
+    ---extern.cli.flag: if-revision
     ifRevision?:   Rev,
 
     ---: |

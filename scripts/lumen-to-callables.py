@@ -151,6 +151,32 @@ LOCAL_NAME_RE = re.compile(r'[A-Za-z_]\w*')
 FLAG_RE = re.compile(r'[a-z0-9][a-z0-9-]*')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+# The client's universal flags, read from the table in bdp-cli.lumen.md §2, so the spec stays the
+# one list. No package flag may take one, long or short (`cli-flag-clash`, E2: Donna 2026-12-13,
+# donnabox/lumen#108).
+def _universal_flags():
+    text = open(os.path.join(ROOT, 'specs/src/bdp-cli.lumen.md'), encoding='utf-8').read()
+    m = re.search(r'^## 2\. Universal flags.*?(?=^## )', text, re.S | re.M)
+    if not m:
+        raise SystemExit("lumen-to-callables: bdp-cli.lumen.md has no `## 2. Universal flags` section")
+    longs, shorts = set(), set()
+    for row in m.group(0).split('\n'):
+        if row.startswith('| `-'):
+            cell = row.split('|')[1]
+            longs.update(re.findall(r'`--([a-z0-9][a-z0-9-]*)', cell))
+            shorts.update(re.findall(r'`-([A-Za-z])\b', cell))
+    if not longs:
+        raise SystemExit("lumen-to-callables: found no flags in bdp-cli.lumen.md §2's table")
+    return longs, shorts
+UNIVERSAL_FLAGS, UNIVERSAL_SHORTS = _universal_flags()
+
+def reserved(flag, where, short=False):
+    """A flag a package declares must not be one of the client's universal flags (§2)."""
+    if short and str(flag) in UNIVERSAL_SHORTS:
+        fail(f"{where}: `-{flag}` is a universal flag (bdp-cli §2); a package may not declare it")
+    if not short and flag in UNIVERSAL_FLAGS:
+        fail(f"{where}: `--{flag}` is a universal flag (bdp-cli §2); a package may not declare it")
+
 # Named types a `default` is typed against: this source first, then the committed packages, then
 # Core (each bare: the extract has lowered module qualifiers away).
 TYPEDEFS = {}
@@ -494,6 +520,9 @@ def property_filters(raw, where):
         f = flow_map(item, where, {'flag', 'arm', 'op', 'short'}, ('flag', 'arm'))
         if not isinstance(f['flag'], str) or not FLAG_RE.fullmatch(f['flag']):
             fail(f"{where}: filter flag `{f['flag']}` must be a bare long name")
+        reserved(f['flag'], f"{where}: filter")
+        if 'short' in f:
+            reserved(f['short'], f"{where}: filter `{f['flag']}`", short=True)
         if f['arm'] not in arms:
             fail(f"{where}: filter `{f['flag']}`: `{f['arm']}` is not a Core condition kind (one of {sorted(arms)})")
         if f['arm'] == 'compare' and 'op' not in f:
@@ -532,9 +561,16 @@ def param_block(owner, hinted, types, kind):
                 bad = [a for a in h[key] if not FLAG_RE.fullmatch(a)]
                 if bad or not h[key]:
                     fail(f"line {line}: a {kind}'s `aliases` are bare long flag names, got `{raw}`")
+                for a in h[key]:
+                    reserved(a, f"line {line}")
                 continue
             h[key] = (typed_default(raw, types[pname], f"line {line}") if key == 'default'
                       else hint_value(key, raw, f"line {line}"))
+            if key == 'flag' and kind == 'property':
+                # a parameter's flag is checked in `own_flags`, where it may bind a universal flag
+                reserved(unquote(h[key]) if isinstance(h[key], str) else h[key], f"line {line}")
+            if key == 'short':
+                reserved(h[key], f"line {line}", short=True)
             if key == 'positional':
                 slots.append(h[key])
         ps[pname] = h
@@ -592,6 +628,7 @@ def type_selectors(raw, where, tname, fields, taken):
         flag, sel = it['flag'], it['selector']
         if not isinstance(flag, str) or not FLAG_RE.fullmatch(flag):
             fail(f"{where}: selector flag `{flag}` must be a bare long name")
+        reserved(flag, f"{where}: selector")
         if flag in taken:
             fail(f"{where}: selector flag `--{flag}` clashes with `--{flag}` from {taken[flag]}")
         taken[flag] = 'a selector'
@@ -779,7 +816,7 @@ def own_flags(op):
     """The long flags an operation's command has (bdp-cli `cli-own-flags`): each parameter that is not
     positional and not filled from a source, by its `flag` or its dashed name; a positional or source
     parameter only by an explicit `flag`; each alias and `source.file`. A filter `where` has none."""
-    flags = {}
+    flags, bound = {}, {}
     for prm in op['params']:
         n = prm['name']
         src_raw, filt = _hint(op, n, 'source'), _hint(op, n, 'filters')
@@ -791,6 +828,7 @@ def own_flags(op):
         if src_raw:
             f = hint_value('source', src_raw, f"operation {op['name']}").get('file')
             if f:
+                reserved(f, f"operation {op['name']}: `source.file` on `{n}`")
                 if f in flags:
                     fail(f"operation {op['name']}: `source.file: {f}` on `{n}` clashes with `--{f}` "
                          f"(from `{flags[f]}`)")
@@ -801,9 +839,19 @@ def own_flags(op):
             names = [unquote(explicit)] if explicit else []
         else:
             names = [unquote(explicit or dashed(n))]
+        # A parameter that means what a universal flag means binds to it by naming it in an explicit
+        # `flag` hint (`cli-universal-bind`): `query`'s `select` is the universal `--select`. It then
+        # has no flag of its own. A derived name that hits a universal flag still fails.
+        if explicit and unquote(explicit) in UNIVERSAL_FLAGS:
+            u = unquote(explicit)
+            if u in bound:
+                fail(f"operation {op['name']}: `{bound[u]}` and `{n}` both bind the universal `--{u}`")
+            bound[u] = n
+            names = []
         al = _hint(op, n, 'aliases')
         names += hint_value('aliases', al, f"operation {op['name']}") if al else []
         for f in names:
+            reserved(f, f"operation {op['name']}: parameter `{n}`")
             if f in flags:
                 fail(f"operation {op['name']}: `--{f}` comes from both `{flags[f]}` and `{n}`")
             flags[f] = n
@@ -885,6 +933,7 @@ for op in ops:
         mo = hint_value('modeOf', raw, f"line {line}")
         if op['cli']:
             fail(f"operation {op['name']}: a `modeOf` operation has no command of its own; drop `extern.cli.name`")
+        reserved(mo['flag'], f"operation {op['name']}: mode")
         target = by_path.get(mo['of'])
         if not target:
             fail(f"operation {op['name']}: `modeOf.of: {mo['of']}` names no operation in this source")

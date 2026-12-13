@@ -11,6 +11,18 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **CLI hints: universal flags are reserved, and arrays have one spelling (bdp-cli §6.1, §6.2).**
+  Ruled 2026-12-13 after vetting `extern.cli` against Restish, a generic CLI for OpenAPI APIs
+  (donnabox/lumen#108). `cli-flag-clash` now covers §2's universal flags: a package never declares
+  `--scope`, `--select`, `--if-revision` or the rest, however the flag would arise, and
+  `lumen-to-callables` fails the build if one does. New `cli-universal-bind`: a parameter that means
+  what a universal flag means binds to it with an explicit `flag` hint. Eight `stdlib` parameters do
+  this: `scope` on `query`, `search` and `count`, `select` on `query`, `search`, `graph` and
+  `showMany`, and `ifRevision` on `deleteMany`, so the `stdlib` catalog gains their `flag` hints.
+  New `cli-array-spelling`: an array is comma-separated in one argument, and a repeated flag
+  appends. The stale `cli.edge` paragraph now says edge sugar is not a hint yet. No wire, schema or
+  Core change.
+
 - **Core's requirements carry stable ids (#756).** Each of the 165 requirements the gate counts is
   now an `[id] Title` heading under its declaration's `Requirements` section, the form the packages
   already use (for example id `rev-opaque`, titled "A `Rev` is compared for equality only"). The id is the

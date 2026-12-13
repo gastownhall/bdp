@@ -1075,3 +1075,80 @@ test("every committed issue type word has a catalog type refining Issue", () => 
   assert.equal(subtypes.length, 13);
   assert.equal(catalog.types.find((t) => t.type === "Issue").refines, "Bead");
 });
+
+// E2 (Donna, 2026-12-13; donnabox/lumen#108): the client's universal flags (bdp-cli §2) join
+// `cli-flag-clash`. A flag a package declares may not be one, however it was declared. A parameter
+// that means what a universal flag means binds to it with an explicit `flag` hint
+// (`cli-universal-bind`).
+test("a parameter binds a universal flag with an explicit flag hint", () => {
+  const { r, catalog } = runModules(
+    "/// description: Q.\noperation p.find(\n  /// extern.cli.flag: select\n  select?: string,\n  /// extern.cli.flag: scope\n  scope?: string\n) -> any\n",
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(paramHints(catalog.callables[0]), {
+    select: { flag: "select" },
+    scope: { flag: "scope" },
+  });
+});
+
+for (const [label, source, message] of [
+  [
+    "a parameter whose derived flag is a universal flag",
+    "/// description: Q.\noperation p.find(\n  scope?: string\n) -> any\n",
+    /`--scope` is a universal flag/,
+  ],
+  [
+    "a dashed derived name that is a universal flag",
+    "/// description: Q.\noperation p.find(\n  outputMode?: string\n) -> any\n",
+    /`--output-mode` is a universal flag/,
+  ],
+  [
+    "an alias that is a universal flag",
+    "/// description: Q.\noperation p.find(\n  /// extern.cli.aliases: [omit]\n  drop?: string\n) -> any\n",
+    /`--omit` is a universal flag/,
+  ],
+  [
+    "a source file flag that is a universal flag",
+    '/// description: Q.\noperation p.find(\n  /// extern.cli.source: { file: "include" }\n  body: string\n) -> any\n',
+    /`--include` is a universal flag/,
+  ],
+  [
+    "two parameters binding one universal flag",
+    "/// description: Q.\noperation p.find(\n  /// extern.cli.flag: select\n  a?: string,\n  /// extern.cli.flag: select\n  b?: string\n) -> any\n",
+    /both bind the universal `--select`/,
+  ],
+]) {
+  test(`the generator refuses ${label}`, () => {
+    const { r } = runModules(source);
+    assert.notEqual(r.status, 0, `${label} was accepted`);
+    assert.match(r.stderr, message);
+  });
+}
+
+for (const [label, hint, message] of [
+  [
+    "a selector flag that is a universal flag",
+    '/// extern.cli.selectors: [ { flag: "expand", selector: { include: [/title] } } ]',
+    /`--expand` is a universal flag/,
+  ],
+]) {
+  test(`the generator refuses ${label}`, () => {
+    const { r } = runModules(selType(hint));
+    assert.notEqual(r.status, 0, `${label} was accepted`);
+    assert.match(r.stderr, message);
+  });
+}
+
+test("the generator refuses a mode flag that is a universal flag", () => {
+  const r = run(g(mode("principal")));
+  assert.notEqual(r.status, 0, "a universal mode flag was accepted");
+  assert.match(r.stderr, /`--principal` is a universal flag/);
+});
+
+test("the universal flags come from bdp-cli §2's table", () => {
+  const src = readFileSync(path.join(path.dirname(generator), "..", "specs/src/bdp-cli.lumen.md"), "utf8");
+  const section = src.split(/^## 2\. Universal flags/m)[1].split(/^## /m)[0];
+  for (const f of ["scope", "principal", "select", "include", "omit", "expand", "output-mode", "if-revision"]) {
+    assert.match(section, new RegExp("`--" + f + "\\b"), `§2 lost --${f}`);
+  }
+});
