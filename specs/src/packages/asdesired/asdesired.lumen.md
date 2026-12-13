@@ -91,6 +91,31 @@ A type may name its own `create`, `update` and `delete` operations. That operati
 - **`stdlib/query` loses `all`.** It lifted `query`'s hiding of closed issues; with nothing hidden there is nothing to lift. bd still accepts `--all` and the `--include-*` flags (`--include-templates`, `--include-gates`, `--include-infra`) on the list commands that had them. They are client switches, not parameters: each turns the default filter, or the part of it that it names, back off. With the filter off by default they change nothing, so old scripts keep working.
 - **`graph`'s `--all` and `--open`** are left to the dependency pass (*Open design work*, item 5).
 
+### One command, one round trip (#742)
+
+Donna, 2026-12-12: the rule binds this design, the Stage 2 work, and not bd's old v0 path, where `getContext` and the read-before-write come from. **Each bd command sends exactly one request to the service.** The one other read is the operation descriptor, and only when bd's cached copy is cold. The design meets the rule this way:
+
+- **No context call.** bd caches the descriptor (*Before the first operation*). Type words, the type registrations (*Type-owned writes*), the default filter and the filter flags all come from that cache, so `bd create bug …` and `--default-filter` cost no request of their own.
+- **No read before a write.** A guard travels with the write (`ifRevision`, `precondition`, `issue/update`'s `ifStatus` and `ifAssignee`), and the service refuses a write that fails it. bd never reads to check first.
+- **Many ids, one call.** Every command that takes several ids sends them all in one call: `show`, `update`, `delete`, `close`, `reopen`, `defer`, `label add`. The service dispatches per id (*Type-owned writes*); the client never fans out.
+- **A read gathers what it prints.** `stdlib/show` with `expand` answers the comments and dependents in the same call, in text mode as in `--json`, and `show --current` is answered by the service.
+- **A write answers what bd prints.** `create`, `close`, `priority`, `note` and the other issue writes answer the representation. `UpdateOutcome` now carries the resource after the change, as Core's `patch` answers it, so `bd update --json` needs no second read.
+- **Output follows the answer.** Where bd prints more today than the operation answers (the target's title after `label add`, `comment` or `tag`), bd prints what the answer holds rather than reading again. This settles gastownhall/bdp#813's group 3 ("may a command make a second read?") for this design: no.
+- **Modes stay one call.** `bd ready --claim` calls `issue/claim-next` instead of `issue/ready`, not as well as.
+
+**The one exception, open:** `bd edit` is interactive. It reads the value, opens the editor, and writes the result: a read before the human and a write after, guarded by `ifRevision`. `issue/edit` as declared can't carry the edited value (the council, 2026-12-12), so `bd edit` becomes a client workflow over `stdlib/show` and `issue/update`, at two requests. Still open item 8.
+
+### Facade names (#739)
+
+Donna, 2026-12-12: this design settles the names of the generic family, by bdp-cli §6.2's rule (the path's last segment is the name, and the package prefix qualifies): **`stdlib/show`, `stdlib/create`, `stdlib/update` and `stdlib/delete`**, each taking one ref or many. When this design lands, the rest follows:
+- stdlib's `showMany` and `deleteMany` take these paths;
+- bdp-cli's `getMany` and `deleteResource` (A-002, B.2–B.4) follow;
+- issue.lumen's promised `updateResource` and `createResource` follow;
+- the Core prose at L375–377 follows;
+- the catalogs regenerate.
+
+bd looks an operation up by package and name, never by bare name, because `create` and `update` exist in both `stdlib` and `issue`. That change is in donnabox/beads, into `stage2/bd-connect`.
+
 ### Still open
 
 1. **The override flag.** Its name, and whether one filter per type is enough: today `list` and `query` hide different things, so one filter makes `bd query --default-filter` also hide templates and gates. Also the name of the setting that turns it on.
@@ -100,6 +125,7 @@ A type may name its own `create`, `update` and `delete` operations. That operati
 5. **The CLI hint for type dispatch** (call it G5). Its spelling, to add to bdp-cli §6.1 and the callables generator together. The playtest `bd` and the corpus on donnabox/beads#392 learn it at the same time; until then their `create` and `update` cases still describe the pre-12-12 signatures.
 6. **Creating several issues from a file.** `issue/create`'s `file` (one issue per `##` heading) answers one `rep`, and a remote service can't read a client's file. It wants a bulk form that takes the parsed records and answers every result; that waits on Rachel's batch design, like `createGraph`.
 7. **Moves out of `stdlib`** the council found (2026-12-12): `show.current`, `graph`'s lifecycle flags, `link`'s `DependencyType`, `dep/relate`, `children`'s parent-child relation, `lint` and `types.sections`, export's and import's bd policies, and `search`'s sort names. Each is issue meaning in a generic operation. They go with the dependency pass, which settles which relationships are generic.
+8. **`bd edit` and the round-trip rule.** Two requests around the editor (*One command, one round trip*). Either that is accepted as the interactive exception, or `edit` goes.
 
 ## How to read a section
 
@@ -776,7 +802,7 @@ The answer is one `UpdateOutcome` per ref, in the order given. It is best-effort
 
 ##### `UpdateOutcome`
 
-What `stdlib.update` answers for each id. `not-found` is spelled as in `DeleteOutcome`, and a retired target is `not-found` with `reason: "retired"`. #820 also had `would-update`, for a dry run; it comes back when `--dry-run` is decided.
+What `stdlib.update` answers for each id. An `updated` outcome carries the resource after the change, as Core's `patch` answers it, so a client prints it without a second read (*One command, one round trip*). `not-found` is spelled as in `DeleteOutcome`, and a retired target is `not-found` with `reason: "retired"`. #820 also had `would-update`, for a dry run; it comes back when `--dry-run` is decided.
 
 - `status` — `updated` (the change is applied, or it changed nothing and minted no revision), `not-found` (absent, or retired), `blocked` (a guard refused it: `ifRevision`, `precondition`, or a type's own guard such as `issue/update`'s `--if-status` and `--if-assignee`), or `failed` (the write faulted for this id, and `problem` says how).
 
@@ -791,6 +817,9 @@ type stdlib.UpdateOutcome = {
 
   ---: The id's revision after the call, when `updated`.
   rev?: Rev,
+
+  ---: The resource after the change, when `updated`, as Core's `patch` answers it.
+  resource?: rep<any>,
 
   ---: Why, when `blocked` (for example `precondition-failed`) or `not-found` (`retired` for a tombstone).
   reason?: string,

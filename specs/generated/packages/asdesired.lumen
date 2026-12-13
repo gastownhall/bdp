@@ -175,6 +175,9 @@ type UpdateOutcome = {
   /// description: The id's revision after the call, when `updated`.
   rev?: Rev,
 
+  /// description: The resource after the change, when `updated`, as Core's `patch` answers it.
+  resource?: rep<any>,
+
   /// description: Why, when `blocked` (for example `precondition-failed`) or `not-found` (`retired` for a tombstone).
   reason?: string,
 

@@ -105,6 +105,10 @@
           "description": "The id's revision after the call, when `updated`.",
           "$ref": "core.schema.json#/$defs/Rev"
         },
+        "resource": {
+          "description": "The resource after the change, when `updated`, as Core's `patch` answers it.",
+          "$ref": "core.schema.json#/$defs/rep"
+        },
         "reason": {
           "description": "Why, when `blocked` (for example `precondition-failed`) or `not-found` (`retired` for a tombstone).",
           "type": "string"
