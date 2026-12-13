@@ -186,7 +186,7 @@ type Issue is Bead {
 
 **The lifecycle.** The canonical closed signal is `closedAt` being set, not the free `status` string: an issue is open exactly when `closedAt` is null (and it is not deferred). The lifecycle verbs own the transitions, never a raw patch. `claimIssue` sets `status` and a lease (and `startedAt`); `closeIssue` and `reopenIssue` write the `closedAt` / `closeReason` / `closedBySession` bundle. `createdAt` lives on `Resource`, not here.
 
-A done status therefore needs its close bundle: an issue whose `status` is a done status must have `closedAt` set ([[#issue-done-status-requires-closed-at]]). A raw `patch` that would leave a done status with no `closedAt` is refused, and `closeIssue` is the operation to use. A patch that writes `status` and `closedAt` together is accepted and closes the issue without `closeIssue`'s checks; that residual is accepted for 0.2.3, and closing it waits on making the bundle `readonly` (#744).
+A closed issue therefore needs its close bundle: an issue whose `status` is `closed` must have `closedAt` set ([[#issue-closed-requires-closed-at]]). A write that would leave `closed` with no `closedAt` is refused, and `closeIssue` is the operation to use. A patch that writes `status` and `closedAt` together is accepted and closes the issue without `closeIssue`'s checks; that residual is accepted for 0.2.3, and closing it waits on making the bundle `readonly` (#744).
 
 > **Todo** — route the generic `update` through a `stdlib` `updateResource` facade, so that `bd update --status <done>` delegates to the lifecycle verbs, together with the symmetric `createResource` (tracked for RC4).
 
@@ -210,9 +210,9 @@ The blocked facts (`isBlocked`, `blockedByCount`) are COMPUTED from the Dependen
 
 Labels and comments are rev-neutral annotation resources ([[stdlib.lumen#Annotation]]) that point AT an Issue; they are not fields of it. `labels` surfaces `stdlib` `Label` and `comments` surfaces `stdlib` `Comment`, each a reverse lookup on `target = this issue`.
 
-###### [issue-done-status-requires-closed-at] A done status requires `closedAt`
+###### [issue-closed-requires-closed-at] A closed issue requires `closedAt`
 
-An `Issue` whose `status` is a done status MUST have `closedAt` set. A done status is `closed` or any status the scope configures in the done category. A service that hosts the `issue` package enforces it on every write to an `Issue`, validating the representation the write would produce, as `patch` already must ([[core.lumen#patch]]). A write whose result breaks it faults `validation-failed` (400) and writes nothing. The problem's `detail` SHOULD name `closeIssue` as the operation to use. No other write is affected: a patch is refused by this requirement only when its result has a done status and no `closedAt`.
+An `Issue` whose `status` is `closed` MUST have `closedAt` set. This is the literal `closed` status, as bd keys `closedAt` today: a custom status configured as done counts for close policy, but not here. A service that hosts the `issue` package enforces it on every write to an `Issue`, validating the representation the write would produce, as `patch` already must ([[core.lumen#patch]]). A write whose result breaks it faults `validation-failed` (400) and writes nothing. The problem's `detail` SHOULD name `closeIssue` as the operation to use. No other write is affected: a write is refused by this requirement only when its result has status `closed` and no `closedAt`.
 
 ### §1.1.1 Issue subtypes: the 13 native issue types
 
