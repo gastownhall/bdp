@@ -11,6 +11,17 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+- **Two optional capability bounds: the request-context max, and cheap `enumerate` fields (#736,
+  #611).** `ScopeCapabilities` gains `maxRequestContext`, the most bytes the `BDP-Cause`,
+  `BDP-Provenance` and `BDP-Metadata` values may take together, at least the 4096-byte floor. A
+  scope that advertises it accepts any request within it and refuses one past it
+  `request-too-large`; D.5's "advertised" request-context max now has a field. `EnumerateCaps`
+  gains `filterFields` and `sortFields`, lists of `FieldPath` a scope filters and orders on
+  cheaply. A scope that lists them MAY refuse an `enumerate` naming an unlisted field with
+  `limit-exceeded` (`400`); a scope that lists nothing honours every field, as before. All three
+  members are optional, so an existing capability document stays valid. Two new Core
+  requirements.
+
 - **Core's requirements carry stable ids (#756).** Each of the 165 requirements the gate counts is
   now an `[id] Title` heading under its declaration's `Requirements` section, the form the packages
   already use (for example id `rev-opaque`, titled "A `Rev` is compared for equality only"). The id is the

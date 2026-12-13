@@ -2620,7 +2620,14 @@ mod tests {
         // 164 -> 165: BDP admits no exact-decimal type; a package declaring `decimal` or
         // `decimal128` is refused when installed (#888): +1, counted, not yet registered. The
         // denominator is unchanged.
-        const OBLIGATIONS: usize = 165;
+        //
+        // 165 -> 167: two optional capability bounds (Donna, 2026-12-13, #736 and #611): an
+        // advertised `ScopeCapabilities.maxRequestContext` is the request-context bound, at least
+        // the 4096-byte floor, past which a request is `request-too-large`; and an advertised
+        // `EnumerateCaps.filterFields`/`sortFields` lets a scope refuse an unlisted field with
+        // `limit-exceeded`, while a scope advertising neither honours every field: +2, counted,
+        // not yet registered. The denominator is unchanged.
+        const OBLIGATIONS: usize = 167;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \

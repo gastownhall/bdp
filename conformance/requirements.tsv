@@ -146,3 +146,5 @@ ec25a46ab9fae921	tested	-	core.discovery.permanent	-	THE SCOPE-WIDE TRAITS DO NO
 bfe4e5642354c6cd	needs	2	-	a reusable scope offering delete advertises precondition	A scope declaring `reusable` and offering `delete` MUST advertise `precondition`
 ef6f6513b35bbb0e	partial	2	core.enumerate-filter	not every spelling is sent	Each value IS the wire `kind` discriminator — the kebab-cased [[core.lumen#listC
 4d68837919b92198	needs	2	-	a description is served verbatim from about	A declaration's description lives in ONE place, its `about`: a package member's
+e5aa30a1d33b3f01	needs	2	-	ScopeCapabilities.maxRequestContext (#736): accept up to it, 413 past it; constructible only where advertised	`maxRequestContext`, where advertised, is at least 4096, the floor every scope a
+ff503903ba615b25	needs	2	-	EnumerateCaps.filterFields/sortFields (#611): absent honours all; present may refuse unlisted with limit-exceeded	`filterFields` and `sortFields` are each an advertised bound on `enumerate`, and

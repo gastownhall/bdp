@@ -3955,6 +3955,11 @@
           "bodyFormSpill": {
             "description": "Present and `true` iff the scope accepts the optional body-form spill for an over-budget request.",
             "type": "boolean"
+          },
+          "maxRequestContext": {
+            "description": "The most request-context bytes the scope accepts, when it says; at least 4096 (D.5).",
+            "type": "integer",
+            "minimum": 4096
           }
         },
         "required": [
@@ -4035,6 +4040,20 @@
           "maxLimit": {
             "description": "The maximum page size, when capped.",
             "type": "integer"
+          },
+          "filterFields": {
+            "description": "The fields a `where` condition may name, when the scope bounds them; absent, any field.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldPath"
+            }
+          },
+          "sortFields": {
+            "description": "The fields a `sort` key may name, when the scope bounds them; absent, any field.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldPath"
+            }
           }
         },
         "required": [

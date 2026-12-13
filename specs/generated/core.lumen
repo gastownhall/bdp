@@ -1309,6 +1309,7 @@ type CoreCapabilities {
 
 ## ScopeCapabilities
 /// description: A scope's scope-wide traits — the capabilities that are not per-primitive.
+/// normative: `maxRequestContext`, where advertised, is at least 4096, the floor every scope accepts (D.5). The scope MUST accept any request whose context (the values of `BDP-Cause`, `BDP-Provenance` and `BDP-Metadata` together) is within it, and refuses a request whose context exceeds it with `request-too-large` (`413`), never truncating it. Absent, a client knows only the 4096-byte floor: a context above it may be accepted or refused `request-too-large`.
 /// normative: THE SCOPE-WIDE TRAITS DO NOT COMBINE FREELY. `versioned` ([[core.lumen#RevisionModel]]) with `reusable` ([[core.lumen#IdModel]]) is FORBIDDEN, and a scope MUST NOT advertise that pair. Such a scope would keep a tombstone revision and then re-admit the id, so [[core.lumen#revisions]] at that id would answer with the history of TWO unrelated resources — contradicting its own definition, "the history of one resource" — and the `previousRevision` chain, the basis for compensation, would walk across the boundary into a resource the caller never named. A pinned `show` under `?revision=` would likewise resolve one id to two different resources. The prohibition is a consequence of what a revision chain MEANS, not of any implementation's behaviour. So `versioned` ⇒ `permanent`, and equivalently `reusable` ⇒ `unversioned`. The other three combinations are legal and each has its own read of `delete`'s `404` ([[core.lumen#delete]]): `versioned`+`permanent`, `unversioned`+`permanent`, `unversioned`+`reusable`.
 type ScopeCapabilities {
   /// description: Which persistence classes the scope can honor — a set over `durable` / `ephemeral`.
@@ -1320,7 +1321,10 @@ type ScopeCapabilities {
   /// description: Present iff the scope supports alias resources and the scope-root overlay.
   aliases?:       AliasCaps,
   /// description: Present and `true` iff the scope accepts the optional body-form spill for an over-budget request.
-  bodyFormSpill?: bool
+  bodyFormSpill?: bool,
+  /// description: The most request-context bytes the scope accepts, when it says; at least 4096 (D.5).
+  /// jsonschema = { minimum = 4096 }
+  maxRequestContext?: integer
 }
 
 ## AliasCaps
@@ -1348,6 +1352,7 @@ type ShowCaps {
 
 ## EnumerateCaps
 /// description: Limits advertised for `enumerate`.
+/// normative: `filterFields` and `sortFields` are each an advertised bound on `enumerate`, and each is optional. Absent, the scope advertises no bound on that axis, and it MUST honour a `where` condition or `sort` key on any field the filter grammar admits: a well-formed read is never refused on cost grounds the scope did not advertise. Present, the scope MAY refuse an `enumerate` whose `where` holds a condition naming a field not in `filterFields`, or whose `sort` holds a key whose `field` is not in `sortFields`, with `limit-exceeded` (`400`), and it MUST honour a condition or key on every field it lists. A field is listed when it equals a listed `FieldPath`. `isType` names no field and is never refused on these grounds, and a condition under `not` is judged as the condition it wraps. The bound applies to `enumerate` only: `export`'s `where` and a write's `precondition` are not refused on it.
 type EnumerateCaps {
   /// description: The list-condition operators the low-bar filter supports.
   conditions: [ConditionKind],
@@ -1360,7 +1365,11 @@ type EnumerateCaps {
   /// description: The `matches` modes the scope honours, when it says; absent, only `conditions` is known.
   matchModes?: [ "substring" | "glob" | "regex" ],
   /// description: The maximum page size, when capped.
-  maxLimit?:  integer
+  maxLimit?:  integer,
+  /// description: The fields a `where` condition may name, when the scope bounds them; absent, any field.
+  filterFields?: [FieldPath],
+  /// description: The fields a `sort` key may name, when the scope bounds them; absent, any field.
+  sortFields?: [FieldPath]
 }
 
 ## ConditionKind

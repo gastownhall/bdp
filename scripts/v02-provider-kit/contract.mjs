@@ -261,6 +261,8 @@ const capabilityRecords = {
     compactFilter: "bool",
     "matchModes?": "matchModes",
     "maxLimit?": "bound",
+    "filterFields?": "fieldPaths",
+    "sortFields?": "fieldPaths",
   }, // core.lumen.md#EnumerateCaps
   pull: { sse: "bool", jsonl: "bool", filter: "bool", selector: "bool" }, // core.lumen.md#PullCaps
   create: { serverAllocatesId: "bool", clientProposedId: "bool", idempotencyKey: "bool" }, // core.lumen.md#CreateCaps
@@ -316,6 +318,16 @@ export function capabilities(value) {
             v.every((m) => ["substring", "glob", "regex"].includes(m)),
           "Invalid enumerate matchModes advertisement",
         );
+      // core.lumen.md#EnumerateCaps `filterFields`/`sortFields`: distinct non-empty FieldPath arrays.
+      if (kind === "fieldPaths")
+        requireThat(
+          Array.isArray(v) &&
+            v.every(
+              (f) => Array.isArray(f) && f.length > 0 && f.every((seg) => typeof seg === "string"),
+            ) &&
+            new Set(v.map((f) => JSON.stringify(f))).size === v.length,
+          `Invalid enumerate ${k.replace(/\?$/, "")} advertisement`,
+        );
     }
   }
   // core.lumen.md#DeleteCaps: `cascade` requires `referentialIntegrity`.
@@ -324,13 +336,19 @@ export function capabilities(value) {
       value.core.delete.referentialIntegrity === true,
       "Delete cascade requires referentialIntegrity",
     );
-  // core.lumen.md#ScopeCapabilities: `idModel` is stated outright; `aliases` and `bodyFormSpill` are optional.
+  // core.lumen.md#ScopeCapabilities: `idModel` is stated outright; `aliases`, `bodyFormSpill` and
+  // `maxRequestContext` are optional.
   record(
     value.scope,
-    ["storageClasses", "revisionModel", "idModel", "aliases", "bodyFormSpill"],
+    ["storageClasses", "revisionModel", "idModel", "aliases", "bodyFormSpill", "maxRequestContext"],
     ["storageClasses", "revisionModel", "idModel"],
   );
   if (value.scope.bodyFormSpill !== undefined) boolean(value.scope.bodyFormSpill);
+  // core.lumen.md#ScopeCapabilities `maxRequestContext`: never below the 4096-byte floor (D.5).
+  if (value.scope.maxRequestContext !== undefined) {
+    integer(value.scope.maxRequestContext);
+    requireThat(value.scope.maxRequestContext >= 4096, "maxRequestContext is below the 4096-byte floor");
+  }
   // ScopeCapabilities.aliases (AliasCaps) — presence signals the scope-root alias overlay.
   if (value.scope.aliases !== undefined)
     requireThat(object(value.scope.aliases), "AliasCaps must be a record when advertised");

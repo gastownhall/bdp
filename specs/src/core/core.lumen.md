@@ -4532,15 +4532,27 @@ type ScopeCapabilities {
   ---: |
     Present and `true` iff the scope accepts the optional body-form spill for an over-budget
     request.
-  bodyFormSpill?: bool
+  bodyFormSpill?: bool,
+  ---: The most request-context bytes the scope accepts, when it says; at least 4096 (D.5).
+  ---jsonschema: { minimum: 4096 }
+  maxRequestContext?: integer
 }
 ```
 
 - `storageClasses` — Which persistence classes the scope can honor — a set over `durable` / `ephemeral`. A resource whose class is not honored cannot be hosted. `intrinsic` is universal and never appears here.
 - `aliases` — Present iff the scope supports alias resources and the scope-root overlay. See [[core.lumen#Alias]], [[core.lumen#AliasCaps]].
 - `bodyFormSpill` — Present and `true` iff the scope accepts the OPTIONAL body-form spill ([[core.lumen#Envelope]]) for an over-budget read or write guard; absent/false ⇒ an over-budget request is refused `request-too-large`. There is no advertised URL-byte budget — intermediaries, not the origin, impose the limit, so a client is reactive to `414`/`431`/`400`-by-length regardless.
+- `maxRequestContext` — optional. The request-context budget of D.5: the most bytes the values of `BDP-Cause`, `BDP-Provenance` and `BDP-Metadata` may take together. It sits here, beside `bodyFormSpill`, because it bounds every request the scope serves rather than one primitive.
 
 ##### Requirements
+
+###### [scope-capabilities-max-request-context] An advertised `maxRequestContext` is the request-context bound
+
+`maxRequestContext`, where advertised, is at least 4096, the floor every scope accepts (D.5).
+The scope MUST accept any request whose context (the values of `BDP-Cause`, `BDP-Provenance`
+and `BDP-Metadata` together) is within it, and refuses a request whose context exceeds it with
+`request-too-large` (`413`), never truncating it. Absent, a client knows only the 4096-byte
+floor: a context above it may be accepted or refused `request-too-large`.
 
 ###### [scope-capabilities-versioned-requires-permanent] `versioned` with `reusable` is forbidden
 
@@ -4666,12 +4678,32 @@ type EnumerateCaps {
   ---: The `matches` modes the scope honours, when it says; absent, only `conditions` is known.
   matchModes?: [ "substring" | "glob" | "regex" ],
   ---: The maximum page size, when capped.
-  maxLimit?:  integer
+  maxLimit?:  integer,
+  ---: The fields a `where` condition may name, when the scope bounds them; absent, any field.
+  filterFields?: [FieldPath],
+  ---: The fields a `sort` key may name, when the scope bounds them; absent, any field.
+  sortFields?: [FieldPath]
 }
 ```
 
 - `sort` — Whether server-side `sort` (the `?sort=` ordering param, a `[SortKey]`) is offered. A scope advertising `false` faults `400` (`invalid-parameter`) on a `sort` request; one advertising `true` MUST honor the ordering and MUST NOT silently ignore it (the advertised-capability-governs-behaviour rule, [[core.lumen#CoreCapabilities]]).
 - `matchModes` — optional. Present, it lists exactly the `matches` modes (`using`) the scope honours, and a `matches` in an unlisted mode faults `400` (`invalid-parameter`). Absent, a client knows nothing beyond `conditions`: a scope advertising `matches` may still decline a mode. A write's `precondition` takes the same modes, because its operators are a subset of `conditions`. It is the one sub-option a scope may advertise (D.8's `400` row).
+- `filterFields`, `sortFields` — optional. The fields a scope filters or orders on cheaply, typically the ones it indexes, so a client learns a scope's cheap fields from discovery rather than by failing. Each entry is a root-addressed [[core.lumen#FieldPath]], such as `["body","status"]`.
+
+##### Requirements
+
+###### [enumerate-caps-advertised-fields] A scope may refuse a field outside its advertised `filterFields` or `sortFields`
+
+`filterFields` and `sortFields` are each an advertised bound on `enumerate`, and each is
+optional. Absent, the scope advertises no bound on that axis, and it MUST honour a `where`
+condition or `sort` key on any field the filter grammar admits: a well-formed read is never
+refused on cost grounds the scope did not advertise. Present, the scope MAY refuse an
+`enumerate` whose `where` holds a condition naming a field not in `filterFields`, or whose
+`sort` holds a key whose `field` is not in `sortFields`, with `limit-exceeded` (`400`), and it
+MUST honour a condition or key on every field it lists. A field is listed when it equals a
+listed `FieldPath`. `isType` names no field and is never refused on these grounds, and a
+condition under `not` is judged as the condition it wraps. The bound applies to `enumerate`
+only: `export`'s `where` and a write's `precondition` are not refused on it.
 
 #### `ConditionKind`
 
@@ -4897,7 +4929,7 @@ is tracked separately, #700.)
 
 Discovery advertises, per scope: the primitives offered; whether history / patch /
 push are offered; which storage classes `create` accepts; which invocation modes are
-refused; the max request-context size; and where the changefeed is. A request that
+refused; the max request-context size, when the scope states one; and where the changefeed is. A request that
 needs an un-offered primitive is refused `capability-not-supported`; an optional
 feature is never half-present (an advertised-false option is declined at 400, not here).
 
@@ -5183,8 +5215,9 @@ regardless of what the origin would accept.
 | `Idempotency-Key` | opaque client replay key for `create` (iff `CreateCaps.idempotencyKey`) |
 
 Rules: one header per member; each appears at most once; header names use hyphens, never
-underscores. The three together have a floor of 4096 bytes a Scope MUST accept; oversize ⇒
-`request-too-large`, never truncated. A browser EventStream reader sends no request context —
+underscores. The three together (their values' bytes) have a floor of 4096 bytes a Scope MUST
+accept, and a scope MAY advertise a higher bound as [[core.lumen#ScopeCapabilities]]
+`maxRequestContext`; oversize ⇒ `request-too-large`, never truncated. A browser EventStream reader sends no request context —
 allowed, since every member is optional.
 
 ### D.6 Reply context (response headers)
@@ -5257,7 +5290,8 @@ The body is the value alone; the context rides in the headers.
 ```
 
 *(400, continued.)* A request exceeding an advertised capability bound (`limit-exceeded` — a batch over
-`maxBatch`, fixed by shrinking) ALSO resolves here. `malformed-request`,
+`maxBatch`, fixed by shrinking, or an `enumerate` naming a field outside an advertised
+`filterFields` or `sortFields`) ALSO resolves here. `malformed-request`,
 `invalid-parameter`, `validation-failed` and `limit-exceeded` all resolve here.
 
 ```lumen!
@@ -5271,10 +5305,11 @@ The body is the value alone; the context rides in the headers.
   present `If-None-Match: *` collision is NOT 412: it is `identity-taken` (409).
 - **413** — CLIENT-REACTIVE, never origin-declared (`request-too-large`): a request refused as too
   large. NO operation declares it — ruling D undeclared it from `put`/`patch`/`delete` —
-  because the threshold it would fire at is advertised nowhere. The URL-guard budget is
-  undeclared, and D.5 declares no advertised request-context max — only a 4096-byte floor
-  a Scope MUST ACCEPT. A client handles this
-  reactively; no portable conformance case can construct the boundary.
+  because the threshold it would fire at is not advertised by every scope. The URL-guard budget is
+  undeclared, and D.5's request-context max is advertised only where a scope chooses to
+  (`ScopeCapabilities.maxRequestContext`); otherwise only the 4096-byte floor a Scope MUST ACCEPT
+  is known. A client handles this reactively. Only where `maxRequestContext` is advertised can a
+  conformance case construct the boundary, one byte past it.
 - **414** — CLIENT-REACTIVE, never origin-declared: the read's query string exceeds the URL budget —
   retry as a body-form POST. NO operation declares it — ruling D undeclared it from
   `show`/`enumerate`/`revisions`/`export` — because the limit is imposed by intermediaries

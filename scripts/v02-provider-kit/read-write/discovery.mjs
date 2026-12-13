@@ -121,7 +121,7 @@ export const coreObligations = [
       booleans(caps.core.show, ["selector"], "ShowCaps");
       closedRecord(
         caps.scope,
-        ["storageClasses", "revisionModel", "idModel", "aliases", "bodyFormSpill"],
+        ["storageClasses", "revisionModel", "idModel", "aliases", "bodyFormSpill", "maxRequestContext"],
         ["storageClasses", "revisionModel", "idModel"],
         "ScopeCapabilities",
       );
@@ -147,7 +147,16 @@ export const coreObligations = [
         );
       closedRecord(
         caps.core.enumerate,
-        ["conditions", "selector", "sort", "compactFilter", "matchModes", "maxLimit"],
+        [
+          "conditions",
+          "selector",
+          "sort",
+          "compactFilter",
+          "matchModes",
+          "maxLimit",
+          "filterFields",
+          "sortFields",
+        ],
         ["conditions", "selector", "sort", "compactFilter"],
         "EnumerateCaps",
       );
