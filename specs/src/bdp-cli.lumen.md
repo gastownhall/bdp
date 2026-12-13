@@ -4,10 +4,10 @@ The `bdp` CLI is a **generic, discovery-driven `rep<T>` client**. Two layers:
 
 - **Universal verbs** — the BDP primitives + the read-shaping/projection rules. Identical
   against any `rep<T>` scope; the CLI hard-codes no domain knowledge.
-- **Typed commands** — generated *at runtime* from the connected scope's discovery
-  (`GET /sys/capabilities` → `packs`): per-type `create` flags and per-operation
-  signatures. So `bdp issue create "<title>" -p 1` and `bdp claim <ref>` exist only
-  because the connected scope advertises the Issue pack.
+- **Typed commands** — generated *at runtime* from what the connected scope reflects
+  (`stdlib/reflect`, riding `call`: its `BeadType` and `Operation` members): per-type `create`
+  flags and per-operation signatures. So `bdp issue create "<title>" -p 1` and `bdp claim <ref>`
+  exist only because the connected scope hosts the Issue package's members.
 
 This document is the **universal surface**: the primitives and the projection rules. The
 typed surface is specified by each pack ([issue.lumen.md](packages/issue/issue.lumen.md),
@@ -55,6 +55,7 @@ in v0 this is also the reachable base URL). Resolution order:
 
 - `bdp connect <uri>` reads the scope's discovery, verifies it, and saves it as the default.
 - `bdp connect` (no arg) prints the current default; `bdp connect --clear` forgets it.
+- There is no `scope set`: `connect` is the one way to save the default (Donna, 2026-12-12, #735).
 - `--scope` is the only name (BDP addresses *scopes*, not transports). There is NO
   `--server`/`--service` alias — nothing has shipped, so no back-compat is carried.
 
@@ -117,7 +118,7 @@ collection read is `GET /-/enumerate` ([core.lumen#ServiceDescriptor]).
 
 | command (CLI) | primitive | method · route | notes |
 |---|---|---|---|
-| `scope` | discovery | `GET /sys/capabilities` | the mandatory floor; a `show` on a `/sys` bead → `rep<Capabilities>`; §7 |
+| `scope` | discovery | `GET /` + `GET /sys/capabilities` | the mandatory floor: the `ServiceDescriptor`, then a `show` on a `/sys` bead → `rep<Capabilities>`; §7 |
 | `show <ref>` | show | `GET /{id}` | → a `rep` |
 | `list` | enumerate | `GET /-/enumerate` | → a `Page`: the first resources, and a channel holding the whole sequence; `items` are full `rep`s |
 | `create …` | create | `POST /-/create` | body = the rep (`body: any`); §6 |
@@ -195,8 +196,8 @@ below is always client-side. Server-side honoring is the tracked follow-up.
    only under `--include`/`--expand`.
 
 > **Shaping rule 2 is blocked on discovery, not merely unimplemented.** It is specified to work
-> "via each property's `computed` marker in discovery", and no scope yet serves the `TypeDef`
-> resources those markers live on (§7 `type list`). Hiding empty collections and false flags BY
+> "via each property's `computed` marker in discovery", and no scope yet serves the `BeadType`
+> members with those markers (§7 `type list`, over `reflect`). Hiding empty collections and false flags BY
 > PATTERN is the blanket guess this rule explicitly forbids, and it would silently hide an
 > authored `false`. So the reference client implements rules 1 and 5's projection and leaves this
 > one alone until discovery can answer it. Recorded here because "omitted by default" reads as
@@ -204,7 +205,7 @@ below is always client-side. Server-side honoring is the tracked follow-up.
 
 **Lists** return a `ResourcePage {items, cursor, head}` whose `items` are full `rep`s, each
 projected by the request's selection parameters (absent ⇒ the whole representation) — the
-concrete `Page<Resource>` that `list`/`revisions` realize as
+concrete `Page<ProjectedResource>` that `list`/`revisions` realize as
 ([core.lumen#ResourcePage], pinned by bdp#487).
 
 `--limit <n>` caps the window, `--cursor <c>` resumes after it. With no `--limit`, a read returns the whole current set in one page, bounded
@@ -506,34 +507,17 @@ module issue {
 - [cli-positional-rest] An array parameter in the last positional slot takes the rest of the positional arguments: `show a b c` sends `refs: ["a", "b", "c"]`. Positional slots are contiguous from 0.
 - [cli-own-flags] An operation's own flags come from its parameters, except a filter `where`. A parameter that is not positional and has no `source` has a flag, spelled by its `flag` hint or its dashed name. A positional parameter, or one with a `source`, has a flag only when its `flag` hint names one: `create --title` beside the title positional, `--description` beside `--body-file`. Each alias and each `source.file` adds one more. `cli-flag-clash` is checked against these, plus the operation's filter and selector flags, plus the flags of the modes that target it.
 
-## 7. Introspection — `scope`, `type`, `pack`
+## 7. Introspection — `scope`, `reflect`, `type`, `pack`
 
-- `bdp scope` — the scope's **discovery document** (capabilities + packs). It **IS a bead**:
-  `/sys/capabilities` is a `/sys` resource read by `get`, so the response is
-  `rep<Capabilities>` — `{id, type: "core/capabilities", body: {core, scope, packs?}}` — and
-  the advertisement rides in `body` ([core.lumen#Capabilities] says it is read "by `get` on the
-  well-known `/sys/capabilities` resource"; `get`'s 200 is pinned to `Resource` by bdp#487).
-  This section previously said the opposite — "raw resources, not a rep". Donna ruled it a bead
-  on 2026-12-01 and directed it made so across the land, and the live deployed reference was
-  already serving it rep-wrapped. `bdp scope` renders the `body` for a human, which is a
-  presentation choice and not a second wire shape. (Was `scope-inspect`.)
+Ruled by Donna on 2026-12-12 (#735, option C): introspection is built on `reflect`, and nothing here is new wire. `reflect` rides `call`, and `GET /` and `GET /sys/capabilities` are both on the mandatory floor. Each command takes domain-specific flags and renders HUMAN output; `--output-mode json` always returns the underlying value as the wire answered it.
 
-`type` and `pack` are **NOT new primitives** — they are **convenience wrappers around the
-generic `show` / `list`**, targeting the scope's `TypeDef` / `PackageDef` resources. Each
-accepts domain-specific flags and renders HUMAN output tailored to the domain; `--output-mode
-json` always returns the plain underlying rep.
+- `bdp scope` — the scope's **discovery**, from two reads: `GET /` (the `ServiceDescriptor`, [core.lumen#ServiceDescriptor]) and `GET /sys/capabilities`. `/sys/capabilities` **IS a bead**, read by `show`, so its answer is `rep<Capabilities>`, and the advertisement rides in `body` as `{core, scope}` ([core.lumen#Capabilities]; Donna ruled it a bead on 2026-12-01). `bdp scope` renders both for a human, which is a presentation choice, not a second wire shape.
+- `bdp reflect [--member-type type|operation|channel] [--authority <url>]` — `stdlib/reflect`: the `PackageMember`s the scope hosts, filtered by refinement and by authoritative body. With no flags, every member.
+- `bdp type list` — sugar over `reflect --member-type type`, rendering each `BeadType`. **MUST surface the full type graph** — the issue subtypes AND the `rel<>` dependency hierarchy (Dependency → ReadyAffecting → HardBlocking → Blocks/…). A `type list` that omits the dependency types is a lie.
+- `bdp type show <type>` — one `BeadType` from the same read: properties, supertypes, `abstract`, edges. `<type>` resolves by last segment (§6 Type-name resolution); an ambiguous leaf is refused with the candidate list.
+- `bdp pack …` — **waits for the 0.2.4 Package bead.** A package is not a `PackageMember`, so `reflect` can't list or show one, and there is nothing to wrap until the Package bead lands. `pack install`/`uninstall` (a mutating lifecycle capability) wait with it.
 
-- `bdp type list` — `list` over the `TypeDef` resources. **MUST surface the full type graph** —
-  the issue subtypes AND the `rel<>` dependency hierarchy (Dependency → ReadyAffecting →
-  HardBlocking → Blocks/…). A `type list` that omits the dependency types is a lie; discovery
-  must emit them.
-- `bdp type show <type>` — `show` of one `TypeDef`: properties, `extends`, `abstract`, edges.
-  `<type>` resolves by last segment (§6 Type-name resolution); an ambiguous leaf is refused with
-  the candidate list.
-- `bdp pack list` — `list` over the `PackageDef` resources (name, version, mount).
-- `bdp pack show <pack>` — `show` of one `PackageDef`: its types + operations.
-- `bdp pack install <ref>` / `uninstall <pack>` — **deferred** (a real mutating lifecycle
-  capability, not a `show`/`list` wrapper; advertised when offered, stubbed for now).
+`docs/cli-design/scope-and-references.md` proposed `scope set` and `scope inspect`; both are superseded by this section and by `connect` (§1).
 
 ## 8. Aliases — `alias`
 
@@ -650,8 +634,18 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 - `rel<F, T>` endpoints: **`source`/`target`** (resolved — bd's dep output is
   `issue_id`/`depends_on_id`, and `from`/`to` is inverse-oriented).
 - The alias registry mechanism (how names bind/resolve) — confirm in the addressing design.
-- §5 shaping rule 2 (computed-field hiding) — blocked until a scope serves `TypeDef`s with
+- §5 shaping rule 2 (computed-field hiding) — blocked until a scope serves `BeadType`s with
   `computed` markers; see the note in §5.
+- **§6.1 `extern.cli.mount` has no carrier on the reflection path** (#910). `mount` is a package
+  front-matter hint (`CliPackageHints.mount`), and a client projecting from `stdlib/reflect` sees
+  only `PackageMember`s; the package is not one until the 0.2.4 Package bead. On main, `memory`
+  (`/memory`) and `ops` (`/ops`) mount off the root, which covers 27 of 64 operations. The callables
+  generator works around it by copying `mount` onto every operation's `extern.cli`, which
+  `CliOperationHints` does not declare. Dropping the copy is not free: with every package at `/`,
+  `ops purge` and issue's `purge` collide. Options: (a) `mount` becomes an operation hint;
+  (b) the binding node at `/sys/packages/<binding>` carries the package's front-matter bag ahead
+  of 0.2.4; (c) reflection-driven clients mount every package at `/` until the Package bead lands,
+  and the colliding names are renamed. Owner: Brianna.
 - `ListCaps.sort` has **no carrier on the wire**, so there is no `--sort` flag to add and none is
   missing. The field is in `ListCaps`' required set and documented "Whether server-side sort is
   offered", but no operation in [core.lumen] or the generated OpenAPI declares a `sort` parameter
@@ -665,7 +659,7 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
 - `alias` precedence sugar and the reverse-lookup filter comparison (§8).
 - §9's client/service split — `bdp serve` exists today; see the note in §9.
 - Backend-discovery cleanups this doc assumes: drop the legacy top-level `operations` list
-  (the `packs[].operations` are authoritative), filter `apply` out of wire caps, emit the
+  (the operations `reflect` answers are authoritative), filter `apply` out of wire caps, emit the
   dependency types, disambiguate the type-level `edges` field from the `dep edges` op.
 
 ---
@@ -1032,7 +1026,7 @@ error-model note; #528 stages the issue.lumen half pending it).
 
 **B-105 — `cli.summary` / text-mode column hints not yet carried.** _Axis γ. Severity: cosmetic.
 Disposition: fix-in-cli (later pass)._ §5.1's `text` table columns and §5 shaping-rule-2
-(computed-field hiding) both wait on discovery serving `TypeDef`s with `computed` / `cli.summary`
+(computed-field hiding) both wait on discovery serving `BeadType`s with `computed` / `cli.summary`
 markers (§5 sidebar). No new divergence — logged so the trifecta list is complete.
 
 ### B.4 Wire-change candidates — 0.2.3-vs-0.2.4 triage

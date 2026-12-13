@@ -1,5 +1,7 @@
 # Canonical CLI: Scope, names and Resource routing
 
+> **Superseded (2026-12-12, #735).** `scope set` and `scope inspect` are superseded. `bdp connect` saves the default scope, and `bdp scope` renders the scope's discovery (`GET /` plus `GET /sys/capabilities`), as [bdp-cli §7](../../specs/src/bdp-cli.lumen.md) now specifies. The rest of this page is kept as the author proposal it was.
+
 Paired author candidate for [BDP #280](https://github.com/gastownhall/bdp/issues/280), extracted from private CLI C1 successor `6b9a029a22d2936686575c2ac1b2e75ac523354e`. This defines the relevant CLI design before its matching Core/Write amendment. It is not a shipped client, a complete CLI publication or an independently adoptable BDP contract. The [correspondence record](../design/bdp-v0.1-scope-namespace-correspondence.md) binds the files, proposals and composition holds. [#59](https://github.com/gastownhall/bdp/issues/59) is the sole plan.
 
 ## Set context once
