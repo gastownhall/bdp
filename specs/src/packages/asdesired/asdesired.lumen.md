@@ -137,7 +137,7 @@ Donna, 2026-12-12: bd serve and bdp serve both host this design for the outcome 
 
 ### Array arguments at the CLI
 
-Donna, 2026-12-13 (bdp-cli): every array parameter takes the same spellings, so an `about` here never says "comma-separated" or "repeatable". A flag takes a comma-separated list in one argument (CSV quoting for a value with a comma), and a repeated flag appends: `--label a,b --label c` is `["a", "b", "c"]`. An array in the last positional slot takes the rest of the positional arguments.
+Donna, 2026-12-13 (bdp-cli): every array parameter takes the same spellings, so an `about` here never says "comma-separated" or "repeatable". A flag takes a comma-separated list in one argument (CSV quoting for a value with a comma), and a repeated flag appends: `--label a,b --label c` is `["a", "b", "c"]`. An array in the last positional slot takes the rest of the positional arguments, each argument one element and never split on commas: bd reads ids that way today, so `bd close "a,b"` is one ref.
 
 ### Still open
 
