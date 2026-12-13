@@ -129,7 +129,7 @@
       "type": "object",
       "properties": {
         "type": {
-          "description": "The type path, such as `issue/Bug`.",
+          "description": "The type path, such as `issue/bug`.",
           "$ref": "core.schema.json#/$defs/PathString"
         },
         "about": {
@@ -144,7 +144,7 @@
           }
         },
         "abstract": {
-          "description": "True for a type no resource can have directly, such as `issue/Dependency`.",
+          "description": "True for a type no resource can have directly, such as `issue/dependency`.",
           "type": "boolean"
         },
         "count": {
@@ -205,7 +205,7 @@
       "additionalProperties": false
     },
     "DependencyType": {
-      "description": "The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/Blocks`).",
+      "description": "The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/blocks`).",
       "enum": [
         "blocks",
         "conditional-blocks",
@@ -262,7 +262,7 @@
           "type": "string"
         },
         "type": {
-          "description": "The resource type, such as `issue/Task`.",
+          "description": "The resource type, such as `issue/task`.",
           "$ref": "core.schema.json#/$defs/PathString"
         },
         "body": {
@@ -285,7 +285,7 @@
       "type": "object",
       "properties": {
         "type": {
-          "description": "The relationship type, such as `issue/Blocks`.",
+          "description": "The relationship type, such as `issue/blocks`.",
           "$ref": "core.schema.json#/$defs/PathString"
         },
         "source": {
@@ -439,7 +439,7 @@
       "additionalProperties": false
     },
     "IssueType": {
-      "description": "The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).",
+      "description": "The CLI word for an issue type; each names the type of the same name (`bug` is `issue/bug`).",
       "enum": [
         "bug",
         "feature",

@@ -68,12 +68,12 @@ A type may name its own `create`, `update` and `delete` operations. That operati
   - A registered operation, whether the service or a client calls it, handles a ref whose effective registration is itself. A ref of a subtype that replaced it is handed on to the replacement with the same arguments: a replacement accepts every parameter of the operation it replaces, so nothing is lost, and dispatch only moves to a more specific type, so it never loops. Any other ref's outcome is `failed`, with `invalid-parameter`.
   - This is dispatch inside the service: the client sends one call and never fans out. bd sends `stdlib/update` and `stdlib/delete` for one ref as for many, so a single ref also gets its type's write; that replaces stdlib's *Single id or many* for update and delete.
 - **Core's primitives are unchanged.** A raw `create`, `patch` or `delete` stays a plain write. The type's invariants still hold it: a raw `patch` that would leave an issue `closed` without `closedAt` is refused (`[issue-closed-requires-closed-at]`, Donna's 2026-12-09 ruling, kept 2026-12-12). Whether Core's primitives should dispatch too would be a Core change and is not proposed here.
-- **What registers today:** `issue/Issue` registers `issue/create` and `issue/update` (*Changes to existing types*). Nothing registers a delete yet (open question 3).
+- **What registers today:** `issue/issue` registers `issue/create` and `issue/update` (*Changes to existing types*). Nothing registers a delete yet (open question 3).
 
 ### At the CLI: the type is the subcommand
 
-- **`bd create <type> …`** resolves `<type>` to a type, then takes the signature of that type's registered create as its flags and help: `bd create task --help` shows `issue/create`'s parameters. `<type>` is a type word (`task`, which is `issue/Task`) or a type path. bd then calls the registered operation directly. For a type with no registered create, it calls `stdlib/create`, and `--properties` (a JSON object) is the body.
-- **`bd create …` with no type** uses the scope's `defaultType` (bdp-cli §6.2: a package ships no default type). bd's workspaces set it to `issue/Task`, so `bd create "Fix the login bug" -p 1` works as it does today. A scope with no `defaultType` refuses a create with no type (`invalid-parameter`).
+- **`bd create <type> …`** resolves `<type>` to a type, then takes the signature of that type's registered create as its flags and help: `bd create task --help` shows `issue/create`'s parameters. `<type>` is a type word (`task`, which is `issue/task`) or a type path. bd then calls the registered operation directly. For a type with no registered create, it calls `stdlib/create`, and `--properties` (a JSON object) is the body.
+- **`bd create …` with no type** uses the scope's `defaultType` (bdp-cli §6.2: a package ships no default type). bd's workspaces set it to `issue/task`, so `bd create "Fix the login bug" -p 1` works as it does today. A scope with no `defaultType` refuses a create with no type (`invalid-parameter`).
 - **A first argument is a type only when it names one.** If it names a type the scope knows, it is the type; anything else is the default type's first positional argument, the title. `--title`, or `--` before the title, forces a title that happens to be a type word (`bd create -- bug`).
 - **`bd update <ids> …`** takes the flags of the default type's registered update (`issue/update`). With only flags `stdlib/update` has (`--set`, `--unset`, `--if-revision`), bd sends `stdlib/update`, so each ref gets its own type's update. With a flag only `issue/update` has, bd sends `issue/update`, which answers `failed` for any ref that isn't an issue.
   - **An empty value clears.** bd lowers an empty value (`--due ''`, `--defer ''`, `--parent ''`) to `unset` of that property, so a typed parameter never carries an empty string. For `parent`, `unset` removes the parent edge.
@@ -85,7 +85,7 @@ A type may name its own `create`, `update` and `delete` operations. That operati
 
 - **Nothing is hidden by default, on the wire or at the CLI.** Every list command (`bd list`, `query`, `count`, `search`, `stale`, `children`) answers every resource its `where` matches. Nothing is left out for its status, its type or being a template unless the caller asks. This changes bd's default: today `bd list` hides closed issues, templates, gates, infra types and wisps, and `bd query` hides closed issues.
 - **The old behavior is one flag away.** The type publishes the filter bd used to apply, as data, so the wire stays generic and the client puts it into `where`. One flag, the same on every list command, applies it. Its design is open (open question 1); the strawman:
-  - the type declares `extern.cli.defaultFilter`, a `QueryExpr`. For `issue/Issue` it is: not closed, not a template, not a gate, not an infra type, not a wisp;
+  - the type declares `extern.cli.defaultFilter`, a `QueryExpr`. For `issue/issue` it is: not closed, not a template, not a gate, not an infra type, not a wisp;
   - `--default-filter` on any list command ANDs that filter into `where`. The filter comes from the type the command's filter flags come from (`extern.cli.filters.from`), or from the scope's `defaultType` on a command with no filter flags (`query`, `children`). Every list command takes `where`, `query` and `children` included, so the flag reaches them all;
   - a workspace setting turns the flag on by default, for scripts that depend on the old output.
 - **`stdlib/query` loses `all`.** It lifted `query`'s hiding of closed issues; with nothing hidden there is nothing to lift. bd still accepts `--all` and the `--include-*` flags (`--include-templates`, `--include-gates`, `--include-infra`) on the list commands that had them. They are client switches, not parameters: each turns the default filter, or the part of it that it names, back off. With the filter off by default they change nothing, so old scripts keep working.
@@ -129,17 +129,17 @@ Donna, 2026-12-12: bd serve and bdp serve both host this design for the outcome 
 - **A proxy forwards only the operations its scope declares.** An upstream's answer names channels in the upstream's scope, which the proxy can't pull and whose ids can collide with its own. So a proxy whose scope doesn't declare an operation composes it over the upstream's primitives, and the channels are its own. A proxy that does forward must rewrite channel ids to absolute ones.
 - **Until the catalog exports type metadata (Still open 9), registrations and parameter-to-property pairs are the service's own data.** `issue` registers `issue/create` and `issue/update`, and no type registers a delete yet (Still open 3). The pairs are the ones `issue/create` and `issue/update` declare with `bdp.property` (`acceptance` and `acceptanceCriteria`, `estimate` and `estimatedMinutes`, `due` and `dueAt`, `defer` and `deferUntil`).
 - **A service answers only for a scope it is.** By Core's `Scope`, an absent or `null` scope is the scope the call was sent to, and so is the service's own scope URL. Any other BDP scope URL, `"uri"`, or a ref into another scope is one it forwards to if it can (*A proxy forwards only the operations its scope declares*), and otherwise refuses with `invalid-parameter`. It never answers for its own scope in place of the one named.
-- **Type membership follows `refines`, never the path.** A condition `is-type` with `match: "is-a"` asks whether the resource's type is the named type or one of its `supertypes`, as Core's `isType` says. `issue/Issue` matches every `issue/Task` and `issue/Bug`, though neither path starts with `issue/Issue`.
-- **Type paths match exactly, as declared:** `issue/Task`, not `issue/task`. Core's prose examples that write `issue/task` are stale. A CLI maps its own type words (bd's `task`) to paths; the wire never folds case.
+- **Type membership follows `refines`, never the path.** A condition `is-type` with `match: "is-a"` asks whether the resource's type is the named type or one of its `supertypes`, as Core's `isType` says. `issue/issue` matches every `issue/task` and `issue/bug`, though neither path starts with `issue/issue`.
+- **Type paths are Core's:** each segment is the type's name kebab-cased (`Task` is `issue/task`, `ParentChild` is `issue/parent-child`), compared exactly, with no case folding on the wire. A hint that names a declared type in this source (`extern.cli.filters: { from: "issue/Issue" }`) names it as declared; that is a reference the generator resolves, not a wire path. bd's type words happen to be the same as the last segment; a CLI maps its own words to paths.
 - **A ref that names nothing**, sent to a type's own update or delete, is answered by that operation as `not-found` in its outcome, like any other missing ref.
-- **A refusal because of the issue's state is `precondition-failed`,** with bd's own code carried beside it. In an operation that answers one outcome per ref (update, delete, close, and the others that take many ids), it is that ref's outcome, `blocked` with `reason: "precondition-failed"`, as for a failed guard. Only an operation with a single target and no per-ref outcome faults with 412 and the code in the problem's `v0` member. The cases: closing a blocked issue, claiming a claimed one, writing a template or a pinned issue, or overriding another actor's claim without `force`. Core has no code for a state refusal that no guard asked for; this is the nearest. A ruling may give it its own code.
+- **A refusal because of the issue's state is the operation's own failure, not 412.** Core's 412 means a guard the client sent has failed, and these requests sent none: closing a blocked issue, claiming a claimed one, writing a template or a pinned issue, overriding another actor's claim without `force`. An operation with a single target answers `call`'s 409 with `Reply.failure` carrying its failure code (`issue-blocked`, `already-claimed`). An operation that answers one outcome per ref makes it that ref's outcome: `blocked`, with `reason` carrying the same code. Where each operation declares its failure codes is gastownhall/bdp#638's ruling (with #672). A plain `put` or `patch` refused for the issue's state has no home yet; that is on #638 too.
 - **Cost depends on pushdown.** Lists show everything, so a filtered list over a scope that can't evaluate the whole `where` scans every resource and holds the matches in an opened channel. Pushing `where` down to the scope is what keeps that bounded. A service that can't push it down is conformant, but slow on large scopes.
 
 ### Still open
 
 1. **The override flag.** Its name, and whether one filter per type is enough: today `list` and `query` hide different things, so one filter makes `bd query --default-filter` also hide templates and gates. Also the name of the setting that turns it on.
 2. **Generic `update` vs Core `patch`.** `stdlib/update` takes `set` and `unset` rather than Core's JSON Patch. That reads well at the CLI and in a registered operation's parameters, but it can't express an array edit. Decide whether it also takes `patch`.
-3. **Issue's delete.** bd's delete rewrites text references to a deleted issue (`[deleted:<id>]`) in other issues. Either `issue/Issue` registers an `issue/delete` that keeps the rewrite, or the rewrite goes.
+3. **Issue's delete.** bd's delete rewrites text references to a deleted issue (`[deleted:<id>]`) in other issues. Either `issue/issue` registers an `issue/delete` that keeps the rewrite, or the rewrite goes.
 4. **`createGraph`** becomes the registered create of a plan type once Rachel's batch design lands; it stays as `stdlib/createGraph` until then.
 5. **The CLI hint for type dispatch** (call it G5). Its spelling, to add to bdp-cli §6.1 and the callables generator together. The playtest `bd` and the corpus on donnabox/beads#392 learn it at the same time; until then their `create` and `update` cases still describe the pre-12-12 signatures.
 6. **Creating several issues from a file.** `issue/create`'s `file` (one issue per `##` heading) answers one `rep`, and a remote service can't read a client's file. It wants a bulk form that takes the parsed records and answers every result; that waits on Rachel's batch design, like `createGraph`.
@@ -339,10 +339,10 @@ bd's BDP routes (`cmd/bd/bdp_generic_*.go` on gastownhall/beads#8765) already ex
 |---|---|
 | `bd priority ID N` | one `patch` of `priority` (= `bd update ID --priority N`) |
 | `bd q TITLE` | one `create` (= `bd create`), printing only the id |
-| `bd tag ID LABEL`, `bd label add` | one `put` of the `stdlib/Label` whose id is made from its key |
+| `bd tag ID LABEL`, `bd label add` | one `put` of the `stdlib/label` whose id is made from its key |
 | `bd label remove` | one `delete` of that Label |
 | `bd label list ID` | one list of the Labels on ID |
-| `bd comment`, `bd comments add` | one `create` of a `stdlib/Comment` pointing at the issue; the author comes from the request |
+| `bd comment`, `bd comments add` | one `create` of a `stdlib/comment` pointing at the issue; the author comes from the request |
 | `bd comments ID` | one list of the Comments on ID, by birth time then id |
 | `bd kv set` / `get` / `clear` / `list` | `stdlib/kv/*`, or a `put` / `get` / `put` of the empty value / a list |
 | `bd remember` / `recall` / `forget` / `memories` | `memory/*`, or a `put` / `get` / guarded `delete` / a list |
@@ -401,7 +401,7 @@ A line script parsed by bd: `close <id> [reason]`, `update <id> k=v...` (status,
 - **Batch design: Donna and Rachel hold the pen.** A wrapper's body, written with Lumen's call syntax, lowers to the mini-AST batch takes, so the one-line wrappers over a read or an update and batch are one design. Brianna and Donna work the breadth of this file.
 - **The convenience wrappers stay as top-level operations while we bootstrap.** `state`, `label list`, `comments`, `history`, `children` and the like are thin wrappers over a read, and we may not need them in the end. We keep them because the `bdp` reference client builds nearly all of its command tree by reflection against a service: a command appears only if an operation stands behind it. Donna and Rachel are looking for a better way to make a command appear.
 
-- **`stdlib` works for every bead and relationship type (Donna, 2026-12-12).** "stdlib/* need to work for ALL bead/relationship types. Period." This is the design exercise's job. Today `stdlib/create`, `stdlib/update` and `stdlib/link` take issue types, and every `where` takes its filters `from: "issue/Issue"`: each is a place this file still has to make generic.
+- **`stdlib` works for every bead and relationship type (Donna, 2026-12-12).** "stdlib/* need to work for ALL bead/relationship types. Period." This is the design exercise's job. Today `stdlib/create`, `stdlib/update` and `stdlib/link` take issue types, and every `where` takes its filters `from: "issue/issue"`: each is a place this file still has to make generic.
 
 ## Generic or issue-specific: the categorization
 
@@ -499,7 +499,7 @@ About 40 flags (`--priority-min`, `--status`, `--created-after`, `--no-assignee`
 **Strawman:** declare the filter flags once, on the TYPE's property, not on each operation. Each one names its arm of Core's condition union and, for `compare`, its operator, using the wire's own names, so lowering is mechanical and checkable against the union:
 
 ```yaml
-# on BeadType issue/Issue
+# on BeadType issue/issue
 properties:
   priority:
     extern:
@@ -537,7 +537,7 @@ properties:
 **Settled spelling (Brianna and Rachel, 2026-12-11).** The value is core's own `selector` ([[core.lumen#selector]]), verbatim, so nothing new is spelled:
 
 ```yaml
-# on BeadType issue/Issue
+# on BeadType issue/issue
 extern:
   cli:
     selectors:
@@ -1053,7 +1053,7 @@ What `stdlib.types` answers, one per resource type the scope knows.
 ```lumen!
 ---: One resource type the scope knows.
 type stdlib.TypeSummary = {
-  ---: The type path, such as `issue/Bug`.
+  ---: The type path, such as `issue/bug`.
   type: PathString,
 
   ---: The type's one-line description.
@@ -1062,7 +1062,7 @@ type stdlib.TypeSummary = {
   ---: The types it extends, nearest first.
   supertypes?: [ PathString ],
 
-  ---: True for a type no resource can have directly, such as `issue/Dependency`.
+  ---: True for a type no resource can have directly, such as `issue/dependency`.
   abstract?: bool,
 
   ---: How many live resources have it, when the scope counts them.
@@ -1177,10 +1177,10 @@ operation stdlib.link(
 
 ##### `DependencyType`
 
-The CLI word for a dependency's type. Each names the `issue` relationship type of the same name: `parent-child` is `issue/ParentChild`.
+The CLI word for a dependency's type. Each names the `issue` relationship type of the same name: `parent-child` is `issue/parent-child`.
 
 ```lumen!
----: The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/Blocks`).
+---: The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/blocks`).
 type issue.DependencyType =
   "blocks" | "conditional-blocks" | "waits-for" | "parent-child" | "related" | "discovered-from"
   | "replies-to" | "relates-to" | "duplicates" | "supersedes" | "authored-by" | "assigned-to"
@@ -1343,7 +1343,7 @@ type stdlib.GraphPlanNode = {
   ---: The plan-local key; edges and the answer name the node by it.
   key: string,
 
-  ---: The resource type, such as `issue/Task`.
+  ---: The resource type, such as `issue/task`.
   type: PathString,
 
   ---: The resource body.
@@ -1357,7 +1357,7 @@ type stdlib.GraphPlanNode = {
 ```lumen!
 ---: One relationship to create in a graph plan.
 type stdlib.GraphPlanEdge = {
-  ---: The relationship type, such as `issue/Blocks`.
+  ---: The relationship type, such as `issue/blocks`.
   type: PathString,
 
   ---: "The source end: a node key, or the id of an existing resource."
@@ -1624,14 +1624,14 @@ operation stdlib.metadata.compareAndSet(
 
 ### `issue`
 
-Operations that need issue meaning: the writes `issue/Issue` registers, status and close, readiness, claims, blocking, gates, molecules, dependencies.
+Operations that need issue meaning: the writes `issue/issue` registers, status and close, readiness, claims, blocking, gates, molecules, dependencies.
 
 #### `issue/create`
 
-The create `issue/Issue` registers (*Type-owned writes*): `bd create` for the default type, and `bd create <issue type>`. It has no command of its own: until the type-dispatch hint exists it carries a hidden stand-in name, `create-issue`, because two operations can't share the command `create`. It extends `stdlib/create`'s signature, so `stdlib/create` for an issue type passes its arguments here unchanged. `type` is a type path; the CLI's type words (`IssueType`, below) resolve to it.
+The create `issue/issue` registers (*Type-owned writes*): `bd create` for the default type, and `bd create <issue type>`. It has no command of its own: until the type-dispatch hint exists it carries a hidden stand-in name, `create-issue`, because two operations can't share the command `create`. It extends `stdlib/create`'s signature, so `stdlib/create` for an issue type passes its arguments here unchanged. `type` is a type path; the CLI's type words (`IssueType`, below) resolve to it.
 
 ```lumen!
----: Create an issue (or several, from a markdown file); the create `issue/Issue` registers.
+---: Create an issue (or several, from a markdown file); the create `issue/issue` registers.
 ---extern.cli.name: "create-issue"
 ---extern.cli.hidden: true
 operation issue.create(
@@ -1819,10 +1819,10 @@ type WispType = "heartbeat" | "ping" | "patrol" | "gc_report" | "recovery" | "er
 
 #### `issue/update`
 
-The update `issue/Issue` registers (*Type-owned writes*): `bd update` with any flag `stdlib/update` doesn't have. It extends `stdlib/update`'s signature, and answers `failed` for a ref that isn't an issue. It takes `claim` and `ttl` itself (folded from `issue/claim`, 2026-12-12), so a claim combines with other changes and with several ids. Like `issue/create`, it carries a hidden stand-in name (`update-issue`) until the type-dispatch hint exists.
+The update `issue/issue` registers (*Type-owned writes*): `bd update` with any flag `stdlib/update` doesn't have. It extends `stdlib/update`'s signature, and answers `failed` for a ref that isn't an issue. It takes `claim` and `ttl` itself (folded from `issue/claim`, 2026-12-12), so a claim combines with other changes and with several ids. Like `issue/create`, it carries a hidden stand-in name (`update-issue`) until the type-dispatch hint exists.
 
 ```lumen!
----: Update one or more issues; the update `issue/Issue` registers.
+---: Update one or more issues; the update `issue/issue` registers.
 ---extern.cli.name: "update-issue"
 ---extern.cli.hidden: true
 operation issue.update(
@@ -1954,7 +1954,7 @@ operation issue.update(
   ---: "With `claim`: the claim's lease expires this long from now, instead of after the default lease length."
   ttl?: Duration,
 
-  ---: New type path; at the CLI, a type word (`bug` is `issue/Bug`).
+  ---: New type path; at the CLI, a type word (`bug` is `issue/bug`).
   ---extern.cli.short: t
   type?: PathString,
 
@@ -2258,10 +2258,10 @@ operation issue.q(
 
 ##### `IssueType`
 
-The CLI word for an issue's type. Each names the `issue` type of the same name: `bug` is `issue/Bug`.
+The CLI word for an issue's type. Each names the `issue` type of the same name: `bug` is `issue/bug`.
 
 ```lumen!
----: The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).
+---: The CLI word for an issue type; each names the type of the same name (`bug` is `issue/bug`).
 type issue.IssueType =
   "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "spike" | "story" | "milestone"
   | "message" | "molecule" | "gate" | "event"
@@ -3420,7 +3420,7 @@ What this design wants in types the packages already declare. Each is a change t
 - **`issue.Issue`:** `status` becomes `IssueStatus` and `priority` becomes `Priority`, so a filter and a parameter name the same type as the property.
 - **`issue.Gate`:** `awaitType` becomes `GateType`.
 - **`stdlib.DeleteOutcome`** gains `failed` in `status` and `problem?: Problem`, as `UpdateOutcome` has, so a registered delete that faults settles its own ref and not the call.
-- **`issue.Issue` registers its writes** (*Type-owned writes*): `bdp.create: issue/create` and `bdp.update: issue/update`. Its subtypes (`issue/Task`, `issue/Bug`, …) inherit them.
+- **`issue.Issue` registers its writes** (*Type-owned writes*): `bdp.create: issue/create` and `bdp.update: issue/update`. Its subtypes (`issue/task`, `issue/bug`, …) inherit them.
 - **`issue.Issue` publishes its default filter** for the override flag, once that is designed (*Lists show everything*): not closed, not a template, not a gate, not an infra type, not a wisp.
 - **`issue.Issue` property filters (G2).** The filter flags `stdlib.list` folds into `where` are declared on the properties they test, as `extern.cli.filters` (*G2*). Declared: 22 filter flags; the ones still undeclared are listed under *What the report leaves open*.
 
@@ -3535,7 +3535,7 @@ What the report leaves open:
 - **A positional that names a file.** `bd import <file>` takes the path as a positional; `source.file` is a flag only.
 - **`--scope`, `--select` and `--group-by` are new flags.** bd fills the scope from its workspace, so `--scope` would only ever override it. `--select` is the selector itself, beside the flags that build it (G3). `--group-by` is the one parameter bd spells as several `--by-*` flags.
 - **The folded flags that still need a declaration.** `issue.Issue`'s properties now declare 22 filter flags (G2), and the check reads them through `where`'s `filters.from`, so 52 of bd's flags moved from folded to kept. The 110 still folded are selectors (G3), `--by-*` and `--reverse`, and 33 filter flags no property declares yet: those that test something other than an `Issue` property (`--label`, `--label-any`, `--label-pattern`, `--label-regex`, `--exclude-label`, `--no-labels`, `--type`, `--exclude-type`, `--parent`, `--filter-parent`, `--no-parent`, `--created-after`, `--created-before`, `--updated-after`, `--updated-before`, `--has-metadata-key`, `--metadata-field`, `--mol-type`, `--wisp-type`, `--state`), shorthands for a condition (`--mine`, `--unassigned`, `--overdue`, `--ready`, `--no-pinned`, `--exclude-status`), the `--include-*` and `--all` scope widenings, and `--where` itself. Proposed next: labels, type, parent and the created/updated times, which need a home other than an `Issue` property.
-- **A declared filter applies to every command that takes `where`.** `filters.from` names a type, not a command, so all 22 flags reach the 14 operations whose `where` names `issue/Issue`. `list` offers all of them, as bd does. For the other 13 bd offers fewer: `count` lacks 9, `search` 11, and `stale`, `find-duplicates`, `lint`, `orphans`, `export`, `ready`, `blocked`, `status`, `reclaim`, `dep list` and `gate list` 20 to 22 each (listed in the report). These are new flags, not lost ones. Open: accept the wider surface, or let a command's `where` hint name the subset it offers.
+- **A declared filter applies to every command that takes `where`.** `filters.from` names a type, not a command, so all 22 flags reach the 14 operations whose `where` names `issue/issue`. `list` offers all of them, as bd does. For the other 13 bd offers fewer: `count` lacks 9, `search` 11, and `stale`, `find-duplicates`, `lint`, `orphans`, `export`, `ready`, `blocked`, `status`, `reclaim`, `dep list` and `gate list` 20 to 22 each (listed in the report). These are new flags, not lost ones. Open: accept the wider surface, or let a command's `where` hint name the subset it offers.
 
 ## Full drafts
 
@@ -3554,7 +3554,7 @@ Four hint kinds carry the lowering. Three are ruled (G2, G3, G4); the fourth is 
 - **New: what text output needs.** bd's text rendering reads data the JSON answer leaves out. That is why text `bd show` makes three reads and text `bd list` calls `listDependencies` (below). Proposal: a type-level hint, `extern.cli.textSelector`, the selector the client sends whenever it prints text. It is data the service handles (G3), asked for by the output mode instead of by a flag.
 
 ```yaml
-# on BeadType issue/Issue
+# on BeadType issue/issue
 extern:
   cli:
     textSelector: { expand: [ "dependencies", "dependents", "comments" ] }

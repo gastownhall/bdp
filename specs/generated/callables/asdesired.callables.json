@@ -1867,7 +1867,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "create-issue",
-      "about": "Create an issue (or several, from a markdown file); the create `issue/Issue` registers.",
+      "about": "Create an issue (or several, from a markdown file); the create `issue/issue` registers.",
       "parameters": [
         {
           "name": "scope",
@@ -2266,7 +2266,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "update-issue",
-      "about": "Update one or more issues; the update `issue/Issue` registers.",
+      "about": "Update one or more issues; the update `issue/issue` registers.",
       "parameters": [
         {
           "name": "refs",
@@ -2584,7 +2584,7 @@
           "name": "type",
           "type": "PathString",
           "required": false,
-          "about": "New type path; at the CLI, a type word (`bug` is `issue/Bug`).",
+          "about": "New type path; at the CLI, a type word (`bug` is `issue/bug`).",
           "metadata": {
             "extern": {
               "cli": {

@@ -320,7 +320,7 @@ readonly operation stdlib.types(
 
 /// description: One resource type the scope knows.
 type TypeSummary = {
-  /// description: The type path, such as `issue/Bug`.
+  /// description: The type path, such as `issue/bug`.
   type: PathString,
 
   /// description: The type's one-line description.
@@ -329,7 +329,7 @@ type TypeSummary = {
   /// description: The types it extends, nearest first.
   supertypes?: [ PathString ],
 
-  /// description: True for a type no resource can have directly, such as `issue/Dependency`.
+  /// description: True for a type no resource can have directly, such as `issue/dependency`.
   abstract?: bool,
 
   /// description: How many live resources have it, when the scope counts them.
@@ -407,7 +407,7 @@ operation stdlib.link(
   type?: DependencyType
 ) -> GraphEdge
 
-/// description: The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/Blocks`).
+/// description: The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/blocks`).
 type DependencyType =
   "blocks" | "conditional-blocks" | "waits-for" | "parent-child" | "related" | "discovered-from"
   | "replies-to" | "relates-to" | "duplicates" | "supersedes" | "authored-by" | "assigned-to"
@@ -518,7 +518,7 @@ type GraphPlanNode = {
   /// description: The plan-local key; edges and the answer name the node by it.
   key: string,
 
-  /// description: The resource type, such as `issue/Task`.
+  /// description: The resource type, such as `issue/task`.
   type: PathString,
 
   /// description: The resource body.
@@ -530,7 +530,7 @@ type GraphPlanNode = {
 
 /// description: One relationship to create in a graph plan.
 type GraphPlanEdge = {
-  /// description: The relationship type, such as `issue/Blocks`.
+  /// description: The relationship type, such as `issue/blocks`.
   type: PathString,
 
   /// description: The source end: a node key, or the id of an existing resource.
@@ -701,7 +701,7 @@ operation stdlib.metadata.compareAndSet(
   value: any
 ) -> rep<any>
 
-/// description: Create an issue (or several, from a markdown file); the create `issue/Issue` registers.
+/// description: Create an issue (or several, from a markdown file); the create `issue/issue` registers.
 /// extern.cli.name: "create-issue"
 /// extern.cli.hidden: true
 operation issue.create(
@@ -871,7 +871,7 @@ type IssueStatus is string
 /// description: An ephemeral issue's kind, which sets how long it lives before compaction.
 type WispType = "heartbeat" | "ping" | "patrol" | "gc_report" | "recovery" | "error" | "escalation"
 
-/// description: Update one or more issues; the update `issue/Issue` registers.
+/// description: Update one or more issues; the update `issue/issue` registers.
 /// extern.cli.name: "update-issue"
 /// extern.cli.hidden: true
 operation issue.update(
@@ -1003,7 +1003,7 @@ operation issue.update(
   /// description: With `claim`: the claim's lease expires this long from now, instead of after the default lease length.
   ttl?: Duration,
 
-  /// description: New type path; at the CLI, a type word (`bug` is `issue/Bug`).
+  /// description: New type path; at the CLI, a type word (`bug` is `issue/bug`).
   /// extern.cli.short: t
   type?: PathString,
 
@@ -1231,7 +1231,7 @@ operation issue.q(
   type?: IssueType
 ) -> ref<Issue>
 
-/// description: The CLI word for an issue type; each names the type of the same name (`bug` is `issue/Bug`).
+/// description: The CLI word for an issue type; each names the type of the same name (`bug` is `issue/bug`).
 type IssueType =
   "bug" | "feature" | "task" | "epic" | "chore" | "decision" | "spike" | "story" | "milestone"
   | "message" | "molecule" | "gate" | "event"
