@@ -1274,12 +1274,15 @@ type ServiceLinks {
 ## Capabilities
 /// description: What a scope advertises through discovery — read it by `show` on the well-known `/sys/capabilities` resource.
 /// normative: Every scope offers `show` and a readable `/sys/capabilities`. A caller reads it once and relies on it: a primitive is supported iff its capability is present; a request that needs an un-offered primitive is refused `capability-not-supported` (the enforce side of this advertisement), and an optional feature is never half-present.
-/// normative: `GET /sys/capabilities` is a `show` of the `/sys/capabilities` bead, and answers its `rep<Capabilities>` envelope ([[core.lumen#rep]]). The `Capabilities` document — `core`, `scope`, and any package members — is its `body`, never the bare response.
+/// normative: `GET /sys/capabilities` is a `show` of the `/sys/capabilities` bead, and answers its `rep<Capabilities>` envelope ([[core.lumen#rep]]). The `Capabilities` document — `core`, `scope`, and `packages` — is its `body`, never the bare response.
+/// normative: A package is installed iff its binding is a key of `packages`. Installing, upgrading, rebinding or removing a package changes `/sys/capabilities`, so its content-derived validator `rev` changes too; a caller notices by comparing the `rev` it cached.
 type Capabilities is Bead {
   /// description: The base (`core`) primitive capabilities — what every BDP caller can use by name.
   core:   CoreCapabilities,
   /// description: Scope-wide traits that are not per-primitive — storage classes and the revision model.
-  scope:  ScopeCapabilities
+  scope:  ScopeCapabilities,
+  /// description: The installed packages, keyed by each one's local binding. Absent ⇔ none is installed.
+  packages?: InstalledPackages
 }
 
 ## CoreCapabilities
@@ -1331,6 +1334,34 @@ type ScopeCapabilities {
 ## AliasCaps
 /// description: Advertised for `aliases`: its presence signals that alias resources and the root overlay are active.
 type AliasCaps { ...: any }
+
+## InstalledPackages
+/// description: The installed packages, keyed by local binding (a [[core.lumen#LocalName]], the same segment as `/sys/packages/<binding>`).
+/// normative: Each key is a [[core.lumen#LocalName]], and the same binding addresses the package at `/sys/packages/<binding>`.
+type InstalledPackages { ...: PackageCapabilities }
+
+## PackageCapabilities
+/// description: What one installed package advertises, under its binding in [[core.lumen#InstalledPackages]].
+/// normative: An installed package's operation is offered iff it is a key of `operations`; a request that needs an operation that is not offered is refused `capability-not-supported`, as for a core primitive. Open by key never means "maybe": an operation that is absent is not offered.
+/// normative: A package's required operations (every operation its source does not mark `bdp.optional`) are always present when the package is installed.
+/// normative: `package`, `authority` and `version` identify the package a caller binds by; two publishers' packages of the same name differ by `authority`.
+/// normative: The record is closed at this layer. Each package's own generated capabilities type (`<Package>Capabilities`) is closed at its version: exactly the operations it declares, each with exactly the limit fields its `bdp.caps` record declares. A caller checks an entry against the type for the `version` the entry states, and ignores operations and limit fields it does not know; a conformance kit reports an entry whose version it does not know as skipped, never passed.
+type PackageCapabilities {
+  /// description: The name the package declares (not its binding).
+  package:    LocalName,
+  /// description: The package's authoritative body, as its members' `packageAuthority`.
+  authority:  Authority,
+  /// description: The exact installed version.
+  version:    SemVer,
+  /// description: The operations offered, keyed by operation name. See [[core.lumen#OperationCaps]].
+  operations: { ...: OperationCaps }
+}
+
+## OperationCaps
+/// description: One offered package operation's advertised limits; `{}` when it has none.
+/// normative: The limit rules are core's ([[core.lumen#CoreCapabilities]]): a NUMERIC limit is the dual of `limit-exceeded`, and exceeding it declines `400`; a BOOLEAN advertised `false` declines the same way; a read ceiling marked `bdp.limit: clamp` clamps and returns a cursor instead of failing.
+/// normative: The service enforces every limit it advertises, so a caller that ignores a limit it does not know cannot turn it into silent acceptance.
+type OperationCaps { ...: any }
 
 ## RevisionModel
 /// description: A scope's revision model — a scope-wide trait, stated outright (no implicit default).

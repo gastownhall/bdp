@@ -16,6 +16,7 @@
 #   type X = Y                   -> {"$ref":"#/$defs/Y"}
 #   type X { a: T, b?: U }       -> object + properties + required + additionalProperties:false
 #   { ...: any }                 -> additionalProperties:true
+#   { ...: T }                   -> additionalProperties: <T>   (a map keyed by name)
 #   [ T ]                        -> {"type":"array","items":T}
 #   "a" | "b"                    -> {"enum":[...]}
 #   A | B                        -> {"oneOf":[A,B]}
@@ -218,8 +219,13 @@ def lower_inline_record(body):
             required.extend(inner.get("required", []))
             additional = True
             continue
-        if field.startswith('...'):   # { ...: any }
-            additional = True; continue
+        if field.startswith('...'):   # { ...: any }, or a typed map { ...: T }
+            vm = re.match(r'^\.\.\.\s*:\s*(.+)$', field, re.S)
+            vt = vm.group(1).strip() if vm else 'any'
+            # a typed spread constrains every other member's value to T: a map keyed by name
+            # (InstalledPackages). `any` keeps the plain open record.
+            additional = True if additional is True or vt == 'any' else lower_type(vt)
+            continue
         f = parse_field(field)
         if f:
             nm, opt, sch = f
@@ -227,7 +233,7 @@ def lower_inline_record(body):
             if not opt: required.append(nm)
     sch = {"type": "object", "properties": props}
     if required: sch["required"] = required
-    sch["additionalProperties"] = True if additional else False
+    sch["additionalProperties"] = additional if isinstance(additional, dict) else bool(additional)
     return sch
 
 # The access modes EXACTLY as `PropertyDeclaration` declares them in core.lumen.

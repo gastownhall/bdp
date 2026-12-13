@@ -3584,6 +3584,9 @@
           },
           "scope": {
             "$ref": "#/components/schemas/ScopeCapabilities"
+          },
+          "packages": {
+            "$ref": "#/components/schemas/InstalledPackages"
           }
         },
         "required": [
@@ -3670,6 +3673,49 @@
       },
       "AliasCaps": {
         "description": "Advertised for `aliases`: its presence signals that alias resources and the root overlay are active.",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true
+      },
+      "InstalledPackages": {
+        "description": "The installed packages, keyed by local binding (a [[core.lumen#LocalName]], the same segment as `/sys/packages/<binding>`).",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {
+          "$ref": "#/components/schemas/PackageCapabilities"
+        }
+      },
+      "PackageCapabilities": {
+        "description": "What one installed package advertises, under its binding in [[core.lumen#InstalledPackages]].",
+        "type": "object",
+        "properties": {
+          "package": {
+            "$ref": "#/components/schemas/LocalName"
+          },
+          "authority": {
+            "$ref": "#/components/schemas/Authority"
+          },
+          "version": {
+            "$ref": "#/components/schemas/SemVer"
+          },
+          "operations": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {
+              "$ref": "#/components/schemas/OperationCaps"
+            }
+          }
+        },
+        "required": [
+          "package",
+          "authority",
+          "version",
+          "operations"
+        ],
+        "additionalProperties": false
+      },
+      "OperationCaps": {
+        "description": "One offered package operation's advertised limits; `{}` when it has none.",
         "type": "object",
         "properties": {},
         "additionalProperties": true

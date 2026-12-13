@@ -16,7 +16,9 @@
         "timings": {
           "type": "object",
           "properties": {},
-          "additionalProperties": true
+          "additionalProperties": {
+            "type": "integer"
+          }
         },
         "detail": {
           "type": "string"
