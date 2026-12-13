@@ -70,6 +70,9 @@ readonly operation stdlib.query(
   /// extern.cli.positional: 0
   q: string,
 
+  /// description: More conditions, ANDed with `q`. bd sends the default filter here (*Lists show everything*).
+  where?: QueryExpr,
+
   /// description: Sort keys, primary first.
   sort?: [ SortKey ],
 
@@ -189,7 +192,7 @@ operation stdlib.delete(
   /// description: Delete only if the current revision is this one. Only with a single ref.
   ifRevision?: Rev,
 
-  /// description: Delete only a resource that satisfies this filter; otherwise it is `precondition-failed`.
+  /// description: Delete only a resource that satisfies this filter; otherwise it is `blocked` (`precondition-failed`).
   precondition?: Filter,
 
   /// description: Also retire the dependents that would otherwise block the delete.
@@ -219,7 +222,7 @@ readonly operation stdlib.search(
   /// extern.cli.default: 50
   limit?: integer,
 
-  /// description: Invert the sort field's default direction (created/updated/closed default to newest-first.
+  /// description: Invert the sort field's default direction; created, updated and closed sort newest first.
   /// extern.cli.short: r
   reverse?: bool,
 
@@ -227,7 +230,7 @@ readonly operation stdlib.search(
   sort?: [ SortKey ]
 ) -> ResourcePage
 
-/// description: Show stale issues (not updated recently).
+/// description: List resources whose latest revision is older than a number of days.
 readonly operation stdlib.stale(
   /// description: Where to look.
   scope: Scope,
@@ -236,12 +239,12 @@ readonly operation stdlib.stale(
   /// extern.cli.filters: { from: "issue/Issue" }
   where?: QueryExpr,
 
-  /// description: Issues not updated in this many days.
+  /// description: Match a resource whose latest `provenance.committedAt` is more than this many days (of 24 hours) ago.
   /// extern.cli.short: d
   /// extern.cli.default: 30
   days?: integer,
 
-  /// description: Maximum issues to show.
+  /// description: The most resources in the reply.
   /// extern.cli.short: n
   /// extern.cli.default: 50
   limit?: integer
@@ -414,7 +417,10 @@ readonly operation stdlib.children(
 
   /// description: The parent id.
   /// extern.cli.positional: 0
-  parent: ref<any>
+  parent: ref<any>,
+
+  /// description: More conditions on the children. bd sends the default filter here (*Lists show everything*).
+  where?: QueryExpr
 ) -> ResourcePage
 
 /// description: Export issues to JSONL format.
@@ -564,7 +570,7 @@ operation stdlib.label.remove(
   /// extern.cli.positional: 1
   labels: [ text ],
 
-  /// description: Remove every label matching this prefix instead of an exact label (e.g..
+  /// description: Remove every label that starts with this prefix, instead of one exact label.
   prefix?: string
 ) -> [ LabelChange ]
 
@@ -618,6 +624,9 @@ readonly operation stdlib.kv.get(
 
 /// description: Set a key-value pair.
 operation stdlib.kv.set(
+  /// description: The scope to write in.
+  scope: Scope,
+
   /// description: The key.
   /// extern.cli.positional: 0
   key: string,
@@ -629,6 +638,9 @@ operation stdlib.kv.set(
 
 /// description: Delete a key-value pair.
 operation stdlib.kv.clear(
+  /// description: The scope to write in.
+  scope: Scope,
+
   /// description: The key.
   /// extern.cli.positional: 0
   key: string
@@ -693,9 +705,8 @@ operation issue.create(
   /// description: The scope to create the issue in.
   scope: Scope,
 
-  /// description: The issue's type path; at the CLI, the type word (`bug` is `issue/Bug`) from the subcommand or `--type`.
+  /// description: The issue's type path; absent, the scope's `defaultType`. At the CLI, a type word (`bug`) or `--type`.
   /// extern.cli.short: t
-  /// extern.cli.default: "issue/Task"
   type?: PathString,
 
   /// description: The body that defines `type`; absent, the service resolves it from `type`.
@@ -736,6 +747,9 @@ operation issue.create(
   /// description: Defer until date (issue hidden from bd ready until then).
   /// extern.cli.hidden: true
   defer?: Timestamp,
+
+  /// description: Dependencies, as `type:id` or a bare id (`blocked-by:bd-20,discovered-from:bd-15`); `blocks:id` reverses.
+  deps?: [ string ],
 
   /// description: Issue description.
   /// extern.cli.short: d
@@ -892,10 +906,13 @@ operation issue.update(
   /// description: Set gate await_id (e.g., GitHub run ID for gh:run gates).
   awaitId?: string,
 
+  /// description: Claim each issue for the caller, in the same write as the other changes (`bd update --claim`).
+  claim?: bool,
+
   /// description: Clear the notes field (--notes '' is refused: an empty value is usually a dead command substitution).
   clearNotes?: bool,
 
-  /// description: Defer until date (empty to clear).
+  /// description: Defer until this time. bd's `--defer ''` sends `unset` of `defer` instead.
   /// extern.cli.hidden: true
   defer?: Timestamp,
 
@@ -911,7 +928,7 @@ operation issue.update(
   /// extern.cli.flag: design
   design?: text,
 
-  /// description: Due date/time (empty to clear).
+  /// description: Due time. bd's `--due ''` sends `unset` of `due` instead.
   due?: Timestamp,
 
   /// description: Mark issue as ephemeral (wisp) - not exported to JSONL.
@@ -945,10 +962,10 @@ operation issue.update(
   /// description: Mark issue as no-history (skip Dolt commits, not GC-eligible).
   noHistory?: bool,
 
-  /// description: Replace the notes field (requires --force over existing non-empty notes; --clear-notes clears; --append-notes.
+  /// description: Replace the notes; needs --force over non-empty notes (--clear-notes clears, --append-notes appends).
   notes?: text,
 
-  /// description: New parent issue ID (reparents the issue, use empty string to remove parent).
+  /// description: New parent; reparents the issue. bd's `--parent ''` sends `unset` of `parent`, which removes the edge.
   parent?: ref<Issue>,
 
   /// description: Mark issue as persistent (promote wisp to regular issue).
@@ -979,6 +996,9 @@ operation issue.update(
 
   /// description: New title.
   title?: string,
+
+  /// description: With `claim`: the claim's lease expires this long from now, instead of after the default lease length.
+  ttl?: Duration,
 
   /// description: New type path; at the CLI, a type word (`bug` is `issue/Bug`).
   /// extern.cli.short: t
@@ -1045,7 +1065,7 @@ readonly operation issue.blocked(
   /// description: Print the blocked flag for each id read from stdin (one per line) instead of the listing.
   flags?: bool,
 
-  /// description: With --flags: the stored blocked column itself, without the external-dependency policy (an unsatisfied external.
+  /// description: With --flags: the stored blocked column itself, without the external-dependency policy.
   raw?: bool
 ) -> [ BlockedIssue ]
 
@@ -1166,7 +1186,7 @@ operation issue.assign(
   /// extern.cli.positional: 1
   assignee: string,
 
-  /// description: Allow overwriting another actor's live in_progress claim (use only for abandoned claims — crashed agent.
+  /// description: Overwrite another actor's live in_progress claim; only for abandoned claims (prefer bd reclaim).
   force?: bool,
 
   /// description: Apply the write only if the issue's current revision equals this value.
@@ -1361,17 +1381,6 @@ operation issue.purge(
   /// description: Select every closed row in the wisps table, including --no-history beads (requires --older-than or --pattern).
   wispsPlane?: bool
 ) -> PurgeReport
-
-/// description: Claim an issue for the caller: `bd update --claim`.
-/// extern.cli.modeOf: { of: "stdlib/update", flag: "claim" }
-operation issue.claim(
-  /// description: The issue to claim.
-  /// extern.cli.positional: 0
-  ref: ref<Issue>,
-
-  /// description: The claim's lease expires this long from now, instead of after the default lease length.
-  ttl?: Duration
-) -> rep<Issue>
 
 /// description: How many issues are ready.
 /// extern.cli.hidden: true
@@ -1834,9 +1843,9 @@ operation memory.remember(
 
 /// description: Remove a persistent memory.
 operation memory.forget(
-  /// description: The memory's key.
+  /// description: The memory, by its key; a memory's key is its id.
   /// extern.cli.positional: 0
-  key: string
+  key: ref<Memory>
 ) -> DeleteResult
 
 /// description: List or search persistent memories.
@@ -1848,9 +1857,9 @@ readonly operation memory.memories(
 
 /// description: Retrieve a specific memory.
 readonly operation memory.recall(
-  /// description: The memory's key.
+  /// description: The memory, by its key; a memory's key is its id.
   /// extern.cli.positional: 0
-  key: string
+  key: ref<Memory>
 ) -> MemoryView
 
 /// description: Output AI-optimized workflow context.

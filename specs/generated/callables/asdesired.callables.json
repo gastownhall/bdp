@@ -155,6 +155,12 @@
           }
         },
         {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false,
+          "about": "More conditions, ANDed with `q`. bd sends the default filter here (*Lists show everything*)."
+        },
+        {
           "name": "sort",
           "type": "[ SortKey ]",
           "required": false,
@@ -412,7 +418,7 @@
           "name": "precondition",
           "type": "Filter",
           "required": false,
-          "about": "Delete only a resource that satisfies this filter; otherwise it is `precondition-failed`."
+          "about": "Delete only a resource that satisfies this filter; otherwise it is `blocked` (`precondition-failed`)."
         },
         {
           "name": "cascade",
@@ -505,7 +511,7 @@
           "name": "reverse",
           "type": "bool",
           "required": false,
-          "about": "Invert the sort field's default direction (created/updated/closed default to newest-first.",
+          "about": "Invert the sort field's default direction; created, updated and closed sort newest first.",
           "metadata": {
             "extern": {
               "cli": {
@@ -537,7 +543,7 @@
       "safe": true,
       "idempotent": true,
       "cli": "stale",
-      "about": "Show stale issues (not updated recently).",
+      "about": "List resources whose latest revision is older than a number of days.",
       "parameters": [
         {
           "name": "scope",
@@ -564,7 +570,7 @@
           "name": "days",
           "type": "integer",
           "required": false,
-          "about": "Issues not updated in this many days.",
+          "about": "Match a resource whose latest `provenance.committedAt` is more than this many days (of 24 hours) ago.",
           "metadata": {
             "extern": {
               "cli": {
@@ -578,7 +584,7 @@
           "name": "limit",
           "type": "integer",
           "required": false,
-          "about": "Maximum issues to show.",
+          "about": "The most resources in the reply.",
           "metadata": {
             "extern": {
               "cli": {
@@ -1041,6 +1047,12 @@
               }
             }
           }
+        },
+        {
+          "name": "where",
+          "type": "QueryExpr",
+          "required": false,
+          "about": "More conditions on the children. bd sends the default filter here (*Lists show everything*)."
         }
       ],
       "returns": "ResourcePage",
@@ -1401,7 +1413,7 @@
           "name": "prefix",
           "type": "string",
           "required": false,
-          "about": "Remove every label matching this prefix instead of an exact label (e.g.."
+          "about": "Remove every label that starts with this prefix, instead of one exact label."
         }
       ],
       "returns": "[ LabelChange ]",
@@ -1614,6 +1626,12 @@
       "about": "Set a key-value pair.",
       "parameters": [
         {
+          "name": "scope",
+          "type": "Scope",
+          "required": true,
+          "about": "The scope to write in."
+        },
+        {
           "name": "key",
           "type": "string",
           "required": true,
@@ -1658,6 +1676,12 @@
       "cli": "kv clear",
       "about": "Delete a key-value pair.",
       "parameters": [
+        {
+          "name": "scope",
+          "type": "Scope",
+          "required": true,
+          "about": "The scope to write in."
+        },
         {
           "name": "key",
           "type": "string",
@@ -1855,12 +1879,11 @@
           "name": "type",
           "type": "PathString",
           "required": false,
-          "about": "The issue's type path; at the CLI, the type word (`bug` is `issue/Bug`) from the subcommand or `--type`.",
+          "about": "The issue's type path; absent, the scope's `defaultType`. At the CLI, a type word (`bug`) or `--type`.",
           "metadata": {
             "extern": {
               "cli": {
-                "short": "t",
-                "default": "issue/Task"
+                "short": "t"
               }
             }
           }
@@ -1966,6 +1989,12 @@
               }
             }
           }
+        },
+        {
+          "name": "deps",
+          "type": "[ string ]",
+          "required": false,
+          "about": "Dependencies, as `type:id` or a bare id (`blocked-by:bd-20,discovered-from:bd-15`); `blocks:id` reverses."
         },
         {
           "name": "description",
@@ -2330,6 +2359,12 @@
           "about": "Set gate await_id (e.g., GitHub run ID for gh:run gates)."
         },
         {
+          "name": "claim",
+          "type": "bool",
+          "required": false,
+          "about": "Claim each issue for the caller, in the same write as the other changes (`bd update --claim`)."
+        },
+        {
           "name": "clearNotes",
           "type": "bool",
           "required": false,
@@ -2339,7 +2374,7 @@
           "name": "defer",
           "type": "Timestamp",
           "required": false,
-          "about": "Defer until date (empty to clear).",
+          "about": "Defer until this time. bd's `--defer ''` sends `unset` of `defer` instead.",
           "metadata": {
             "extern": {
               "cli": {
@@ -2390,7 +2425,7 @@
           "name": "due",
           "type": "Timestamp",
           "required": false,
-          "about": "Due date/time (empty to clear)."
+          "about": "Due time. bd's `--due ''` sends `unset` of `due` instead."
         },
         {
           "name": "ephemeral",
@@ -2463,13 +2498,13 @@
           "name": "notes",
           "type": "text",
           "required": false,
-          "about": "Replace the notes field (requires --force over existing non-empty notes; --clear-notes clears; --append-notes."
+          "about": "Replace the notes; needs --force over non-empty notes (--clear-notes clears, --append-notes appends)."
         },
         {
           "name": "parent",
           "type": "ref<Issue>",
           "required": false,
-          "about": "New parent issue ID (reparents the issue, use empty string to remove parent)."
+          "about": "New parent; reparents the issue. bd's `--parent ''` sends `unset` of `parent`, which removes the edge."
         },
         {
           "name": "persistent",
@@ -2538,6 +2573,12 @@
           "type": "string",
           "required": false,
           "about": "New title."
+        },
+        {
+          "name": "ttl",
+          "type": "Duration",
+          "required": false,
+          "about": "With `claim`: the claim's lease expires this long from now, instead of after the default lease length."
         },
         {
           "name": "type",
@@ -2728,7 +2769,7 @@
           "name": "raw",
           "type": "bool",
           "required": false,
-          "about": "With --flags: the stored blocked column itself, without the external-dependency policy (an unsatisfied external."
+          "about": "With --flags: the stored blocked column itself, without the external-dependency policy."
         }
       ],
       "returns": "[ BlockedIssue ]",
@@ -2992,7 +3033,7 @@
           "name": "force",
           "type": "bool",
           "required": false,
-          "about": "Allow overwriting another actor's live in_progress claim (use only for abandoned claims — crashed agent."
+          "about": "Overwrite another actor's live in_progress claim; only for abandoned claims (prefer bd reclaim)."
         },
         {
           "name": "ifRevision",
@@ -3602,46 +3643,6 @@
         "extern": {
           "cli": {
             "name": "purge",
-            "mount": "/"
-          }
-        }
-      }
-    },
-    {
-      "path": "issue/claim",
-      "operation": "claim",
-      "safe": false,
-      "idempotent": false,
-      "about": "Claim an issue for the caller: `bd update --claim`.",
-      "parameters": [
-        {
-          "name": "ref",
-          "type": "ref<Issue>",
-          "required": true,
-          "about": "The issue to claim.",
-          "metadata": {
-            "extern": {
-              "cli": {
-                "positional": 0
-              }
-            }
-          }
-        },
-        {
-          "name": "ttl",
-          "type": "Duration",
-          "required": false,
-          "about": "The claim's lease expires this long from now, instead of after the default lease length."
-        }
-      ],
-      "returns": "rep<Issue>",
-      "metadata": {
-        "extern": {
-          "cli": {
-            "modeOf": {
-              "of": "stdlib/update",
-              "flag": "claim"
-            },
             "mount": "/"
           }
         }
@@ -4813,9 +4814,9 @@
       "parameters": [
         {
           "name": "key",
-          "type": "string",
+          "type": "ref<Memory>",
           "required": true,
-          "about": "The memory's key.",
+          "about": "The memory, by its key; a memory's key is its id.",
           "metadata": {
             "extern": {
               "cli": {
@@ -4877,9 +4878,9 @@
       "parameters": [
         {
           "name": "key",
-          "type": "string",
+          "type": "ref<Memory>",
           "required": true,
-          "about": "The memory's key.",
+          "about": "The memory, by its key; a memory's key is its id.",
           "metadata": {
             "extern": {
               "cli": {
