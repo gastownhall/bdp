@@ -110,7 +110,11 @@ const broken = [
   ["camelConditions", "core.discovery"],
   ["projectionDropsIdentity", "core.projection"],
   ["callerProvenanceOpen", "core.call.provenance"],
-  ["bareChannelPull", "core.feed.channel"],
+  ["missingVary", "core.feed.negotiation"],
+  ["freshSnapshot", "core.enumerate.continuation"],
+  ["freshHistory", "core.versions.window"],
+  ["changedSelection", "core.enumerate.continuation"],
+  ["wrongChangeOrdinal", "core.export.current"],
   ["jsonlIgnored", "core.feed.jsonl"],
   ["sseNotLive", "core.feed.sse"],
   ["sseIgnoresLastEventId", "core.feed.sse"],
@@ -132,10 +136,48 @@ const broken = [
   // core.lumen.md#StorageClass, core.lumen.md#RevisionModel), and a pinned get never answers another state under it.
   ["capabilitiesUnpinned", "core.rev.every-resource"],
   ["enumeratedUnpinned", "core.rev.every-resource"],
-  ["pinnedChannelStale", "core.rev.intrinsic"],
   ["intrinsicPinnable", "core.rev.intrinsic"],
   ["intrinsicNo304", "core.rev.intrinsic"],
 ];
+
+test("changes without after starts at retention, an incomplete resume fails before delivery", async () => {
+  const fixture = await serveReadWriteFixture("shortRetention");
+  const headers = { Authorization: fixture.authorization };
+  try {
+    for (const n of [1, 2, 3]) {
+      const written = await fetch(new URL("retention", fixture.scope), {
+        method: "PUT",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "note", body: { title: String(n) } }),
+      });
+      assert.ok(written.ok);
+      await written.text();
+    }
+    const current = await fetch(new URL("-/changes", fixture.scope), { headers });
+    assert.equal(current.status, 200);
+    assert.deepEqual(
+      (await current.text())
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line).ordinal),
+      [2, 3],
+    );
+    for (const Accept of ["application/jsonl", "text/event-stream"]) {
+      const expired = await fetch(new URL("-/changes?after=0", fixture.scope), {
+        headers: { ...headers, Accept },
+      });
+      assert.equal(expired.status, 410);
+      assert.equal((await expired.json()).code, "cursor-expired");
+    }
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a changes provider without SSE refuses live delivery", async () => {
+  const report = await run("withoutSse", { only: ["core.feed.sse"] });
+  assert.equal(report.obligations.find((r) => r.id === "core.feed.sse")?.state, "pass");
+});
 
 // A variant may name more than one obligation: a fault outside its operation's declared statuses
 // also fails core.declared-statuses (gastownhall/bdp#452).

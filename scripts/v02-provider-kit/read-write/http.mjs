@@ -91,7 +91,7 @@ export function createClient({ scope, authorization, timeoutMs = 30000 }) {
     return { status: response.status, headers: lower(response), text, url: url.href };
   }
 
-  // A live read (Core `pull` on the `sse` transport): the response opened and read as it
+  // A live read (Core `changes` over SSE): the response opened and read as it
   // arrives, as WHATWG's event-stream defines it. A refusal is read whole and returned as
   // `request` returns it.
   async function stream(path, { headers = {}, query } = {}) {

@@ -2,10 +2,13 @@
   "read-only": [
     "core.context",
     "core.descriptors",
+    "core.enumerate-continuation",
     "core.enumerate-formats",
+    "core.feed",
     "core.history",
     "core.point-read",
     "core.representations",
+    "core.safe-reads",
     "core.stability"
   ],
   "read-write": [
@@ -17,6 +20,12 @@
     "core.discovery.versioned",
     "core.discovery.writes",
     "core.enumerate.json-only",
+    "core.feed.jsonl",
+    "core.feed.negotiation",
+    "core.feed.sse",
+    "core.rev.every-resource",
+    "core.rev.intrinsic",
+    "core.rev.pinned-get",
     "core.write.reserved-roots"
   ]
 }

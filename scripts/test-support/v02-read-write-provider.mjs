@@ -35,11 +35,13 @@
 //   camelConditions      advertises EnumerateCaps.conditions camelCased (`isType`)
 //   projectionDropsIdentity  drops `id` and `type` when a selector omits them
 //   callerProvenanceOpen accepts a call's provenance carrying service-only fields and a principal's basis
-//   bareChannelPull      answers a bare GET of /sys/changes with the feed's events, not the channel (#649)
-//   jsonlIgnored         answers pull with transport jsonl as a JSON page
-//   sseNotLive           answers pull with transport sse as a JSON page
+//   missingVary          drops Vary from changes
+//   jsonlIgnored         sends a JSON page for wildcard Accept on replay
+//   sseNotLive           sends a JSON page instead of live SSE
 //   sseIgnoresLastEventId  resumes a reconnect from the URL's after, not its Last-Event-ID
-//   enumerateJsonl       answers enumerate with transport jsonl as JSON lines (#614)
+//   enumerateJsonl       answers a JSON page request as JSON Lines
+//   freshSnapshot        recomputes a page after a concurrent write
+//   changedSelection     accepts a changed filter on continuation
 //   patchLiteralPaths    checks only the paths a patch names, not the representation it produces (#593)
 //   importRetiredFault   refuses a whole import 410 for one record onto a retired id (#452)
 //   oneShotPartial       advertises a window of 100, applies part of a one-shot import past it, then refuses it
@@ -55,7 +57,7 @@
 //   putCreates201        answers a creating put 201
 //   capabilitiesUnpinned serves /sys/capabilities with no id.rev, as an intrinsic resource
 //   enumeratedUnpinned   enumerates resources with no id.rev when the enumeration is the whole scope
-//   pinnedChannelStale   answers a get of the channel's descriptor pinned at its rev with another state
+//   wrongChangeOrdinal  resumes changes one position too late after export
 //   intrinsicPinnable    answers a get of an Intrinsic resource pinned at its current rev
 //   intrinsicNo304       ignores If-None-Match on an Intrinsic resource
 // and one conformant variation:
@@ -114,7 +116,7 @@ export async function startReference({ variant } = {}) {
         compactFilter: false,
         maxLimit: 100,
       },
-      pull: { sse: true, jsonl: true, filter: false, selector: false },
+      changes: { sse: !v("withoutSse") },
       create: { serverAllocatesId: true, clientProposedId: true, idempotencyKey: true },
       put: { ifRevision: true, ifAbsent: true, precondition: true, revive: true },
       patch: { ifRevision: true, precondition: true },
@@ -334,72 +336,43 @@ export async function startReference({ variant } = {}) {
   // Current representations, in id order.
   const currentAll = () =>
     [...resources].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, entry]) => view(entry.revs.at(-1)));
-  // `enumerate` and `revisions` open a channel (core.lumen.md#enumerate): the first answer carries
-  // up to `limit` values and, when more remain or `limit` is 0, the channel `sys/channels/<n>`
-  // holding every value from the first, with the cursor (`<n>.<position>`) where `items` stops. A
-  // channel is never changed once opened, and this scope never retires one.
-  const channels = new Map();
-  const limitOf = (url) => {
-    const raw = url.searchParams.get("limit");
-    if (raw === null) return undefined;
-    if (!/^\d+$/.test(raw)) fail(400, "invalid-parameter", "`limit` is an integer of 0 or more");
-    return Math.min(Number(raw), 100);
-  };
+  // Keep the snapshot and its target/selection together. A page size may change on resume.
+  const snapshots = new Map();
   const opening = (items, url) => {
-    const limit = limitOf(url);
-    const n = limit ?? Math.min(items.length, 100);
-    if (limit !== 0 && items.length <= n) return { items };
-    const id = `sys/channels/${channels.size + 1}`;
-    channels.set(id, items);
-    return n === 0
-      ? { items: [], channel: { id } }
-      : { items: items.slice(0, n), channel: { id }, cursor: `${channels.size}.${n}` };
-  };
-  const firstAnswerGuards = (req, url) => {
-    if (url.searchParams.has("from"))
-      fail(400, "invalid-parameter", "`from` applies only to a changefeed");
-  };
-  // pull of a channel enumerate or revisions opened: page, jsonl or a finite sse stream; `after`
-  // resumes, no `after` starts at the first value, `from` is refused (core.lumen.md#ReadRequest).
-  const pullChannel = (req, url, id) => {
-    const items = channels.get(id);
-    if (url.searchParams.has("from"))
-      fail(400, "invalid-parameter", "`from` applies only to a monotonic stream");
-    const n = id.slice("sys/channels/".length);
+    const params = new URLSearchParams(url.searchParams);
+    const raw = params.get("limit") ?? "100";
+    if (!/^\d+$/.test(raw) || Number(raw) <= 0)
+      fail(400, "invalid-parameter", "Limit must be positive");
+    const limit = Math.min(Number(raw), 100);
+    const after = params.get("after");
+    params.delete("limit");
+    params.delete("after");
+    params.sort();
+    const selection = `${url.pathname}?${params.toString()}`;
+    let key = String(snapshots.size + 1);
     let start = 0;
-    const after = url.searchParams.get("after");
     if (after !== null) {
-      const [of, at] = after.split(".");
-      if (of !== n || !/^\d+$/.test(at ?? "")) fail(400, "invalid-parameter", "Unknown cursor");
-      start = Number(at);
-    }
-    const format = req.headers.transport ?? "page";
-    if (format === "jsonl")
-      return {
-        status: 200,
-        type: "application/jsonl",
-        text: items
-          .slice(start)
-          .map((r) => `${toJson(r)}\n`)
-          .join(""),
-      };
-    if (format === "sse")
-      return {
-        status: 200,
-        type: "text/event-stream",
-        text: items
-          .slice(start)
-          .map((r, i) => `id: ${n}.${start + i + 1}\ndata: ${toJson(r)}\n\n`)
-          .join(""),
-      };
-    if (format !== "page") fail(400, "invalid-parameter", "Unknown transport");
-    const end = Math.min(items.length, start + (limitOf(url) ?? 100));
+      const match = /^(\d+)\.(\d+)$/.exec(after);
+      if (!match) fail(400, "invalid-parameter", "Malformed cursor");
+      key = match[1];
+      start = Number(match[2]);
+      const snapshot = snapshots.get(key);
+      if (!snapshot) fail(410, "cursor-expired", "Unknown snapshot");
+      if (
+        selection !== snapshot.selection &&
+        !(v("changedSelection") && url.pathname.endsWith("/-/enumerate"))
+      )
+        fail(400, "invalid-parameter", "Different selection");
+      if (
+        !(v("freshSnapshot") && url.pathname.endsWith("/-/enumerate")) &&
+        !(v("freshHistory") && url.pathname.endsWith("/-/revisions"))
+      )
+        items = snapshot.items;
+    } else if (items.length > limit) snapshots.set(key, { items, selection });
+    const end = start + limit;
     return {
-      status: 200,
-      body:
-        end < items.length
-          ? { items: items.slice(start, end), cursor: `${n}.${end}` }
-          : { items: items.slice(start, end) },
+      items: items.slice(start, end),
+      ...(end < items.length ? { cursor: `${key}.${end}` } : {}),
     };
   };
 
@@ -651,7 +624,7 @@ export async function startReference({ variant } = {}) {
     requireWriter(p);
     const type = (req.headers["content-type"] ?? "").split(";")[0].trim();
     if (type !== "application/json-patch+json" && !(v("patchMergeFallback") && type === ""))
-      fail(415, "malformed-request", "patch takes application/json-patch+json");
+      fail(415, "unsupported-media-type", "patch takes application/json-patch+json");
     if (req.headers["if-none-match"] !== undefined)
       fail(400, "malformed-request", "patch has no If-None-Match guard");
     const ops = readJson(raw);
@@ -851,9 +824,8 @@ export async function startReference({ variant } = {}) {
       },
     };
   };
-  const revisions = (req, url, _p, id) => {
-    firstAnswerGuards(req, url);
-    if (id === "sys/capabilities" || id === "sys/changes")
+  const revisions = (_req, url, _p, id) => {
+    if (id === "sys/capabilities")
       fail(400, "invalid-parameter", "An intrinsic resource keeps no revisions");
     const seen = resources.get(id)?.revs ?? [];
     if (!seen.length) fail(404, "resource-not-found", "No such resource");
@@ -870,8 +842,12 @@ export async function startReference({ variant } = {}) {
       ),
     };
   };
-  const enumerate = (req, url, _p) => {
-    if (v("enumerateJsonl") && req.headers.transport === "jsonl") {
+  const enumerate = (_req, url, _p) => {
+    if (
+      v("enumerateJsonl") &&
+      !url.searchParams.has("where") &&
+      url.searchParams.get("limit") === "1"
+    ) {
       return {
         status: 200,
         type: "application/jsonl",
@@ -880,7 +856,6 @@ export async function startReference({ variant } = {}) {
           .join("\n")}\n`,
       };
     }
-    firstAnswerGuards(req, url);
     const where = url.searchParams.get("where");
     const f = where === null ? [] : parseFilter(where);
     const sel = selectorOf(url);
@@ -890,23 +865,6 @@ export async function startReference({ variant } = {}) {
     if (v("enumeratedUnpinned") && where === null) for (const item of items) delete item.id.rev;
     return { status: 200, headers: { "Cache-Control": "no-store" }, body: opening(items, url) };
   };
-  // The channel's descriptor (rep<Channel>): a source of ChangeEvents, every one resumable.
-  const channel = () => ({
-    id: { id: "sys/changes", rev: "channel-1" },
-    type: "channel",
-    body: {
-      memberName: "sys/changes",
-      pushSchema: null,
-      pullSchema: {
-        kind: "json-type",
-        jsonSchema: { kind: "inline", text: '{"$ref":"#/components/schemas/ChangeEvent"}' },
-      },
-      direction: "source",
-      retention: { kind: "forever" },
-      cardinality: "broadcast",
-    },
-    storageClass: "intrinsic",
-  });
   // The feed's event at index `i`, its representation as it reads.
   const eventAt = (i) => {
     const { event, record } = feed[i];
@@ -915,60 +873,57 @@ export async function startReference({ variant } = {}) {
     if (e.content?.representation) e.content.representation = view(record);
     return e;
   };
-  const position = (cursor) => {
-    if (!/^c\d+$/.test(cursor) || Number(cursor.slice(1)) > feed.length)
-      fail(400, "invalid-parameter", "Unknown cursor");
-    return Number(cursor.slice(1));
-  };
-  // pull (core.lumen pull, at /sys/changes/-/pull): page, jsonl, or sse; one cursor (`c<events read>`) across the three.
-  const pull = (req, url, _p) => {
-    if (url.searchParams.has("after") && url.searchParams.has("from"))
-      fail(400, "malformed-request", "`after` and `from` are exclusive");
-    const format =
-      req.headers.transport ?? (req.headers.accept === "text/event-stream" ? "sse" : "page");
-    if (!["page", "jsonl", "sse"].includes(format))
-      fail(400, "invalid-parameter", "Unknown transport");
-    let start = 0;
-    const after = url.searchParams.get("after");
-    if (after !== null) start = position(after);
-    const from = url.searchParams.get("from");
-    if (from !== null) {
-      if (!/^\d+$/.test(from)) fail(400, "invalid-parameter", "`from` is an ordinal");
-      start = Math.max(0, Number(from) - 1);
-    }
-    const lastEventId = req.headers["last-event-id"];
-    if (format === "sse" && lastEventId !== undefined && !v("sseIgnoresLastEventId"))
-      start = position(lastEventId);
-    if (format === "sse" && !v("sseNotLive")) {
+  const changes = (req, url) => {
+    const accept = req.headers.accept ?? "*/*";
+    if (!["application/jsonl", "*/*", "text/event-stream"].includes(accept))
+      fail(406, "not-acceptable", "Format not offered");
+    const live = accept === "text/event-stream";
+    if (live && v("withoutSse")) fail(406, "not-acceptable", "No live delivery");
+    const after =
+      (live && !v("sseIgnoresLastEventId") ? req.headers["last-event-id"] : undefined) ??
+      url.searchParams.get("after") ??
+      "0";
+    const rawLimit = url.searchParams.get("limit");
+    if (
+      !/^\d+$/.test(after) ||
+      (rawLimit !== null && (!/^\d+$/.test(rawLimit) || Number(rawLimit) === 0))
+    )
+      fail(400, "invalid-parameter", "Invalid position or limit");
+    const floor = v("shortRetention") ? Math.max(0, feed.length - 2) : 0;
+    const resuming =
+      url.searchParams.has("after") || (live && req.headers["last-event-id"] !== undefined);
+    if (resuming && BigInt(after) < floor)
+      fail(410, "cursor-expired", "Position outside retention");
+    const start = resuming ? Number(after) : floor;
+    const limit = rawLimit === null ? Infinity : Number(rawLimit);
+    if (live && !v("sseNotLive")) {
       return {
         status: 200,
         live: (res, closed) => {
           let at = start;
           const send = () => {
             if (closed()) return;
-            while (at < feed.length) {
+            while (at < feed.length && at - start < limit) {
               const e = eventAt(at++);
-              res.write(`id: c${at}\ndata: ${toJson(e)}\n\n`);
+              res.write(`id: ${at}\ndata: ${toJson(e)}\n\n`);
             }
-            if (!closed()) waiting.add(send);
+            if (at - start === limit) res.end();
+            else if (!closed()) waiting.add(send);
           };
           res.write("retry: 500\n\n");
           send();
         },
       };
     }
-    const limit =
-      format === "jsonl" && !v("jsonlIgnored")
-        ? Infinity
-        : Math.min(Number(url.searchParams.get("limit") ?? 100), 100);
     const items = [];
     let at = start;
     while (at < feed.length && items.length < limit) {
       items.push(eventAt(at++));
     }
-    if (format === "jsonl" && !v("jsonlIgnored"))
+    if (!live && !(v("jsonlIgnored") && accept === "*/*" && url.searchParams.has("after")))
       return {
         status: 200,
+        headers: { "Cache-Control": "no-store", ...(v("missingVary") ? {} : { Vary: "Accept" }) },
         type: "application/jsonl",
         text: items.map((e) => `${toJson(e)}\n`).join(""),
       };
@@ -977,9 +932,7 @@ export async function startReference({ variant } = {}) {
       body: { items, cursor: `c${at}`, ...(at >= feed.length ? { head: true } : {}) },
     };
   };
-  const exportScope = (req, url, _p) => {
-    if (url.searchParams.has("from"))
-      fail(400, "invalid-parameter", "`from` applies only to a changefeed");
+  const exportScope = (_req, url, _p) => {
     // A cut export hands its resume point in BDP-Cursor; the cursor carries the selection (where,
     // the projection and revisions). A resume need not repeat it; one that does must repeat it
     // exactly, compared as decoded JSON, or it faults 400 (core.lumen.md#export).
@@ -1041,6 +994,7 @@ export async function startReference({ variant } = {}) {
               kind: "export-begin",
               scope: base,
               cursor: `c${feed.length}`,
+              changeOrdinal: feed.length + (v("wrongChangeOrdinal") ? 1 : 0),
               ...(f ? { filtered: true } : {}),
               ...(sel ? { projected: true } : {}),
             },
@@ -1289,12 +1243,7 @@ export async function startReference({ variant } = {}) {
       if (fence === -1 && action === "import" && m === "POST") return importScope(req, url, p, raw);
       if (fence >= 0 && action === "revisions" && m === "GET")
         return revisions(req, url, p, decode(left));
-      if (fence >= 0 && left === "sys/changes" && action === "pull" && m === "GET")
-        return pull(req, url, p);
-      if (fence >= 0 && channels.has(decode(left)) && action === "pull" && m === "GET")
-        return pullChannel(req, url, decode(left));
-      if (fence >= 0 && left === "sys/changes" && action === "push")
-        fail(405, "channel-not-pushable", "The changefeed is a source");
+      if (fence === -1 && action === "changes" && m === "GET") return changes(req, url);
       // An installed member is called at its own address (core.lumen.md#PathString, core.lumen.md#call).
       if (
         fence >= 0 &&
@@ -1328,11 +1277,11 @@ export async function startReference({ variant } = {}) {
           ],
           scope: base,
           base,
-          links: { serviceMeta: `${base}sys/capabilities`, changes: `${base}sys/changes` },
+          links: { serviceMeta: `${base}sys/capabilities`, changes: `${base}-/changes` },
         },
       };
     }
-    // The capabilities and the channel are intrinsic, and each carries a rev (core.lumen.md#rep).
+    // The capabilities resource is intrinsic and carries a rev (core.lumen.md#rep).
     // A pinned get of one is refused, and If-None-Match at that rev is 304 (core.lumen.md#StorageClass).
     const intrinsicRead = (rep) => {
       const at = url.searchParams.get("revision");
@@ -1350,14 +1299,6 @@ export async function startReference({ variant } = {}) {
         body: capabilities(),
         storageClass: "intrinsic",
       });
-    }
-    if (path === "sys/changes" && m === "GET") {
-      if (v("bareChannelPull")) return pull(req, url, p);
-      if (v("pinnedChannelStale") && url.searchParams.has("revision")) {
-        const stale = channel();
-        return { status: 200, body: { ...stale, body: { ...stale.body, direction: "sink" } } };
-      }
-      return intrinsicRead(channel());
     }
     const id = decode(path);
     if (m === "GET") return get(req, url, p, id);
@@ -1408,6 +1349,7 @@ export async function startReference({ variant } = {}) {
     if (out.live) {
       res.writeHead(200, {
         "Content-Type": "text/event-stream",
+        Vary: "Accept",
         "Cache-Control": "no-store",
         "BDP-Cause": req.cause,
       });
