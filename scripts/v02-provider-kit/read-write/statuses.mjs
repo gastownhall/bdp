@@ -51,8 +51,7 @@ export function primitiveOf(method, path) {
   if (atRoot && action === "import" && method === "POST") return "import";
   if (!atRoot && action === "revisions") return "revisions";
   if (!atRoot && action === "call" && method === "POST") return "call";
-  if (!atRoot && action === "pull") return "pull";
-  if (!atRoot && action === "push" && method === "POST") return "push";
+  if (atRoot && action === "changes" && method === "GET") return "changes";
   return undefined;
 }
 

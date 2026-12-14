@@ -1,0 +1,246 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import test from "node:test";
+import { probeArrayCall, probeCallRefusal } from "./v02-provider-kit/call-stream.mjs";
+
+// An operation returning Result<[any], string>. No shared wire codec with the probe.
+const types = { json: "application/json", jsonl: "application/jsonl", sse: "text/event-stream" };
+const request = { arguments: [{ name: "limit", value: 2 }], idempotencyKey: "once" };
+const success = { kind: "success", value: null };
+const failure = { kind: "failure", error: "late" };
+const reply = (outcome) => ({ cause: "c", callId: "k", outcome });
+const values = [reply(failure), "résumé"];
+const problem = (status, code) => ({
+  type: `tag:bdp.dev,2026:problem/${code}`,
+  title: code,
+  status,
+  code,
+  retry: "never",
+});
+
+async function fixture(t, serve) {
+  let calls = 0;
+  const server = createServer(async (req, res) => {
+    calls++;
+    assert.equal(req.method, "POST");
+    assert.equal(req.url, "/example/-/call");
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    assert.deepEqual(JSON.parse(body), request);
+    res.setHeader("Vary", "Accept");
+    await serve(req, res);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+    assert.equal(calls, 1, "An interrupted POST must never be reinvoked");
+  });
+  return `http://127.0.0.1:${server.address().port}/example/-/call`;
+}
+
+for (const [status, code] of [
+  [415, "unsupported-media-type"],
+  [406, "not-acceptable"],
+]) {
+  test(`array call rejects before dispatch with ${status} ${code}`, async (t) => {
+    const url = await fixture(t, (req, res) => {
+      const wrongType = req.headers["content-type"] !== types.json;
+      const unacceptable = req.headers.accept === "text/plain";
+      assert.equal(wrongType, status === 415);
+      assert.equal(unacceptable, status === 406);
+      res
+        .writeHead(status, { "Content-Type": "application/problem+json" })
+        .end(JSON.stringify(problem(status, code)));
+    });
+    await probeCallRefusal(url, { request, status });
+  });
+}
+
+for (const [accept, format] of [
+  [null, "json"],
+  ["*/*", "json"],
+  ["text/event-stream, application/jsonl", "jsonl"],
+  ["application/json;q=0.25, text/event-stream;q=0.9", "sse"],
+]) {
+  test(`Accept ${accept} selects ${format} from [json, jsonl, sse]`, async (t) => {
+    const url = await fixture(t, (req, res) => {
+      assert.equal(req.headers["content-type"], "application/json");
+      assert.equal(req.headers.accept, accept ?? undefined);
+      res.writeHead(200, { "Content-Type": types[format] });
+      const done = JSON.stringify(reply(success));
+      if (format === "json") res.end(JSON.stringify(reply({ kind: "success", value: [] })));
+      if (format === "jsonl") res.end(done);
+      if (format === "sse") res.end(`event: reply\ndata: ${done}\n\n`);
+    });
+    const result = await probeArrayCall(url, { request, format, accept });
+    assert.deepEqual(result.items, []);
+  });
+}
+
+test("JSON returns the entire array in one Reply", async (t) => {
+  const url = await fixture(t, (_req, res) => {
+    res
+      .writeHead(200, { "Content-Type": types.json })
+      .end(JSON.stringify(reply({ kind: "success", value: values })));
+  });
+  assert.deepEqual((await probeArrayCall(url, { request, format: "json" })).items, values);
+});
+
+test("a response ignoring the preferred array format fails", async (t) => {
+  const url = await fixture(t, (_req, res) => {
+    res
+      .writeHead(200, { "Content-Type": types.json })
+      .end(JSON.stringify(reply({ kind: "success", value: [] })));
+  });
+  await assert.rejects(
+    probeArrayCall(url, {
+      request,
+      format: "sse",
+      accept: "application/json;q=0.1, text/event-stream",
+    }),
+    /Expected text\/event-stream/,
+  );
+});
+
+test("a 406 Outcome.fault is not a pre-dispatch refusal", async (t) => {
+  const url = await fixture(t, (_req, res) => {
+    res
+      .writeHead(406, { "Content-Type": types.json })
+      .end(JSON.stringify(reply({ kind: "fault", problem: problem(406, "not-acceptable") })));
+  });
+  await assert.rejects(probeCallRefusal(url, { request, status: 406 }), /application\/problem/);
+});
+
+for (const format of ["jsonl", "sse"]) {
+  const frame = (value, terminal = false) => {
+    const text = JSON.stringify(value);
+    if (format === "jsonl") return terminal ? text : `${text}\n`;
+    return `${terminal ? "event: reply\r\n" : ""}data: ${text}\r\n\r\n`;
+  };
+  for (const outcome of [
+    success,
+    failure,
+    { kind: "fault", problem: problem(404, "resource-not-found") },
+    { kind: "canceled", reason: "stopped" },
+  ]) {
+    test(`${format} delivers Reply-shaped data before terminal ${outcome.kind}`, async (t) => {
+      // The server cannot settle until the checker observes the first item.
+      const first = Promise.withResolvers();
+      const url = await fixture(t, async (req, res) => {
+        assert.equal(req.headers["content-type"], types.json);
+        assert.equal(req.headers.accept, types[format]);
+        res.writeHead(200, { "Content-Type": types[format] });
+        res.write(frame(values[0]));
+        await first.promise;
+        const bytes = Buffer.from(frame(values[1]));
+        const split = bytes.indexOf(0xc3) + 1;
+        res.write(bytes.subarray(0, split));
+        await new Promise((resolve) => setImmediate(resolve));
+        res.write(bytes.subarray(split));
+        if (format === "sse")
+          res.write(frame(reply(outcome), true)); // settle without EOF
+        else res.end(frame(reply(outcome), true));
+      });
+      const received = [];
+      const result = await probeArrayCall(url, {
+        request,
+        format,
+        timeoutMs: 3000,
+        onItem(value) {
+          received.push(value);
+          first.resolve();
+        },
+      });
+      assert.deepEqual(received, values);
+      assert.deepEqual(result, { items: values, reply: reply(outcome) });
+    });
+  }
+
+  for (const [defect, end, reason] of [
+    ["missing settlement", "", /Missing terminal/],
+    ["Reply sent as item", frame(reply(success)), /Missing terminal/],
+    [
+      "non-null terminal value",
+      frame(reply({ kind: "success", value: [] }), true),
+      /must carry null/,
+    ],
+    ["malformed terminal", frame({ outcome: success }, true), /required member/],
+    ["missing error", frame(reply({ kind: "failure" }), true), /Invalid domain failure/],
+    [
+      "fault copying delivery status",
+      frame(reply({ kind: "fault", problem: problem(200, "resource-not-found") }), true),
+      /Invalid late fault status/,
+    ],
+    ["non-string cancel reason", frame(reply({ kind: "canceled", reason: 1 }), true), /string/],
+  ]) {
+    test(`${format} rejects ${defect} even after every item`, async (t) => {
+      const url = await fixture(t, (_req, res) => {
+        res
+          .writeHead(200, { "Content-Type": types[format] })
+          .end(values.map((v) => frame(v)).join("") + end);
+      });
+      await assert.rejects(probeArrayCall(url, { request, format }), reason);
+    });
+  }
+  test(`${format} truncation never settles or triggers a retry`, async (t) => {
+    const url = await fixture(t, (_req, res) => {
+      const body = frame(values[0]) + frame(reply(success), true);
+      res.writeHead(200, {
+        "Content-Type": types[format],
+        Connection: "close",
+        "Content-Length": Buffer.byteLength(body),
+      });
+      // An unlabeled EOF in the middle of the SSE dispatch delimiter is not an event.
+      res.end(body.slice(0, -2));
+    });
+    await assert.rejects(
+      probeArrayCall(url, { request, format, timeoutMs: 2000 }),
+      /aborted|reset|incomplete/i,
+    );
+  });
+}
+
+test("a non-array success is invalid in the JSON form", async (t) => {
+  const url = await fixture(t, (_req, res) => {
+    res.writeHead(200, { "Content-Type": types.json }).end(JSON.stringify(reply(success)));
+  });
+  await assert.rejects(probeArrayCall(url, { request, format: "json" }), /array success/);
+});
+
+test("an SSE message needs its final blank line to dispatch", async (t) => {
+  const url = await fixture(t, (_req, res) => {
+    const terminal = JSON.stringify(reply(success));
+    res.writeHead(200, { "Content-Type": types.sse }).end(`event: reply\ndata: ${terminal}\n`);
+  });
+  await assert.rejects(probeArrayCall(url, { request, format: "sse" }), /Missing terminal/);
+});
+
+test("a valid JSONL terminal at connection close alone cannot establish settlement", async (t) => {
+  const url = await fixture(t, (_req, res) => {
+    res.useChunkedEncodingByDefault = false;
+    res.writeHead(200, { "Content-Type": types.jsonl, Connection: "close" });
+    res.write(JSON.stringify(reply(success)));
+    res.end();
+  });
+  await assert.rejects(probeArrayCall(url, { request, format: "jsonl" }), /completion framing/);
+});
+
+test("a complete JSON value with a truncated HTTP body cannot settle", async (t) => {
+  const url = await fixture(t, (_req, res) => {
+    const tail = JSON.stringify(reply(success));
+    res
+      .writeHead(200, {
+        "Content-Type": types.jsonl,
+        Connection: "close",
+        "Content-Length": Buffer.byteLength(tail) + 1,
+      })
+      .end(tail);
+  });
+  await assert.rejects(
+    probeArrayCall(url, { request, format: "jsonl" }),
+    /aborted|reset|incomplete/i,
+  );
+});

@@ -6,13 +6,10 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { HarnessError, NotApplicable, Violation, requireThat } from "./errors.mjs";
-import { idPath, mediaType, parseJson, stringifyJson } from "./http.mjs";
+import { idPath, mediaType, parseJson, parseJsonl, stringifyJson } from "./http.mjs";
 import * as shape from "./contract.mjs";
 
-// The changefeed's events are read with `pull` at the action fence; the bare channel is its
-// descriptor (core.lumen:802-805 pull, #649).
-export const CHANNEL = "sys/changes";
-export const PULL = `${CHANNEL}/-/pull`;
+export const CHANGES = "-/changes";
 
 export const defaultSubject = {
   // The resource type and body the checker writes. A real scope supplies its own (see
@@ -257,50 +254,29 @@ export function createContext({ http, subject, concurrency, maxPages }) {
     return result;
   };
 
-  // `enumerate` and `revisions` OPEN A CHANNEL over a finite sequence (core.lumen.md#enumerate,
-  // core.lumen.md#revisions): the first answer is a Page of the first values and, when more remain
-  // (or `limit` is 0), the `channel` holding every value from the first and the `cursor` where
-  // `items` stops. The rest is pulled from the channel (core.lumen.md#pull); its last window
-  // carries no cursor. `pullLimit` sizes each window of the channel.
-  ctx.pullChannel = (channel, { after, limit } = {}) =>
-    ctx.request("GET", `${idPath(channel.id)}/-/pull`, { query: { after, limit } });
-  ctx.drain = async (channel, after, { limit, what = "channel", check = () => {} } = {}) => {
+  // Keep every selection parameter on the original URL. Only the cursor changes.
+  ctx.opened = async (path, query = {}, { what = path, check = () => {} } = {}) => {
+    let first;
     const items = [];
+    const seen = new Set();
+    let after = query.after;
     for (let n = 0; n < maxPages; n++) {
-      const p = ctx.json(await ctx.pullChannel(channel, { after, limit }), 200, `pull of ${what}`);
-      shape.page(p, `${what} window`);
-      for (const item of p.items) check(item);
+      const response = await ctx.request("GET", path, { query: { ...query, after } });
+      const page = ctx.json(response, 200, what);
+      shape.page(page, what);
       requireThat(
-        p.items.length > 0 || p.cursor === undefined,
-        `A window of ${what} that delivers nothing must be its end, with no cursor`,
+        /(^|,)\s*no-store\s*(,|$)/i.test(response.headers["cache-control"] ?? ""),
+        "A page lacks Cache-Control: no-store",
       );
-      items.push(...p.items);
-      if (p.cursor === undefined) return items;
-      after = p.cursor;
+      first ??= page;
+      for (const item of page.items) check(item);
+      items.push(...page.items);
+      if (page.cursor === undefined) return { first, items };
+      requireThat(!seen.has(page.cursor) && page.items.length > 0, "The page did not advance");
+      seen.add(page.cursor);
+      after = page.cursor;
     }
-    throw new HarnessError(`${what} exceeded the page bound`);
-  };
-  ctx.opened = async (path, query = {}, { what = path, check = () => {}, pullLimit } = {}) => {
-    const first = ctx.json(await ctx.request("GET", path, { query }), 200, what);
-    shape.page(first, `${what} Page`, { opening: true });
-    for (const item of first.items) check(item);
-    if (first.channel === undefined) {
-      requireThat(
-        first.cursor === undefined,
-        `${what} carries a cursor but names no channel to resume it on`,
-      );
-      return { first, items: first.items };
-    }
-    requireThat(
-      first.items.length === 0 || first.cursor !== undefined,
-      `${what} names a channel past its items but no cursor where they stop`,
-    );
-    const rest = await ctx.drain(first.channel, first.cursor, {
-      limit: pullLimit ?? query.limit,
-      what: `${what} channel`,
-      check,
-    });
-    return { first, items: [...first.items, ...rest] };
+    throw new HarnessError("Read exceeded the page bound");
   };
 
   ctx.revisions = async (id, query = {}) =>
@@ -311,26 +287,23 @@ export function createContext({ http, subject, concurrency, maxPages }) {
       })
     ).items;
 
-  // Walk a feed from `after` (or the start) to its head. A live source always
-  // carries a cursor, at head too (Page core.lumen.md#Page).
-  ctx.pullToHead = async (after, query = {}) => {
-    const events = [];
-    let cursor = after;
-    for (let n = 0; n < maxPages; n++) {
-      const r = await ctx.request("GET", PULL, { query: { ...query, after: cursor } });
-      const p = ctx.json(r, 200, "pull of /sys/changes/-/pull");
-      shape.page(p, "changefeed Page");
-      for (const e of p.items) shape.changeEvent(e);
-      events.push(...p.items);
-      requireThat(
-        typeof p.cursor === "string",
-        "A changefeed page must always carry a cursor (a live source)",
-      );
-      if (p.head === true) return { events, cursor: p.cursor };
-      requireThat(p.items.length > 0 || p.cursor !== cursor, "A changefeed page made no progress");
-      cursor = p.cursor;
+  ctx.changes = async (after, query = {}) => {
+    const r = await ctx.request("GET", CHANGES, {
+      query: { ...query, after },
+      headers: { Accept: "application/jsonl" },
+    });
+    requireThat(
+      r.status === 200 && mediaType(r) === "application/jsonl",
+      "Expected changes as JSON Lines",
+    );
+    const events = parseJsonl(r.text);
+    let position = after ?? 0;
+    for (const event of events) {
+      shape.changeEvent(event);
+      requireThat(event.ordinal > position, "Change ordinals must increase strictly");
+      position = event.ordinal;
     }
-    throw new HarnessError("pull exceeded the page bound");
+    return { events, position };
   };
 
   ctx.enumerate = async (where, extra = {}) =>
@@ -344,10 +317,19 @@ export function createContext({ http, subject, concurrency, maxPages }) {
 
   // The changefeed's head, walked once from the start and then from where the last walk ended.
   let head;
-  ctx.headCursor = async () => {
-    ({ cursor: head } = await ctx.pullToHead(head));
+  ctx.headOrdinal = async () => {
+    ({ position: head } = await ctx.changes(head));
     return head;
   };
+
+  // The checker authors import fixtures. An opaque backup cursor and the numeric
+  // change position are independent, even for a synthetic export.
+  ctx.syntheticBegin = async () => ({
+    kind: "export-begin",
+    scope: ctx.http.base.href,
+    cursor: randomUUID(),
+    changeOrdinal: await ctx.headOrdinal(),
+  });
 
   ctx.eq = (field, value) => ({ kind: "compare", field, op: "eq", value });
 

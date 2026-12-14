@@ -38,11 +38,13 @@ export const rowIds = [
   "core.projection",
   "core.alias.overlay",
   "core.enumerate-filter",
-  "core.enumerate-channel",
+  "core.enumerate-continuation",
   "core.enumerate-formats",
+  "core.feed",
   "core.descriptors",
   "stdlib.query",
-  "stdlib.query-cursors",
+  "stdlib.query-limits",
+  "stdlib.query-jsonl",
   "stdlib.query-rejections",
   "stdlib.query-via",
   "stdlib.count",
@@ -52,7 +54,6 @@ export const rowIds = [
   "stdlib.similar",
   "stdlib.lint",
   "core.sorting",
-  "core.feed",
   "core.live",
   "core.export",
   "core.safe-reads",
@@ -66,11 +67,7 @@ const ifOffered = (condition, reason) => {
   if (!condition) throw new NotApplicable(reason);
 };
 const cond = (condition) => ({ kind: "cond", condition });
-// The changefeed is the channel at /sys/changes (core.lumen.md#§3.2). Its events are pulled at
-// the action fence, GET /{channel}/-/pull, and a bare GET /{channel} is a `get` of the channel's
-// own resource (core.lumen.md#pull); `push` rides POST /{channel}/-/push (core.lumen.md#push).
-const CHANNEL = "sys/changes",
-  PULL = `${CHANNEL}/-/pull`;
+const CHANGES = "-/changes";
 // The standard library is an installed package. Each operation it offers is an Operation resource
 // at /sys/packages/<binding>/<memberName> (core.lumen.md#PathString) and is called at that path, its path
 // from the root: Core gives `call` no short form (core.lumen.md#call), and `stdlib/<op>` is not an address
@@ -80,8 +77,7 @@ export async function runV02Provider(target, options = {}) {
   const report = {
     kit: "bdp-v0.2-read-only",
     qualificationScope: "Core read-only; advertised read-only stdlib operations",
-    specification:
-      "https://github.com/gastownhall/bdp/blob/bdp-core-0.2.3-rc1/specs/src/core/core.lumen",
+    specification: "specs/src/core/core.lumen.md",
     profile: "read-only",
     scope: target.scope,
     qualificationComplete: false,
@@ -98,6 +94,8 @@ export async function runV02Provider(target, options = {}) {
     resources,
     samples,
     initialFeed,
+    lastEvent,
+    retained,
     readOnlyVerified = false;
   const safeCalls = new Set();
   const progress = options.progress ?? (() => {}),
@@ -111,7 +109,6 @@ export async function runV02Provider(target, options = {}) {
     if (scope === "uri") return ref.id;
     return new URL(ref.id.split("/").map(encodeURIComponent).join("/"), scope).href;
   };
-  // A channel is read like any other resource: the fence keeps its events off the bare path (core.lumen.md#pull).
   const pointUrl = (r) => urlOf(r.id);
   const decoded = (r, expected = 200) => {
     requireThat(r.status === expected, "Unexpected HTTP status");
@@ -159,73 +156,44 @@ export async function runV02Provider(target, options = {}) {
       "Read selected the wrong resource identities",
     );
   };
-  const collect = async (load, { check = () => {}, name = "stream" } = {}) => {
-    const result = [],
-      _seen = new Set(),
+  // After the first page the cursor carries the selection. Keep the route and page size.
+  const opened = async (path, { check = () => {}, name = "stream" } = {}) => {
+    const all = [],
       tokens = new Set();
-    let after;
+    const url = new URL(path, target.scope);
+    let first;
     for (let n = 0; n < (options.maxPages ?? 10000); n++) {
-      const p = await load(after);
+      const r = await request(url.href);
+      const p = decoded(r);
       page(p);
-      for (const r of p.items) {
-        check(r);
-        result.push(r);
+      first ??= p;
+      requireThat(
+        /(^|,)\s*no-store\s*(,|$)/i.test(r.headers["cache-control"] ?? ""),
+        "Paged read must carry Cache-Control: no-store",
+      );
+      if (url.searchParams.has("limit"))
+        requireThat(
+          p.items.length <= Number(url.searchParams.get("limit")),
+          "Page exceeds requested limit",
+        );
+      for (const item of p.items) {
+        check(item);
+        all.push(item);
       }
-      if (p.head === true || p.cursor == null) return result;
-      requireThat(!tokens.has(p.cursor), "Continuation cursor made no progress");
+      if (p.cursor === undefined) return { first, all };
+      requireThat(
+        p.items.length > 0 && !tokens.has(p.cursor),
+        "Continuation cursor made no progress",
+      );
       tokens.add(p.cursor);
-      after = p.cursor;
-      if (n && n % 100 === 0) progress({ stream: name, pages: n, items: result.length });
+      const limit = url.searchParams.get("limit");
+      url.search = "";
+      if (limit !== null) url.searchParams.set("limit", limit);
+      url.searchParams.set("after", p.cursor);
+      if (n && n % 100 === 0) progress({ stream: name, pages: n, items: all.length });
     }
     throw new HarnessError("Read exceeded checker page bound");
   };
-  // `enumerate` and `revisions` OPEN A CHANNEL (core.lumen.md#enumerate, core.lumen.md#revisions): the
-  // first answer is a Page carrying the first members and, when more remain (or `limit` is 0), the
-  // channel holding every member from the first, with the cursor where `items` stops. The rest is
-  // `pull`ed from that channel (core.lumen.md#pull); a pull with no `after` starts at its first member.
-  // A window of the channel carries a cursor while it continues and none once it delivers the last
-  // member, so the walk ends there.
-  const pullOf = (channel, params = {}) =>
-    request(
-      `${urlOf(channel)}/-/pull?${new URLSearchParams(
-        Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined)),
-      )}`,
-    );
-  const drain = async (channel, after, { check = () => {}, name = "stream", limit } = {}) => {
-    const result = [],
-      tokens = new Set();
-    for (let n = 0; n < (options.maxPages ?? 10000); n++) {
-      const p = decoded(await pullOf(channel, { after, limit }));
-      page(p, { finite: true });
-      for (const r of p.items) {
-        check(r);
-        result.push(r);
-      }
-      if (p.cursor === undefined) return result;
-      requireThat(!tokens.has(p.cursor), "Continuation cursor made no progress");
-      tokens.add(p.cursor);
-      after = p.cursor;
-      if (n && n % 100 === 0) progress({ stream: name, pages: n, items: result.length });
-    }
-    throw new HarnessError("Read exceeded checker page bound");
-  };
-  // A first answer and the channel behind it, whether the answer came from a read or as a call's
-  // value (stdlib query's ResourcePage, stdlib.lumen#query: [query-result], [query-channel]).
-  const follow = async (first, { check = () => {}, name = "stream", limit } = {}) => {
-    page(first, { finite: true, opening: true });
-    for (const r of first.items) check(r);
-    if (first.channel === undefined) {
-      requireThat(first.cursor === undefined, "A first answer with a cursor must name its channel");
-      return { first, all: first.items };
-    }
-    requireThat(
-      first.items.length === 0 || typeof first.cursor === "string",
-      "A first answer naming a channel past its items must carry the cursor where they stop",
-    );
-    const rest = await drain(first.channel, first.cursor, { check, name, limit });
-    return { first, all: [...first.items, ...rest] };
-  };
-  const opened = async (target, options) => follow(decoded(await request(target)), options);
   const enumerateQuery = (where, extra = {}) =>
     new URLSearchParams({
       ...extra,
@@ -255,8 +223,31 @@ export async function runV02Provider(target, options = {}) {
       },
       ...init,
     });
-    const v = decoded(r);
-    reply(v);
+    const streamed = init.headers?.Accept === "application/jsonl";
+    let v, items;
+    if (streamed) {
+      // This profile checks the whole result against the inventory. First-item timing
+      // and interruption are separate probes in call-stream.mjs.
+      requireThat(
+        r.status === 200 && r.headers["content-type"]?.split(";")[0].trim() === "application/jsonl",
+        "Query must negotiate JSON Lines",
+      );
+      requireThat(
+        /(^|,)\s*accept\s*(,|$)/i.test(r.headers.vary ?? ""),
+        "Query must vary on Accept",
+      );
+      requireThat(
+        r.headers["content-length"] !== undefined ||
+          /\bchunked\b/i.test(r.headers["transfer-encoding"] ?? ""),
+        "Query needs explicit HTTP completion framing",
+      );
+      const lines = r.text.split("\n");
+      const tail = lines.pop();
+      requireThat(tail.trim(), "Query needs an unterminated terminal Reply");
+      v = parseJson(tail);
+      items = lines.map(parseJson);
+    } else v = decoded(r);
+    reply(v, 200, { streamed });
     requireThat(v.outcome.kind === "success", "Safe operation did not succeed");
     requireThat(
       v.cause === cause && r.headers["bdp-cause"] === cause,
@@ -267,25 +258,15 @@ export async function runV02Provider(target, options = {}) {
       "Safe read reported a commit",
     );
     safeCalls.add(v.callId);
-    return v.outcome.value;
+    return items ?? v.outcome.value;
   };
-  // stdlib query answers its first resources and, when more remain, a channel holding them all
-  // (stdlib.lumen#query: [query-result], [query-channel]); the rest is pulled from the channel, so
-  // the query is sent once.
-  const queryAll = async (where, select) =>
-    (
-      await follow(
-        await invoke("query", {
-          where,
-          ...(select ? { select } : {}),
-          limit: Math.min(caps.core.enumerate?.maxLimit ?? 100, 100),
-        }),
-        {
-          check: (r) => resource(r, { partial: !!select, revisionModel: caps.scope.revisionModel }),
-          name: "query",
-        },
-      )
-    ).all;
+  const queryAll = async (where, select) => {
+    const matches = await invoke("query", { where, ...(select ? { select } : {}) });
+    requireThat(Array.isArray(matches), "Query success must be an array");
+    for (const r of matches)
+      resource(r, { partial: !!select, revisionModel: caps.scope.revisionModel });
+    return matches;
+  };
   const hasStdlib = (name) => !!stdlib && Object.hasOwn(stdlib, name);
   const restricted = () => {
     requiredValue(resources, "inventory");
@@ -299,6 +280,75 @@ export async function runV02Provider(target, options = {}) {
     op: "in",
     value: restricted().map((r) => r.id.id),
   });
+  const checkHeaders = (r, type) => {
+    requireThat(
+      r.status === 200 &&
+        (r.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase() === type,
+      "Wrong changes status or media type",
+    );
+    requireThat(
+      /(^|,)\s*accept\s*(,|$)/i.test(r.headers.vary ?? ""),
+      "Changes must vary on Accept",
+    );
+    requireThat(
+      /(^|,)\s*no-store\s*(,|$)/i.test(r.headers["cache-control"] ?? ""),
+      "Changes must disable caching",
+    );
+  };
+  const changes = async (after, limit, Accept = "application/jsonl") => {
+    const q = new URLSearchParams();
+    if (after !== undefined) q.set("after", String(after));
+    if (limit !== undefined) q.set("limit", String(limit));
+    const r = await request(`${CHANGES}?${q}`, { headers: { Accept } });
+    if (after === 0 && r.status === 410) {
+      requireThat(
+        r.headers["content-type"]?.split(";")[0].trim() === "application/problem+json",
+        "Expired changes need a Problem",
+      );
+      const refused = parseJson(r.text);
+      problem(refused, 410);
+      requireThat(refused.code === "cursor-expired", "Retention gaps must fault cursor-expired");
+      return undefined;
+    }
+    checkHeaders(r, "application/jsonl");
+    requireThat(
+      r.headers["content-length"] !== undefined ||
+        /\bchunked\b/i.test(r.headers["transfer-encoding"] ?? ""),
+      "Change delivery needs explicit HTTP completion framing",
+    );
+    const lines = r.text.split("\n");
+    if (lines.at(-1) === "") lines.pop();
+    const events = lines.map(parseJson);
+    if (limit !== undefined)
+      requireThat(events.length <= limit, "Changes exceeded the requested limit");
+    let prev = after ?? 0;
+    for (const e of events) {
+      changeEvent(e, caps.scope.revisionModel);
+      requireThat(
+        e.ordinal > prev,
+        "Change positions must strictly increase after the supplied ordinal",
+      );
+      prev = e.ordinal;
+    }
+    return events;
+  };
+  const exportPosition = async (begin) => {
+    if (!caps.core.changes) {
+      requireThat(
+        begin.changeOrdinal === undefined,
+        "Export includes changeOrdinal without changes support",
+      );
+      return;
+    }
+    const n = begin.changeOrdinal;
+    requireThat(
+      (Number.isSafeInteger(n) || typeof n === "bigint") && n >= 0,
+      "An export needs a non-negative changeOrdinal",
+    );
+    if (lastEvent)
+      requireThat(n >= lastEvent.ordinal, "Export predates a change visible before the snapshot");
+    requireThat((await changes(n)) !== undefined, "An export cannot resume at an expired position");
+  };
   const rows = {
     "core.discovery": async () => {
       // GET / is the discovery signpost (a ServiceDescriptor), not the scope's
@@ -675,74 +725,40 @@ export async function runV02Provider(target, options = {}) {
         [400],
       );
     },
-    // A channel holds EVERY member from the first, and a position it has delivered is fixed
-    // (core.lumen.md#enumerate, core.lumen.md#call): walking it reconstructs the set, a mid-walk cursor
-    // resumes at the same place, and a pull with no `after` starts at the first member again. Order is
-    // only kept WITHIN one enumeration ("an order the service chooses and keeps for that enumeration"),
-    // so every comparison here stays inside one channel.
-    "core.enumerate-channel": async () => {
+    "core.enumerate-continuation": async () => {
       requiredValue(caps, "discovery");
       ifOffered(caps.core.enumerate, "Enumerate is not offered");
       requiredValue(resources, "inventory");
-      const opening = await request("-/enumerate?limit=1");
-      requireThat(
-        /(^|,)\s*no-store\s*(,|$)/i.test(opening.headers["cache-control"] ?? ""),
-        "An enumerate answer must carry Cache-Control: no-store",
-      );
-      const first = decoded(opening);
-      page(first, { finite: true, opening: true });
+      const { first, all } = await opened("-/enumerate?limit=1");
+      sameSet(all, resources);
       if (resources.length > 1) {
         requireThat(
-          first.items.length === 1 &&
-            first.channel !== undefined &&
-            typeof first.cursor === "string",
-          "Enumerate with limit 1 over more members must answer one, the channel and a cursor",
+          first.items.length === 1 && typeof first.cursor === "string",
+          "Missing continuation on a partial read",
         );
-        const rest = await drain(first.channel, first.cursor, { limit: 1, name: "enumerate" });
-        const walk = [...first.items, ...rest];
-        sameSet(walk, resources);
-        // Resume from a mid-walk cursor: the same suffix, in the same order.
-        const mid = decoded(await pullOf(first.channel, { after: first.cursor, limit: 1 }));
-        page(mid, { finite: true });
-        if (typeof mid.cursor === "string")
-          requireThat(
-            isDeepStrictEqual(
-              await drain(first.channel, mid.cursor, { name: "enumerate" }),
-              walk.slice(2),
-            ),
-            "Resuming the channel from a mid-walk cursor did not give the rest of the walk",
-          );
-        // A bare pull, after the walk has reached the end, starts again at the first member.
+        const url = `-/enumerate?after=${encodeURIComponent(first.cursor)}`;
+        const again = await opened(url);
         requireThat(
-          isDeepStrictEqual(await drain(first.channel, undefined, { name: "enumerate" }), walk),
-          "A pull with no after did not start at the channel's first member",
+          isDeepStrictEqual(again.all, all.slice(1)),
+          "Cursor did not replay the same snapshot suffix",
         );
-        // `from` is for a monotonic stream; a pull of an enumerate channel refuses it
-        // (core.lumen.md#ReadRequest), and supplying both resume points is malformed.
-        await fault(`${urlOf(first.channel)}/-/pull?from=1`, [400], "invalid-parameter");
+        // A mismatched selection cannot silently reinterpret the cursor.
         await fault(
-          `${urlOf(first.channel)}/-/pull?from=0&after=${encodeURIComponent(first.cursor)}`,
+          `${url}&where=${encodeURIComponent(JSON.stringify([guard()]))}`,
           [400],
+          "invalid-parameter",
         );
       }
-      // `limit: 0` sends no members, always names the channel, and carries no cursor.
-      const none = decoded(await request("-/enumerate?limit=0"));
-      page(none, { finite: true, opening: true });
-      requireThat(
-        none.items.length === 0 && none.channel !== undefined && none.cursor === undefined,
-        "Enumerate with limit 0 must answer no members, the channel and no cursor",
-      );
-      sameSet(await drain(none.channel, undefined, { name: "enumerate" }), resources);
-      // Below 0 is refused (core.lumen.md#enumerate).
-      await fault("-/enumerate?limit=-1", [400], "invalid-parameter");
+      for (const limit of [0, -1])
+        await fault(`-/enumerate?limit=${limit}`, [400], "invalid-parameter");
       const bound = caps.core.enumerate.maxLimit;
-      // Everything fits: no channel and no cursor.
-      if (resources.length <= (bound ?? resources.length)) {
+      // Everything fits: no cursor.
+      if (resources.length && resources.length <= (bound ?? resources.length)) {
         const all = decoded(await request(`-/enumerate?limit=${resources.length}`));
-        page(all, { finite: true, opening: true });
+        page(all);
         requireThat(
-          all.channel === undefined && all.cursor === undefined,
-          "An answer that holds every member must name no channel and no cursor",
+          all.cursor === undefined,
+          "An answer that holds every member must name no cursor",
         );
         sameSet(all.items, resources);
       }
@@ -750,18 +766,17 @@ export async function runV02Provider(target, options = {}) {
       // and a resume cursor, and is not a fault (core.lumen.md#§2.2, core.lumen.md#CoreCapabilities).
       if (bound !== undefined) {
         const normal = decoded(await request("-/enumerate"));
-        page(normal, { finite: true, opening: true });
+        page(normal);
         requireThat(
           normal.items.length <= bound,
           "A first answer exceeded the advertised maxLimit",
         );
         const over = decoded(await request(`-/enumerate?limit=${bound + 1}`));
-        page(over, { finite: true, opening: true });
+        page(over);
         requireThat(
           over.items.length === Math.min(resources.length, bound) &&
-            (resources.length <= bound ||
-              (over.channel !== undefined && typeof over.cursor === "string")),
-          "A limit above maxLimit must clamp to maxLimit items, the channel and a cursor",
+            (resources.length <= bound || typeof over.cursor === "string"),
+          "A limit above maxLimit must clamp to maxLimit items and a cursor",
         );
       }
     },
@@ -769,15 +784,8 @@ export async function runV02Provider(target, options = {}) {
       requiredValue(caps, "discovery");
       ifOffered(caps.core.enumerate, "Enumerate is not offered");
       requiredValue(resources, "inventory");
-      // The first answer of `enumerate` is a JSON Page. `transport` is a parameter of `pull` only, so
-      // one sent to `enumerate` is not read (core.lumen.md#Transport); the channel it opens is
-      // pulled in any pattern `pull` offers.
-      for (const transport of ["jsonl", "sse"]) {
-        const p = decoded(await request("-/enumerate", { headers: { transport } }));
-        requireThat(
-          Array.isArray(p.items),
-          "enumerate must answer a Page whatever transport is sent",
-        );
+      for (const Accept of ["application/json", "*/*"]) {
+        page(decoded(await request("-/enumerate", { headers: { Accept } })));
       }
     },
     "core.descriptors": async () => {
@@ -822,54 +830,49 @@ export async function runV02Provider(target, options = {}) {
           resources.filter((r) => query(expr, r, resources, target.scope)),
         );
     },
-    "stdlib.query-cursors": async () => {
+    "stdlib.query-jsonl": async () => {
       requiredValue(caps, "discovery");
       ifOffered(hasStdlib("query"), "stdlib/query is not offered");
       requiredValue(resources, "inventory");
-      if (resources.length < 2)
-        throw new NotRun("Two visible resources are needed for continuation");
+      const op = decoded(await request(`${stdlibRoot}/query`));
+      requireThat(
+        op.body.signature?.success?.kind === "array" &&
+          isDeepStrictEqual(op.body.produces, ["json", "jsonl"]),
+        "Query must reflect array success and its response formats",
+      );
+      const items = await invoke(
+        "query",
+        { where: { kind: "all", of: [] } },
+        { headers: { Accept: "application/jsonl" } },
+      );
+      for (const r of items) resource(r, { revisionModel: caps.scope.revisionModel });
+      sameSet(items, resources);
+    },
+    "stdlib.query-limits": async () => {
+      requiredValue(caps, "discovery");
+      ifOffered(hasStdlib("query"), "stdlib/query is not offered");
+      requiredValue(resources, "inventory");
+      if (resources.length < 2) throw new NotRun("Two resources are needed to test a limit");
       const where = cond(guard());
-      // [query-result]: with more remaining than `limit`, the reply carries the channel and the
-      // cursor just past its items.
-      const first = await invoke("query", { where, limit: 1 });
-      page(first, { finite: true, opening: true });
+      const limited = await invoke("query", { where, limit: 1 });
       requireThat(
-        first.items.length === 1 && first.channel && typeof first.cursor === "string",
-        "A query with more than limit matches must answer a channel and a cursor",
+        Array.isArray(limited) &&
+          limited.length === 1 &&
+          restricted().some((r) => key(r) === key(limited[0])),
+        "Query limit must bound the result array",
       );
-      requireThat(first.head === undefined, "A query result does not carry head");
-      // [query-channel]: the channel continues from the cursor, and ends.
-      const rest = await drain(first.channel, first.cursor, { name: "query", limit: 1 });
-      requireThat(
-        rest.length > 0 && rest.every((r) => r.id.id !== first.items[0].id.id),
-        "The query channel repeated the reply's items",
-      );
-      // [query-fixed]: the channel holds the whole result from its first event, so a pull from the
-      // beginning delivers the reply's items again, at the same positions.
-      const again = await drain(first.channel, undefined, { name: "query" });
-      requireThat(
-        canonical(again.map((r) => r.id)) === canonical([...first.items, ...rest].map((r) => r.id)),
-        "A pull from the channel's beginning did not deliver the same result in the same order",
-      );
-      // [query-result]: `limit: 0` sends no resources and always opens the channel; a `limit`
-      // below 0 faults invalid-parameter on the call.
-      const none = await invoke("query", { where, limit: 0 });
-      page(none, { finite: true, opening: true });
-      requireThat(
-        none.items.length === 0 && none.channel && none.cursor === undefined,
-        "limit 0 must answer no items, a channel and no cursor",
-      );
-      await fault(`${stdlibRoot}/query/-/call`, [400], "invalid-parameter", {
-        method: "POST",
-        body: {
-          arguments: [
-            { name: "scope", value: null },
-            { name: "where", value: where },
-            { name: "limit", value: -1 },
-          ],
-          idempotencyKey: randomUUID(),
-        },
-      });
+      for (const limit of [0, -1])
+        await fault(`${stdlibRoot}/query/-/call`, [400], "invalid-parameter", {
+          method: "POST",
+          body: {
+            arguments: [
+              { name: "scope", value: null },
+              { name: "where", value: where },
+              { name: "limit", value: limit },
+            ],
+            idempotencyKey: randomUUID(),
+          },
+        });
     },
     "stdlib.query-rejections": async () => {
       requiredValue(caps, "discovery");
@@ -1020,10 +1023,8 @@ export async function runV02Provider(target, options = {}) {
         resources,
         scope: target.scope,
         invoke,
-        request,
-        decoded,
+        opened,
         fault,
-        follow,
       });
     },
     "stdlib.search": async () => {
@@ -1044,102 +1045,89 @@ export async function runV02Provider(target, options = {}) {
     },
     "core.feed": async () => {
       requiredValue(caps, "discovery");
-      ifOffered(caps.core.pull, "Pull is not offered");
-      if (caps.core.pull.filter || caps.core.pull.selector)
-        throw new NotRun("Filtered/projected event streams need additional qualification cases");
-      // A bare GET of the changefeed is a `get` of its channel resource (core.lumen.md#pull), a source whose
-      // `pullSchema` is the ChangeEvent (core.lumen.md#Channel, core.lumen.md#§3.2), never a page of its events.
-      const channel = decoded(await request(CHANNEL));
-      resource(channel, { revisionModel: caps.scope.revisionModel });
-      requireThat(
-        channel.id.id === CHANNEL && !Object.hasOwn(channel, "items"),
-        "A bare GET of the changefeed must return its channel resource, not its events",
-      );
-      // The changefeed's type is the core authority's fixed path `channel` (core.lumen.md#Authority).
-      requireThat(channel.type === "channel", "The changefeed resource must be a channel");
-      descriptor(channel);
-      requireThat(channel.body.direction === "source", "The changefeed must be a source channel");
-      const r = decoded(await request(PULL));
-      page(r);
-      r.items.forEach((e) => {
-        changeEvent(e, caps.scope.revisionModel);
-      });
-      let p = r;
-      const cursors = new Set();
-      while (!p.head) {
-        if (!p.cursor || cursors.has(p.cursor))
-          throw new Violation("Changefeed continuation made no progress");
-        cursors.add(p.cursor);
-        p = decoded(await request(`${PULL}?after=${encodeURIComponent(p.cursor)}`));
-        page(p);
-        p.items.forEach((e) => {
-          changeEvent(e, caps.scope.revisionModel);
-        });
-      }
-      requireThat(
-        typeof p.cursor === "string",
-        "At-head changefeed must supply a cursor for future resumption",
-      );
-      initialFeed = p.cursor;
-      const again = decoded(await request(`${PULL}?after=${encodeURIComponent(initialFeed)}`));
-      page(again);
-      if (caps.core.pull.jsonl) {
-        const stream = await request(
-          `${PULL}?transport=jsonl&after=${encodeURIComponent(initialFeed)}`,
-          { headers: { Accept: "application/jsonl" } },
-        );
+      ifOffered(caps.core.changes, "Changes not offered");
+      const events = await changes(undefined, undefined, "*/*");
+      // A quiescent log may have pruned its beginning. Distinguish a complete replay from an explicit gap.
+      const replay = await changes(0);
+      if (replay !== undefined)
         requireThat(
-          stream.status === 200 &&
-            (stream.headers["content-type"] ?? "").split(";")[0] === "application/jsonl",
-          "Advertised JSONL pull is missing",
+          isDeepStrictEqual(replay, events),
+          "Replaying from zero changed the retained sequence",
         );
-        if (stream.text.trim())
-          stream.text
-            .trimEnd()
-            .split("\n")
-            .map(parseJson)
-            .forEach((e) => {
-              changeEvent(e, caps.scope.revisionModel);
-            });
+      const first = await changes(undefined, 1);
+      if (events.length)
+        requireThat(
+          isDeepStrictEqual(first[0], events[0]),
+          "Catch-up must begin with the earliest retained event",
+        );
+      if (events.length >= 2) {
+        const tail = await changes(events.at(-2).ordinal, 1);
+        requireThat(
+          isDeepStrictEqual(tail[0], events.at(-1)),
+          "Exclusive resume skipped the next change",
+        );
       }
-
-      if (!caps.core.pull.sse)
-        await fault(`${PULL}?transport=sse`, [400, 406, 422], "capability-not-supported");
+      await fault(`${CHANGES}?limit=0`, [400], "invalid-parameter", {
+        headers: { Accept: "application/jsonl" },
+      });
+      await fault(`${CHANGES}?after=invalid`, [400], "invalid-parameter", {
+        headers: { Accept: "application/jsonl" },
+      });
+      await fault(CHANGES, [406], "not-acceptable", { headers: { Accept: "application/json" } });
+      if (!caps.core.changes.sse)
+        await fault(CHANGES, [406], "not-acceptable", { headers: { Accept: "text/event-stream" } });
+      retained = events;
+      lastEvent = events.at(-1);
+      initialFeed = lastEvent?.ordinal ?? 0;
     },
     "core.live": async () => {
-      ifOffered(caps.core.pull?.sse || options.requiredSse, "SSE not offered");
-      requireThat(caps.core.pull?.sse === true, "Required live SSE capability is missing");
-      const cursor = requiredValue(initialFeed, "feed cursor");
-      for (const init of [
-        {
-          path: `${PULL}?transport=sse&after=${encodeURIComponent(cursor)}`,
-          headers: { Accept: "text/event-stream" },
-        },
-        { path: PULL, headers: { Accept: "text/event-stream", "Last-Event-ID": cursor } },
-      ]) {
+      ifOffered(caps.core.changes?.sse || options.requiredSse, "SSE not offered");
+      requireThat(caps.core.changes?.sse === true, "Required live SSE capability is missing");
+      const cursor = requiredValue(initialFeed, "change position");
+      const windows = [{ path: CHANGES, headers: { Accept: "text/event-stream" } }];
+      if (cursor)
+        windows.push({
+          path: `${CHANGES}?after=0`,
+          headers: { Accept: "text/event-stream", "Last-Event-ID": String(cursor) },
+        });
+      for (const init of windows) {
         const r = await request(init.path, { headers: init.headers, observeForMs: 300 });
-        requireThat(
-          r.status === 200 &&
-            (r.headers["content-type"] ?? "").split(";")[0] === "text/event-stream" &&
-            r.live === true,
-          "Advertised SSE must remain a live event-stream",
-        );
-        for (const block of r.text.split(/\r?\n\r?\n/)) {
-          const lines = block.split(/\r?\n/),
-            data = lines
-              .filter((l) => l.startsWith("data:"))
-              .map((l) => l.slice(5).trimStart())
-              .join("\n");
-          if (data) {
+        checkHeaders(r, "text/event-stream");
+        requireThat(r.live === true, "Advertised SSE must remain a live event-stream");
+        const replay = init.headers["Last-Event-ID"] === undefined;
+        let prev = replay ? 0 : cursor;
+        let seen = 0;
+        // Do not inspect an event whose terminating empty line has not yet arrived.
+        for (const block of r.text.split(/\r?\n\r?\n/).slice(0, -1)) {
+          const lines = block.split(/\r?\n/);
+          const data = lines
+            .filter((l) => l.startsWith("data:"))
+            .map((l) => l.slice(5).trimStart())
+            .join("\n");
+          if (!data) continue;
+          const e = parseJson(data);
+          changeEvent(e, caps.scope.revisionModel);
+          const id = lines
+            .filter((l) => l.startsWith("id:"))
+            .at(-1)
+            ?.slice(3)
+            .trimStart();
+          requireThat(
+            id === String(e.ordinal) && e.ordinal > prev,
+            "SSE needs decimal IDs and exclusive resume",
+          );
+          if (replay && seen < retained.length)
             requireThat(
-              lines.some((l) => l.startsWith("id:")),
-              "SSE event needs resumable id",
+              isDeepStrictEqual(e, retained[seen]),
+              "SSE catch-up differs from JSON Lines",
             );
-            changeEvent(parseJson(data), caps.scope.revisionModel);
-          }
+          seen++;
+          prev = e.ordinal;
         }
+        if (replay && seen < retained.length)
+          throw new NotRun("SSE catch-up did not finish inside the observation window");
       }
-      await fault(`${PULL}?transport=sse&after=invalid-cursor`, [400, 410, 422], undefined, {
+      await fault(`${CHANGES}?after=invalid`, [400], "invalid-parameter", {
         headers: { Accept: "text/event-stream" },
       });
     },
@@ -1192,10 +1180,7 @@ export async function runV02Provider(target, options = {}) {
           "Export retires a resource the inventory lists",
         );
       }
-      if (caps.core.pull) {
-        const p = decoded(await request(`${PULL}?after=${encodeURIComponent(begin.cursor)}`));
-        page(p);
-      }
+      await exportPosition(begin);
       if (caps.core.export.revisions) {
         const history = await request("-/export?revisions=true", {
           headers: { Accept: "application/jsonl" },
@@ -1211,6 +1196,7 @@ export async function runV02Provider(target, options = {}) {
             end.count === records.length,
           "History export incomplete",
         );
+        await exportPosition(begin);
         requireThat(records.every(durable), "History export holds a resource that is not Durable");
         const keys = new Set();
         for (const r of records) {
@@ -1231,13 +1217,8 @@ export async function runV02Provider(target, options = {}) {
     },
     "core.safe-reads": async () => {
       requiredValue(caps, "discovery");
-      ifOffered(caps.core.pull, "Pull is not offered");
-      requiredValue(initialFeed, "feed");
-      const events = await collect(
-        (after) =>
-          request(`${PULL}?after=${encodeURIComponent(after ?? initialFeed)}`).then(decoded),
-        { check: (e) => changeEvent(e, caps.scope.revisionModel) },
-      );
+      ifOffered(caps.core.changes, "Changes not offered");
+      const events = await changes(requiredValue(initialFeed, "feed") || undefined);
       requireThat(
         !events.some(
           (e) => ["call-enter", "call-leave"].includes(e.kind) && safeCalls.has(e.callId),
@@ -1255,23 +1236,6 @@ export async function runV02Provider(target, options = {}) {
       const targetId = `provider-kit-refusal-${randomUUID()}`;
       for (const method of ["PUT", "PATCH", "DELETE", "POST"])
         await fault(targetId, [405, 422], "capability-not-supported", { method, body: {} });
-      // The changefeed is a source (core.lumen.md#§3.2), so a push at its fence (core.lumen.md#push) faults 405
-      // `channel-not-pushable` (core.lumen.md#push, core.lumen.md#D.8), or `capability-not-supported` where push itself is
-      // not offered (core.lumen.md#D.8).
-      if (caps.core.pull) {
-        const p = await fault(`${CHANNEL}/-/push`, [405], undefined, {
-          method: "POST",
-          body: "{}\n",
-          headers: { "Content-Type": "application/jsonl" },
-        });
-        requireThat(
-          (caps.core.push
-            ? ["channel-not-pushable"]
-            : ["channel-not-pushable", "capability-not-supported"]
-          ).includes(p.code),
-          "A push to the changefeed must be refused channel-not-pushable",
-        );
-      }
       if (!caps.core.revisions)
         await fault("sys/capabilities/-/revisions", [405, 422], "capability-not-supported");
     },

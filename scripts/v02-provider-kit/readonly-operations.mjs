@@ -141,16 +141,7 @@ export async function searchCase({ stdlib, stdlibRoot, resources, scope, invoke,
       },
     });
 }
-export async function sortingCase({
-  caps,
-  resources,
-  scope,
-  invoke,
-  request,
-  decoded,
-  fault,
-  follow,
-}) {
+export async function sortingCase({ caps, resources, scope, invoke, opened, fault }) {
   requireThat(caps.core.enumerate?.sort === true, "Required server sorting capability is missing");
   // Numbers order numerically, for `enumerate` and the stdlib `query` alike: the JSON-scalar total
   // order is Core's own (core.lumen.md#listCondition, core.lumen.md#SortKey), not an option a scope advertises.
@@ -188,30 +179,26 @@ export async function sortingCase({
         scalar(a.id.id, b.id.id),
     )
     .map((r) => identity(r.id, scope));
-  // The query is sent once, two resources in the reply and the rest pulled from its channel
-  // (stdlib.lumen#query: [query-result], [query-channel]), so the order is checked across both.
-  const collected = (
-    await follow(await invoke("query", { where, sort, limit: 2 }), { name: "query" })
-  ).all.map((r) => identity(r.id, scope));
+  const matches = await invoke("query", { where, sort });
+  requireThat(Array.isArray(matches), "Query success must be an array");
+  const collected = matches.map((r) => identity(r.id, scope));
+  requireThat(canonical(collected) === canonical(expected), "Query sorting order is wrong");
+  // Walk the entire sorted selection. Only the first request supplies where and sort.
+  const params = new URLSearchParams({
+    where: JSON.stringify(filter),
+    sort: JSON.stringify(sort),
+    limit: "1",
+  });
+  const { first, all } = await opened(`-/enumerate?${params}`, { name: "sorted enumeration" });
   requireThat(
-    canonical(collected) === canonical(expected),
-    "Query sorting/continuation order is wrong",
+    canonical(all.map((r) => identity(r.id, scope))) === canonical(expected),
+    "Enumerate sorting or continuation is wrong",
   );
-  const p = decoded(
-    await request(
-      "-/enumerate?" +
-        new URLSearchParams({
-          where: JSON.stringify(filter),
-          sort: JSON.stringify(sort),
-          limit: String(Math.min(set.length, caps.core.enumerate.maxLimit ?? 100)),
-        }),
-    ),
-  );
-  requireThat(
-    canonical(p.items.map((r) => identity(r.id, scope))) ===
-      canonical(expected.slice(0, p.items.length)),
-    "Enumerate sorting is wrong",
-  );
+  if (first.cursor !== undefined) {
+    params.set("after", first.cursor);
+    params.set("sort", JSON.stringify([{ ...sort[0], direction: "asc" }, sort[1]]));
+    await fault(`-/enumerate?${params}`, [400], "invalid-parameter");
+  }
   // A sort field whose first segment is not an envelope root faults 400 invalid-parameter — the
   // malformed-field rule core.lumen#SortKey shares with Filter, driven against the core enumerate path.
   await fault(
@@ -514,8 +501,6 @@ export async function historyCase({ caps, resources, scope, request, decoded, fa
   // including reply context (core.lumen.md#ReadRequest: a malformed value faults 400).
   if (samples.length) await fault(`./${pathOf(samples[0])}?limit=x`, [400], "invalid-parameter");
   for (const r of samples) {
-    // `revisions` opens a channel over the history, oldest first (core.lumen.md#revisions); the
-    // walk takes the first answer, then pulls the channel one revision at a time.
     const { all: values } = await opened(`./${pathOf(r)}?limit=1`, { limit: 1, name: "revisions" });
     requireThat(values.length < 10000, "History exceeded case bound");
     requireThat(

@@ -8,18 +8,18 @@ pnpm install --frozen-lockfile
 pnpm build
 node scripts/current-provider-kit.mjs --spec v0.2 --profile read-only \
   --scope https://provider.example/ --allow-refusal-probes
-node --test scripts/v02-provider-kit.node-test.mjs
+node --test scripts/wire-discrimination.node-test.mjs
 ```
 
 The default entry point retains its existing v0.1 behavior when `--spec` is absent.
-The v0.2 profile follows `specs/src/core/core.lumen.md` and the stdlib source at
-`c66f0c66b6026fd270a5d77252fcd01260601631`, the merged PR403 head. It uses structured
+The v0.2 profile follows `specs/src/core/core.lumen.md` and the stdlib source in
+`specs/src/packages/stdlib/stdlib.lumen.md`. It uses structured
 ResourceIds, `rep<T>`/`body`, capability presence, relationships as resources,
 internally tagged Filter/QueryExpr, named call arguments, and Reply/Outcome.
 It does not reinterpret v0.1 profiles or separate Link records as v0.2.
 
 `--allow-refusal-probes` permits PUT/PATCH/DELETE/POST negative checks against a
-fresh random identity, and a push to the changefeed at `POST /sys/changes/-/push`.
+fresh random identity.
 They must all refuse. Use this flag only on an owned test
 scope: a broken provider could accept one. No such methods are sent unless the
 flag is present **and** discovery first passes read-only capability admission.
@@ -68,16 +68,16 @@ The runner checks discovery and closed wire envelopes, full inventory identity,
 point/pinned/repeat reads, anonymous absence behavior, context correlation and its
 4096-byte floor, projections, flat conditions, comparison by JSON type, boolean Query,
 malformed Query admission, both relationship directions, count, continuation,
-JSON/JSONL cursor interoperability, and export/feed-cut consistency. Body and
+JSON Lines replay, and export change positions. Body and
 metadata values remain opaque; data is learned over HTTP, not from a provider's
 private storage or expected-answer hook. No domain-specific type or known corpus
 answer is hardcoded.
 
 Discovery checks `/sys/capabilities` against Core 0.2.3's closed capability records
-(`core.lumen` `Capabilities` through `CancelCaps`): every primitive's record, the
-write primitives' guard members, `revisions.selector`, `call.async`, the kebab-case
+(`core.lumen` `Capabilities`): every primitive's record, the
+write primitives' guard members, `revisions.selector`, `changes.sse`, the kebab-case
 ConditionKinds and the stated `idModel`, plus the cross-record rules Core gives
-(`revisions` only on a versioned scope, `cancel` only with asynchronous `call`,
+(`revisions` only on a versioned scope,
 `cascade` only with `referentialIntegrity`, and `precondition` on `delete` for a
 reusable scope). A scope that advertises write primitives passes discovery and is
 then refused by `core.read-only`. A `limit` above the advertised `maxLimit` must
@@ -116,7 +116,7 @@ inventory holds fails.
 
 A package's members are checked as Core declares them since reflection (#653), at
 the core authority's fixed type paths: `beadtype`, `beadtype/relationship-type`,
-`operation` and `channel`, with no `core/` prefix. Each is a `PackageMember` and
+and `operation`, with no `core/` prefix. Each is a `PackageMember` and
 states its `memberName`. A `BeadType` carries its `bodySchema`, the parent it
 `refines` as a `TypeRef` (`authority`, `type`) and its computed `supertypes`; a
 `RelationshipType` adds the endpoints and modifiers. A `BeadSchema` is checked as
@@ -128,23 +128,21 @@ rest), not as a JSON Schema document. An `is-type` condition is sent with a
 `BeadType`'s metadata, by `memberName`.
 
 Refusal probes use syntactically valid HTTP request targets. For example, history
-rejects conflicting `after` and `from` positions with a BDP Problem and cause
+rejects malformed `limit` values with a BDP Problem and cause
 header. A raw malformed percent escape can be rejected by an HTTP gateway before
 BDP routing and is not a history-operation probe. The checker does not waive
 Problem or reply-context requirements on any BDP response.
 
-Channel Get and Pull share a URL in the draft binding. Descriptor point checks use
-the already-defined Get `revision` parameter (or `selector` on unversioned scopes);
-bare channel GET is exercised as Pull. A provider with neither disambiguator is
-reported `not-run`, rather than inventing a route or mistaking a Page for a resource.
-The JSONL List binding uses the documented bulk sequence of resources and resumes
-JSON cursors. The callable Query checks use the JSON Reply containing a Page.
+The default stdlib `query` reply delivers a complete array of matches. The kit
+checks that a positive `limit` bounds that result, and that zero and negative
+limits fault. It also asks for `application/jsonl`, checks each item against the
+inventory and requires a terminal Reply without a trailing newline.
 
-The changefeed's events are pulled at the action fence, `GET /sys/changes/-/pull`,
-with `after`, `format` and `Last-Event-ID` there. A bare `GET /sys/changes` must
-return the changefeed's own channel resource, a `source`, and not its events: a
-resource of type `channel` whose body is Core's `Channel`, a `PackageMember` with
-its `memberName` and a `BeadSchema` for what `pull` delivers.
+Where `changes` is advertised, the kit reads `GET /-/changes` as JSON Lines.
+Ordinals must be positive and increase strictly. They may have gaps. An omitted
+`after` starts at the first retained event. A supplied ordinal resumes after it.
+The kit checks `ExportBegin.changeOrdinal` on both current and history exports
+and resumes the log there. The opaque export cursor belongs to the export.
 An empty changefeed is valid. The checker does not require fabricated events,
 principals, writes or deletion history from a frozen read-only provider. It checks
 that observed safe call IDs acquire no unsafe call frames. General write/crash
@@ -164,30 +162,29 @@ pinned Get representations. History export checks framing, counts, unique
 identity/revision pairs and inclusion of known current revisions. A single known
 baseline revision is valid; tests do not fabricate older publications.
 
-Live SSE checks observe two bounded open-stream windows, explicit `after` and
-Accept/Last-Event-ID resumption, plus invalid cursor refusal. A keepalive-only stream
-is valid for an unchanged snapshot. Observation receipts explicitly identify a
+Live SSE checks observe two bounded open-stream windows, catch-up from the first
+retained event and `Last-Event-ID` resumption, plus malformed position refusal. A keepalive-only stream
+is valid when no events are retained. If replay cannot be observed within the
+window, the checker leaves the live obligation incomplete. Observation receipts explicitly identify a
 live window; they are not a claim of complete finite-stream consumption. Event
 publication/recovery requires a real changed-data witness outside this frozen
 read-only scope. The transport avoids pooled idle sockets so CPU-heavy reference
 calculations cannot accidentally reuse a server-closed socket.
 
-Sorting checks exercise standard stdlib Query Sort keys and cursor binding. A
+Sorting checks exercise standard stdlib Query Sort keys. A
 numeric key is checked numerically whenever the inventory has one. `enumerate` takes
 its order as `sort`, a `[SortKey]` (`core.lumen` `enumerate`), sent as URL-encoded JSON.
 
-`enumerate` and `revisions` open a channel (`core.lumen` `enumerate`, `revisions`):
-the first answer carries the first members and, when more remain or `limit` is 0,
-the channel and the cursor where they stop; the kit pulls the channel to its end.
-`core.enumerate-channel` checks that walk within one channel: it reconstructs the
-inventory, a mid-walk cursor resumes the same suffix, a pull with no `after` starts
-at the first member again, `limit` 0 opens the channel with no members and no
-cursor, `limit` -1 and a pull carrying `from` are refused 400 `invalid-parameter`,
+`enumerate` and `revisions` resume at their original URLs. Each continuation
+sends the preceding page's `cursor` as `after`. The cursor carries the selection,
+including the original sort, even when the next request omits it.
+The last page omits `cursor`. The `core.enumerate-continuation` check reconstructs
+the inventory and replays the same suffix with a different page size.
+A mismatched selection and nonpositive limits must fault with 400,
 a `limit` above `maxLimit` clamps, and the answer is `Cache-Control: no-store`.
 
-An offered feature without qualification cases stays `not-run`. This still
-includes filtered/projected event streams and other optional stdlib operations.
-This tool does not award coverage for those features. The target must remain quiescent during a run;
+An offered feature without qualification cases stays `not-run`.
+The target must remain quiescent during a run, since
 a changing baseline cannot support the inventory/export equality checks.
 
 | Exit | State | Meaning |
@@ -216,7 +213,7 @@ Checker tests include a domain-neutral wire fixture, literal reference-semantics
 assertions, report-accounting failures, and deliberately broken HTTP variants.
 They ensure that ignored selection, missing JSONL, bad default windows, cursor
 reuse, wrong traversal direction, malformed Query acceptance, invented commit
-transactions, truncated exports, bad cut cursors and undefined envelope members
+transactions, truncated exports, missing change ordinals and undefined envelope members
 cannot qualify. These are checker regressions. Qualification of an application
 still requires running the tool against that actual candidate and its real data.
 
