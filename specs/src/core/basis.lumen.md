@@ -893,7 +893,8 @@ All reads use the shared [HTTP rules](#s3). The signature identifies the logical
 Both discovery reads are available anonymously. Authorization still
 applies to resources, reflected declarations, change records and calls.
 
-Return a ServiceDescriptor. The base identifies the scope root. A descriptor can link to documentation and a machine-readable service description. No query parameters are defined.
+The descriptor’s `base` identifies the scope root. Its `about` field tells
+callers what the scope is for. No query parameters are defined.
 
 ```lumen!
 ---
@@ -920,6 +921,7 @@ type SemVer is string
 ```lumen!
 type ServiceDescriptor {
   version:   SemVer,
+  about?:    Markdown,
   revision?: Rev,
   supportedVersions?: [ SupportedVersion ],
   scope?: BdpScope,
@@ -941,7 +943,6 @@ type SupportedVersion {
 
 ```lumen!
 type ServiceLinks {
-  serviceDesc?: AbsoluteHttpUrl,
   serviceMeta: AbsoluteHttpUrl,
   serviceDoc?:  AbsoluteHttpUrl,
   changes?:     AbsoluteHttpUrl
@@ -952,13 +953,25 @@ type ServiceLinks {
 
 ###### [service-descriptor-root] Start from the scope URL
 
-Every scope MUST serve the descriptor and the `links.serviceMeta` target anonymously. The target MUST be the capabilities bead in that scope. Where changes are offered, `links.changes` identifies the scope log.
+Every scope MUST serve the descriptor and the `links.serviceMeta` target
+anonymously. The target MUST be the capabilities bead in that scope.
+Where changes are offered, `links.changes` identifies the scope log.
+
+A service SHOULD include `about`, a brief Markdown description of this
+scope’s purpose. Clients MAY follow `links.serviceDoc` for more detail.
+
+A service MAY advertise an OpenAPI description on `GET /` using an HTTP
+`Link` header (RFC 8288) with the RFC 8631 `service-desc` relation, for
+example `Link: <api.json>; rel="service-desc"; type="application/openapi+json"`.
+The service chooses the URL. When offered, the description MUST agree
+with the scope’s reflected declarations and their HTTP bindings.
 
 #### Example
 
 ```json
 {
   "version": "1.0.0-example",
+  "about": "Issue tracking and project coordination for the Gas Town repository.",
   "base": "https://example.org/stores/a/",
   "links": {
     "serviceMeta": "https://example.org/stores/a/sys/capabilities",
