@@ -1129,12 +1129,14 @@ A target that never existed settles `not-found`. On a `reusable` or `unversioned
 
 ### §3.6 `reflect`
 
-Read installed type and operation declarations through an optional filtered call.
+The member-introspection surface. It is the one new op in this increment. Everything it reads (the `PackageMember` base, its two refinements, and `isType` as membership) landed in core. The Package **bead** (install, `dependsOn`, `lock`) stays deferred to 0.2.4 (`experimental/package.lumen`).
 
 #### `reflect`
 
-Filter the installed type and operation descriptors readable through
-the Core package catalog. Discovery requires only resource reads.
+Enumerates the `PackageMember`s a scope hosts: its reflected type and operation declarations (native `bd reflect`).
+
+Enumerate the PackageMembers a scope hosts — its reflected type / operation DECLARATIONS (native `bd reflect`). A NAMED entry point over `enumerate` of [[core.lumen#PackageMember]]: `memberType` is an `isType` filter over the two refinements (absent ⇒ both), and `authority` filters on each member's own `packageAuthority` ([[core.lumen#PackageMember]]) so it is BINDING-INDEPENDENT — it catches every binding of one authoritative body. Pure/safe, rides [[core.lumen#call]] — NO new wire.
+
 ```lumen!
 ---: Enumerate the PackageMembers a scope hosts.
 ---extern.cli.name: "reflect"
@@ -1143,7 +1145,7 @@ fn reflect(
     ---: Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL).
     authority?:  Authority,
 
-    ---: Restrict the result to type or operation declarations.
+    ---: Filter to one refinement — BeadType (`"type"`) / Operation. Absent ⇒ both.
     memberType?: "type" | "operation"
   )
   ---: Whole [[core.lumen#PackageMember]] beads.
@@ -1152,7 +1154,7 @@ fn reflect(
 
 - `authority` — Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL). Absent ⇒ every authority in scope. Binding-independent.
 
-The result covers every visible binding matching the filters, independent of the scope’s general enumeration policy.
+It is a named entry point over `enumerate` of [[core.lumen#PackageMember]]. `memberType` is an `isType` filter over the two refinements, with absent meaning both. `authority` filters on each member's own `packageAuthority` ([[core.lumen#PackageMember]]), so it does not depend on bindings: it catches every binding of one authoritative body. It is pure and safe, and rides [[core.lumen#call]] with no new wire. `bd reflect`.
 
 ##### Requirements
 
@@ -1162,7 +1164,7 @@ The result covers every visible binding matching the filters, independent of the
 
 ###### [reflect-filters] How the filters lower
 
-`memberType` selects `"type"` (including relationship types) or `"operation"`. Match `authority` against the resolved package authority. Omitted filters impose no restriction.
+`memberType` selects the refinement: `"type"` is BeadType and `"operation"` is Operation. It lowers to a core `isType { type: <that refinement>, match: "is-a" }` condition ([[core.lumen#listCondition]]); absent returns all PackageMembers. `authority`, when given, is matched against each member's `packageAuthority` (an [[core.lumen#Authority]] URL); absent returns every authority in scope.
 
 ###### [reflect-result] Results are whole member beads
 
@@ -1172,4 +1174,4 @@ The result carries whole [[core.lumen#PackageMember]] beads. The caller reads `m
 
 A reflected member is addressed at `/sys/packages/<binding>/<name…>`. `<binding>` is a local, rebindable alias for an authoritative body; it is NOT identity, since a member's identity is its `memberName`. `<name…>` is the hierarchical `memberName`. Two bindings are RESERVED: `-` (the local, ad-hoc authority, for unbound in-scope declarations) and `content` (IANA media types, exact match).
 
-Package installation and dependency management are separate from this read.
+**Deferred to 0.2.4** (`experimental/package.lumen`): the binding node carrying `{ authority, version }`, resolution from binding to authority, and the full Package bead (install, `dependsOn`, `lock`). Until then, `<binding>` resolves on the client, and this op's `authority` filter takes the authority URL directly. The `typeof` and `istype` reflect verbs are likewise parked for 0.2.4.

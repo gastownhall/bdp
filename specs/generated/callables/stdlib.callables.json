@@ -565,7 +565,7 @@
           "name": "memberType",
           "type": "\"type\" | \"operation\"",
           "required": false,
-          "about": "Restrict the result to type or operation declarations."
+          "about": "Filter to one refinement — BeadType (`\"type\"`) / Operation. Absent ⇒ both."
         }
       ],
       "returns": "[ PackageMember ]",

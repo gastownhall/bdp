@@ -396,7 +396,7 @@ fn reflect(
     /// description: Filter to one authoritative body — a member's own `packageAuthority` (an Authority URL).
     authority?:  Authority,
 
-    /// description: Restrict the result to type or operation declarations.
+    /// description: Filter to one refinement — BeadType (`"type"`) / Operation. Absent ⇒ both.
     memberType?: "type" | "operation"
   ) -> [ PackageMember ]
   /// returns.description: Whole [[core.lumen#PackageMember]] beads.
