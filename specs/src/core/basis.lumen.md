@@ -176,11 +176,19 @@ Accept: application/jsonl
 The file is input to `POST /-/import`. Export has no `limit` or `after`.
 A caller that needs a bounded traversal can use list or revisions.
 
-> **Open** — Global commit order supports replay. Grouping by ID, oldest
-> revision first within each group, lets a reader keep only the last
-> revision of each ID with one record of lookahead. Decide what a restore
-> must preserve about order, transaction boundaries and references before
-> choosing the file order.
+> **Open** — How can an importer restore only current state from a history
+> file in one pass? Grouping revisions by ID, oldest first, lets the
+> importer keep the last revision of each group with one record of
+> lookahead, provided the last revision is always current. Grouping loses
+> global commit order.
+>
+> Alternatively, keep global commit order for replay and mark one export
+> record per ID with `current=true`, including a tombstone when it is
+> current. The marker belongs on the export record, outside `rep<T>`,
+> because it describes the snapshot. Can the exporter identify the
+> current revision at the export cut as it streams each record, or would
+> it need an index or an extra pass? What must a restore preserve about
+> transaction boundaries and references?
 
 > **Open** — Should `GET /{id}/-/export` back up a subtree?
 
