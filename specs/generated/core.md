@@ -901,7 +901,6 @@ type BeadSchema is
   | DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
   | Union   { options: [ BeadSchema ] }
   | Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
-  | Sequence { element: BeadSchema }
   | Set     { element: BeadSchema, on?: [ LocalName ] }
   | Ref     { to?: TypeRef }
   | JsonType { jsonSchema: JsonSchemaSource, id?: string }
@@ -915,7 +914,6 @@ type BeadSchema is
 | `DU { arms: [ { tag: string, payload?: BeadSchema } ] }` |  |
 | `Union { options: [ BeadSchema ] }` |  |
 | `Array { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }` |  |
-| `Sequence { element: BeadSchema }` |  |
 | `Set { element: BeadSchema, on?: [ LocalName ] }` |  |
 | `Ref { to?: TypeRef }` |  |
 | `JsonType { jsonSchema: JsonSchemaSource, id?: string }` |  |
@@ -1182,7 +1180,7 @@ Read changes in increasing ordinal order, optionally following new commits.
 
 > **Normative.** `GET /-/changes` returns visible [ChangeEvent](#ChangeEvent) values in strictly increasing ordinal order. Gaps are legal. Start at the earliest retained event when `after` is absent. Otherwise return only positions greater than `after`. If retention prevents a complete continuation, refuse before delivery with `410` (`cursor-expired`). A supplied `limit` must be positive or the read faults `400` (`invalid-parameter`). Stop after that many events.
 
-> **Normative.** Offer `application/jsonl` by default, including for an absent `Accept` or `Accept: */*`. Send one event per line through the head observed at the start of the read, then finish. Where advertised, `Accept: text/event-stream` delivers the same catch-up from the same starting position, then follows commits beyond that head. Put each event's JSON in SSE data and its decimal ordinal in the event ID. On reconnection a valid `Last-Event-ID` replaces the original `after`. Reject a malformed position with `400` and an unacceptable format with `406`. Send `Vary: Accept` and `Cache-Control: no-store`. After interruption resume from the last complete event. Never infer completion from a timeout.
+> **Normative.** Offer `application/jsonl` by default, including for an absent `Accept` or `Accept: */*`. Send one event per line through the head observed at the start of the read, then finish. Where advertised, `Accept: text/event-stream` delivers the same catch-up from the same starting position, then follows commits beyond that head. Put each event's JSON in SSE data and its decimal ordinal in the event ID. On reconnection a valid `Last-Event-ID` replaces the original `after`. Reject a malformed position with `400` and an unacceptable format with `406`. Send `Vary: Accept` and `Cache-Control: no-store`. After interruption resume from the last complete event. JSON Lines catch-up requires explicit HTTP completion framing. Neither a timeout nor a connection close proves completion.
 
 > **Normative.** A response whose representation depends on a request header MUST name that header in `Vary`. Include `Accept` on negotiated reads, `Origin` when the allowed origin varies, and any reflected `BDP-*` request header.
 
@@ -1193,7 +1191,7 @@ fn changes(
     scope: Scope,
     after?: Ordinal,
     limit?: integer
-  ) -> seq<ChangeEvent>
+  ) -> [ChangeEvent]
 ```
 
 | Parameter | Type | Description |
@@ -1202,21 +1200,11 @@ fn changes(
 | `after?` | `Ordinal` | Exclusive log position. |
 | `limit?` | `integer` | Stop after this many events. |
 
-**Returns** `seq<ChangeEvent>` — Core's report of one committed change to one Resource — Created / Updated / Deleted.
+**Returns** `[ChangeEvent]` — Core's report of one committed change to one Resource — Created / Updated / Deleted.
 
 ## 2.3 Operations — call
 
 An operation is a declared callable. `call` invokes it; it is the only primitive with the rich Outcome (a user Operation has a declared success/failure in its signature; the data primitives do not).
-
-<a id="InputFormat"></a>
-
-### `InputFormat`
-
-Request encodings for a call.
-
-```lumen
-type InputFormat is "json" | "jsonl"
-```
 
 <a id="OutputFormat"></a>
 
@@ -1241,7 +1229,6 @@ An operation-descriptor bead body — the call contract and the behavioural guar
 ```lumen
 type Operation is PackageMember {
   signature:       Signature
-  accepts?:        [InputFormat]
   produces?:       [OutputFormat]
   pure?:           bool
   safe?:           bool
@@ -1253,7 +1240,6 @@ type Operation is PackageMember {
 | Member | Type | Description |
 |---|---|---|
 | `signature` | `Signature` | The call contract. |
-| `accepts?` | `[InputFormat]` | Request formats, defaulting to JSON. |
 | `produces?` | `[OutputFormat]` | Success formats, defaulting to JSON. |
 | `pure?` | `bool` | Known to neither read nor write external state. |
 | `safe?` | `bool` | Known not to write (reads allowed); pure ⟹ safe. |
@@ -1371,7 +1357,7 @@ type Request {
 
 What a `call` returns — flat, no context wrapper. `outcome` keeps the domain `Result` nested in `Outcome`.
 
-> **Normative.** The `outcome`'s `T` and `E` are those declared by the target Operation's signature (`success` / `failure`); the envelope itself carries `Outcome<any, any>` and is narrowed only at the call site.
+> **Normative.** The `outcome`'s `T` and `E` are those declared by the target Operation's signature (`success` / `failure`); the envelope itself carries `Outcome<any, any>` and is narrowed only at the call site. For an array success, validate the array in a JSON reply. For streamed delivery validate each item against the element schema and require `null` in the terminal success value. The declaration remains an array. Failure still carries E.
 
 ```lumen
 type Reply {
@@ -1501,11 +1487,9 @@ Invoke an Operation.
 
 > **Normative.** CALLER CREDENTIAL TERMINATES AT THE SERVICE. `call` does NOT forward the caller's credential to a system the operation fronts: a BDP service authenticates to any upstream under its OWN identity. The caller's identity propagates only as attested [CallerProvenance](#CallerProvenance) (the `provenance` part of a [Request](#Request)), never as a relayed token. Per-caller end-to-end delegation — passing the caller's own credential through to an upstream — is a future capability, deferred to 0.2.4.
 
-> **Normative.** In a signature, reflect `seq<T>` as `Sequence { element: BeadSchema }` with the schema of T. Only a top-level success type and at most one required parameter may be sequences. An array remains `Array`. The format lists live on [Operation](#Operation). Lower `---extern.bdp.accepts` and `---extern.bdp.produces` independently to `accepts` and `produces`. Each defaults to `[json]` and, when present, is nonempty without duplicates. Only a sequence input permits `jsonl` in `accepts`. Only a sequence success permits `jsonl` or `sse` in `produces`. An operation may omit JSON from either list. Offer JSON output only for sequences that finish.
+> **Normative.** An operation returning `[T]` or `Result<[T], E>` reflects its success as `Array` with the element schema of T. Lower the operation annotation `---extern.bdp.produces` to `produces` on [Operation](#Operation). Absence means `[json]`. A supplied list MUST be nonempty and contain no duplicates. Only a top-level array success permits `jsonl` or `sse`. A failure type or an array inside a record does not qualify. An operation may omit JSON. Offer JSON only for results that finish.
 
-> **Normative.** `json`, `jsonl` and `sse` denote `application/json`, `application/jsonl` and `text/event-stream`. Check request `Content-Type` against `accepts` and select the most preferred acceptable success format from `produces` using `Accept`. Break ties in declaration order. Missing `Accept` permits every offered format. Before dispatch refuse unsupported request media with `415` and unacceptable success media with `406`. Set response `Content-Type` to the actual encoding. Ordinary JSON retains [Request](#Request) and [Reply](#Reply), encoding a sequence as an array in its value position. No package defines another HTTP binding.
-
-> **Normative.** For JSON Lines the first line is the ordinary `Request` with only the sequence argument omitted. Even with no other arguments send `arguments: []`. Reject a missing or malformed first record or a repeated binding of the sequence parameter before dispatch with `400`. Each subsequent line is one JSON value of the declared element type. A complete HTTP body ends the sequence. The service MUST NOT treat an interrupted upload as successful completion. A malformed element after dispatch faults the invocation. The operation defines its atomicity and recovery contract. Effects of earlier elements may survive interruption or failure. Streaming in both directions implies no requirement for simultaneous reading and writing.
+> **Normative.** The caller sends one `application/json` [Request](#Request) containing all arguments. Refuse other request media before dispatch with `415`. The response formats `json`, `jsonl` and `sse` denote `application/json`, `application/jsonl` and `text/event-stream`. Select the most preferred acceptable success format from `produces` using `Accept`. Break ties in declaration order. Missing `Accept` permits every offered format. Before dispatch refuse unacceptable success media with `406`. Set response `Content-Type` to the actual encoding. JSON delivers one [Reply](#Reply) with the entire success value. No package defines another HTTP binding.
 
 > **Normative.** Before starting delivery, report a refusal or unsuccessful outcome in the ordinary JSON form with its usual status. Once streaming begins, HTTP `200` means delivery started. Deliver each element exactly as a value of the declared element type T. A client MUST NOT inspect the shape of an element to decide whether it is a control record. T itself can be a Reply. For JSON Lines terminate each item with LF. After zero or more items, write one [Reply](#Reply) with **no trailing LF** and finish the HTTP body normally. Use an HTTP body with explicit completion framing. A connection close alone cannot establish success. This lets a reader deliver each complete line immediately. Only the final unterminated record at a clean HTTP end is the Reply. For SSE use an ordinary message event for each T, and a final event named `reply` for the Reply. The data of each event is one JSON value. Stop on the reply. A client MUST NOT automatically reinvoke a call on disconnect. Change log resume rules apply only to [changes](#changes). The Reply carries correlation, transaction when applicable, and metadata. Only for streamed success does `success.value: null` stand for the sequence already delivered. A late failure, fault or cancellation carries its ordinary outcome and cannot change the status. No data follows settlement. A missing or invalid terminal reply leaves the outcome unknown, even when the client received every item it expected.
 
@@ -1525,16 +1509,14 @@ fn call(
 
 **Returns** `Reply` — What a `call` returns — flat, no context wrapper. `outcome` keeps the domain `Result` nested in `Outcome`.
 
-**Sequence arguments and results.**
+**Delivery of array results.**
 
-A search can finish after two hits. A subscription can yield hits indefinitely. Both return `seq<Hit>`. An array `[Hit]` is one value. A sequence yields zero or more values in order. In `seq<[Hit]>` each value is itself an array.
+A search returning `[Hit]` can offer one JSON reply or deliver each hit incrementally. For `[Hit](#Hit)` each streamed item is itself an array.
 
-For example, an operation taking `strict: bool` and `records: seq<integer>` can receive two records in one request.
+For an operation returning `[integer]` and offering `[json, jsonl]`, a caller can send `Accept: application/jsonl` with this JSON request.
 
-```jsonl
-{"arguments":[{"name":"strict","value":true}],"idempotencyKey":"load-7"}
-17
-23
+```json
+{"arguments":[{"name":"strict","value":true}],"idempotencyKey":"read-7"}
 ```
 
 For example, the following sequence contains two integers. The last byte of the body is the closing brace of the reply.
@@ -1670,7 +1652,7 @@ Upsert / remember — idempotent full-state write.
 
 > **Normative.** `put`'s input is CLOSED, as `create`'s is ([create](#create)): an envelope member Core does not define is refused `400` (`invalid-parameter`), not ignored (this does not reach inside `body`/`metadata`, which Core does not interpret). A member Core DOES define that is read-only or service-set — a `computed`/`readonly` body property or a service-set envelope member ([rep](#rep)) — supplied on `put` is IGNORED, never faulted, so a `show` → `put` round-trip of a whole representation stays safe. `requestedId` ([RequestedId](#RequestedId)) is the one `WriteBody` member that is neither: it is a `create`-only input, NOT a representation member — a `show` never returns one, so no round-trip carries it — and on `put` the URL is authoritative. Supplied on `put` it is therefore REFUSED `400` (`invalid-parameter`), NOT ignored: a client that confuses which operation proposes an identity is told, rather than silently obeyed-then-dropped.
 
-> **Normative.** WRITE GUARDS ARE PRECONDITIONS, NEVER BODY. A guard rides the request line (a header or the query string), never the payload — so a `put` body stays exactly the resource representation and a `patch` body stays exactly the JSON Patch, unwrapped and correctly typed. Three guards, carried by `put`, `patch` and `delete` (`put` also carries the second): (1) `ifRevision` → `If-Match: "<Rev>"` (the `Rev` as a double-quoted strong entity-tag, RFC 9110 §8.8.3), the optimistic-concurrency / revision guard — a stale value makes no change and faults `revision-mismatch` (412); (2) `ifAbsent` → `If-None-Match: *`, create-if-absent — the write applies only if nothing is there, else faults `identity-taken` (409 — the same status as a `create` collision, so a client has one id-taken handler) (`put` only); (3) `precondition` → `?precondition=<Filter>`, a STATE guard — the write applies only if the current resource satisfies the Filter, else faults `precondition-failed` (412). The state guard is the same flat-AND [Filter](#Filter) grammar `enumerate` uses, projected onto the query string exactly like a read filter. A guard too large for the URL budget MAY spill to an OPTIONAL, advertised `query`-tier body-form (`POST /{id}/-/{put|patch|delete}`, media type `application/vnd.bdp.envelope+json`) carrying an [Envelope](#Envelope) — `{ precondition?, representation }` for put (the FULL representation, never a bare body), `{ precondition?, patch }` for patch, `{ precondition? }` for delete — the one place an envelope appears; the `If-Match`/`If-None-Match` guards keep riding their headers, and a scope that does not advertise spill rejects an over-budget guard with `request-too-large`. See Appendix D. There is no revision-keyed read cursor: streaming reads resume by `after` (Cursor) xor `from` (Ordinal); a specific revision is read by `show` under `?revision=`.
+> **Normative.** WRITE GUARDS ARE PRECONDITIONS, NEVER BODY. A guard rides the request line (a header or the query string), never the payload — so a `put` body stays exactly the resource representation and a `patch` body stays exactly the JSON Patch, unwrapped and correctly typed. Three guards, carried by `put`, `patch` and `delete` (`put` also carries the second): (1) `ifRevision` → `If-Match: "<Rev>"` (the `Rev` as a double-quoted strong entity-tag, RFC 9110 §8.8.3), the optimistic-concurrency / revision guard — a stale value makes no change and faults `revision-mismatch` (412); (2) `ifAbsent` → `If-None-Match: *`, create-if-absent — the write applies only if nothing is there, else faults `identity-taken` (409 — the same status as a `create` collision, so a client has one id-taken handler) (`put` only); (3) `precondition` → `?precondition=<Filter>`, a STATE guard — the write applies only if the current resource satisfies the Filter, else faults `precondition-failed` (412). The state guard is the same flat-AND [Filter](#Filter) grammar `enumerate` uses, projected onto the query string exactly like a read filter. A guard too large for the URL budget MAY spill to an OPTIONAL, advertised `query`-tier body-form (`POST /{id}/-/{put|patch|delete}`, media type `application/vnd.bdp.envelope+json`) carrying an [Envelope](#Envelope) — `{ precondition?, representation }` for put (the FULL representation, never a bare body), `{ precondition?, patch }` for patch, `{ precondition? }` for delete — the one place an envelope appears; the `If-Match`/`If-None-Match` guards keep riding their headers, and a scope that does not advertise spill rejects an over-budget guard with `request-too-large`. See Appendix D. There is no revision-keyed read cursor. Use `after` with an Ordinal for changes or a Cursor for paged reads and export. A specific revision is read by `show` under `?revision=`.
 
 > **Normative.** REVIVE. `revive` (`?revive=true`, CLI `--revive`) brings a deleted resource back. On a deleted id, `put` with `revive` mints a new live revision continuing the same history: the tombstone's revision is its `previousRevision`, and its `inception` is `revive`. Without `revive`, a `put` on a deleted id still faults `410`, so nothing is revived by accident. On a live or never-used id, `revive` is an ordinary `put`, so adding is one request in every case. Only `put` revives: `patch` cannot (a tombstone's body is `null`, so there is nothing to patch against), and `create` at a deleted id still faults `identity-taken`. A revive is a full `put`, so it MAY set a different `type` or `authority`, exactly as a `put` on a live resource may. The changefeed reports a revive as `Created`, not `Updated` ([ChangeEvent](#ChangeEvent)): a consumer that dropped the resource on `Deleted` admits it again, and the post-image's `inception: revive` tells it from a fresh create. A `precondition` sent with `revive` on a deleted id is evaluated against the tombstone, as against any current state: its `body` is `null`, so a condition on a body field sees it absent — `missing` matches, and every other arm no-matches and faults `precondition-failed` (412). A scope offering it advertises [PutCaps](#PutCaps) `revive: true`; a `revive` on a scope advertising `false` faults `400` (`invalid-parameter`), as any declared option advertised `false` does.
 

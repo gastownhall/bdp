@@ -492,11 +492,6 @@
               "schema": {
                 "$ref": "#/components/schemas/Request"
               }
-            },
-            "application/jsonl": {
-              "schema": {
-                "type": "string"
-              }
             }
           }
         },
@@ -942,7 +937,14 @@
         ],
         "responses": {
           "200": {
-            "description": "success"
+            "description": "Backup stream",
+            "content": {
+              "application/jsonl": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "description": "problem",
@@ -1787,22 +1789,6 @@
               "element": {
                 "$ref": "#/components/schemas/BeadSchema"
               },
-              "kind": {
-                "const": "sequence"
-              }
-            },
-            "required": [
-              "kind",
-              "element"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "element": {
-                "$ref": "#/components/schemas/BeadSchema"
-              },
               "on": {
                 "type": "array",
                 "items": {
@@ -2136,13 +2122,6 @@
         "description": "Position in a sequence, strictly increasing within the scope change log.",
         "type": "integer"
       },
-      "InputFormat": {
-        "description": "Request encodings for a call.",
-        "enum": [
-          "json",
-          "jsonl"
-        ]
-      },
       "OutputFormat": {
         "description": "Successful response encodings for a call.",
         "enum": [
@@ -2171,19 +2150,14 @@
             "description": "The call contract.",
             "$ref": "#/components/schemas/Signature"
           },
-          "accepts": {
-            "description": "Request formats, defaulting to JSON.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/InputFormat"
-            }
-          },
           "produces": {
             "description": "Success formats, defaulting to JSON.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/OutputFormat"
-            }
+            },
+            "minItems": 1,
+            "uniqueItems": true
           },
           "pure": {
             "description": "Known to neither read nor write external state.",

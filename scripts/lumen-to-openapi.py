@@ -148,7 +148,7 @@ def build_operation(opid, hint, desc):
     req = hint.get("request")
     if isinstance(req, dict) and req.get("contentType"):
         media = {"schema": schema_ref(req["schema"])} if req.get("schema") else {}
-        op["requestBody"] = {"required": True, "content": {req["contentType"]: media, **stream_content(req)}}
+        op["requestBody"] = {"required": True, "content": {req["contentType"]: media}}
     # responses
     responses = {}
     if isinstance(hint.get("success"), dict):

@@ -44,7 +44,7 @@
           "about": "Maximum number of matches to deliver."
         }
       ],
-      "returns": "seq<ProjectedResource>",
+      "returns": "[ProjectedResource]",
       "returnsAbout": "Matching resources in order.",
       "metadata": {
         "extern": {

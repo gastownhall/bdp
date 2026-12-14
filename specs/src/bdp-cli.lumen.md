@@ -141,10 +141,14 @@ collection read is `GET /-/enumerate` ([core.lumen#ServiceDescriptor]).
 > ([core.lumen#PathString]). No core.lumen fix is pending; the table
 > above describes the proposed 0.2.3 wire.
 
-For `call`, use the operation descriptor to select request and response
-formats independently. Delivery and local display are separate choices.
+For `call`, send a JSON request and select a response format from the
+operation descriptor. Delivery and local display are separate choices.
 A CLI can consume JSON Lines while printing a table. Check the terminal
 reply before reporting success, even if all expected items arrived.
+Map its outcome using §10 even after HTTP 200. Missing or invalid settlement
+leaves the outcome unknown (exit 5). Do not retry automatically. In particular,
+distinguish a bare authentication refusal from a dispatched `Reply.fault`
+before acting on a 401. A status alone cannot establish that a call never ran.
 
 > `scripts/check-cli-coverage.py` checks this table against the generated wire on every run.
 

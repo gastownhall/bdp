@@ -253,9 +253,8 @@ Use [changes](core.md#changes) to catch up in JSON Lines or follow live commits
 with server-sent events. Each event carries an ordinal. A reader can
 switch formats and continue after the last ordinal it received.
 
-A callable may accept one sequence and return another. Its descriptor
-lists request and success formats independently. A JSON Lines upload
-starts with the request, then one value per line. A streaming reply
+A call takes one JSON request. An operation returning an array can
+advertise JSON Lines or server-sent events in `produces`. A streaming reply
 delivers values before its terminal [Reply](core.md#Reply). Only that reply
 settles the invocation. A broken connection leaves the outcome unknown.
 

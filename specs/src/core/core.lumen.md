@@ -1306,7 +1306,6 @@ type BeadSchema is
   | DU      { arms: [ { tag: string, payload?: BeadSchema } ] }
   | Union   { options: [ BeadSchema ] }
   | Array   { element: BeadSchema, constraints?: { minItems?: integer, maxItems?: integer, uniqueItems?: bool } }
-  | Sequence { element: BeadSchema }
   | Set     { element: BeadSchema, on?: [ LocalName ] }
   | Ref     { to?: TypeRef }                                  // ref<T>; `to` omitted ⇒ ref<any>
   | JsonType { jsonSchema: JsonSchemaSource, id?: string }    // a JSON Schema doc, by value or URL; `id` = JSON Pointer into the resolved doc
@@ -1727,7 +1726,7 @@ fn changes(
     after?: Ordinal,
     ---: Stop after this many events.
     limit?: integer
-  ) -> seq<ChangeEvent>
+  ) -> [ChangeEvent]
 ```
 
 ##### Requirements
@@ -1752,7 +1751,8 @@ event's JSON in SSE data and its decimal ordinal in the event ID. On
 reconnection a valid `Last-Event-ID` replaces the original `after`.
 Reject a malformed position with `400` and an unacceptable format with
 `406`. Send `Vary: Accept` and `Cache-Control: no-store`. After interruption
-resume from the last complete event. Never infer completion from a timeout.
+resume from the last complete event. JSON Lines catch-up requires explicit HTTP
+completion framing. Neither a timeout nor a connection close proves completion.
 
 ###### [transport-vary-header] A header-dependent representation names that header in `Vary`
 
@@ -1776,9 +1776,6 @@ success/failure in its signature; the data primitives do not).
 #### Operation formats
 
 ```lumen!
----: Request encodings for a call.
-type InputFormat is "json" | "jsonl"
-
 ---: Successful response encodings for a call.
 type OutputFormat is "json" | "jsonl" | "sse"
 ```
@@ -1792,9 +1789,8 @@ type OutputFormat is "json" | "jsonl" | "sse"
 type Operation is PackageMember {
   ---: The call contract.
   signature:       Signature
-  ---: Request formats, defaulting to JSON.
-  accepts?:        [InputFormat]
   ---: Success formats, defaulting to JSON.
+  ---jsonschema: { minItems: 1, uniqueItems: true }
   produces?:       [OutputFormat]
   ---: Known to neither read nor write external state.
   pure?:           bool
@@ -1925,6 +1921,9 @@ type Reply {
 
 The `outcome`'s `T` and `E` are those declared by the target Operation's signature (`success` /
 `failure`); the envelope itself carries `Outcome<any, any>` and is narrowed only at the call site.
+For an array success, validate the array in a JSON reply. For streamed delivery
+validate each item against the element schema and require `null` in the terminal
+success value. The declaration remains an array. Failure still carries E.
 
 #### `Result`
 
@@ -2070,7 +2069,6 @@ openapi:
   request:
     contentType: application/json
     schema: Request
-    streams: [jsonl]
   responses: [{ status: 200, streams: [jsonl, sse], schema: Reply, description: ok }, { status: 409, schema: Reply, description: declared failure — branch on the arm }]
   problem:
     status: [400, 404, 406, 410, 415]
@@ -2083,11 +2081,10 @@ fn call(
   ) -> Reply
 ```
 
-**Sequence arguments and results.**
+**Delivery of array results.**
 
-A search can finish after two hits. A subscription can yield hits indefinitely.
-Both return `seq<Hit>`. An array `[Hit]` is one value. A sequence yields zero
-or more values in order. In `seq<[Hit]>` each value is itself an array.
+A search returning `[Hit]` can offer one JSON reply or deliver each hit
+incrementally. For `[[Hit]]` each streamed item is itself an array.
 
 ##### Requirements
 
@@ -2133,40 +2130,25 @@ capability, deferred to 0.2.4.
 
 ###### [call-sequence-signature] Reflect the element type and offered formats
 
-In a signature, reflect `seq<T>` as `Sequence { element: BeadSchema }` with
-the schema of T. Only a top-level success type and at most one required
-parameter may be sequences. An array remains `Array`. The format lists live
-on [[core.lumen#Operation]]. Lower `---extern.bdp.accepts` and
-`---extern.bdp.produces` independently to `accepts` and `produces`.
-Each defaults to `[json]` and, when present, is nonempty without duplicates.
-Only a sequence input permits `jsonl` in `accepts`. Only a sequence success
-permits `jsonl` or `sse` in `produces`. An operation may omit JSON from
-either list. Offer JSON output only for sequences that finish.
+An operation returning `[T]` or `Result<[T], E>` reflects its success as
+`Array` with the element schema of T. Lower the operation annotation
+`---extern.bdp.produces` to `produces` on [[core.lumen#Operation]].
+Absence means `[json]`. A supplied list MUST be nonempty and contain no
+duplicates. Only a top-level array success permits `jsonl` or `sse`.
+A failure type or an array inside a record does not qualify. An operation
+may omit JSON. Offer JSON only for results that finish.
 
-###### [call-format-selection] Negotiate each direction independently
+###### [call-format-selection] Negotiate the successful response
 
-`json`, `jsonl` and `sse` denote `application/json`, `application/jsonl` and
-`text/event-stream`. Check request `Content-Type` against `accepts` and select
-the most preferred acceptable success format from `produces` using `Accept`.
-Break ties in declaration order. Missing `Accept` permits every offered
-format. Before dispatch refuse unsupported request media with `415` and
-unacceptable success media with `406`. Set response `Content-Type` to the
-actual encoding. Ordinary JSON retains [[core.lumen#Request]] and
-[[core.lumen#Reply]], encoding a sequence as an array in its value position.
-No package defines another HTTP binding.
-
-###### [call-jsonl-input] Bind the sequence after the request record
-
-For JSON Lines the first line is the ordinary `Request` with only the
-sequence argument omitted. Even with no other arguments send `arguments: []`.
-Reject a missing or malformed first record or a repeated binding of the
-sequence parameter before dispatch with `400`. Each subsequent line is one
-JSON value of the declared element type. A complete HTTP body ends the
-sequence. The service MUST NOT treat an interrupted upload as successful
-completion. A malformed element after dispatch faults the invocation.
-The operation defines its atomicity and recovery contract. Effects of
-earlier elements may survive interruption or failure. Streaming in both directions implies
-no requirement for simultaneous reading and writing.
+The caller sends one `application/json` [[core.lumen#Request]] containing
+all arguments. Refuse other request media before dispatch with `415`.
+The response formats `json`, `jsonl` and `sse` denote `application/json`,
+`application/jsonl` and `text/event-stream`. Select the most preferred
+acceptable success format from `produces` using `Accept`. Break ties in
+declaration order. Missing `Accept` permits every offered format. Before
+dispatch refuse unacceptable success media with `406`. Set response
+`Content-Type` to the actual encoding. JSON delivers one [[core.lumen#Reply]]
+with the entire success value. No package defines another HTTP binding.
 
 ###### [call-stream-settlement] Only the final reply settles a streamed invocation
 
@@ -2204,13 +2186,11 @@ after interruption. A caller cannot infer that a retry resumes delivery.
 
 ##### Streaming examples
 
-For example, an operation taking `strict: bool` and `records: seq<integer>`
-can receive two records in one request.
+For an operation returning `[integer]` and offering `[json, jsonl]`, a
+caller can send `Accept: application/jsonl` with this JSON request.
 
-```jsonl
-{"arguments":[{"name":"strict","value":true}],"idempotencyKey":"load-7"}
-17
-23
+```json
+{"arguments":[{"name":"strict","value":true}],"idempotencyKey":"read-7"}
 ```
 
 For example, the following sequence contains two integers. The last byte
@@ -2527,7 +2507,7 @@ representation }` for put (the FULL representation, never a bare body), `{ preco
 }` for patch, `{ precondition? }` for delete — the one place an envelope appears; the
 `If-Match`/`If-None-Match` guards keep riding their headers, and a scope that does not advertise
 spill rejects an over-budget guard with `request-too-large`. See Appendix D. There is no
-revision-keyed read cursor: streaming reads resume by `after` (Cursor) xor `from` (Ordinal); a
+revision-keyed read cursor. Use `after` with an Ordinal for changes or a Cursor for paged reads and export. A
 specific revision is read by `show` under `?revision=`.
 
 ###### [put-revive] `put` with `revive` restores a deleted resource, continuing its history
@@ -3573,8 +3553,8 @@ openapi:
       in: query
       schema: number
       required: false
-  success:
-    status: 200
+  responses:
+    - { status: 200, description: Backup stream, streams: [jsonl] }
   problem:
     status: [400]
 ---

@@ -732,22 +732,6 @@
             "element": {
               "$ref": "#/$defs/BeadSchema"
             },
-            "kind": {
-              "const": "sequence"
-            }
-          },
-          "required": [
-            "kind",
-            "element"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "element": {
-              "$ref": "#/$defs/BeadSchema"
-            },
             "on": {
               "type": "array",
               "items": {
@@ -1081,13 +1065,6 @@
       "description": "Position in a sequence, strictly increasing within the scope change log.",
       "type": "integer"
     },
-    "InputFormat": {
-      "description": "Request encodings for a call.",
-      "enum": [
-        "json",
-        "jsonl"
-      ]
-    },
     "OutputFormat": {
       "description": "Successful response encodings for a call.",
       "enum": [
@@ -1116,19 +1093,14 @@
           "description": "The call contract.",
           "$ref": "#/$defs/Signature"
         },
-        "accepts": {
-          "description": "Request formats, defaulting to JSON.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/InputFormat"
-          }
-        },
         "produces": {
           "description": "Success formats, defaulting to JSON.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/OutputFormat"
-          }
+          },
+          "minItems": 1,
+          "uniqueItems": true
         },
         "pure": {
           "description": "Known to neither read nor write external state.",

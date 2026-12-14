@@ -330,7 +330,9 @@ while i < n:
         if key in formats or not re.fullmatch(r'\[.*\]', raw):
             fail(f"line {i+1}: expected one list for {key}")
         values = [v.strip().strip('"') for v in raw[1:-1].split(',')]
-        allowed = {'json', 'jsonl'} if key == 'accepts' else {'json', 'jsonl', 'sse'}
+        if key == 'accepts':
+            fail(f"line {i+1}: calls accept only JSON requests, remove accepts")
+        allowed = {'json', 'jsonl', 'sse'}
         if set(values) - allowed or len(values) != len(set(values)):
             fail(f"line {i+1}: invalid or repeated {key} format")
         formats[key] = values
@@ -912,14 +914,13 @@ catalog = {"pack": pack, "callables": []}
 for op in ops:
     params, ret = signature(op['body'])
     success, errors = return_and_errors(ret)
-    def sequence(t):
-        return bool(re.fullmatch(r'seq\s*<.+>', t or ''))
-    inputs = [p for p in params if sequence(p['type'])]
-    if len(inputs) > 1 or any(not p['required'] for p in inputs):
-        fail(f"{op['name']}: only one required sequence input is allowed")
-    for key, offered in op['formats'].items():
-        if set(offered) - {'json'} and not (inputs if key == 'accepts' else sequence(success)):
-            fail(f"{op['name']}: streaming {key} requires a sequence")
+    if any(re.search(r'\bseq\s*<', t or '') for t in [ret, *(p['type'] for p in params)]):
+        fail(f"{op['name']}: seq<T> is unsupported, use an array result")
+    if set(op['formats'].get('produces', [])) - {'json'}:
+        result = (success or '').strip()
+        if (not result.startswith('[') or not result.endswith(']')
+                or len(split_top(result, '|')) != 1 or not result[1:-1].strip()):
+            fail(f"{op['name']}: streaming formats require an array success")
     entry = {
         **op['formats'],
         "path": op['path'],

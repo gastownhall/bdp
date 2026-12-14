@@ -61,7 +61,7 @@ fn query(
 
     /// description: Maximum number of matches to deliver.
     limit?: integer
-  ) -> seq<ProjectedResource>
+  ) -> [ProjectedResource]
   /// returns.description: Matching resources in order.
 
 /// description: How a search matches — `lexical` (substring / full-text, the floor for any `search` service).
