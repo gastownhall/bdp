@@ -215,7 +215,6 @@ impl<S: BdpScope> Server<S> {
         // omitted, and `base` is then also omitted rather than guessed.
         let links = match &self.public_base {
             Some(b) => crate::wire::WireServiceLinks {
-                service_desc: None,
                 service_meta: Some(format!("{b}/sys/capabilities")),
                 service_doc: None,
                 changes: Some(format!("{b}/-/changes")),

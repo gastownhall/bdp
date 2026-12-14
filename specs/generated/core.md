@@ -415,7 +415,7 @@ A resource's type is a path, fully qualified by the authority that names it.
 
 A slash-delimited path — `"issue/task"` (a bead type) or `"text/plain"` (a content media type).
 
-> **Normative.** Two first path segments are reserved — `bdp` (the protocol's own fixed routes and artifacts, e.g. `/bdp/openapi`) and `sys` (in-band system resources, e.g. `/sys/capabilities`). Under `sys`, the `/sys/packages/<binding>/<name…>` subtree is where INSTALLED packages are mounted: each installed package binds under a locally-unique, rebindable binding segment, so an installed member's path-from-root address is `/sys/packages/<binding>/<memberName>` ([PackageMember](#PackageMember)) — the installed surface a service enumerates by reflection. It does not constrain where a non-installed (stored or transient) operation is addressed.
+> **Normative.** Two first path segments are reserved — `bdp` (the protocol's own fixed routes and artifacts) and `sys` (in-band system resources, e.g. `/sys/capabilities`). Under `sys`, the `/sys/packages/<binding>/<name…>` subtree is where INSTALLED packages are mounted: each installed package binds under a locally-unique, rebindable binding segment, so an installed member's path-from-root address is `/sys/packages/<binding>/<memberName>` ([PackageMember](#PackageMember)) — the installed surface a service enumerates by reflection. It does not constrain where a non-installed (stored or transient) operation is addressed.
 
 > **Normative.** WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT. A `create`, `put`, `patch` or `delete` whose id lies under a reserved first segment (`sys`, `bdp`) is refused `invalid-parameter` (400) unless the resource that owns that path SANCTIONS the verb there; a `create` whose `requestedId` (either arm) lies under a reserved root is covered by the same rule. Core sanctions exactly one family — the alias writes at `sys/aliases/{name}`, and only while the scope advertises `aliases` ([Alias](#Alias)); on a scope that does not, a write under `sys/aliases/` is refused like any other. Nothing under `/sys/packages/` is sanctioned — Core defines no write that installs a package. `import` applies records as writes, so the rule holds PER RECORD: a record whose id lies under a reserved root that nothing sanctions — an alias record offered to a scope that does not advertise `aliases` — is rejected as `Conflicted` and the load continues ([import](#import)). These restrictions govern writes. Reads and invocation follow their own declarations.
 
@@ -1534,16 +1534,15 @@ Dispatch is implicit: a request routes to the target resource. Beads take client
 **The HTTP route table** (relative to a scope's base URL). Each primitive's `openapi.pathItem` (resource / scope / operation) resolves to a concrete route below. The URL space has three parts:
 
 - **an id space** — a resource is `/{id}`, where `{id}` is a free, slash-bearing string;
-- **noun roots** — `/sys/*` for in-band system RESOURCES (addressed and read with `show`, e.g. `/sys/capabilities`) and `/bdp/*` for the protocol's own fixed routes & artifacts (`/bdp/openapi` — static artifacts only);
+- **noun roots** — `/sys/*` for in-band system RESOURCES (addressed and read with `show`, e.g. `/sys/capabilities`) and `/bdp/*` for the protocol's own fixed routes & static artifacts;
 - **the ACTION FENCE `/-/`** — a bare `-` segment separates a resource id (left) from a protocol action or projection (right). The fence (NOT a `:verb` suffix) is what carries actions, because an id is a free string: a `:` has URL-reference scheme ambiguity and the fleet's ids already bear colons (timestamp ids). At the scope root the left side is empty, so `/-/enumerate`, `/-/create` are scope actions. The fence is parsed on the RAW path (pre-decode) as the LAST `/-/`; the right side is validated against the closed, fence-free action set (else 404), and an id with a literal `-`-only segment is percent-encoded (`%2D`) — a write minting an unencoded bare `-` segment is refused — so no `%2D` forges the fence.
 
 So `GET /` is free to be the discovery signpost, and nothing collides with an id.
 
 | primitive | method | route | notes |
 |---|---|---|---|
-| discovery | `GET` | `/` | → `ServiceDescriptor` (the signpost; links mirrored in a `Link` header) |
+| discovery | `GET` | `/` | → `ServiceDescriptor` (the signpost with optional HTTP links) |
 | discovery | `GET` | `/sys/capabilities` | live, per-deployment `Capabilities` (a `show` on a `/sys` bead) |
-| discovery | `GET` | `/bdp/openapi` | the static OpenAPI contract (RFC 8631 `service-desc`) |
 | show | `GET` | `/{id}` | `?include=`/`?omit=`/`?expand=` (or `?select=`) projection; `?revision=` time-travel |
 | enumerate | `GET` | `/-/enumerate` | a page of current resources, resumed with `after` |
 | create | `POST` | `/-/create` | body = the rep (`body: any`); fail-if-exists → `identity-taken` |
@@ -1570,7 +1569,6 @@ Discovery is served by well-known TYPED artifacts, composed by the reader — th
 
 - `GET /` → a `ServiceDescriptor` ([ServiceDescriptor](#ServiceDescriptor)): a thin signpost (protocol version, the scope's identity/base, typed `links`); it does NOT embed capabilities.
 - `GET /sys/capabilities` → a `show` of the `/sys/capabilities` bead: its `rep<Capabilities>` envelope, whose `body` is the scope's `Capabilities` ([Capabilities](#Capabilities)) — `{ core, scope }`, the base (`core`) primitive advertisements and the scope-wide traits (`scope`). THIS is the live capability document, and it advertises the CORE surface only.
-- `GET /bdp/openapi` → the static OpenAPI contract.
 
 Error model: a data primitive returns its success value and faults with a Problem. Writes return a pinned ref; reads a rep; `delete` a tombstone Rev. (Ruling §0.8.)
 
@@ -2615,7 +2613,7 @@ The bounded discovery signpost returned by `GET /` (a scope's base URL) — a TH
 
 The bounded discovery signpost returned by `GET /` (a scope's base URL).
 
-> **Normative.** `GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope's resources are enumerated at `/-/enumerate`. Every scope serves `GET /` and `GET /sys/capabilities` anonymously. `GET /bdp/openapi` is an OPTIONAL route (advertised by `serviceDesc?`; absent ⇒ not offered), NOT part of the mandatory floor. These addresses are nonetheless FIXED well-known PATHS a client MAY hardcode as stable addresses: path STABILITY (these addresses are never discovered) is distinct from route EXISTENCE (only the floor routes are guaranteed to answer; `/bdp/openapi` answers only where offered). The `links` (and their `Link`-header mirror, RFC 8288) are an OPTIONAL relation-following convenience over those paths — the body is authoritative; the `Link` header is a hint and MAY relocate the `base`.
+> **Normative.** Every scope MUST serve `GET /` (the ServiceDescriptor) and `GET /sys/capabilities` (the live capabilities) anonymously. Clients MAY use both paths directly. The resource collection is available through `/-/enumerate` where supported.
 
 ```lumen
 type ServiceDescriptor {
@@ -2663,7 +2661,7 @@ type SupportedVersion {
 | `version` | `SemVer` | The BDP version — a full SemVer (`major.minor.patch`, optional pre-release suffix). |
 | `spec` | `AbsoluteHttpUrl` | Where that version's specification text is published; may name a commit or a release tag. |
 
-The discovery link set — RFC 8631 web-service link relations to the service's other resources. A relation's absence means the service does not offer it. Mirrored in the `Link` header.
+The discovery link set names related resources.
 
 <a id="ServiceLinks"></a>
 
@@ -2671,11 +2669,10 @@ The discovery link set — RFC 8631 web-service link relations to the service's 
 
 The discovery link set — RFC 8631 web-service link relations to the service's other resources.
 
-> **Normative.** Relations — `service-desc` → `/bdp/openapi` (the static OpenAPI contract) and `service-meta` → `/sys/capabilities` (live, per-deployment capabilities) are the RFC 8631 registered relations (the OpenAPI location is advertised the traditional way, `Link: </bdp/openapi>; rel="service-desc"`); `service-doc` → human documentation. The changefeed is NOT an IANA relation, so it uses the BDP extension relation URI `tag:bdp.dev,2026:rel/changes` → `/-/changes` (a bare `changes` token is never emitted in the `Link` header). The split is deliberate: `/bdp/openapi` is the STATIC contract, `/sys/capabilities` is LIVE per-deployment state.
+> **Normative.** The `service-meta` relation points to `/sys/capabilities` and `service-doc` to human documentation (RFC 8631). The changefeed uses the extension relation `tag:bdp.dev,2026:rel/changes` for `/-/changes`. Never emit a bare `changes` token. A service MAY mirror these relations in the HTTP `Link` header. The body is authoritative for relations it declares. A service MAY advertise an OpenAPI description on `GET /` using an HTTP `Link` header (RFC 8288) with the RFC 8631 `service-desc` relation, for example `Link: <api.json>; rel="service-desc"; type="application/openapi+json"`. The service chooses the URL. When offered, the description MUST agree with the scope’s reflected declarations and their HTTP bindings.
 
 ```lumen
 type ServiceLinks {
-  serviceDesc?: AbsoluteHttpUrl,
   serviceMeta?: AbsoluteHttpUrl,
   serviceDoc?:  AbsoluteHttpUrl,
   changes?:     AbsoluteHttpUrl
@@ -2684,7 +2681,6 @@ type ServiceLinks {
 
 | Member | Type | Description |
 |---|---|---|
-| `serviceDesc?` | `AbsoluteHttpUrl` | RFC 8631 `service-desc` — the machine contract (the OpenAPI document, `/bdp/openapi`). |
 | `serviceMeta?` | `AbsoluteHttpUrl` | RFC 8631 `service-meta` — the scope's live `Capabilities` (`/sys/capabilities`). |
 | `serviceDoc?` | `AbsoluteHttpUrl` | RFC 8631 `service-doc` — human-readable documentation. |
 | `changes?` | `AbsoluteHttpUrl` | Scope change log at `/-/changes` when offered. |
@@ -3235,25 +3231,24 @@ So `call/409` is the ONLY >=400 response in this binding whose body is not a Pro
 
 # Appendix D. The HTTP/BDP binding
 
-BDP is an HTTP protocol; this binding is normative. core.lumen is the home of all normative material, HTTP included (bdp.md is the overview / transclusion shell). The route table in §3 and the per-primitive `openapi` annotations lower to a generated OpenAPI document (`/bdp/openapi`); this appendix states the parts that span operations — the URL space, discovery, write guards, read projection, headers, status codes, Problem codes and cross-origin access.
+BDP is an HTTP protocol; this binding is normative. core.lumen is the home of all normative material, HTTP included (bdp.md is the overview / transclusion shell). The route table in §3 and the per-primitive `openapi` annotations lower to a generated OpenAPI document; this appendix states the parts that span operations — the URL space, discovery, write guards, read projection, headers, status codes, Problem codes and cross-origin access.
 
 ## D.1 The URL space & the action fence
 
 Three parts (see [PathString](#PathString) and the §3 route table):
 
 - **an ID space** — a resource is `/{id}`, `{id}` a free, slash-bearing string.
-- **noun roots** — `/sys/*` in-band system RESOURCES (show-addressable beads: `/sys/capabilities`, `/sys/aliases/*`); `/bdp/*` the protocol's own fixed routes & artifacts (`/bdp/openapi` — static only).
+- **noun roots** — `/sys/*` in-band system RESOURCES (show-addressable beads: `/sys/capabilities`, `/sys/aliases/*`); `/bdp/*` the protocol's own fixed routes & static artifacts.
 - **the ACTION FENCE `/-/`** — a bare `-` segment separates a resource id (left) from a protocol action or projection (right): `/{id}/-/revisions`, `/{opPath}/-/call`, `/-/changes`; at the scope root the left side is empty, so `/-/enumerate`, `/-/create`, `/-/export`.
 
 The fence, not a `:verb` suffix, carries actions: an id is a free string, a `:` has URL-reference scheme ambiguity, and real-world ids already bear colons. PARSE: match the fence on the RAW path (pre-decode) as the LAST `/-/`; validate the right side against the closed, fence-free action set (else 404). No id segment may be a bare `-`: a literal hyphen-only segment is percent-encoded (`%2D`) and a write minting an unencoded one is refused, so `%2D` never forges the fence. Scope bulk actions `export`/`import` ride the fence too: `GET /-/export`, `POST /-/import`. `/bdp/*` holds static artifacts only.
 
 ## D.2 Discovery (the floor)
 
-- `GET /` → `ServiceDescriptor` ([ServiceDescriptor](#ServiceDescriptor)) — a thin signpost: `{ version, scope?, base?, links }`. The `links` repeat in a `Link` header (RFC 8288).
+- `GET /` → `ServiceDescriptor` ([ServiceDescriptor](#ServiceDescriptor)) — a thin signpost: `{ version, scope?, base?, links }`. The `links` may repeat in a `Link` header (RFC 8288).
 - `GET /sys/capabilities` → the scope's live `Capabilities` (a `show` on a bead).
-- `GET /bdp/openapi` → the static OpenAPI contract.
 
-The fixed paths ARE load-bearing: a client MAY hardcode `GET /`, `GET /sys/capabilities`, `GET /bdp/openapi`. Relations are an OPTIONAL convenience mirroring them, in `links` and a `Link` response header (RFC 8288, body authoritative): `service-desc` → `/bdp/openapi` and `service-meta` → `/sys/capabilities` are the RFC 8631 registered relations (the OpenAPI location is advertised the traditional way, `Link: </bdp/openapi>; rel="service-desc"`); `service-doc` → docs; the changefeed uses the BDP extension relation `tag:bdp.dev,2026:rel/changes` → `/-/changes` (never a bare `changes` token). The mandatory floor is `show`, `GET /`, and readable `/sys/capabilities`.
+Clients MAY use these paths directly. See [ServiceLinks](#ServiceLinks) for optional discovery links. The mandatory floor is `show`, `GET /`, and a readable `/sys/capabilities`.
 
 `GET /` and `GET /sys/capabilities` MUST answer without credentials: a client learns what a scope is and what it offers before it authenticates. Any other read MAY require authentication. A scope that must stay private restricts at the network level, not by locking its discovery.
 
@@ -3320,7 +3315,7 @@ Rules: one header per member; each appears at most once; header names use hyphen
 | `BDP-Transaction` | present only where the request made exactly one commit |
 | `BDP-Metadata` | per-reply metadata |
 | `BDP-Cursor` | Resume a cut export. Absent on the final chunk carrying `ExportEnd`. |
-| `Link` | discovery relations (RFC 8288), mirroring `links` — on `GET /` and, for `service-desc`, advertisable on any response |
+| `Link` | optional discovery relations on `GET /` (RFC 8288) |
 | `ETag` | the resource's `Rev` as a STRONG entity-tag, double-quoted (`ETag: "<Rev>"`), so `If-Match: "<Rev>"` is a conformant ETag check |
 | `Content-Location` | the canonical id of the returned representation — on an alias rewrite (it names the target) and on a body-form (POST-tunneled) read/write. A cache keys on the REQUEST target URI, not on this header; an unsafe request invalidates the named URI per RFC 9111 §4.4 |
 | `Location` | the new URL on `create` |

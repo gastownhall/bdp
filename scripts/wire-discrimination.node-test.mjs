@@ -866,12 +866,34 @@ for (const [mutation, row] of [
     }
   });
 
-for (const mutation of ["unserved-openapi", "not-openapi"])
-  test(`core.discovery dereferences an advertised service-desc: ${mutation}`, async () => {
+for (const [mutation, expected, reason] of [
+  ["openapi"],
+  ["other-description"],
+  ["obsolete-link", "core.discovery", /undefined member/],
+  ["unserved-openapi", "core.discovery", /not served/],
+  ["not-openapi", "core.discovery", /OpenAPI 3/],
+  ["openapi-missing-jsonl", "stdlib.query-jsonl", /Missing JSON Lines response/],
+  ["openapi-missing-call", "core.discovery", /Missing OpenAPI post/],
+  ["openapi-stale-signature", "core.discovery", /rejects reflected .*stdlib/],
+  ["openapi-wrong-request", "core.discovery", /rejects reflected .*Request/],
+  ["openapi-missing-enumerate", "core.inventory", /Missing OpenAPI GET/],
+  ["openapi-missing-type-page", "core.inventory", /rejects reflected enumeration page/],
+  ["openapi-missing-type", "core.descriptors", /rejects reflected .*kit/],
+  ["openapi-wrong-reply", "stdlib.query", /rejects reflected .*Reply/],
+])
+  test(`optional service description matches the reflected surface: ${mutation}`, async () => {
     const f = await serveFixture(mutation);
     try {
       const r = await runV02Provider(f);
-      assert.equal(r.obligations.find((x) => x.id === "core.discovery")?.state, "fail");
+      const failures = r.obligations.filter(
+        (row) => row.state === "fail" || row.state === "harness-error",
+      );
+      if (!expected) assert.deepEqual(failures, []);
+      else {
+        const row = failures.find((row) => row.id === expected);
+        assert.equal(row?.state, "fail", JSON.stringify(failures));
+        assert.match(row.reason, reason);
+      }
     } finally {
       await f.cleanup();
     }

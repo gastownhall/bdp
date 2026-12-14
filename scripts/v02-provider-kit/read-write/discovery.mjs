@@ -84,7 +84,7 @@ export const coreObligations = [
       );
       closedRecord(
         signpost.links,
-        ["serviceDesc", "serviceMeta", "serviceDoc", "changes"],
+        ["serviceMeta", "serviceDoc", "changes"],
         [],
         "ServiceDescriptor.links",
       );

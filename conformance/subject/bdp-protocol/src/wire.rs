@@ -1178,11 +1178,9 @@ pub struct WireServiceDescriptor {
 
 /// The RFC 8631 discovery link set (core.lumen#ServiceLinks). A relation's absence means the scope
 /// does not offer it. The well-known paths are fixed, so a client MAY hardcode them, but only
-/// `GET /` and `GET /sys/capabilities` are floor routes; `/bdp/openapi` is optional.
+/// `GET /` and `GET /sys/capabilities` are floor routes.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireServiceLinks {
-    #[serde(rename = "serviceDesc", skip_serializing_if = "Option::is_none", default)]
-    pub service_desc: Option<String>,
     #[serde(rename = "serviceMeta", skip_serializing_if = "Option::is_none", default)]
     pub service_meta: Option<String>,
     #[serde(rename = "serviceDoc", skip_serializing_if = "Option::is_none", default)]
@@ -1444,17 +1442,15 @@ mod tests {
             scope: None,
             base: Some("http://127.0.0.1:8080".into()),
             links: WireServiceLinks {
-                service_desc: Some("http://127.0.0.1:8080/bdp/openapi".into()),
                 service_meta: Some("http://127.0.0.1:8080/sys/capabilities".into()),
                 service_doc: None,
-                changes: Some("http://127.0.0.1:8080/sys/changes".into()),
+                changes: Some("http://127.0.0.1:8080/-/changes".into()),
             },
         };
         let v: serde_json::Value = serde_json::from_slice(&serde_json::to_vec(&sd).unwrap()).unwrap();
         assert_eq!(v["version"], "0.2.3");
         // The RFC 8631 relation NAMES are camelCase on the wire, and point at the well-known paths.
         assert_eq!(v["links"]["serviceMeta"], "http://127.0.0.1:8080/sys/capabilities");
-        assert_eq!(v["links"]["serviceDesc"], "http://127.0.0.1:8080/bdp/openapi");
         // Absent optional members are OMITTED, not null — an absent relation means "not offered".
         assert!(v["links"].get("serviceDoc").is_none(), "an absent link relation must be omitted");
         assert!(v.get("scope").is_none(), "an absent optional member must be omitted");

@@ -101,7 +101,7 @@ commands (see §6).
 
 Routes are relative to the scope base URL. Two first segments are reserved: `/sys/*`
 (in-band system **resources**, `show`-addressed) and `/bdp/*` (the protocol's own fixed routes
-and **static artifacts only** — `/bdp/openapi`) ([core.lumen#PathString]).
+and **static artifacts only**) ([core.lumen#PathString]).
 
 An action or projection on a target is separated from it by the **action fence**, a bare `-`
 segment ([core.lumen#PathString]): `/{id}/-/revisions`, and with an
