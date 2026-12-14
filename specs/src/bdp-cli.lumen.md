@@ -114,20 +114,21 @@ forges the fence and the id/action split is deterministic.
 
 The scope root `/` is **not** the collection: `GET /` is the `ServiceDescriptor`, and the
 collection read is `GET /-/enumerate` ([core.lumen#ServiceDescriptor]).
+Clients can inspect installed descriptors with `GET /-/types` and
+`GET /-/operations`. The CLI spelling for these reads remains open.
 
 | command (CLI) | primitive | method · route | notes |
 |---|---|---|---|
 | `scope` | discovery | `GET /sys/capabilities` | the mandatory floor; a `show` on a `/sys` bead → `rep<Capabilities>`; §7 |
 | `show <ref>` | show | `GET /{id}` | → a `rep` |
-| `list` | enumerate | `GET /-/enumerate` | → a `Page`: the first resources, and a channel holding the whole sequence; `items` are full `rep`s |
+| `list` | enumerate | `GET /-/enumerate` | a page of resources, resume at this URL with `after` |
 | `create …` | create | `POST /-/create` | body = the rep (`body: any`); §6 |
 | `put <ref> …` | put | `PUT /{id}` | create-or-replace; `If-Match` guard; `--revive` puts over a tombstone (`?revive=true`) |
 | `update <ref> …` | patch | `PATCH /{id}` | root-addressed JSON-Patch; §6 |
 | `delete <ref>` | delete | `DELETE /{id}` | needs `--force`; tombstones; `?cascade`, `?dryRun` |
 | `revisions <ref>` | revisions | `GET /{id}/-/revisions` | history → a `Page`. The fence, **not** a bare `/revisions` suffix — ids contain slashes |
 | `call <path> …` | call | `POST /{opPath}/-/call` | one request; arguments below |
-| `pull [channel]` | pull | `GET /{channel}/-/pull` | default `sys/changes` (the changefeed); `transport` picks `page`, `jsonl` or `sse` |
-| `push <channel>` | push | `POST /{channel}/-/push` | append JSONL to a sink Channel |
+| `changes` | changes | `GET /-/changes` | JSON Lines to catch up, SSE to follow, resume after an ordinal |
 | `export` | export | `GET /-/export` | JSONL snapshot (a scope action, under the fence — `/bdp/*` is static artifacts only) |
 | `import` | import | `POST /-/import` | JSONL load → `ImportAck` |
 
@@ -139,13 +140,13 @@ collection read is `GET /-/enumerate` ([core.lumen#ServiceDescriptor]).
 > than `:verb` did: because it is matched pre-decode and ids may not carry a bare `-` segment,
 > the split is deterministic AND a crafted `%2D` cannot forge it
 > ([core.lumen#PathString]). No core.lumen fix is pending; the table
-> above is the 0.2.3 wire, and the live deployed reference serves it.
+> above describes the proposed 0.2.3 wire.
 
-> **The table follows the wire as of 2026-12-11** (spec `b4124d24`): `get` became `show`, `list`
-> became `enumerate`, `cancel` left the wire, and `pull` and `push` moved behind the fence. The
-> reference client (bdp-rs) keeps the command names `show` and `list`. `import` resumes (it
-> re-offers from `acceptedThrough` until the ack is `complete`) and refuses a stream that does not
-> end with `ExportEnd`, the same reader obligation `export` discharges on the way out.
+For `call`, use the operation descriptor to select request and response
+formats independently. Delivery and local display are separate choices.
+A CLI can consume JSON Lines while printing a table. Check the terminal
+reply before reporting success, even if all expected items arrived.
+
 > `scripts/check-cli-coverage.py` checks this table against the generated wire on every run.
 
 **Capability gating.** A scope advertises which primitives it offers; **absent means not
@@ -538,7 +539,7 @@ json` always returns the plain underlying rep.
 ## 8. Aliases — `alias`
 
 A human-friendly name bound to a resource, kept in a well-known registry at
-`/sys/aliases/<name>` (a system resource, like `/sys/changes` / `/sys/capabilities`). An alias
+`/sys/aliases/<name>` (a system resource, like `/sys/packages` / `/sys/capabilities`). An alias
 is a **single-hop, same-scope** pointer (never an alias of an alias, never cross-scope);
 resolving through it is a transparent rewrite — the reply carries `Content-Location` naming the
 target's canonical id. See [core.lumen#Alias](core/core.lumen.md).
@@ -657,7 +658,7 @@ bdpd serve --backend <inmem|postgres|fs> [--port <p>] [--scope <name|uri>] [--de
   offered", but no operation in [core.lumen] or the generated OpenAPI declares a `sort` parameter
   (measured at `e4c687ef`: `sort` occurs exactly twice in each file, both times in that one
   schema), and nothing carries it implicitly — `ConditionKind` is eight predicates, and every
-  `order` in core is stream/commit order in export/import/push. A deployed scope advertises
+  `order` in core is stream/commit order in export/import. A deployed scope advertises
   `"sort": true` today. Tracked for 0.2.4 as a wire fix; **not** a CLI gap, and a flag added here
   would have nothing to send. Sorting also interacts with cursor paging, since `after`-continuation
   is only defined relative to an ordering, so the carrier is an ordering model and not one
@@ -750,8 +751,8 @@ WIRE gap for Lydia is #498 (A-001). The rest is issue.lumen/CLI work I own, plus
 | memories.get | GET /memories/{key} | memories.get | memory.lumen: core `get` / `recall` / `show` over `Memory` | memory | ok (doc B-102) |
 | memories.remember | POST /memories | memories.remember | memory.lumen `remember` command (upsert) | memory | ok (doc B-102) |
 | memories.forget | DELETE /memories/{key} | memories.forget | memory.lumen `forget` command (= `delete`, idempotent) | memory | ok (doc B-102) |
-| events.list | GET /events | events.list | primitive `pull` (page / `from` ordinal) | primitives | ok |
-| events.watch | GET /events:watch | events.watch | primitive `pull` (`sse` follow) | primitives | ok |
+| events.list | GET /events | events.list | primitive `changes` (JSON Lines) | primitives | direct read |
+| events.watch | GET /events:watch | events.watch | primitive `changes` (SSE) | primitives | direct read |
 
 ### A.2 misalignment registry
 
@@ -935,7 +936,7 @@ extras "coherence" means *documenting* them, not beads-parity.
 
 The three surfaces are **coherent on the core data plane** and diverge in three bounded clusters:
 
-- **Core primitives** (`get`/`list`/`create`/`put`/`patch`/`delete`/`revisions`/`pull`/`push`/`call`/`cancel`/`export`/`import`)
+- **Core primitives** (`get`/`list`/`create`/`put`/`patch`/`delete`/`revisions`/`changes`/`call`/`export`/`import`)
   — fully coherent across all three. `bd`'s point / collection / event ops map 1:1 (Appendix A);
   `core.lumen` is the source; `bdp-cli.md §3` documents the route table. The only blemish is
   ordering (A-001).
@@ -979,7 +980,7 @@ doc-writing, not wire surgery. (§B.4.)
 | config | `config.get`/`.set`/`.list`/`.unset` | ops `getConfig`/`setConfig`/`listConfig`/`unsetConfig` | §9 is `bdpd serve` only; **client cmds undocumented** | **B-103** (doc) |
 | admin | — (bd `compact`/`gc`/`purge`, non-v0) | ops `maintain`/`purge`/`recompute`/`health` | undocumented | **B-103** (doc; BDP-native extra) |
 | memory | `memories.list`/`.get`/`.remember`/`.forget` | memory `memories`/`recall`/`remember`/`forget` (+ 5 rel ops) | **absent** | **B-102** (doc) |
-| events / changefeed | `events.list`/`.watch` | core `pull` (`page`/`from`; `sse`) | §3 `pull` ✓ | **coherent** |
+| events / changefeed | `events.list`/`.watch` | core `changes` (JSON Lines or SSE) | §3 `changes` | direct read |
 | aliases | — (not v0 HTTP) | `core.lumen#Alias` (`put`/`delete`/`get`/`list`) | §8 ✓ (+`create` now) | **coherent** (Reading 1) |
 
 ### B.3 Divergence registry (continues Appendix A's `A-NNN` with `B-NNN`)

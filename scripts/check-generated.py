@@ -99,7 +99,7 @@ def main():
     # schema, so pass 2 never sees them. Every type a callable names must be a def in some
     # bundle, or a misspelt or undeclared type ships in the catalog unnoticed.
     defs_anywhere = set().union(*names.values())
-    builtin = {"string", "bool", "integer", "number", "any", "resource", "null", "true", "false"}
+    builtin = {"string", "bool", "integer", "number", "any", "resource", "null", "true", "false", "seq"}
     for f in sorted(glob.glob(os.path.join(ROOT, "specs/generated/callables/*.json"))):
         for c in json.load(open(f)).get("callables", []):
             typed = [(p["name"], p.get("type") or "") for p in c.get("parameters", [])]

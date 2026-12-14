@@ -2,6 +2,14 @@
   "$comment": "Coverage ledger for the wire↔CLI conformance gate (scripts/check-cli-coverage.py). Keyed by (op, field). The wire side is read from specs/generated/openapi/core.openapi.json; this file gives every wire request field a disposition: spelled (CLI has it — `via`), omit (deliberately not surfaced — `reason`), or open (a real gap awaiting a ruling — `reason`, ideally `ref`). Core only; packs are cli3. Driving the open set to zero is the cli1 exit criterion.",
   "scope": "core",
   "operations": {
+    "types": {
+      "route": "GET /-/types",
+      "fields": {}
+    },
+    "operations": {
+      "route": "GET /-/operations",
+      "fields": {}
+    },
     "show": {
       "route": "GET /{id}",
       "fields": {
@@ -92,34 +100,16 @@
         }
       }
     },
-    "pull": {
-      "route": "GET /{channel}/-/pull",
+    "changes": {
+      "route": "GET /-/changes",
       "fields": {
         "after": {
           "disp": "open",
-          "reason": "changefeed resume cursor (`after`) is unspelled on `pull`"
-        },
-        "from": {
-          "disp": "open",
-          "reason": "changefeed start point (`from`) is unspelled on `pull`"
+          "reason": "CLI spelling for the exclusive change ordinal is pending"
         },
         "limit": {
           "disp": "spelled",
           "via": "--limit"
-        },
-        "transport": {
-          "disp": "open",
-          "reason": "the reference client has no `--transport` flag on `pull` yet; §3 names the three patterns (page, jsonl, sse)",
-          "ref": "core.lumen#pull"
-        }
-      }
-    },
-    "push": {
-      "route": "POST /{channel}/-/push",
-      "fields": {
-        "<body>": {
-          "disp": "open",
-          "reason": "push payload (JSONL) input mechanism is unspelled; stdin/`--file` input is deferred (§Open)"
         }
       }
     },
@@ -149,6 +139,10 @@
     "enumerate": {
       "route": "GET /-/enumerate",
       "fields": {
+        "after": {
+          "disp": "open",
+          "reason": "CLI spelling for the continuation cursor is pending"
+        },
         "where": {
           "disp": "open",
           "reason": "list filter (`where`) has no CLI flag; the filter-predicate spelling is unspecified"
@@ -183,6 +177,10 @@
     "revisions": {
       "route": "GET /{id}/-/revisions",
       "fields": {
+        "after": {
+          "disp": "open",
+          "reason": "CLI spelling for the continuation cursor is pending"
+        },
         "select": {
           "disp": "spelled",
           "via": "--select"

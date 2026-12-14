@@ -20,7 +20,7 @@ ROUTES = {
     "show": "/{id}", "create": "/-/create", "put": "/{id}", "patch": "/{id}",
     "delete": "/{id}", "enumerate": "/-/enumerate", "revisions": "/{id}/-/revisions",
     "call": "/{opPath}/-/call", "cancel": "/{asyncResultId}/-/cancel",
-    "pull": "/{channel}/-/pull", "push": "/{channel}/-/push", "export": "/-/export", "import": "/-/import",
+    "changes": "/-/changes", "export": "/-/export", "import": "/-/import",
 }
 
 def split_top(s, sep=','):
@@ -76,6 +76,11 @@ def schema_ref(expr):
             'boolean': "boolean", 'bool': "boolean", 'text': "string"}
     if expr in prim:
         return {"type": prim[expr]}
+    item = re.fullmatch(r'\[rep<([A-Za-z_]\w*)>\]', expr)
+    if item:
+        return {"type": "array", "items": {"allOf": [
+            schema_ref("rep"), {"properties": {"body": schema_ref(item.group(1))}}
+        ]}}
     if expr == 'AbsoluteHttpUrl':
         return {"type": "string", "format": "uri"}
     m = re.match(r'^[A-Za-z_]\w*<(.+)>$', expr)        # rep<T>/ref<T> -> the carried base
@@ -118,6 +123,11 @@ def param_schema(expr):
         return "content", {"application/json": {"schema": arr}}, {}
     return "schema", arr, {"style": "form", "explode": False}
 
+def stream_content(hint):
+    # The schema describes the whole HTTP entity, not an individual frame.
+    media = {"jsonl": "application/jsonl", "sse": "text/event-stream"}
+    return {media[k]: {"schema": {"type": "string"}} for k in hint.get("streams", [])}
+
 def build_operation(opid, hint, desc):
     op = {"operationId": opid}
     if desc:
@@ -143,7 +153,7 @@ def build_operation(opid, hint, desc):
     req = hint.get("request")
     if isinstance(req, dict) and req.get("contentType"):
         media = {"schema": schema_ref(req["schema"])} if req.get("schema") else {}
-        op["requestBody"] = {"required": True, "content": {req["contentType"]: media}}
+        op["requestBody"] = {"required": True, "content": {req["contentType"]: media, **stream_content(req)}}
     # responses
     responses = {}
     if isinstance(hint.get("success"), dict):
@@ -156,10 +166,12 @@ def build_operation(opid, hint, desc):
         }
     for r in (hint.get("responses") or []):
         if isinstance(r, dict) and r.get("status"):
+            content = stream_content(r)
+            if r.get("schema"):
+                content["application/json"] = {"schema": schema_ref(r["schema"])}
             responses[str(r["status"])] = {
                 "description": r.get("description", ""),
-                **({"content": {"application/json": {"schema": schema_ref(r.get("schema"))}}}
-                   if r.get("schema") else {}),
+                **({"content": content} if content else {}),
             }
     for st in ((hint.get("problem") or {}).get("status") or []):
         responses[str(st)] = {"description": "problem",

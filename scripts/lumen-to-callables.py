@@ -321,8 +321,19 @@ ops = []
 i, n = 0, len(src)
 desc, cli_name, path_meta = None, None, None
 op_hints = {}
+formats = {}
 while i < n:
     l = src[i]; s = l.strip()
+    fm = re.match(r'^/// extern\.bdp\.(accepts|produces):\s*(.*)$', l)
+    if fm:
+        key, raw = fm.groups()
+        if key in formats or not re.fullmatch(r'\[.*\]', raw):
+            fail(f"line {i+1}: expected one list for {key}")
+        values = [v.strip().strip('"') for v in raw[1:-1].split(',')]
+        allowed = {'json', 'jsonl'} if key == 'accepts' else {'json', 'jsonl', 'sse'}
+        if set(values) - allowed or len(values) != len(set(values)):
+            fail(f"line {i+1}: invalid or repeated {key} format")
+        formats[key] = values
     dm = re.match(r'^/// description: ?(.*)$', l)
     cm = re.match(r'^/// extern\.cli\.name:\s*"([^"]+)"', l)
     pm = re.match(r'^/// bdp\.path:\s*(\S+)\s*$', l)
@@ -394,10 +405,12 @@ while i < n:
         ops.append({'markers': om.group(1), 'kind': om.group(2), 'name': op_name,
                     'desc': desc, 'cli': cli_name, 'path': path, 'body': body,
                     'op_hints': op_hints, 'param_hints': param_hints, 'param_about': param_about,
-                    'returns_about': returns_about})
+                    'returns_about': returns_about, 'formats': formats})
+        formats = {}
         desc, cli_name, path_meta, op_hints = None, None, None, {}
         continue
     if s == '' or s.startswith('##') or re.match(r'^(?:abstract\s+)?type\s', s):
+        formats = {}
         desc, cli_name, path_meta, op_hints = None, None, None, {}
     i += 1
 
@@ -899,7 +912,16 @@ catalog = {"pack": pack, "callables": []}
 for op in ops:
     params, ret = signature(op['body'])
     success, errors = return_and_errors(ret)
+    def sequence(t):
+        return bool(re.fullmatch(r'seq\s*<.+>', t or ''))
+    inputs = [p for p in params if sequence(p['type'])]
+    if len(inputs) > 1 or any(not p['required'] for p in inputs):
+        fail(f"{op['name']}: only one required sequence input is allowed")
+    for key, offered in op['formats'].items():
+        if set(offered) - {'json'} and not (inputs if key == 'accepts' else sequence(success)):
+            fail(f"{op['name']}: streaming {key} requires a sequence")
     entry = {
+        **op['formats'],
         "path": op['path'],
         "operation": op['name'],
         "safe": op['kind'] == 'fn' or bool({'safe', 'readonly'} & set((op['markers'] or '').split())),

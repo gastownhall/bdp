@@ -1075,3 +1075,50 @@ test("every committed issue type word has a catalog type refining Issue", () => 
   assert.equal(subtypes.length, 13);
   assert.equal(catalog.types.find((t) => t.type === "Issue").refines, "Bead");
 });
+
+test("a callable can accept JSON Lines and produce SSE independently", () => {
+  const source = op(
+    "/// extern.bdp.accepts: [jsonl]\n/// extern.bdp.produces: [json, sse]\n",
+    "    rows: seq<string>",
+  ).replace("-> integer", "-> seq<integer>");
+  const { r, catalog } = runCatalog(source);
+  assert.equal(r.status, 0, r.stderr);
+  const [entry] = catalog.callables;
+  assert.deepEqual(entry.accepts, ["jsonl"]);
+  assert.deepEqual(entry.produces, ["json", "sse"]);
+  assert.equal(entry.parameters[0].type, "seq<string>");
+  assert.equal(entry.returns, "seq<integer>");
+});
+
+test("sequence delivery rejects ambiguous signatures and invalid formats", () => {
+  for (const [key, list, params] of [
+    ["accepts", "[sse]", "a: seq<string>"],
+    ["accepts", "[jsonl]", "a: string"],
+    ["accepts", "[jsonl]", "a?: seq<string>"],
+    ["accepts", "[jsonl]", "a: seq<string>, b: seq<string>"],
+    ["produces", "[jsonl]", "a: seq<string>"],
+    ["produces", "[json, json]", "a: string"],
+    ["produces", "[]", "a: string"],
+  ]) {
+    const r = run(op(`/// extern.bdp.${key}: ${list}\n`, `    ${params}`));
+    assert.notEqual(r.status, 0, `${key}: ${list} for ${params}`);
+    assert.match(r.stderr, /sequence|format/);
+  }
+});
+
+test("reflection reads return arrays of whole descriptors or JSON Lines", () => {
+  const { paths, components } = JSON.parse(
+    readFileSync(path.join(root, "specs/generated/openapi/core.openapi.json"), "utf8"),
+  );
+  for (const [name, type] of [["types", "BeadType"], ["operations", "Operation"]]) {
+    const { responses } = paths["/-/" + name].get;
+    const { content } = responses[200];
+    const { schema } = content["application/json"];
+    assert.equal(schema.type, "array");
+    assert.equal(schema.items.allOf[0].$ref, "#/components/schemas/rep");
+    assert.equal(schema.items.allOf[1].properties.body.$ref, "#/components/schemas/" + type);
+    assert.ok(components.schemas[type]);
+    assert.ok(content["application/jsonl"]);
+    assert.ok(responses[406]);
+  }
+});
