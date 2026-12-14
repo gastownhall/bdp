@@ -199,6 +199,13 @@ Duplicate detection is intrinsic and does not require a flag.
 
 Import preserves IDs. It does not relocate the contents of the file.
 
+> **Open** — Can `conflict=replace` leave a resource with branching
+> history? Suppose the destination advanced from `r1` to `r2` and the
+> incoming revision `r3` also names `r1` as its predecessor. If import
+> makes `r3` current, does `r2` remain readable by pinned references
+> and appear in revision history? If history must stay linear, should
+> import refuse this replacement?
+
 > **Open** — Should `history=false` restore only the latest state from a
 > history file? The last revision may be a tombstone. Define how a reader
 > identifies that revision, what counts as a conflict and what remains
