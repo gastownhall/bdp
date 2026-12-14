@@ -96,10 +96,15 @@ export async function reflectionContract(doc) {
       requireThat(object(op), "Missing OpenAPI GET /-/enumerate");
       check(success(op), page, "enumeration page");
     },
-    call(path, request, reply) {
+    call(path, request, reply, streamed) {
       const op = binding(path, "post");
       check(op.requestBody, request, `${path} Request`);
-      check(success(op), reply, `${path} Reply`);
+      if (streamed) {
+        requireThat(
+          object(resolve(success(op))?.content?.["application/jsonl"]),
+          `Missing JSON Lines response for ${path}`,
+        );
+      } else check(success(op), reply, `${path} Reply`);
     },
     member(rep) {
       const path = show(rep);

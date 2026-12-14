@@ -11,6 +11,11 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+**Breaking.** Replace Channel, pull and push with direct reads and
+streaming delivery of array results. Resume enumerate and revisions at the
+original URL. Use `GET /-/changes` for JSON Lines or SSE. Calls retain
+JSON requests. Operations advertise response formats in `produces`.
+
 - **Core's requirements carry stable ids (#756).** Each of the 165 requirements the gate counts is
   now an `[id] Title` heading under its declaration's `Requirements` section, the form the packages
   already use (for example id `rev-opaque`, titled "A `Rev` is compared for equality only"). The id is the

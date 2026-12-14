@@ -20,7 +20,7 @@ use bdp_inmem::InMemScope;
 use bdp_primitives::{
     BdpError, BdpResult, BdpScope, CallMode, CallOutcome, CreateBody, CreateCaps, DeleteCaps, DeleteResult, GetCaps,
     Guards, Id, IdModel, JsonPatch, Kind, PatchCaps, PrimitiveCapabilities, PutCaps, RawJson,
-    Representation, ExportRecord, FieldPath, ListCondition, ListFilter, Page, PushEvent, PushResult,
+    Representation, ExportRecord, FieldPath, ListCondition, ListFilter, Page,
     Request, ResourceId, Cursor,
     ImportStrategy,
     Rev, RevisionModel, Scope, ScopeCapabilities, Selector, SortDirection, SortKey, StorageClass,
@@ -218,9 +218,6 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
             E::InvalidParameter { .. } => "InvalidParameter",
             E::LimitExceeded { .. } => "LimitExceeded",
             E::CursorExpired(..) => "CursorExpired",
-            E::ChannelNotPullable { .. } => "ChannelNotPullable",
-            E::ChannelNotPushable { .. } => "ChannelNotPushable",
-            E::ChannelClosed { .. } => "ChannelClosed",
             E::AlreadySettled { .. } => "AlreadySettled",
             E::Backend(..) => "Backend",
         }
@@ -236,20 +233,17 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
         E::Conflict(CV::Cycle { family: "f".into(), from: rid(), to: rid() }),
         E::Conflict(CV::Cardinality { fromprop: "p".into(), detail: "d".into() }),
         E::Unprocessable("u".into()),
-        E::InvalidParameter { capability: "pull.selector".into(), detail: "d".into() },
+        E::InvalidParameter { capability: "enumerate.selector".into(), detail: "d".into() },
         E::LimitExceeded { capability: "c".into(), limit: "l".into(), detail: "d".into() },
         E::CursorExpired(Cursor(Bytes::from_static(b"c"))),
-        E::ChannelNotPullable { channel: rid(), direction: "sink".into() },
-        E::ChannelNotPushable { channel: rid(), direction: "source".into() },
-        E::ChannelClosed { channel: rid() },
         E::AlreadySettled { id: rid() },
         E::Backend("b".into()),
     ];
 
     // THE TIE BETWEEN THE ENUM AND THE SAMPLES, which is the part the match alone cannot do.
     const SAMPLED_VARIANTS: &[&str] = &[
-        "AlreadyExists", "AlreadySettled", "Backend", "ChannelClosed", "ChannelNotPullable",
-        "ChannelNotPushable", "Conflict", "CursorExpired", "Erased", "InvalidParameter",
+        "AlreadyExists", "AlreadySettled", "Backend",
+        "Conflict", "CursorExpired", "Erased", "InvalidParameter",
         "LimitExceeded", "NotFound", "ReferentialIntegrity", "RevisionMismatch", "Unprocessable",
     ];
     let sampled: BTreeSet<&str> = all.iter().map(variant_name).collect();
@@ -351,7 +345,6 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
     // second time this guard has been the thing that noticed; a register of known gaps is a false
     // claim the moment one closes, and nothing else in the tree reads this list.
     const REGISTERED: &[(&str, &str)] = &[
-        ("channel-closed", "not in D.9 and not named anywhere in core.lumen"),
         ("already-settled", "not in D.9; the subject's own `cancel` state conflict. Core removed `cancel`, so no route reaches it — a `BdpError` variant the subject still carries"),
         ("backend", "not in D.9; a 500 code, and D.8 has no 5xx row beyond the 4xx/5xx catch-all"),
     ];
@@ -456,20 +449,8 @@ async fn every_emittable_problem_code_is_registered(_host: &str) -> Result<Vec<S
 /// core.lumen#CoreCapabilities is normative and makes presence the SOLE criterion of support: "a
 /// primitive is supported iff its field is present". So the capability document is not metadata — it
 /// is the only way a client learns what it may call. `Capabilities = { core, scope, packs? }`, and
-/// `core` is a RECORD KEYED BY PRIMITIVE with twelve fields — `call` is a core primitive (#487),
-/// so twelve, not eleven. (`cancel` was the thirteenth until Core removed asynchronous invocation.)
-///
-/// POSITIVE, NOT REGISTERED. This case once registered eight divergences from the spec shape; #487's
-/// capability-surface rework closed all of them — served at `/sys/capabilities`, the member is
-/// `core`, it is a record and not an array, `apply`/`resolve`/`changes` are gone, and
-/// `revisions`/`push` are advertised. The register is therefore empty, and the case now asserts the
-/// shape is PRESENT. Any divergence it finds is a REGRESSION and fails loudly — the point of an
-/// assert-present check over an `if advertised { require X }` one, which loses its gate in silence
-/// the day the advertisement moves.
-///
-/// The conformant (filtered) surface is also what moves the four trait-proxied rows —
-/// apply/resolve/changes/call read through `r.capabilities()` — from passing against an
-/// unfiltered wire to SKIPPING where the op is no longer advertised.
+/// `core` lists each supported primitive. In particular, `changes` advertises
+/// catch-up even when live SSE is unavailable.
 async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<SurfaceId>, String> {
     let mut found: Vec<String> = Vec::new();
 
@@ -538,7 +519,7 @@ async fn the_capability_surface_is_the_specs_shape(host: &str) -> Result<Vec<Sur
     //
     // Found by self-starting this sweep rather than waiting for an instance to prompt it, which is
     // the thing neither I nor the peer had been doing: four sweeps today, none self-started.
-    for op in ["show", "enumerate", "pull", "create", "put", "patch", "delete", "revisions", "export", "import", "push", "call"] {
+    for op in ["show", "enumerate", "changes", "create", "put", "patch", "delete", "revisions", "export", "import", "call"] {
         if !allowed.iter().any(|a| a == op) {
             continue; // not a core capability field; nothing to advertise it with
         }
@@ -624,12 +605,7 @@ async fn create_duplicate_409(r: &RemoteScope) -> Result<Vec<SurfaceId>, String>
 /// the advertise-but-ignore path core.lumen#SortKey forbids. A first segment that is not an
 /// envelope root is a bad parameter VALUE: 400 `invalid-parameter` (`enumerate`'s one fault row).
 ///
-/// MOVED FROM `list` WHEN CORE RETIRED IT, and it gained one arm. `sort` is part of the selection,
-/// and THE SELECTION TRAVELS ONCE (core.lumen#enumerate): it rides `enumerate` and the channel holds
-/// the matches in that order, so a `pull` of the channel carries no `sort` and must still deliver
-/// them sorted. The windowed `desc` walk below is that check — through `RemoteScope`, whose later
-/// windows are `pull`s that send only a position and a size. The bad field is still refused BY
-/// `enumerate`, which is where a fault in the selection is raised.
+/// Repeat sort on every page and verify that ordered continuations preserve it.
 async fn enumerate_sort_is_honored_and_a_bad_field_is_refused(
     r: &RemoteScope,
 ) -> Result<Vec<SurfaceId>, String> {
@@ -680,14 +656,12 @@ async fn enumerate_sort_is_honored_and_a_bad_field_is_refused(
         ));
     }
 
-    // THE ORDER RIDES THE CHANNEL. Windows of one: the first from `enumerate` with the sort, every
-    // later one a `pull` that carries no sort. Bounded by the unpaged answer's size, so a cursor
-    // that is ignored fails rather than hangs.
+    // Bound the walk so a repeated cursor fails promptly.
     let total = desc_res_len(r).await?;
     let mut walked: Vec<String> = Vec::new();
     let mut after: Option<Cursor> = None;
     for step in 0..=total + 1 {
-        let keys = if after.is_none() { by_id(SortDirection::Desc) } else { Vec::new() };
+        let keys = by_id(SortDirection::Desc);
         let res = r
             .list(&ListFilter(vec![]), &keys, Page { after: after.clone(), from: None, limit: Some(1) })
             .await
@@ -709,10 +683,7 @@ async fn enumerate_sort_is_honored_and_a_bad_field_is_refused(
     }
     if walked.iter().map(|s| s.as_str()).collect::<Vec<_>>() != want_desc {
         return Err(format!(
-            "walking a `desc` enumeration one window at a time gave {walked:?}, want {want_desc:?} — \
-             the selection travels ONCE, on `enumerate`, and the channel it opens holds the matches \
-             in that order, so a `pull` carrying no `sort` must still deliver them sorted \
-             (core.lumen#enumerate)"
+            "walking a `desc` enumeration one window at a time gave {walked:?}, want {want_desc:?} (core.lumen#enumerate)"
         ));
     }
 
@@ -1957,7 +1928,18 @@ async fn export_is_jsonl_framed(r: &RemoteScope) -> Result<Vec<SurfaceId>, Strin
     let records = res.value.ok_or("export returned Ok with no records")?;
 
     match records.first() {
-        Some(ExportRecord::Begin(_)) => {}
+        Some(ExportRecord::Begin(b)) => {
+            let n = b.change_ordinal.ok_or("missing changeOrdinal")?;
+            let log = r.change_log(None).await.map_err(|e| format!("{e:?}"))?;
+            if log.last().and_then(|e| e["ordinal"].as_u64()) != Some(n) {
+                return Err("export cut differs from last committed change".into());
+            }
+            seed(r, &target, "after snapshot").await?;
+            let tail = r.change_log(Some(n)).await.map_err(|e| format!("{e:?}"))?;
+            if tail.len() != 1 || tail[0]["subject"]["id"] != "export-target" {
+                return Err(format!("backup + replay missed or repeated a commit: {tail:?}"));
+            }
+        }
         other => return Err(format!("an export must open with Begin (the cut cursor), got {other:?}")),
     }
     let (count, resources) = match records.last() {
@@ -2710,7 +2692,8 @@ async fn reflect_declares_and_serves_its_members(host: &str) -> Result<Vec<Surfa
     }
 
     // --- (c) THE FILTER DISCRIMINATES: a valid-but-unhosted kind ⇒ EMPTY, not all. ---
-    for kind in ["type", "channel"] {
+    {
+        let kind = "type";
         let (_st, body_k) = raw_body(
             host, "POST", REFLECT_CALL_TARGET, ctype("application/json"),
             &reflect_req(&[("memberType", kind)]),
@@ -3486,12 +3469,7 @@ async fn import_retired_target_is_per_record_conflicted(r: &RemoteScope) -> Resu
 /// stream is MALFORMED, not over-bound — nothing about it exceeds an advertised limit — and the
 /// distinction is the one `import`'s declared `[400, 409, 422]` keeps apart.
 async fn import_truncated_stream_400(host: &str) -> Result<Vec<SurfaceId>, String> {
-    // THE WIRE SHAPE IS READ FROM `WireExportRecord`, not guessed. It is an externally-tagged
-    // enum, so the frames are `{"Begin":{…}}` / `{"End":{…}}` — capitalised, with `Record`
-    // wrapping a `resource`. The first version of this case hand-wrote lowercase keys, every
-    // import case failed identically at 422 `unprocessable`, and the single shared cause was the
-    // parse refusing all four bodies. Four red cases, one wrong assumption.
-    let begin = br#"{"Begin":{"cursor":"c0"}}
+    let begin = br#"{"kind":"export-begin","scope":"http://example.org/","cursor":"c0"}
 "#;
     match raw_status(host, "POST", "/-/import", ctype("application/jsonl"), begin).await? {
         400 => Ok(vec![fault("import", 400)]),
@@ -3602,8 +3580,8 @@ async fn import_absent_media_type_415(host: &str) -> Result<Vec<SurfaceId>, Stri
 /// it (D.8). Both wrong answers are kept as distinct arms below, because they
 /// fail for different reasons and a reader of the failure needs to know which.
 async fn import_history_restore_is_refused_400(host: &str) -> Result<Vec<SurfaceId>, String> {
-    let framed = br#"{"Begin":{"cursor":"c0"}}
-{"End":{"count":0}}
+    let framed = br#"{"kind":"export-begin","scope":"http://example.org/","cursor":"c0"}
+{"kind":"export-end","count":0}
 "#;
     let (status, code) =
         raw_problem(host, "POST", "/-/import?strategy=history-restore", ctype("application/jsonl"), framed)
@@ -3632,8 +3610,8 @@ async fn import_history_restore_is_refused_400(host: &str) -> Result<Vec<Surface
 /// (op/import/fault/400 is covered twice over above); it exists so the strategy parse cannot be
 /// satisfied by a handler that treats every unknown value as the default.
 async fn import_unknown_strategy_is_malformed(host: &str) -> Result<Vec<SurfaceId>, String> {
-    let framed = br#"{"Begin":{"cursor":"c0"}}
-{"End":{"count":0}}
+    let framed = br#"{"kind":"export-begin","scope":"http://example.org/","cursor":"c0"}
+{"kind":"export-end","count":0}
 "#;
     match raw_status(host, "POST", "/-/import?strategy=merge-somehow", ctype("application/jsonl"), framed)
         .await?
@@ -3676,7 +3654,7 @@ async fn export_rejects_an_ordinal_resume_400(host: &str) -> Result<Vec<SurfaceI
         s => return Err(format!("expected 400 for `request.from` on export, got {s}")),
     }
     // The neighbours in the same sentence must still work.
-    for target in ["/-/export", "/-/export?after=c0", "/-/export?limit=1"] {
+    for target in ["/-/export", "/-/export?limit=1"] {
         match raw_status(host, "GET", target, Vec::new(), b"").await? {
             200 => {}
             s => {
@@ -3686,6 +3664,23 @@ async fn export_rejects_an_ordinal_resume_400(host: &str) -> Result<Vec<SurfaceI
                 ))
             }
         }
+    }
+    // Obtain a real cursor. A fabricated one cannot witness successful resume.
+    let (status, first, cut) = raw_header(host,"GET","/-/export?limit=1",vec![],b"","bdp-cursor").await?;
+    let Some(cut) = cut else { return Err("non-final export lacks BDP-Cursor".into()); };
+    let url = format!("/-/export?after={cut}");
+    let (s, rest, next) = raw_header(host,"GET",&url,vec![],b"","bdp-cursor").await?;
+    let lines = (first.clone()+&rest).lines().map(serde_json::from_str::<serde_json::Value>)
+        .collect::<Result<Vec<_>,_>>().map_err(|e| e.to_string())?;
+    if status != 200 || s != 200 || next.is_some() || first.lines().count() != 2 || lines.len() < 4 ||
+        lines[0]["kind"] != "export-begin" || lines[0]["changeOrdinal"].as_u64().is_none() ||
+        lines[1..lines.len()-1].iter().any(|v| v["id"]["id"].as_str().is_none()) ||
+        lines.last().unwrap()["kind"] != "export-end" ||
+        lines.last().unwrap()["count"].as_u64() != Some((lines.len()-2) as u64) {
+        return Err("resumed export framing, count or snapshot position is invalid".into());
+    }
+    if raw_status(host,"GET",&format!("{url}&revisions=true"),vec![],b"").await? != 400 {
+        return Err("export cursor accepted a different selection".into());
     }
     Ok(vec![fault("export", 400)])
 }
@@ -3729,7 +3724,7 @@ async fn export_refuses_projection_parameters_400(host: &str) -> Result<Vec<Surf
         }
     }
     // The two inputs export DOES publish must still work, or this case passes by breaking the op.
-    for target in ["/-/export", "/-/export?after=c0", "/-/export?limit=1"] {
+    for target in ["/-/export", "/-/export?limit=1"] {
         match raw_status(host, "GET", target, Vec::new(), b"").await? {
             200 => {}
             s => {
@@ -3842,8 +3837,10 @@ async fn an_invalid_limit_is_an_invalid_parameter_400(host: &str) -> Result<Vec<
     for (op_name, path, bad) in [
         ("enumerate", "/-/enumerate", "abc"),
         ("enumerate", "/-/enumerate", "-1"),
+        ("enumerate", "/-/enumerate", "0"),
         ("revisions", "/limit-400/-/revisions", "abc"),
         ("revisions", "/limit-400/-/revisions", "-1"),
+        ("revisions", "/limit-400/-/revisions", "0"),
     ] {
         let (status, code) =
             raw_problem(host, "GET", &format!("{path}?limit={bad}"), Vec::new(), b"").await?;
@@ -3867,7 +3864,7 @@ async fn an_invalid_limit_is_an_invalid_parameter_400(host: &str) -> Result<Vec<
     // THE POSITIVE HALF: a guard that refused every `limit` would satisfy the loop above while
     // breaking paging on both reads.
     let _ = target;
-    for path in ["/-/enumerate?limit=1", "/-/enumerate?limit=0", "/limit-400/-/revisions?limit=1", "/-/enumerate", "/-/export?limit=1"] {
+    for path in ["/-/enumerate?limit=1", "/limit-400/-/revisions?limit=1", "/-/enumerate", "/-/export?limit=1"] {
         match raw_status(host, "GET", path, Vec::new(), b"").await? {
             200 | 404 => {}
             s => return Err(format!("`{path}` answered {s}; a VALID limit must be honored")),
@@ -3909,73 +3906,7 @@ async fn an_invalid_limit_is_an_invalid_parameter_400(host: &str) -> Result<Vec<
 ///
 /// Recorded uncovered-with-reason rather than kept alive by retaining a dead convention.
 
-/// A CHANNEL-DESCRIPTOR bead — the resource `pull`/`push` read their facts from.
-///
-/// `Channel is Bead` in core.lumen, so a channel is DECLARED by creating one and its direction,
-/// retention floor and terminal state live in its body. That is what lets these cases set up every
-/// fault below through the ordinary write path, with no test-only door into the scope.
-fn channel_body(direction: &str, extra: serde_json::Value) -> CreateBody {
-    let mut props = serde_json::json!({ "direction": direction });
-    if let (Some(o), Some(e)) = (props.as_object_mut(), extra.as_object()) {
-        for (k, v) in e {
-            o.insert(k.clone(), v.clone());
-        }
-    }
-    CreateBody {
-        kind: Kind("channel".into()),
-        r#type: ResourceId::head(Scope::This, Id("BeadType:channel".into())),
-        authority: None,
-        properties: RawJson(Bytes::from(serde_json::to_vec(&props).unwrap())),
-        metadata: RawJson(Bytes::from_static(b"{}")),
-    }
-}
 
-async fn seed_channel(
-    r: &RemoteScope,
-    id: &str,
-    direction: &str,
-    extra: serde_json::Value,
-) -> Result<ResourceId, String> {
-    let target = ResourceId::head(Scope::This, Id(id.into()));
-    let w = r
-        .put(target.clone(), channel_body(direction, extra), Guards::default())
-        .await
-        .map_err(|e| format!("seed channel {id}: {e:?}"))?;
-    if w.not_implemented {
-        return Err("put advertised but returned not_implemented seeding a channel".into());
-    }
-    Ok(target)
-}
-
-/// EVERY READ WIRE-RETURNS A PAGE, and a walk over the CHANNEL an enumeration opens terminates,
-/// loses nothing, resumes from any cursor it handed out, and restarts from the beginning when
-/// pulled with no position.
-///
-/// CLAIMS NO SURFACE ROW, deliberately, and that is the point rather than a shortcoming.
-/// `op/enumerate` and `op/revisions` are already covered, and conforming the body shape adds no
-/// fault status — so this obligation is invisible to the denominator and to any pass/fail total.
-/// It is the clearest case of "the gate counts faults, not obligations" (gastownhall/bdp#451).
-///
-/// RE-DERIVED WHEN `list` WAS RETIRED, and the measurement is the same one: walk to exhaustion and
-/// require the windows to reconstruct the set exactly. What moved is WHERE the later windows come
-/// from. `list` resumed by re-sending the query with `after`; `enumerate` answers its first window
-/// and names a CHANNEL holding every match, and the rest is `pull`ed from that channel carrying
-/// only a position and a window size (core.lumen#enumerate, "A CHANNEL FACTORY" and "THE SELECTION
-/// TRAVELS ONCE"). So the walk is driven RAW, over `GET /-/enumerate` and `GET /{channel}/-/pull`,
-/// rather than through `RemoteScope::list`, whose single method hides the two request shapes behind
-/// a cursor of its own — a client that walked the first window twice would look the same.
-///
-/// THE WALK IS THE TEST. A first window looks IDENTICAL whether the cursor is honored or ignored, so
-/// a single windowed read proves nothing; only walking to exhaustion and asserting the windows
-/// reconstruct the set separates them, and the loop is bounded so an ignored cursor fails instead
-/// of hanging ([[walk-it-to-exhaustion]]: the bug is on the last page and on RESUME).
-///
-/// THE ORDER OF THE PROBES IS DELIBERATE. A service MAY retire an ENDED channel (core.lumen#call,
-/// "ENDED IS NOT RETIRED"), after which a `pull` faults `410`. So the probes that re-read the
-/// channel — the bare pull that must restart at the first value (core.lumen#pull, "WHERE A PULL
-/// STARTS"), and the re-read of a mid-walk cursor that must deliver the same window again (a
-/// delivered position is fixed) — run BEFORE the walk reaches the end, and nothing here depends on
-/// the channel outliving its end.
 async fn every_read_returns_a_page_and_a_walk_terminates(
     r: &RemoteScope,
     host: &str,
@@ -3986,7 +3917,7 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
         seed(r, &t, &format!("v{n}")).await?;
     }
 
-    // ONE REVISION FITS: core.lumen#enumerate, "If every match fits, the answer names no channel
+    // A complete history needs no continuation
     // and no cursor" — which `revisions` shares (core.lumen#revisions). A `limit` is sent because an
     // ABSENT one is the service's choice, and only an explicit window makes "fits" a fact.
     let fits = page_body(host, "/page-walk-1/-/revisions?limit=5").await?;
@@ -3998,19 +3929,18 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
         ));
     }
 
-    // THE FIRST ANSWER. The scope holds at least the four seeds, so a window of 2 leaves more: the
-    // answer names a channel and carries the cursor just after `items`.
-    let first_target = "/-/enumerate?limit=2";
+    // The four seeds force a second page.
+    let sort = bdp_protocol::http::pct_encode(r#"[{"field":["id"],"direction":"desc"}]"#);
+    let first_target = format!("/-/enumerate?limit=1&sort={sort}");
+    let first_target = first_target.as_str();
     let (status, body, cache) = raw_header(host, "GET", first_target, Vec::new(), b"", "cache-control").await?;
     if status != 200 {
         return Err(format!("`{first_target}` answered {status}: {body}"));
     }
-    // `Cache-Control: no-store` (core.lumen#enumerate): each request opens its own channel, so a
-    // cached answer would hand two callers one channel.
     if !cache.as_deref().is_some_and(|v| v.split(',').any(|d| d.trim().eq_ignore_ascii_case("no-store"))) {
         return Err(format!(
             "`{first_target}` carries `Cache-Control: {}`; an `enumerate` answer MUST carry \
-             `Cache-Control: no-store` (core.lumen#enumerate) — each request opens its own channel",
+             `Cache-Control: no-store` (core.lumen#enumerate)",
             cache.as_deref().unwrap_or("<absent>")
         ));
     }
@@ -4018,128 +3948,59 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
         serde_json::from_str(&body).map_err(|e| format!("`{first_target}` body is not JSON: {e}"))?;
     page_envelope(first_target, &first)?;
     let first_ids = page_ids(&first)?;
-    if first_ids.len() > 2 {
+    if first_ids.len() > 1 {
         return Err(format!("`{first_target}` sent {} items; `items` holds at most `limit`", first_ids.len()));
     }
-    let channel = first
-        .get("channel")
-        .and_then(|c| c.get("id"))
-        .and_then(|i| i.as_str())
-        .ok_or_else(|| {
-            format!(
-                "`{first_target}` leaves more than it sends but names no `channel` with an `id` \
-                 (core.lumen#enumerate: \"If more remain, it names a channel ... and carries a \
-                 cursor\"): {first}"
-            )
-        })?
-        .to_string();
-    let c1 = first.get("cursor").and_then(|c| c.as_str()).map(str::to_string).ok_or_else(|| {
-        format!("`{first_target}` names a channel with more to come but carries no `cursor`: {first}")
-    })?;
-
-    // WHERE A PULL STARTS: with neither `after` nor `from`, at the channel's first value — which
-    // for an enumeration's channel is the beginning, so the window repeats the first answer.
-    let bare = pull_window(host, &channel, None, Some(2)).await?;
-    let bare_ids = page_ids(&bare)?;
-    if bare_ids != first_ids {
-        return Err(format!(
-            "a `pull` of `{channel}` with no `after` gave {bare_ids:?}, but the first answer was \
-             {first_ids:?}; with neither `after` nor `from` a pull starts at the channel's first \
-             value (core.lumen#pull, \"WHERE A PULL STARTS\"), which the first answer's items are"
-        ));
+    let mut ids = first_ids;
+    let mut page = first;
+    let cursor = page["cursor"].as_str().ok_or("missing continuation")?.to_owned();
+    let next = format!("/-/enumerate?after={cursor}");
+    let before = page_body(host, &next).await?;
+    if page_body(host, &format!("{next}&sort={sort}")).await? != before {
+        return Err("repeating the original sort changed the continuation".into());
     }
-
-    // RESUME, TWICE FROM ONE CURSOR: a delivered position is fixed, so the window after `c1` is the
-    // same window however often it is read. A cursor that moved the channel on would differ.
-    let second = pull_window(host, &channel, Some(&c1), Some(2)).await?;
-    let again = pull_window(host, &channel, Some(&c1), Some(2)).await?;
-    if page_ids(&second)? != page_ids(&again)? {
-        return Err(format!(
-            "two pulls of `{channel}` after the same cursor gave different windows ({:?} then \
-             {:?}); a position the channel has delivered is fixed, so resuming from a mid-walk \
-             cursor must read the same values each time",
-            page_ids(&second)?,
-            page_ids(&again)?
-        ));
+    seed(r, &ResourceId::head(Scope::This, Id("page-walk-late".into())), "late").await?;
+    if page_body(host, &next).await? != before { return Err("cursor replay changed".into()); }
+    let mut seen = BTreeSet::new();
+    while let Some(c) = page["cursor"].as_str() {
+        if !seen.insert(c.to_string()) || seen.len() > 1000 { return Err("page loop".into()); }
+        let url = format!("/-/enumerate?limit=2&after={c}");
+        page = page_body(host, &url).await?;
+        page_envelope(&url, &page)?;
+        let batch = page_ids(&page)?;
+        if batch.is_empty() || batch.len() > 2 || page.get("channel").is_some() { return Err("bad continuation".into()); }
+        ids.extend(batch);
     }
-
-    // `from` IS REFUSED on such a pull (core.lumen#ReadRequest): an enumeration's channel resumes
-    // only by `after`.
-    let from_target = format!("/{}/-/pull?from=1", path_of(&channel));
-    let (st, code) = raw_problem(host, "GET", &from_target, Vec::new(), b"").await?;
-    if (st, code.as_str()) != (400, "invalid-parameter") {
-        return Err(format!(
-            "`{from_target}` answered {st} `{code}`; a `pull` of a channel `enumerate` opened rejects \
-             `from` with `400` (`invalid-parameter`) (core.lumen#ReadRequest)"
-        ));
+    ids.retain(|id| id.starts_with("page-walk-"));
+    if ids != ["page-walk-4","page-walk-3","page-walk-2","page-walk-1"] { return Err(format!("changed snapshot: {ids:?}")); }
+    // Both tokens work until two newer snapshots evict them. A made-up cursor
+    // cannot distinguish expiration from a server refusing every continuation.
+    let rid = ResourceId::head(Scope::This, Id("page-walk-1".into()));
+    seed(r, &rid, "second").await?;
+    let revisions = "/page-walk-1/-/revisions";
+    let history = page_body(host, &format!("{revisions}?limit=1")).await?;
+    let rev_cursor = history["cursor"].as_str().ok_or("missing history cursor")?;
+    let resume = format!("{revisions}?after={rev_cursor}");
+    let second = page_body(host, &resume).await?;
+    seed(r, &rid, "third").await?;
+    if page_ids(&second)? != ["page-walk-1"] || second.get("cursor").is_some() ||
+        page_body(host, &resume).await? != second || page_body(host, &next).await? != before {
+        return Err("revisions continuation moved after a write".into());
     }
-
-    // THE WALK, bounded so an ignored cursor FAILS rather than hangs. Every id is checked for a
-    // repeat — an ignored cursor re-reads a window at once — and the step bound grows with what the
-    // walk has seen, so it is derived from the collection rather than from my four seeds (a bound of
-    // "4 resources in pages of 2" was wrong by a factor of ten the first time this case ran).
-    let mut seq: Vec<String> = first_ids.clone();
-    let mut window = second;
-    let mut step = 0usize;
-    loop {
-        for id in page_ids(&window)? {
-            if seq.contains(&id) {
-                return Err(format!(
-                    "`{id}` came back twice at step {step} of the walk over `{channel}`; the cursor is \
-                     being ignored, so the walk is re-reading — a 200 each time and no way for a \
-                     caller to tell"
-                ));
-            }
-            seq.push(id);
-        }
-        let Some(next) = window.get("cursor").map(|c| {
-            c.as_str().map(str::to_string).ok_or_else(|| format!("a window's `cursor` is `{c}`, not a string"))
-        }) else {
-            break; // THE END OF A FINITE CHANNEL: the last window carries no cursor.
-        };
-        let next = next?;
-        step += 1;
-        if step > seq.len() / 2 + 3 {
-            return Err(format!(
-                "the walk over `{channel}` did not end in {step} windows of 2 over {} values; an \
-                 ignored cursor returns the same position for ever, which is what the bound catches",
-                seq.len()
-            ));
-        }
-        window = pull_window(host, &channel, Some(&next), Some(2)).await?;
+    for url in [format!("{revisions}?after={cursor}"), format!("/page-walk-2/-/revisions?after={rev_cursor}"),
+                format!("{next}&sort=[]")] {
+        let (s,c) = raw_problem(host,"GET",&url,vec![],b"").await?;
+        if s != 400 || c != "invalid-parameter" { return Err(format!("mismatched cursor: {s}/{c}")); }
     }
-
-    let walked: Vec<&String> = seq.iter().filter(|s| s.starts_with("page-walk-")).collect();
-    if walked.len() != 4 {
-        return Err(format!(
-            "the walk reconstructed {} of the 4 seeded resources ({walked:?}); the channel holds \
-             every match, so walking it loses nothing",
-            walked.len()
-        ));
+    for _ in 0..2 { page_body(host, "/-/enumerate?limit=1").await?; }
+    for url in [next, resume] {
+        let (s,c) = raw_problem(host,"GET",&url,vec![],b"").await?;
+        if s != 410 || c != "cursor-expired" { return Err(format!("expired cursor: {s}/{c}")); }
     }
-
-    // `limit: 0` — "`items` is empty, the answer always names a channel, and it carries no cursor";
-    // a pull with no `after` then starts at the first value.
-    let zero = page_body(host, "/-/enumerate?limit=0").await?;
-    page_envelope("/-/enumerate?limit=0", &zero)?;
-    let zero_channel = zero.get("channel").and_then(|c| c.get("id")).and_then(|i| i.as_str());
-    if !page_ids(&zero)?.is_empty() || zero.get("cursor").is_some() || zero_channel.is_none() {
-        return Err(format!(
-            "`/-/enumerate?limit=0` must send no items, name a channel and carry no cursor \
-             (core.lumen#enumerate); got {zero}"
-        ));
-    }
-    let from_zero = pull_window(host, zero_channel.unwrap_or_default(), None, Some(2)).await?;
-    if page_ids(&from_zero)?.is_empty() {
-        return Err(format!(
-            "a bare `pull` of the channel `/-/enumerate?limit=0` opened sent nothing, over a scope \
-             holding at least four resources; it starts at the channel's first value: {from_zero}"
-        ));
-    }
-    Ok(vec![])
+    Ok(vec![fault("enumerate",410),fault("revisions",410)])
 }
 
-/// GET a page-shaped read and parse it, requiring `200`.
+
 async fn page_body(host: &str, target: &str) -> Result<serde_json::Value, String> {
     let (status, body) = raw_body(host, "GET", target, Vec::new(), b"").await?;
     if status != 200 {
@@ -4148,39 +4009,7 @@ async fn page_body(host: &str, target: &str) -> Result<serde_json::Value, String
     serde_json::from_str(&body).map_err(|e| format!("`{target}` body is not JSON: {e}"))
 }
 
-/// One `pull` window of a channel `enumerate` or `revisions` opened, its envelope checked.
-async fn pull_window(
-    host: &str,
-    channel: &str,
-    after: Option<&str>,
-    limit: Option<u32>,
-) -> Result<serde_json::Value, String> {
-    let mut q: Vec<String> = Vec::new();
-    if let Some(a) = after {
-        q.push(format!("after={}", bdp_protocol::http::pct_encode(a)));
-    }
-    if let Some(l) = limit {
-        q.push(format!("limit={l}"));
-    }
-    let qs = if q.is_empty() { String::new() } else { format!("?{}", q.join("&")) };
-    let target = format!("/{}/-/pull{qs}", path_of(channel));
-    let v = page_body(host, &target).await?;
-    page_envelope(&target, &v)?;
-    Ok(v)
-}
 
-/// A channel id as request-path segments: each segment percent-encoded, the `/`s kept, because a
-/// channel's id is a path from the root (core.lumen#PathString) and is read at `/{id}/-/pull`.
-fn path_of(id: &str) -> String {
-    id.split('/').map(bdp_protocol::http::pct_encode).collect::<Vec<_>>().join("/")
-}
-
-/// THE ENVELOPE ITSELF, read raw so the assertion is about the BYTES and not about what a client
-/// chose to parse: a `Page` object with an `items` array, never a bare array, and a `cursor` that
-/// is a string when present — NEVER `null`. core.lumen#Page: `cursor?: Cursor`, core.lumen#Cursor
-/// = string, so the done signal is OMISSION. This case once REQUIRED a cursor and called omission
-/// an error — the present-and-null misreading the subject held too (gastownhall/bdp#505); both
-/// ends agreed on a non-spec shape, so it stayed green until an independent validator looked.
 fn page_envelope(target: &str, v: &serde_json::Value) -> Result<(), String> {
     if v.is_array() {
         return Err(format!(
@@ -4221,146 +4050,39 @@ fn page_ids(v: &serde_json::Value) -> Result<Vec<String>, String> {
 }
 
 
-// ---- the channel pair: pull and push ----------------------------------------------------------
-
-/// A duplex channel ROUND-TRIPS: push appends, pull reads back, in order. Covers op/push and
-/// op/pull.
-///
-/// ONE CASE FOR TWO ROWS, because neither op is observable without the other on this subject.
-/// Asserting push alone could only check an ack it was handed; asserting pull alone needs events
-/// that only push can put there. Pairing them means a push that acknowledged without appending,
-/// or a pull that answered from somewhere other than the stream, fails — which neither half
-/// catches alone.
-///
-/// THE ACK IS ASSERTED, not just the status. `accepted_through` must reach the last ordinal and
-/// each event must come back `Accepted`, because a scope could return an empty `results` with a
-/// 200 and satisfy a status check while appending nothing.
-async fn a_duplex_channel_round_trips(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
-    let ch = seed_channel(r, "ch-duplex", "duplex", serde_json::json!({})).await?;
-
-    let events = vec![
-        PushEvent { ordinal: None, body: RawJson(Bytes::from_static(br#"{"n":1}"#)) },
-        PushEvent { ordinal: None, body: RawJson(Bytes::from_static(br#"{"n":2}"#)) },
-    ];
-    let ack = r.push(&ch, &events).await.map_err(|e| format!("push: {e:?}"))?;
-    if ack.not_implemented {
-        return Err("push advertised but returned not_implemented".into());
+async fn changes_and_negotiation(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId>, String> {
+    let id = ResourceId::head(Scope::This, Id("change-probe".into()));
+    for v in ["one", "two", "three"] { seed(r, &id, v).await?; }
+    let rows = r.change_log(None).await.map_err(|e| format!("{e:?}"))?;
+    let last = rows.last().ok_or("empty changes")?;
+    if rows.len() != 2 { return Err("unpositioned read must start at retention floor".into()); }
+    let n = last["ordinal"].as_u64().ok_or("missing ordinal")?;
+    if rows[0]["ordinal"].as_u64() != n.checked_sub(1) || n < 3 || last["subject"]["id"] != "change-probe" || last["kind"] != "updated" ||
+        r.change_log(Some(n-1)).await.map_err(|e| format!("{e:?}"))? != [last.clone()] {
+        return Err(format!("bad replay at {n}: {last}"));
     }
-    let ack = ack.value.ok_or("push returned no ack")?;
-    if ack.accepted_through != 2 {
-        return Err(format!(
-            "acceptedThrough is {}, expected 2 — the ack must name the high-water ordinal durably \
-             appended, or a pusher cannot know where to re-offer from",
-            ack.accepted_through
-        ));
+    for (url,status,expected) in [("/-/changes?limit=0",400,"invalid-parameter"),("/-/changes?after=0",410,"cursor-expired")] {
+        let (s,c) = raw_problem(host,"GET",url,vec![],b"").await?;
+        if s != status || c != expected { return Err(format!("{url}: {s}/{c}")); }
     }
-    if ack.results != vec![PushResult::Accepted(1), PushResult::Accepted(2)] {
-        return Err(format!(
-            "results are {:?}; two unkeyed events offered into an empty window-2 channel must both \
-             be Accepted at 1 and 2",
-            ack.results
-        ));
+    for (method,target,mime,status,code) in [
+        ("GET","/-/changes","application/json",406,"not-acceptable"),
+        ("POST",REFLECT_CALL_TARGET,"application/json",406,"not-acceptable"),
+        ("POST",REFLECT_CALL_TARGET,"application/jsonl",415,"unsupported-media-type"),
+    ] {
+        let accept = if status == 415 { "*/*" } else { "text/plain" };
+        let (s,c) = raw_problem(host,method,target,vec![
+            ("Content-Type".into(),mime.into()), ("Accept".into(),accept.into()),
+        ],b"{}").await?;
+        if s != status || c != code { return Err(format!("{target}: {s}/{c}")); }
     }
-
-    let pulled = r
-        .pull(&ch, Page { after: None, from: None, limit: None }, None, None)
-        .await
-        .map_err(|e| format!("pull: {e:?}"))?;
-    if pulled.not_implemented {
-        return Err("pull advertised but returned not_implemented".into());
-    }
-    let got = pulled.value.ok_or("pull returned no value")?;
-    let bodies: Vec<String> =
-        got.iter().map(|e| String::from_utf8_lossy(e.0.as_ref()).into_owned()).collect();
-    if bodies.len() != 2 || !bodies[0].contains("\"n\":1") || !bodies[1].contains("\"n\":2") {
-        return Err(format!("pull returned {bodies:?}; expected the two pushed events in order"));
-    }
-
-    // RESUMING FROM A CURSOR delivers only what follows it — the property a cursor exists for, and
-    // one a single unpaged read cannot see.
-    let after_first = r
-        .pull(
-            &ch,
-            Page { after: Some(Cursor(Bytes::from_static(b"1"))), from: None, limit: None },
-            None,
-            None,
-        )
-        .await
-        .map_err(|e| format!("pull after=1: {e:?}"))?
-        .value
-        .ok_or("pull after=1 returned no value")?;
-    if after_first.len() != 1 {
-        return Err(format!(
-            "pull after=1 returned {} events, expected 1; a cursor that is accepted and ignored is \
-             the silent-failure class rc2 forbids",
-            after_first.len()
-        ));
-    }
-
-    Ok(vec![op("push"), op("pull")])
-}
-
-/// `transport` IS `pull`'S ALONE (core.lumen#Transport). Claims no row — it is obligation coverage.
-///
-/// HISTORY. #457 and #458 made the single-pattern reads REFUSE a non-matching transport with `400`,
-/// to stop a silent substitution (a `jsonl` request answered with page bytes and a 200). Core then
-/// narrowed the parameter to `pull`, the one read with a choice: `enumerate` and `revisions` answer
-/// with a `Page`, `export` answers in `jsonl`, and "a `transport` sent to one of them is not read".
-/// The substitution is no longer silent in the way #457 feared, because there is nothing to
-/// substitute: the read has one pattern, and its body says which.
-///
-/// SO THE CASE ASSERTS THE ONE PATTERN, NOT THE STATUS ALONE. For every value of the header (and
-/// none) each read answers 200 in its own pattern: a single JSON object with `items` for the two
-/// channel factories, and newline-delimited JSON carrying the seeded record for `export`. A binding
-/// that still refused, or that switched pattern on the header, fails here.
-async fn the_transport_is_read_only_by_pull(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId>, String> {
-    let t = ResourceId::head(Scope::This, Id("fmt-probe".into()));
-    seed(r, &t, "v1").await?;
-    let hdr = |v: &str| if v.is_empty() { Vec::new() } else { vec![("transport".to_string(), v.to_string())] };
-    let get = |target: &'static str, v: &'static str| {
-        let headers = hdr(v);
-        async move {
-            send(Outgoing { method: "GET", host, target, headers, body: Vec::new() })
-                .await
-                .map_err(|e| format!("GET {target} with transport {v:?}: {e:?}"))
-        }
-    };
-
-    for (op, target) in [("enumerate", "/-/enumerate"), ("revisions", "/fmt-probe/-/revisions")] {
-        for v in ["", "page", "jsonl", "sse"] {
-            let resp = get(target, v).await?;
-            let body = String::from_utf8_lossy(&resp.body).to_string();
-            let page = serde_json::from_str::<serde_json::Value>(&body)
-                .ok()
-                .filter(|j| j.get("items").map_or(false, |i| i.is_array()));
-            if resp.status != 200 || page.is_none() {
-                return Err(format!(
-                    "`{op}` with transport {:?} answered {} with a body that is not a `Page`; it has \
-                     one pattern and does not read `transport`: {body:.200}",
-                    if v.is_empty() { "absent" } else { v },
-                    resp.status
-                ));
-            }
+    for (accept, expected) in [("application/jsonl;q=0, */*",406),("text/plain, application/*;q=0.1",200)] {
+        let (status,_,vary) = raw_header(host,"GET","/-/changes",vec![("Accept".into(),accept.into())],b"","vary").await?;
+        if status != expected || vary.as_deref() != Some("Accept") {
+            return Err(format!("changes negotiation for {accept}: {status}, Vary={vary:?}"));
         }
     }
-
-    for v in ["", "jsonl", "page", "sse"] {
-        let resp = get("/-/export", v).await?;
-        let body = String::from_utf8_lossy(&resp.body).to_string();
-        let lines: Vec<&str> = body.lines().filter(|l| !l.trim().is_empty()).collect();
-        let jsonl = lines.len() >= 2
-            && lines.iter().all(|l| serde_json::from_str::<serde_json::Value>(l).is_ok())
-            && body.contains("fmt-probe");
-        if resp.status != 200 || !jsonl {
-            return Err(format!(
-                "`export` with transport {:?} answered {} with a body that is not its `jsonl` stream; \
-                 it has one pattern and does not read `transport`: {body:.200}",
-                if v.is_empty() { "absent" } else { v },
-                resp.status
-            ));
-        }
-    }
-    Ok(Vec::new())
+    Ok(vec![op("changes"),fault("changes",400),fault("changes",406),fault("changes",410),fault("call",406),fault("call",415)])
 }
 
 /// THE CLOSED INPUT AND THE `retired` DIVERGENCE. Claims no row — `create`'s 400 is already
@@ -4714,514 +4436,6 @@ async fn the_create_input_is_closed_and_retired_diverges(host: &str) -> Result<V
     Ok(Vec::new())
 }
 
-/// `pull` of a channel that does not exist → 404 `resource-not-found`. Covers op/pull/fault/404.
-///
-/// THE ROW THIS GATE ASKED FOR. #456 made "which channels exist is discovered per-channel"
-/// normative, which turns pulling an absent channel into a legitimate request — and `pull`'s other
-/// three statuses were each already spoken for (405 direction, 410 the retention floor, 400
-/// malformed), so the obligation had no status to answer it. Raised on the PR pre-merge and
-/// declared in the same change, so the row and its declaration landed together.
-///
-/// NO SUBJECT CHANGE WAS NEEDED, which I established by probing rather than assuming: this binding
-/// already answered `404 resource-not-found` here. The gap was never in the server — it was that
-/// nothing asked. A peer found exactly the same thing in an independent implementation, which is
-/// worth more than either observation alone.
-///
-/// THE SECOND ARM IS LOAD-BEARING. "An absent channel is 404" passes trivially against a subject
-/// that 404s every pull, so the case also pulls a channel that DOES exist and asserts it does not
-/// 404. Without that, the row would be green on a `pull` that never worked at all.
-async fn pull_of_an_absent_channel_404(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId>, String> {
-    let absent = raw_problem(host, "GET", "/no-such-channel-at-all/-/pull", Vec::new(), b"").await?;
-    match (absent.0, absent.1.as_str()) {
-        (404, "resource-not-found") => {}
-        (404, c) => {
-            return Err(format!(
-                "404 on an absent channel but the code was `{c}`; #456 binds `resource-not-found` \
-                 on D.8's 404 row"
-            ))
-        }
-        (s, c) => {
-            return Err(format!(
-                "pull of a channel that does not exist answered {s} / `{c}`; #456 declares 404 for \
-                 exactly this case"
-            ))
-        }
-    }
-
-    // THE DISCRIMINATOR: a live, pullable channel must NOT answer 404, or the arm above proves only
-    // that `pull` is broken for everything.
-    seed_channel(r, "ch-live-404-probe", "source", serde_json::json!({})).await?;
-    let live = raw_status(host, "GET", "/ch-live-404-probe/-/pull", Vec::new(), b"").await?;
-    if live == 404 {
-        return Err(format!(
-            "a live `source` channel also answered 404, so the absent-channel arm says nothing \
-             about absence — this subject 404s every pull"
-        ));
-    }
-    Ok(vec![fault("pull", 404)])
-}
-
-/// `pull` on a `sink`-only channel → 405 `channel-not-pullable`. Covers op/pull/fault/405.
-///
-/// NAMED BY THE SPEC, both the status and the code: core.lumen#pull says "Valid on a
-/// `source`/`duplex` channel; a `sink`-only channel faults `channel-not-pullable`", and D.8 grounds
-/// the status — "405 pull / push on the wrong channel direction".
-///
-/// NOT 422, and the case asserts the code to hold that line. A direction is a property of the
-/// CHANNEL, not an advertised bound of the operation, so no smaller request would succeed — which
-/// is exactly what `limit-exceeded` is for.
-async fn pull_on_a_sink_is_not_pullable_405(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId>, String> {
-    seed_channel(r, "ch-sink", "sink", serde_json::json!({})).await?;
-    let (status, code) = raw_problem(host, "GET", "/ch-sink/-/pull", Vec::new(), b"").await?;
-    match (status, code.as_str()) {
-        (405, "channel-not-pullable") => Ok(vec![fault("pull", 405)]),
-        // 405 HAS TWO MEANINGS AND THIS ROW MUST ONLY CLAIM ONE. D.8: "405 pull / push on the
-        // wrong channel direction; patch where a Scope offers no patch" -- so the same status also
-        // answers an UN-OFFERED PRIMITIVE, with `capability-not-supported` (core.lumen#Capabilities, the
-        // enforce side of the a-la-carte advertisement). That is a conformant DECLINE, not a
-        // failure: a scope that does not offer this primitive cannot cover this row, so the case
-        // claims no row and the row stays uncovered. Treating it as an error -- which this arm did
-        // -- would fail a conformant subject for not implementing an optional primitive, and would
-        // report a capability gap as a caller mistake. Found by Shelly, whose own suite has the
-        // mirror test for the other meaning; the complementary-populations problem living inside a
-        // gate row rather than inside a count.
-        (405, "capability-not-supported") => Ok(Vec::new()),
-        (405, c) => Err(format!(
-            "405 but the code was `{c}` -- neither `channel-not-pullable` (wrong direction) nor \
-             `capability-not-supported` (primitive not offered), which are D.8's two readings of \
-             this status"
-        )),
-        (422, _) => Err("a sink answered 422; the direction is the channel's, not an advertised \
-                         bound of pull, so there is no smaller request that would work"
-            .into()),
-        (s, c) => Err(format!("expected 405 channel-not-pullable on a sink, got {s} / {c}")),
-    }
-}
-
-/// `push` on a `source`-only channel → 405 `channel-not-pushable`. Covers op/push/fault/405.
-async fn push_on_a_source_is_not_pushable_405(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId>, String> {
-    seed_channel(r, "ch-source", "source", serde_json::json!({})).await?;
-    let (status, code) = raw_problem(
-        host,
-        "POST",
-        "/ch-source/-/push",
-        ctype("application/jsonl"),
-        br#"{"body":{"n":1}}
-"#,
-    )
-    .await?;
-    match (status, code.as_str()) {
-        (405, "channel-not-pushable") => Ok(vec![fault("push", 405)]),
-        // 405 HAS TWO MEANINGS AND THIS ROW MUST ONLY CLAIM ONE. D.8: "405 pull / push on the
-        // wrong channel direction; patch where a Scope offers no patch" -- so the same status also
-        // answers an UN-OFFERED PRIMITIVE, with `capability-not-supported` (core.lumen#Capabilities, the
-        // enforce side of the a-la-carte advertisement). That is a conformant DECLINE, not a
-        // failure: a scope that does not offer this primitive cannot cover this row, so the case
-        // claims no row and the row stays uncovered. Treating it as an error -- which this arm did
-        // -- would fail a conformant subject for not implementing an optional primitive, and would
-        // report a capability gap as a caller mistake. Found by Shelly, whose own suite has the
-        // mirror test for the other meaning; the complementary-populations problem living inside a
-        // gate row rather than inside a count.
-        (405, "capability-not-supported") => Ok(Vec::new()),
-        (405, c) => Err(format!(
-            "405 but the code was `{c}` -- neither `channel-not-pushable` (wrong direction) nor \
-             `capability-not-supported` (primitive not offered), which are D.8's two readings of \
-             this status"
-        )),
-        (s, c) => Err(format!("expected 405 channel-not-pushable on a source, got {s} / {c}")),
-    }
-}
-
-/// A cursor below the retention floor → 410 `cursor-expired`. Covers op/pull/fault/410.
-///
-/// core.lumen#pull: "Faults `cursor-expired` below the retention floor", and D.8: "410 … pull below
-/// the retention floor (cursor-expired)".
-///
-/// THE BOUNDARY IS ASSERTED, not just the far side. Resuming "after N" delivers N+1 onwards, so a
-/// cursor is valid exactly when `N + 1 >= floor` — the cursor naming the last event BEFORE the
-/// floor is the OLDEST LEGAL resume point, not an illegal one. An off-by-one in the forgiving
-/// direction loses data silently; in the strict direction it refuses a conformant reader. Checking
-/// only `after=1` against floor 5 would pass either way.
-async fn a_cursor_below_the_retention_floor_expires_410(
-    r: &RemoteScope,
-    host: &str,
-) -> Result<Vec<SurfaceId>, String> {
-    seed_channel(r, "ch-retained", "duplex", serde_json::json!({ "retentionFloor": 5 })).await?;
-    let _ = r;
-
-    let (status, code) =
-        raw_problem(host, "GET", "/ch-retained/-/pull?after=1", Vec::new(), b"").await?;
-    match (status, code.as_str()) {
-        (410, "cursor-expired") => {}
-        (410, c) => return Err(format!("410 but the code was `{c}`, not cursor-expired")),
-        (s, c) => return Err(format!("expected 410 cursor-expired below the floor, got {s} / {c}")),
-    }
-
-    // `after=4` resumes at 5, which IS the floor — the oldest legal resume point.
-    match raw_status(host, "GET", "/ch-retained/-/pull?after=4", Vec::new(), b"").await? {
-        200 => {}
-        410 => {
-            return Err("`after=4` against floor 5 faulted; resuming after 4 delivers 5 onwards, \
-                        which is exactly the floor, so this is the oldest LEGAL cursor and \
-                        refusing it turns a conformant reader away"
-                .into())
-        }
-        s => return Err(format!("`after=4` answered {s}, expected 200")),
-    }
-    Ok(vec![fault("pull", 410)])
-}
-
-/// A batch over the advertised `maxBatch` → 400 `limit-exceeded`. Covers op/push/fault/400.
-///
-/// 400 SINCE #469 (merged in c12d9f94), and the CODE is what this case now turns on. This was the
-/// one 422 the RC3 fault-vocabulary ruling preserved — the hard bound shrinking fixes — and #469
-/// dropped 422 from the fault surface outright, so `push` declares [400,405,409] and an over-bound
-/// request answers 400 while KEEPING `limit-exceeded`. The status no longer distinguishes this
-/// refusal from a malformed body or an unadvertised option; only the code does, which is why the
-/// wrong-code arm below is the informative one rather than a formality.
-///
-/// THE TWO BOUNDS MUST NOT BE CONFLATED, and this case asserts both sides of that. `maxBatch` is
-/// the HARD bound: exceeding it is `limit-exceeded`, fixed by shrinking the request. `window` is
-/// the SOFT admission credit, and rc2 is explicit that exceeding it "is soft and temporal, not an
-/// error" — it rides the ack as `credit: 0` and a `Deferred` tail. This subject advertises
-/// `maxBatch: 4` and `window: 2`, so a batch of 3 must SUCCEED with a deferred tail while a batch
-/// of 5 is refused. A binding that answered 422 for a full window would turn normal flow into a
-/// fault, and only the three-event half of this case would catch it.
-async fn a_batch_over_max_batch_is_limit_exceeded_400(
-    r: &RemoteScope,
-    host: &str,
-) -> Result<Vec<SurfaceId>, String> {
-    let ch = seed_channel(r, "ch-bounded", "duplex", serde_json::json!({})).await?;
-
-    let five = (1..=5)
-        .map(|n| format!("{{\"body\":{{\"n\":{n}}}}}"))
-        .collect::<Vec<_>>()
-        .join("\n")
-        + "\n";
-    let (status, code) = raw_problem(
-        host,
-        "POST",
-        "/ch-bounded/-/push",
-        ctype("application/jsonl"),
-        five.as_bytes(),
-    )
-    .await?;
-    match (status, code.as_str()) {
-        (400, "limit-exceeded") => {}
-        (400, c) => {
-            return Err(format!(
-                "400 but the code was `{c}`, not limit-exceeded. Since #469 all three refusal \
-                 classes answer 400, so the code is the ONLY thing separating a bound breach from \
-                 a malformed body (`malformed-request`) or an unadvertised option \
-                 (`invalid-parameter`) — a wrong code here is now indistinguishable to a client"
-            ))
-        }
-        (422, c) => {
-            return Err(format!(
-                "422 / `{c}` — 422 left the fault surface in #469; this binding is still on the \
-                 pre-ruling status. `push` declares [400,405,409]"
-            ))
-        }
-        (s, c) => return Err(format!("expected 400 limit-exceeded for a batch of 5 over maxBatch 4, got {s} / {c}")),
-    }
-
-    // AND THE SOFT BOUND IS NOT A FAULT: three events into a window of two is a success with a
-    // deferred tail and `credit: 0`.
-    let three: Vec<PushEvent> = (1..=3)
-        .map(|n| PushEvent {
-            ordinal: None,
-            body: RawJson(Bytes::from(format!(r#"{{"n":{n}}}"#).into_bytes())),
-        })
-        .collect();
-    let ack = r
-        .push(&ch, &three)
-        .await
-        .map_err(|e| format!("a batch of 3 within maxBatch must not fault: {e:?}"))?
-        .value
-        .ok_or("push of 3 returned no ack")?;
-    if !ack.results.contains(&PushResult::Deferred) {
-        return Err(format!(
-            "three events into a window of 2 returned {:?}; the third must be Deferred, which is \
-             backpressure and not an error",
-            ack.results
-        ));
-    }
-    if ack.credit != 0 {
-        return Err(format!(
-            "a deferred tail came back with credit {}; `credit: 0` is the hold signal, and without \
-             it the pusher re-offers straight into the same full window",
-            ack.credit
-        ));
-    }
-    Ok(vec![fault("push", 400)])
-}
-
-/// `push` to a TERMINAL channel → 409. Covers op/push/fault/409.
-///
-/// THE STATUS IS DERIVED AND THE CASE SAYS SO. core.lumen#push states only "A terminal
-/// (closed/failed) channel faults" — no status, no code. `push` declares `[405, 409, 422]`; 405 is
-/// the direction fault and 422 the `maxBatch` bound, both named outright, so a terminal channel can
-/// only be the 409. The code `channel-closed` is this binding's own naming for the same reason, and
-/// deliberately NOT `constraint-violation`, which models uniqueness, cycles and cardinality — a
-/// closed channel is none of those.
-///
-/// So this case asserts the STATUS and not the code: the status is reachable by elimination from
-/// the spec, and asserting a code the spec does not name would pin a guess as though it were
-/// ruled.
-async fn push_to_a_terminal_channel_409(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId>, String> {
-    seed_channel(r, "ch-closed", "duplex", serde_json::json!({ "closed": true })).await?;
-    let _ = r;
-    match raw_status(
-        host,
-        "POST",
-        "/ch-closed/-/push",
-        ctype("application/jsonl"),
-        br#"{"body":{"n":1}}
-"#,
-    )
-    .await?
-    {
-        409 => Ok(vec![fault("push", 409)]),
-        200 => Err("a terminal channel ACCEPTED an event; rc2 says a closed/failed channel faults"
-            .into()),
-        s => Err(format!("expected 409 pushing to a terminal channel, got {s}")),
-    }
-}
-
-/// An invalid `?limit=` on `pull` → 400 `invalid-parameter`. Covers op/pull/fault/400.
-///
-/// The same D.8 shape as `enumerate` and `revisions` — "AN INVALID PARAMETER VALUE" — reached through
-/// the one `parse_limit` every read shares, which is why it needs no separate producer.
-async fn pull_with_an_invalid_limit_400(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId>, String> {
-    seed_channel(r, "ch-limit", "duplex", serde_json::json!({})).await?;
-    let _ = r;
-    let (status, code) =
-        raw_problem(host, "GET", "/ch-limit/-/pull?limit=abc", Vec::new(), b"").await?;
-    match (status, code.as_str()) {
-        (400, "invalid-parameter") => {}
-        (s, c) => return Err(format!("expected 400 invalid-parameter on pull, got {s} / {c}")),
-    }
-    // A VALID limit must still be honored, or a guard that refused every limit would pass above.
-    match raw_status(host, "GET", "/ch-limit/-/pull?limit=1", Vec::new(), b"").await? {
-        200 => Ok(vec![fault("pull", 400)]),
-        s => Err(format!("`?limit=1` on pull answered {s}; a valid limit must be honored")),
-    }
-}
-
-/// `after` AND `from` ARE MUTUALLY EXCLUSIVE RESUME POINTS, and supplying both is `400`.
-///
-/// [[core.lumen#ReadRequest]] is normative: "Supplying both `after` and `from` is malformed and
-/// faults `400`". This case is the EXECUTABLE TRIGGER for that obligation. It exists because
-/// row-existence is NOT reachability: the surface model is `Op | Fault` with no params, so
-/// `op/pull/fault/400` is already "covered" by `pull_with_an_invalid_limit_400` — a DIFFERENT 400
-/// on the same op. Nothing sent BOTH resume points until this case, so the ledger could carry the
-/// obligation while no request ever exercised it. The subject reinforced the gap: `do_pull`
-/// hardcoded `from: None`, so a both-resume request slipped through on `after` alone instead of
-/// faulting.
-///
-/// WHAT IT CATCHES, and what it does not. It pins four things by mutation:
-///   (1) both `after`+`from` → 400 `malformed-request` (the obligation itself);
-///   (2) a non-integer `from` → 400 `invalid-parameter` — which also PROVES `from` is read and
-///       parsed, since a dropped `from` would ignore the garbage and answer 200;
-///   (3) a lone `from` is HONORED, not merely un-rejected: it NARROWS the window below the full
-///       feed. Were `from` parsed-but-dropped (read for the guard, then still passed as `None` to
-///       the page) this returns the whole feed and the strict-subset assertion reddens — the
-///       silent-drop regression the spec names, in a louder form;
-///   (4) a lone `after` still narrows too, so the mutual-exclusion guard is specific to the
-///       COMBINATION and is not rejecting either param outright (without this, (1) would be honest
-///       by accident — tested only on the side where it fires).
-/// It does NOT pin the exact inclusive/exclusive boundary of `from` (a strict-subset count is
-/// robust to that choice); an ordinal-exact honoring case is separate.
-async fn pull_both_resume_points_are_mutually_exclusive_400(
-    r: &RemoteScope,
-    host: &str,
-) -> Result<Vec<SurfaceId>, String> {
-    seed_channel(r, "ch-resume", "duplex", serde_json::json!({})).await?;
-    let _ = r;
-    // Three events → ordinals 1, 2, 3, so a resume point past the first strictly narrows the feed.
-    // Pushed as THREE separate requests, not one batch: the push admission `window` is a SOFT bound
-    // that DEFERS events past the credit WITHIN a batch (rc2: backpressure "is soft and temporal,
-    // not an error"), so a 3-event batch on a window-2 channel lands only 2 and defers the third.
-    // One event per request resets the credit, so all three are admitted and the feed is a known 3.
-    for n in 1..=3 {
-        let (ps, _) = raw_body(
-            host,
-            "POST",
-            "/ch-resume/-/push",
-            ctype("application/jsonl"),
-            format!("{{\"body\":{{\"n\":{n}}}}}\n").as_bytes(),
-        )
-        .await?;
-        if ps >= 300 {
-            return Err(format!("seeding push #{n} answered {ps}, expected a 2xx"));
-        }
-    }
-    let items_at = |target: &'static str| async move {
-        let (status, body) = raw_body(host, "GET", target, Vec::new(), b"").await?;
-        if status != 200 {
-            return Err(format!("`{target}` answered {status}, expected 200"));
-        }
-        let v: serde_json::Value =
-            serde_json::from_str(&body).map_err(|e| format!("`{target}` body not json: {e}"))?;
-        v.get("items")
-            .and_then(|i| i.as_array())
-            .map(|a| a.len())
-            .ok_or_else(|| format!("`{target}` 200 body has no `items` array"))
-    };
-
-    // Baseline: the whole feed, windowed wide enough to hold all three.
-    let full = items_at("/ch-resume/-/pull?limit=50").await?;
-    if full != 3 {
-        return Err(format!("expected 3 events in the full feed, saw {full}"));
-    }
-
-    // (1) Both resume points at once → malformed.
-    let (status, code) =
-        raw_problem(host, "GET", "/ch-resume/-/pull?after=1&from=2", Vec::new(), b"").await?;
-    match (status, code.as_str()) {
-        (400, "malformed-request") => {}
-        (400, c) => {
-            return Err(format!(
-                "400 but the code was `{c}`, not `malformed-request`; the COMBINATION is malformed, \
-                 not a single bad value"
-            ))
-        }
-        (s, c) => {
-            return Err(format!(
-                "expected 400 malformed-request when both `after` and `from` are sent, got {s} / {c}"
-            ))
-        }
-    }
-
-    // (2) A non-integer `from` → invalid-parameter (the value is bad, not the combination). This
-    // only reaches 400 if `from` is actually read from the query.
-    let (status, code) =
-        raw_problem(host, "GET", "/ch-resume/-/pull?from=not-an-ordinal", Vec::new(), b"").await?;
-    match (status, code.as_str()) {
-        (400, "invalid-parameter") => {}
-        (s, c) => {
-            return Err(format!(
-                "expected 400 invalid-parameter on a non-integer `from`, got {s} / {c}"
-            ))
-        }
-    }
-
-    // (3) A lone `from` must be HONORED — it narrows the feed. A dropped `from` returns all three.
-    let from_tail = items_at("/ch-resume/-/pull?from=3&limit=50").await?;
-    if from_tail >= full {
-        return Err(format!(
-            "`?from=3` returned {from_tail} of {full} events; a lone `from` must narrow the feed, \
-             not be silently dropped"
-        ));
-    }
-
-    // (4) A lone `after` must still be honored too, so the guard is specific to the combination.
-    let after_tail = items_at("/ch-resume/-/pull?after=1&limit=50").await?;
-    if after_tail >= full {
-        return Err(format!(
-            "`?after=1` returned {after_tail} of {full} events; a lone `after` must still be honored"
-        ));
-    }
-    Ok(vec![fault("pull", 400)])
-}
-
-/// `pull` IS THE ONE READ THAT ADMITS `sse`, and the stub must say so with its STATUS.
-///
-/// [[core.lumen#Transport]] is normative: "`transport` is a parameter of `pull` only". The other
-/// half — `enumerate`, `revisions` and `export` do not read it — is covered by
-/// `the_transport_is_read_only_by_pull`.
-///
-/// WITHOUT THIS CASE THAT COVERAGE IS HALF A STORY. A binding that ignored `transport` on EVERY op
-/// passes that case, because it never asks the one op where the header is read. Only this proves
-/// `pull` reads it.
-///
-/// WHAT THIS CASE PINS IS CURRENT BEHAVIOUR, AND CURRENT BEHAVIOUR IS WRONG. Read this before
-/// citing it: the `501` below is a regression pin on a frozen wire, not a conformant answer.
-///
-/// The first version of this comment weighed three outcomes and chose `501` as "the honest stub",
-/// rejecting `400 invalid-parameter` as "the SNAPSHOT answer, applied to the op the spec exempts by
-/// name". That rejection was right about the route and wrong about the destination. There is a
-/// SECOND route to `400` that it never considered, and it is the one that applies:
-///
-///   - [[core.lumen#PullCaps]] (main) carries `sse: bool`, `jsonl: bool`, `filter` and
-///     `selector`. So `sse` is IN `pull`'s capability vocabulary -- not an exemption from a
-///     snapshot rule, a capability this op advertises.
-///   - `InMemScope` advertises `PullCaps { sse: false, jsonl: false, .. }`.
-///   - D.8's 400 row (core.lumen#d8-400): "in an operation's vocabulary and advertised false is a decline it can
-///     state, outside its vocabulary is malformed. Both `malformed-request` and `invalid-parameter`
-///     resolve here" -- at `400`.
-///
-/// So an advertised-false transport is a STATABLE DECLINE: `400 invalid-parameter`. That is the
-/// same reasoning the spec owner ruled for `ExportCaps.selector`, and she extended it in the same
-/// breath to "`get`/`list`/`pull`'s selector-false by the shared register rule". `PullCaps.sse`
-/// needs no new ruling and, unlike `ExportCaps.selector`, it already exists on main.
-///
-/// I rejected `400` because of a reason I imagined for it rather than the reason that applied.
-///
-/// AND THE BINDING HAS IT INVERTED, which is the tell this is a defect and not a choice. In
-/// `do_pull`'s one `match`: an UNKNOWN token (out of vocabulary) answers `400 invalid-parameter`,
-/// while `jsonl` and `sse` (in vocabulary, advertised false) answer `501`. D.8 puts the statable
-/// decline at `400` and the out-of-vocabulary input at malformed -- so the harsher, undeclared
-/// status is going to the two cases with the gentler answer, and both arms are wrong in opposite
-/// directions. The `jsonl` arm carries the same defect for the same reason.
-///
-/// CLAIMS NO ROW: `501` is not among `pull`'s declared faults (`[400,404,405,410]`), and on the
-/// correct answer it would claim `op/pull/fault/400`, which is already covered.
-/// NOT FIXED HERE: the core wire is frozen at 0.2.3-rc1 and this changes two arms of a live
-/// response. CLOSES WHEN: post-freeze, both arms answer `400 invalid-parameter` and this case
-/// asserts that instead. The separate question of whether `501` is declared per-op or
-/// protocol-wide survives for the paths where `501` is still right -- see
-/// `http_problem_codes::HTTP_CODES_WITHOUT_A_REGISTER_ENTRY`, entry `not-implemented` (b).
-async fn pull_is_the_one_read_that_admits_sse(
-    r: &RemoteScope,
-    host: &str,
-) -> Result<Vec<SurfaceId>, String> {
-    seed_channel(r, "ch-sse", "duplex", serde_json::json!({})).await?;
-    let fmt = |v: &str| vec![("transport".to_string(), v.to_string())];
-
-    // The CODE is pinned alongside the status: `501` alone would not tell "this transport is
-    // declined" from any other unimplemented thing on the same path.
-    let (status, code) = raw_problem(host, "GET", "/ch-sse/-/pull", fmt("sse"), b"").await?;
-    match (status, code.as_str()) {
-        (501, "not-implemented") => {}
-        (200, _) => {
-            return Err("`pull` with `transport: sse` answered 200 — the caller asked for a live \
-                        stream and was served a window. That is the silent substitution the \
-                        `transport` header exists to prevent, and it is invisible to a client that \
-                        trusts the status."
-                .into())
-        }
-        (400, c) => {
-            return Err(format!(
-                "`pull` with `transport: sse` answered 400 / `{c}`, which is the SNAPSHOT answer. \
-                 [[core.lumen#Transport]] exempts `pull` by name — sse is valid ONLY on a live \
-                 source — and a uniform transport refusal over every read produces exactly this."
-            ))
-        }
-        (s, c) => {
-            return Err(format!(
-                "`pull` with `transport: sse` answered {s} / `{c}`; expected 501 `not-implemented`. \
-                 See this case's note on whether 501 is declared per-op."
-            ))
-        }
-    }
-
-    // THE DISCRIMINATOR. Without it the arm above also passes for a `pull` that is broken for every
-    // `transport`, and then the refusal says nothing about the transport.
-    for ok in ["page", ""] {
-        let h = if ok.is_empty() { Vec::new() } else { fmt(ok) };
-        let st = raw_status(host, "GET", "/ch-sse/-/pull", h, b"").await?;
-        if st != 200 {
-            return Err(format!(
-                "`pull` with transport {:?} answered {st}, so the `sse` refusal above says nothing \
-                 about the transport — this op declines every `transport`",
-                if ok.is_empty() { "absent" } else { ok }
-            ));
-        }
-    }
-
-    Ok(Vec::new())
-}
 
 
 // ---- the capability duals, against a subject that advertises a BOUND ---------------------------
@@ -5426,7 +4640,7 @@ fn tier1_gate() {
 async fn tier1_gate_inner() {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind loopback");
     let addr = listener.local_addr().expect("local addr").to_string();
-    let server = Server::new(InMemScope::new("gate"));
+    let server = Server::new(InMemScope::new("gate").retaining(2)).with_snapshot_capacity(2);
 
     // A SECOND SUBJECT, because three declared rows are unreachable against the first. The
     // permissive reference advertises every guard as supported, so a `limit-exceeded` has nothing
@@ -5703,7 +4917,7 @@ async fn every_required_caps_field_is_advertised(r: &RemoteScope) -> Result<Vec<
 // parenthetical. I nearly reported it as a self-contradicting spec, which it is not.
 //
 // The ruling as implemented: `limit-exceeded` (422) is a request exceeding a STATIC CAPABILITY
-// BOUND, fixed by SHRINKING -- stated on main at core.lumen#push, :1552, :2082 and :2103-2106. An
+// BOUND, fixed by SHRINKING -- stated on main at legacy push, :1552, :2082 and :2103-2106. An
 // advertised-false BOOLEAN option on an offered primitive is 400 `invalid-parameter`; a primitive
 // absent is 405 `capability-not-supported`. The three are disjoint.
 //
@@ -6364,22 +5578,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
         every_emittable_problem_code_is_registered(&addr),
     )
     .await;
-    record(
-        "pull/404 absent channel",
-        &mut covered,
-        &mut failures,
-        &mut ran_ok,
-        pull_of_an_absent_channel_404(&remote, &addr),
-    )
-    .await;
-    record(
-        "transport is read only by pull",
-        &mut covered,
-        &mut failures,
-        &mut ran_ok,
-        the_transport_is_read_only_by_pull(&remote, &addr),
-    )
-    .await;
+
     record(
         "enumerate sort honored + bad-field 400",
         &mut covered,
@@ -6396,71 +5595,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
         the_create_input_is_closed_and_retired_diverges(&addr),
     )
     .await;
-    record("channel round trip", &mut covered, &mut failures, &mut ran_ok, a_duplex_channel_round_trips(&remote)).await;
-    record(
-        "pull/405 sink",
-        &mut covered,
-        &mut failures,
-        &mut ran_ok,
-        pull_on_a_sink_is_not_pullable_405(&remote, &addr),
-    )
-    .await;
-    record(
-        "push/405 source",
-        &mut covered,
-        &mut failures,
-        &mut ran_ok,
-        push_on_a_source_is_not_pushable_405(&remote, &addr),
-    )
-    .await;
-    record(
-        "pull/410 retention floor",
-        &mut covered,
-        &mut failures,
-        &mut ran_ok,
-        a_cursor_below_the_retention_floor_expires_410(&remote, &addr),
-    )
-    .await;
-    record(
-        "push/400 maxBatch",
-        &mut covered,
-        &mut failures,
-        &mut ran_ok,
-        a_batch_over_max_batch_is_limit_exceeded_400(&remote, &addr),
-    )
-    .await;
-    record(
-        "push/409 terminal channel",
-        &mut covered,
-        &mut failures,
-        &mut ran_ok,
-        push_to_a_terminal_channel_409(&remote, &addr),
-    )
-    .await;
-    record(
-        "pull/400 invalid limit",
-        &mut covered,
-        &mut failures,
-        &mut ran_ok,
-        pull_with_an_invalid_limit_400(&remote, &addr),
-    )
-    .await;
-    record(
-        "pull/400 both after+from (mutually exclusive resume)",
-        &mut covered,
-        &mut failures,
-        &mut ran_ok,
-        pull_both_resume_points_are_mutually_exclusive_400(&remote, &addr),
-    )
-    .await;
-    record(
-        "pull transport=sse (the one legal sse read)",
-        &mut covered,
-        &mut failures,
-        &mut ran_ok,
-        pull_is_the_one_read_that_admits_sse(&remote, &addr),
-    )
-    .await;
+    record("changes + negotiation", &mut covered, &mut failures, &mut ran_ok, changes_and_negotiation(&remote, &addr)).await;
     record(
         "every spec-required caps field is advertised",
         &mut covered,
@@ -6882,11 +6017,11 @@ async fn the_typed_client_requests_every_operation_at_its_declared_path_inner() 
 
     let id = Id(bdp_gate::PATH_WITNESS_ID.into());
     let rid = ResourceId::head(Scope::This, id.clone());
-    let events = vec![PushEvent { ordinal: None, body: RawJson(Bytes::from_static(br#"{"n":1}"#)) }];
+
     // A WHOLE export stream: the client refuses an unterminated one before sending, which would
     // record no path for `import` at all.
     let stream = vec![
-        ExportRecord::Begin(bdp_primitives::ExportBegin { cursor: Cursor(Bytes::from_static(b"c")) }),
+        ExportRecord::Begin(bdp_primitives::ExportBegin { scope: None, change_ordinal: None, cursor: Cursor(Bytes::from_static(b"c")) }),
         ExportRecord::End(bdp_primitives::ExportEnd { count: 0 }),
     ];
 
@@ -6909,8 +6044,7 @@ async fn the_typed_client_requests_every_operation_at_its_declared_path_inner() 
     drive!("enumerate", r.list(&no_filter, &[], Page::default()));
     drive!("export", r.export(&no_filter, None, false, Page::default()));
     drive!("import", r.import(&stream, ImportStrategy::SetCurrent));
-    drive!("pull", r.pull(&rid, Page::default(), None, None));
-    drive!("push", r.push(&rid, &events));
+    drive!("changes", r.change_log(None));
     drive!("revisions", r.revisions(&rid, None, Page::default()));
     drive!("call", r.call(&rid, Request(RawJson(Bytes::from_static(b"{}"))), CallMode::Sync));
 
@@ -6943,8 +6077,8 @@ async fn the_typed_client_requests_every_operation_at_its_declared_path_inner() 
     let de_fenced: Vec<(&str, String, String)> = recorded
         .iter()
         .map(|(op, m, t)| {
-            if *op == "pull" {
-                ("pull", m.clone(), format!("/{}", bdp_gate::PATH_WITNESS_ID))
+            if *op == "revisions" {
+                ("revisions", m.clone(), format!("/{}", bdp_gate::PATH_WITNESS_ID))
             } else {
                 (*op, m.clone(), t.clone())
             }
@@ -6952,17 +6086,17 @@ async fn the_typed_client_requests_every_operation_at_its_declared_path_inner() 
         .collect();
     let reds = client_path_divergences(&de_fenced);
     assert!(
-        reds.iter().any(|d| d.contains("`pull`") && d.contains("/-/pull")),
-        "a client sending `pull` at the bare resource path must red, naming pull and the declared \
+        reds.iter().any(|d| d.contains("`revisions`") && d.contains("/-/revisions")),
+        "a client sending `revisions` at the bare resource path must red, naming revisions and the declared \
          path; got {reds:?}"
     );
 
     let dropped: Vec<(&str, String, String)> =
-        recorded.iter().filter(|(op, _, _)| *op != "push").cloned().collect();
+        recorded.iter().filter(|(op, _, _)| *op != "changes").cloned().collect();
     assert!(
         client_path_divergences(&dropped)
             .iter()
-            .any(|d| d.contains("`push`") && d.contains("UNMEASURED")),
+            .any(|d| d.contains("`changes`") && d.contains("UNMEASURED")),
         "an operation no recording covers must be reported unmeasured, never passed over in silence"
     );
 }

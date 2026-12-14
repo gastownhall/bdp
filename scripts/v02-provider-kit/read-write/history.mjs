@@ -5,7 +5,7 @@ import { Violation, applicableIf, requireThat } from "./errors.mjs";
 import { idPath, mediaType, parseJsonl, stringifyJson } from "./http.mjs";
 import * as shape from "./contract.mjs";
 import { W, unchanged } from "./writes.mjs";
-import { PULL } from "./context.mjs";
+import { CHANGES } from "./context.mjs";
 
 const BAD = ["malformed-request", "invalid-parameter", "validation-failed"];
 const esc = (k) => k.replaceAll("~", "~0").replaceAll("/", "~1");
@@ -145,7 +145,7 @@ export async function exportLines(ctx, query, headers = {}) {
   const end = lines.at(-1);
   shape.closedRecord(
     begin,
-    ["kind", "scope", "cursor", "filtered", "projected"],
+    ["kind", "scope", "cursor", "changeOrdinal", "filtered", "projected"],
     ["kind", "scope", "cursor"],
     "ExportBegin",
   );
@@ -190,13 +190,11 @@ export const historyObligations = [
     id: "core.versions.history",
     needs: W,
     title:
-      "/{id}/-/revisions opens a channel of every revision once, in commit order, chained by previousRevision; JSON only; its channel refuses from",
+      "/{id}/-/revisions returns every revision once, in commit order, chained by previousRevision; JSON only",
     cites: [
       "core.lumen.md#revisions revisions",
       "core.lumen.md#rep rep (a tombstone appears in revisions)",
       "core.lumen.md#Provenance Provenance.previousRevision",
-      "core.lumen.md#Transport Transport (the first answer of revisions is JSON only: jsonl faults 400)",
-      "core.lumen.md#ReadRequest ReadRequest (from on a pull of a channel revisions opened: 400 invalid-parameter)",
       "core.lumen.md#Page Page (the end of a finite sequence carries no cursor)",
     ],
     run: async (ctx) => {
@@ -221,33 +219,6 @@ export const historyObligations = [
         ),
         "Paging revisions with limit=1 does not yield the same sequence",
       );
-      // `revisions` takes no `transport` (only `pull` does): one sent is not read, and the answer
-      // is still a JSON Page (core.lumen.md#Transport).
-      ctx.json(
-        await ctx.request("GET", `${idPath(seq.id)}/-/revisions`, {
-          headers: { transport: "jsonl" },
-          query: { limit: "1" },
-        }),
-        200,
-        "revisions with transport jsonl",
-      );
-      // `revisions` takes no position; the channel it opens is resumed only by `after`. A
-      // `limit` of 0 opens it (that answer's shape is core.versions.window's to check).
-      const opened = ctx.json(
-        await ctx.request("GET", `${idPath(seq.id)}/-/revisions`, { query: { limit: "0" } }),
-        200,
-        "revisions with limit 0",
-      );
-      shape.page(opened, "revisions Page", { opening: true });
-      if (opened.channel !== undefined)
-        ctx.fault(
-          await ctx.request("GET", `${idPath(opened.channel.id)}/-/pull`, {
-            query: { from: "1" },
-          }),
-          400,
-          "invalid-parameter",
-          "pull of a revisions channel with from",
-        );
       ctx.fault(
         await ctx.request("GET", `${idPath(ctx.fresh("never"))}/-/revisions`),
         404,
@@ -487,16 +458,16 @@ export const historyObligations = [
     title:
       "The changefeed carries exactly one event per committed write, in order, and none for a refused or no-change write",
     cites: [
-      "core.lumen.md#§3.2 (the changefeed at /sys/changes)",
+      "core.lumen.md#§3.2 (the changefeed at /-/changes)",
       "core.lumen.md#ChangeEvent ChangeEvent (one event per resource per commit; none for failed or no-change)",
       "core.lumen.md#§3.2 (kind = the arm lowercased)",
       "core.lumen.md#Created Created, Updated, Deleted",
       "core.lumen.md#put put (no-change: no event)",
       "core.lumen.md#§4 guarantee 9 (a durable change record per resource per commit)",
-      "core.lumen.md#§4 guarantee 11 (where pull is offered, the changefeed carries every commit)",
+      "core.lumen.md#§4 guarantee 11 (where changes is offered, the changefeed carries every commit)",
     ],
     run: async (ctx) => {
-      const start = await ctx.headCursor();
+      const start = await ctx.headOrdinal();
       const b1 = ctx.body(ctx.text("feed-1"));
       const created = await ctx.create("feed", b1);
       const r2 = ctx.okRef(
@@ -529,7 +500,7 @@ export const historyObligations = [
           "dry-run delete",
         );
       const d = ctx.json(await ctx.delete(created.id), 200, "delete");
-      const { events } = await ctx.pullToHead(start);
+      const { events } = await ctx.changes(start);
       for (let i = 1; i < events.length; i++)
         requireThat(
           events[i].ordinal > events[i - 1].ordinal,
@@ -568,16 +539,10 @@ export const historyObligations = [
   {
     id: "core.feed.resume",
     needs: W,
-    title:
-      "Changefeed cursors resume exactly after their last item; limit windows the page; a malformed cursor is 400",
-    cites: [
-      "core.lumen.md#Cursor Cursor",
-      "core.lumen.md#§2.2 (cursor resumes AFTER its last item)",
-      "core.lumen.md#ReadRequest ReadRequest (honor after, limit; 400 on a malformed value)",
-      "core.lumen.md#Page Page (a live source always carries a cursor)",
-    ],
+    title: "Changes resume after the last ordinal, honor limit and reject a malformed position",
+    cites: ["core.lumen.md#changes (exclusive position and limit)"],
     run: async (ctx) => {
-      const start = await ctx.headCursor();
+      const start = await ctx.headOrdinal();
       const created = await ctx.create("resume", ctx.body(ctx.text("resume-1")));
       ctx.okRef(await ctx.put(created.id, ctx.writeBody(ctx.body(ctx.text("resume-2")))), "put");
       ctx.okRef(
@@ -590,24 +555,18 @@ export const historyObligations = [
         ]),
         "patch",
       );
-      const { events: whole } = await ctx.pullToHead(start);
+      const { events: whole } = await ctx.changes(start);
       requireThat(whole.length >= 3, "The changefeed did not carry the three writes");
       const one = [];
-      const cursors = [];
+      const ordinals = [];
       let cursor = start;
       for (let n = 0; n < whole.length + 2; n++) {
-        const p = ctx.json(
-          await ctx.request("GET", PULL, { query: { after: cursor, limit: "1" } }),
-          200,
-          "pull with limit=1",
-        );
-        shape.page(p, "changefeed Page");
-        requireThat(p.items.length <= 1, `pull with limit=1 returned ${p.items.length} items`);
-        requireThat(typeof p.cursor === "string", "A changefeed page must carry a cursor");
-        one.push(...p.items);
-        cursors.push(p.cursor);
-        if (p.head === true || one.length >= whole.length) break;
-        cursor = p.cursor;
+        const { events, position } = await ctx.changes(cursor, { limit: 1 });
+        requireThat(events.length === 1, "changes with limit one did not return one event");
+        one.push(...events);
+        ordinals.push(position);
+        if (one.length >= whole.length) break;
+        cursor = position;
       }
       requireThat(
         isDeepStrictEqual(
@@ -616,62 +575,19 @@ export const historyObligations = [
         ),
         "Walking the feed one event at a time does not yield the same events",
       );
-      const tail = await ctx.pullToHead(cursors[0]);
+      const tail = await ctx.changes(ordinals[0]);
       requireThat(
         tail.events[0]?.ordinal === whole[1].ordinal,
-        "Resuming from a cursor does not continue exactly after its last event",
+        "Resuming from an ordinal does not continue exactly after its last event",
       );
       ctx.fault(
-        await ctx.request("GET", PULL, { query: { after: "conformance-not-a-cursor" } }),
+        await ctx.request("GET", CHANGES, {
+          headers: { Accept: "application/jsonl" },
+          query: { after: "conformance-not-a-cursor" },
+        }),
         400,
         BAD,
-        "pull with a malformed cursor",
-      );
-    },
-  },
-  {
-    id: "core.feed.from",
-    needs: W,
-    title:
-      "from starts the changefeed at an ordinal; with after it is malformed; an enumerate channel refuses it",
-    cites: [
-      "core.lumen.md#ReadRequest ReadRequest (after xor from; a pull of a channel enumerate opened refuses from 400 invalid-parameter)",
-      "core.lumen.md#ReadRequest ReadRequest.from (start at a known ordinal)",
-    ],
-    run: async (ctx) => {
-      const start = await ctx.headCursor();
-      const created = await ctx.create("from", ctx.body(ctx.text("from")));
-      const { events } = await ctx.pullToHead(start);
-      const mine = events.find((e) => e.subject?.id === created.id);
-      requireThat(mine, "The create is not on the changefeed");
-      const p = ctx.json(
-        await ctx.request("GET", PULL, { query: { from: String(mine.ordinal) } }),
-        200,
-        "pull with from",
-      );
-      shape.page(p, "changefeed Page");
-      requireThat(
-        p.items[0]?.ordinal === mine.ordinal,
-        `pull from=${mine.ordinal} starts at ${p.items[0]?.ordinal}, not at that ordinal`,
-      );
-      ctx.fault(
-        await ctx.request("GET", PULL, { query: { from: String(mine.ordinal), after: start } }),
-        400,
-        BAD,
-        "pull with both after and from",
-      );
-      const opened = ctx.json(
-        await ctx.request("GET", "-/enumerate", { query: { limit: "0" } }),
-        200,
-        "enumerate with limit 0",
-      );
-      shape.page(opened, "enumerate Page", { opening: true });
-      requireThat(opened.channel !== undefined, "enumerate with limit 0 must name its channel");
-      ctx.fault(
-        await ctx.request("GET", `${idPath(opened.channel.id)}/-/pull`, { query: { from: "1" } }),
-        400,
-        "invalid-parameter",
-        "pull of an enumerate channel with from",
+        "changes with a malformed ordinal",
       );
     },
   },
@@ -791,12 +707,11 @@ export const historyObligations = [
     id: "core.export.revisions",
     needs: W,
     title:
-      "export ?revisions=true is a whole jsonl backup with every revision in commit order; it refuses where, select and from, and ignores a sent transport",
+      "export ?revisions=true is a whole jsonl backup with every revision in commit order; it refuses where and select",
     cites: [
       "core.lumen.md#export export (revisions emits every revision in order; refuses where/select; jsonl only)",
       "core.lumen.md#ExportRecord ExportRecord, ExportBegin, ExportEnd",
       "core.lumen.md#ExportCaps ExportCaps.revisions",
-      "core.lumen.md#ReadRequest ReadRequest (from refused 400 invalid-parameter)",
     ],
     run: async (ctx) => {
       if (!ctx.caps.core.export.revisions) {
@@ -835,31 +750,17 @@ export const historyObligations = [
         BAD,
         "a revisions export with select",
       );
-      // `export` takes no `transport` (only `pull` does): one sent is not read, and the answer is
-      // still `jsonl` (core.lumen.md#Transport).
-      const unread = await ctx.request("GET", "-/export", { headers: { transport: "page" } });
-      requireThat(unread.status === 200, `export with transport page answered ${unread.status}`);
-      requireThat(
-        mediaType(unread) === "application/jsonl",
-        "export with transport page must still answer application/jsonl",
-      );
-      ctx.fault(
-        await ctx.request("GET", "-/export", { query: { from: "1" } }),
-        400,
-        "invalid-parameter",
-        "export with from",
-      );
     },
   },
   {
     id: "core.export.current",
     needs: W,
     title:
-      "A current-state export carries each resource at its current revision; a where marks it filtered; its cursor resumes the feed",
+      "A current-state export carries each resource at its current revision; a where marks it filtered; its changeOrdinal resumes the feed",
     cites: [
       "core.lumen.md#ExportBegin ExportBegin (filtered marks a where, projected a select)",
       "core.lumen.md#export export",
-      "core.lumen.md#ExportBegin ExportBegin.cursor (where a consumer resumes the changefeed)",
+      "core.lumen.md#ExportBegin ExportBegin.changeOrdinal (where a consumer resumes the changefeed)",
       "core.lumen.md#§4 guarantee 12",
     ],
     run: async (ctx) => {
@@ -890,12 +791,18 @@ export const historyObligations = [
         filtered.records.length === 1 && filtered.records[0].id.id === created.id,
         "export where did not select exactly the matching resource",
       );
-      const p = ctx.json(
-        await ctx.request("GET", PULL, { query: { after: whole.begin.cursor } }),
-        200,
-        "pull from the export cursor",
+      const position = whole.begin.changeOrdinal;
+      requireThat(
+        (Number.isInteger(position) || typeof position === "bigint") && position >= 0,
+        "ExportBegin must carry changeOrdinal",
       );
-      shape.page(p, "changefeed Page");
+      const later = await ctx.create("post-export", ctx.body(ctx.text("post-export")));
+      const { events } = await ctx.changes(position);
+      requireThat(
+        !events.some((e) => e.subject?.id === created.id) &&
+          events.some((e) => e.subject?.id === later.id),
+        "Export changeOrdinal did not identify the snapshot boundary",
+      );
     },
   },
   {
@@ -1043,7 +950,7 @@ export const historyObligations = [
         body: ctx.body(ctx.text(text)),
       });
       const lines = [
-        { kind: "export-begin", scope: ctx.http.base.href, cursor: await ctx.headCursor() },
+        await ctx.syntheticBegin(),
         record(spent.id, "import-onto-spent"),
         record(fresh, "import-fresh"),
         { kind: "export-end", count: 2 },
@@ -1245,7 +1152,7 @@ export const historyObligations = [
       const before = await ctx.read(keep.id);
       const incoming = ctx.fresh("import-other");
       const lines = [
-        { kind: "export-begin", scope: ctx.http.base.href, cursor: await ctx.headCursor() },
+        await ctx.syntheticBegin(),
         importRecord(ctx, incoming, "import-other"),
         { kind: "export-end", count: 1 },
       ];
@@ -1276,10 +1183,7 @@ export const historyObligations = [
       );
       const [a, b] = [ctx.fresh("import-chunk-a"), ctx.fresh("import-chunk-b")];
       const importId = ctx.fresh("import-session");
-      const first = [
-        { kind: "export-begin", scope: ctx.http.base.href, cursor: await ctx.headCursor() },
-        importRecord(ctx, a, "import-chunk-a"),
-      ];
+      const first = [await ctx.syntheticBegin(), importRecord(ctx, a, "import-chunk-a")];
       const ack1 = ctx.json(
         await sendImport(ctx, first, { importId }),
         200,
@@ -1552,12 +1456,12 @@ export const historyObligations = [
         "resource-erased",
         "put on a deleted id without revive",
       );
-      const start = await ctx.headCursor();
+      const start = await ctx.headOrdinal();
       const ref = ctx.okRef(
         await ctx.put(created.id, again, { query: { revive: "true" } }),
         "put with revive",
       );
-      const { events } = await ctx.pullToHead(start);
+      const { events } = await ctx.changes(start);
       const revived = events.filter((e) => e.subject?.id === created.id);
       requireThat(
         revived.length === 1 && revived[0].kind === "created" && revived[0].subject.rev === ref.rev,

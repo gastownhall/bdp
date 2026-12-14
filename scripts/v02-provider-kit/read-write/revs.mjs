@@ -1,6 +1,6 @@
 // Every resource of a versioned scope carries a `rev`: not only the resources the profile writes,
-// but every one the scope serves, whatever its StorageClass (the capabilities, the changefeed's
-// channel, anything the service computes). The read-only profile holds every inventoried resource
+// but every one the scope serves, whatever its StorageClass (the capabilities,
+// anything the service computes). The read-only profile holds every inventoried resource
 // to `id.rev` on a versioned scope; this holds a read/write scope to the same, so a scope whose
 // intrinsic resources carry none cannot pass one profile and fail the other.
 //
@@ -12,16 +12,15 @@ import { requireThat } from "./errors.mjs";
 import * as shape from "./contract.mjs";
 import { idPath } from "./http.mjs";
 
-// The channel is read as a resource here, so its descriptor must be served (core.feed.channel).
-const D = ["core.discovery", "core.discovery.versioned", "core.feed.channel"];
+const D = ["core.discovery", "core.discovery.versioned"];
 // A revision no resource is at: Rev is opaque (core.lumen.md#Rev), so this only has to be one
 // the scope never minted.
 const NEVER = "bdp-conformance-no-such-revision";
 // Resources a scope need not list but every versioned scope serves.
-const WELL_KNOWN = ["sys/capabilities", "sys/changes"];
+const WELL_KNOWN = ["sys/capabilities"];
 
-// The resources a reader of the whole scope meets: every one it lists, then the capabilities and
-// the channel. The first of each type listed stands for its type in the point reads. Read once a run.
+// The resources a reader of the whole scope meets: every one it lists, then the capabilities.
+// The first of each type listed stands for its type in the point reads. Read once a run.
 const inventory = (ctx) => (ctx.revInventory ??= take(ctx));
 async function take(ctx) {
   const created = await ctx.create("rev", ctx.body(ctx.text("rev")));
@@ -42,7 +41,7 @@ export const revisionObligations = [
     id: "core.rev.every-resource",
     needs: D,
     title:
-      "Every resource of a versioned scope carries id.rev: each one listed, the capabilities, the channel, and a point read of each type",
+      "Every resource of a versioned scope carries id.rev: each one listed, the capabilities, and a point read of each type",
     cites: [
       "core.lumen.md#rep rep (on a representation id.rev is the resolved revision)",
       "core.lumen.md#StorageClass StorageClass (an Intrinsic resource carries a `rev` too, a content-derived validator; revisions are scope-wide)",

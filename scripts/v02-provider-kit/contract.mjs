@@ -249,7 +249,7 @@ export const conditionKinds = [
   "is-type",
   "not",
 ];
-export const writeCapabilities = ["create", "put", "patch", "delete", "import", "push"];
+export const writeCapabilities = ["create", "put", "patch", "delete", "import"];
 // Core 0.2.3's closed capability records (core.lumen.md#§3.3): for each primitive, its members
 // and their kinds. A member ending in `?` is optional; every other member is required.
 const capabilityRecords = {
@@ -262,7 +262,7 @@ const capabilityRecords = {
     "matchModes?": "matchModes",
     "maxLimit?": "bound",
   }, // core.lumen.md#EnumerateCaps
-  pull: { sse: "bool", jsonl: "bool", filter: "bool", selector: "bool" }, // core.lumen.md#PullCaps
+  changes: { sse: "bool" }, // core.lumen.md#ChangesCaps
   create: { serverAllocatesId: "bool", clientProposedId: "bool", idempotencyKey: "bool" }, // core.lumen.md#CreateCaps
   put: { ifRevision: "bool", ifAbsent: "bool", precondition: "bool", revive: "bool" }, // core.lumen.md#PutCaps
   patch: { ifRevision: "bool", precondition: "bool" }, // core.lumen.md#PatchCaps
@@ -276,7 +276,7 @@ const capabilityRecords = {
   revisions: { selector: "bool" }, // core.lumen.md#RevisionsCaps
   export: { revisions: "bool", selector: "bool" }, // core.lumen.md#ExportCaps
   import: { historyRestore: "bool", "window?": "bound" }, // core.lumen.md#ImportCaps
-  push: { "maxBatch?": "bound", "window?": "bound" }, // core.lumen.md#PushCaps
+
   call: {}, // core.lumen.md#CallCaps
 };
 export function capabilities(value) {
@@ -369,29 +369,11 @@ export function capabilities(value) {
   if (value.packs !== undefined) requireThat(object(value.packs), "Packs must be a record");
   return value;
 }
-// core.lumen.md#Page. A window of a FINITE sequence (`enumerate`, `revisions`, the `pull` of a channel
-// they open) ends where it carries no `cursor`; an infinite one always carries one, with `head: true`
-// once caught up. `channel` appears only on a first answer (`opening`), naming the channel by its
-// `ref<Channel>`, which is a resource id (core.lumen.md#ref).
-export function page(value, { finite = false, opening = false } = {}) {
-  record(value, ["items", "cursor", "channel", "head"], ["items"]);
+// core.lumen.md#Page. The cursor is omitted at completion.
+export function page(value) {
+  record(value, ["items", "cursor"], ["items"]);
   requireThat(Array.isArray(value.items), "Page items must be an array");
-  if (value.head !== undefined) boolean(value.head);
-  if (value.cursor !== undefined && value.cursor !== null) string(value.cursor);
-  if (value.channel !== undefined) {
-    requireThat(opening, "Only a first answer names a channel");
-    reference(value.channel);
-  }
-  if (finite)
-    requireThat(
-      value.cursor !== null,
-      "The end of a finite sequence is an absent cursor, not null",
-    );
-  else
-    requireThat(
-      value.head === true || typeof value.cursor === "string",
-      "Nonterminal Page needs a continuation cursor",
-    );
+  if (value.cursor !== undefined) string(value.cursor);
 }
 export function problem(value, status) {
   record(
@@ -411,7 +393,7 @@ export function problem(value, status) {
   if (value.detail !== undefined) string(value.detail);
   if (value.instance !== undefined) uri(value.instance);
 }
-export function reply(value, status = 200) {
+export function reply(value, status = 200, { streamed = false } = {}) {
   record(
     value,
     ["outcome", "cause", "callId", "transaction", "metadata"],
@@ -428,17 +410,29 @@ export function reply(value, status = 200) {
     requireThat(status === 200 && Object.hasOwn(value.outcome, "value"), "Invalid success outcome");
   if (value.outcome.kind === "failure")
     requireThat(
-      status === 409 && Object.hasOwn(value.outcome, "error"),
+      status === (streamed ? 200 : 409) && Object.hasOwn(value.outcome, "error"),
       "Invalid domain failure outcome",
     );
-  if (value.outcome.kind === "fault") problem(value.outcome.problem, status);
+  // A late fault arrives after 200 has started delivery (core.lumen.md#call).
+  if (value.outcome.kind === "fault") {
+    problem(value.outcome.problem, streamed ? value.outcome.problem?.status : status);
+    if (streamed)
+      requireThat(
+        value.outcome.problem.status >= 400 && value.outcome.problem.status < 600,
+        "Invalid late fault status",
+      );
+  }
+  if (value.outcome.kind === "canceled" && value.outcome.reason !== undefined)
+    string(value.outcome.reason);
+  if (streamed && value.outcome.kind === "success")
+    requireThat(value.outcome.value === null, "Stream success must carry null");
   if (value.transaction !== undefined) string(value.transaction);
   if (value.metadata !== undefined)
     requireThat(object(value.metadata), "Reply metadata must be a record");
 }
 // The fixed type paths the core authority gives a package's member kinds (core.lumen.md#Authority): no
 // `core/` prefix, and a relationship type beneath `beadtype`.
-export const memberTypes = ["beadtype", "beadtype/relationship-type", "operation", "channel"];
+export const memberTypes = ["beadtype", "beadtype/relationship-type", "operation"];
 const memberIdentity = ["packageAuthority", "memberName", "about"];
 // The annotations Core gives a declaration (#881): `about` is Markdown text, `metadata` an open
 // Metadata object (core.lumen.md#Metadata).
@@ -466,7 +460,7 @@ export function descriptor(value) {
     }
   }
   if (memberTypes.includes(kind)) {
-    // PackageMember (core.lumen.md#PackageMember), the identity a BeadType, an Operation and a Channel
+    // PackageMember (core.lumen.md#PackageMember), the identity a BeadType and an Operation
     // share: `memberName`, and `packageAuthority` where the member's authority is not the
     // document's own.
     requireThat(object(body), "A package member's body must be a record");
@@ -529,13 +523,27 @@ export function descriptor(value) {
     // Operation (core.lumen.md#Operation). Main dropped its `implementation` carrier (core.lumen.md#call).
     record(
       body,
-      [...memberIdentity, "signature", "pure", "safe", "idempotent", "atomic"],
+      [...memberIdentity, "signature", "produces", "pure", "safe", "idempotent", "atomic"],
       ["memberName", "signature"],
     );
     for (const k of ["pure", "safe", "idempotent", "atomic"])
       if (body[k] !== undefined) boolean(body[k]);
     requireThat(!(body.pure === true && body.safe === false), "Contradictory pure/safe guarantees");
     record(body.signature, ["parameters", "success", "failure", "returns", "creates"]);
+    if (body.produces !== undefined) {
+      const formats = body.produces;
+      requireThat(
+        Array.isArray(formats) &&
+          formats.length > 0 &&
+          new Set(formats).size === formats.length &&
+          formats.every((f) => ["json", "jsonl", "sse"].includes(f)),
+        "Invalid operation response formats",
+      );
+      requireThat(
+        formats.every((f) => f === "json") || body.signature.success?.kind === "array",
+        "Only a top-level array success can stream",
+      );
+    }
     if (body.signature.returns !== undefined) {
       record(body.signature.returns, ["about", "metadata"]);
       annotations(body.signature.returns, "The return clause");
@@ -558,41 +566,6 @@ export function descriptor(value) {
         "Duplicate parameter declaration",
       );
     }
-  }
-  if (kind === "channel") {
-    // Channel (core.lumen.md#Channel).
-    record(
-      body,
-      [...memberIdentity, "pushSchema", "pullSchema", "direction", "retention", "cardinality"],
-      ["memberName", "direction", "retention", "cardinality"],
-    );
-    requireThat(["source", "sink", "duplex"].includes(body.direction), "Invalid channel direction");
-    requireThat(["single", "broadcast"].includes(body.cardinality), "Invalid channel cardinality");
-    const push = body.pushSchema != null,
-      pull = body.pullSchema != null;
-    if (push) beadSchema(body.pushSchema);
-    if (pull) beadSchema(body.pullSchema);
-    requireThat(
-      body.direction === "source"
-        ? pull && !push
-        : body.direction === "sink"
-          ? push && !pull
-          : push && pull,
-      "Channel schemas disagree with its direction",
-    );
-    const retention = (r) => {
-      requireThat(object(r), "Retention must be tagged");
-      if (r.kind === "forever") record(r, ["kind"], ["kind"]);
-      else if (r.kind === "window") {
-        record(r, ["kind", "by", "amount"], ["kind", "by", "amount"]);
-        requireThat(["time", "count", "size"].includes(r.by), "Invalid retention unit");
-        integer(r.amount);
-      } else if (r.kind === "compacted") {
-        record(r, ["kind", "window"], ["kind"]);
-        if (r.window !== undefined) retention(r.window);
-      } else requireThat(false, "Invalid retention arm");
-    };
-    retention(body.retention);
   }
 }
 export function serviceDescriptor(value, { linkHeader } = {}) {
@@ -638,6 +611,11 @@ export function serviceDescriptor(value, { linkHeader } = {}) {
   for (const k of ["serviceMeta", "serviceDoc", "changes"])
     if (value.links[k] !== undefined) uri(value.links[k]);
   // When advertised, the RFC 8631 floor relations resolve to their fixed well-known paths.
+  if (value.links.changes !== undefined)
+    requireThat(
+      new URL(value.links.changes).pathname.endsWith("/-/changes"),
+      "changes must point at /-/changes",
+    );
   if (value.links.serviceMeta !== undefined)
     requireThat(
       new URL(value.links.serviceMeta).pathname.endsWith("/sys/capabilities"),
@@ -663,8 +641,10 @@ export function changeEvent(value, revisionModel) {
     "callId",
     "calledBy",
   ];
-  integer(value.ordinal);
-  requireThat(value.ordinal >= 0, "Negative event ordinal");
+  requireThat(
+    (Number.isSafeInteger(value.ordinal) || typeof value.ordinal === "bigint") && value.ordinal > 0,
+    "Expected a positive event ordinal",
+  );
   timestamp(value.at);
   string(value.transaction);
   for (const k of ["cause", "causedBy", "callId", "calledBy"])
