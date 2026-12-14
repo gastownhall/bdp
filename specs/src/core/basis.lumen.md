@@ -784,7 +784,7 @@ events use the terminal event name `reply` and have no implicit reconnect.
 | `Authorization` | Request | Credentials for this service |
 | `If-None-Match`, `ETag` | Request, response | Conditional read and validator |
 | `Last-Event-ID` | Request | Resume a change subscription |
-| `BDP-Cursor` | Response | Opaque continuation for retained history |
+| `Link` | Response | Next history window (`rel="next"`) |
 | `Vary` | Response | Request headers affecting the representation |
 | `Cache-Control` | Response | Reuse policy |
 | `Retry-After` | Response | Suggested delay where retry is permitted |
@@ -869,7 +869,7 @@ For cross-origin clients, explicitly allow the request headers a supported
 read needs and expose response headers a reader needs for continuation.
 An origin policy cannot confer permission to read or invoke a resource.
 
-For allowed browser origins, answer preflight for the supported methods and necessary headers. Expose `BDP-Cursor` and `ETag` when used. Include `Origin` in `Vary` when the allowed origin varies. Never pair credentialed access with a wildcard origin.
+For allowed browser origins, answer preflight for the supported methods and necessary headers. Expose `Link` and `ETag` when used. Include `Origin` in `Vary` when the allowed origin varies. Never pair credentialed access with a wildcard origin.
 
 ## 4  Read intrinsics <a id="s4"></a>
 
@@ -881,7 +881,7 @@ Reject malformed controls with 400. Never silently restart a traversal.
 | Read | Value of `after` | What stays fixed |
 |---|---|---|
 | List | Full local ID | ID ordering only |
-| Revisions | Opaque cursor supplied by the service | History of one ID at the opening read |
+| Revisions | Opaque cursor from the next link | History of one ID at the opening read |
 | Changes | Decimal ordinal | Position in the scope log |
 
 All reads use the shared [HTTP rules](#s3). The signature identifies the logical result. An array on a streaming route describes item order and type without requiring the service to buffer the body.
@@ -1062,7 +1062,7 @@ first, including tombstones. A deleted ID still has history. Only
 the resource suffix is defined. No global ordering of revisions is
 needed for this read.
 
-The response body is an array in JSON or a series of JSONL items. A continuation, when needed, travels in a response header. The same body shape works for the first, intermediate and last windows.
+The response body is an array in JSON or a series of JSONL items. Neither format adds a continuation to the body.
 
 ```lumen!
 ---
@@ -1088,7 +1088,15 @@ type Cursor is string
 
 ###### [revisions-continuation] Preserve the opening snapshot
 
-Return revisions oldest first. Send `BDP-Cursor` exactly when another window remains. Resume at the same path with `after` set to its opaque value. A client MAY change the positive limit. Later writes MUST NOT change the traversal. Bind the cursor to the caller, scope, resource and snapshot.
+Return revisions oldest first. When another window remains, the service
+MUST send exactly one link with `rel="next"` in the HTTP `Link` header.
+Omit that relation on the final window. The target MUST identify the
+same resource’s revisions in the same scope, preserve any requested
+`limit` and set `after` to an opaque cursor bound to the caller, scope,
+resource and opening snapshot. Later writes MUST NOT change the traversal.
+
+Follow the link to continue. A client MAY change the positive `limit`
+without changing the cursor.
 
 ###### [revisions-refusal] Fail closed on a lost history position
 
@@ -1096,9 +1104,16 @@ Return 404 for an unknown resource, 400 for an invalid limit or a malformed or m
 
 #### Example
 
-A response to `GET /issues/42/-/revisions?limit=1` contains one
-representation and the header `BDP-Cursor: h7`. Continue with
-`GET /issues/42/-/revisions?after=h7`. An absent cursor ends the walk.
+For a scope mounted at `/stores/a/`, a response to
+`GET /stores/a/issues/42/-/revisions?limit=1` with more history
+contains one representation and this header.
+
+```text
+Link: </stores/a/issues/42/-/revisions?after=h7&limit=1>; rel="next"
+```
+
+Continue with `GET /stores/a/issues/42/-/revisions?after=h7&limit=1`.
+A complete response without a next link ends the walk.
 
 ### 4.5  Changes · `GET /-/changes` <a id="s4-5"></a>
 
