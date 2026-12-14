@@ -114,6 +114,7 @@ const broken = [
   ["freshSnapshot", "core.enumerate.continuation"],
   ["freshHistory", "core.versions.window"],
   ["changedSelection", "core.enumerate.continuation"],
+  ["requiresFilter", "core.enumerate.continuation"],
   ["wrongChangeOrdinal", "core.export.current"],
   ["jsonlIgnored", "core.feed.jsonl"],
   ["sseNotLive", "core.feed.sse"],

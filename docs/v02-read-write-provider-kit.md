@@ -48,7 +48,8 @@ read-only profile's (`scripts/v02-provider-kit/specification.mjs`), over exactly
   pinned at each one's current revision resolves to it, while a revision it never had is missing
   (404 or 410). The read-only profile holds inventoried resources to the same.
 - **Enumerate** returns JSON pages with `Cache-Control: no-store`. The kit repeats the original
-  selection with `after`, changes the page size and adds a matching resource between reads.
+  selection with `after`, then sends `after` alone. It also changes the page size and adds a
+  matching resource between reads.
   The original snapshot must yield each match once. A changed selection or nonpositive limit
   must fail with 400.
 - **The changefeed** at `GET /-/changes` delivers one event per committed write. The kit checks

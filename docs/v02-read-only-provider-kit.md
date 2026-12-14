@@ -176,7 +176,8 @@ numeric key is checked numerically whenever the inventory has one. `enumerate` t
 its order as `sort`, a `[SortKey]` (`core.lumen` `enumerate`), sent as URL-encoded JSON.
 
 `enumerate` and `revisions` resume at their original URLs. Each continuation
-repeats the selection and adds the preceding page's `cursor` as `after`.
+sends the preceding page's `cursor` as `after`. The cursor carries the selection,
+including the original sort, even when the next request omits it.
 The last page omits `cursor`. The `core.enumerate-continuation` check reconstructs
 the inventory and replays the same suffix with a different page size.
 A mismatched selection and nonpositive limits must fault with 400,

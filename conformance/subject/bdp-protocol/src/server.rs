@@ -585,7 +585,12 @@ impl<S: BdpScope> Server<S> {
             let Some(snapshot) = snapshots.iter().find(|s| s.serial == id) else {
                 return HttpResponse::json(410, problem_body(410, "cursor-expired", "snapshot no longer retained"));
             };
-            if snapshot.target != req.path || snapshot.selection != selection || pos == 0 || pos >= snapshot.values.len() {
+            // The frozen values already reflect the original selection and order.
+            // A client may omit the selection, but any repeat must match in full.
+            if snapshot.target != req.path
+                || (!selection.is_empty() && snapshot.selection != selection)
+                || pos == 0 || pos >= snapshot.values.len()
+            {
                 return invalid("cursor does not match this read");
             }
             (id, pos, &snapshot.values)
@@ -878,8 +883,7 @@ impl<S: BdpScope> Server<S> {
         // handed to the scope here and refused there when `RevisionsCaps.selector` is false. It was
         // dropped on this path before, answering a projected request with full representations.
         let selector = selector_from(req);
-        // A CHANNEL FACTORY, as `enumerate` is (core.lumen#revisions): every revision, oldest
-        // first, walked to the end of the store's own windows, then the first answer cut from it.
+        // Freeze all retained revisions, oldest first, before returning the first page.
         let mut values: Vec<serde_json::Value> = Vec::new();
         let mut after: Option<p::Cursor> = None;
         loop {

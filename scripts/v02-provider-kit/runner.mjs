@@ -156,7 +156,7 @@ export async function runV02Provider(target, options = {}) {
       "Read selected the wrong resource identities",
     );
   };
-  // The entire selection stays on the original read URL. Only limit and after may change.
+  // After the first page the cursor carries the selection. Keep the route and page size.
   const opened = async (path, { check = () => {}, name = "stream" } = {}) => {
     const all = [],
       tokens = new Set();
@@ -186,6 +186,9 @@ export async function runV02Provider(target, options = {}) {
         "Continuation cursor made no progress",
       );
       tokens.add(p.cursor);
+      const limit = url.searchParams.get("limit");
+      url.search = "";
+      if (limit !== null) url.searchParams.set("limit", limit);
       url.searchParams.set("after", p.cursor);
       if (n && n % 100 === 0) progress({ stream: name, pages: n, items: all.length });
     }
@@ -1020,8 +1023,7 @@ export async function runV02Provider(target, options = {}) {
         resources,
         scope: target.scope,
         invoke,
-        request,
-        decoded,
+        opened,
         fault,
       });
     },

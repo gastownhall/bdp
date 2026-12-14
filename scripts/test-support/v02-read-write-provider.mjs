@@ -41,6 +41,7 @@
 //   sseIgnoresLastEventId  resumes a reconnect from the URL's after, not its Last-Event-ID
 //   enumerateJsonl       answers a JSON page request as JSON Lines
 //   freshSnapshot        recomputes a page after a concurrent write
+//   requiresFilter       demands the original filter on a cursor-only resume
 //   changedSelection     accepts a changed filter on continuation
 //   patchLiteralPaths    checks only the paths a patch names, not the representation it produces (#593)
 //   importRetiredFault   refuses a whole import 410 for one record onto a retired id (#452)
@@ -338,17 +339,13 @@ export async function startReference({ variant } = {}) {
     [...resources].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, entry]) => view(entry.revs.at(-1)));
   // Keep the snapshot and its target/selection together. A page size may change on resume.
   const snapshots = new Map();
-  const opening = (items, url) => {
-    const params = new URLSearchParams(url.searchParams);
+  const opening = (items, url, selection) => {
+    const params = url.searchParams;
     const raw = params.get("limit") ?? "100";
     if (!/^\d+$/.test(raw) || Number(raw) <= 0)
       fail(400, "invalid-parameter", "Limit must be positive");
     const limit = Math.min(Number(raw), 100);
     const after = params.get("after");
-    params.delete("limit");
-    params.delete("after");
-    params.sort();
-    const selection = `${url.pathname}?${params.toString()}`;
     let key = String(snapshots.size + 1);
     let start = 0;
     if (after !== null) {
@@ -358,17 +355,20 @@ export async function startReference({ variant } = {}) {
       start = Number(match[2]);
       const snapshot = snapshots.get(key);
       if (!snapshot) fail(410, "cursor-expired", "Unknown snapshot");
-      if (
-        selection !== snapshot.selection &&
-        !(v("changedSelection") && url.pathname.endsWith("/-/enumerate"))
-      )
+      if (snapshot.path !== url.pathname) fail(400, "invalid-parameter", "Different target");
+      // Omit the entire selection to reuse the snapshot, or repeat it in full.
+      const supplied = Object.values(selection).some((value) => value !== undefined);
+      const differs = supplied && !isDeepStrictEqual(selection, snapshot.selection);
+      if (differs && !(v("changedSelection") && url.pathname.endsWith("/-/enumerate")))
         fail(400, "invalid-parameter", "Different selection");
+      if (v("requiresFilter") && snapshot.selection.where && !selection.where)
+        fail(400, "invalid-parameter", "Filter missing");
       if (
         !(v("freshSnapshot") && url.pathname.endsWith("/-/enumerate")) &&
         !(v("freshHistory") && url.pathname.endsWith("/-/revisions"))
       )
         items = snapshot.items;
-    } else if (items.length > limit) snapshots.set(key, { items, selection });
+    } else if (items.length > limit) snapshots.set(key, { items, path: url.pathname, selection });
     const end = start + limit;
     return {
       items: items.slice(start, end),
@@ -745,7 +745,11 @@ export async function startReference({ variant } = {}) {
         .filter((x) => x !== "")
         .map((x) => (x.startsWith("/") ? x : `/${x}`));
     if (url.searchParams.has("select")) {
-      if (url.searchParams.has("include") || url.searchParams.has("omit"))
+      if (
+        url.searchParams.has("include") ||
+        url.searchParams.has("omit") ||
+        url.searchParams.has("expand")
+      )
         fail(400, "invalid-parameter", "select and the baseline selector are exclusive");
       let sel;
       try {
@@ -758,6 +762,7 @@ export async function startReference({ variant } = {}) {
     const sel = {};
     if (url.searchParams.has("include")) sel.include = pointers(url.searchParams.get("include"));
     if (url.searchParams.has("omit")) sel.omit = pointers(url.searchParams.get("omit"));
+    if (url.searchParams.has("expand")) sel.expand = url.searchParams.get("expand").split(",");
     return Object.keys(sel).length ? sel : undefined;
   };
   const project = (rep, sel) => {
@@ -839,6 +844,7 @@ export async function startReference({ variant } = {}) {
       body: opening(
         seen.map((r) => project(view(r), sel)),
         window,
+        { select: sel },
       ),
     };
   };
@@ -856,6 +862,7 @@ export async function startReference({ variant } = {}) {
           .join("\n")}\n`,
       };
     }
+    if (url.searchParams.has("sort")) fail(400, "invalid-parameter", "Sort is not advertised");
     const where = url.searchParams.get("where");
     const f = where === null ? [] : parseFilter(where);
     const sel = selectorOf(url);
@@ -863,7 +870,11 @@ export async function startReference({ variant } = {}) {
       .filter((rep) => f.every((c) => matches(c, rep)))
       .map((rep) => project(rep, sel));
     if (v("enumeratedUnpinned") && where === null) for (const item of items) delete item.id.rev;
-    return { status: 200, headers: { "Cache-Control": "no-store" }, body: opening(items, url) };
+    return {
+      status: 200,
+      headers: { "Cache-Control": "no-store" },
+      body: opening(items, url, { where: where === null ? undefined : f, select: sel }),
+    };
   };
   // The feed's event at index `i`, its representation as it reads.
   const eventAt = (i) => {

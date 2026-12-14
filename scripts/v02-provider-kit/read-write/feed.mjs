@@ -234,7 +234,10 @@ export const feedObligations = [
     id: "core.enumerate.continuation",
     needs: W,
     title: "Enumerate resumes the same selection and snapshot on the same URL",
-    cites: ["core.lumen.md#enumerate (selection, snapshot and limit)"],
+    cites: [
+      "core.lumen.md#enumerate (selection, snapshot and limit)",
+      "core.lumen.md#Cursor (the cursor carries the selection)",
+    ],
     run: async (ctx) => {
       // Three resources only this run's filter matches, so the enumeration is exactly them.
       const text = ctx.text("continuation");
@@ -259,6 +262,11 @@ export const feedObligations = [
       requireThat(
         isDeepStrictEqual(await resume(2), rest),
         "Changing page size or replaying a cursor changed the selection",
+      );
+      const carried = await ctx.opened("-/enumerate", { after: first.cursor });
+      requireThat(
+        isDeepStrictEqual(carried.items, rest),
+        "Resuming with after alone did not preserve the filter and original snapshot",
       );
       const walk = [...first.items, ...rest].map((r) => r.id.id);
       requireThat(

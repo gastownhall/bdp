@@ -349,13 +349,17 @@ export async function serveFixture(mutation = "none") {
     if (url.searchParams.has("expand")) s.expand = url.searchParams.get("expand").split(",");
     return Object.keys(s).length ? s : undefined;
   };
-  const token = (stream, selection, offset) =>
-    Buffer.from(JSON.stringify({ stream, selection, offset })).toString("base64url");
-  const position = (t, stream, selection) => {
-    const c = JSON.parse(Buffer.from(t, "base64url"));
-    if (c.stream !== stream || (mutation !== "cursor-unbound" && c.selection !== selection))
-      throw Error();
-    return c.offset;
+  // Each opaque continuation carries the original snapshot, even if the caller
+  // omitted every selection parameter on the request that produced it.
+  const cursors = new Map();
+  const selectionOf = (url) => {
+    const selection = {};
+    for (const name of ["where", "sort"]) {
+      if (url.searchParams.has(name)) selection[name] = JSON.parse(url.searchParams.get(name));
+    }
+    const selector = selectorOf(url);
+    if (selector !== undefined) selection.select = selector;
+    return selection;
   };
   const bound = (raw) => {
     if (raw === null) return undefined;
@@ -366,21 +370,30 @@ export async function serveFixture(mutation = "none") {
       throw Object.assign(Error(), { status: 400, code: "limit-exceeded" });
     return Math.min(Number(raw), ceiling);
   };
-  // Immutable inventory. Preserve every selection parameter across continuations.
   const open = (items, url) => {
-    const params = new URLSearchParams(url.searchParams);
-    params.delete("after");
-    params.delete("limit");
-    params.sort();
-    const selection = params.toString();
-    const start = url.searchParams.has("after")
-      ? position(url.searchParams.get("after"), url.pathname, selection)
-      : 0;
+    const requested = selectionOf(url);
+    const snapshot = url.searchParams.has("after")
+      ? cursors.get(url.searchParams.get("after"))
+      : { path: url.pathname, selection: requested, items, start: 0 };
+    if (!snapshot || snapshot.path !== url.pathname) throw Error();
+    const { selection, start } = snapshot;
+    if (
+      Object.keys(requested).length &&
+      !isDeepStrictEqual(selection, requested) &&
+      mutation !== "cursor-unbound" &&
+      !(mutation === "extended-sort-unbound" && selection.sort)
+    )
+      throw Error();
     const size = bound(url.searchParams.get("limit")) ?? caps.core.enumerate.maxLimit;
-    const end = Math.min(items.length, start + size);
-    return end < items.length
-      ? { items: items.slice(start, end), cursor: token(url.pathname, selection, end) }
-      : { items: items.slice(start, end) };
+    const values =
+      mutation === "extended-sort-forgotten" && selection.sort ? items : snapshot.items;
+    const end = Math.min(values.length, start + size);
+    const page = { items: values.slice(start, end) };
+    if (end < values.length) {
+      page.cursor = randomUUID();
+      cursors.set(page.cursor, { ...snapshot, start: end });
+    }
+    return page;
   };
   const sorted = (items, sort) =>
     !sort || mutation === "extended-sort"

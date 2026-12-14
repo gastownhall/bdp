@@ -38,6 +38,8 @@ const enumerated = async (f, opening) => {
 for (const [mutation, row] of [
   ["search", "stdlib.search"],
   ["sort", "core.sorting"],
+  ["sort-forgotten", "core.sorting"],
+  ["sort-unbound", "core.sorting"],
   ["graph", "stdlib.graph"],
   ["duplicates", "stdlib.duplicates"],
   ["similar", "stdlib.similar"],
@@ -86,6 +88,61 @@ test("the extended fixture passes core.sorting", async () => {
   });
   const row = r.obligations.find((x) => x.id === "core.sorting");
   assert.equal(row?.state, "pass", row?.reason);
+});
+
+test("after alone preserves sort, filter and projection across multiple pages", async () => {
+  const f = await serveFixture("extended");
+  try {
+    const first = new URL("-/enumerate", f.scope);
+    const sort = [{ field: ["body", "ordinal"], direction: "desc" }];
+    first.searchParams.set("sort", JSON.stringify(sort));
+    first.searchParams.set(
+      "where",
+      JSON.stringify([{ kind: "compare", field: ["id", "id"], op: "in", value: ["a", "b", "c"] }]),
+    );
+    first.searchParams.set("include", "body/title");
+    first.searchParams.set("limit", "1");
+    const page = async (url) => {
+      const r = await fetch(url);
+      assert.equal(r.status, 200);
+      const p = await r.json();
+      assert.equal(p.items.length, 1);
+      assert.deepEqual(Object.keys(p.items[0].body), ["title"]);
+      return p;
+    };
+    const start = await page(first);
+    assert.equal(start.items[0].id.id, "b");
+    const resume = new URL("-/enumerate?limit=1", f.scope);
+    resume.searchParams.set("after", start.cursor);
+    const second = await page(resume);
+    assert.equal(second.items[0].id.id, "a");
+    resume.searchParams.set("after", second.cursor);
+    resume.searchParams.delete("limit");
+    const last = await page(resume);
+    assert.equal(last.items[0].id.id, "c");
+    assert.equal(last.cursor, undefined);
+    resume.searchParams.set("sort", JSON.stringify(sort));
+    const partial = await fetch(resume);
+    assert.equal(partial.status, 400);
+    assert.equal((await partial.json()).code, "invalid-parameter");
+    first.searchParams.set("after", second.cursor);
+    first.searchParams.set(
+      "sort",
+      JSON.stringify([{ direction: "desc", field: ["body", "ordinal"] }], null, 1),
+    );
+    first.searchParams.delete("include");
+    first.searchParams.set("select", JSON.stringify({ include: ["/body/title"] }));
+    assert.deepEqual(await page(first), last);
+    first.searchParams.set(
+      "sort",
+      JSON.stringify([{ field: ["body", "ordinal"], direction: "asc" }]),
+    );
+    const bad = await fetch(first);
+    assert.equal(bad.status, 400);
+    assert.equal((await bad.json()).code, "invalid-parameter");
+  } finally {
+    await f.cleanup();
+  }
 });
 
 // External regression, reported by Chris Sells (#442 comment 7142885377): core.lumen

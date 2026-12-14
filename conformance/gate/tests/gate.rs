@@ -3930,7 +3930,9 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
     }
 
     // The four seeds force a second page.
-    let first_target = "/-/enumerate?limit=2";
+    let sort = bdp_protocol::http::pct_encode(r#"[{"field":["id"],"direction":"desc"}]"#);
+    let first_target = format!("/-/enumerate?limit=1&sort={sort}");
+    let first_target = first_target.as_str();
     let (status, body, cache) = raw_header(host, "GET", first_target, Vec::new(), b"", "cache-control").await?;
     if status != 200 {
         return Err(format!("`{first_target}` answered {status}: {body}"));
@@ -3946,14 +3948,17 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
         serde_json::from_str(&body).map_err(|e| format!("`{first_target}` body is not JSON: {e}"))?;
     page_envelope(first_target, &first)?;
     let first_ids = page_ids(&first)?;
-    if first_ids.len() > 2 {
+    if first_ids.len() > 1 {
         return Err(format!("`{first_target}` sent {} items; `items` holds at most `limit`", first_ids.len()));
     }
     let mut ids = first_ids;
     let mut page = first;
     let cursor = page["cursor"].as_str().ok_or("missing continuation")?.to_owned();
-    let next = format!("/-/enumerate?limit=1&after={cursor}");
+    let next = format!("/-/enumerate?after={cursor}");
     let before = page_body(host, &next).await?;
+    if page_body(host, &format!("{next}&sort={sort}")).await? != before {
+        return Err("repeating the original sort changed the continuation".into());
+    }
     seed(r, &ResourceId::head(Scope::This, Id("page-walk-late".into())), "late").await?;
     if page_body(host, &next).await? != before { return Err("cursor replay changed".into()); }
     let mut seen = BTreeSet::new();
@@ -3967,8 +3972,7 @@ async fn every_read_returns_a_page_and_a_walk_terminates(
         ids.extend(batch);
     }
     ids.retain(|id| id.starts_with("page-walk-"));
-    ids.sort();
-    if ids != ["page-walk-1","page-walk-2","page-walk-3","page-walk-4"] { return Err(format!("changed snapshot: {ids:?}")); }
+    if ids != ["page-walk-4","page-walk-3","page-walk-2","page-walk-1"] { return Err(format!("changed snapshot: {ids:?}")); }
     // Both tokens work until two newer snapshots evict them. A made-up cursor
     // cannot distinguish expiration from a server refusing every continuation.
     let rid = ResourceId::head(Scope::This, Id("page-walk-1".into()));
