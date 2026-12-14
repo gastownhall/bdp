@@ -1,9 +1,11 @@
+import { openApiLinks, reflectionContract } from "./openapi.mjs";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
   capabilities,
   changeEvent,
   descriptor,
+  memberTypes,
   page,
   problem,
   reply,
@@ -99,6 +101,7 @@ export async function runV02Provider(target, options = {}) {
     samples,
     initialFeed,
     readOnlyVerified = false;
+  const descriptions = [];
   const safeCalls = new Set();
   const progress = options.progress ?? (() => {}),
     done = new Map();
@@ -225,7 +228,11 @@ export async function runV02Provider(target, options = {}) {
     const rest = await drain(first.channel, first.cursor, { check, name, limit });
     return { first, all: [...first.items, ...rest] };
   };
-  const opened = async (target, options) => follow(decoded(await request(target)), options);
+  const opened = async (target, options) => {
+    const first = decoded(await request(target));
+    if (target.startsWith("-/enumerate?")) for (const check of descriptions) check.inventory(first);
+    return follow(first, options);
+  };
   const enumerateQuery = (where, extra = {}) =>
     new URLSearchParams({
       ...extra,
@@ -240,7 +247,8 @@ export async function runV02Provider(target, options = {}) {
     ).all;
   const invoke = async (name, args, init = {}) => {
     const cause = randomUUID();
-    const r = await request(`${stdlibRoot}/${name}/-/call`, {
+    const path = `${stdlibRoot}/${name}/-/call`;
+    const options = {
       method: "POST",
       body: {
         arguments: Object.entries({
@@ -254,9 +262,11 @@ export async function runV02Provider(target, options = {}) {
         causedBy: cause,
       },
       ...init,
-    });
+    };
+    const r = await request(path, options);
     const v = decoded(r);
     reply(v);
+    for (const check of descriptions) check.call(`/${path}`, options.body, v);
     requireThat(v.outcome.kind === "success", "Safe operation did not succeed");
     requireThat(
       v.cause === cause && r.headers["bdp-cause"] === cause,
@@ -304,22 +314,19 @@ export async function runV02Provider(target, options = {}) {
       // GET / is the discovery signpost (a ServiceDescriptor), not the scope's
       // resource collection — the scope is enumerated at /-/enumerate (core.lumen.md#ServiceDescriptor).
       const signpost = await request("");
-      const descriptor = serviceDescriptor(decoded(signpost), {
+      serviceDescriptor(decoded(signpost), {
         scope: target.scope,
         linkHeader: signpost.headers.link,
       });
-      // `serviceDesc` is optional, but an advertised one must be served
-      // (core.lumen.md#ServiceDescriptor): fetch it rather than trust its spelling.
-      if (descriptor.links.serviceDesc !== undefined) {
-        const served = await request(descriptor.links.serviceDesc);
+      for (const href of openApiLinks(signpost.headers.link)) {
+        // Descriptions are ordinary HTTP documents. Keep the transport's origin guard.
+        const served = await io.request(href);
         requireThat(served.status === 200, "Advertised service-desc is not served");
-        requireThat(
-          typeof parseJson(served.text)?.openapi === "string",
-          "Advertised service-desc is not an OpenAPI document",
-        );
+        descriptions.push(await reflectionContract(parseJson(served.text)));
       }
       discovery = decoded(await request("sys/capabilities"));
       resource(discovery);
+      for (const check of descriptions) check.show(discovery);
       caps = capabilities(discovery.body);
       report.discovered = {
         core: Object.keys(caps.core),
@@ -346,6 +353,7 @@ export async function runV02Provider(target, options = {}) {
         const operation = decoded(r);
         resource(operation, { revisionModel: caps.scope.revisionModel });
         requireThat(operation.type === "operation", "A stdlib operation must be an Operation");
+        for (const check of descriptions) check.member(operation);
         installed[name] = caps.packs?.stdlib?.[name] ?? operation.metadata?.capabilities ?? {};
         requireThat(
           installed[name] !== null && typeof installed[name] === "object",
@@ -782,7 +790,10 @@ export async function runV02Provider(target, options = {}) {
     },
     "core.descriptors": async () => {
       requiredValue(caps, "discovery");
-      for (const r of resources ?? [discovery]) descriptor(r);
+      for (const r of resources ?? [discovery]) {
+        descriptor(r);
+        if (memberTypes.includes(r.type)) for (const check of descriptions) check.member(r);
+      }
       for (const p of (resources ?? []).filter((r) => r.type.split("/").at(-1) === "package-def"))
         for (const [path, element] of Object.entries(p.body.elements)) {
           if (element.type.split("/").at(-1) === "type-def") {

@@ -634,19 +634,14 @@ export function serviceDescriptor(value, { linkHeader } = {}) {
   if (value.revision !== undefined) string(value.revision);
   if (value.base !== undefined) uri(value.base);
   requireThat(object(value.links), "ServiceDescriptor must carry a ServiceLinks set");
-  record(value.links, ["serviceDesc", "serviceMeta", "serviceDoc", "changes"], []);
-  for (const k of ["serviceDesc", "serviceMeta", "serviceDoc", "changes"])
+  record(value.links, ["serviceMeta", "serviceDoc", "changes"], []);
+  for (const k of ["serviceMeta", "serviceDoc", "changes"])
     if (value.links[k] !== undefined) uri(value.links[k]);
   // When advertised, the RFC 8631 floor relations resolve to their fixed well-known paths.
   if (value.links.serviceMeta !== undefined)
     requireThat(
       new URL(value.links.serviceMeta).pathname.endsWith("/sys/capabilities"),
       "service-meta must point at /sys/capabilities",
-    );
-  if (value.links.serviceDesc !== undefined)
-    requireThat(
-      new URL(value.links.serviceDesc).pathname.endsWith("/bdp/openapi"),
-      "service-desc must point at /bdp/openapi",
     );
   // The Link header (RFC 8288) is an OPTIONAL mirror of links; the body stays authoritative.
   if (linkHeader !== undefined)

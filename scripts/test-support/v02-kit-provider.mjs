@@ -1,9 +1,10 @@
 // Small wire fixture for CHECKER regression tests, not a substitute for provider staging.
+import catalog from "../../specs/generated/openapi/core.openapi.json" with { type: "json" };
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 export async function serveFixture(mutation = "none") {
-  const extended = mutation.startsWith("extended");
+  const extended = mutation.startsWith("extended") || mutation === "openapi-missing-type";
   let origin;
   const caps = {
     core: {
@@ -673,8 +674,27 @@ export async function serveFixture(mutation = "none") {
         if (mutation === "export-truncated") records.pop();
         if (mutation === "export-state") records[1] = { ...records[1], body: { title: "changed" } };
         value = `${records.map(JSON.stringify).join("\n")}\n`;
-      } else if (url.pathname === "/bdp/openapi" && mutation !== "unserved-openapi") {
-        value = mutation === "not-openapi" ? {} : { openapi: "3.1.0" };
+      } else if (url.pathname === "/contracts/scope.json" && mutation !== "unserved-openapi") {
+        value = structuredClone(catalog);
+        const { ProjectedResource, Reply } = value.components.schemas;
+        if (mutation === "not-openapi") value = {};
+        if (mutation === "openapi-missing-call") delete value.paths["/{opPath}/-/call"];
+        if (mutation === "openapi-missing-enumerate") delete value.paths["/-/enumerate"];
+        if (mutation === "openapi-stale-signature")
+          ProjectedResource.properties.body = {
+            properties: {
+              signature: {
+                properties: {
+                  parameters: { items: { properties: { name: { const: "oldName" } } } },
+                },
+              },
+            },
+          };
+        if (mutation === "openapi-missing-type")
+          ProjectedResource.properties.type = { not: { const: "beadtype" } };
+        if (mutation === "openapi-wrong-request")
+          value.components.schemas.Request.required.push("params");
+        if (mutation === "openapi-wrong-reply") Reply.required.push("result");
       } else if (url.pathname === "/") {
         // GET / is the discovery signpost (ServiceDescriptor), not the collection.
         value = {
@@ -699,15 +719,17 @@ export async function serveFixture(mutation = "none") {
           ],
           base: `${origin}/`,
           links: {
-            serviceDesc: `${origin}/bdp/openapi`,
+            ...(mutation === "obsolete-link" ? { serviceDesc: origin } : {}),
             serviceMeta: `${origin}/sys/capabilities`,
             changes: `${origin}/sys/changes`,
           },
         };
-        res.setHeader(
-          "Link",
-          `<${origin}/bdp/openapi>; rel="service-desc", <${origin}/sys/capabilities>; rel="service-meta"`,
-        );
+        const links = ['<sys/capabilities>; rel="service-meta"; title="Live, service"'];
+        if (mutation.includes("openapi"))
+          links.push('<contracts/scope.json>; type="application/openapi+json"; rel="service-desc"');
+        if (mutation === "other-description")
+          links.push('<other.xml>; rel=service-desc; type="application/wsdl+xml"');
+        res.setHeader("Link", links.join(", "));
       } else if (url.pathname === "/-/enumerate") {
         // The scope's resources are enumerated behind the action fence (/-/enumerate).
         if (mutation === "extended-no-inventory") fail(503, "unavailable");

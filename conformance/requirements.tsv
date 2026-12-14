@@ -20,7 +20,7 @@ a903987c586fabc2	tested	-	core.create.closed,core.put.round-trip,core.patch.read
 825cac1a8e906761	tested	-	core.put.round-trip,core.put.exact-scalars	-	ROUND-TRIP FIDELITY. Core does not interpret `body` or `metadata`, but a scope t
 9bfb21bc7c8be349	tested	-	core.delete.tombstone,core.versions.pinned	-	A TOMBSTONE — the final revision [[core.lumen#delete]] mints — carries `retired:
 dedd6b1868a07318	partial	3	core.projection	nested partial members untested	`id` and `type` are present on every `ProjectedResource`; a `selector` never dro
-df3483ca4bd35fee	needs	3	-	package mounting under sys/packages	Two first path segments are reserved — `bdp` (the protocol's own fixed routes an
+585b842af8c6009c	needs	3	-	package mounting under sys/packages	Two first path segments are reserved — `bdp` (the protocol's own fixed routes
 dd36f9d965d6d98d	partial	1	core.write.reserved-roots,a_write_under_a_reserved_root_is_refused_400_invalid_parameter	import's per-record refusal of an unsanctioned reserved-root record untested (group 4 import PR)	WRITES UNDER A RESERVED ROOT ARE REFUSED BY DEFAULT. A `create`, `put`, `patch` 
 b1824d91c3e4f7f9	needs	2	-	the /-/ fence on the raw path	A bare `-` segment is reserved everywhere as the ACTION FENCE: in any path the s
 2265ef8250d1963d	needs	2	-	a pinned authority stays frozen	The pair (authority, type) fully qualifies a type. `authority.rev` MAY pin the d
@@ -134,8 +134,8 @@ a810bbb7b049a04d	tested	-	core.export.revisions,export_refuses_projection_parame
 4835a6768278b5a6	tested	-	core.import.leaves-others	-	`import` never deletes a resource absent from the stream. A current-state import
 ccea6820951d0758	partial	1	core.import.chunked	a bounded window with a deferred tail is untested	`import` is CALLER-DRIVEN exactly as [[core.lumen#push]] is pusher-driven — the 
 35f4d7665abfb4f1	tested	-	core.import.chunked,core.import.tombstone	-	Across a chunked (resumed) import, `ExportBegin` appears only in the FIRST batch
-c81af33ab5a3a6f2	tested	-	core.discovery	-	`GET /` returns a ServiceDescriptor, not the scope's resource collection — the s
-db16ac85c5802754	partial	3	core.discovery	-	Relations — `service-desc` → `/bdp/openapi` (the static OpenAPI contract) and `s
+102fa6f6da76b70d	tested	-	core.discovery	-	Every scope MUST serve `GET /` (the ServiceDescriptor) and `GET /sys/capabilit
+bf1a7d93eb8811d7	partial	3	core.discovery,core.descriptors	JSON OpenAPI and sampled declarations only	The `service-meta` relation points to `/sys/capabilities` and `service-doc` to
 0be3377eae717188	tested	-	core.unoffered	-	Every scope offers `show` and a readable `/sys/capabilities`. A caller reads it 
 6fce8de72b36cef8	tested	-	core.discovery,the_capabilities_read_conforms_to_the_resource_schema	-	`GET /sys/capabilities` is a `show` of the `/sys/capabilities` bead, and answers
 9b2625be5a16eee7	partial	2	core.discovery.writes	checked for some capabilities, not all	An advertised capability value GOVERNS behaviour; it is not decorative. A scope 
