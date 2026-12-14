@@ -1178,7 +1178,7 @@ Read the scope's change log directly. A finite catch-up and a live subscription 
 
 Read changes in increasing ordinal order, optionally following new commits.
 
-> **Normative.** `GET /-/changes` returns visible [ChangeEvent](#ChangeEvent) values in strictly increasing ordinal order. Gaps are legal. Start at the earliest retained event when `after` is absent. Otherwise return only positions greater than `after`. If retention prevents a complete continuation, refuse before delivery with `410` (`cursor-expired`). A supplied `limit` must be positive or the read faults `400` (`invalid-parameter`). Stop after that many events.
+> **Normative.** `GET /-/changes` returns visible [ChangeEvent](#ChangeEvent) values in strictly increasing ordinal order. Event ordinals are positive. Zero denotes the position before the first event. Gaps are legal. Start at the earliest retained event when `after` is absent. Otherwise return only positions greater than `after`. If retention prevents a complete continuation, refuse before delivery with `410` (`cursor-expired`). A supplied `limit` must be positive or the read faults `400` (`invalid-parameter`). Stop after that many events.
 
 > **Normative.** Offer `application/jsonl` by default, including for an absent `Accept` or `Accept: */*`. Send one event per line through the head observed at the start of the read, then finish. Where advertised, `Accept: text/event-stream` delivers the same catch-up from the same starting position, then follows commits beyond that head. Put each event's JSON in SSE data and its decimal ordinal in the event ID. On reconnection a valid `Last-Event-ID` replaces the original `after`. Reject a malformed position with `400` and an unacceptable format with `406`. Send `Vary: Accept` and `Cache-Control: no-store`. After interruption resume from the last complete event. JSON Lines catch-up requires explicit HTTP completion framing. Neither a timeout nor a connection close proves completion.
 
@@ -2080,7 +2080,7 @@ type RelativeId is string
 
 ## 3.2 Export & change notification — the changefeed, then export/import
 
-The live and bulk faces of the same thing: the changefeed streams every commit as a ChangeEvent; export serializes the same representations as a backup. Both carry a cut Cursor so a consumer resumes the feed from where a backup ends.
+The live and bulk faces of the same thing: the changefeed streams every commit as a ChangeEvent; export serializes the same representations as a backup. When both are offered, the export includes a change ordinal for resuming the feed at the backup cut.
 
 **The changefeed: /-/changes + ChangeEvent.**
 
@@ -2290,17 +2290,19 @@ type ExportRecord is ExportBegin | Resource | ExportEnd
 
 | Alternative | Description |
 |---|---|
-| `ExportBegin` | The opening line — the Scope and the cursor the export was cut at (where a consumer resumes the changefeed). |
+| `ExportBegin` | Scope, snapshot cursor and optional change log position of an export. |
 | `Resource` | An untyped representation — `rep<any>`. Used where the body type is unknown or open (a mixed listing, a generic read). |
 | `ExportEnd` | The closing line — a count of the Resource records. |
 
-The opening line — the Scope and the cursor the export was cut at (where a consumer resumes the changefeed). Told apart from a Resource line by `kind`.
+The opening line identifies the export snapshot. A scope that offers changes also supplies the corresponding position in its log.
 
 <a id="ExportBegin"></a>
 
 ### `ExportBegin`
 
-The opening line — the Scope and the cursor the export was cut at (where a consumer resumes the changefeed).
+Scope, snapshot cursor and optional change log position of an export.
+
+> **Normative.** A scope offering `changes` MUST include `changeOrdinal` in `ExportBegin`. Otherwise omit it. Capture the snapshot and the log position at the same commit boundary, before emitting the first chunk. Use the last ordinal assigned through that boundary, even if events have since expired. Use zero only if the log has never had an event. The position is scope-wide even for a filtered export. It stays fixed across chunks. For example, after a complete backup with `changeOrdinal: 42`, request `GET /-/changes?after=42` to receive subsequent commits, including those made while the backup was in progress. The usual retention rules apply. Only `BDP-Cursor` continues a chunked export. Neither opaque cursor is a change ordinal. Import record ordinals count lines within the file.
 
 > **Normative.** `filtered: true` marks an export whose resource set was narrowed by `where`; each record is still a whole resource. `projected: true` marks an export whose records were cut down by `select`. Both may be set. A true backup omits both: the default current-state export with no `where`/`select`, and every `--revisions` export. A consumer reads them from this opening line before applying any record; [import](#import) accepts a `filtered` stream and REFUSES a `projected` one (`400`), since a cut-down record would overwrite the whole resource.
 
@@ -2309,6 +2311,7 @@ type ExportBegin {
   kind:   "export-begin",
   scope:  AbsoluteHttpUrl,
   cursor: Cursor,
+  changeOrdinal?: Ordinal,
   filtered?:  bool,
   projected?: bool
 }
@@ -2318,7 +2321,8 @@ type ExportBegin {
 |---|---|---|
 | `kind` | `"export-begin"` | The discriminator that tells a begin line from a resource line. |
 | `scope` | `AbsoluteHttpUrl` | The scope this export covers. |
-| `cursor` | `Cursor` | The cut the export was taken at — where a consumer resumes the changefeed. |
+| `cursor` | `Cursor` | Opaque snapshot cursor for this export. |
+| `changeOrdinal?` | `Ordinal` | Exclusive position for GET /-/changes at the same snapshot. |
 | `filtered?` | `bool` | Present and `true` only when `where` was applied: whole resources, a subset. |
 | `projected?` | `bool` | Present and `true` only when `select` was applied: cut-down resources. |
 

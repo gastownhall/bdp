@@ -2271,7 +2271,7 @@
       ]
     },
     "ExportBegin": {
-      "description": "The opening line — the Scope and the cursor the export was cut at (where a consumer resumes the changefeed).",
+      "description": "Scope, snapshot cursor and optional change log position of an export.",
       "type": "object",
       "properties": {
         "kind": {
@@ -2283,8 +2283,12 @@
           "$ref": "#/$defs/AbsoluteHttpUrl"
         },
         "cursor": {
-          "description": "The cut the export was taken at — where a consumer resumes the changefeed.",
+          "description": "Opaque snapshot cursor for this export.",
           "$ref": "#/$defs/Cursor"
+        },
+        "changeOrdinal": {
+          "description": "Exclusive position for GET /-/changes at the same snapshot.",
+          "$ref": "#/$defs/Ordinal"
         },
         "filtered": {
           "description": "Present and `true` only when `where` was applied: whole resources, a subset.",

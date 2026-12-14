@@ -116,12 +116,12 @@ for k, line in enumerate(src):
 src, src_module = unwrap_modules(src, file_module)
 
 
-def _type_aliases(lines):
+def _type_aliases(lines, keyword="type"):
     """`{Name: right-hand side}` for each scalar or union type declaration (`type P is integer`,
     `type T = "a" | "b"`, a union over several lines). Records (a `{` body) are left out."""
     out, k = {}, 0
     while k < len(lines):
-        m = re.match(r'^\s*(?:abstract\s+)?type\s+([A-Za-z_]\w*)\s*(?:is|=)\s*(.*?)\s*$', lines[k])
+        m = re.match(rf'^\s*(?:abstract\s+)?{keyword}\s+([A-Za-z_]\w*)\s*(?:is|=)\s*(.*?)\s*$', lines[k])
         k += 1
         if not m:
             continue
@@ -443,17 +443,54 @@ def signature(body):
     rm = re.search(r'->\s*(.+)$', joined[end + 1:])
     return params, (rm.group(1).strip() if rm else None)
 
-# --- success type + declared error set from a return like Result<rep<Issue>, E> --
+# Unwrap only a constructor that spans the whole expression. In particular
+# Result<[A], E> | Result<B, F> is a union, not a Result with success [A].
+def outer_body(expr, opening, closing):
+    if not expr.startswith(opening):
+        return None
+    depth, quote, escaped = 0, None, False
+    for i, ch in enumerate(expr):
+        if quote:
+            if not escaped and ch == quote:
+                quote = None
+            escaped = not escaped and ch == '\\'
+        elif ch in ('"', "'"):
+            quote = ch
+        elif ch == opening:
+            depth += 1
+        elif ch == closing:
+            depth -= 1
+            if depth == 0:
+                return expr[1:i].strip() if i == len(expr) - 1 else None
+    return None
+
+
 def return_and_errors(ret):
     if not ret:
         return None, []
-    m = re.match(r'^Result<(.+)>$', ret) or re.match(r'^Outcome<(.+)>$', ret)
+    m = re.match(r'^(?:Result|Outcome)\s*(?=<)', ret)
     if m:
-        args = split_top(m.group(1))
-        success = args[0].strip() if args else None
-        errors = [a.strip() for a in args[1:]]
-        return success, errors
+        body = outer_body(ret[m.end():], '<', '>')
+        if body:
+            args = split_top(body)
+            return args[0], args[1:]
     return ret, []
+
+
+# Resolve structural aliases from this source only. A nominal type with
+# the same spelling in another package cannot authorize streaming here.
+SCHEMAS = _type_aliases(src, "schema")
+
+
+def array_success(result):
+    seen = set()
+    while result in SCHEMAS:
+        if result in seen:
+            return False
+        seen.add(result)
+        result = SCHEMAS[result]
+    return bool(outer_body(result or '', '[', ']'))
+
 
 # --- the callable element path is the op's `bdp.path` metadata; it is the member's
 # published name, so it is never inferred from prose or defaulted from the op name -----
@@ -917,9 +954,7 @@ for op in ops:
     if any(re.search(r'\bseq\s*<', t or '') for t in [ret, *(p['type'] for p in params)]):
         fail(f"{op['name']}: seq<T> is unsupported, use an array result")
     if set(op['formats'].get('produces', [])) - {'json'}:
-        result = (success or '').strip()
-        if (not result.startswith('[') or not result.endswith(']')
-                or len(split_top(result, '|')) != 1 or not result[1:-1].strip()):
+        if not array_success(success):
             fail(f"{op['name']}: streaming formats require an array success")
     entry = {
         **op['formats'],

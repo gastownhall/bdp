@@ -1093,6 +1093,7 @@ test("only array successes offer incremental delivery", () => {
     ["produces", "[jsonl]", "integer"],
     ["produces", "[jsonl]", "Result<integer, [string]>"],
     ["produces", "[jsonl]", "[integer] | [string]"],
+    ["produces", "[jsonl]", "Result<[integer],string> | Result<integer,string>"],
     ["produces", "[json, json]", "[integer]"],
     ["produces", "[]", "[integer]"],
     ["produces", "[sse]", "seq<integer>"],
@@ -1107,6 +1108,16 @@ test("only array successes offer incremental delivery", () => {
   }
 });
 
+test("streaming follows local structural array aliases without erasing the signature", () => {
+  const src = op("/// extern.bdp.produces: [jsonl]\n", "").replace("-> integer", "-> Result<Hits, string>");
+  const { catalog, r } = runCatalog("schema Rows is [integer]\nschema Hits is Rows\n" + src);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(catalog.callables[0].returns, "Hits");
+  for (const decl of ["schema Hits is Hits", "schema Hits is integer", "schema Hits is [integer] | [string]"]) {
+    assert.notEqual(runCatalog(decl + "\n" + src).r.status, 0);
+  }
+});
+
 test("direct sequences advertise the right media and continuation controls", () => {
   const { paths, components } = JSON.parse(
     readFileSync(path.join(root, "specs/generated/openapi/core.openapi.json"), "utf8"),
@@ -1118,6 +1129,13 @@ test("direct sequences advertise the right media and continuation controls", () 
     ["application/json", "application/jsonl", "text/event-stream"]);
   assert.ok(call.responses[406] && call.responses[415]);
   const changes = paths["/-/changes"].get;
+  const cut = components.schemas.ExportBegin.properties;
+  const resume = changes.parameters.find(p => p.name === "after").schema;
+  assert.equal(cut.changeOrdinal.$ref, "#/components/schemas/Ordinal");
+  assert.equal(cut.changeOrdinal.$ref, resume.$ref);
+  assert.equal(cut.cursor.$ref, "#/components/schemas/Cursor");
+  assert.equal(components.schemas.Ordinal.type, "integer");
+  assert.equal(components.schemas.Cursor.type, "string");
   assert.deepEqual(Object.keys(changes.responses[200].content).sort(),
     ["application/jsonl", "text/event-stream"]);
   for (const read of [changes, paths["/-/enumerate"].get, paths["/{id}/-/revisions"].get]) {
@@ -1140,9 +1158,19 @@ test("array declaration to descriptor GET, JSON POST and streamed settlement", a
     .compile({ $defs, $ref: "#/$defs/" + name });
   const requestOK = validate("Request");
   const replyOK = validate("Reply");
-  const src = op("/// extern.bdp.produces: [json, jsonl, sse]\n", "")
-    .replace("-> integer", "-> Result<[integer], string>");
-  const { catalog, r } = runCatalog(src);
+  const dir = mkdtempSync(path.join(tmpdir(), "bdp-array-"));
+  const md = path.join(dir, "p.lumen.md");
+  const extracted = path.join(dir, "p.lumen");
+  writeFileSync(md, [
+    "# Test package", "", "```lumen!",
+    "---: Return the demo values.",
+    "---bdp.path: p/demo",
+    "---extern.bdp.produces: [json, jsonl, sse]",
+    "fn demo() -> Result<[integer], string>",
+    "```", "",
+  ].join("\n"));
+  execFileSync("python3", [path.join(root, "scripts/lumen-md-extract.py"), "--attrs", md, extracted]);
+  const { catalog, r } = runCatalog(readFileSync(extracted, "utf8"));
   assert.equal(r.status, 0, r.stderr);
   const [entry] = catalog.callables;
   const scalar = (of) => ({ kind: "scalar", of });
@@ -1156,6 +1184,8 @@ test("array declaration to descriptor GET, JSON POST and streamed settlement", a
   };
   const id = "sys/packages/" + entry.path;
   const media = { json: "application/json", jsonl: "application/jsonl", sse: "text/event-stream" };
+  let release;
+  const firstRead = new Promise(resolve => { release = resolve; });
   const server = createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/" + id) {
       res.setHeader("Content-Type", media.json);
@@ -1176,7 +1206,10 @@ test("array declaration to descriptor GET, JSON POST and streamed settlement", a
     res.setHeader("Content-Type", req.headers.accept);
     if (req.headers.accept === media.json) return res.end(reply);
     const sse = req.headers.accept === media.sse;
-    for (const n of items) res.write(sse ? "data: " + n + "\n\n" : n + "\n");
+    for (const n of items) {
+      res.write(sse ? "data: " + n + "\n\n" : n + "\n");
+      if (key === "full" && !sse && n === 17) await firstRead;
+    }
     if (key === "missing") return res.end();
     res.end(sse ? "event: reply\ndata: " + reply + "\n\n" : reply);
   });
@@ -1193,7 +1226,7 @@ test("array declaration to descriptor GET, JSON POST and streamed settlement", a
   assert.deepEqual(rep.body.signature.success, { kind: "array", element: scalar("integer") });
   assert.deepEqual(rep.body.produces, ["json", "jsonl", "sse"]);
   const post = (key, accept, type = media.json) => fetch(url + "/-/call", {
-    method: "POST", headers: { Accept: accept, "Content-Type": type },
+    method: "POST", signal: AbortSignal.timeout(5000), headers: { Accept: accept, "Content-Type": type },
     body: JSON.stringify({ arguments: [], idempotencyKey: key }),
   });
   assert.equal((await post("bad", media.json, media.jsonl)).status, 415);
@@ -1204,12 +1237,28 @@ test("array declaration to descriptor GET, JSON POST and streamed settlement", a
       const response = await post(key, media[format]);
       assert.equal(response.status, 200);
       assert.equal(response.headers.get("content-type"), media[format]);
-      const wire = await response.text();
-      const lines = wire.split(format === "sse" ? "\n\n" : "\n");
-      if (format === "sse") assert.equal(lines.pop(), "");
+      const lines = [];
+      const separator = format === "sse" ? "\n\n" : "\n";
+      let pending = "";
+      // An item is available at its delimiter, even when a chunk boundary
+      // lands inside the record. Only clean EOF settles the JSONL tail.
+      for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+        pending += chunk;
+        if (format === "json") continue;
+        const records = pending.split(separator);
+        pending = records.pop();
+        for (const record of records) {
+          lines.push(record);
+          if (key === "full" && format === "jsonl" && lines.length === 1) {
+            release();
+            assert.equal(JSON.parse(record), 17);
+          }
+        }
+      }
+      if (format === "sse") assert.equal(pending, "");
       const end = format === "sse"
         ? lines.at(-1)?.startsWith("event: reply\n") && lines.pop().split("data: ")[1]
-        : lines.pop();
+        : pending;
       if (key === "missing") {
         assert.ok(!end);
         continue;

@@ -1734,7 +1734,8 @@ fn changes(
 ###### [changes-position] Resume after a change ordinal
 
 `GET /-/changes` returns visible [[core.lumen#ChangeEvent]] values in strictly
-increasing ordinal order. Gaps are legal. Start at the earliest retained
+increasing ordinal order. Event ordinals are positive. Zero denotes the
+position before the first event. Gaps are legal. Start at the earliest retained
 event when `after` is absent. Otherwise return only positions greater than
 `after`. If retention prevents a complete continuation, refuse before
 delivery with `410` (`cursor-expired`). A supplied `limit` must be positive
@@ -3271,8 +3272,8 @@ type RelativeId is string
 ### 3.2 Export & change notification — the changefeed, then export/import
 
 The live and bulk faces of the same thing: the changefeed streams every commit
-as a ChangeEvent; export serializes the same representations as a backup. Both
-carry a cut Cursor so a consumer resumes the feed from where a backup ends.
+as a ChangeEvent; export serializes the same representations as a backup. When both are offered,
+the export includes a change ordinal for resuming the feed at the backup cut.
 
 **The changefeed: /-/changes + ChangeEvent.**
 
@@ -3453,19 +3454,20 @@ type ExportRecord is ExportBegin | Resource | ExportEnd
 
 #### `ExportBegin`
 
-The opening line — the Scope and the cursor the export was cut at (where a consumer resumes the changefeed). Told apart from a Resource line by `kind`.
+The opening line identifies the export snapshot. A scope that offers
+changes also supplies the corresponding position in its log.
 
 ```lumen!
----: |
-  The opening line — the Scope and the cursor the export was cut at (where a consumer resumes the
-  changefeed).
+---: Scope, snapshot cursor and optional change log position of an export.
 type ExportBegin {
   ---: The discriminator that tells a begin line from a resource line.
   kind:   "export-begin",
   ---: The scope this export covers.
   scope:  AbsoluteHttpUrl,
-  ---: The cut the export was taken at — where a consumer resumes the changefeed.
+  ---: Opaque snapshot cursor for this export.
   cursor: Cursor,
+  ---: Exclusive position for GET /-/changes at the same snapshot.
+  changeOrdinal?: Ordinal,
   ---: Present and `true` only when `where` was applied: whole resources, a subset.
   filtered?:  bool,
   ---: Present and `true` only when `select` was applied: cut-down resources.
@@ -3477,6 +3479,21 @@ type ExportBegin {
 - `projected` — Present and `true` only when the op's `select` was applied to a current-state read: a record may be cut down. Both omitted ⇒ complete and unprojected, so an unlabelled stream is byte-identical to one taken without either field.
 
 ##### Requirements
+
+###### [export-change-position] Resume the change log after a backup
+
+A scope offering `changes` MUST include `changeOrdinal` in `ExportBegin`.
+Otherwise omit it. Capture the snapshot and the log position at the same
+commit boundary, before emitting the first chunk. Use the last ordinal
+assigned through that boundary, even if events have since expired. Use
+zero only if the log has never had an event. The position is scope-wide
+even for a filtered export. It stays fixed across chunks.
+
+For example, after a complete backup with `changeOrdinal: 42`, request
+`GET /-/changes?after=42` to receive subsequent commits, including those
+made while the backup was in progress. The usual retention rules apply.
+Only `BDP-Cursor` continues a chunked export. Neither opaque cursor is
+a change ordinal. Import record ordinals count lines within the file.
 
 ###### [export-begin-filtered-projected-flags] `ExportBegin` flags a filtered or projected export
 
