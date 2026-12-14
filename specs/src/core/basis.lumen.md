@@ -229,7 +229,58 @@ response formats it offers. The caller selects among them with `Accept`.
 Sequence results use the same transfer conventions as the read intrinsics.
 
 > **Todo** — Specify invocation after the intrinsic reads and writes.
-> Resolve how a streaming operation reports a failure after delivery begins.
+
+#### Sequence results and response formats
+
+> **Open** — Proposed design for operation signatures, reflection and
+> delivery. The examples describe successful results only.
+
+An operation returning `[T]` produces one value, an array. An operation
+returning `seq<T>` produces zero or more values of type `T` in order.
+The sequence may continue indefinitely. For example, a search can finish
+after three matches while a subscription can keep yielding matches as
+they arrive. Both can declare the same result type, `seq<Match>`.
+
+The proposal adds `seq<T>` as an intrinsic type and
+`Sequence { element: BeadSchema }` as a distinct arm of `BeadSchema`.
+Reflection preserves the distinction even when both results look like
+arrays in JSON. A package that offers explicit pages can define `Page<T>`
+in the standard library.
+
+An operation declares the formats it offers on the operation itself.
+For example, a search returning `seq<Match>` might declare all three.
+
+```lumen
+---extern.bdp.formats: [json, jsonl, sse]
+```
+
+The declaration defaults to `[json]`. Only a `seq<T>` result can offer
+`jsonl` or `sse`. The caller selects an offered format with `Accept`.
+The response carries the corresponding `Content-Type`.
+
+| Format | Media type | Delivery of two matches |
+|---|---|---|
+| `json` | `application/json` | One array containing both matches |
+| `jsonl` | `application/jsonl` | Two lines, each a JSON match |
+| `sse` | `text/event-stream` | Two events, each carrying a JSON match in its data |
+
+An array completes only when the sequence ends. A subscription that
+can run forever could declare `[jsonl, sse]` and omit `json`. In each
+streaming format the unit of delivery is one `T`. For `seq<[Match]>`,
+each line or event carries an entire array of matches.
+
+Reflection exposes the offered formats alongside the result type. A CLI
+can use a global delivery flag to set `Accept` independently of how it
+renders the result. For example, it can receive JSON Lines and print
+each match as a row in a table.
+
+> **Open** — When a batch step returns a sequence, can a later step
+> consume it incrementally? If the batch collects the values into an
+> array, what bounds that collection?
+
+> **Open** — Once the service has sent a successful status and some
+> values, how does it signal failure? How can a caller distinguish
+> normal completion from an interrupted response in each format?
 
 ## Datatypes
 
