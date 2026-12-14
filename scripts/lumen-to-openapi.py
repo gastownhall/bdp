@@ -76,11 +76,6 @@ def schema_ref(expr):
             'boolean': "boolean", 'bool': "boolean", 'text': "string"}
     if expr in prim:
         return {"type": prim[expr]}
-    item = re.fullmatch(r'\[rep<([A-Za-z_]\w*)>\]', expr)
-    if item:
-        return {"type": "array", "items": {"allOf": [
-            schema_ref("rep"), {"properties": {"body": schema_ref(item.group(1))}}
-        ]}}
     if expr == 'AbsoluteHttpUrl':
         return {"type": "string", "format": "uri"}
     m = re.match(r'^[A-Za-z_]\w*<(.+)>$', expr)        # rep<T>/ref<T> -> the carried base

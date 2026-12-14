@@ -2,14 +2,6 @@
   "$comment": "Coverage ledger for the wire↔CLI conformance gate (scripts/check-cli-coverage.py). Keyed by (op, field). The wire side is read from specs/generated/openapi/core.openapi.json; this file gives every wire request field a disposition: spelled (CLI has it — `via`), omit (deliberately not surfaced — `reason`), or open (a real gap awaiting a ruling — `reason`, ideally `ref`). Core only; packs are cli3. Driving the open set to zero is the cli1 exit criterion.",
   "scope": "core",
   "operations": {
-    "types": {
-      "route": "GET /-/types",
-      "fields": {}
-    },
-    "operations": {
-      "route": "GET /-/operations",
-      "fields": {}
-    },
     "show": {
       "route": "GET /{id}",
       "fields": {

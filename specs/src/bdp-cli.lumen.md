@@ -114,8 +114,7 @@ forges the fence and the id/action split is deterministic.
 
 The scope root `/` is **not** the collection: `GET /` is the `ServiceDescriptor`, and the
 collection read is `GET /-/enumerate` ([core.lumen#ServiceDescriptor]).
-Clients can inspect installed descriptors with `GET /-/types` and
-`GET /-/operations`. The CLI spelling for these reads remains open.
+
 
 | command (CLI) | primitive | method · route | notes |
 |---|---|---|---|

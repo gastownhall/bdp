@@ -1106,19 +1106,24 @@ test("sequence delivery rejects ambiguous signatures and invalid formats", () =>
   }
 });
 
-test("reflection reads return arrays of whole descriptors or JSON Lines", () => {
+test("direct sequences advertise the right media and continuation controls", () => {
   const { paths, components } = JSON.parse(
     readFileSync(path.join(root, "specs/generated/openapi/core.openapi.json"), "utf8"),
   );
-  for (const [name, type] of [["types", "BeadType"], ["operations", "Operation"]]) {
-    const { responses } = paths["/-/" + name].get;
-    const { content } = responses[200];
-    const { schema } = content["application/json"];
-    assert.equal(schema.type, "array");
-    assert.equal(schema.items.allOf[0].$ref, "#/components/schemas/rep");
-    assert.equal(schema.items.allOf[1].properties.body.$ref, "#/components/schemas/" + type);
-    assert.ok(components.schemas[type]);
-    assert.ok(content["application/jsonl"]);
-    assert.ok(responses[406]);
+  const call = paths["/{opPath}/-/call"].post;
+  assert.deepEqual(Object.keys(call.requestBody.content).sort(),
+    ["application/json", "application/jsonl"]);
+  assert.deepEqual(Object.keys(call.responses[200].content).sort(),
+    ["application/json", "application/jsonl", "text/event-stream"]);
+  assert.ok(call.responses[406] && call.responses[415]);
+  const changes = paths["/-/changes"].get;
+  assert.deepEqual(Object.keys(changes.responses[200].content).sort(),
+    ["application/jsonl", "text/event-stream"]);
+  for (const read of [changes, paths["/-/enumerate"].get, paths["/{id}/-/revisions"].get]) {
+    const names = read.parameters.map(p => p.name);
+    assert.ok(names.includes("after") && names.includes("limit"));
+    assert.ok(read.responses[410]);
   }
+  assert.ok(!Object.keys(paths).some(path => /\/-\/(pull|push)$/.test(path)));
+  assert.ok(!components.schemas.Channel);
 });

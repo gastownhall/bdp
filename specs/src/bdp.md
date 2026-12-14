@@ -252,10 +252,7 @@ The type path is also the resource's **type**. The type is not a stored field; i
 the type's id. A filter that asks "is this an issue?" tests the path by prefix.
 
 A [[core.lumen#BeadSchema]] is a type represented as a value — the form an
-operation signature uses to describe each parameter and result. Read
-`/-/types` for types or
-`/-/operations` for operations. Each entry gives the member’s address
-and package authority.
+operation signature uses to describe each parameter and result.
 
 ## 6. Sequences and the streaming model
 

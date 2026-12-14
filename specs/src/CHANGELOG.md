@@ -14,8 +14,7 @@ Draft changes toward the next release (pre-1.0, status: draft).
 **Breaking.** Replace Channel, pull and push with direct reads and
 sequence arguments and results. Resume enumerate and revisions at the
 original URL. Use `GET /-/changes` for JSON Lines or SSE. Calls retain
-Request and Reply and advertise delivery formats. Read installed types
-and operations at `/-/types` and `/-/operations` without invoking code.
+Request and Reply and advertise delivery formats.
 
 - **Core's requirements carry stable ids (#756).** Each of the 165 requirements the gate counts is
   now an `[id] Title` heading under its declaration's `Requirements` section, the form the packages

@@ -983,7 +983,7 @@ type TypeRef {
 
 ## Packages and reflection
 
-A package declares types and operations under one authority. A client can discover installed declarations with ordinary reads, before invoking any operation. See [PackageMember](#PackageMember) for their identity.
+A package declares types and operations under one authority. Each installed member has its own resource address. See [PackageMember](#PackageMember) for their identity.
 
 The common base of type and operation descriptors.
 
@@ -994,10 +994,6 @@ The common base of type and operation descriptors.
 The portable identity and description of a type or operation.
 
 > **Normative.** A declaration's description lives in ONE place, its `about`: a package member's own `about`, a [ParameterDeclaration](#ParameterDeclaration)'s, a `Record` property's ([BeadSchema](#BeadSchema)), and the return clause's ([Signature](#Signature) `returns`). It is never copied into `metadata.about`. A `metadata` bag on any of them carries tool namespaces (`extern.*`) only. A scope serves a package member's `about` and every one of those bags VERBATIM, as the package declared them; BDP never interprets `extern`.
-
-> **Normative.** Every scope MUST serve `GET /-/types` and `GET /-/operations`. Return one complete representation per visible installed declaration of the requested kind. Preserve its canonical local ID, resolved `packageAuthority` and `memberName`. Rebinding changes the address while preserving portable identity. Neither read requires general enumeration or `call`. Visibility grants no execution rights. A transient operation remains readable at its own ID while callable, outside the installed set.
-
-> **Normative.** Return a JSON array by default, including `[]` for an empty result. For `Accept: application/jsonl`, send one representation per line, each terminated by LF. An empty sequence has zero lines. Both forms are required. Return `406` when neither is acceptable. These reads finish at clean HTTP completion and carry no invocation envelope or terminal `Reply`.
 
 > **Normative.** `PackageMember` is abstract. Its refinements [BeadType](#BeadType) and [Operation](#Operation) have paths `beadtype` and `operation`. The base adds no path segment. A relationship type refines `BeadType` and counts as a type.
 
@@ -1186,7 +1182,7 @@ Read changes in increasing ordinal order, optionally following new commits.
 
 > **Normative.** `GET /-/changes` returns visible [ChangeEvent](#ChangeEvent) values in strictly increasing ordinal order. Gaps are legal. Start at the earliest retained event when `after` is absent. Otherwise return only positions greater than `after`. If retention prevents a complete continuation, refuse before delivery with `410` (`cursor-expired`). A supplied `limit` must be positive or the read faults `400` (`invalid-parameter`). Stop after that many events.
 
-> **Normative.** Offer `application/jsonl` by default. Send one event per line through the head observed at the start of the read, then finish. Where advertised, `Accept: text/event-stream` follows commits beyond that head. Put each event's JSON in SSE data and its decimal ordinal in the event ID. On reconnection a valid `Last-Event-ID` replaces the original `after`. Reject a malformed position with `400` and an unacceptable format with `406`. Send `Vary: Accept` and `Cache-Control: no-store`. After interruption resume from the last complete event. Never infer completion from a timeout.
+> **Normative.** Offer `application/jsonl` by default, including for an absent `Accept` or `Accept: */*`. Send one event per line through the head observed at the start of the read, then finish. Where advertised, `Accept: text/event-stream` delivers the same catch-up from the same starting position, then follows commits beyond that head. Put each event's JSON in SSE data and its decimal ordinal in the event ID. On reconnection a valid `Last-Event-ID` replaces the original `after`. Reject a malformed position with `400` and an unacceptable format with `406`. Send `Vary: Accept` and `Cache-Control: no-store`. After interruption resume from the last complete event. Never infer completion from a timeout.
 
 > **Normative.** A response whose representation depends on a request header MUST name that header in `Vary`. Include `Accept` on negotiated reads, `Origin` when the allowed origin varies, and any reflected `BDP-*` request header.
 
@@ -1486,7 +1482,7 @@ type Problem {
 | `detail?` | `string` | An optional human detail. |
 | `instance?` | `AbsoluteUri` | An optional URI for the specific occurrence. |
 
-- `code` — A stable, machine-readable problem code. This Core schema validates exactly the closed [ProblemCode](#ProblemCode) set (the twenty Core codes, Appendix D.9) — it never widens to admit an extension code. Where a scope offers extensions, an extension-owned code appears in this member but is declared and validated by that extension's own `ProblemCode`, not Core's, so a Core+extensions scope's Problem validates against whichever register owns its code (Core's or an extension's), never both at once.
+- `code` — A stable, machine-readable problem code. This Core schema validates exactly the closed [ProblemCode](#ProblemCode) set (the Core codes, Appendix D.9) — it never widens to admit an extension code. Where a scope offers extensions, an extension-owned code appears in this member but is declared and validated by that extension's own `ProblemCode`, not Core's, so a Core+extensions scope's Problem validates against whichever register owns its code (Core's or an extension's), never both at once.
 - `...` — RFC 9457 §3.2 extension members. `code` and `retry` are BDP's own; a service MAY add others, so a Problem document is open. Closing it would forbid the extensibility this type's own normative note relies on.
 
 Invoke an Operation. Returns a Reply containing the Outcome (200 on success / 409 on a declared failure / Problem status on `fault`). The only primitive with the rich Outcome.
@@ -1509,9 +1505,11 @@ Invoke an Operation.
 
 > **Normative.** `json`, `jsonl` and `sse` denote `application/json`, `application/jsonl` and `text/event-stream`. Check request `Content-Type` against `accepts` and select the most preferred acceptable success format from `produces` using `Accept`. Break ties in declaration order. Missing `Accept` permits every offered format. Before dispatch refuse unsupported request media with `415` and unacceptable success media with `406`. Set response `Content-Type` to the actual encoding. Ordinary JSON retains [Request](#Request) and [Reply](#Reply), encoding a sequence as an array in its value position. No package defines another HTTP binding.
 
-> **Normative.** For JSON Lines the first line is the ordinary `Request` with only the sequence argument omitted. Even with no other arguments send `arguments: []`. Reject a missing or malformed first record or a repeated binding of the sequence parameter before dispatch with `400`. Each subsequent line is one JSON value of the declared element type. A complete HTTP body ends the sequence. An interrupted upload is not an empty tail. A malformed element after dispatch faults the invocation. Streaming in both directions implies no requirement for simultaneous reading and writing.
+> **Normative.** For JSON Lines the first line is the ordinary `Request` with only the sequence argument omitted. Even with no other arguments send `arguments: []`. Reject a missing or malformed first record or a repeated binding of the sequence parameter before dispatch with `400`. Each subsequent line is one JSON value of the declared element type. A complete HTTP body ends the sequence. The service MUST NOT treat an interrupted upload as successful completion. A malformed element after dispatch faults the invocation. The operation defines its atomicity and recovery contract. Effects of earlier elements may survive interruption or failure. Streaming in both directions implies no requirement for simultaneous reading and writing.
 
 > **Normative.** Before starting delivery, report a refusal or unsuccessful outcome in the ordinary JSON form with its usual status. Once streaming begins, HTTP `200` means delivery started. Deliver each element exactly as a value of the declared element type T. A client MUST NOT inspect the shape of an element to decide whether it is a control record. T itself can be a Reply. For JSON Lines terminate each item with LF. After zero or more items, write one [Reply](#Reply) with **no trailing LF** and finish the HTTP body normally. Use an HTTP body with explicit completion framing. A connection close alone cannot establish success. This lets a reader deliver each complete line immediately. Only the final unterminated record at a clean HTTP end is the Reply. For SSE use an ordinary message event for each T, and a final event named `reply` for the Reply. The data of each event is one JSON value. Stop on the reply. A client MUST NOT automatically reinvoke a call on disconnect. Change log resume rules apply only to [changes](#changes). The Reply carries correlation, transaction when applicable, and metadata. Only for streamed success does `success.value: null` stand for the sequence already delivered. A late failure, fault or cancellation carries its ordinary outcome and cannot change the status. No data follows settlement. A missing or invalid terminal reply leaves the outcome unknown, even when the client received every item it expected.
+
+> **Normative.** Retrying the same invocation with its `idempotencyKey` MUST NOT duplicate its effects. Core does not require the service to retain or replay streamed items. The operation defines whether and how a caller can recover a result after interruption. A caller cannot infer that a retry resumes delivery.
 
 ```lumen
 fn call(
@@ -1584,53 +1582,13 @@ overruns the URL budget MAY re-send under the fence as a body-form POST (`/-/enu
 and advertised (a minimal scope rejects over-budget with `request-too-large`). See Appendix D.
 ```
 
-Discovery, not tiers (§3.3): a scope advertises WHICH primitives it offers, à la carte. The mandatory floor is `show`, the `GET /` ServiceDescriptor, and readable `/sys/capabilities`, `/-/types` and `/-/operations`; every other primitive is present iff advertised. A request for an un-offered primitive is refused `capability-not-supported`.
+Discovery, not tiers (§3.3): a scope advertises WHICH primitives it offers, à la carte. The mandatory floor is `show`, the `GET /` ServiceDescriptor, and readable `/sys/capabilities`; every other primitive is present iff advertised. A request for an un-offered primitive is refused `capability-not-supported`.
 
 Discovery is served by well-known TYPED artifacts, composed by the reader — there is no separate flat "capabilities document":
 
 - `GET /` → a `ServiceDescriptor` ([ServiceDescriptor](#ServiceDescriptor)): a thin signpost (protocol version, the scope's identity/base, typed `links`); it does NOT embed capabilities.
 - `GET /sys/capabilities` → a `show` of the `/sys/capabilities` bead: its `rep<Capabilities>` envelope, whose `body` is the scope's `Capabilities` ([Capabilities](#Capabilities)) — `{ core, scope }`, the base (`core`) primitive advertisements and the scope-wide traits (`scope`). THIS is the live capability document, and it advertises the CORE surface only.
 - `GET /bdp/openapi` → the static OpenAPI contract.
-
-A browser can inspect the installed declarations directly. The two scope reads have no bead ID or revision of their own. Each returned descriptor has both. Types include relationship types. Operations include their signatures, effects and supported formats.
-
-<a id="types"></a>
-
-### `types`
-
-Read the installed types visible to the caller.
-
-```lumen
-fn types(
-    scope: Scope
-  ) -> seq<rep<BeadType>>
-```
-
-| Parameter | Type | Description |
-|---|---|---|
-| `scope` | `Scope` | Scope whose installed types to read. |
-
-**Returns** `seq<rep<BeadType>>` — A type DEFINITION, reflected as a bead — a definition in the classical sense.
-
-<a id="operations"></a>
-
-### `operations`
-
-Read the installed operations visible to the caller.
-
-```lumen
-fn operations(
-    scope: Scope
-  ) -> seq<rep<Operation>>
-```
-
-| Parameter | Type | Description |
-|---|---|---|
-| `scope` | `Scope` | Scope whose installed operations to read. |
-
-**Returns** `seq<rep<Operation>>` — An operation-descriptor bead body — the call contract and the behavioural guarantees. Its resource is `rep<Operation>`.
-
-For example, under the default binding the entry for `stdlib/query` has `id.id` equal to `sys/packages/stdlib/query`. Inspect the same operation at `GET /sys/packages/stdlib/query` or invoke it with `POST /sys/packages/stdlib/query/-/call`. Callers that know its contract can invoke it directly. Package enumeration is deferred.
 
 Error model: a data primitive returns its success value and faults with a Problem. Writes return a pinned ref; reads a rep; `delete` a tombstone Rev. (Ruling §0.8.)
 
@@ -1879,7 +1837,7 @@ The history of one resource, oldest first: its first revisions. `GET /{id}/-/rev
 
 The history of one resource — its first revisions.
 
-> **Normative.** Apply [enumerate](#enumerate)'s continuation, limit and caching rules to the selected resource's retained revisions in oldest-first order. Preserve the projection across pages, including when resuming with just `after`.
+> **Normative.** Apply [enumerate](#enumerate)'s continuation, limit and caching rules to the selected resource's retained revisions in oldest-first order. Preserve the projection and the history as of the first page across continuations, including when resuming with just `after`. Later revisions cannot enter that traversal.
 
 ```lumen
 fn revisions(
@@ -1913,7 +1871,7 @@ A read projection over a representation — include/omit subtrees (JSON Pointer)
 
 > **Normative.** COMBINE RULES. `include` applies first, then `omit` SUBTRACTS from the included set. An array projection COMPACTS — surviving elements keep their relative order and reindex from 0 (no holes, no null-fill), so a projection is always valid JSON. A pointer that does not resolve CONTRIBUTES NOTHING and does NOT fault (an `include` of an absent path yields nothing; an `omit` of one removes nothing) — consistent with a filter, where absence is never a fault ([listCondition](#listCondition)) and non-brittle across revisions. `expand` inlines a ref-bearing member's target in place of the ref; an UNKNOWN or unexpandable name faults `400` (`invalid-parameter`). The `?select=` JSON form and the `?include=`/`?omit=`/`?expand=` params are ONE selector in two encodings, accepted identically on `show`, `enumerate` and `revisions`; supplying BOTH forms in one request faults `400` (`invalid-parameter`, ambiguous). The advertised expandable-name set (a `ShowCaps` field) defers to 0.2.4.
 
-> **Normative.** An `expand` name is judged against the SCOPE, never against each resource read. A name is KNOWN when some type the scope hosts declares a member of that name as a reference, at any depth of its `bodySchema`, or when it names the envelope's `authority`, a relationship's `source` or `target`, or an alias's `target`. An unknown name faults `400` (`invalid-parameter`) on `show`, `enumerate` and `revisions`, whatever resources the read returns. A known name that a resource lacks contributes nothing, as an unresolved pointer does. Until `ShowCaps` advertises the set (0.2.4), a client derives it from the reflection reads: the reference-typed members of the hosted `bodySchema`s.
+> **Normative.** An `expand` name is judged against the SCOPE, never against each resource read. A name is KNOWN when some type the scope hosts declares a member of that name as a reference, at any depth of its `bodySchema`, or when it names the envelope's `authority`, a relationship's `source` or `target`, or an alias's `target`. An unknown name faults `400` (`invalid-parameter`) on `show`, `enumerate` and `revisions`, whatever resources the read returns. A known name that a resource lacks contributes nothing, as an unresolved pointer does. Until `ShowCaps` advertises the set (0.2.4), a client derives it from the installed type declarations: the reference-typed members of the hosted `bodySchema`s.
 
 ```lumen
 type selector {
@@ -2657,11 +2615,10 @@ Each primitive is defined once, at its anchor; this is the index, plus the disco
 | `export` | scope | §3.2 |
 | `import` | scope | §3.2 |
 
-NO TIERS. A scope advertises WHICH primitives it offers, à la carte, through a well-known discovery resource. `show` and discovery are the mandatory floor; every other primitive is present iff advertised. A request for an un-offered primitive is refused `capability-not-supported`; an optional feature is never half-present. Discover installed operations using the reflection reads. The `call` capability advertises invocation separately.
+NO TIERS. A scope advertises WHICH primitives it offers, à la carte, through a well-known discovery resource. `show` and discovery are the mandatory floor; every other primitive is present iff advertised. A request for an un-offered primitive is refused `capability-not-supported`; an optional feature is never half-present. The `call` capability advertises invocation separately.
 
 Well-known resources (addressed by convention):
 
-- `/-/types` and `/-/operations` — the reflection reads (see reflection in §3).
 - `/sys/capabilities` — the scope's discovery resource: `show` it for the scope's `Capabilities` (below). With `show` and the `GET /` ServiceDescriptor, it is the floor.
 
 The bounded discovery signpost returned by `GET /` (a scope's base URL) — a THIN envelope that names the protocol and LINKS to the rest, never embedding it. With `show` and `/sys/capabilities`, it is the mandatory floor.
@@ -2672,7 +2629,7 @@ The bounded discovery signpost returned by `GET /` (a scope's base URL) — a TH
 
 The bounded discovery signpost returned by `GET /` (a scope's base URL).
 
-> **Normative.** `GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope's resources are enumerated at `/-/enumerate`. Every scope serves `GET /`, `GET /sys/capabilities`, `GET /-/types` and `GET /-/operations`. Only the first two require anonymous access. `GET /bdp/openapi` is an OPTIONAL route (advertised by `serviceDesc?`; absent ⇒ not offered), NOT part of the mandatory floor. These addresses are nonetheless FIXED well-known PATHS a client MAY hardcode as stable addresses: path STABILITY (these addresses are never discovered) is distinct from route EXISTENCE (only the floor routes are guaranteed to answer; `/bdp/openapi` answers only where offered). The `links` (and their `Link`-header mirror, RFC 8288) are an OPTIONAL relation-following convenience over those paths — the body is authoritative; the `Link` header is a hint and MAY relocate the `base`.
+> **Normative.** `GET /` returns a ServiceDescriptor, not the scope's resource collection — the scope's resources are enumerated at `/-/enumerate`. Every scope serves `GET /` and `GET /sys/capabilities` anonymously. `GET /bdp/openapi` is an OPTIONAL route (advertised by `serviceDesc?`; absent ⇒ not offered), NOT part of the mandatory floor. These addresses are nonetheless FIXED well-known PATHS a client MAY hardcode as stable addresses: path STABILITY (these addresses are never discovered) is distinct from route EXISTENCE (only the floor routes are guaranteed to answer; `/bdp/openapi` answers only where offered). The `links` (and their `Link`-header mirror, RFC 8288) are an OPTIONAL relation-following convenience over those paths — the body is authoritative; the `Link` header is a hint and MAY relocate the `base`.
 
 ```lumen
 type ServiceDescriptor {
@@ -2746,7 +2703,7 @@ type ServiceLinks {
 | `serviceDoc?` | `AbsoluteHttpUrl` | RFC 8631 `service-doc` — human-readable documentation. |
 | `changes?` | `AbsoluteHttpUrl` | Scope change log at `/-/changes` when offered. |
 
-What a scope advertises through discovery — read it by `show` on the well-known `/sys/capabilities` resource. It carries the CORE primitive capabilities (`core`), à la carte — a primitive is supported iff its capability is present — and the scope-wide traits that are not per-primitive (`scope`). Read `/-/types` and `/-/operations` for the installed surface.
+What a scope advertises through discovery — read it by `show` on the well-known `/sys/capabilities` resource. It carries the CORE primitive capabilities (`core`), à la carte — a primitive is supported iff its capability is present — and the scope-wide traits that are not per-primitive (`scope`).
 
 <a id="Capabilities"></a>
 
@@ -2754,7 +2711,7 @@ What a scope advertises through discovery — read it by `show` on the well-know
 
 What a scope advertises through discovery — read it by `show` on the well-known `/sys/capabilities` resource.
 
-> **Normative.** Every scope offers `show` and readable `/sys/capabilities`, `/-/types` and `/-/operations`. A caller reads it once and relies on it: a primitive is supported iff its capability is present; a request that needs an un-offered primitive is refused `capability-not-supported` (the enforce side of this advertisement), and an optional feature is never half-present.
+> **Normative.** Every scope offers `show` and readable `/sys/capabilities`. A caller reads it once and relies on it: a primitive is supported iff its capability is present; a request that needs an un-offered primitive is refused `capability-not-supported` (the enforce side of this advertisement), and an optional feature is never half-present.
 
 > **Normative.** `GET /sys/capabilities` is a `show` of the `/sys/capabilities` bead, and answers its `rep<Capabilities>` envelope ([rep](#rep)). The `Capabilities` document — `core`, `scope`, and any package members — is its `body`, never the bare response.
 
@@ -2770,7 +2727,7 @@ type Capabilities is Bead {
 | `core` | `CoreCapabilities` | The base (`core`) primitive capabilities — what every BDP caller can use by name. |
 | `scope` | `ScopeCapabilities` | Scope-wide traits that are not per-primitive — storage classes and the revision model. |
 
-The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `show` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. (The read page ceiling `maxLimit` is the exception — an over-`maxLimit` `limit` CLAMPS to `maxLimit` items + a resume cursor rather than declining: a ceiling a read pages past, not a bound it faults on.) These are the core primitives that advertise in the core record, `call` among them: the invoke MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation. Package operations have their own descriptors; read the installed operation descriptors at `/-/operations`.
+The `core` primitive capabilities, à la carte — a primitive is supported iff its field is present, and its value carries that primitive's limits. `show` is always present (the floor). Each NUMERIC limit record advertises a dual with `limit-exceeded`; exceeding the bound declines `400` (`invalid-parameter`), the same status as requesting a BOOLEAN capability advertised `false` — the fault surface does not split them by status. (The read page ceiling `maxLimit` is the exception — an over-`maxLimit` `limit` CLAMPS to `maxLimit` items + a resume cursor rather than declining: a ceiling a read pages past, not a bound it faults on.) These are the core primitives that advertise in the core record, `call` among them: the invoke MECHANISM is Core, and only the CALLABLE catalog an operation names is defined by the extension that declares the operation.
 
 <a id="CoreCapabilities"></a>
 
@@ -3310,7 +3267,7 @@ The fence, not a `:verb` suffix, carries actions: an id is a free string, a `:` 
 - `GET /sys/capabilities` → the scope's live `Capabilities` (a `show` on a bead).
 - `GET /bdp/openapi` → the static OpenAPI contract.
 
-The fixed paths ARE load-bearing: a client MAY hardcode `GET /`, `GET /sys/capabilities`, `GET /bdp/openapi`, `GET /-/types` and `GET /-/operations`. Relations are an OPTIONAL convenience mirroring them, in `links` and a `Link` response header (RFC 8288, body authoritative): `service-desc` → `/bdp/openapi` and `service-meta` → `/sys/capabilities` are the RFC 8631 registered relations (the OpenAPI location is advertised the traditional way, `Link: </bdp/openapi>; rel="service-desc"`); `service-doc` → docs; the changefeed uses the BDP extension relation `tag:bdp.dev,2026:rel/changes` → `/-/changes` (never a bare `changes` token). The mandatory floor is `show`, `GET /`, and readable `/sys/capabilities`, `/-/types` and `/-/operations`.
+The fixed paths ARE load-bearing: a client MAY hardcode `GET /`, `GET /sys/capabilities`, `GET /bdp/openapi`. Relations are an OPTIONAL convenience mirroring them, in `links` and a `Link` response header (RFC 8288, body authoritative): `service-desc` → `/bdp/openapi` and `service-meta` → `/sys/capabilities` are the RFC 8631 registered relations (the OpenAPI location is advertised the traditional way, `Link: </bdp/openapi>; rel="service-desc"`); `service-doc` → docs; the changefeed uses the BDP extension relation `tag:bdp.dev,2026:rel/changes` → `/-/changes` (never a bare `changes` token). The mandatory floor is `show`, `GET /`, and readable `/sys/capabilities`.
 
 `GET /` and `GET /sys/capabilities` MUST answer without credentials: a client learns what a scope is and what it offers before it authenticates. Any other read MAY require authentication. A scope that must stay private restricts at the network level, not by locking its discovery.
 
@@ -3419,7 +3376,7 @@ A call carries context in its Request and Reply, including the terminal reply.
 
 ## D.9 Problem codes (BDP extension member `code`; stable `type` URIs)
 
-`code`/`retry` are BDP extension members, not RFC 9457 core; each code has a stable problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in the Problem `type` member. The Core register is the twenty codes of [ProblemCode](#ProblemCode) — Appendix D.9 AS A TYPE, lowered to a JSON `enum`. A consumer derives the register from that schema rather than from any prose catalogue; the set is not transcribed here, so there is no second copy to drift. (Three more codes are NOT Core codes and NOT in `ProblemCode`: the call-dispatch codes `callable-not-found` and `callable-unavailable`, and the Types code `type-not-installed`, which belong to the `call` and Types extensions. Those extensions are NOT YET WRITTEN, so these three are currently registered NOWHERE — a Core+extensions scope MAY emit them, and each gains a declared home when its extension lands its own `ProblemCode`. Until then they are deliberately unregistered, by design, not promised to extensions that exist.)
+`code`/`retry` are BDP extension members, not RFC 9457 core; each code has a stable problem-type URI `tag:bdp.dev,2026:problem/<code>` carried in the Problem `type` member. The Core register is the codes of [ProblemCode](#ProblemCode) — Appendix D.9 AS A TYPE, lowered to a JSON `enum`. A consumer derives the register from that schema rather than from any prose catalogue; the set is not transcribed here, so there is no second copy to drift. (Three more codes are NOT Core codes and NOT in `ProblemCode`: the call-dispatch codes `callable-not-found` and `callable-unavailable`, and the Types code `type-not-installed`, which belong to the `call` and Types extensions. Those extensions are NOT YET WRITTEN, so these three are currently registered NOWHERE — a Core+extensions scope MAY emit them, and each gains a declared home when its extension lands its own `ProblemCode`. Until then they are deliberately unregistered, by design, not promised to extensions that exist.)
 
 ## D.10 Cross-origin browser clients (CORS)
 
