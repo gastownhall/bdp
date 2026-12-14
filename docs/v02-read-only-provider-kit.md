@@ -8,7 +8,7 @@ pnpm install --frozen-lockfile
 pnpm build
 node scripts/current-provider-kit.mjs --spec v0.2 --profile read-only \
   --scope https://provider.example/ --allow-refusal-probes
-node --test scripts/v02-provider-kit.node-test.mjs
+node --test scripts/wire-discrimination.node-test.mjs
 ```
 
 The default entry point retains its existing v0.1 behavior when `--spec` is absent.
@@ -17,6 +17,14 @@ The v0.2 profile follows `specs/src/core/core.lumen.md` and the stdlib source at
 ResourceIds, `rep<T>`/`body`, capability presence, relationships as resources,
 internally tagged Filter/QueryExpr, named call arguments, and Reply/Outcome.
 It does not reinterpret v0.1 profiles or separate Link records as v0.2.
+
+An OpenAPI description is optional. The read-only kit follows same-origin
+`service-desc` links on the scope response for JSON OpenAPI 3 documents
+with local schema references. It checks the live capabilities representation,
+enumeration pages, reflected member representations and the requests and
+replies of safe operations already exercised by the kit. It sends no extra
+calls to check a description. These are sample checks. They cannot establish
+equivalence for every value admitted by a signature.
 
 `--allow-refusal-probes` permits PUT/PATCH/DELETE/POST negative checks against a
 fresh random identity, and a push to the changefeed at `POST /sys/changes/-/push`.

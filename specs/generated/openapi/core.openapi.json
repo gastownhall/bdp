@@ -3833,10 +3833,6 @@
         "description": "The discovery link set — RFC 8631 web-service link relations to the service's other resources.",
         "type": "object",
         "properties": {
-          "serviceDesc": {
-            "description": "RFC 8631 `service-desc` — the machine contract (the OpenAPI document, `/bdp/openapi`).",
-            "$ref": "#/components/schemas/AbsoluteHttpUrl"
-          },
           "serviceMeta": {
             "description": "RFC 8631 `service-meta` — the scope's live `Capabilities` (`/sys/capabilities`).",
             "$ref": "#/components/schemas/AbsoluteHttpUrl"

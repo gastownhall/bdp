@@ -417,11 +417,9 @@ afterthought. Each operation has a method, a path, query parameters, headers, a
 body and a set of status codes. The only type system on the wire is the media
 type.
 
-Discovery has a floor of fixed, well-known paths a client may hardcode: `GET /`
-returns a thin service descriptor (its protocol version and typed links to the
-rest), `GET /sys/capabilities` the live capabilities, and `GET /bdp/openapi` the
-static contract. The links repeat in a `Link` header as an optional convenience,
-but the paths, not the links, are load-bearing.
+Every scope serves a descriptor at `GET /` and its live capabilities at
+`GET /sys/capabilities`. Clients can use these paths directly. The service
+can advertise other resources through HTTP links.
 
 The guards carry the rest of the weight. A stale `If-Match` faults with 412
 (optimistic concurrency); an `If-None-Match: *` collision and a `create` collision
