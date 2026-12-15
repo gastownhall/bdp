@@ -1289,11 +1289,11 @@ type IdempotencyKey is string
 
 ### `Request`
 
-What a caller sends to `call`. `arguments` is a name/value list whose shape the Operation's `parameters` dictate.
+What a caller sends to an operation.
 
 ```lumen
 type Request {
-  arguments:      [ { name: string, value: any } ],
+  arguments:      { ...: any },
   causedBy?:      Cause,
   calledBy?:      CallId,
   provenance?:    CallerProvenance,
@@ -1304,12 +1304,20 @@ type Request {
 
 | Member | Type | Description |
 |---|---|---|
-| `arguments` | `[ { name: string, value: any } ]` | The positional-by-name arguments, shaped by the Operation's `parameters`. |
+| `arguments` | `{ ...: any }` | One property per supplied parameter, keyed by its declared name. |
 | `causedBy?` | `Cause` | The cause that triggered this call (correlation). |
 | `calledBy?` | `CallId` | The parent call — its CallId (correlation, diagnostic-tier). |
 | `provenance?` | `CallerProvenance` | The caller's part of provenance only — attested principals, message, metadata. |
 | `idempotencyKey` | `IdempotencyKey` | Collapses a retried call onto the first effect. |
 | `metadata?` | `Metadata` | Opaque per-call sidecar. |
+
+```
+The generic request schema accepts an object for `arguments`. For a specific
+operation, use its reflected `Signature.parameters` to determine the allowed
+properties, their types and which are required. For example, a call with
+an array parameter `tags` and an optional `limit` can send
+`{"arguments":{"tags":["bug","urgent"]},"idempotencyKey":"search-7"}`.
+```
 
 - `provenance` — The caller's part of provenance only — attested principals, message, metadata; never server fields ([CallerProvenance](#CallerProvenance)).
 
@@ -1441,6 +1449,8 @@ Invoke an Operation. Returns a Reply containing the Outcome (200 on success / 40
 
 Invoke an Operation.
 
+> **Normative.** `Request.arguments` MUST be a JSON object. Send `"arguments": {}` for no arguments. Property order has no significance. Reject missing or non-object `arguments` (including the former array of name/value pairs) and duplicate argument names with `400 malformed-request`. Detect duplicates while decoding, after resolving JSON escapes and before any duplicate can be overwritten. Bind each property by its exact name in the target operation's [Signature](#Signature) parameters. Reject unknown names, missing required parameters and values outside their declared types with `400 invalid-parameter`. An omitted optional parameter remains absent. An explicit `null` is a supplied value and must be allowed by the type. An array is one value for one parameter. All these faults precede dispatch and return a bare [Problem](#Problem).
+
 > **Normative.** Dispatch rule — `call` is a primitive and may fault with a `Problem` like any primitive. A PRE-dispatch failure (unresolvable `operation`, malformed `request`, unauthorized, idempotency-key mismatch) faults as a `Problem` with NO `Outcome`: the operation never ran and nothing is recorded. A POST-dispatch failure rides the `Outcome` (`Result.failure` → 409; `fault { problem }` → the Problem's status; `canceled`). After streaming starts only the terminal Reply communicates the outcome. A bare `Problem` means the call could not run; a `Problem` inside `Outcome.fault` means the operation ran and faulted.
 
 > **Normative.** Addressing — `call` targets an Operation by its path-from-root (its resource id); `operation: ref<Operation>` resolves to that path, and the client does NOT materialize an Operation bead first. There is NO special short call form: any resolvable Operation is callable at its own path-from-root — an INSTALLED package member at its `/sys/packages/<binding>/<name…>` address ([PathString](#PathString)), or a stored / transiently-created operation at its own id. A transient operation is callable the same way and by definition sits OUTSIDE `/sys/packages` (it is not installed), so `/sys/packages` is where installed packages live, never a precondition for `call`. (How a stored operation carries its mounted behaviour is deferred — the speculative `implementation` carrier was removed from [Operation](#Operation) this increment, re-addable non-breaking once the stored-operation story is specced.)
@@ -1478,7 +1488,7 @@ A search returning `[Hit]` can offer one JSON reply or deliver each hit incremen
 For an operation returning `[integer]` and offering `[json, jsonl]`, a caller can send `Accept: application/jsonl` with this JSON request.
 
 ```json
-{"arguments":[{"name":"strict","value":true}],"idempotencyKey":"read-7"}
+{"arguments":{"strict":true},"idempotencyKey":"read-7"}
 ```
 
 For example, the following sequence contains two integers. The last byte of the body is the closing brace of the reply.

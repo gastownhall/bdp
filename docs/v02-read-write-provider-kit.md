@@ -81,7 +81,7 @@ what to write:
   "optionalField": "note",
   "readonlyPointers": ["/body/wordCount"],
   "computedPointers": ["/body/rendered"],
-  "call": { "operation": "sys/packages/stdlib/search", "arguments": [{ "name": "text", "value": "provider-kit" }] },
+  "call": { "operation": "sys/packages/stdlib/search", "arguments": { "text": "provider-kit" } },
   "claim": { "field": "url", "prefix": "/" },
   "integerField": "count"
 }

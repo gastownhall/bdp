@@ -169,8 +169,8 @@ type BatchItem {
   /// description: The op to run: a primitive name like `create`, `patch` or `delete`, or an operation path like `issue/claim`.
   op:        PathString,
 
-  /// description: Its inputs, in the same name/value shape as [[core.lumen#Request]].
-  arguments: [ { name: string, value: any } ]
+  /// description: Inputs keyed by parameter name.
+  arguments: { ...: any }
 }
 
 /// description: The fate of one `BatchItem`, correlated by `id` — the item's own `Outcome` (success / failure / fault / canceled).

@@ -1848,12 +1848,10 @@ type IdempotencyKey is string
 #### `Request`
 
 ```lumen!
----: |
-  What a caller sends to `call`. `arguments` is a name/value list whose shape the Operation's
-  `parameters` dictate.
+---: What a caller sends to an operation.
 type Request {
-  ---: The positional-by-name arguments, shaped by the Operation's `parameters`.
-  arguments:      [ { name: string, value: any } ],
+  ---: One property per supplied parameter, keyed by its declared name.
+  arguments:      { ...: any },
   ---: The cause that triggered this call (correlation).
   causedBy?:      Cause,
   ---: The parent call — its CallId (correlation, diagnostic-tier).
@@ -1867,6 +1865,12 @@ type Request {
   metadata?:      Metadata
 }
 ```
+
+The generic request schema accepts an object for `arguments`. For a specific
+operation, use its reflected `Signature.parameters` to determine the allowed
+properties, their types and which are required. For example, a call with
+an array parameter `tags` and an optional `limit` can send
+`{"arguments":{"tags":["bug","urgent"]},"idempotencyKey":"search-7"}`.
 
 - `provenance` — The caller's part of provenance only — attested principals, message, metadata; never server fields ([[core.lumen#CallerProvenance]]).
 
@@ -2063,6 +2067,20 @@ incrementally. For `[[Hit]]` each streamed item is itself an array.
 
 ##### Requirements
 
+###### [call-named-arguments] Bind arguments by parameter name before dispatch
+
+`Request.arguments` MUST be a JSON object. Send `"arguments": {}` for no
+arguments. Property order has no significance. Reject missing or non-object
+`arguments` (including the former array of name/value pairs) and duplicate
+argument names with `400 malformed-request`. Detect duplicates while decoding,
+after resolving JSON escapes and before any duplicate can be overwritten.
+Bind each property by its exact name in the target operation's
+[[core.lumen#Signature]] parameters. Reject unknown names, missing required
+parameters and values outside their declared types with `400 invalid-parameter`.
+An omitted optional parameter remains absent. An explicit `null` is a supplied
+value and must be allowed by the type. An array is one value for one parameter.
+All these faults precede dispatch and return a bare [[core.lumen#Problem]].
+
 ###### [call-dispatch-rule] A pre-dispatch failure is a bare Problem with no `Outcome`
 
 Dispatch rule — `call` is a primitive and may fault with a `Problem` like any primitive. A
@@ -2165,7 +2183,7 @@ For an operation returning `[integer]` and offering `[json, jsonl]`, a
 caller can send `Accept: application/jsonl` with this JSON request.
 
 ```json
-{"arguments":[{"name":"strict","value":true}],"idempotencyKey":"read-7"}
+{"arguments":{"strict":true},"idempotencyKey":"read-7"}
 ```
 
 For example, the following sequence contains two integers. The last byte

@@ -216,13 +216,10 @@ export async function runV02Provider(target, options = {}) {
     const options = {
       method: "POST",
       body: {
-        arguments: Object.entries({
+        arguments: {
           ...(["query", "count", "search"].includes(name) ? { scope: null } : {}),
           ...args,
-        }).map(([name, value]) => ({
-          name,
-          value,
-        })),
+        },
         idempotencyKey: randomUUID(),
         causedBy: cause,
       },
@@ -873,11 +870,7 @@ export async function runV02Provider(target, options = {}) {
         await fault(`${stdlibRoot}/query/-/call`, [400], "invalid-parameter", {
           method: "POST",
           body: {
-            arguments: [
-              { name: "scope", value: null },
-              { name: "where", value: where },
-              { name: "limit", value: limit },
-            ],
+            arguments: { scope: null, where, limit },
             idempotencyKey: randomUUID(),
           },
         });
@@ -895,10 +888,7 @@ export async function runV02Provider(target, options = {}) {
         await fault(`${stdlibRoot}/query/-/call`, [400], "malformed-query", {
           method: "POST",
           body: {
-            arguments: [
-              { name: "scope", value: null },
-              { name: "where", value: where },
-            ],
+            arguments: { scope: null, where },
             idempotencyKey: randomUUID(),
           },
         });
@@ -910,10 +900,7 @@ export async function runV02Provider(target, options = {}) {
         await fault(`${stdlibRoot}/query/-/call`, [422], "query-capability-unsupported", {
           method: "POST",
           body: {
-            arguments: [
-              { name: "scope", value: null },
-              { name: "where", value: { kind: "via", edge: "provider-kit/absent" } },
-            ],
+            arguments: { scope: null, where: { kind: "via", edge: "provider-kit/absent" } },
             idempotencyKey: randomUUID(),
           },
         });

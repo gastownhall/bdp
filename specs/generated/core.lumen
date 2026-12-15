@@ -513,10 +513,10 @@ type Transaction is string
 type IdempotencyKey is string
 
 ## Request
-/// description: What a caller sends to `call`. `arguments` is a name/value list whose shape the Operation's `parameters` dictate.
+/// description: What a caller sends to an operation.
 type Request {
-  /// description: The positional-by-name arguments, shaped by the Operation's `parameters`.
-  arguments:      [ { name: string, value: any } ],
+  /// description: One property per supplied parameter, keyed by its declared name.
+  arguments:      { ...: any },
   /// description: The cause that triggered this call (correlation).
   causedBy?:      Cause,
   /// description: The parent call — its CallId (correlation, diagnostic-tier).
@@ -601,6 +601,7 @@ type Problem {
 ## call
 /// bdp = { kind = "primitive", primitive = "call" }
 /// description: Invoke an Operation.
+/// normative: `Request.arguments` MUST be a JSON object. Send `"arguments": {}` for no arguments. Property order has no significance. Reject missing or non-object `arguments` (including the former array of name/value pairs) and duplicate argument names with `400 malformed-request`. Detect duplicates while decoding, after resolving JSON escapes and before any duplicate can be overwritten. Bind each property by its exact name in the target operation's [[core.lumen#Signature]] parameters. Reject unknown names, missing required parameters and values outside their declared types with `400 invalid-parameter`. An omitted optional parameter remains absent. An explicit `null` is a supplied value and must be allowed by the type. An array is one value for one parameter. All these faults precede dispatch and return a bare [[core.lumen#Problem]].
 /// normative: Dispatch rule — `call` is a primitive and may fault with a `Problem` like any primitive. A PRE-dispatch failure (unresolvable `operation`, malformed `request`, unauthorized, idempotency-key mismatch) faults as a `Problem` with NO `Outcome`: the operation never ran and nothing is recorded. A POST-dispatch failure rides the `Outcome` (`Result.failure` → 409; `fault { problem }` → the Problem's status; `canceled`). After streaming starts only the terminal Reply communicates the outcome. A bare `Problem` means the call could not run; a `Problem` inside `Outcome.fault` means the operation ran and faulted.
 /// normative: Addressing — `call` targets an Operation by its path-from-root (its resource id); `operation: ref<Operation>` resolves to that path, and the client does NOT materialize an Operation bead first. There is NO special short call form: any resolvable Operation is callable at its own path-from-root — an INSTALLED package member at its `/sys/packages/<binding>/<name…>` address ([[core.lumen#PathString]]), or a stored / transiently-created operation at its own id. A transient operation is callable the same way and by definition sits OUTSIDE `/sys/packages` (it is not installed), so `/sys/packages` is where installed packages live, never a precondition for `call`. (How a stored operation carries its mounted behaviour is deferred — the speculative `implementation` carrier was removed from [[core.lumen#Operation]] this increment, re-addable non-breaking once the stored-operation story is specced.)
 /// normative: SUCCESS STATUS. A successful JSON `call` returns `200` carrying the `success` `Outcome` — ALWAYS `200`, even when the operation mints a resource. An operation whose [[core.lumen#Operation]] `creates` is true returns the created resource (its `ref` / representation) INSIDE the success `Outcome`, never via a `201` / `Location`; `creates` is descriptive metadata, not a status selector. A client branches on the `Outcome` arm, not on `200`-vs-`201`. `call` never returns a `Location`.

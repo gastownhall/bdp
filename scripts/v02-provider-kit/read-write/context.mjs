@@ -33,7 +33,7 @@ export const defaultSubject = {
   // profile and the test scope have it; `stdlib/search` is not an address (gastownhall/bdp#727).
   call: {
     operation: "sys/packages/stdlib/search",
-    arguments: [{ name: "text", value: "provider-kit" }],
+    arguments: { text: "provider-kit" },
   },
   // A write that commits two resources together: a body whose `field` is `prefix` + a name also
   // binds sys/aliases/<name> in the same commit. Absent: core.transaction.shared is not applicable.
