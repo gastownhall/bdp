@@ -1297,16 +1297,16 @@ fn attach(mut resp: HttpResponse, meta: &p::ProtocolMeta) -> HttpResponse {
 /// them — mean `false`, which on `dryRun` turns a preview into a committed delete. A flag whose bad
 /// value changes what the operation DOES must be refused, not defaulted.
 fn query_bool(req: &HttpRequest, name: &str) -> Result<bool, HttpResponse> {
-    match req.query.get(name).map(|s| s.as_str()) {
+    match req.query.get(name).map(String::as_str) {
         None => Ok(false),
-        Some("true") => Ok(true),
-        Some("false") => Ok(false),
-        Some(other) => Err(HttpResponse::json(
+        Some("true") if !req.repeated_query.contains(name) => Ok(true),
+        Some("false") if !req.repeated_query.contains(name) => Ok(false),
+        Some(_) => Err(HttpResponse::json(
             400,
             problem_body(
                 400,
                 "malformed-request",
-                &format!("`{name}` must be `true` or `false`, got `{other}`"),
+                &format!("expected a single `true` or `false` value for `{name}`"),
             ),
         )),
     }

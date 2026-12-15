@@ -2634,12 +2634,12 @@ const REFLECT_CALL_TARGET: &str = "/sys/packages/stdlib/reflect/-/call";
 /// Exercise the raw JSON boundary. A map constructed by the client would hide duplicate keys.
 async fn call_named_arguments(host: &str) -> Result<Vec<SurfaceId>, String> {
     let ct = || ctype("application/json");
-    let status = raw_status(host, "PUT", "/named-echo", ct(),
+    let status = raw_status(host, "PUT", "/operations/%2D/named-echo", ct(),
         br#"{"type":"operation","body":{"implementation":"echo"},"metadata":{}}"#).await?;
     if !matches!(status, 200 | 201) {
         return Err(format!("cannot seed named-echo: {status}"));
     }
-    let path = "/named-echo/-/call";
+    let path = "/operations/%2D/named-echo/-/call";
     let mut causes = std::collections::HashSet::new();
     let mut calls = std::collections::HashSet::new();
     for (i, args) in [
@@ -3324,17 +3324,22 @@ async fn delete_bad_bool_flag_rejected_400(host: &str) -> Result<Vec<SurfaceId>,
         ));
     }
 
-    // The typo must be REFUSED, not read as `false`.
-    let got = raw_problem(host, "DELETE", "/dryrun-typo-target?dryRun=tru", Vec::new(), b"").await?;
-    expect_problem(got, 400, "malformed-request", "a non-bool `dryRun` value")?;
-
-    // SURVIVAL: the refusal committed nothing — the target is still there.
-    let (status, _) = raw_body(host, "GET", "/dryrun-typo-target", Vec::new(), b"").await?;
-    if status != 200 {
-        return Err(format!(
-            "after a REFUSED `?dryRun=tru` the target must still exist, but GET answered {status} — \
-             the bad flag was read as `false` and the delete COMMITTED (silent data loss)"
-        ));
+    // Neither a malformed flag nor a repeated scalar may turn a preview
+    // into a commit. Compare the whole representation after each refusal.
+    let before = raw_body(host, "GET", "/dryrun-typo-target", Vec::new(), b"").await?;
+    if before.0 != 200 { return Err(format!("cannot read seeded target: {before:?}")); }
+    for query in [
+        "dryRun=tru",
+        "dryRun=true&dryRun=false",
+        "dryRun=false&dryRun=true",
+        "dryRun=true&dry%52un=false",
+        "cascade=false&cascade=true",
+    ] {
+        let target = format!("/dryrun-typo-target?{query}");
+        let got = raw_problem(host, "DELETE", &target, Vec::new(), b"").await?;
+        expect_problem(got, 400, "malformed-request", query)?;
+        let after = raw_body(host, "GET", "/dryrun-typo-target", Vec::new(), b"").await?;
+        if after != before { return Err(format!("refused DELETE {target} changed the resource")); }
     }
     Ok(vec![fault("delete", 400)])
 }
