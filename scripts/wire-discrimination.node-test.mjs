@@ -482,6 +482,20 @@ test("a Core 0.2.3 scope that takes writes passes discovery and fails read-only 
   }
 });
 
+for (const [mutation, prerequisite, dependent] of [
+  ["empty-inventory", "core.inventory", "core.enumerate-filter"],
+  ["missing-cause", "core.discovery", "core.live"],
+])
+  test(`${dependent} waits for failed ${prerequisite} on ${mutation}`, async () => {
+    const report = await runV02Provider(await serveFixture(mutation), {
+      only: ["core.discovery", prerequisite, dependent],
+    });
+    const row = (id) => report.obligations.find((o) => o.id === id);
+    assert.equal(row(prerequisite).state, "fail");
+    assert.equal(row(dependent).state, "not-run");
+    assert.equal(row(dependent).required, true);
+  });
+
 // When the inventory fails, the rows that compare against it wait for it instead of throwing
 // into a harness error; export still checks the export on its own.
 test("rows that compare against the inventory wait for it when it fails", async () => {
@@ -897,4 +911,23 @@ for (const [mutation, expected, reason] of [
     } finally {
       await f.cleanup();
     }
+  });
+
+for (const mutation of [
+  "none",
+  "call-missing",
+  "call-empty-array",
+  "call-unwrapped",
+  "call-legacy",
+  "call-duplicates",
+  "call-missing-required",
+  "call-unknown",
+  "call-null-optional",
+])
+  test(`named argument refusals on stdlib query: ${mutation}`, async () => {
+    const report = await runV02Provider(await serveFixture(mutation), {
+      only: ["core.discovery", "stdlib.query-rejections"],
+    });
+    const row = report.obligations.find((o) => o.id === "stdlib.query-rejections");
+    assert.equal(row.state, mutation === "none" ? "pass" : "fail", row.reason);
   });

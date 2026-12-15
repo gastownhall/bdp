@@ -135,6 +135,11 @@ rest), not as a JSON Schema document. An `is-type` condition is sent with a
 `BeadType` declares is-a only itself. The lint case reads its rules from a
 `BeadType`'s metadata, by `memberName`.
 
+When the scope offers `stdlib/query`, the checker distinguishes malformed argument
+objects (including duplicate names) from binding errors. A missing `where`, an
+unknown parameter, or a null or array value for the integer `limit` must fail with
+`400 invalid-parameter`. A malformed envelope requires `400 malformed-request`.
+
 Refusal probes use syntactically valid HTTP request targets. For example, history
 rejects malformed `limit` values with a BDP Problem and cause
 header. A raw malformed percent escape can be rejected by an HTTP gateway before

@@ -12,6 +12,8 @@
     "core.stability"
   ],
   "read-write": [
+    "core.call.named-arguments",
+    "core.call.provenance",
     "core.create.server-id",
     "core.declared-statuses",
     "core.discovery",

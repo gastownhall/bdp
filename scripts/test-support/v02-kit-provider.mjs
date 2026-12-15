@@ -1,5 +1,6 @@
 // Small wire fixture for CHECKER regression tests, not a substitute for provider staging.
 import catalog from "../../specs/generated/openapi/core.openapi.json" with { type: "json" };
+import { parseJson } from "../v02-provider-kit/transport.mjs";
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -533,10 +534,27 @@ export async function serveFixture(mutation = "none") {
         if (!offered.includes(name)) fail(405, "capability-not-supported");
         const chunks = [];
         for await (const chunk of req) chunks.push(chunk);
-        const input = JSON.parse(Buffer.concat(chunks));
-        const args = input.arguments;
+        const raw = Buffer.concat(chunks).toString("utf8");
+        let input;
+        try {
+          input = mutation === "call-duplicates" ? JSON.parse(raw) : parseJson(raw);
+        } catch {
+          fail(400, "malformed-request");
+        }
+        let args = input?.arguments;
+        if (mutation === "call-missing" && args === undefined) args = {};
+        if (mutation === "call-empty-array" && Array.isArray(args) && !args.length) args = {};
+        if (mutation === "call-legacy" && Array.isArray(args) && args.length)
+          args = Object.fromEntries(args.map(({ name, value }) => [name, value]));
         if (!args || typeof args !== "object" || Array.isArray(args))
           fail(400, "malformed-request");
+        if (name === "query") {
+          if (!Object.hasOwn(args, "where") && mutation !== "call-missing-required")
+            fail(400, "invalid-parameter");
+          if (mutation === "call-unwrapped" && Array.isArray(args.limit))
+            args.limit = args.limit[0];
+          if (mutation === "call-null-optional" && args.limit === null) delete args.limit;
+        }
         let where = args.where ?? { kind: "all", of: [] };
         try {
           admit(where);
@@ -554,7 +572,8 @@ export async function serveFixture(mutation = "none") {
           const declared = mutation.endsWith("query-request-paging")
             ? ["scope", "where", "sort", "select", "request"]
             : ["scope", "where", "sort", "select", "limit"];
-          if (Object.keys(args).some((k) => !declared.includes(k))) fail(400, "invalid-parameter");
+          if (mutation !== "call-unknown" && Object.keys(args).some((k) => !declared.includes(k)))
+            fail(400, "invalid-parameter");
           const limit = mutation.endsWith("query-request-paging")
             ? args.request?.limit
             : args.limit;
@@ -773,7 +792,7 @@ export async function serveFixture(mutation = "none") {
           mutation === "filter" ? data : data.filter((r) => where.every((c) => match(c, r))),
           listSort,
         ).map((r) => select(r, selector));
-        value = open(items, url);
+        value = open(mutation === "empty-inventory" ? [] : items, url);
         res.setHeader("Cache-Control", "no-store");
       } else {
         if (mutation === "magic-path" && url.searchParams.get("select")?.includes("__proto__"))
