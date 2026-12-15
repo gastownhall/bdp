@@ -851,7 +851,7 @@
       "additionalProperties": false
     },
     "PackageMember": {
-      "description": "The abstract identity base shared by a package's three member kinds — a BeadType, an Operation, or a Channel.",
+      "description": "The portable identity and description of a type or operation.",
       "type": "object",
       "properties": {
         "packageAuthority": {
@@ -987,99 +987,25 @@
       ],
       "additionalProperties": false
     },
-    "Page": {
-      "description": "One window of a sequence — some values, and how to get the rest.",
-      "type": "object",
-      "properties": {
-        "items": {
-          "description": "The values in this window, in order (`ChangeEvent` for the changefeed).",
-          "type": "array",
-          "items": {}
-        },
-        "cursor": {
-          "description": "Where the next `pull` of this sequence resumes (its `after`); opaque.",
-          "$ref": "#/$defs/Cursor"
-        },
-        "channel": {
-          "description": "The channel holding the whole sequence from its first value, read with `pull`; on a first answer only.",
-          "$ref": "#/$defs/ResourceRef"
-        },
-        "head": {
-          "description": "Caught up with an infinite sequence?",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "items"
-      ],
-      "additionalProperties": false
-    },
     "ResourcePage": {
-      "description": "A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.",
+      "description": "One window of representations returned by enumerate or revisions.",
       "type": "object",
       "properties": {
         "items": {
-          "description": "The values in this window, in order (`ChangeEvent` for the changefeed).",
+          "description": "Values in delivery order.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/ProjectedResource"
           }
         },
         "cursor": {
-          "description": "Where the next `pull` of this sequence resumes (its `after`); opaque.",
+          "description": "Resume the same read after the last item. Absent at completion.",
           "$ref": "#/$defs/Cursor"
-        },
-        "channel": {
-          "description": "The channel holding the whole sequence from its first value, read with `pull`; on a first answer only.",
-          "$ref": "#/$defs/ResourceRef"
-        },
-        "head": {
-          "description": "Caught up with an infinite sequence?",
-          "type": "boolean"
         }
       },
       "required": [
         "items"
       ],
-      "additionalProperties": false
-    },
-    "Transport": {
-      "description": "The transport encoding a caller selects (the `--transport` arm).",
-      "enum": [
-        "page",
-        "jsonl",
-        "sse"
-      ]
-    },
-    "ReadRequest": {
-      "description": "The input to a primitive that returns a sequence — where to resume, how much, the pattern, and shaping.",
-      "type": "object",
-      "properties": {
-        "after": {
-          "description": "Resume at an opaque cursor (exact).",
-          "$ref": "#/$defs/Cursor"
-        },
-        "from": {
-          "description": "Start at a known ordinal (xor `after`).",
-          "$ref": "#/$defs/Ordinal"
-        },
-        "limit": {
-          "description": "Cap the window size.",
-          "type": "integer"
-        },
-        "transport": {
-          "description": "The pattern `pull` answers in (`page`/`jsonl`/`sse`); no other read takes one.",
-          "$ref": "#/$defs/Transport"
-        },
-        "filter": {
-          "description": "Filter the stream.",
-          "$ref": "#/$defs/Filter"
-        },
-        "select": {
-          "description": "Project each event.",
-          "$ref": "#/$defs/selector"
-        }
-      },
       "additionalProperties": false
     },
     "Cursor": {
@@ -1087,205 +1013,16 @@
       "type": "string"
     },
     "Ordinal": {
-      "description": "An event's position in its stream; monotone within one Channel.",
+      "description": "Position in a sequence, strictly increasing within the scope change log.",
       "type": "integer"
     },
-    "PushEvent": {
-      "description": "One event offered to [[core.lumen#push]].",
-      "type": "object",
-      "properties": {
-        "ordinal": {
-          "description": "The pusher-assigned position, for a keyed (idempotent) append; absent, the channel assigns one.",
-          "$ref": "#/$defs/Ordinal"
-        },
-        "body": {
-          "description": "The event payload — the channel's `pushSchema` type."
-        }
-      },
-      "required": [
-        "body"
-      ],
-      "additionalProperties": false
-    },
-    "PushAck": {
-      "description": "What [[core.lumen#push]] returns — the high-water ordinal accepted, a per-event result.",
-      "type": "object",
-      "properties": {
-        "acceptedThrough": {
-          "description": "The high-water ordinal durably appended by this call; the pusher re-offers from `acceptedThrough + 1`.",
-          "$ref": "#/$defs/Ordinal"
-        },
-        "results": {
-          "description": "Per offered event, in order — appended, deduped (idempotent re-push), or deferred under backpressure.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/PushResult"
-          }
-        },
-        "credit": {
-          "description": "How many more events the channel will accept right now (admission credit); `0` means hold and retry.",
-          "type": "integer"
-        },
-        "retryAfter": {
-          "description": "How long to wait before re-offering the deferred tail (seconds; maps to HTTP `Retry-After`).",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "acceptedThrough",
-        "results",
-        "credit"
-      ],
-      "additionalProperties": false
-    },
-    "PushResult": {
-      "description": "The fate of one offered event.",
-      "oneOf": [
-        {
-          "type": "object",
-          "properties": {
-            "ordinal": {
-              "$ref": "#/$defs/Ordinal"
-            },
-            "kind": {
-              "const": "accepted"
-            }
-          },
-          "required": [
-            "kind",
-            "ordinal"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "ordinal": {
-              "$ref": "#/$defs/Ordinal"
-            },
-            "kind": {
-              "const": "deduped"
-            }
-          },
-          "required": [
-            "kind",
-            "ordinal"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "const": "deferred"
-        }
-      ],
-      "discriminator": {
-        "propertyName": "kind"
-      }
-    },
-    "Channel": {
-      "description": "A channel-descriptor bead body — its two event schemas, direction, and delivery characteristics.",
-      "type": "object",
-      "properties": {
-        "packageAuthority": {
-          "description": "The member's authoritative body — a URL; the member's identity-authority (NOT the bead's envelope authority).",
-          "$ref": "#/$defs/Authority"
-        },
-        "memberName": {
-          "description": "The member's own hierarchical name within its authority — its IDENTITY, not a reference.",
-          "$ref": "#/$defs/PathString"
-        },
-        "about": {
-          "description": "What the member is and does, for a reader.",
-          "$ref": "#/$defs/Markdown"
-        },
-        "pushSchema": {
-          "description": "What `push` accepts; null on a source (pull-only).",
-          "$ref": "#/$defs/BeadSchema"
-        },
-        "pullSchema": {
-          "description": "What `pull` delivers; null on a sink (push-only).",
-          "$ref": "#/$defs/BeadSchema"
-        },
-        "direction": {
-          "description": "The advertised facet — source · sink · duplex.",
-          "enum": [
-            "source",
-            "sink",
-            "duplex"
-          ]
-        },
-        "retention": {
-          "description": "How far back a cursor can resume.",
-          "$ref": "#/$defs/Retention"
-        },
-        "cardinality": {
-          "description": "Delivery cardinality — single or broadcast.",
-          "enum": [
-            "single",
-            "broadcast"
-          ]
-        },
-        "finite": {
-          "description": "True when the channel ends after a last value; absent or false, it is infinite.",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "memberName",
-        "direction",
-        "retention",
-        "cardinality"
-      ],
-      "additionalProperties": false
-    },
-    "Retention": {
-      "description": "How far back a cursor can resume; below the floor a cursor faults `cursor-expired`.",
-      "oneOf": [
-        {
-          "const": "forever"
-        },
-        {
-          "type": "object",
-          "properties": {
-            "by": {
-              "enum": [
-                "time",
-                "count",
-                "size"
-              ]
-            },
-            "amount": {
-              "type": "integer"
-            },
-            "kind": {
-              "const": "window"
-            }
-          },
-          "required": [
-            "kind",
-            "by",
-            "amount"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "window": {
-              "$ref": "#/$defs/Retention"
-            },
-            "kind": {
-              "const": "compacted"
-            }
-          },
-          "additionalProperties": false,
-          "required": [
-            "kind"
-          ]
-        }
-      ],
-      "discriminator": {
-        "propertyName": "kind"
-      }
+    "OutputFormat": {
+      "description": "Successful response encodings for a call.",
+      "enum": [
+        "json",
+        "jsonl",
+        "sse"
+      ]
     },
     "Operation": {
       "description": "An operation-descriptor bead body — the call contract and the behavioural guarantees. Its resource is `rep<Operation>`.",
@@ -1306,6 +1043,15 @@
         "signature": {
           "description": "The call contract.",
           "$ref": "#/$defs/Signature"
+        },
+        "produces": {
+          "description": "Success formats, defaulting to JSON.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OutputFormat"
+          },
+          "minItems": 1,
+          "uniqueItems": true
         },
         "pure": {
           "description": "Known to neither read nor write external state.",
@@ -1582,9 +1328,8 @@
         "limit-exceeded",
         "rate-limited",
         "capability-not-supported",
-        "channel-not-pullable",
-        "channel-not-pushable",
-        "temporarily-unavailable"
+        "temporarily-unavailable",
+        "not-acceptable"
       ]
     },
     "Problem": {
@@ -2477,7 +2222,7 @@
       ]
     },
     "ExportBegin": {
-      "description": "The opening line — the Scope and the cursor the export was cut at (where a consumer resumes the changefeed).",
+      "description": "Scope, snapshot cursor and optional change log position of an export.",
       "type": "object",
       "properties": {
         "kind": {
@@ -2489,8 +2234,12 @@
           "$ref": "#/$defs/AbsoluteHttpUrl"
         },
         "cursor": {
-          "description": "The cut the export was taken at — where a consumer resumes the changefeed.",
+          "description": "Opaque snapshot cursor for this export.",
           "$ref": "#/$defs/Cursor"
+        },
+        "changeOrdinal": {
+          "description": "Exclusive position for GET /-/changes at the same snapshot.",
+          "$ref": "#/$defs/Ordinal"
         },
         "filtered": {
           "description": "Present and `true` only when `where` was applied: whole resources, a subset.",
@@ -2674,7 +2423,7 @@
       }
     },
     "ImportAck": {
-      "description": "What [[core.lumen#import]] returns — the push-style acknowledgement for a resumable, backpressured bulk load.",
+      "description": "What [[core.lumen#import]] returns — the acknowledgement for a resumable, backpressured bulk load.",
       "type": "object",
       "properties": {
         "acceptedThrough": {
@@ -2778,10 +2527,6 @@
       "description": "The discovery link set — RFC 8631 web-service link relations to the service's other resources.",
       "type": "object",
       "properties": {
-        "serviceDesc": {
-          "description": "RFC 8631 `service-desc` — the machine contract (the OpenAPI document, `/bdp/openapi`).",
-          "$ref": "#/$defs/AbsoluteHttpUrl"
-        },
         "serviceMeta": {
           "description": "RFC 8631 `service-meta` — the scope's live `Capabilities` (`/sys/capabilities`).",
           "$ref": "#/$defs/AbsoluteHttpUrl"
@@ -2791,7 +2536,7 @@
           "$ref": "#/$defs/AbsoluteHttpUrl"
         },
         "changes": {
-          "description": "`changes` (BDP extension relation `tag:bdp.dev,2026:rel/changes`) — the scope's changefeed Channel (`/sys/changes`).",
+          "description": "Scope change log at `/-/changes` when offered.",
           "$ref": "#/$defs/AbsoluteHttpUrl"
         }
       },
@@ -2828,9 +2573,9 @@
           "description": "Present iff `enumerate` is offered. See [[core.lumen#EnumerateCaps]].",
           "$ref": "#/$defs/EnumerateCaps"
         },
-        "pull": {
-          "description": "Present iff the `pull` OPERATION is offered — this advertises the operation, not a channel inventory.",
-          "$ref": "#/$defs/PullCaps"
+        "changes": {
+          "description": "Present when the scope exposes its change log.",
+          "$ref": "#/$defs/ChangesCaps"
         },
         "create": {
           "description": "Present iff `create` is offered. See [[core.lumen#CreateCaps]].",
@@ -2859,10 +2604,6 @@
         "import": {
           "description": "Present iff `import` is offered. See [[core.lumen#ImportCaps]].",
           "$ref": "#/$defs/ImportCaps"
-        },
-        "push": {
-          "description": "Present iff `push` is offered. See [[core.lumen#PushCaps]].",
-          "$ref": "#/$defs/PushCaps"
         },
         "call": {
           "description": "Present iff `call` is offered — the invoke primitive. See [[core.lumen#CallCaps]].",
@@ -3004,32 +2745,17 @@
         "not"
       ]
     },
-    "PullCaps": {
-      "description": "Limits advertised for `pull` (the changefeed and declared streams).",
+    "ChangesCaps": {
+      "description": "Delivery options for the change log.",
       "type": "object",
       "properties": {
         "sse": {
-          "description": "Whether live `sse` transport is offered.",
-          "type": "boolean"
-        },
-        "jsonl": {
-          "description": "Whether bulk `jsonl` transport is offered.",
-          "type": "boolean"
-        },
-        "filter": {
-          "description": "Whether a `where` filter is honored on the stream.",
-          "type": "boolean"
-        },
-        "selector": {
-          "description": "Whether a `select` projection is honored on each item.",
+          "description": "Whether the scope supports live delivery.",
           "type": "boolean"
         }
       },
       "required": [
-        "sse",
-        "jsonl",
-        "filter",
-        "selector"
+        "sse"
       ],
       "additionalProperties": false
     },
@@ -3185,21 +2911,6 @@
       "required": [
         "historyRestore"
       ],
-      "additionalProperties": false
-    },
-    "PushCaps": {
-      "description": "Limits advertised for `push`.",
-      "type": "object",
-      "properties": {
-        "maxBatch": {
-          "description": "The maximum number of events accepted in one batch, when capped.",
-          "type": "integer"
-        },
-        "window": {
-          "description": "The admission window — how many events the channel will take before backpressure, when bounded.",
-          "type": "integer"
-        }
-      },
       "additionalProperties": false
     },
     "CallCaps": {

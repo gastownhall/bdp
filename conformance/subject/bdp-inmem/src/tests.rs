@@ -568,22 +568,6 @@ async fn honest_unadvertised_ops_are_not_implemented() {
     assert!(s.evaluate(Expr::BdpText("anything")).await.unwrap().not_implemented);
     assert!(s.resolve_alias("some-name").await.unwrap().not_implemented);
 
-    // `pull` LEFT THIS LIST, and the test is where that transition shows. It used to assert
-    // `pull -> not_implemented`; this scope now advertises `PrimitiveCapabilities::Pull` and
-    // implements it, so the SAME line would now be asserting that an advertised op is absent —
-    // the exact breach the `advertised ⟹ implemented` rule in the comment above forbids.
-    //
-    // So the assertion flips rather than disappearing: pull against a channel that does not exist
-    // must be a real fault, NOT the not-implemented signal. Deleting the line would have left the
-    // op untested from this direction, and a scope that regressed to `not_implemented` would then
-    // pass both halves of the suite.
-    match s.pull(&ResourceId::head(Scope::This, Id("ch-absent".into())), Page::default(), None, None).await {
-        Err(BdpError::NotFound(_)) => {}
-        Ok(r) if r.not_implemented => {
-            panic!("pull is advertised now, so `not_implemented` is a breach, not an answer")
-        }
-        other => panic!("expected NotFound pulling a channel that does not exist, got {other:?}"),
-    }
 }
 
 /// AN UNADVERTISED MODE OF A PRESENT OP IS NOT AN ABSENT OP, and this test exists because the one
@@ -620,7 +604,7 @@ async fn an_unadvertised_import_mode_is_invalid_parameter_not_unimplemented() {
     // THE OP ITSELF STILL WORKS, which is the half that makes the distinction observable: a scope
     // that refused every import would satisfy the match above.
     let framed = [
-        ExportRecord::Begin(ExportBegin { cursor: Cursor(bytes::Bytes::from_static(b"c0")) }),
+        ExportRecord::Begin(ExportBegin { scope: None, change_ordinal: None, cursor: Cursor(bytes::Bytes::from_static(b"c0")) }),
         ExportRecord::End(ExportEnd { count: 0 }),
     ];
     let ok = s.import(&framed, ImportStrategy::SetCurrent).await.expect("set-current import");
@@ -654,16 +638,14 @@ fn advertised_selector_reads_the_flag_and_discriminates() {
             max_limit: None,
         })
     };
-    for op in ["get", "pull", "export", "enumerate"] {
+    for op in ["get", "export", "enumerate"] {
         let on = vec![
             PrimitiveCapabilities::Get(GetCaps { selector: true }),
-            PrimitiveCapabilities::Pull(PullCaps { sse: false, jsonl: false, filter: false, selector: true }),
             PrimitiveCapabilities::Export(ExportCaps { revisions: true, selector: true }),
             list_caps(true),
         ];
         let off = vec![
             PrimitiveCapabilities::Get(GetCaps { selector: false }),
-            PrimitiveCapabilities::Pull(PullCaps { sse: false, jsonl: false, filter: false, selector: false }),
             PrimitiveCapabilities::Export(ExportCaps { revisions: true, selector: false }),
             list_caps(false),
         ];

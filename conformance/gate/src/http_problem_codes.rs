@@ -151,7 +151,7 @@ pub const HTTP_CODES_WITHOUT_A_REGISTER_ENTRY: &[(&str, &str)] = &[
          which D.8's 405 row (core.lumen#d8-405) binds to 405, naming `patch where a Scope offers no patch` explicitly. \
          This subject emits that code NOWHERE. A conformance gap with a known answer. \
          (b) 4 sites -- an ADVERTISED-FALSE option, which is a different thing entirely: list \
-         `where` (core.lumen#listCondition), pull `transport=jsonl` (core.lumen#PullCaps) and `transport=sse` (core.lumen#PullCaps), async `call` mode \
+         `where` (core.lumen#listCondition), pull `transport=jsonl` (legacy PullCaps) and `transport=sse` (legacy PullCaps), async `call` mode \
          (core.lumen#CallCaps). The capability EXISTS in the op's record and this scope advertises it false \
          (`PullCaps { sse: false, jsonl: false, .. }`), so D.8's 400 row (core.lumen#d8-400) makes it a decline the \
          op can STATE: `400 invalid-parameter`. Same reasoning the spec owner ruled for \
@@ -314,7 +314,7 @@ mod tests {
         // 29 -> 31: `do_pull` now reads `from` instead of hardcoding it to `None` (the executed-case
         // binding follow-up). Two literal refusals the scanner sees: a malformed `from` value faults
         // `(400, "invalid-parameter")`, and `after` + `from` supplied together -- mutually exclusive
-        // resume points per core.lumen#ReadRequest -- fault `(400, "malformed-request")`. BOTH codes
+        // resume points in the former pull protocol -- fault `(400, "malformed-request")`. BOTH codes
         // are REGISTERED (D.8's 400 row names both), so `UNREGISTERED_SITES` does not move.
         //
         // 31 -> 32: `do_list` now carries `?sort=` (#548/#498 sort param). `parse_sort` structurally
@@ -333,7 +333,7 @@ mod tests {
         // 33 -> 34: `list` retired for `enumerate`, a channel factory, and the binding now serves
         // `pull` of the channels `enumerate`/`revisions` open (`Server::pull_opened`). ONE literal
         // refusal site the scanner sees, shared by two triggers: `from` on such a pull
-        // (core.lumen#ReadRequest) and an `after` that is not a cursor of that channel
+        // and an `after` that is not a cursor of that channel
         // (core.lumen#Cursor). Both `(400, "invalid-parameter")`, REGISTERED, so
         // `UNREGISTERED_SITES` does not move.
         //
@@ -348,7 +348,7 @@ mod tests {
         // reserved root (`sys`, `bdp`) nothing sanctions -- `create`'s `requestedId`, `put`,
         // `patch`, `delete` and each `apply` member (core.lumen#PathString, #925). `(400,
         // "invalid-parameter")`, a REGISTERED code.
-        const SITES: usize = 35;
+        const SITES: usize = 33;
         assert!(
             sites.len() == SITES,
             "parsed {} `problem_body` call sites in the HTTP binding, expected {SITES}. {} Every \
@@ -485,7 +485,7 @@ mod tests {
         //
         // 15 -> 14: `import`'s wrong media type now answers `415` `unsupported-media-type` (ruled
         // 2026-12-11) instead of `400` `bad-request`, so one `bad-request` site is gone.
-        const UNREGISTERED_SITES: usize = 14;
+        const UNREGISTERED_SITES: usize = 12;
         assert!(
             n == UNREGISTERED_SITES,
             "{n} HTTP-layer sites emit an unregistered code, expected {UNREGISTERED_SITES}. {}",

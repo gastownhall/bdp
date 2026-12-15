@@ -116,12 +116,12 @@ for k, line in enumerate(src):
 src, src_module = unwrap_modules(src, file_module)
 
 
-def _type_aliases(lines):
+def _type_aliases(lines, keyword="type"):
     """`{Name: right-hand side}` for each scalar or union type declaration (`type P is integer`,
     `type T = "a" | "b"`, a union over several lines). Records (a `{` body) are left out."""
     out, k = {}, 0
     while k < len(lines):
-        m = re.match(r'^\s*(?:abstract\s+)?type\s+([A-Za-z_]\w*)\s*(?:is|=)\s*(.*?)\s*$', lines[k])
+        m = re.match(rf'^\s*(?:abstract\s+)?{keyword}\s+([A-Za-z_]\w*)\s*(?:is|=)\s*(.*?)\s*$', lines[k])
         k += 1
         if not m:
             continue
@@ -321,8 +321,21 @@ ops = []
 i, n = 0, len(src)
 desc, cli_name, path_meta = None, None, None
 op_hints = {}
+formats = {}
 while i < n:
     l = src[i]; s = l.strip()
+    fm = re.match(r'^/// extern\.bdp\.(accepts|produces):\s*(.*)$', l)
+    if fm:
+        key, raw = fm.groups()
+        if key in formats or not re.fullmatch(r'\[.*\]', raw):
+            fail(f"line {i+1}: expected one list for {key}")
+        values = [v.strip().strip('"') for v in raw[1:-1].split(',')]
+        if key == 'accepts':
+            fail(f"line {i+1}: calls accept only JSON requests, remove accepts")
+        allowed = {'json', 'jsonl', 'sse'}
+        if set(values) - allowed or len(values) != len(set(values)):
+            fail(f"line {i+1}: invalid or repeated {key} format")
+        formats[key] = values
     dm = re.match(r'^/// description: ?(.*)$', l)
     cm = re.match(r'^/// extern\.cli\.name:\s*"([^"]+)"', l)
     pm = re.match(r'^/// bdp\.path:\s*(\S+)\s*$', l)
@@ -394,10 +407,12 @@ while i < n:
         ops.append({'markers': om.group(1), 'kind': om.group(2), 'name': op_name,
                     'desc': desc, 'cli': cli_name, 'path': path, 'body': body,
                     'op_hints': op_hints, 'param_hints': param_hints, 'param_about': param_about,
-                    'returns_about': returns_about})
+                    'returns_about': returns_about, 'formats': formats})
+        formats = {}
         desc, cli_name, path_meta, op_hints = None, None, None, {}
         continue
     if s == '' or s.startswith('##') or re.match(r'^(?:abstract\s+)?type\s', s):
+        formats = {}
         desc, cli_name, path_meta, op_hints = None, None, None, {}
     i += 1
 
@@ -428,17 +443,54 @@ def signature(body):
     rm = re.search(r'->\s*(.+)$', joined[end + 1:])
     return params, (rm.group(1).strip() if rm else None)
 
-# --- success type + declared error set from a return like Result<rep<Issue>, E> --
+# Unwrap only a constructor that spans the whole expression. In particular
+# Result<[A], E> | Result<B, F> is a union, not a Result with success [A].
+def outer_body(expr, opening, closing):
+    if not expr.startswith(opening):
+        return None
+    depth, quote, escaped = 0, None, False
+    for i, ch in enumerate(expr):
+        if quote:
+            if not escaped and ch == quote:
+                quote = None
+            escaped = not escaped and ch == '\\'
+        elif ch in ('"', "'"):
+            quote = ch
+        elif ch == opening:
+            depth += 1
+        elif ch == closing:
+            depth -= 1
+            if depth == 0:
+                return expr[1:i].strip() if i == len(expr) - 1 else None
+    return None
+
+
 def return_and_errors(ret):
     if not ret:
         return None, []
-    m = re.match(r'^Result<(.+)>$', ret) or re.match(r'^Outcome<(.+)>$', ret)
+    m = re.match(r'^(?:Result|Outcome)\s*(?=<)', ret)
     if m:
-        args = split_top(m.group(1))
-        success = args[0].strip() if args else None
-        errors = [a.strip() for a in args[1:]]
-        return success, errors
+        body = outer_body(ret[m.end():], '<', '>')
+        if body:
+            args = split_top(body)
+            return args[0], args[1:]
     return ret, []
+
+
+# Resolve structural aliases from this source only. A nominal type with
+# the same spelling in another package cannot authorize streaming here.
+SCHEMAS = _type_aliases(src, "schema")
+
+
+def array_success(result):
+    seen = set()
+    while result in SCHEMAS:
+        if result in seen:
+            return False
+        seen.add(result)
+        result = SCHEMAS[result]
+    return bool(outer_body(result or '', '[', ']'))
+
 
 # --- the callable element path is the op's `bdp.path` metadata; it is the member's
 # published name, so it is never inferred from prose or defaulted from the op name -----
@@ -899,7 +951,13 @@ catalog = {"pack": pack, "callables": []}
 for op in ops:
     params, ret = signature(op['body'])
     success, errors = return_and_errors(ret)
+    if any(re.search(r'\bseq\s*<', t or '') for t in [ret, *(p['type'] for p in params)]):
+        fail(f"{op['name']}: seq<T> is unsupported, use an array result")
+    if set(op['formats'].get('produces', [])) - {'json'}:
+        if not array_success(success):
+            fail(f"{op['name']}: streaming formats require an array success")
     entry = {
+        **op['formats'],
         "path": op['path'],
         "operation": op['name'],
         "safe": op['kind'] == 'fn' or bool({'safe', 'readonly'} & set((op['markers'] or '').split())),

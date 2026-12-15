@@ -5,6 +5,7 @@ it; the ` ```lumen! ` fences hold the declarations the generators read.
 
 | package | source | plain `.lumen` (generated) | notes |
 |---|---|---|---|
+| proposed | `proposed/proposed.lumen.md` | `specs/generated/packages/proposed.lumen` | Temporary draft of operations for stdlib, issue, memory and ops. |
 | issue | `issue/issue.lumen.md` | `specs/generated/packages/issue.lumen` | |
 | memory | `memory/memory.lumen.md` | `specs/generated/packages/memory.lumen` | |
 | ops | `ops/ops.lumen.md` | `specs/generated/packages/ops.lumen` | |

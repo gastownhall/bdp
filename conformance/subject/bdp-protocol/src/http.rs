@@ -234,7 +234,7 @@ async fn read_body(stream: &mut TcpStream, buf: &mut Vec<u8>, head_end: usize, l
         let mut tmp = [0u8; 4096];
         let n = stream.read(&mut tmp).await?;
         if n == 0 {
-            break;
+            return Err(ioerr("truncated HTTP body"));
         }
         body.extend_from_slice(&tmp[..n]);
     }

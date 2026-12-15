@@ -1069,7 +1069,17 @@
           "metadata": {
             "extern": {
               "cli": {
-                "positional": 0
+                "positional": 0,
+                "filters": [
+                  {
+                    "flag": "title",
+                    "arm": "matches"
+                  },
+                  {
+                    "flag": "title-contains",
+                    "arm": "matches"
+                  }
+                ]
               }
             }
           }
@@ -1081,7 +1091,15 @@
             "extern": {
               "cli": {
                 "short": "s",
-                "default": "open"
+                "default": "open",
+                "filters": [
+                  {
+                    "flag": "status",
+                    "short": "s",
+                    "arm": "compare",
+                    "op": "in"
+                  }
+                ]
               }
             }
           }
@@ -1093,7 +1111,25 @@
             "extern": {
               "cli": {
                 "short": "p",
-                "default": 2
+                "default": 2,
+                "filters": [
+                  {
+                    "flag": "priority",
+                    "short": "p",
+                    "arm": "compare",
+                    "op": "eq"
+                  },
+                  {
+                    "flag": "priority-min",
+                    "arm": "compare",
+                    "op": "ge"
+                  },
+                  {
+                    "flag": "priority-max",
+                    "arm": "compare",
+                    "op": "le"
+                  }
+                ]
               }
             }
           }
@@ -1104,7 +1140,17 @@
           "metadata": {
             "extern": {
               "cli": {
-                "short": "d"
+                "short": "d",
+                "filters": [
+                  {
+                    "flag": "desc-contains",
+                    "arm": "matches"
+                  },
+                  {
+                    "flag": "empty-description",
+                    "arm": "missing"
+                  }
+                ]
               }
             }
           }
@@ -1126,7 +1172,19 @@
         },
         {
           "name": "notes",
-          "about": "Free working notes."
+          "about": "Free working notes.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": [
+                  {
+                    "flag": "notes-contains",
+                    "arm": "matches"
+                  }
+                ]
+              }
+            }
+          }
         },
         {
           "name": "owner",
@@ -1138,7 +1196,19 @@
           "metadata": {
             "extern": {
               "cli": {
-                "short": "a"
+                "short": "a",
+                "filters": [
+                  {
+                    "flag": "assignee",
+                    "short": "a",
+                    "arm": "compare",
+                    "op": "eq"
+                  },
+                  {
+                    "flag": "no-assignee",
+                    "arm": "missing"
+                  }
+                ]
               }
             }
           }
@@ -1161,7 +1231,14 @@
           "metadata": {
             "extern": {
               "cli": {
-                "flag": "spec-id"
+                "flag": "spec-id",
+                "filters": [
+                  {
+                    "flag": "spec",
+                    "arm": "compare",
+                    "op": "eq"
+                  }
+                ]
               }
             }
           }
@@ -1172,7 +1249,18 @@
           "metadata": {
             "extern": {
               "cli": {
-                "flag": "external-ref"
+                "flag": "external-ref",
+                "filters": [
+                  {
+                    "flag": "external-ref",
+                    "arm": "compare",
+                    "op": "eq"
+                  },
+                  {
+                    "flag": "external-contains",
+                    "arm": "matches"
+                  }
+                ]
               }
             }
           }
@@ -1187,7 +1275,25 @@
         },
         {
           "name": "closedAt",
-          "about": "When the issue closed; null while it is open. This is the canonical closed signal."
+          "about": "When the issue closed; null while it is open. This is the canonical closed signal.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": [
+                  {
+                    "flag": "closed-after",
+                    "arm": "compare",
+                    "op": "gt"
+                  },
+                  {
+                    "flag": "closed-before",
+                    "arm": "compare",
+                    "op": "lt"
+                  }
+                ]
+              }
+            }
+          }
         },
         {
           "name": "closeReason",
@@ -1199,7 +1305,23 @@
           "metadata": {
             "extern": {
               "cli": {
-                "flag": "defer"
+                "flag": "defer",
+                "filters": [
+                  {
+                    "flag": "defer-after",
+                    "arm": "compare",
+                    "op": "gt"
+                  },
+                  {
+                    "flag": "defer-before",
+                    "arm": "compare",
+                    "op": "lt"
+                  },
+                  {
+                    "flag": "deferred",
+                    "arm": "has"
+                  }
+                ]
               }
             }
           }
@@ -1210,14 +1332,39 @@
           "metadata": {
             "extern": {
               "cli": {
-                "flag": "due"
+                "flag": "due",
+                "filters": [
+                  {
+                    "flag": "due-after",
+                    "arm": "compare",
+                    "op": "gt"
+                  },
+                  {
+                    "flag": "due-before",
+                    "arm": "compare",
+                    "op": "lt"
+                  }
+                ]
               }
             }
           }
         },
         {
           "name": "pinned",
-          "about": "Marks a persistent context marker rather than a work item."
+          "about": "Marks a persistent context marker rather than a work item.",
+          "metadata": {
+            "extern": {
+              "cli": {
+                "filters": [
+                  {
+                    "flag": "pinned",
+                    "arm": "compare",
+                    "op": "eq"
+                  }
+                ]
+              }
+            }
+          }
         },
         {
           "name": "isBlocked",

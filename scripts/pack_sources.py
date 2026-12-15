@@ -27,13 +27,15 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+# proposed is the Stage 2 design: the four packages' operations as bd's commands should call
+# them. It declares only types no package has, so it owns no name another bundle uses.
 # `batch` is IN DEVELOPMENT as a peer of stdlib (Donna, 2026-12-12): its declarations are plain
 # `lumen` blocks, so it has nothing to generate. Drop it from here when its blocks become `lumen!`.
 EXCLUDE = {"asbuilt", "batch"}
 # Packages migrated to `///` doc comments + `---` metadata (Lumen metadata.md §1); their
 # extract is lowered to the legacy `/// key:` form the generators read. asbuilt and core
 # stay on the legacy form until their owners migrate them.
-DOC_COMMENTS = {"issue", "memory", "ops", "stdlib"}
+DOC_COMMENTS = {"proposed", "issue", "memory", "ops", "stdlib"}
 
 
 def _extract():

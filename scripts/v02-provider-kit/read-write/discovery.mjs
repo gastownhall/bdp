@@ -34,7 +34,7 @@ export const coreObligations = [
       "core.lumen.md#Capabilities Capabilities (a Bead: get /sys/capabilities is a rep)",
       "core.lumen.md#CoreCapabilities CoreCapabilities",
       "core.lumen.md#ScopeCapabilities ScopeCapabilities",
-      "core.lumen.md#ShowCaps ShowCaps, EnumerateCaps, PullCaps",
+      "core.lumen.md#ShowCaps ShowCaps, EnumerateCaps, ChangesCaps",
       "core.lumen.md#ExportCaps ExportCaps, ImportCaps",
       "core.lumen.md#ConditionKind ConditionKind (RC3.1: the wire kind, kebab-cased)",
       "core.lumen.md#ServiceLinks ServiceLinks",
@@ -84,7 +84,7 @@ export const coreObligations = [
       );
       closedRecord(
         signpost.links,
-        ["serviceDesc", "serviceMeta", "serviceDoc", "changes"],
+        ["serviceMeta", "serviceDoc", "changes"],
         [],
         "ServiceDescriptor.links",
       );
@@ -105,7 +105,7 @@ export const coreObligations = [
       const primitives = [
         "show",
         "enumerate",
-        "pull",
+        "changes",
         "create",
         "put",
         "patch",
@@ -113,7 +113,6 @@ export const coreObligations = [
         "revisions",
         "export",
         "import",
-        "push",
         "call",
       ];
       closedRecord(caps.core, primitives, ["show"], "CoreCapabilities");
@@ -140,7 +139,7 @@ export const coreObligations = [
       if (caps.scope.aliases !== undefined)
         requireThat(isObject(caps.scope.aliases), "AliasCaps must be an object");
       // The read side this profile relies on.
-      for (const p of ["enumerate", "pull", "export"])
+      for (const p of ["enumerate", "changes", "export"])
         requireThat(
           caps.core[p] !== undefined,
           `A read/write scope must advertise \`${p}\` for this profile`,
@@ -162,13 +161,8 @@ export const coreObligations = [
           "EnumerateCaps.conditions advertises a value that is not a ConditionKind: each is the wire `kind`, kebab-cased",
         );
       }
-      closedRecord(
-        caps.core.pull,
-        ["sse", "jsonl", "filter", "selector"],
-        ["sse", "jsonl", "filter", "selector"],
-        "PullCaps",
-      );
-      booleans(caps.core.pull, ["sse", "jsonl", "filter", "selector"], "PullCaps");
+      closedRecord(caps.core.changes, ["sse"], ["sse"], "ChangesCaps");
+      booleans(caps.core.changes, ["sse"], "ChangesCaps");
       closedRecord(
         caps.core.export,
         ["revisions", "selector"],
