@@ -285,22 +285,10 @@
           "$ref": "core.schema.json#/$defs/PathString"
         },
         "arguments": {
-          "description": "Its inputs, in the same name/value shape as [[core.lumen#Request]].",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "value": {}
-            },
-            "required": [
-              "name",
-              "value"
-            ],
-            "additionalProperties": false
-          }
+          "description": "Inputs keyed by parameter name.",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": true
         }
       },
       "required": [

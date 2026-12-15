@@ -2179,7 +2179,7 @@ async fn seed_and_call(
 /// so a reader never infers the arm from the status, so a 200 with the arm missing is not a
 /// conformant success.
 async fn call_success(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
-    let reply = seed_and_call(r, "op-echo", "echo", r#"{"n":1}"#).await?;
+    let reply = seed_and_call(r, "op-echo", "echo", r#"{"arguments":{"n":1},"idempotencyKey":"echo"}"#).await?;
     let kind = reply["outcome"]["kind"]
         .as_str()
         .ok_or("the Reply's `outcome` carries no `kind` — the arm must be explicit in the body")?;
@@ -2201,7 +2201,7 @@ async fn call_success(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
 /// ran and said no, so 409 carries a `Reply` whose `outcome.error` is the operation's declared
 /// `E`. A subject that answered a Problem here would report that the call could not run.
 async fn call_declared_failure_409(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
-    let reply = seed_and_call(r, "op-refuses", "always-refuses", "{}").await?;
+    let reply = seed_and_call(r, "op-refuses", "always-refuses", r#"{"arguments":{},"idempotencyKey":"refuse"}"#).await?;
     let kind = reply["outcome"]["kind"].as_str().ok_or(
         "the 409 body carries no `outcome.kind`. A declared failure must arrive as a Reply on \
          the `failure` arm, not as a Problem",
@@ -2227,7 +2227,7 @@ async fn call_declared_failure_409(r: &RemoteScope) -> Result<Vec<SurfaceId>, St
 /// answered 200 to every call would satisfy `op/call`.
 async fn call_unresolvable_operation_never_ran(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
     let absent = ResourceId::head(Scope::This, Id("op-does-not-exist".into()));
-    match r.call(&absent, Request(RawJson(Bytes::from_static(b"{}"))), CallMode::Sync).await {
+    match r.call(&absent, Request(RawJson(Bytes::from_static(br#"{"arguments":{},"idempotencyKey":"probe"}"#))), CallMode::Sync).await {
         Err(BdpError::NotFound(_)) => Ok(vec![fault("call", 404)]),
         Ok(res) => Err(format!(
             "calling an unresolvable operation must fault with a bare Problem (the operation never \
@@ -2288,7 +2288,7 @@ async fn call_erased_operation_410(r: &RemoteScope) -> Result<Vec<SurfaceId>, St
     if del.not_implemented {
         return Err("delete advertised but not_implemented".into());
     }
-    match r.call(&op, Request(RawJson(Bytes::from_static(b"{}"))), CallMode::Sync).await {
+    match r.call(&op, Request(RawJson(Bytes::from_static(br#"{"arguments":{},"idempotencyKey":"probe"}"#))), CallMode::Sync).await {
         Err(BdpError::Erased { .. }) => Ok(vec![fault("call", 410)]),
         Ok(res) => Err(format!(
             "calling an erased operation must fault 410 pre-dispatch (it resolves to a tombstone and \
@@ -2349,7 +2349,7 @@ async fn a_bare_rev_return_is_a_self_describing_object(host: &str) -> Result<Vec
 
     // Call it synchronously. The Rev rides the reply's `outcome.value`, and its revision the `ETag`.
     let (status, body, etag) =
-        raw_header(host, "POST", "/op-remove-dependency/-/call", ct(), b"{}", "ETag").await?;
+        raw_header(host, "POST", "/op-remove-dependency/-/call", ct(), br#"{"arguments":{},"idempotencyKey":"remove"}"#, "ETag").await?;
     if status != 200 {
         return Err(format!(
             "removeDependency call answered {status}, so there is no Rev return to shape: {body}"
@@ -2631,12 +2631,64 @@ async fn put_target(r: &RemoteScope) -> Result<Vec<SurfaceId>, String> {
 // `/stdlib/reflect/-/call` form is dropped (Donna's 2026-12-09 ruling on #727) and is no longer sent.
 const REFLECT_CALL_TARGET: &str = "/sys/packages/stdlib/reflect/-/call";
 
-/// Build a reflect call body in the core.lumen#Request envelope
-/// `{"arguments":[{"name","value"}]}`.
+/// Exercise the raw JSON boundary. A map constructed by the client would hide duplicate keys.
+async fn call_named_arguments(host: &str) -> Result<Vec<SurfaceId>, String> {
+    let ct = || ctype("application/json");
+    let status = raw_status(host, "PUT", "/named-echo", ct(),
+        br#"{"type":"operation","body":{"implementation":"echo"},"metadata":{}}"#).await?;
+    if !matches!(status, 200 | 201) {
+        return Err(format!("cannot seed named-echo: {status}"));
+    }
+    let path = "/named-echo/-/call";
+    for (i, args) in [
+        r#"{"n":1}"#,
+        r#"{"n":1,"tags":null}"#,
+        r#"{"tags":["a","b"],"n":1}"#,
+        r#"{"n":1,"tags":["a","b"]}"#,
+    ].iter().enumerate() {
+        let body = format!(r#"{{"arguments":{args},"idempotencyKey":"good-{i}"}}"#);
+        let (status, reply) = raw_body(host, "POST", path, ct(), body.as_bytes()).await?;
+        let doc: serde_json::Value = serde_json::from_str(&reply).map_err(|e| e.to_string())?;
+        let expected: serde_json::Value = serde_json::from_str(args).unwrap();
+        if status != 200 || doc["outcome"]["value"] != expected {
+            return Err(format!("call changed {args}: {status} {reply}"));
+        }
+    }
+    for (i, (args, expected)) in [
+        ("[]", "malformed-request"),
+        (r#"[{"name":"n","value":1}]"#, "malformed-request"),
+        ("null", "malformed-request"),
+        (r#"{"n":1,"n":2}"#, "malformed-request"),
+        (r#"{"n":1,"\u006e":1}"#, "malformed-request"),
+        ("{}", "invalid-parameter"),
+        (r#"{"n":1,"unknown":2}"#, "invalid-parameter"),
+        (r#"{"n":"1"}"#, "invalid-parameter"),
+        (r#"{"n":null}"#, "invalid-parameter"),
+        (r#"{"n":1,"tags":[42]}"#, "invalid-parameter"),
+    ].iter().enumerate() {
+        let body = format!(r#"{{"arguments":{args},"idempotencyKey":"bad-{i}"}}"#);
+        let fault = raw_problem(host, "POST", path, ct(), body.as_bytes()).await?;
+        if fault != (400, expected.to_string()) {
+            return Err(format!("arguments {args}: expected 400 {expected}, got {fault:?}"));
+        }
+    }
+    for body in [
+        r#"{"idempotencyKey":"missing"}"#,
+        r#"{"arguments":{"n":1},"arguments":{"n":2},"idempotencyKey":"dup"}"#,
+    ] {
+        let fault = raw_problem(host, "POST", path, ct(), body.as_bytes()).await?;
+        if fault != (400, "malformed-request".into()) {
+            return Err(format!("invalid envelope {body}: {fault:?}"));
+        }
+    }
+    Ok(vec![])
+}
+
 fn reflect_req(args: &[(&str, &str)]) -> Vec<u8> {
-    let arr: Vec<serde_json::Value> =
-        args.iter().map(|(n, v)| serde_json::json!({ "name": n, "value": v })).collect();
-    serde_json::to_vec(&serde_json::json!({ "arguments": arr })).expect("json")
+    let arguments: std::collections::BTreeMap<_, _> = args.iter().copied().collect();
+    serde_json::to_vec(&serde_json::json!({
+        "arguments": arguments, "idempotencyKey": "reflect"
+    })).expect("json")
 }
 
 /// Pull `outcome.value` (the bare [PackageMember] array) out of a reflect Reply, enforcing the
@@ -5720,6 +5772,14 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
     )
     .await;
     record(
+        "call binds named arguments before dispatch",
+        &mut covered,
+        &mut failures,
+        &mut ran_ok,
+        call_named_arguments(&addr),
+    )
+    .await;
+    record(
         "reflect rejects malformed envelope",
         &mut covered,
         &mut failures,
@@ -6045,7 +6105,7 @@ async fn the_typed_client_requests_every_operation_at_its_declared_path_inner() 
     drive!("import", r.import(&stream, ImportStrategy::SetCurrent));
     drive!("changes", r.change_log(None));
     drive!("revisions", r.revisions(&rid, None, Page::default()));
-    drive!("call", r.call(&rid, Request(RawJson(Bytes::from_static(b"{}"))), CallMode::Sync));
+    drive!("call", r.call(&rid, Request(RawJson(Bytes::from_static(br#"{"arguments":{},"idempotencyKey":"probe"}"#))), CallMode::Sync));
 
     // NOT VACUOUS: a recording per declared operation, each with a real request line. If the drive
     // list fell behind the catalog, `client_path_divergences` reports the missing operation as

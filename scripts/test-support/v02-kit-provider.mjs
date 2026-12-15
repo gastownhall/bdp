@@ -534,7 +534,9 @@ export async function serveFixture(mutation = "none") {
         const chunks = [];
         for await (const chunk of req) chunks.push(chunk);
         const input = JSON.parse(Buffer.concat(chunks));
-        const args = Object.fromEntries(input.arguments.map((a) => [a.name, a.value]));
+        const args = input.arguments;
+        if (!args || typeof args !== "object" || Array.isArray(args))
+          fail(400, "malformed-request");
         let where = args.where ?? { kind: "all", of: [] };
         try {
           admit(where);

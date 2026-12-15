@@ -522,9 +522,9 @@ Many invocations in one request.
 
 #### `BatchItem`
 
-One invocation inside a `batch`.
-
-One invocation inside a `batch` — the op to run (a primitive name like `create`/`patch`/`delete`, or an operation path like `issue/claim`) and its `arguments` (the same name/value shape as [[core.lumen#Request]]), which carry EVERY input including the subject/target resource as a named value. `id` is a caller label echoed on the matching result.
+Each item names a primitive or operation and supplies its inputs in an
+object keyed by parameter name, just like [[core.lumen#Request]]. The result
+echoes the caller's `id`.
 
 ```lumen!
 ---: One invocation inside a `batch` — the op to run and its `arguments`.
@@ -537,18 +537,16 @@ type BatchItem {
     `issue/claim`.
   op:        PathString,
 
-  ---: Its inputs, in the same name/value shape as [[core.lumen#Request]].
-  arguments: [ { name: string, value: any } ]
+  ---: Inputs keyed by parameter name.
+  arguments: { ...: any }
 }
 ```
-
-- `arguments` — Its inputs, in the same name/value shape as [[core.lumen#Request]]. They carry every input, including the subject or target resource as a named value.
 
 ##### Requirements
 
 ###### [batchitem-no-target-field] The target is an ordinary argument
 
-There is NO separate `target` field. A resource-targeted op names its subject as an ordinary argument (`{"name":"issue","value":{"id":"a"}}`), exactly as `call`'s `Request.arguments` does, so the generic router needs no per-op knowledge of which argument is the target. The CLI MAY map a positional target onto the right named argument using the op's `cli` hints.
+There is NO separate `target` field. A resource-targeted op names its subject as an ordinary argument (`{"issue":{"id":"a"}}`), exactly as `call`'s `Request.arguments` does, so the generic router needs no per-op knowledge of which argument is the target. The CLI MAY map a positional target onto the right named argument using the op's `cli` hints.
 
 #### `BatchResult`
 

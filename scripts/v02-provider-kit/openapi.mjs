@@ -110,12 +110,12 @@ export async function reflectionContract(doc) {
       const path = show(rep);
       if (rep.type !== "operation") return;
       const call = binding(`${path}/-/call`, "post");
-      // A signature with no required parameters admits an empty arguments vector.
+      // A signature with no required parameters admits an empty argument object.
       // Never invoke an installed operation solely to check its description.
       if (!(rep.body.signature?.parameters ?? []).some((p) => p.required !== false))
         check(
           call.requestBody,
-          { arguments: [], idempotencyKey: "contract-check" },
+          { arguments: {}, idempotencyKey: "contract-check" },
           `${path} Request`,
         );
       else

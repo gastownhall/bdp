@@ -28,6 +28,8 @@
 use std::collections::HashMap;
 use std::sync::RwLock;
 
+mod arguments;
+
 use bdp_primitives::*;
 use bytes::Bytes;
 use uuid::Uuid;
@@ -2045,11 +2047,12 @@ impl BdpScope for InMemScope {
         // and PURE"). `?mode=async` still mints a handle, mirroring every other callable; a
         // settled read rides the same success Outcome the fixtures do.
         if operation.id.0.to_string() == STDLIB_REFLECT_ID {
+            let reply = reflect_outcome(arguments::decode(&request)?)?;
             if mode == CallMode::Async {
                 let handle = self.mint_async_result(operation, &request)?;
                 return Ok(one_outcome(handle));
             }
-            return reflect_outcome(&request);
+            return Ok(reply);
         }
 
         // --- PRE-dispatch: resolve the operation. Faults as a Problem, no Outcome.
@@ -2074,14 +2077,24 @@ impl BdpScope for InMemScope {
             return Err(BdpError::NotFound(operation.clone()));
         };
 
-        // Still pre-dispatch: the dispatch rule names a malformed `request` beside an unresolvable
-        // `operation`, so a body that is not JSON faults as a bare Problem (`400`
-        // `malformed-request`) and the operation never runs. This check used to live only in the
-        // async mint, so a SYNC call with a non-JSON body was dispatched and its reply could not
-        // be encoded (a `500`). An EMPTY body stays admitted: the built-ins read it as `{}`.
-        if !request.0 .0.is_empty() {
-            serde_json::from_slice::<serde_json::Value>(request.0 .0.as_ref())
-                .map_err(|e| BdpError::Unprocessable(format!("call request is not json: {e}")))?;
+        // The fixture signatures are echo(n: integer, tags?: [string] | null)
+        // and two operations with no parameters. Validate before minting a handle.
+        let args = arguments::decode(&request)?;
+        let valid = match builtin {
+            Builtin::Echo => {
+                args.keys().all(|k| matches!(k.as_str(), "n" | "tags"))
+                    && args.get("n").is_some_and(|n| n.is_i64() || n.is_u64())
+                    && args.get("tags").is_none_or(|v| {
+                        v.is_null() || v.as_array().is_some_and(|xs| xs.iter().all(|x| x.is_string()))
+                    })
+            }
+            Builtin::AlwaysRefuses | Builtin::RemoveDependency => args.is_empty(),
+        };
+        if !valid {
+            return Err(BdpError::InvalidParameter {
+                capability: "arguments".into(),
+                detail: "arguments do not match the operation signature".into(),
+            });
         }
 
         // --- ASYNC: mint the handle INSTEAD of settling. Resolution above still happened first,
@@ -2104,7 +2117,7 @@ impl BdpScope for InMemScope {
         let mut etag_rev: Option<Rev> = None;
         let outcome = match builtin {
             Builtin::Echo => {
-                let args = json_str(&RawJson(request.0 .0.clone()));
+                let args = serde_json::Value::Object(args);
                 format!(r#"{{"kind":"success","value":{args}}}"#)
             }
             // An operation's own "no" — the ONE declared failure in the protocol. `error` is the
@@ -2414,15 +2427,9 @@ fn builtin_of(properties: Option<&str>) -> Option<Builtin> {
 /// matches — so filtering by `reflect`'s own authority keeps it, and an unused URL empties the set.
 ///
 /// READ-OR-FAULT. Two distinct conditions, two distinct codes (core.lumen's own fault split):
-///   - An out-of-enum `memberType`, an unknown argument, a duplicate argument, or a non-string
-///     `name` — a DECLARED input with a bad VALUE — faults `invalid-parameter` (400), the
-///     `export`/`select` precedent.
-///   - A body that does not PARSE as JSON faults `malformed-request` (400): an unparseable payload
-///     is malformed, not a bad declared value (#704).
-/// Both are a BARE Problem (no Outcome), the pre-return channel; neither may degrade to a 200
-/// return-all. The gate witnesses each: `reflect rejects out of enum member type` and
-/// `reflect rejects malformed envelope`.
-fn reflect_outcome(request: &Request) -> Result<BdpResult<CallOutcome>, BdpError> {
+///   - Unknown names and invalid values fault `invalid-parameter`.
+///   - The envelope decoder rejects malformed requests before binding.
+fn reflect_outcome(args: serde_json::Map<String, serde_json::Value>) -> Result<BdpResult<CallOutcome>, BdpError> {
     // A bad declared-input value faults `invalid-parameter`, carrying the field as `capability`
     // (the subject's InvalidParameter extension member — see WireProblem::from_error). The wire
     // `code` (invalid-parameter) and `status` (400) are the normative surface the case asserts.
@@ -2431,60 +2438,42 @@ fn reflect_outcome(request: &Request) -> Result<BdpResult<CallOutcome>, BdpError
         detail,
     };
 
-    // A body that does not PARSE is malformed, not a bad declared value: `malformed-request`
-    // (`BdpError::Unprocessable`), not `invalid-parameter` (#704).
-    let body: serde_json::Value = serde_json::from_slice(&request.0 .0).map_err(|e| {
-        BdpError::Unprocessable(format!("reflect request body is not JSON: {e}"))
-    })?;
-
     let mut member_type: Option<String> = None;
     let mut authority: Option<String> = None;
-    if let Some(args) = body.get("arguments").and_then(|a| a.as_array()) {
-        let mut seen: std::collections::BTreeSet<String> = Default::default();
-        for arg in args {
-            let name = arg
-                .get("name")
-                .and_then(|n| n.as_str())
-                .ok_or_else(|| bad("each reflect argument needs a string `name`".to_string()))?;
-            if !seen.insert(name.to_string()) {
-                return Err(bad(format!("duplicate reflect argument {name:?}")));
-            }
-            let value = arg.get("value");
-            match name {
-                "memberType" => {
-                    let v = value
-                        .and_then(|v| v.as_str())
-                        .ok_or_else(|| bad("`memberType` must be a string".to_string()))?;
-                    match v {
-                        "type" | "operation" => member_type = Some(v.to_string()),
-                        other => {
-                            return Err(bad(format!(
-                                "memberType must be \"type\" | \"operation\"; got \
-                                 {other:?}"
-                            )))
-                        }
+    for (name, value) in &args {
+        match name.as_str() {
+            "memberType" => {
+                let v = value.as_str()
+                    .ok_or_else(|| bad("`memberType` must be a string".to_string()))?;
+                match v {
+                    "type" | "operation" => member_type = Some(v.to_string()),
+                    other => {
+                        return Err(bad(format!(
+                            "memberType must be \"type\" | \"operation\"; got \
+                             {other:?}"
+                        )))
                     }
                 }
-                "authority" => {
-                    // A bare URL string (stdlib.lumen:279) or an `{ id, rev? }` ref; reflect reads
-                    // the id.
-                    let id = match value {
-                        Some(serde_json::Value::String(s)) => s.clone(),
-                        Some(serde_json::Value::Object(o)) => o
-                            .get("id")
-                            .and_then(|i| i.as_str())
-                            .ok_or_else(|| bad("`authority` object needs a string `id`".to_string()))?
-                            .to_string(),
-                        _ => {
-                            return Err(bad(
-                                "`authority` must be a URL string or an { id } ref".to_string(),
-                            ))
-                        }
-                    };
-                    authority = Some(id);
-                }
-                other => return Err(bad(format!("reflect has no parameter {other:?}"))),
             }
+            "authority" => {
+                // A bare URL string (stdlib.lumen:279) or an `{ id, rev? }` ref; reflect reads
+                // the id.
+                let id = match value {
+                    serde_json::Value::String(s) => s.clone(),
+                    serde_json::Value::Object(o) => o
+                        .get("id")
+                        .and_then(|i| i.as_str())
+                        .ok_or_else(|| bad("`authority` object needs a string `id`".to_string()))?
+                        .to_string(),
+                    _ => {
+                        return Err(bad(
+                            "`authority` must be a URL string or an { id } ref".to_string(),
+                        ))
+                    }
+                };
+                authority = Some(id);
+            }
+            other => return Err(bad(format!("reflect has no parameter {other:?}"))),
         }
     }
 
