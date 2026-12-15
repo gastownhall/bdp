@@ -659,6 +659,7 @@ readonly operation stdlib.kv.list(
 ) -> [ KvEntry ]
 
 /// description: Print journal records after a sequence number (JSON lines).
+/// extern.bdp.produces: [json, jsonl]
 readonly operation stdlib.events.tail(
   /// description: Where to look.
   scope: Scope,
@@ -677,6 +678,7 @@ readonly operation stdlib.events.tail(
 ) -> [ChangeEvent]
 
 /// description: Print the entire journal from the beginning (JSON lines).
+/// extern.bdp.produces: [json, jsonl]
 readonly operation stdlib.events.export(
   /// description: Where to look.
   scope: Scope,
@@ -1813,7 +1815,7 @@ operation issue.edit(
   title?: bool
 ) -> rep<any>
 
-/// description: Recompute is_blocked for all issues (repairs stale flags after a pull).
+/// description: Recompute is_blocked for all issues (repairs stale flags after a Git pull).
 operation issue.recomputeBlocked() -> RecomputeReport
 
 /// description: Identify orphaned issues (referenced in commits but still open).

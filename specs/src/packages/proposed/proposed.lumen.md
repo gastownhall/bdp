@@ -1572,6 +1572,7 @@ readonly operation stdlib.kv.list(
 
 ```lumen!
 ---: Print journal records after a sequence number (JSON lines).
+---extern.bdp.produces: [json, jsonl]
 readonly operation stdlib.events.tail(
   ---: Where to look.
   scope: Scope,
@@ -1597,6 +1598,7 @@ readonly operation stdlib.events.tail(
 
 ```lumen!
 ---: Print the entire journal from the beginning (JSON lines).
+---extern.bdp.produces: [json, jsonl]
 readonly operation stdlib.events.export(
   ---: Where to look.
   scope: Scope,
@@ -3127,7 +3129,7 @@ operation issue.edit(
 `bd recompute-blocked`. In `issue` (Donna, 2026-12-12): `is_blocked` is issue state.
 
 ```lumen!
----: Recompute is_blocked for all issues (repairs stale flags after a pull).
+---: Recompute is_blocked for all issues (repairs stale flags after a Git pull).
 operation issue.recomputeBlocked()
   -> RecomputeReport
 ```

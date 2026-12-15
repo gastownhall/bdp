@@ -1738,6 +1738,10 @@
       }
     },
     {
+      "produces": [
+        "json",
+        "jsonl"
+      ],
       "path": "stdlib/events/tail",
       "operation": "tail",
       "safe": true,
@@ -1787,6 +1791,10 @@
       }
     },
     {
+      "produces": [
+        "json",
+        "jsonl"
+      ],
       "path": "stdlib/events/export",
       "operation": "export",
       "safe": true,
@@ -4694,7 +4702,7 @@
       "safe": false,
       "idempotent": false,
       "cli": "recompute-blocked",
-      "about": "Recompute is_blocked for all issues (repairs stale flags after a pull).",
+      "about": "Recompute is_blocked for all issues (repairs stale flags after a Git pull).",
       "parameters": [],
       "returns": "RecomputeReport",
       "metadata": {
