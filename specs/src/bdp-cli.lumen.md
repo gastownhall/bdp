@@ -345,7 +345,7 @@ The hints ride in the metadata bags Core declares (gastownhall/bdp#873):
 
 They always sit under `extern.cli`. BDP serves them verbatim and never interprets `extern`. Help text is not a hint: it is the declared `about` on the same declaration, and a client derives short help from its first sentence.
 
-Rulings behind this section: gastownhall/bdp#699 (the original layout), and Donna's G1–G4 rulings of 2026-12-11, recorded in `specs/src/packages/asdesired/asdesired.lumen.md` on gastownhall/bdp#871.
+Rulings behind this section: gastownhall/bdp#699 (the original layout), and Donna's G1–G4 rulings of 2026-12-11, recorded in `specs/src/packages/proposed/proposed.lumen.md` on gastownhall/bdp#871.
 
 ```lumen!
 ---: A long flag name, written without the dashes in front.
