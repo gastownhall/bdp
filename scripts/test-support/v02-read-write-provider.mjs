@@ -124,9 +124,9 @@ export async function startReference({ variant } = {}) {
       delete: { ifRevision: true, precondition: true, dryRun: true },
       revisions: v("closedRevisionsCaps") ? {} : { selector: true },
       export: { revisions: true, selector: true },
-      import: v("oneShotPartial")
-        ? { historyRestore: true, window: 100 }
-        : { historyRestore: true },
+      import: v("oneShotOnly")
+        ? { historyRestore: true }
+        : { historyRestore: true, window: v("tinyWindow") ? 1 : 100 },
       call: {},
     },
     scope: {
@@ -1044,6 +1044,18 @@ export async function startReference({ variant } = {}) {
       .split("\n")
       .filter((l) => l.trim())
       .map((l) => readJson(l));
+    if (v("tinyWindow") && records.length > 1) fail(400, "limit-exceeded", "window is one");
+    if (v("busyImport")) {
+      return {
+        status: 200,
+        body: {
+          acceptedThrough: sess.through,
+          credit: 0,
+          results: records.map(() => "deferred"),
+          complete: false,
+        },
+      };
+    }
     const results = [];
     const conflicts = [];
     let complete = false;
@@ -1051,7 +1063,7 @@ export async function startReference({ variant } = {}) {
     records.forEach((rec, i) => {
       const ordinal = from + i;
       if (ordinal <= sess.through) {
-        results.push({ kind: "deduped", ordinal });
+        results.push({ kind: v("badReplay") ? "accepted" : "deduped", ordinal });
         return;
       }
       if (rec.kind === "export-end") {
@@ -1085,7 +1097,7 @@ export async function startReference({ variant } = {}) {
       status: 200,
       body: {
         acceptedThrough: sess.through,
-        credit: 1000,
+        credit: v("spentCredit") ? 0 : v("tinyWindow") ? 1 : 100,
         results,
         complete,
         tallies: { imported, skipped: 0, conflicts },
@@ -1095,6 +1107,7 @@ export async function startReference({ variant } = {}) {
   const importScope = async (req, _url, p, raw) => {
     requireWriter(p);
     const sessionId = _url.searchParams.get("importId");
+    if (sessionId && v("oneShotOnly")) fail(400, "invalid-parameter", "one-shot only");
     if (sessionId) return importChunk(req, _url, p, raw, sessionId);
     const lines = raw.split("\n").filter((l) => l.trim());
     const records = lines.map((l) => readJson(l));
