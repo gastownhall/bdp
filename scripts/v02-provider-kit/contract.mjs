@@ -369,7 +369,7 @@ export function capabilities(value) {
   if (value.packs !== undefined) requireThat(object(value.packs), "Packs must be a record");
   return value;
 }
-// core.lumen.md#Page. The cursor is omitted at completion.
+// core.lumen.md#ResourcePage. The cursor is omitted at completion.
 export function page(value) {
   record(value, ["items", "cursor"], ["items"]);
   requireThat(Array.isArray(value.items), "Page items must be an array");

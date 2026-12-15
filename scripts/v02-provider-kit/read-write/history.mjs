@@ -1,11 +1,11 @@
 // Core 0.2.3 versions, deletion, the changefeed, aliases, export/import,
 // provenance and the Problem surface.
 import { isDeepStrictEqual } from "node:util";
-import { Violation, applicableIf, requireThat } from "./errors.mjs";
-import { idPath, mediaType, parseJsonl, stringifyJson } from "./http.mjs";
-import * as shape from "./contract.mjs";
-import { W, unchanged } from "./writes.mjs";
 import { CHANGES } from "./context.mjs";
+import * as shape from "./contract.mjs";
+import { applicableIf, requireThat, Violation } from "./errors.mjs";
+import { idPath, mediaType, parseJsonl, stringifyJson } from "./http.mjs";
+import { unchanged, W } from "./writes.mjs";
 
 const BAD = ["malformed-request", "invalid-parameter", "validation-failed"];
 const esc = (k) => k.replaceAll("~", "~0").replaceAll("/", "~1");
@@ -195,7 +195,7 @@ export const historyObligations = [
       "core.lumen.md#revisions revisions",
       "core.lumen.md#rep rep (a tombstone appears in revisions)",
       "core.lumen.md#Provenance Provenance.previousRevision",
-      "core.lumen.md#Page Page (the end of a finite sequence carries no cursor)",
+      "core.lumen.md#ResourcePage ResourcePage (the end of a finite sequence carries no cursor)",
     ],
     run: async (ctx) => {
       const seq = await lifecycle(ctx, "history");

@@ -1082,69 +1082,31 @@ type RelationshipType is BeadType {
 
 - `source` — The source endpoint type F — the owning endpoint that asserts the relationship. Absent ⇒ inherited from the refined relationship type.
 
-## 2.2 Sequences and continuation
+## 2.2 Sequences
 
-A sequence yields zero or more values in order. Finite resource reads page at their own URL. The scope change log and operation results can stream directly in the response. No separately addressable reader is required.
+A sequence is an ordered stream of zero or more values. The values can be stored representations, computed results or events. Core supports three encodings for sequences — JSON arrays, JSON Lines (JSONL) and Server-Sent Events (SSE). The client expresses its preference in the HTTP `Accept` header.
 
-A finite read returns the next window and, only while more values remain, an opaque cursor for the same read.
+An operation returning an array advertises its supported success formats in `produces` (default `["json"]`). A JSON reply carries the array as the result. JSONL and SSE deliver individual items followed by a terminal reply (§2.3). Call requests use JSON. The `changes` read offers JSONL and SSE, and `export` uses JSONL.
 
-<a id="Page"></a>
+`enumerate` and `revisions` return one window of representations in JSON. Each item follows the requested projection ([ProjectedResource](#ProjectedResource)). Without a projection the client gets the full representation. While more items remain, pass `cursor` as `after` to the same read.
 
-### `Page`
+<a id="ResourcePage"></a>
 
-One window of a sequence — some values, and how to get the rest.
+### `ResourcePage`
+
+One window of representations returned by enumerate or revisions.
 
 ```lumen
-type Page<T> {
-  items:    [T],
+type ResourcePage {
+  items:    [ProjectedResource],
   cursor?: Cursor
 }
 ```
 
 | Member | Type | Description |
 |---|---|---|
-| `items` | `[T]` | Values in delivery order. |
+| `items` | `[ProjectedResource]` | Values in delivery order. |
 | `cursor?` | `Cursor` | Resume the same read after the last item. Absent at completion. |
-
-A `Page` whose items are (possibly projected) representations ([ProjectedResource](#ProjectedResource)), each shaped by the projection the opening request carried (`select`/`include`/`omit`/`expand`; absent ⇒ the full representation). Both `enumerate` and `revisions` return this shape.
-
-It is a named use of `Page`, so its schema is `Page`'s with `items` typed as `[ProjectedResource]`, published under the name `ResourcePage` (Appendix C).
-
-<a id="ResourcePage"></a>
-
-### `ResourcePage`
-
-A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.
-
-```lumen
-type ResourcePage is Page<ProjectedResource>
-```
-
-Body form of a read. The target is in the URL. Export uses only `after` and `limit` here.
-
-<a id="ReadRequest"></a>
-
-### `ReadRequest`
-
-The input to a primitive that returns a sequence — where to resume, how much, the pattern, and shaping.
-
-```lumen
-type ReadRequest {
-  after?:     Cursor,
-  limit?:     integer,
-  sort?:      [SortKey],
-  filter?:    Filter,
-  select?:    selector
-}
-```
-
-| Member | Type | Description |
-|---|---|---|
-| `after?` | `Cursor` | Resume at an opaque cursor (exact). |
-| `limit?` | `integer` | Cap the window size. |
-| `sort?` | `[SortKey]` | Ordering for enumeration. |
-| `filter?` | `Filter` | Filter the stream. |
-| `select?` | `selector` | Project each event. |
 
 Opaque continuation bound to the read, its target and selection. Export also uses it to mark a cut.
 
@@ -1549,7 +1511,7 @@ So `GET /` is free to be the discovery signpost, and nothing collides with an id
 | put | `PUT` | `/{id}` | `If-Match` (OCC) · `If-None-Match: *` (create-if-absent) · `?precondition=` (state guard) |
 | patch | `PATCH` | `/{id}` | `json-patch+json` body · `If-Match` · `?precondition=` |
 | delete | `DELETE` | `/{id}` | `If-Match` · `?precondition=` |
-| revisions | `GET` | `/{id}/-/revisions` | the resource's history → `Page` |
+| revisions | `GET` | `/{id}/-/revisions` | the resource's history → `ResourcePage` |
 | call | `POST` | `/{opPath}/-/call` | invoke an operation → its `Reply` |
 | changes | `GET` | `/-/changes` | change log as JSON Lines or SSE |
 | export | `GET` | `/-/export` | bulk scope serialization → JSONL (scope action) |
@@ -1558,7 +1520,7 @@ So `GET /` is free to be the discovery signpost, and nothing collides with an id
 ```
 A read whose query string
 overruns the URL budget MAY re-send under the fence as a body-form POST (`/-/enumerate`,
-`/{id}/-/show`) carrying the `ReadRequest`, and an over-budget write guard MAY spill to
+`/{id}/-/show`) carrying the read parameters, and an over-budget write guard MAY spill to
 `POST /{id}/-/{put|patch|delete}` carrying an `Envelope` — body-form spill is OPTIONAL
 and advertised (a minimal scope rejects over-budget with `request-too-large`). See Appendix D.
 ```
@@ -1825,7 +1787,7 @@ fn revisions(
     select?:  selector,
     after?: Cursor,
     limit?:   integer
-  ) -> Page<ProjectedResource>
+  ) -> ResourcePage
 ```
 
 | Parameter | Type | Description |
@@ -1835,7 +1797,7 @@ fn revisions(
 | `after?` | `Cursor` | Resume the same read. |
 | `limit?` | `integer` | Maximum number of results, at least one. |
 
-**Returns** `Page<ProjectedResource>` — One window of a sequence — some values, and how to get the rest.
+**Returns** `ResourcePage` — One window of representations returned by enumerate or revisions.
 
 **Read-shaping & patch bodies (shared by the reads above).**
 
@@ -2001,7 +1963,7 @@ One flat field condition.
 
 > **Normative.** Wire encoding — every protocol DU is INTERNALLY-TAGGED with a `kind` discriminator = the arm name in kebab-case (the convention of [Outcome](#Outcome), [ChangeEvent](#ChangeEvent)), NEVER externally-tagged (`{"compare":{…}}`). A condition is `{"kind":"compare","field":["body","status"],"op":"eq","value":…}`; a flat `Filter` is a JSON array of them. `enumerate` and the stdlib `query` share this one encoding. On the query string the baseline floor every scope accepts is the URL-encoded JSON of this `Filter` array — for both `?where=` (enumerate) and `?precondition=` (the write state guard). For `?where=` ONLY, a scope MAY ALSO advertise ([EnumerateCaps](#EnumerateCaps) `compactFilter`) a compact `field op value` dialect (comma-separated conditions, `/`-separated field paths) for the common `compare`/`has`/`missing` subset — a human-typable convenience, never required, with the gnarly arms (`matches`, `contains*`, array-valued `in`) staying JSON or going to the stdlib `query`. `?precondition=` is JSON-only — it is machine-generated, never the compact dialect.
 
-> **Normative.** `sort` on the query string — `?sort=` carries the URL-encoded JSON of its `[SortKey]` array ([SortKey](#SortKey)), exactly as `?where=` carries its `Filter`: `?sort=[{"field":["body","status"],"direction":"desc"}]`. A value that is not a JSON array of `SortKey` faults `400` (`invalid-parameter`). There is no compact `?sort=` dialect; a body-form read carries `sort` as JSON in its `ReadRequest`.
+> **Normative.** `sort` on the query string — `?sort=` carries the URL-encoded JSON of its `[SortKey]` array ([SortKey](#SortKey)), exactly as `?where=` carries its `Filter`: `?sort=[{"field":["body","status"],"direction":"desc"}]`. A value that is not a JSON array of `SortKey` faults `400` (`invalid-parameter`). There is no compact `?sort=` dialect; a body-form enumeration carries the same array in its `sort` field.
 
 > **Normative.** COMPARISON IS BY THE VALUE'S INTRINSIC JSON TYPE — not by a declared field type, and not lexically — so `body` stays uninterpreted ([rep](#rep)). `eq`/`ne` compare by JSON VALUE: for a scalar this is type-AND-value (`1` the number ≠ `"1"` the string), for a structured value it is deep JSON equality. `sort` ([SortKey](#SortKey)) uses ONE JSON-SCALAR TOTAL ORDER, since it must place every resource: `null` < `false` < `true` < number < string, where numbers order NUMERICALLY (`2 < 10`, on the exact value the round-trip guarantee preserves, [rep](#rep)) and strings order by UNICODE CODE POINT. The ordering operators `lt`/`le`/`gt`/`ge` use the same order WITHIN ONE JSON TYPE ONLY: they match only a field value of the operand's JSON type — a number against numbers, a string against strings, a boolean against booleans. A field value of any other JSON type is a NO-MATCH, so `published lt "2020"` never selects a `null`, a boolean or a number. A structured value (object or array) is UNORDERED — it NO-MATCHES an ordering operator, and `sort` places it consistently. `eq`, `ne` and `in` are unchanged: they compare by JSON value. This holds identically for `enumerate`'s `where`, a write `precondition`, and the stdlib `query`. Locale-aware collation is a future ADVERTISED capability, never the baseline.
 
@@ -2359,13 +2321,13 @@ Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource li
 
 Bulk read of a scope — a `jsonl` BACKUP STREAM (`ExportBegin`, one resource line each, `ExportEnd`).
 
-> **Normative.** `export` honors only `after` and `limit` of `request` ([ReadRequest](#ReadRequest)); `request.filter`, `request.select` and `request.sort` are rejected `400` — filtering and projection are the op's own `where`/`select`, and `export` resumes by cut `Cursor`, not a fresh ordinal. It takes no `transport`. The success media type is `application/jsonl` — `export` is jsonl-native, self-framed by `ExportBegin`/`ExportEnd`, since a backup is a stream, not a windowed `Page`.
+> **Normative.** `export` honors `after` and `limit` as its streaming controls. Resume at a cut `Cursor`. Use `where` and `select` for filtering and projection. Reject `filter`, `sort` and nested `request` controls with `400`. There is no `transport` parameter. The success media type is `application/jsonl`. `ExportBegin` opens the first chunk and `ExportEnd` closes the last.
 
 > **Normative.** `where`/`select` are the op's projection and are legal ONLY on a current-state export. A `--revisions` (history) export REFUSES either (`400`): a true backup is neither filtered nor projected, so every revision and the `previousRevision` chain survive intact. A current-state export that carries `where` sets `filtered: true` in its `ExportBegin`, and one that carries `select` sets `projected: true` ([ExportBegin](#ExportBegin)); a current-state export with neither, and every `--revisions` export, omits both.
 
 > **Normative.** `select` is honored iff the scope advertises it ([ExportCaps](#ExportCaps) `selector`), exactly as `show` and `enumerate` advertise their own selector per-op — selector support MAY differ across reads. A scope advertising `selector: false` faults a `select` request `400` (`invalid-parameter`): the capability is advertised, so a client reads it and omits `select` rather than being refused.
 
-> **Normative.** An export CUT ACROSS REQUESTS by `limit`/`after` (resumed by cut `Cursor` — NOT a windowed `Page`, since `export` is jsonl and never paged) frames its chunks as a resumable `import` reassembles them ([ExportEnd](#ExportEnd)): `ExportBegin` opens the FIRST chunk only; a non-final chunk hands its resume point to the next in the `BDP-Cursor` response header (Appendix D.6) — the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7), since a jsonl stream has no envelope to hold it — and omits `ExportEnd`; the FINAL chunk carries `ExportEnd` and no `BDP-Cursor`, its `count` the WHOLE export (every Resource line across all chunks), which is the figure a reassembling reader validates `count` against. An intermediate chunk is a PREFIX: no `ExportBegin`, no `ExportEnd`, re-offered from by `after`.
+> **Normative.** An export CUT ACROSS REQUESTS by `limit`/`after` (resumed by cut `Cursor` — NOT a windowed `ResourcePage`, since `export` is jsonl and never paged) frames its chunks as a resumable `import` reassembles them ([ExportEnd](#ExportEnd)): `ExportBegin` opens the FIRST chunk only; a non-final chunk hands its resume point to the next in the `BDP-Cursor` response header (Appendix D.6) — the jsonl analogue of the `ResourcePage` body's cursor and the SSE event id (D.7), since a jsonl stream has no envelope to hold it — and omits `ExportEnd`; the FINAL chunk carries `ExportEnd` and no `BDP-Cursor`, its `count` the WHOLE export (every Resource line across all chunks), which is the figure a reassembling reader validates `count` against. An intermediate chunk is a PREFIX: no `ExportBegin`, no `ExportEnd`, re-offered from by `after`.
 
 ```lumen
 fn export(
@@ -2373,7 +2335,8 @@ fn export(
     where?:     Filter,
     select?:    selector,
     revisions?: bool,
-    request?:   ReadRequest
+    after?:     Cursor,
+    limit?:     integer
   ) -> jsonl<ExportRecord>
 ```
 
@@ -2383,14 +2346,16 @@ fn export(
 | `where?` | `Filter` | Restrict the export to matching resources — current-state only. |
 | `select?` | `selector` | Project each exported resource — current-state only. |
 | `revisions?` | `bool` | Emit every revision in order (a true backup) instead of current state. |
-| `request?` | `ReadRequest` | Streaming controls — resume cursor, limit. |
+| `after?` | `Cursor` | Resume at the previous cut. |
+| `limit?` | `integer` | Limit the size of this chunk. |
 
 **Returns** `jsonl<ExportRecord>` — One line of an export.
 
 - `where` — Restrict the export to matching resources — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `filtered` (see [Filter](#Filter), [ExportBegin](#ExportBegin)).
 - `select` — Project each exported resource — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `projected` ([ExportBegin](#ExportBegin)). Honored iff the scope advertises [ExportCaps](#ExportCaps) `selector`; a scope advertising `selector: false` faults `400`.
 - `revisions` — Emit every revision in order (a true backup) instead of current state. A `--revisions` export refuses `where`/`select` (`400`) and never sets `filtered` or `projected`.
-- `request` — Streaming controls — resume cursor and limit (`export` always answers in `jsonl`: it is a bulk backup stream, not a windowed read). See [ReadRequest](#ReadRequest).
+- `after` — Resume at a cut from an earlier export ([Cursor](#Cursor)).
+- `limit` — Cap the size of this chunk.
 
 <a id="ImportStrategy"></a>
 
@@ -3285,8 +3250,11 @@ params, project onto the query string (the selector lowers to the CLI-matching p
 Filter lowers to URL-encoded JSON, or an advertised compact dialect; the `[SortKey]` lowers to
 URL-encoded JSON only), giving a projected read its
 own cacheable URL. When the query string overruns the URL budget, the read MAY re-send under the
-fence as a body-form carrying the `ReadRequest`: where `bodyFormSpill` is advertised a service
-answers `POST` (`/-/enumerate`, `/{id}/-/show`) and MAY answer the draft HTTP `QUERY` method. A body-form
+fence with a JSON object as its body. Where `bodyFormSpill` is advertised a service
+answers `POST` and MAY answer the draft HTTP `QUERY` method. The target stays in the URL.
+For `/-/enumerate` the optional fields are `after` (`Cursor`), `limit` (integer),
+`sort` (`[SortKey]`), `filter` (`Filter`, corresponding to `where`) and `select` (`selector`).
+For `/{id}/-/show` the body carries the optional `select` (`selector`). A body-form
 read is SAFE and app-idempotent (it mutates nothing); it is not cached by default, so a client
 prefers the query-string form when it fits. There is NO advertised URL-byte budget: the limit is
 imposed by intermediaries (proxies/CDNs/browsers), not the origin, so a client reacts to

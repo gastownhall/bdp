@@ -314,7 +314,7 @@ mod tests {
         // 29 -> 31: `do_pull` now reads `from` instead of hardcoding it to `None` (the executed-case
         // binding follow-up). Two literal refusals the scanner sees: a malformed `from` value faults
         // `(400, "invalid-parameter")`, and `after` + `from` supplied together -- mutually exclusive
-        // resume points per core.lumen#ReadRequest -- fault `(400, "malformed-request")`. BOTH codes
+        // resume points in the former pull protocol -- fault `(400, "malformed-request")`. BOTH codes
         // are REGISTERED (D.8's 400 row names both), so `UNREGISTERED_SITES` does not move.
         //
         // 31 -> 32: `do_list` now carries `?sort=` (#548/#498 sort param). `parse_sort` structurally
@@ -333,7 +333,7 @@ mod tests {
         // 33 -> 34: `list` retired for `enumerate`, a channel factory, and the binding now serves
         // `pull` of the channels `enumerate`/`revisions` open (`Server::pull_opened`). ONE literal
         // refusal site the scanner sees, shared by two triggers: `from` on such a pull
-        // (core.lumen#ReadRequest) and an `after` that is not a cursor of that channel
+        // and an `after` that is not a cursor of that channel
         // (core.lumen#Cursor). Both `(400, "invalid-parameter")`, REGISTERED, so
         // `UNREGISTERED_SITES` does not move.
         //

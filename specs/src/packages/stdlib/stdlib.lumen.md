@@ -196,7 +196,7 @@ These are the cross-cutting capabilities that sit **above** core's primitive flo
 
 **Bounds in discovery.** A service's limits ride in discovery as this package's capability metadata: the `SearchMode`s it supports, whether it offers `via` traversal, `maxGraphDepth`, and `maxBatch`.
 
-**Error model** (as `issue` §2.0). A safe query (`fn`) reads or faults with a `Problem` (malformed input, an unsupported capability) and declares no domain error. `batch` (`command`) carries each item's own `Outcome` and needs no top-level error. `Scope`, `Filter`, `listCondition`, `selector`, `ReadRequest`, `Outcome`, `rep`, `PathString` and `FieldPath` are core types.
+**Error model** (as `issue` §2.0). A safe query (`fn`) reads or faults with a `Problem` (malformed input, an unsupported capability) and declares no domain error. `batch` (`command`) carries each item's own `Outcome` and needs no top-level error. `Scope`, `Filter`, `listCondition`, `selector`, `Outcome`, `rep`, `PathString` and `FieldPath` are core types.
 
 **Package fault codes** (a `Problem`'s `code`):
 

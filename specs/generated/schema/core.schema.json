@@ -987,27 +987,8 @@
       ],
       "additionalProperties": false
     },
-    "Page": {
-      "description": "One window of a sequence — some values, and how to get the rest.",
-      "type": "object",
-      "properties": {
-        "items": {
-          "description": "Values in delivery order.",
-          "type": "array",
-          "items": {}
-        },
-        "cursor": {
-          "description": "Resume the same read after the last item. Absent at completion.",
-          "$ref": "#/$defs/Cursor"
-        }
-      },
-      "required": [
-        "items"
-      ],
-      "additionalProperties": false
-    },
     "ResourcePage": {
-      "description": "A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.",
+      "description": "One window of representations returned by enumerate or revisions.",
       "type": "object",
       "properties": {
         "items": {
@@ -1025,36 +1006,6 @@
       "required": [
         "items"
       ],
-      "additionalProperties": false
-    },
-    "ReadRequest": {
-      "description": "The input to a primitive that returns a sequence — where to resume, how much, the pattern, and shaping.",
-      "type": "object",
-      "properties": {
-        "after": {
-          "description": "Resume at an opaque cursor (exact).",
-          "$ref": "#/$defs/Cursor"
-        },
-        "limit": {
-          "description": "Cap the window size.",
-          "type": "integer"
-        },
-        "sort": {
-          "description": "Ordering for enumeration.",
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/SortKey"
-          }
-        },
-        "filter": {
-          "description": "Filter the stream.",
-          "$ref": "#/$defs/Filter"
-        },
-        "select": {
-          "description": "Project each event.",
-          "$ref": "#/$defs/selector"
-        }
-      },
       "additionalProperties": false
     },
     "Cursor": {

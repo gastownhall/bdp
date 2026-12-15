@@ -1603,59 +1603,33 @@ modifier absent ⇒ inherited / its default. The modifiers are exactly core `rel
 `acyclic` (a DAG; implies irreflexive), `symmetric`, `reflexive`. The descriptor-is-RelationshipType ⟺ `rel` is the type itself or is in its `supertypes`
 correspondence is service-maintained.
 
-### 2.2 Sequences and continuation
+### 2.2 Sequences
 
-A sequence yields zero or more values in order. Finite resource reads page
-at their own URL. The scope change log and operation results can stream
-directly in the response. No separately addressable reader is required.
+A sequence is an ordered stream of zero or more values. The values can be
+stored representations, computed results or events. Core supports three
+encodings for sequences — JSON arrays, JSON Lines (JSONL) and Server-Sent
+Events (SSE). The client expresses its preference in the HTTP `Accept` header.
 
-#### `Page`
-
-A finite read returns the next window and, only while more values remain,
-an opaque cursor for the same read.
-
-```lumen!
----: One window of a sequence — some values, and how to get the rest.
----extern.jsonschema.name: "{T}Page"
-type Page<T> {
-  ---: Values in delivery order.
-  items:    [T],
-  ---: Resume the same read after the last item. Absent at completion.
-  cursor?: Cursor
-}
-```
+An operation returning an array advertises its supported success formats in
+`produces` (default `["json"]`). A JSON reply carries the array as the
+result. JSONL and SSE deliver individual items followed by a terminal
+reply (§2.3). Call requests use JSON. The `changes` read offers JSONL
+and SSE, and `export` uses JSONL.
 
 #### `ResourcePage`
 
-A `Page` whose items are (possibly projected) representations ([[core.lumen#ProjectedResource]]),
-each shaped by the projection the opening request carried (`select`/`include`/`omit`/`expand`;
-absent ⇒ the full representation). Both `enumerate` and `revisions` return this shape.
-
-It is a named use of `Page`, so its schema is `Page`'s with `items` typed as
-`[ProjectedResource]`, published under the name `ResourcePage` (Appendix C).
+`enumerate` and `revisions` return one window of representations in JSON.
+Each item follows the requested projection ([[core.lumen#ProjectedResource]]).
+Without a projection the client gets the full representation. While more
+items remain, pass `cursor` as `after` to the same read.
 
 ```lumen!
----: A `Page` of (possibly projected) representations — what `enumerate` and `revisions` answer.
-type ResourcePage is Page<ProjectedResource>
-```
-
-#### `ReadRequest`
-
-Body form of a read. The target is in the URL. Export uses only `after` and `limit` here.
-
-```lumen!
----: The input to a primitive that returns a sequence — where to resume, how much, the pattern, and shaping.
-type ReadRequest {
-  ---: Resume at an opaque cursor (exact).
-  after?:     Cursor,
-  ---: Cap the window size.
-  limit?:     integer,
-  ---: Ordering for enumeration.
-  sort?:      [SortKey],
-  ---: Filter the stream.
-  filter?:    Filter,
-  ---: Project each event.
-  select?:    selector
+---: One window of representations returned by enumerate or revisions.
+type ResourcePage {
+  ---: Values in delivery order.
+  items:    [ProjectedResource],
+  ---: Resume the same read after the last item. Absent at completion.
+  cursor?: Cursor
 }
 ```
 
@@ -2239,7 +2213,7 @@ So `GET /` is free to be the discovery signpost, and nothing collides with an id
 | put | `PUT` | `/{id}` | `If-Match` (OCC) · `If-None-Match: *` (create-if-absent) · `?precondition=` (state guard) |
 | patch | `PATCH` | `/{id}` | `json-patch+json` body · `If-Match` · `?precondition=` |
 | delete | `DELETE` | `/{id}` | `If-Match` · `?precondition=` |
-| revisions | `GET` | `/{id}/-/revisions` | the resource's history → `Page` |
+| revisions | `GET` | `/{id}/-/revisions` | the resource's history → `ResourcePage` |
 | call | `POST` | `/{opPath}/-/call` | invoke an operation → its `Reply` |
 | changes | `GET` | `/-/changes` | change log as JSON Lines or SSE |
 | export | `GET` | `/-/export` | bulk scope serialization → JSONL (scope action) |
@@ -2247,7 +2221,7 @@ So `GET /` is free to be the discovery signpost, and nothing collides with an id
 
 A read whose query string
 overruns the URL budget MAY re-send under the fence as a body-form POST (`/-/enumerate`,
-`/{id}/-/show`) carrying the `ReadRequest`, and an over-budget write guard MAY spill to
+`/{id}/-/show`) carrying the read parameters, and an over-budget write guard MAY spill to
 `POST /{id}/-/{put|patch|delete}` carrying an `Envelope` — body-form spill is OPTIONAL
 and advertised (a minimal scope rejects over-budget with `request-too-large`). See Appendix D.
 
@@ -2866,7 +2840,7 @@ fn enumerate(
     after?: Cursor,
     ---: Maximum number of results, at least one.
     limit?:  integer
-  ) -> Page<ProjectedResource>
+  ) -> ResourcePage
 ```
 
 - `sort` — Server-side ordering — an ordered list of sort keys, primary first, each next breaking ties (offered iff `EnumerateCaps.sort`); a `sort` on a scope advertising `sort: false` faults `400` (`invalid-parameter`).
@@ -2958,7 +2932,7 @@ fn revisions(
     after?: Cursor,
     ---: Maximum number of results, at least one.
     limit?:   integer
-  ) -> Page<ProjectedResource>
+  ) -> ResourcePage
 ```
 
 **Read-shaping & patch bodies (shared by the reads above).**
@@ -3203,7 +3177,7 @@ JSON-only — it is machine-generated, never the compact dialect.
 ([[core.lumen#SortKey]]), exactly as `?where=` carries its `Filter`:
 `?sort=[{"field":["body","status"],"direction":"desc"}]`. A value that is not a JSON array of
 `SortKey` faults `400` (`invalid-parameter`). There is no compact `?sort=` dialect; a body-form
-read carries `sort` as JSON in its `ReadRequest`.
+enumeration carries the same array in its `sort` field.
 
 ###### [list-condition-json-type-comparison] Comparison follows the value's JSON type and one total order
 
@@ -3581,26 +3555,28 @@ fn export(
     select?:    selector,
     ---: Emit every revision in order (a true backup) instead of current state.
     revisions?: bool,
-    ---: Streaming controls — resume cursor, limit.
-    request?:   ReadRequest
+    ---: Resume at the previous cut.
+    after?:     Cursor,
+    ---: Limit the size of this chunk.
+    limit?:     integer
   ) -> jsonl<ExportRecord>
 ```
 
 - `where` — Restrict the export to matching resources — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `filtered` (see [[core.lumen#Filter]], [[core.lumen#ExportBegin]]).
 - `select` — Project each exported resource — current-state only; refused `400` on a `--revisions` export, and setting it marks the result `projected` ([[core.lumen#ExportBegin]]). Honored iff the scope advertises [[core.lumen#ExportCaps]] `selector`; a scope advertising `selector: false` faults `400`.
 - `revisions` — Emit every revision in order (a true backup) instead of current state. A `--revisions` export refuses `where`/`select` (`400`) and never sets `filtered` or `projected`.
-- `request` — Streaming controls — resume cursor and limit (`export` always answers in `jsonl`: it is a bulk backup stream, not a windowed read). See [[core.lumen#ReadRequest]].
+- `after` — Resume at a cut from an earlier export ([[core.lumen#Cursor]]).
+- `limit` — Cap the size of this chunk.
 
 ##### Requirements
 
-###### [export-honors-after-and-limit] `export` honors only `after` and `limit` and answers `jsonl`
+###### [export-honors-after-and-limit] `export` honors `after` and `limit` and answers JSONL
 
-`export` honors only `after` and `limit` of `request` ([[core.lumen#ReadRequest]]);
-`request.filter`, `request.select` and `request.sort` are rejected `400` — filtering and
-projection are the op's own `where`/`select`, and `export` resumes by cut `Cursor`, not a
-fresh ordinal. It takes no `transport`. The success media type is `application/jsonl` — `export`
-is jsonl-native, self-framed by `ExportBegin`/`ExportEnd`, since a backup is a stream, not a
-windowed `Page`.
+`export` honors `after` and `limit` as its streaming controls. Resume at a cut
+`Cursor`. Use `where` and `select` for filtering and projection. Reject `filter`,
+`sort` and nested `request` controls with `400`. There is no `transport` parameter.
+The success media type is `application/jsonl`. `ExportBegin` opens the first chunk
+and `ExportEnd` closes the last.
 
 ###### [export-history-unfiltered] A `--revisions` export refuses `where` and `select`
 
@@ -3622,10 +3598,10 @@ rather than being refused.
 ###### [export-chunk-framing] A chunked export opens with `ExportBegin` and closes with `ExportEnd`
 
 An export CUT ACROSS REQUESTS by `limit`/`after` (resumed by cut `Cursor` — NOT a windowed
-`Page`, since `export` is jsonl and never paged) frames its chunks as a resumable `import`
+`ResourcePage`, since `export` is jsonl and never paged) frames its chunks as a resumable `import`
 reassembles them ([[core.lumen#ExportEnd]]): `ExportBegin` opens the FIRST chunk only; a
 non-final chunk hands its resume point to the next in the `BDP-Cursor` response header (Appendix
-D.6) — the jsonl analogue of the `Page` body's cursor and the SSE event id (D.7), since a jsonl
+D.6) — the jsonl analogue of the `ResourcePage` body's cursor and the SSE event id (D.7), since a jsonl
 stream has no envelope to hold it — and omits `ExportEnd`; the FINAL chunk carries `ExportEnd`
 and no `BDP-Cursor`, its `count` the WHOLE export (every Resource line across all chunks), which
 is the figure a reassembling reader validates `count` against. An intermediate chunk is a
@@ -4716,8 +4692,11 @@ params, project onto the query string (the selector lowers to the CLI-matching p
 Filter lowers to URL-encoded JSON, or an advertised compact dialect; the `[SortKey]` lowers to
 URL-encoded JSON only), giving a projected read its
 own cacheable URL. When the query string overruns the URL budget, the read MAY re-send under the
-fence as a body-form carrying the `ReadRequest`: where `bodyFormSpill` is advertised a service
-answers `POST` (`/-/enumerate`, `/{id}/-/show`) and MAY answer the draft HTTP `QUERY` method. A body-form
+fence with a JSON object as its body. Where `bodyFormSpill` is advertised a service
+answers `POST` and MAY answer the draft HTTP `QUERY` method. The target stays in the URL.
+For `/-/enumerate` the optional fields are `after` (`Cursor`), `limit` (integer),
+`sort` (`[SortKey]`), `filter` (`Filter`, corresponding to `where`) and `select` (`selector`).
+For `/{id}/-/show` the body carries the optional `select` (`selector`). A body-form
 read is SAFE and app-idempotent (it mutates nothing); it is not cached by default, so a client
 prefers the query-string form when it fits. There is NO advertised URL-byte budget: the limit is
 imposed by intermediaries (proxies/CDNs/browsers), not the origin, so a client reacts to
