@@ -18,7 +18,7 @@ Paths are relative to the scope base. The first format is the default.
 | [`GET /-/types`](#s4-6) | — | Array of installed type representations | JSON, JSONL |
 | [`GET /-/operations`](#s4-7) | — | Array of installed operation representations | JSON, JSONL |
 | [`GET /-/export`](#s6-2) | `history` | Backup file | JSONL |
-| [`POST /{opPath}/-/call`](#s5-2) | JSON Request | Reply, possibly preceded by items | Operation's ordered `replyFormats` list |
+| [`POST /{opPath}/-/call`](#s5-2) | JSON Request | Reply, possibly preceded by items | Operation's ordered `produces` list |
 | [`POST /-/import`](#s6-3) (provisional) | JSONL backup, `dryRun`, `conflict` | ImportReport | JSON |
 
 An intrinsic is a protocol entry point with a fixed HTTP binding.
@@ -664,7 +664,8 @@ grants no execution rights.
 type Operation is PackageMember {
   signature:       Signature
   ---jsonschema: { minItems: 1, uniqueItems: true }
-  replyFormats?:   [OutputFormat]
+  ---: Success encodings in preference order. Defaults to JSON.
+  produces?:       [OutputFormat]
   pure?:           bool
   safe?:           bool
   idempotent?:     bool
@@ -1064,9 +1065,10 @@ below the boundary is missed. A later ID can appear with its newest
 state. Forward traversal never returns the same ID twice. It supplies
 neither a snapshot nor a safe starting position for replication.
 
-JSON returns an array, empty as `[]`. JSONL returns one complete
-representation per LF-terminated line, empty as zero lines. Neither
-encoding adds a page envelope or terminal invocation reply.
+The JSON body is the array itself. JSONL sends one complete representation
+per LF-terminated line. An empty result is `[]` in JSON and zero bytes in
+JSONL. The last ID in the data supplies the next `after` value. Only
+[revision history](#s4-4) needs a link to continue a fixed traversal.
 
 ### 4.4  Revision history · `GET /{id}/-/revisions` <a id="s4-4"></a>
 
@@ -1404,9 +1406,15 @@ A client with the address and signature can send the [request in §5.5](#s5-5) i
 
 ### 5.3  Arguments and request context <a id="s5-3"></a>
 
-Send a single `application/json` Request. Bind each argument by name
-once. Validate required arguments, defaults and values against the
-signature before dispatch. Use an empty array for no arguments.
+Send one `application/json` Request. Each supplied parameter is a property
+of `arguments`. The signature lists parameter declarations in an array.
+The caller sends only the names and values it binds.
+
+For example, a parameter `tags` of type `[string]` takes one array value.
+A caller can send `"arguments": {"tags": ["bug", "urgent"]}`. With no
+arguments, send `"arguments": {}`. The idempotency key is required in
+both cases. See the [complete request](#s5-5).
+
 Provenance and metadata travel in the body. The credential terminates
 at the service. The caller's assertions cannot supply authenticated
 identity or service-set commit facts.
@@ -1415,7 +1423,7 @@ identity or service-set commit facts.
 
 ```lumen!
 type Request {
-  arguments:      [ { name: string, value: any } ],
+  arguments:      { ...: any },
   causedBy?:      Cause,
   calledBy?:      CallId,
   provenance?:    CallerProvenance,
@@ -1448,7 +1456,16 @@ type CallerPrincipal {
 
 ###### [call-input] Bind one JSON request
 
-The caller MUST send a JSON object with a unique named binding for each supplied argument and an idempotency key. Reject duplicate names, unsupported names, absent required values and values outside their declared schemas. Preserve the distinction between omission and a declared null.
+The caller MUST supply an idempotency key and an `arguments` object.
+Reject missing or non-object `arguments`, including the former array of
+name/value pairs, with `400 malformed-request`. Detect duplicate argument
+names after decoding JSON escapes and before a decoder can overwrite a
+binding. Reject them with the same fault. Property order has no significance.
+Bind names exactly against `Signature.parameters`. Reject unknown names,
+missing required parameters and values outside their declared types with
+`400 invalid-parameter`. An omitted optional parameter remains absent.
+An explicit `null` supplies a value and is valid only if the type allows it.
+Return all these faults before dispatch.
 
 ###### [caller-provenance-closed-input] Keep caller evidence distinct
 
@@ -1469,6 +1486,21 @@ outcome with correlation and optional transaction and metadata fields.
 | Stream starts with HTTP 200 | Items can be consumed provisionally |
 | Terminal Reply | The final outcome is success, failure, fault or cancellation |
 | Missing or invalid settlement after dispatch | Outcome unknown |
+
+Read the envelope before interpreting the status. For example, an
+unknown argument fails before dispatch. An operation that refuses a
+claim because another caller already holds it has run. If the signature
+declares that refusal, the client reads the error from `outcome.error`
+on the `failure` arm. A service failure during execution instead carries
+a Problem in `outcome.problem` on the `fault` arm. Once a stream starts,
+only the terminal Reply can distinguish those outcomes.
+
+> **Open** — [Call outcome review](https://github.com/gastownhall/bdp/issues/638#issuecomment-7721835198).
+> Should JSON cancellation use 200 with `outcome.kind` set to `canceled`?
+> Should a package ever select an HTTP success status of its own?
+> For a forwarded request, decide which upstream conditions the operation
+> can declare as domain errors and which diagnostics a fault may disclose.
+> An upstream status alone cannot establish the domain meaning.
 
 <a id="type-result"></a>
 
@@ -1521,11 +1553,12 @@ does not enable streaming. A nested array result `[[T]]` delivers one
 whole inner array per item.
 
 ```lumen
----extern.bdp.replyFormats: [json, jsonl, sse]
+---extern.bdp.produces: [json, jsonl, sse]
 fn matches(prefix: string) -> [integer]
 ```
 
-Reflect the ordered list as `Operation.replyFormats`. It is nonempty,
+The request uses JSON regardless of the reply format. Reflect the
+ordered list of success formats as `Operation.produces`. It is nonempty,
 contains no duplicates and defaults to `[json]`. Only advertise JSON
 for results that can finish. The client supplies `Accept`. Choose the
 most preferred acceptable format, breaking ties in declaration order.
@@ -1576,9 +1609,9 @@ POST /sys/packages/demo/matches/-/call HTTP/1.1
 Host: example.org
 Content-Type: application/json
 Accept: application/jsonl
-Content-Length: 74
+Content-Length: 57
 
-{"arguments":[{"name":"prefix","value":"ab"}],"idempotencyKey":"search-7"}
+{"arguments":{"prefix":"ab"},"idempotencyKey":"search-7"}
 ```
 
 The JSONL response body below ends at the last closing brace. The
@@ -1627,6 +1660,10 @@ type Transaction is string
 
 Every Reply MUST carry its own `callId` and the `cause` of the initiating work. Use `calledBy` and `causedBy` for parent links. A transaction token identifies a commit, never a continuation or an invocation key.
 
+> **Open** — [Cause creation](https://github.com/gastownhall/bdp/issues/680).
+> May a root call use its fresh `callId` as its `cause`? Specify when a
+> detached invocation starts a new cause and how it records the parent.
+
 ### 5.7  Transactions and effects <a id="s5-7"></a>
 
 An operation marked safe commits no change. An atomic operation commits
@@ -1655,12 +1692,19 @@ alone cannot authorize a second write.
 
 #### Result recovery
 
-> **Open** — Proposed retry rule. Scope keys by caller, scope and
-> operation. Bind a key to the logical arguments independent of the
-> requested encoding. Refuse incompatible reuse before dispatch. If
-> the effect is known but the original result cannot be recovered,
-> signal that explicitly. Never synthesize an empty success. Settle
-> the retention window, in-flight response and exact recovery signal.
+> **Open** — [Replay responsibility](https://github.com/gastownhall/bdp/issues/681).
+> The proposed rule makes the scope responsible across replicas. Bind
+> a key to caller, scope, operation and logical arguments. Reordering
+> object properties or changing `Accept` preserves that binding. Changing
+> an array's order or replacing an omitted value with `null` can change it.
+> Authorize each attempt before exposing a saved result.
+>
+> Consider a create whose reply was lost. If the service can recover
+> the result, it should return the original pinned reference even after
+> a later edit. Reusing the key for a different target should fail before
+> dispatch. Decide the conflict status and code, which context changes
+> matter, the retention guarantee, and how to report an in-flight call
+> or an effect whose original result cannot be recovered.
 
 ### 5.9  Invocation and the change log <a id="s5-9"></a>
 
@@ -2051,6 +2095,15 @@ truncated responses, and refusal behavior with invalid inputs. Record
 the requirement ID, the claim under test and the observed response.
 An untested obligation remains untested.
 
+For [Call input](#s5-3), send raw JSON containing both `"n"` and
+`"\u006e"` in the same argument object. Verify a bare Problem and no
+dispatch. Exercise an empty object, a missing required name, an unknown
+name, a wrong type, an omitted optional value, a permitted null and an
+array parameter. For [settlement](#s5-4), distinguish a declared refusal
+from a fault even when their HTTP statuses coincide. Interrupt a stream
+after all expected items but before the Reply. The client must report
+the outcome as unknown.
+
 ## A  Worked examples <a id="sa"></a>
 
 ### Inspect an unfamiliar scope
@@ -2058,7 +2111,7 @@ An untested obligation remains untested.
 1. Open `GET /` and follow `links.serviceMeta`.
 2. Read `body.basis` to determine whether the installed-operation list is available.
 3. Read `GET /-/list?limit=20` to browse current resources. Use the last full ID as the next bound.
-4. If offered, read `GET /-/operations`. Follow the returned ID for a descriptor and inspect `body.signature` and `body.replyFormats`.
+4. If offered, read `GET /-/operations`. Follow the returned ID for a descriptor and inspect `body.signature` and `body.produces`.
 5. Only invoke the operation when the scope offers `call` and the caller is authorized.
 
 ### An item can look exactly like a Reply
@@ -2093,7 +2146,7 @@ A fresh history walk includes `r4`.
 | `bdp.kind`, `bdp.primitive` | Marks an intrinsic and gives its operation ID |
 | `openapi.operationId`, `openapi.method`, `openapi.path` | HTTP route binding |
 | `---jsonschema` | Structural constraints or an open union |
-| `---extern.bdp.replyFormats` | Ordered successful reply encodings on an operation |
+| `---extern.bdp.produces` | Ordered successful reply encodings on an operation |
 
 A marked Lumen block contributes declarations. An unmarked example
 does not install a member. A requirement has a stable bracketed ID
@@ -2113,7 +2166,11 @@ widening a known arm.
 
 Project a reference to its identity schema. Preserve the pin constraint
 and use the declared body schema when validating a typed representation.
-A generic Reply uses the target signature for final validation.
+The generic Request requires an `arguments` object. For a known operation,
+lower each declared parameter to a property of that object, list required
+names in `required` and reject additional properties. Check duplicate names
+during decoding, before JSON Schema validation. A generic Reply uses the
+target signature for final validation.
 Reflection preserves the array element schema across all encodings.
 
 Each intrinsic contributes one path and method. The scope comes from the
