@@ -4,11 +4,11 @@
 // normative text it checks; nothing here is read from any implementation.
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { applicableIf, requireThat } from "./errors.mjs";
-import { idPath, stringifyJson } from "./http.mjs";
 import * as shape from "./contract.mjs";
-import { W } from "./writes.mjs";
+import { applicableIf, requireThat } from "./errors.mjs";
 import { bindAlias } from "./history.mjs";
+import { idPath, stringifyJson } from "./http.mjs";
+import { W } from "./writes.mjs";
 
 const esc = (k) => k.replaceAll("~", "~0").replaceAll("/", "~1");
 // The events one or more writes put on the changefeed, read as the writer from the head before them.
@@ -200,7 +200,7 @@ export const commitObligations = [
     cites: [
       "core.lumen.md#PathString PathString (an id is a string; only bdp, sys and a bare - are reserved)",
       "core.lumen.md#Cursor Cursor (opaque, bound to its stream)",
-      "core.lumen.md#ReadRequest ReadRequest (a read MUST honor after and limit)",
+      "core.lumen.md#revisions revisions (honors after and limit)",
       "core.lumen.md#export export (resumes by a cut Cursor)",
     ],
     run: async (ctx) => {
@@ -369,7 +369,6 @@ export const commitObligations = [
     title:
       "revisions honors limit: a first answer of one is one revision, a cursor, and following the cursor returns every revision in order",
     cites: [
-      "core.lumen.md#ReadRequest ReadRequest (a read MUST honor after and limit; ignoring one is non-conformant)",
       "core.lumen.md#revisions revisions (same-URL continuation)",
       "core.lumen.md#ResourcePage ResourcePage",
       "core.lumen.md#RevisionsCaps RevisionsCaps",

@@ -206,10 +206,9 @@ below is always client-side. Server-side honoring is the tracked follow-up.
 > one alone until discovery can answer it. Recorded here because "omitted by default" reads as
 > done, and it is not.
 
-**Lists** return a `ResourcePage {items, cursor, head}` whose `items` are full `rep`s, each
-projected by the request's selection parameters (absent ⇒ the whole representation) — the
-concrete `Page<Resource>` that `list`/`revisions` realize as
-([core.lumen#ResourcePage], pinned by bdp#487).
+**Lists** return a [core.lumen#ResourcePage] with an `items` array and a `cursor` only
+when more items remain. Each item is a full representation unless the request selects
+a projection.
 
 `--limit <n>` caps the window, `--cursor <c>` resumes after it. With no `--limit`, a read returns the whole current set in one page, bounded
 by the scope's advertised `maxLimit` (a larger set returns `maxLimit` + a resume cursor).
