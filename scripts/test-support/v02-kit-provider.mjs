@@ -1,9 +1,10 @@
 // Small wire fixture for CHECKER regression tests, not a substitute for provider staging.
+import catalog from "../../specs/generated/openapi/core.openapi.json" with { type: "json" };
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 export async function serveFixture(mutation = "none") {
-  const extended = mutation.startsWith("extended");
+  const extended = mutation.startsWith("extended") || mutation.startsWith("openapi-missing-type");
   let origin;
   const caps = {
     core: {
@@ -25,7 +26,7 @@ export async function serveFixture(mutation = "none") {
         compactFilter: false,
         maxLimit: 2,
       },
-      pull: { sse: false, jsonl: true, filter: false, selector: false },
+      changes: { sse: false },
       export: { revisions: false, selector: false },
     },
     scope: {
@@ -35,9 +36,12 @@ export async function serveFixture(mutation = "none") {
     },
     packs: { stdlib: { query: { via: true }, count: {} } },
   };
-  // A scope advertising the alias overlay: the kit must FLAG the unexercised read
-  // obligation (Alias#2 -> not-run), never silently qualify it.
-  if (mutation === "aliases-advertised") caps.scope.aliases = {};
+  // A scope advertising the alias overlay (core.lumen.md#Alias). `aliases` holds an alias and
+  // serves the overlay; `aliases-advertised` advertises it with no alias to read through;
+  // `aliases-no-overlay` does not resolve a name; `aliases-no-content-location` resolves without
+  // naming the target.
+  const aliased = mutation.startsWith("aliases");
+  if (aliased) caps.scope.aliases = {};
   // A reusable/unversioned scope (reusable requires unversioned): the model-gated
   // §4 guarantees relax here (guarantee 1 "never reused" and guarantee 5 "revision changes"
   // are vacuous), so the kit must NOT fail them by model, only by offering.
@@ -57,8 +61,8 @@ export async function serveFixture(mutation = "none") {
       import: { historyRestore: false },
       call: {},
     });
-  // The scope's data is Durable, as a store's authored resources are; its capabilities and
-  // changefeed channel are Intrinsic, computed by the service and not stored (core.lumen.md#StorageClass).
+  // The scope's data is Durable, as a store's authored resources are; its capabilities
+  // are Intrinsic, computed by the service and not stored (core.lumen.md#StorageClass).
   const wrap = (id, type, body, kind = "durable") => ({
     id: { id, rev: "1" },
     type,
@@ -74,24 +78,9 @@ export async function serveFixture(mutation = "none") {
     c,
     wrap("edge/ab", "edge", { source: { id: "a" }, target: { id: "b" } }),
     wrap("sys/capabilities", "capabilities", caps, "intrinsic"),
-    wrap(
-      "sys/changes",
-      "channel",
-      {
-        // Channel is a PackageMember (core.lumen.md#Channel) and its schemas are BeadSchema values (core.lumen.md#BeadSchema).
-        memberName: "sys/changes",
-        direction: "source",
-        pushSchema: null,
-        pullSchema: {
-          kind: "json-type",
-          jsonSchema: { kind: "inline", text: '{"type":"object"}' },
-        },
-        retention: { kind: "forever" },
-        cardinality: "broadcast",
-      },
-      "intrinsic",
-    ),
   ];
+  if (aliased && mutation !== "aliases-advertised")
+    data.push(wrap("sys/aliases/alpha", "alias", { target: { id: "a" } }));
   // Under `unversioned` a resource carries no `rev` (RevisionModel#1 / resource contract).
   if (mutation === "reusable") for (const r of data) delete r.id.rev;
   if (extended) {
@@ -104,7 +93,7 @@ export async function serveFixture(mutation = "none") {
     b.type = "note";
     caps.core.enumerate.sort = true;
     caps.packs.stdlib.query.sortOrder = "scalar";
-    caps.core.pull.sse = true;
+    caps.core.changes.sse = true;
     caps.core.revisions = { selector: false };
     caps.core.export.revisions = true;
     Object.assign(caps.packs.stdlib, {
@@ -169,7 +158,16 @@ export async function serveFixture(mutation = "none") {
           memberName: name,
           // A member, its parameters and its return clause carry `about` and `metadata` (#881).
           about: mutation === "descriptor-about-not-text" ? 42 : `The standard library's ${name}.`,
+          ...(name === "query" ? { produces: ["json", "jsonl"] } : {}),
           signature: {
+            ...(name === "query"
+              ? {
+                  success: {
+                    kind: "array",
+                    element: { kind: "record", properties: [], open: true },
+                  },
+                }
+              : {}),
             parameters: [
               {
                 name: "kitProbe",
@@ -335,40 +333,38 @@ export async function serveFixture(mutation = "none") {
     if (s.omit?.includes("/body")) delete out.body;
     return mutation === "selector" ? structuredClone(r) : out;
   }
-  const token = (stream, selection, offset) =>
-    Buffer.from(JSON.stringify({ stream, selection, offset })).toString("base64url");
-  const position = (t, stream, selection) => {
-    const c = JSON.parse(Buffer.from(t, "base64url"));
-    if (c.stream !== stream || (mutation !== "cursor-unbound" && c.selection !== selection))
-      throw Error();
-    return c.offset;
+  // A read's selector: `?select=<JSON>` is the complete form, and `?include=` / `?omit=`
+  // (comma-separated JSON Pointers, the leading `/` optional) and `?expand=` (comma-separated names)
+  // are the baseline params it lowers to (core.lumen.md#selector). Mutation
+  // `selector-params-ignored` honors only `?select=`.
+  const selectorOf = (url) => {
+    if (url.searchParams.has("select")) return JSON.parse(url.searchParams.get("select"));
+    if (mutation === "selector-params-ignored") return undefined;
+    const s = {};
+    for (const k of ["include", "omit"])
+      if (url.searchParams.has(k))
+        s[k] = url.searchParams
+          .get(k)
+          .split(",")
+          .map((p) => (p === "" || p.startsWith("/") ? p : `/${p}`));
+    if (url.searchParams.has("expand")) s.expand = url.searchParams.get("expand").split(",");
+    return Object.keys(s).length ? s : undefined;
   };
-  function window(items, request = {}, selection = "all", stream = "list", selector) {
-    if (request.after !== undefined && request.from !== undefined) throw Error();
-    const start = request.after
-      ? position(request.after, stream, selection)
-      : Number(request.from ?? 0);
-    // A `limit` above `maxLimit` clamps to it (core.lumen.md#§2.2). Mutation `overlimit-refused`
-    // declines it instead, as a provider might before #630 settled it.
-    const ceiling = caps.core.enumerate.maxLimit;
-    if (mutation === "overlimit-refused" && Number(request.limit) > ceiling)
-      throw Object.assign(Error(), { status: 400, code: "limit-exceeded" });
-    const n = Math.min(Number(request.limit ?? (mutation === "default-limit" ? 1 : 2)), ceiling);
-    const end = Math.min(items.length, start + n);
-    return {
-      items: items.slice(start, end).map((r) => select(r, selector)),
-      cursor: end < items.length ? token(stream, selection, end) : null,
-      head: end === items.length,
-    };
-  }
-  // `enumerate` and `revisions` open a channel (core.lumen.md#enumerate): the first answer carries up
-  // to `limit` members and, when more remain or `limit` is 0, a channel holding every member from
-  // the first, with the cursor where `items` stops. A channel never changes once opened, and this
-  // fixture never retires one.
-  const channels = new Map();
+  // Each opaque continuation carries the original snapshot, even if the caller
+  // omitted every selection parameter on the request that produced it.
+  const cursors = new Map();
+  const selectionOf = (url) => {
+    const selection = {};
+    for (const name of ["where", "sort"]) {
+      if (url.searchParams.has(name)) selection[name] = JSON.parse(url.searchParams.get(name));
+    }
+    const selector = selectorOf(url);
+    if (selector !== undefined) selection.select = selector;
+    return selection;
+  };
   const bound = (raw) => {
     if (raw === null) return undefined;
-    if (!/^\d+$/.test(raw))
+    if (!/^\d+$/.test(raw) || Number(raw) < 1)
       throw Object.assign(Error(), { status: 400, code: "invalid-parameter" });
     const ceiling = caps.core.enumerate.maxLimit;
     if (mutation === "overlimit-refused" && Number(raw) > ceiling)
@@ -376,26 +372,29 @@ export async function serveFixture(mutation = "none") {
     return Math.min(Number(raw), ceiling);
   };
   const open = (items, url) => {
-    const limit = bound(url.searchParams.get("limit"));
-    const n = limit ?? Math.min(items.length, caps.core.enumerate.maxLimit);
-    if (limit !== 0 && items.length <= n) return { items };
-    const id = `sys/channels/${channels.size + 1}`;
-    channels.set(id, items);
-    return n === 0
-      ? { items: [], channel: { id } }
-      : { items: items.slice(0, n), channel: { id }, cursor: token(id, "", n) };
-  };
-  const pullChannel = (id, url) => {
-    const items = channels.get(id);
-    if (url.searchParams.has("from")) throw Object.assign(Error(), { status: 400 });
-    const start = url.searchParams.has("after")
-      ? position(url.searchParams.get("after"), id, "")
-      : 0;
-    const limit = bound(url.searchParams.get("limit")) ?? caps.core.enumerate.maxLimit;
-    const end = Math.min(items.length, start + limit);
-    return end < items.length
-      ? { items: items.slice(start, end), cursor: token(id, "", end) }
-      : { items: items.slice(start, end) };
+    const requested = selectionOf(url);
+    const snapshot = url.searchParams.has("after")
+      ? cursors.get(url.searchParams.get("after"))
+      : { path: url.pathname, selection: requested, items, start: 0 };
+    if (!snapshot || snapshot.path !== url.pathname) throw Error();
+    const { selection, start } = snapshot;
+    if (
+      Object.keys(requested).length &&
+      !isDeepStrictEqual(selection, requested) &&
+      mutation !== "cursor-unbound" &&
+      !(mutation === "extended-sort-unbound" && selection.sort)
+    )
+      throw Error();
+    const size = bound(url.searchParams.get("limit")) ?? caps.core.enumerate.maxLimit;
+    const values =
+      mutation === "extended-sort-forgotten" && selection.sort ? items : snapshot.items;
+    const end = Math.min(values.length, start + size);
+    const page = { items: values.slice(start, end) };
+    if (end < values.length) {
+      page.cursor = randomUUID();
+      cursors.set(page.cursor, { ...snapshot, start: end });
+    }
+    return page;
   };
   const sorted = (items, sort) =>
     !sort || mutation === "extended-sort"
@@ -526,23 +525,10 @@ export async function serveFixture(mutation = "none") {
       );
       if (bytes > (mutation === "context-floor" ? 4095 : 4096)) fail(413, "request-too-large");
       if (!["GET", "HEAD", "POST"].includes(method)) fail(405, "capability-not-supported");
-      const format =
-        url.searchParams.get("transport") ??
-        (req.headers.accept === "application/jsonl"
-          ? "jsonl"
-          : req.headers.accept === "text/event-stream"
-            ? "sse"
-            : undefined);
       const accept = req.headers.accept;
       if (accept === "text/html" || accept?.startsWith("application/json;q=0"))
         fail(406, "capability-not-supported");
-      // The changefeed is a source channel (core.lumen.md#§3.2): `push` rides the action fence
-      // at POST /{channel}/-/push (core.lumen.md#push) and a source refuses it 405 `channel-not-pushable` (core.lumen.md#push,
-      // core.lumen.md#D.8). Mutation `extended-pushable-feed` accepts it instead.
-      if (method === "POST" && url.pathname === "/sys/changes/-/push") {
-        if (mutation !== "extended-pushable-feed") fail(405, "channel-not-pushable");
-        value = { acceptedThrough: 0, credit: 0, results: [] };
-      } else if (method === "POST") {
+      if (method === "POST") {
         const name = stdlibCall.exec(url.pathname)?.[1];
         if (!offered.includes(name)) fail(405, "capability-not-supported");
         const chunks = [];
@@ -560,20 +546,29 @@ export async function serveFixture(mutation = "none") {
           data.filter((r) => predicate(where, r)),
           args.sort,
         );
-        let result = url.pathname.includes("count")
-          ? items.length
-          : window(
-              items,
-              args.request,
-              JSON.stringify([
-                where,
-                args.select,
-                args.request?.select,
-                ...(args.sort ? [args.sort] : []),
-              ]),
-              "query",
-              args.select ?? args.request?.select,
-            );
+        let result;
+        if (url.pathname.includes("count")) result = items.length;
+        else if (name === "query") {
+          const declared = mutation.endsWith("query-request-paging")
+            ? ["scope", "where", "sort", "select", "request"]
+            : ["scope", "where", "sort", "select", "limit"];
+          if (Object.keys(args).some((k) => !declared.includes(k))) fail(400, "invalid-parameter");
+          const limit = mutation.endsWith("query-request-paging")
+            ? args.request?.limit
+            : args.limit;
+          if (limit !== undefined && !(Number.isInteger(limit) && limit > 0))
+            fail(400, "invalid-parameter");
+          const projected = items.map((r) => select(r, args.select));
+          result = projected.slice(0, limit);
+          if (
+            accept !== "application/jsonl" &&
+            mutation === "query-short" &&
+            limit === undefined &&
+            args.where.kind === "all" &&
+            args.where.of.length === 0
+          )
+            result = result.slice(0, -1);
+        }
         if (!["query", "count"].includes(name)) result = optional(name, args, items, fail);
         if (mutation === "count" && typeof result === "number") result = String(result);
         value = {
@@ -583,32 +578,61 @@ export async function serveFixture(mutation = "none") {
         };
         res.setHeader("BDP-Cause", value.cause);
         if (mutation === "safe-transaction") value.transaction = "invented-commit";
-      } else if (
-        // `pull` rides the action fence at GET /{channel}/-/pull (core.lumen.md#pull); the bare
-        // GET /sys/changes is a `get` of the channel's own resource, served below with the rest.
-        // Mutation `extended-unfenced-feed` is a provider from before #649: it serves the events at
-        // the bare path and has no fence.
-        mutation === "extended-unfenced-feed"
-          ? url.pathname === "/sys/changes"
-          : url.pathname === "/sys/changes/-/pull"
-      ) {
-        if (format === "sse") {
-          if (!extended) fail(422, "capability-not-supported");
-          if (url.searchParams.has("after") && url.searchParams.get("after") !== "cut") fail();
+        if (name === "query") {
+          res.setHeader("Vary", "Accept");
+          if (accept === "application/jsonl") {
+            contentType = "application/jsonl";
+            value.outcome.value = null;
+            const items = result.map((r) => JSON.stringify(r) + "\n").join("");
+            value = items + (mutation === "query-no-settlement" ? "" : JSON.stringify(value));
+          }
+        }
+      } else if (url.pathname === "/-/changes" && mutation !== "extended-unfenced-feed") {
+        const sse = accept === "text/event-stream";
+        if (
+          sse ? !caps.core.changes.sse : ![undefined, "*/*", "application/jsonl"].includes(accept)
+        )
+          fail(406, "not-acceptable");
+        const after =
+          (sse && mutation !== "extended-ignore-last-id"
+            ? req.headers["last-event-id"]
+            : undefined) ?? url.searchParams.get("after");
+        if (after !== null && !/^\d+$/.test(after)) fail();
+        if (after !== null && BigInt(after) < 2n)
+          fail(410, mutation === "extended-bad-retention" ? "resource-erased" : "cursor-expired");
+        const limit = url.searchParams.get("limit");
+        if (limit !== null && (!/^\d+$/.test(limit) || !Number(limit))) fail();
+        const events = [a, b]
+          .map((rep, i) => ({
+            kind: "created",
+            ordinal: i ? 7 : 3,
+            at: "2026-01-01T00:00:00Z",
+            transaction: "t" + i,
+            subject: rep.id,
+            representation: rep,
+          }))
+          .filter((e) => after === null || e.ordinal > BigInt(after))
+          .slice(0, Number(limit ?? 2));
+        res.setHeader("Vary", "Accept");
+        res.setHeader("Cache-Control", "no-store");
+        if (sse) {
           res.writeHead(200, { "Content-Type": "text/event-stream" });
           res.write(": waiting\n\n");
+          for (const e of events)
+            res.write(
+              `id: ${mutation === "extended-bad-event-id" ? "opaque" : e.ordinal}\ndata: ${JSON.stringify(e)}\n\n`,
+            );
           if (mutation === "extended-live") res.end();
           return;
         }
-        if (url.searchParams.has("after") && url.searchParams.get("after") !== "cut") fail();
-        value = { items: [], cursor: "cut", head: true };
-        if (format === "jsonl") {
-          contentType = "application/jsonl";
-          value = "";
-        }
+        if (mutation === "extended-reverse-feed") events.reverse();
+        contentType = "application/jsonl";
+        value = events.map((e) => JSON.stringify(e) + "\n").join("");
       } else if (url.pathname === "/-/export") {
+        // export's only problem status is 400 (core.lumen.md#export), so history a scope does not
+        // offer (ExportCaps.revisions false) is refused 400 invalid-parameter.
         if (!extended && url.searchParams.get("revisions") === "true")
-          fail(422, "capability-not-supported");
+          fail(400, "invalid-parameter");
         contentType = "application/jsonl";
         // Export includes only Durable resources (core.lumen.md#StorageClass). The mutations break that each
         // way, an Intrinsic resource exported or a Durable one left out, in both exports or only in
@@ -646,7 +670,8 @@ export async function serveFixture(mutation = "none") {
           {
             kind: "export-begin",
             scope: `${origin}/`,
-            cursor: mutation === "export-cut" ? "wrong-cut" : "cut",
+            cursor: "opaque-cut",
+            changeOrdinal: mutation === "export-cut" ? undefined : 7,
           },
           ...exported,
           { kind: "export-end", count: mutation === "export-count" ? 999 : exported.length },
@@ -654,8 +679,36 @@ export async function serveFixture(mutation = "none") {
         if (mutation === "export-truncated") records.pop();
         if (mutation === "export-state") records[1] = { ...records[1], body: { title: "changed" } };
         value = `${records.map(JSON.stringify).join("\n")}\n`;
-      } else if (url.pathname === "/bdp/openapi" && mutation !== "unserved-openapi") {
-        value = mutation === "not-openapi" ? {} : { openapi: "3.1.0" };
+      } else if (url.pathname === "/contracts/scope.json" && mutation !== "unserved-openapi") {
+        value = structuredClone(catalog);
+        const { ProjectedResource, Reply } = value.components.schemas;
+        if (mutation === "not-openapi") value = {};
+        if (mutation === "openapi-missing-jsonl")
+          delete value.paths["/{opPath}/-/call"].post.responses["200"].content["application/jsonl"];
+        if (mutation === "openapi-missing-call") delete value.paths["/{opPath}/-/call"];
+        if (mutation === "openapi-missing-enumerate") delete value.paths["/-/enumerate"];
+        if (mutation === "openapi-stale-signature")
+          ProjectedResource.properties.body = {
+            properties: {
+              signature: {
+                properties: {
+                  parameters: { items: { properties: { name: { const: "oldName" } } } },
+                },
+              },
+            },
+          };
+        // The same component also describes enumerated items. Restrict just show
+        // to test member checks independently of later inventory pages.
+        if (mutation === "openapi-missing-type") {
+          const show = value.paths["/{id}"].get.responses["200"].content["application/json"];
+          show.schema = structuredClone(ProjectedResource);
+          show.schema.properties.type = { not: { const: "beadtype" } };
+        }
+        if (mutation === "openapi-missing-type-page")
+          ProjectedResource.properties.type = { not: { const: "beadtype" } };
+        if (mutation === "openapi-wrong-request")
+          value.components.schemas.Request.required.push("params");
+        if (mutation === "openapi-wrong-reply") Reply.required.push("result");
       } else if (url.pathname === "/") {
         // GET / is the discovery signpost (ServiceDescriptor), not the collection.
         value = {
@@ -680,20 +733,20 @@ export async function serveFixture(mutation = "none") {
           ],
           base: `${origin}/`,
           links: {
-            serviceDesc: `${origin}/bdp/openapi`,
+            ...(mutation === "obsolete-link" ? { serviceDesc: origin } : {}),
             serviceMeta: `${origin}/sys/capabilities`,
-            changes: `${origin}/sys/changes`,
+            changes: `${origin}/-/changes`,
           },
         };
-        res.setHeader(
-          "Link",
-          `<${origin}/bdp/openapi>; rel="service-desc", <${origin}/sys/capabilities>; rel="service-meta"`,
-        );
+        const links = ['<sys/capabilities>; rel="service-meta"; title="Live, service"'];
+        if (mutation.includes("openapi"))
+          links.push('<contracts/scope.json>; type="application/openapi+json"; rel="service-desc"');
+        if (mutation === "other-description")
+          links.push('<other.xml>; rel=service-desc; type="application/wsdl+xml"');
+        res.setHeader("Link", links.join(", "));
       } else if (url.pathname === "/-/enumerate") {
         // The scope's resources are enumerated behind the action fence (/-/enumerate).
         if (mutation === "extended-no-inventory") fail(503, "unavailable");
-        // The first answer is a JSON Page: `transport` is `pull`'s alone, so one sent here is not
-        // read (core.lumen.md#Transport).
         const where = JSON.parse(url.searchParams.get("where") ?? "[]");
         const fielded = (c) =>
           c.kind === "not" ? fielded(c.condition) : c.kind === "is-type" || Array.isArray(c.field);
@@ -713,20 +766,13 @@ export async function serveFixture(mutation = "none") {
           }
           listSort = keys;
         }
-        const selector = url.searchParams.has("select")
-          ? JSON.parse(url.searchParams.get("select"))
-          : undefined;
+        const selector = selectorOf(url);
         const items = sorted(
           mutation === "filter" ? data : data.filter((r) => where.every((c) => match(c, r))),
           listSort,
         ).map((r) => select(r, selector));
         value = open(items, url);
         res.setHeader("Cache-Control", "no-store");
-      } else if (
-        url.pathname.endsWith("/-/pull") &&
-        channels.has(decodeURIComponent(url.pathname.slice(1, -"/-/pull".length)))
-      ) {
-        value = pullChannel(decodeURIComponent(url.pathname.slice(1, -"/-/pull".length)), url);
       } else {
         if (mutation === "magic-path" && url.searchParams.get("select")?.includes("__proto__"))
           fail();
@@ -741,7 +787,14 @@ export async function serveFixture(mutation = "none") {
           value = open(mutation === "extended-history" ? [] : [found], url);
           res.setHeader("Cache-Control", "no-store");
         } else {
-          const found = data.find((r) => r.id.id === id);
+          // THE OVERLAY: a bare id naming an Alias resolves through it to its target, served as
+          // that read with Content-Location naming the target (core.lumen.md#Alias).
+          const binding = aliased && data.find((r) => r.id.id === `sys/aliases/${id}`);
+          const resolved =
+            binding && mutation !== "aliases-no-overlay" ? binding.body.target.id : id;
+          if (resolved !== id && mutation !== "aliases-no-content-location")
+            res.setHeader("Content-Location", `/${resolved}`);
+          const found = data.find((r) => r.id.id === resolved);
           if (!found) fail(404, "resource-not-found");
           // An Intrinsic's rev is a validator, so a show pinned to it is refused, at any rev
           // (core.lumen.md#StorageClass).
@@ -757,10 +810,7 @@ export async function serveFixture(mutation = "none") {
             res.end();
             return;
           }
-          value = select(
-            found,
-            url.searchParams.has("select") ? JSON.parse(url.searchParams.get("select")) : undefined,
-          );
+          value = select(found, selectorOf(url));
         }
       }
       if (mutation === "extra-envelope") {

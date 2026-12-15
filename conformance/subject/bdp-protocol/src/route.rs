@@ -29,8 +29,7 @@ pub enum Route {
     ScopeResolveAlias,      // GET  /:resolve-alias?name=NAME  (aliases capability)
     /// The two CHANNEL routes, both fenced and both resource-targeted, exactly as the generated
     /// OpenAPI binds them (`pathItem = "channel"`).
-    Pull(String),           // GET    /{channel}/-/pull
-    Push(String),           // POST   /{channel}/-/push
+    Changes,
     Call(String),           // POST   /{opPath}/-/call
     /// A fence was present but its right-hand side is not a known protocol action. The spec is
     /// explicit that this faults 404, NOT 400: the fence split is deterministic, so the request is
@@ -65,7 +64,7 @@ pub enum Style {
 /// `/-/export`, `/-/import`, `/{opPath}/-/call`, `/{id}/-/revisions`. Adding a name here without
 /// a spec path re-opens the ambiguity the fence exists to close.
 const FENCE_ACTIONS: &[&str] = &[
-    "create", "enumerate", "export", "import", "call", "revisions", "pull", "push",
+    "create", "enumerate", "export", "import", "call", "revisions", "changes",
 ];
 
 /// Split a RAW path at the action fence.
@@ -111,8 +110,7 @@ pub fn parse_raw(method: &str, raw_path: &str, decoded_path: &str) -> (Route, St
             ("GET", "enumerate", true) => Route::ScopeEnumerate,
             ("GET", "export", true) => Route::ScopeExport,
             ("POST", "import", true) => Route::ScopeImport,
-            ("GET", "pull", false) => Route::Pull(id),
-            ("POST", "push", false) => Route::Push(id),
+            ("GET", "changes", true) => Route::Changes,
             ("POST", "call", false) => Route::Call(id),
             ("GET", "revisions", false) => Route::Revisions(id),
             // Right action, wrong method or wrong id-ness (scope action with an id, or a
@@ -170,9 +168,31 @@ pub fn parse(method: &str, path: &str) -> (Route, Style) {
         return (Route::ScopeCapabilities, Style::Restful);
     }
 
+    // 4b) A WRITE under a reserved root routes to its primitive, slash-bearing or not, so that the
+    //    server can REFUSE it with the code Core names (core.lumen#PathString: "WRITES UNDER A
+    //    RESERVED ROOT ARE REFUSED BY DEFAULT", `400 invalid-parameter`) rather than answer the
+    //    unregistered `bad-request` of an unroutable path. Routing it is not accepting it: the
+    //    refusal lives in the server's write handlers (`Server::reserved_root_refusal`), where the
+    //    one sanctioned family (`sys/aliases/{name}`, while the scope advertises `aliases`) is
+    //    told apart. Other slash-bearing unfenced paths stay unroutable (step 5).
+    if matches!(method, "PUT" | "PATCH" | "DELETE") && is_reserved_root(p) {
+        return parse_plain(method, p);
+    }
+
     // 5) A slash-bearing path with no fence is not a route: ids may contain `/`, but then the
     //    fence is what terminates them. Without one there is nothing to split on.
     (Route::Unroutable, Style::None)
+}
+
+/// The reserved first path segments (core.lumen#PathString): `sys` (in-band system resources) and
+/// `bdp` (the protocol's own fixed routes).
+pub const RESERVED_ROOTS: &[&str] = &["sys", "bdp"];
+
+/// Does `id` lie under a reserved root — is its FIRST segment `sys` or `bdp`? A leading `/` is
+/// ignored, so a request path and a bare resource id answer alike.
+pub fn is_reserved_root(id: &str) -> bool {
+    let first = id.trim_start_matches('/').split('/').next().unwrap_or("");
+    RESERVED_ROOTS.contains(&first)
 }
 
 fn parse_plain(method: &str, seg: &str) -> (Route, Style) {
@@ -268,6 +288,20 @@ mod tests {
         assert_eq!(super::parse_raw("POST", "/-/import", "/-/import").0, Route::ScopeImport);
         assert_eq!(super::parse_raw("POST", "/op/-/call", "/op/-/call").0, Route::Call("op".into()));
         assert_eq!(super::parse_raw("GET", "/x/-/revisions", "/x/-/revisions").0, Route::Revisions("x".into()));
+    }
+
+    #[test]
+    fn a_write_under_a_reserved_root_routes_so_it_can_be_refused() {
+        // Slash-bearing writes under `sys/` and `bdp/` reach their primitive, where the server
+        // refuses them `400 invalid-parameter` (core.lumen#PathString).
+        assert_eq!(parse("PUT", "/sys/packages/x/m").0, Route::Put("sys/packages/x/m".into()));
+        assert_eq!(parse("PATCH", "/sys/aliases/n").0, Route::Patch("sys/aliases/n".into()));
+        assert_eq!(parse("DELETE", "/bdp/x").0, Route::Delete("bdp/x".into()));
+        // Not a read, and not any other slash-bearing unfenced path: those stay unroutable.
+        assert_eq!(parse("GET", "/sys/aliases/n").0, Route::Unroutable);
+        assert_eq!(parse("PUT", "/a/b").0, Route::Unroutable);
+        assert_eq!(parse("PUT", "/system/x").0, Route::Unroutable);
+        assert!(is_reserved_root("sys") && is_reserved_root("/bdp/x") && !is_reserved_root("sysx/y"));
     }
 
     #[test]

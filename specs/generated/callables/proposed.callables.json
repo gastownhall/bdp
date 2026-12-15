@@ -1,5 +1,5 @@
 {
-  "pack": "asdesired",
+  "pack": "proposed",
   "callables": [
     {
       "path": "stdlib/show",
@@ -117,7 +117,7 @@
           "about": "Projects each resource. The selector flags and the text selector send it (G3)."
         }
       ],
-      "returns": "ResourcePage",
+      "returns": "[ProjectedResource]",
       "metadata": {
         "extern": {
           "cli": {
@@ -187,7 +187,7 @@
           "about": "Projects each resource. The selector flags and the text selector send it (G3)."
         }
       ],
-      "returns": "ResourcePage",
+      "returns": "[ProjectedResource]",
       "metadata": {
         "extern": {
           "cli": {
@@ -527,7 +527,7 @@
           "about": "Sort by field: priority, created, updated, closed, status, id, title, type, assignee."
         }
       ],
-      "returns": "ResourcePage",
+      "returns": "[ProjectedResource]",
       "metadata": {
         "extern": {
           "cli": {
@@ -595,7 +595,7 @@
           }
         }
       ],
-      "returns": "ResourcePage",
+      "returns": "[ProjectedResource]",
       "metadata": {
         "extern": {
           "cli": {
@@ -748,7 +748,7 @@
           "about": "Limit number of history entries (0 = all)."
         }
       ],
-      "returns": "ResourcePage",
+      "returns": "[ProjectedResource]",
       "metadata": {
         "extern": {
           "cli": {
@@ -786,7 +786,7 @@
           }
         }
       ],
-      "returns": "ResourcePage",
+      "returns": "[ProjectedResource]",
       "metadata": {
         "extern": {
           "cli": {
@@ -1055,7 +1055,7 @@
           "about": "More conditions on the children. bd sends the default filter here (*Lists show everything*)."
         }
       ],
-      "returns": "ResourcePage",
+      "returns": "[ProjectedResource]",
       "metadata": {
         "extern": {
           "cli": {
@@ -1776,7 +1776,7 @@
           "about": "Return records with seq greater than this value."
         }
       ],
-      "returns": "Page<ChangeEvent>",
+      "returns": "[ChangeEvent]",
       "metadata": {
         "extern": {
           "cli": {
@@ -1807,7 +1807,7 @@
           "about": "Maximum number of records to return (0 = no limit)."
         }
       ],
-      "returns": "Page<ChangeEvent>",
+      "returns": "[ChangeEvent]",
       "metadata": {
         "extern": {
           "cli": {
@@ -2692,7 +2692,6 @@
           "metadata": {
             "extern": {
               "cli": {
-                "short": "s",
                 "default": "priority"
               }
             }
@@ -2711,7 +2710,7 @@
           "about": "Projects each resource. The selector flags and the text selector send it (G3)."
         }
       ],
-      "returns": "ResourcePage",
+      "returns": "[ProjectedResource]",
       "metadata": {
         "extern": {
           "cli": {
@@ -4150,7 +4149,7 @@
           }
         }
       ],
-      "returns": "ResourcePage",
+      "returns": "[ProjectedResource]",
       "metadata": {
         "extern": {
           "cli": {
@@ -4750,7 +4749,7 @@
           }
         }
       ],
-      "returns": "ResourcePage",
+      "returns": "[ProjectedResource]",
       "metadata": {
         "extern": {
           "cli": {

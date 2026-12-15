@@ -6,19 +6,16 @@ import { serveFixture } from "./test-support/v02-kit-provider.mjs";
 import { capabilities, descriptor, resource } from "./v02-provider-kit/contract.mjs";
 import { condition, validateCondition } from "./v02-provider-kit/evaluate.mjs";
 
-// Every member an enumeration names: its first answer, then the channel it opens, pulled from the
-// cursor where the first answer stops until a window carries no cursor (core.lumen.md#enumerate).
 const enumerated = async (f, opening) => {
-  const first = await fetch(opening).then((x) => x.json());
-  const items = [...first.items];
-  if (!first.channel) return items;
-  for (let after = first.cursor; ; ) {
-    const q = after === undefined ? "" : `?after=${encodeURIComponent(after)}`;
-    const p = await fetch(`${f.scope}${first.channel.id}/-/pull${q}`).then((x) => x.json());
-    items.push(...p.items);
-    if (p.cursor === undefined) return items;
-    after = p.cursor;
+  const url = new URL(opening, f.scope);
+  const items = [];
+  for (let n = 0; n < 100; n++) {
+    const page = await fetch(url).then((x) => x.json());
+    items.push(...page.items);
+    if (page.cursor === undefined) return items;
+    url.searchParams.set("after", page.cursor);
   }
+  assert.fail("Enumeration did not terminate");
 };
 
 // Preserved from scripts/v02-provider-kit.node-test.mjs when its clause-census was retired
@@ -41,6 +38,8 @@ const enumerated = async (f, opening) => {
 for (const [mutation, row] of [
   ["search", "stdlib.search"],
   ["sort", "core.sorting"],
+  ["sort-forgotten", "core.sorting"],
+  ["sort-unbound", "core.sorting"],
   ["graph", "stdlib.graph"],
   ["duplicates", "stdlib.duplicates"],
   ["similar", "stdlib.similar"],
@@ -91,6 +90,61 @@ test("the extended fixture passes core.sorting", async () => {
   assert.equal(row?.state, "pass", row?.reason);
 });
 
+test("after alone preserves sort, filter and projection across multiple pages", async () => {
+  const f = await serveFixture("extended");
+  try {
+    const first = new URL("-/enumerate", f.scope);
+    const sort = [{ field: ["body", "ordinal"], direction: "desc" }];
+    first.searchParams.set("sort", JSON.stringify(sort));
+    first.searchParams.set(
+      "where",
+      JSON.stringify([{ kind: "compare", field: ["id", "id"], op: "in", value: ["a", "b", "c"] }]),
+    );
+    first.searchParams.set("include", "body/title");
+    first.searchParams.set("limit", "1");
+    const page = async (url) => {
+      const r = await fetch(url);
+      assert.equal(r.status, 200);
+      const p = await r.json();
+      assert.equal(p.items.length, 1);
+      assert.deepEqual(Object.keys(p.items[0].body), ["title"]);
+      return p;
+    };
+    const start = await page(first);
+    assert.equal(start.items[0].id.id, "b");
+    const resume = new URL("-/enumerate?limit=1", f.scope);
+    resume.searchParams.set("after", start.cursor);
+    const second = await page(resume);
+    assert.equal(second.items[0].id.id, "a");
+    resume.searchParams.set("after", second.cursor);
+    resume.searchParams.delete("limit");
+    const last = await page(resume);
+    assert.equal(last.items[0].id.id, "c");
+    assert.equal(last.cursor, undefined);
+    resume.searchParams.set("sort", JSON.stringify(sort));
+    const partial = await fetch(resume);
+    assert.equal(partial.status, 400);
+    assert.equal((await partial.json()).code, "invalid-parameter");
+    first.searchParams.set("after", second.cursor);
+    first.searchParams.set(
+      "sort",
+      JSON.stringify([{ direction: "desc", field: ["body", "ordinal"] }], null, 1),
+    );
+    first.searchParams.delete("include");
+    first.searchParams.set("select", JSON.stringify({ include: ["/body/title"] }));
+    assert.deepEqual(await page(first), last);
+    first.searchParams.set(
+      "sort",
+      JSON.stringify([{ field: ["body", "ordinal"], direction: "asc" }]),
+    );
+    const bad = await fetch(first);
+    assert.equal(bad.status, 400);
+    assert.equal((await bad.json()).code, "invalid-parameter");
+  } finally {
+    await f.cleanup();
+  }
+});
+
 // External regression, reported by Chris Sells (#442 comment 7142885377): core.lumen
 // declares EnumerateCaps.compactFilter: bool (required; it was ListCaps until `list` became
 // `enumerate`). A scope omitting it was wrongly accepted and a valid `compactFilter: false` threw
@@ -137,7 +191,7 @@ const core023 = () => ({
       compactFilter: false,
       maxLimit: 100,
     },
-    pull: { sse: true, jsonl: true, filter: false, selector: false },
+    changes: { sse: true },
     create: { serverAllocatesId: true, clientProposedId: true, idempotencyKey: true },
     put: { ifRevision: true, ifAbsent: true, precondition: true, revive: false },
     patch: { ifRevision: true, precondition: true },
@@ -151,7 +205,6 @@ const core023 = () => ({
     revisions: { selector: true },
     export: { revisions: true, selector: true },
     import: { historyRestore: true, window: 100 },
-    push: { maxBatch: 10, window: 100 },
     call: {},
   },
   scope: {
@@ -167,9 +220,9 @@ test("capabilities accepts every record and member Core 0.2.3 defines", () => {
   capabilities(core023());
   // The members core.lumen marks optional (`?`) may be left out.
   const minimal = core023();
-  for (const k of ["enumerate", "pull", "create", "put", "patch", "delete", "revisions"])
+  for (const k of ["enumerate", "changes", "create", "put", "patch", "delete", "revisions"])
     delete minimal.core[k];
-  for (const k of ["export", "import", "push", "call"]) delete minimal.core[k];
+  for (const k of ["export", "import", "call"]) delete minimal.core[k];
   delete minimal.scope.aliases;
   delete minimal.scope.bodyFormSpill;
   capabilities(minimal);
@@ -177,7 +230,6 @@ test("capabilities accepts every record and member Core 0.2.3 defines", () => {
   delete bare.core.enumerate.maxLimit;
   for (const k of ["referentialIntegrity", "cascade", "dryRun"]) delete bare.core.delete[k];
   delete bare.core.import.window;
-  bare.core.push = {};
   capabilities(bare);
 });
 
@@ -215,6 +267,9 @@ for (const [name, mutate] of [
   // core.lumen.md#CallCaps: CallCaps is empty and closed; asynchronous invocation is not in Core.
   ["call with an async member", (c) => (c.core.call = { async: false })],
   // core.lumen.md#CoreCapabilities: `cancel` is not a Core primitive.
+  ["a retired pull", (c) => (c.core.pull = {})],
+  ["a retired push", (c) => (c.core.push = {})],
+  ["changes missing sse", (c) => (c.core.changes = {})],
   ["an advertised cancel", (c) => (c.core.cancel = {})],
   // core.lumen.md#ScopeCapabilities: ScopeCapabilities states `idModel` outright, and `bodyFormSpill` is a boolean.
   ["scope without idModel", (c) => delete c.scope.idModel],
@@ -315,6 +370,71 @@ for (const [mutation, id, expected] of [
       assert.equal(row?.state, expected, JSON.stringify(row));
       const failing = r.obligations.filter((x) => x.state === "fail").map((x) => x.id);
       assert.deepEqual(failing, expected === "fail" ? [id] : []);
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+// The default query reply delivers an array. Its limit bounds that array.
+for (const [mutation, failing] of [
+  ["none", []],
+  ["query-request-paging", ["stdlib.query-limits"]],
+  ["query-short", ["stdlib.query"]],
+  ["query-no-settlement", ["stdlib.query-jsonl"]],
+  ["cursor-unbound", ["core.enumerate-continuation"]],
+  ["export-cut", ["core.export"]],
+  ["extended", []],
+  ["extended-query-request-paging", ["stdlib.query-limits"]],
+])
+  test(`sequence contract discrimination: ${mutation}`, async () => {
+    const f = await serveFixture(mutation);
+    try {
+      const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+      const failed = r.obligations.filter((x) => x.state === "fail").map((x) => x.id);
+      assert.deepEqual(failed.sort(), failing);
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+// `?include=` and `?omit=` are the baseline params a selector lowers to (core.lumen.md#selector);
+// a scope that honors only `?select=` fails core.projection.
+for (const [mutation, expected] of [
+  ["none", "pass"],
+  ["selector-params-ignored", "fail"],
+])
+  test(`core.projection reads the baseline selector params: ${mutation}`, async () => {
+    const f = await serveFixture(mutation);
+    try {
+      const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+      const row = r.obligations.find((x) => x.id === "core.projection");
+      assert.equal(row?.state, expected, JSON.stringify(row));
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+// THE OVERLAY (core.lumen.md#Alias): on a scope advertising `aliases`, GET {name} is served as
+// GET {target} with Content-Location naming the target, and enumerate on `body.target` finds the
+// name. A scope with no alias to read through leaves the check not run, never passed.
+for (const [mutation, expected] of [
+  ["none", "not-applicable"],
+  ["aliases", "pass"],
+  ["aliases-advertised", "not-run"],
+  ["aliases-no-overlay", "fail"],
+  ["aliases-no-content-location", "fail"],
+])
+  test(`core.alias.overlay: ${mutation}`, async () => {
+    const f = await serveFixture(mutation);
+    try {
+      const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
+      const row = r.obligations.find((x) => x.id === "core.alias.overlay");
+      assert.equal(row?.state, expected, JSON.stringify(row));
+      if (expected === "fail" || expected === "pass")
+        assert.deepEqual(
+          r.obligations.filter((x) => x.state === "fail").map((x) => x.id),
+          expected === "fail" ? ["core.alias.overlay"] : [],
+        );
     } finally {
       await f.cleanup();
     }
@@ -502,24 +622,22 @@ for (const [name, mutate] of [
     assert.throws(() => descriptor(member("beadtype", b)));
   });
 
-// Operation and Channel are PackageMembers too (core.lumen.md#Channel, core.lumen.md#Operation): each states its `memberName`, and an
-// Operation no longer carries `implementation` (core.lumen.md#call).
-test("descriptors hold an Operation and a Channel to the PackageMember identity", () => {
+test("Operation descriptors reflect streaming only on array successes", () => {
   const operation = () => ({ memberName: "query", signature: {}, pure: true, safe: true });
-  const channel = () => ({
-    memberName: "sys/changes",
-    direction: "source",
-    pullSchema: { kind: "json-type", jsonSchema: { kind: "url", url: "https://example.test/s" } },
-    retention: { kind: "forever" },
-    cardinality: "broadcast",
-  });
   descriptor(member("operation", operation()));
-  descriptor(member("channel", channel()));
+  const array = () => ({
+    ...operation(),
+    signature: { success: { kind: "array", element: { kind: "scalar", of: "integer" } } },
+    produces: ["jsonl", "sse"],
+  });
+  descriptor(member("operation", array()));
   for (const [type, body, mutate] of [
     ["operation", operation(), (b) => delete b.memberName],
     ["operation", operation(), (b) => (b.implementation = {})],
-    ["channel", channel(), (b) => delete b.memberName],
-    ["channel", channel(), (b) => (b.pullSchema = { type: "object" })],
+    ["operation", operation(), (b) => (b.produces = ["jsonl"])],
+    ["operation", array(), (b) => (b.produces = [])],
+    ["operation", array(), (b) => (b.produces = ["sse", "sse"])],
+    ["operation", array(), (b) => (b.produces = ["csv"])],
   ]) {
     mutate(body);
     assert.throws(() => descriptor(member(type, body)), type);
@@ -602,8 +720,8 @@ test("core.enumerate-filter probes isType with TypeRefs, and by supertypes", asy
 // A `limit` above `maxLimit` clamps to `maxLimit` items and a cursor: `maxLimit` is a ceiling a
 // read pages past, not a bound it faults on (core.lumen.md#§2.2, core.lumen.md#CoreCapabilities). The fixture's ceiling is
 // 2; a provider that refuses the request, as one might before #630 settled it, fails
-// core.enumerate-channel.
-test("core.enumerate-channel expects a limit above maxLimit to clamp", async () => {
+// core.enumerate-continuation.
+test("core.enumerate-continuation expects a limit above maxLimit to clamp", async () => {
   const f = await serveFixture("none");
   try {
     const over = await fetch(`${f.scope}-/enumerate?limit=3`);
@@ -611,9 +729,9 @@ test("core.enumerate-channel expects a limit above maxLimit to clamp", async () 
     const p = await over.json();
     assert.equal(p.items.length, 2);
     assert.equal(typeof p.cursor, "string");
-    assert.equal(typeof p.channel?.id, "string");
+    assert.equal(p.channel, undefined);
     const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
-    assert.equal(r.obligations.find((x) => x.id === "core.enumerate-channel")?.state, "pass");
+    assert.equal(r.obligations.find((x) => x.id === "core.enumerate-continuation")?.state, "pass");
   } finally {
     await f.cleanup();
   }
@@ -621,7 +739,7 @@ test("core.enumerate-channel expects a limit above maxLimit to clamp", async () 
   try {
     assert.equal((await fetch(`${refusing.scope}-/enumerate?limit=3`)).status, 400);
     const r = await runV02Provider(refusing, { allowRefusalProbes: true, maxPages: 100 });
-    assert.equal(r.obligations.find((x) => x.id === "core.enumerate-channel")?.state, "fail");
+    assert.equal(r.obligations.find((x) => x.id === "core.enumerate-continuation")?.state, "fail");
   } finally {
     await refusing.cleanup();
   }
@@ -707,32 +825,21 @@ test("checker does not echo a server-supplied value into its report", async () =
   assert.equal(JSON.stringify(report).includes("DO_NOT_REPORT_SERVER_VALUE"), false);
 });
 
-// #652: since #649 a channel's events are pulled at the action fence, GET /{channel}/-/pull
-// (core.lumen.md#pull), and a bare GET /{channel} is a `get` of the channel's own resource. `push`
-// rides POST /{channel}/-/push (core.lumen.md#push), and the changefeed, a source (core.lumen.md#§3.2), refuses it 405
-// `channel-not-pushable` (core.lumen.md#push, core.lumen.md#D.8). The fixture is checked against those lines first, so the
-// kit's passes below are passes against the spec and not against the kit's own reading of it.
-test("the kit reads the changefeed at the action fence and the bare path as the channel", async () => {
+test("changes defaults to JSON Lines and permits gaps in retained ordinals", async () => {
   const f = await serveFixture("extended");
   try {
-    const bare = await fetch(`${f.scope}sys/changes`).then((r) => r.json());
-    assert.equal(bare.id.id, "sys/changes");
-    // The changefeed's type is the fixed path `channel` (core.lumen.md#Authority), and a Channel is a PackageMember
-    // (core.lumen.md#Channel) whose pullSchema is a BeadSchema value (core.lumen.md#BeadSchema).
-    assert.equal(bare.type, "channel");
-    assert.equal(typeof bare.body.memberName, "string");
-    assert.equal(bare.body.pullSchema.kind, "json-type");
-    assert.equal(bare.body.direction, "source");
-    assert.equal(Object.hasOwn(bare, "items"), false);
-    const pulled = await fetch(`${f.scope}sys/changes/-/pull`).then((r) => r.json());
-    assert.ok(Array.isArray(pulled.items));
-    const pushed = await fetch(`${f.scope}sys/changes/-/push`, {
-      method: "POST",
-      headers: { "Content-Type": "application/jsonl" },
-      body: "{}\n",
-    });
-    assert.equal(pushed.status, 405);
-    assert.equal((await pushed.json()).code, "channel-not-pushable");
+    const log = await fetch(`${f.scope}-/changes`);
+    assert.equal(log.headers.get("content-type"), "application/jsonl");
+    assert.deepEqual(
+      (await log.text())
+        .trimEnd()
+        .split("\n")
+        .map((line) => JSON.parse(line).ordinal),
+      [3, 7],
+    );
+    const expired = await fetch(`${f.scope}-/changes?after=1`);
+    assert.equal(expired.status, 410);
+    assert.equal((await expired.json()).code, "cursor-expired");
     const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
     const state = (id) => r.obligations.find((x) => x.id === id)?.state;
     for (const id of ["core.feed", "core.live", "core.safe-reads", "core.unoffered"])
@@ -742,13 +849,14 @@ test("the kit reads the changefeed at the action fence and the bare path as the 
   }
 });
 
-// A provider from before #649, serving the events at the bare channel path, fails the feed; one
-// that takes a push to the changefeed fails the refusal probes.
 for (const [mutation, row] of [
   ["unfenced-feed", "core.feed"],
-  ["pushable-feed", "core.unoffered"],
+  ["reverse-feed", "core.feed"],
+  ["bad-retention", "core.feed"],
+  ["bad-event-id", "core.live"],
+  ["ignore-last-id", "core.live"],
 ])
-  test(`checker catches a changefeed off the action fence: ${mutation}`, async () => {
+  test(`checker catches a broken change log: ${mutation}`, async () => {
     const f = await serveFixture(`extended-${mutation}`);
     try {
       const r = await runV02Provider(f, { allowRefusalProbes: true, maxPages: 100 });
@@ -758,12 +866,34 @@ for (const [mutation, row] of [
     }
   });
 
-for (const mutation of ["unserved-openapi", "not-openapi"])
-  test(`core.discovery dereferences an advertised service-desc: ${mutation}`, async () => {
+for (const [mutation, expected, reason] of [
+  ["openapi"],
+  ["other-description"],
+  ["obsolete-link", "core.discovery", /undefined member/],
+  ["unserved-openapi", "core.discovery", /not served/],
+  ["not-openapi", "core.discovery", /OpenAPI 3/],
+  ["openapi-missing-jsonl", "stdlib.query-jsonl", /Missing JSON Lines response/],
+  ["openapi-missing-call", "core.discovery", /Missing OpenAPI post/],
+  ["openapi-stale-signature", "core.discovery", /rejects reflected .*stdlib/],
+  ["openapi-wrong-request", "core.discovery", /rejects reflected .*Request/],
+  ["openapi-missing-enumerate", "core.inventory", /Missing OpenAPI GET/],
+  ["openapi-missing-type-page", "core.inventory", /rejects reflected enumeration page/],
+  ["openapi-missing-type", "core.descriptors", /rejects reflected .*kit/],
+  ["openapi-wrong-reply", "stdlib.query", /rejects reflected .*Reply/],
+])
+  test(`optional service description matches the reflected surface: ${mutation}`, async () => {
     const f = await serveFixture(mutation);
     try {
       const r = await runV02Provider(f);
-      assert.equal(r.obligations.find((x) => x.id === "core.discovery")?.state, "fail");
+      const failures = r.obligations.filter(
+        (row) => row.state === "fail" || row.state === "harness-error",
+      );
+      if (!expected) assert.deepEqual(failures, []);
+      else {
+        const row = failures.find((row) => row.id === expected);
+        assert.equal(row?.state, "fail", JSON.stringify(failures));
+        assert.match(row.reason, reason);
+      }
     } finally {
       await f.cleanup();
     }

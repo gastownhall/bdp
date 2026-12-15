@@ -176,7 +176,6 @@ pub fn expected_reflect_surface() -> BTreeSet<CallableSurfaceId> {
         p("memberType"),
         v("memberType", "type"),
         v("memberType", "operation"),
-        v("memberType", "channel"),
         CallableSurfaceId::Return(op.clone(), "[ PackageMember ]".to_string()),
     ]
     .into_iter()
@@ -252,7 +251,7 @@ pub const REFLECT_OBLIGATIONS: &[ReflectRegistration] = &[
         disposition: Disposition::Behavioural,
         evidence: "reflect-filters — witnessed by passing stdlib_gate cases (bound in \
                    REFLECT_CASE_BINDINGS): memberType-filter discrimination (operation->nonempty, \
-                   type/channel->empty, absent->all) + authority discrimination (own-authority->\
+                   type->empty, absent->all) + authority discrimination (own-authority->\
                    nonempty, unused->empty) [reflect declares and serves its members]; and \
                    read-or-fault on an out-of-enum memberType -> 400 invalid-parameter, NOT a \
                    return-all [reflect rejects out-of-enum member type] — the observable \
@@ -467,8 +466,8 @@ mod tests {
         let ids = stdlib_requirement_ids();
         assert_eq!(
             ids.len(),
-            57,
-            "stdlib.lumen.md requirement-block count drifted from the pin (57); re-triage then bump"
+            54,
+            "stdlib.lumen.md requirement-block count drifted from the pin (54); re-triage then bump"
         );
         for id in [
             "reflect-pure",
@@ -485,7 +484,7 @@ mod tests {
     #[test]
     fn reflect_surface_is_exactly_the_pin() {
         surface_matches_pin().unwrap();
-        assert_eq!(expected_reflect_surface().len(), 7);
+        assert_eq!(expected_reflect_surface().len(), 6);
     }
 
     /// All four registered obligation ids are declared in the live stdlib (the id-anchor; rename or

@@ -803,6 +803,7 @@
     {
       "type": "Memory",
       "about": "Memory — a unit of arbitrary knowledge.",
+      "refines": "Bead",
       "properties": [
         {
           "name": "title",
@@ -842,6 +843,42 @@
           "about": "Computed: the Memory's successor, if it has one (see [[#memory-superseded-by-computed]])."
         }
       ]
+    },
+    {
+      "type": "Constraint",
+      "about": "Constraint — an obligation expressed as a Memory.",
+      "abstract": true,
+      "refines": "Memory",
+      "properties": [
+        {
+          "name": "subrequirementOf",
+          "about": "Computed: the Constraint's parent, if it has one (see [[#constraint-subrequirement-of-computed]])."
+        }
+      ]
+    },
+    {
+      "type": "Policy",
+      "about": "Policy — an independently maintained rule (e.g. a data-handling policy).",
+      "refines": "Constraint",
+      "properties": []
+    },
+    {
+      "type": "Requirement",
+      "about": "Requirement — a necessary condition, often a subrequirement of a Specification.",
+      "refines": "Constraint",
+      "properties": []
+    },
+    {
+      "type": "Scenario",
+      "about": "Scenario — an expected-behaviour case, often a subrequirement of a Specification.",
+      "refines": "Constraint",
+      "properties": []
+    },
+    {
+      "type": "Specification",
+      "about": "Specification — a composite Constraint decomposed into Requirement and Scenario subrequirements.",
+      "refines": "Constraint",
+      "properties": []
     }
   ]
 }

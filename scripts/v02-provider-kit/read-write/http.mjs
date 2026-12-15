@@ -18,6 +18,26 @@ export function idPath(id) {
 export function createClient({ scope, authorization, timeoutMs = 30000 }) {
   const base = new URL(scope);
   const receipts = [];
+  // Every non-2xx answer, with its method, its path relative to the scope and the Problem's code,
+  // so core.declared-statuses can hold each against what its operation declares.
+  const faults = [];
+  const noteFault = (method, url, status, text) => {
+    if (status < 400) return;
+    let code;
+    try {
+      code = JSON.parse(text)?.code;
+    } catch {
+      code = undefined;
+    }
+    faults.push({
+      method,
+      path: url.pathname.startsWith(base.pathname)
+        ? url.pathname.slice(base.pathname.length)
+        : url.pathname,
+      status,
+      code: typeof code === "string" ? code : undefined,
+    });
+  };
   const target = (path, query) => {
     const url = new URL(path, base);
     if (url.origin !== base.origin || url.username || url.password)
@@ -67,10 +87,11 @@ export function createClient({ scope, authorization, timeoutMs = 30000 }) {
       bytes: bytes.length,
       sha256: hash(bytes),
     });
+    noteFault(method, url, response.status, text);
     return { status: response.status, headers: lower(response), text, url: url.href };
   }
 
-  // A live read (Core `pull` on the `sse` transport): the response opened and read as it
+  // A live read (Core `changes` over SSE): the response opened and read as it
   // arrives, as WHATWG's event-stream defines it. A refusal is read whole and returned as
   // `request` returns it.
   async function stream(path, { headers = {}, query } = {}) {
@@ -95,6 +116,7 @@ export function createClient({ scope, authorization, timeoutMs = 30000 }) {
     const result = { status: response.status, headers: lower(response), url: url.href };
     if (response.status !== 200 || mediaType(result) !== "text/event-stream") {
       result.text = await response.text();
+      noteFault("GET", url, response.status, result.text);
       return result;
     }
     const reader = response.body.getReader(),
@@ -163,7 +185,7 @@ export function createClient({ scope, authorization, timeoutMs = 30000 }) {
     return result;
   }
 
-  return { request, stream, receipts, base };
+  return { request, stream, receipts, faults, base };
 }
 
 export function mediaType(response) {

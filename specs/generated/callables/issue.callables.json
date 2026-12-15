@@ -1061,6 +1061,7 @@
     {
       "type": "Issue",
       "about": "Issue — a unit of work.",
+      "refines": "Bead",
       "properties": [
         {
           "name": "title",
@@ -1422,6 +1423,192 @@
           "about": "Read-only: when the issue was last compacted."
         }
       ]
+    },
+    {
+      "type": "Bug",
+      "about": "Bug — a defect.",
+      "refines": "Issue",
+      "properties": []
+    },
+    {
+      "type": "Feature",
+      "about": "Feature — a new capability.",
+      "refines": "Issue",
+      "properties": []
+    },
+    {
+      "type": "Task",
+      "about": "Task — a unit of work with no finer classification.",
+      "refines": "Issue",
+      "properties": []
+    },
+    {
+      "type": "Chore",
+      "about": "Chore — maintenance or housekeeping work.",
+      "refines": "Issue",
+      "properties": []
+    },
+    {
+      "type": "Decision",
+      "about": "Decision — a decision record (often linked by `Supersedes` / `RelatesTo`).",
+      "refines": "Issue",
+      "properties": []
+    },
+    {
+      "type": "Spike",
+      "about": "Spike — a timeboxed investigation to reduce uncertainty.",
+      "refines": "Issue",
+      "properties": []
+    },
+    {
+      "type": "Story",
+      "about": "Story — a user story: a feature from the user's perspective.",
+      "refines": "Issue",
+      "properties": []
+    },
+    {
+      "type": "Epic",
+      "about": "Epic — a parent that aggregates child issues. Its rollups are COMPUTED over the `ParentChild` edges, not stored columns.",
+      "refines": "Issue",
+      "properties": [
+        {
+          "name": "totalChildren",
+          "about": "Computed: how many children the epic has."
+        },
+        {
+          "name": "closedChildren",
+          "about": "Computed: how many of them are closed."
+        },
+        {
+          "name": "closeable",
+          "about": "Computed: every child is closed."
+        }
+      ]
+    },
+    {
+      "type": "Milestone",
+      "about": "Milestone — marks completion of a set of related issues; holds no work of its own.",
+      "refines": "Issue",
+      "properties": [
+        {
+          "name": "closeable",
+          "about": "Computed: every issue that targets the milestone is closed."
+        }
+      ]
+    },
+    {
+      "type": "Message",
+      "about": "Message — an inter-agent message. Carries a sender; lives on the ephemeral (wisp) plane (see §1.1.2).",
+      "refines": "Issue",
+      "properties": [
+        {
+          "name": "sender",
+          "about": "The native sender string, not a ref."
+        }
+      ],
+      "metadata": {
+        "bdp": {
+          "storageClass": "ephemeral",
+          "cutCandidate": true
+        }
+      }
+    },
+    {
+      "type": "Molecule",
+      "about": "Molecule — a swarm/patrol/work coordination unit; `advanceMolecule` (§2.B) steps it.",
+      "refines": "Issue",
+      "properties": [
+        {
+          "name": "molType",
+          "about": "The coordination kind: `swarm`, `patrol` or `work` (empty means `work`)."
+        },
+        {
+          "name": "workType",
+          "about": "The assignment model: `mutex` or `open_competition` (empty means `mutex`)."
+        },
+        {
+          "name": "isTemplate",
+          "about": "Marks a read-only template molecule."
+        },
+        {
+          "name": "bondedFrom",
+          "about": "The compound lineage: the constituent protos."
+        }
+      ],
+      "metadata": {
+        "bdp": {
+          "cutCandidate": true
+        }
+      }
+    },
+    {
+      "type": "Gate",
+      "about": "Gate — an async coordination primitive: it waits on a condition and clears.",
+      "refines": "Issue",
+      "properties": [
+        {
+          "name": "awaitType",
+          "about": "The condition type: `gh:run`, `gh:pr`, `timer`, `human` or `mail`."
+        },
+        {
+          "name": "awaitId",
+          "about": "The condition's identifier, such as a run id or a PR number."
+        },
+        {
+          "name": "timeout",
+          "about": "The longest wait before escalation."
+        },
+        {
+          "name": "waiters",
+          "about": "Mail addresses notified when the gate clears."
+        },
+        {
+          "name": "sourceFormula",
+          "about": "The formula where the step was defined (its cooking origin)."
+        },
+        {
+          "name": "sourceLocation",
+          "about": "The path within that formula, such as `steps[0]`."
+        }
+      ],
+      "metadata": {
+        "bdp": {
+          "cutCandidate": [
+            "sourceFormula",
+            "sourceLocation",
+            "waiters"
+          ]
+        }
+      }
+    },
+    {
+      "type": "Event",
+      "about": "Event — an operational state change (append-only); lives on the ephemeral (wisp) plane.",
+      "refines": "Issue",
+      "properties": [
+        {
+          "name": "eventKind",
+          "about": "The namespaced kind, such as `patrol.muted` or `agent.started`."
+        },
+        {
+          "name": "actor",
+          "about": "The entity URI that caused the event."
+        },
+        {
+          "name": "target",
+          "about": "The entity URI or issue id affected."
+        },
+        {
+          "name": "payload",
+          "about": "Event-specific JSON."
+        }
+      ],
+      "metadata": {
+        "bdp": {
+          "storageClass": "ephemeral",
+          "cutCandidate": true
+        }
+      }
     }
   ]
 }

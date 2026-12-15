@@ -116,12 +116,12 @@ for k, line in enumerate(src):
 src, src_module = unwrap_modules(src, file_module)
 
 
-def _type_aliases(lines):
+def _type_aliases(lines, keyword="type"):
     """`{Name: right-hand side}` for each scalar or union type declaration (`type P is integer`,
     `type T = "a" | "b"`, a union over several lines). Records (a `{` body) are left out."""
     out, k = {}, 0
     while k < len(lines):
-        m = re.match(r'^\s*(?:abstract\s+)?type\s+([A-Za-z_]\w*)\s*(?:is|=)\s*(.*?)\s*$', lines[k])
+        m = re.match(rf'^\s*(?:abstract\s+)?{keyword}\s+([A-Za-z_]\w*)\s*(?:is|=)\s*(.*?)\s*$', lines[k])
         k += 1
         if not m:
             continue
@@ -321,8 +321,21 @@ ops = []
 i, n = 0, len(src)
 desc, cli_name, path_meta = None, None, None
 op_hints = {}
+formats = {}
 while i < n:
     l = src[i]; s = l.strip()
+    fm = re.match(r'^/// extern\.bdp\.(accepts|produces):\s*(.*)$', l)
+    if fm:
+        key, raw = fm.groups()
+        if key in formats or not re.fullmatch(r'\[.*\]', raw):
+            fail(f"line {i+1}: expected one list for {key}")
+        values = [v.strip().strip('"') for v in raw[1:-1].split(',')]
+        if key == 'accepts':
+            fail(f"line {i+1}: calls accept only JSON requests, remove accepts")
+        allowed = {'json', 'jsonl', 'sse'}
+        if set(values) - allowed or len(values) != len(set(values)):
+            fail(f"line {i+1}: invalid or repeated {key} format")
+        formats[key] = values
     dm = re.match(r'^/// description: ?(.*)$', l)
     cm = re.match(r'^/// extern\.cli\.name:\s*"([^"]+)"', l)
     pm = re.match(r'^/// bdp\.path:\s*(\S+)\s*$', l)
@@ -394,10 +407,12 @@ while i < n:
         ops.append({'markers': om.group(1), 'kind': om.group(2), 'name': op_name,
                     'desc': desc, 'cli': cli_name, 'path': path, 'body': body,
                     'op_hints': op_hints, 'param_hints': param_hints, 'param_about': param_about,
-                    'returns_about': returns_about})
+                    'returns_about': returns_about, 'formats': formats})
+        formats = {}
         desc, cli_name, path_meta, op_hints = None, None, None, {}
         continue
     if s == '' or s.startswith('##') or re.match(r'^(?:abstract\s+)?type\s', s):
+        formats = {}
         desc, cli_name, path_meta, op_hints = None, None, None, {}
     i += 1
 
@@ -428,17 +443,54 @@ def signature(body):
     rm = re.search(r'->\s*(.+)$', joined[end + 1:])
     return params, (rm.group(1).strip() if rm else None)
 
-# --- success type + declared error set from a return like Result<rep<Issue>, E> --
+# Unwrap only a constructor that spans the whole expression. In particular
+# Result<[A], E> | Result<B, F> is a union, not a Result with success [A].
+def outer_body(expr, opening, closing):
+    if not expr.startswith(opening):
+        return None
+    depth, quote, escaped = 0, None, False
+    for i, ch in enumerate(expr):
+        if quote:
+            if not escaped and ch == quote:
+                quote = None
+            escaped = not escaped and ch == '\\'
+        elif ch in ('"', "'"):
+            quote = ch
+        elif ch == opening:
+            depth += 1
+        elif ch == closing:
+            depth -= 1
+            if depth == 0:
+                return expr[1:i].strip() if i == len(expr) - 1 else None
+    return None
+
+
 def return_and_errors(ret):
     if not ret:
         return None, []
-    m = re.match(r'^Result<(.+)>$', ret) or re.match(r'^Outcome<(.+)>$', ret)
+    m = re.match(r'^(?:Result|Outcome)\s*(?=<)', ret)
     if m:
-        args = split_top(m.group(1))
-        success = args[0].strip() if args else None
-        errors = [a.strip() for a in args[1:]]
-        return success, errors
+        body = outer_body(ret[m.end():], '<', '>')
+        if body:
+            args = split_top(body)
+            return args[0], args[1:]
     return ret, []
+
+
+# Resolve structural aliases from this source only. A nominal type with
+# the same spelling in another package cannot authorize streaming here.
+SCHEMAS = _type_aliases(src, "schema")
+
+
+def array_success(result):
+    seen = set()
+    while result in SCHEMAS:
+        if result in seen:
+            return False
+        seen.add(result)
+        result = SCHEMAS[result]
+    return bool(outer_body(result or '', '[', ']'))
+
 
 # --- the callable element path is the op's `bdp.path` metadata; it is the member's
 # published name, so it is never inferred from prose or defaulted from the op name -----
@@ -545,6 +597,11 @@ def param_block(owner, hinted, types, kind):
 # --- type-level hints: a record's field hints go on each property's own `metadata.extern.cli`
 # (bdp-cli §6.1), and the type's own hints on its BeadType bead's `metadata.extern.cli` -------
 TYPE_RE = re.compile(r'^(?:abstract\s+)?type\s+([A-Za-z_]\w*)\b[^{=]*(?:=\s*)?\{\s*$')
+# A record with no properties of its own, written on one line: `type Bug is Issue {}`.
+EMPTY_TYPE_RE = re.compile(r'^(?:abstract\s+)?type\s+([A-Za-z_]\w*)\b[^{=]*\{\s*\}\s*$')
+# A record header's `abstract` marker and its `is` clause (everything up to the opening brace).
+TYPE_HEAD_RE = re.compile(r'^(abstract\s+)?type\s+[A-Za-z_]\w*\s*(?:<[^>]*>)?\s*(?:is\s+([^{]*?))?\s*\{')
+META_RE = re.compile(r'^\s*/// ([A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*): ?(.*?)\s*$')
 FIELD_RE = re.compile(r'^\s*(?:(?:computed|readonly|initOnly|serviceManaged)\s+)*([A-Za-z_]\w*)\??\s*:\s*(.+?)\s*,?\s*$')
 def parse_flow(raw, where):
     """A one-line YAML flow value: `{ k: v, … }`, `[ a, b ]`, or a scalar, nested to any depth."""
@@ -618,6 +675,48 @@ def preceding_hints(k):
         j -= 1
     return hints
 
+def meta_value(raw, where):
+    """A metadata value as the source wrote it: a flow map or list, a quoted string, a bool,
+    null, a number, or else the bare text itself."""
+    raw = raw.strip()
+    if raw[:1] in '{[':
+        return parse_flow(raw, where)
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in '"\'':
+        return raw[1:-1]
+    if raw in ('true', 'false'):
+        return raw == 'true'
+    if raw in ('null', '~'):
+        return None
+    if re.fullmatch(r'-?(0|[1-9]\d*)', raw):
+        return int(raw)
+    if re.fullmatch(r'-?(0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?', raw):
+        return float(raw)
+    return raw
+
+def preceding_meta(k):
+    """The type's metadata bag: every `/// key: value` line in the comment block directly above
+    line k, nested by its dotted key, except `description` (the type's `about`) and `extern.cli.*`
+    (checked as type hints, then put back under `extern.cli`)."""
+    lines, j = [], k - 1
+    while j >= 0 and src[j].strip().startswith('//'):
+        lines.append(j)
+        j -= 1
+    bag = {}
+    for j in reversed(lines):
+        mm = META_RE.match(src[j])
+        if not mm or mm.group(1) == 'description' or mm.group(1).startswith('extern.cli.'):
+            continue
+        *path, leaf = mm.group(1).split('.')
+        node = bag
+        for seg in path:
+            node = node.setdefault(seg, {})
+            if not isinstance(node, dict):
+                fail(f"line {j + 1}: metadata `{mm.group(1)}` goes under a key that already has a value")
+        if leaf in node:
+            fail(f"line {j + 1}: metadata `{mm.group(1)}` is given twice")
+        node[leaf] = meta_value(mm.group(2), f"line {j + 1}")
+    return bag
+
 def preceding_about(k):
     """The description in the comment block directly above line k, or None."""
     j = k - 1
@@ -629,16 +728,19 @@ def preceding_about(k):
     return None
 
 
-type_hints = []
+type_hints, records = [], []
 i = 0
 while i < n:
-    tm = TYPE_RE.match(src[i].strip())
+    tm = TYPE_RE.match(src[i].strip()) or EMPTY_TYPE_RE.match(src[i].strip())
     if not tm:
         if re.match(r'^(?:abstract\s+)?type\s', src[i].strip()) and preceding_hints(i):
             fail(f"line {i + 1}: CLI type hints {sorted(preceding_hints(i))} go on a record type")
         i += 1; continue
-    own_hints, type_about = preceding_hints(i), preceding_about(i)
-    tname, fields, hinted, pending, depth = tm.group(1), {}, {}, {}, 1
+    own_hints, type_about, type_meta = preceding_hints(i), preceding_about(i), preceding_meta(i)
+    head = TYPE_HEAD_RE.match(src[i].strip())
+    parents = [x.strip() for x in split_top(head.group(2) or '')] if head else []
+    tname, fields, hinted, pending = tm.group(1), {}, {}, {}
+    depth = 0 if tm.re is EMPTY_TYPE_RE else 1
     prop_about, pending_about = {}, None
     i += 1
     while i < n and depth > 0:
@@ -670,12 +772,33 @@ while i < n:
         taken = {f['flag']: f"the filter on `{pn}`" for pn, prop in props.items()
                  for f in prop.get('filters', [])}
         cli['selectors'] = type_selectors(raw, f"line {line}", tname, fields, taken)
-    if cli or props:
-        # A hinted record lists every property, in declaration order, with its `about` and, when
-        # hinted, its own `metadata.extern.cli`: a CLI's create and update help needs them all.
+    # A record with exactly one named parent `refines` it; `is unique rel<…>` and lists don't.
+    refines = parents[0] if len(parents) == 1 and re.fullmatch(r'[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*', parents[0]) else None
+    records.append({"name": tname, "refines": refines, "hinted": bool(cli or props),
+                    "abstract": bool(head and head.group(1)), "about": type_about, "meta": type_meta,
+                    "fields": fields, "prop_about": prop_about, "props": props, "cli": cli})
+
+# A catalog exports each hinted record and each bead type: a record whose `refines` chain reaches
+# Core's `Bead`. A client resolves a type word (`bug`) to its type (`Bug`, refining `Issue`) here.
+_parent = {r["name"]: r["refines"] for r in records}
+def _is_bead(name, seen=()):
+    up = _parent.get(name)
+    if up is None or name in seen:
+        return False
+    return up.rsplit('.', 1)[-1] == 'Bead' or _is_bead(up, seen + (name,))
+
+for r in records:
+    if r["hinted"] or _is_bead(r["name"]):
+        tname, fields, prop_about, props, cli = r["name"], r["fields"], r["prop_about"], r["props"], r["cli"]
+        # Every property, in declaration order, with its `about` and, when hinted, its own
+        # `metadata.extern.cli`: a CLI's create and update help needs them all.
         entry = {"type": tname}
-        if type_about:
-            entry["about"] = type_about
+        if r["about"]:
+            entry["about"] = r["about"]
+        if r["abstract"]:
+            entry["abstract"] = True
+        if r["refines"]:
+            entry["refines"] = r["refines"]
         entry["properties"] = []
         for fname in fields:
             prop = {"name": fname}
@@ -684,8 +807,16 @@ while i < n:
             if fname in props:
                 prop["metadata"] = {"extern": {"cli": props[fname]}}
             entry["properties"].append(prop)
+        # The type's metadata bag, as the source wrote it (bdp `create`/`update` registrations
+        # among others), with its checked CLI hints under `extern.cli`.
+        meta = r["meta"]
         if cli:
-            entry["metadata"] = {"extern": {"cli": cli}}
+            ext = meta.setdefault("extern", {})
+            if not isinstance(ext, dict) or "cli" in ext:
+                fail(f"type {tname}: metadata `extern` clashes with its `extern.cli` hints")
+            ext["cli"] = cli
+        if meta:
+            entry["metadata"] = meta
         type_hints.append(entry)
 
 # --- checks across operations for the G1/G2/G4 hints (Donna, 2026-12-11) -----------------------
@@ -820,7 +951,13 @@ catalog = {"pack": pack, "callables": []}
 for op in ops:
     params, ret = signature(op['body'])
     success, errors = return_and_errors(ret)
+    if any(re.search(r'\bseq\s*<', t or '') for t in [ret, *(p['type'] for p in params)]):
+        fail(f"{op['name']}: seq<T> is unsupported, use an array result")
+    if set(op['formats'].get('produces', [])) - {'json'}:
+        if not array_success(success):
+            fail(f"{op['name']}: streaming formats require an array success")
     entry = {
+        **op['formats'],
         "path": op['path'],
         "operation": op['name'],
         "safe": op['kind'] == 'fn' or bool({'safe', 'readonly'} & set((op['markers'] or '').split())),

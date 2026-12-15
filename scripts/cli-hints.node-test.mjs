@@ -225,6 +225,7 @@ test("an operation with no hints still carries mount; a field hint lands on its 
   assert.deepEqual(catalog.types, [
     {
       type: "Thing",
+      refines: "Bead",
       properties: [
         { name: "priority", metadata: { extern: { cli: { short: "p", default: 2 } } } },
         { name: "plain" },
@@ -990,6 +991,7 @@ test("operations, parameters, types and properties carry their about; no summary
     {
       type: "Thing",
       about: "A thing.",
+      refines: "Bead",
       properties: [
         { name: "size", about: "How big it is.", metadata: { extern: { cli: { short: "s" } } } },
         { name: "note", about: "A note." },
@@ -1006,6 +1008,303 @@ test("no committed catalog carries a summary, and every operation carries its ab
     for (const c of catalog.callables) {
       assert.equal("summary" in c, false, `${c.path} has a summary`);
       assert.equal(typeof c.about, "string", `${c.path} has no about`);
+    }
+  }
+});
+
+// Lydia/Shelly (bdp-rs#52): a client resolves a type word to its type from the catalog, and reads a
+// type's registrations from its metadata. So the catalog exports every bead type (a record whose
+// `refines` chain reaches Bead) with its `refines` and `abstract`, and each exported type's metadata
+// bag as the source wrote it. Red/green: drop EMPTY_TYPE_RE, the bead-type rule, or `preceding_meta`
+// from the generator and this fails.
+test("bead types export with refines, abstract and their metadata bag; a rel type does not", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "cli-hints-subtypes-"));
+  writeFileSync(
+    path.join(dir, "p.lumen"),
+    [
+      op("", "    id: string"),
+      "/// description: A unit of work.",
+      "/// bdp.create: p/create",
+      "/// bdp.update: p/update",
+      "/// bdp.cutCandidate: [ a, b ]",
+      "type Work is Bead {",
+      "  /// description: Its title.",
+      "  title: string,",
+      "}",
+      "",
+      "/// description: A kind of work.",
+      "abstract type Kind is Work {}",
+      "",
+      "/// description: A defect.",
+      "/// bdp.storageClass: ephemeral",
+      "type Bug is Kind {}",
+      "",
+      "type Link is rel<Work, Work> {}",
+      "type Plain {",
+      "  x: string,",
+      "}",
+      "",
+    ].join("\n"),
+  );
+  execFileSync("python3", [generator, path.join(dir, "p.lumen"), path.join(dir, "p.json")]);
+  const catalog = JSON.parse(readFileSync(path.join(dir, "p.json"), "utf8"));
+  assert.deepEqual(catalog.types, [
+    {
+      type: "Work",
+      about: "A unit of work.",
+      refines: "Bead",
+      properties: [{ name: "title", about: "Its title." }],
+      metadata: { bdp: { create: "p/create", update: "p/update", cutCandidate: ["a", "b"] } },
+    },
+    { type: "Kind", about: "A kind of work.", abstract: true, refines: "Work", properties: [] },
+    {
+      type: "Bug",
+      about: "A defect.",
+      refines: "Kind",
+      properties: [],
+      metadata: { bdp: { storageClass: "ephemeral" } },
+    },
+  ]);
+});
+
+test("every committed issue type word has a catalog type refining Issue", () => {
+  const catalog = JSON.parse(
+    readFileSync(path.join(root, "specs/generated/callables/issue.callables.json"), "utf8"),
+  );
+  const subtypes = catalog.types.filter((t) => t.refines === "Issue").map((t) => t.type);
+  assert.equal(subtypes.length, 13);
+  assert.equal(catalog.types.find((t) => t.type === "Issue").refines, "Bead");
+});
+
+test("only array successes offer incremental delivery", () => {
+  for (const ret of ["[integer]", "Result<[integer], string>", "[[integer]]"]) {
+    const src = op("/// extern.bdp.produces: [json, jsonl, sse]\n", "    rows: [string]").replace(
+      "-> integer",
+      "-> " + ret,
+    );
+    const { r, catalog } = runCatalog(src);
+    assert.equal(r.status, 0, r.stderr);
+    const [entry] = catalog.callables;
+    assert.deepEqual(entry.produces, ["json", "jsonl", "sse"]);
+    assert.equal(entry.accepts, undefined);
+    assert.equal(entry.parameters[0].type, "[string]");
+    assert.equal(entry.returns, ret.startsWith("Result") ? "[integer]" : ret);
+  }
+  for (const [key, list, ret] of [
+    ["accepts", "[jsonl]", "[integer]"],
+    ["produces", "[jsonl]", "integer"],
+    ["produces", "[jsonl]", "Result<integer, [string]>"],
+    ["produces", "[jsonl]", "[integer] | [string]"],
+    ["produces", "[jsonl]", "Result<[integer],string> | Result<integer,string>"],
+    ["produces", "[json, json]", "[integer]"],
+    ["produces", "[]", "[integer]"],
+    ["produces", "[sse]", "seq<integer>"],
+    ["produces", "[json]", "Result<integer, seq<string>>"],
+  ]) {
+    const src = op(`/// extern.bdp.${key}: ${list}\n`, "    rows: [string]").replace(
+      "-> integer",
+      "-> " + ret,
+    );
+    assert.notEqual(runCatalog(src).r.status, 0, src);
+  }
+  for (const arg of ["seq<string>", "[seq<string>]", "seq<seq<string>>"]) {
+    assert.notEqual(runCatalog(op("", "    rows: " + arg)).r.status, 0, arg);
+  }
+});
+
+test("streaming follows local structural array aliases without erasing the signature", () => {
+  const src = op("/// extern.bdp.produces: [jsonl]\n", "").replace(
+    "-> integer",
+    "-> Result<Hits, string>",
+  );
+  const { catalog, r } = runCatalog("schema Rows is [integer]\nschema Hits is Rows\n" + src);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(catalog.callables[0].returns, "Hits");
+  for (const decl of [
+    "schema Hits is Hits",
+    "schema Hits is integer",
+    "schema Hits is [integer] | [string]",
+  ]) {
+    assert.notEqual(runCatalog(decl + "\n" + src).r.status, 0);
+  }
+});
+
+test("direct sequences advertise the right media and continuation controls", () => {
+  const { paths, components } = JSON.parse(
+    readFileSync(path.join(root, "specs/generated/openapi/core.openapi.json"), "utf8"),
+  );
+  const call = paths["/{opPath}/-/call"].post;
+  assert.deepEqual(Object.keys(call.requestBody.content).sort(), ["application/json"]);
+  assert.deepEqual(Object.keys(call.responses[200].content).sort(), [
+    "application/json",
+    "application/jsonl",
+    "text/event-stream",
+  ]);
+  assert.ok(call.responses[406] && call.responses[415]);
+  const changes = paths["/-/changes"].get;
+  const cut = components.schemas.ExportBegin.properties;
+  const resume = changes.parameters.find((p) => p.name === "after").schema;
+  assert.equal(cut.changeOrdinal.$ref, "#/components/schemas/Ordinal");
+  assert.equal(cut.changeOrdinal.$ref, resume.$ref);
+  assert.equal(cut.cursor.$ref, "#/components/schemas/Cursor");
+  assert.equal(components.schemas.Ordinal.type, "integer");
+  assert.equal(components.schemas.Cursor.type, "string");
+  assert.deepEqual(Object.keys(changes.responses[200].content).sort(), [
+    "application/jsonl",
+    "text/event-stream",
+  ]);
+  for (const read of [changes, paths["/-/enumerate"].get, paths["/{id}/-/revisions"].get]) {
+    const names = read.parameters.map((p) => p.name);
+    assert.ok(names.includes("after") && names.includes("limit"));
+    assert.ok(read.responses[410]);
+  }
+  assert.ok(!Object.keys(paths).some((path) => /\/-\/(pull|push)$/.test(path)));
+  assert.ok(!components.schemas.Channel);
+});
+
+// A loopback fixture for the example signature. The server and reader here
+// exercise the wire contract independently of any deployed provider.
+test("array declaration to descriptor GET, JSON POST and streamed settlement", async (t) => {
+  const { createServer } = await import("node:http");
+  const { once } = await import("node:events");
+  const { default: Ajv } = await import("ajv/dist/2020.js");
+  const { $defs } = JSON.parse(
+    readFileSync(path.join(root, "specs/generated/schema/core.schema.json")),
+  );
+  const validate = (name) =>
+    new Ajv({ strict: false, validateFormats: false }).compile({ $defs, $ref: "#/$defs/" + name });
+  const requestOK = validate("Request");
+  const replyOK = validate("Reply");
+  const dir = mkdtempSync(path.join(tmpdir(), "bdp-array-"));
+  const md = path.join(dir, "p.lumen.md");
+  const extracted = path.join(dir, "p.lumen");
+  writeFileSync(
+    md,
+    [
+      "# Test package",
+      "",
+      "```lumen!",
+      "---: Return the demo values.",
+      "---bdp.path: p/demo",
+      "---extern.bdp.produces: [json, jsonl, sse]",
+      "fn demo() -> Result<[integer], string>",
+      "```",
+      "",
+    ].join("\n"),
+  );
+  execFileSync("python3", [
+    path.join(root, "scripts/lumen-md-extract.py"),
+    "--attrs",
+    md,
+    extracted,
+  ]);
+  const { catalog, r } = runCatalog(readFileSync(extracted, "utf8"));
+  assert.equal(r.status, 0, r.stderr);
+  const [entry] = catalog.callables;
+  const scalar = (of) => ({ kind: "scalar", of });
+  const descriptor = {
+    memberName: entry.operation,
+    produces: entry.produces,
+    signature: {
+      success: { kind: "array", element: scalar(entry.returns.slice(1, -1)) },
+      failure: scalar(entry.errors[0]),
+    },
+  };
+  const id = "sys/packages/" + entry.path;
+  const media = { json: "application/json", jsonl: "application/jsonl", sse: "text/event-stream" };
+  const server = createServer(async (req, res) => {
+    if (req.method === "GET" && req.url === "/" + id) {
+      res.setHeader("Content-Type", media.json);
+      return res.end(JSON.stringify({ id: { id, rev: "1" }, type: "operation", body: descriptor }));
+    }
+    if (req.method !== "POST" || req.url !== "/" + id + "/-/call") return res.writeHead(404).end();
+    if (req.headers["content-type"] !== media.json) return res.writeHead(415).end();
+    if (!descriptor.produces.some((k) => media[k] === req.headers.accept))
+      return res.writeHead(406).end();
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const request = JSON.parse(raw);
+    if (!requestOK(request)) return res.writeHead(400).end();
+    const key = request.idempotencyKey;
+    const items = key === "empty" ? [] : [17, 23];
+    const outcome =
+      key === "late"
+        ? { kind: "failure", error: "stopped" }
+        : { kind: "success", value: req.headers.accept === media.json ? items : null };
+    const reply = JSON.stringify({ callId: key, cause: "a1", outcome });
+    res.setHeader("Content-Type", req.headers.accept);
+    if (req.headers.accept === media.json) return res.end(reply);
+    const sse = req.headers.accept === media.sse;
+    for (const n of items) {
+      res.write(sse ? "data: " + n + "\n\n" : n + "\n");
+      if (key === "full" && n === 17) await once(server, "first-item-" + req.headers.accept);
+    }
+    if (key === "missing") return res.end();
+    res.end(sse ? "event: reply\ndata: " + reply + "\n\n" : reply);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const url = "http://127.0.0.1:" + server.address().port + "/" + id;
+  const rep = await (await fetch(url)).json();
+  assert.ok(validate("rep")(rep));
+  const operationOK = validate("Operation");
+  assert.ok(operationOK(rep.body));
+  assert.ok(!operationOK({ ...rep.body, produces: [] }));
+  assert.ok(!operationOK({ ...rep.body, produces: ["json", "json"] }));
+  assert.deepEqual(rep.body.signature.success, { kind: "array", element: scalar("integer") });
+  assert.deepEqual(rep.body.produces, ["json", "jsonl", "sse"]);
+  const post = (key, accept, type = media.json) =>
+    fetch(url + "/-/call", {
+      method: "POST",
+      signal: AbortSignal.timeout(5000),
+      headers: { Accept: accept, "Content-Type": type },
+      body: JSON.stringify({ arguments: [], idempotencyKey: key }),
+    });
+  assert.equal((await post("bad", media.json, media.jsonl)).status, 415);
+  assert.equal((await post("bad", "text/plain")).status, 406);
+  for (const format of rep.body.produces) {
+    for (const key of ["full", "empty", "late", "missing"]) {
+      if (format === "json" && ["late", "missing"].includes(key)) continue;
+      const response = await post(key, media[format]);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("content-type"), media[format]);
+      const lines = [];
+      const separator = format === "sse" ? "\n\n" : "\n";
+      let pending = "";
+      // An item is available at its delimiter, even when a chunk boundary
+      // lands inside the record. Only clean EOF settles the JSONL tail.
+      for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+        pending += chunk;
+        if (format === "json") continue;
+        const records = pending.split(separator);
+        pending = records.pop();
+        for (const record of records) {
+          lines.push(record);
+          if (key === "full" && lines.length === 1) {
+            assert.equal(record, format === "sse" ? "data: 17" : "17");
+            assert.ok(server.emit("first-item-" + media[format]));
+          }
+        }
+      }
+      if (format === "sse") assert.equal(pending, "");
+      const end =
+        format === "sse"
+          ? lines.at(-1)?.startsWith("event: reply\n") && lines.pop().split("data: ")[1]
+          : pending;
+      if (key === "missing") {
+        assert.ok(!end);
+        continue;
+      }
+      const reply = JSON.parse(end);
+      assert.ok(replyOK(reply), JSON.stringify(replyOK.errors));
+      const items =
+        format === "json"
+          ? reply.outcome.value
+          : lines.map((l) => JSON.parse(l.replace(/^data: /, "")));
+      assert.deepEqual(items, key === "empty" ? [] : [17, 23]);
+      if (key === "late") assert.deepEqual(reply.outcome, { kind: "failure", error: "stopped" });
+      else if (format !== "json") assert.deepEqual(reply.outcome, { kind: "success", value: null });
     }
   }
 });

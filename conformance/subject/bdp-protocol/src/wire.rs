@@ -827,31 +827,6 @@ impl WireProblem {
                 // ground, and the ruling landed on a status none of the three had.
                 (400, "validation-failed", "Constraint violation", Some(msg))
             }
-            // THE WRONG CHANNEL DIRECTION IS 405, and the spec names both codes. D.8: "405 pull /
-            // push on the wrong channel direction". Not 422: the direction is a property of the
-            // CHANNEL, not an advertised bound of the operation, so no smaller request succeeds —
-            // which is the test `limit-exceeded` exists for.
-            p::BdpError::ChannelNotPullable { channel, direction } => (
-                405,
-                "channel-not-pullable",
-                "Channel is not pullable",
-                Some(format!("{channel:?} declares direction `{direction}`; pull needs source or duplex")),
-            ),
-            p::BdpError::ChannelNotPushable { channel, direction } => (
-                405,
-                "channel-not-pushable",
-                "Channel is not pushable",
-                Some(format!("{channel:?} declares direction `{direction}`; push needs sink or duplex")),
-            ),
-            // DERIVED, not cited — see `BdpError::ChannelClosed`. core.lumen says a terminal channel
-            // "faults" without naming a status; 405 and 422 are both spoken for on `push`, so 409 is
-            // what remains of its declared set.
-            p::BdpError::ChannelClosed { channel } => (
-                409,
-                "channel-closed",
-                "Channel is terminal",
-                Some(format!("{channel:?} is closed or failed and accepts no further events")),
-            ),
             // A MALFORMED payload is 400 `malformed-request`, not 422 `unprocessable`, and the old
             // mapping was wrong on BOTH members. `unprocessable` is absent from D.9's problem-code
             // vocabulary, so the code never had a carrier; and D.8's 422 line
@@ -948,12 +923,8 @@ pub struct WireEnumerateCaps {
     #[serde(rename = "maxLimit", skip_serializing_if = "Option::is_none", default)] pub max_limit: Option<u32>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct WirePullCaps {
-    #[serde(default)] pub sse: bool,
-    #[serde(default)] pub jsonl: bool,
-    #[serde(default)] pub filter: bool,
-    #[serde(default)] pub selector: bool,
-}
+pub struct WireChangesCaps { pub sse: bool }
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireCreateCaps {
     #[serde(rename = "serverAllocatesId", default)] pub server_allocates_id: bool,
@@ -998,11 +969,6 @@ pub struct WireExportCaps {
 pub struct WireImportCaps {
     #[serde(rename = "historyRestore", default)] pub history_restore: bool,
 }
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct WirePushCaps {
-    #[serde(rename = "maxBatch", skip_serializing_if = "Option::is_none", default)] pub max_batch: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none", default)] pub window: Option<u64>,
-}
 /// `call` carries no limits (core.lumen#CallCaps is an empty, closed record), so its PRESENCE is the
 /// whole advertisement — the empty record `{}`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1010,15 +976,13 @@ pub struct WireCallCaps {}
 
 /// The `core` package's advertised primitives — a RECORD KEYED BY PRIMITIVE. A primitive is
 /// supported iff its field is PRESENT (core.lumen#CoreCapabilities); `show` is the floor and is
-/// always present. `apply`/`resolve`/`changes`/`evaluate` are deliberately ABSENT: they are not
-/// core primitives (packs, the alias overlay, and the changefeed, which is live but is not an
-/// entry in this record: it is discovered through `ServiceLinks` and read via `pull`).
+/// always present. Presence of `changes` offers catch-up. Its sse bit offers live delivery.
 /// The Rust type names keep `Get` (this is a vendored copy); the field and wire member are `show`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireCoreCapabilities {
     pub show: WireGetCaps,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub enumerate: Option<WireEnumerateCaps>,
-    #[serde(skip_serializing_if = "Option::is_none", default)] pub pull: Option<WirePullCaps>,
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub changes: Option<WireChangesCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub create: Option<WireCreateCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub put: Option<WirePutCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub patch: Option<WirePatchCaps>,
@@ -1026,7 +990,6 @@ pub struct WireCoreCapabilities {
     #[serde(skip_serializing_if = "Option::is_none", default)] pub revisions: Option<WireRevisionsCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub export: Option<WireExportCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub import: Option<WireImportCaps>,
-    #[serde(skip_serializing_if = "Option::is_none", default)] pub push: Option<WirePushCaps>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub call: Option<WireCallCaps>,
 }
 
@@ -1080,7 +1043,7 @@ impl WireCoreCapabilities {
                         max_limit: l.max_limit,
                     })
                 }
-                C::Pull(x) => w.pull = Some(WirePullCaps { sse: x.sse, jsonl: x.jsonl, filter: x.filter, selector: x.selector }),
+                C::Changes(x) => w.changes = Some(WireChangesCaps { sse: x.sse }),
                 C::Create(x) => {
                     w.create = Some(WireCreateCaps {
                         server_allocates_id: x.server_allocates_id,
@@ -1100,10 +1063,9 @@ impl WireCoreCapabilities {
                 C::Revisions(x) => w.revisions = Some(WireRevisionsCaps { selector: x.selector }),
                 C::Export(x) => w.export = Some(WireExportCaps { revisions: x.revisions, selector: x.selector }),
                 C::Import(x) => w.import = Some(WireImportCaps { history_restore: x.history_restore }),
-                C::Push(x) => w.push = Some(WirePushCaps { max_batch: x.max_batch, window: x.window }),
                 C::Call(_) => w.call = Some(WireCallCaps {}),
                 // Not in the core record: packs, the alias overlay, the changefeed, and scope traits.
-                C::Resolve(_) | C::Apply(_) | C::Changes(_) | C::Evaluate(_) | C::Aliases(_) | C::Unversioned(_) => {}
+                C::Resolve(_) | C::Apply(_) | C::Evaluate(_) | C::Aliases(_) | C::Unversioned(_) => {}
                 _ => {}
             }
         }
@@ -1123,7 +1085,7 @@ impl WireCoreCapabilities {
                 max_limit: x.max_limit,
             }));
         }
-        if let Some(x) = self.pull { v.push(PrimitiveCapabilities::Pull(PullCaps { sse: x.sse, jsonl: x.jsonl, filter: x.filter, selector: x.selector })); }
+        if let Some(x) = self.changes { v.push(PrimitiveCapabilities::Changes(ChangesCaps { sse: x.sse })); }
         if let Some(x) = self.create { v.push(PrimitiveCapabilities::Create(CreateCaps { server_allocates_id: x.server_allocates_id, client_proposed_id: x.client_proposed_id, idempotency_key: x.idempotency_key })); }
         if let Some(x) = self.put { v.push(PrimitiveCapabilities::Put(PutCaps { if_match: x.if_match, if_absent: x.if_absent })); }
         if let Some(x) = self.patch { v.push(PrimitiveCapabilities::Patch(PatchCaps { if_match: x.if_match })); }
@@ -1131,7 +1093,6 @@ impl WireCoreCapabilities {
         if let Some(x) = self.revisions { v.push(PrimitiveCapabilities::Revisions(RevisionsCaps { selector: x.selector })); }
         if let Some(x) = self.export { v.push(PrimitiveCapabilities::Export(ExportCaps { revisions: x.revisions, selector: x.selector })); }
         if let Some(x) = self.import { v.push(PrimitiveCapabilities::Import(ImportCaps { history_restore: x.history_restore })); }
-        if let Some(x) = self.push { v.push(PrimitiveCapabilities::Push(PushCaps { max_batch: x.max_batch, window: x.window })); }
         if self.call.is_some() { v.push(PrimitiveCapabilities::Call(CallCaps { async_supported: false })); }
         v
     }
@@ -1217,11 +1178,9 @@ pub struct WireServiceDescriptor {
 
 /// The RFC 8631 discovery link set (core.lumen#ServiceLinks). A relation's absence means the scope
 /// does not offer it. The well-known paths are fixed, so a client MAY hardcode them, but only
-/// `GET /` and `GET /sys/capabilities` are floor routes; `/bdp/openapi` is optional.
+/// `GET /` and `GET /sys/capabilities` are floor routes.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WireServiceLinks {
-    #[serde(rename = "serviceDesc", skip_serializing_if = "Option::is_none", default)]
-    pub service_desc: Option<String>,
     #[serde(rename = "serviceMeta", skip_serializing_if = "Option::is_none", default)]
     pub service_meta: Option<String>,
     #[serde(rename = "serviceDoc", skip_serializing_if = "Option::is_none", default)]
@@ -1284,159 +1243,63 @@ impl WireScopeCapabilities {
 }
 
 
-/// One line of an `export` JSONL stream.
-///
-/// `Begin` and `End` are FRAMES rather than records: the cursor the export is consistent as of,
-/// and the count that closes it. A reader never infers which it holds from position in the stream.
-///
-/// EXTERNALLY TAGGED, for the same reason [`WireRepresentation`] is, documented above it: serde's
-/// internally-tagged form cannot round-trip the `RawValue` property/metadata bodies a
-/// representation carries. This enum was first written `#[serde(tag = "kind")]` and failed at run
-/// time with *"invalid type: newtype struct"* — an internally-tagged outer enum pulls its content
-/// through a buffering deserializer that `RawValue` rejects. Carries the same FRICTION as
-/// `WireRepresentation`: the spec would discriminate these structurally, not by an envelope tag.
-/// THE UNIVERSAL READ ENVELOPE — core.lumen's `Page` window, `{ items, cursor?, channel?, head? }`.
-///
-/// `channel` IS CARRIED ON A FIRST ANSWER ONLY. core.lumen#Page: "From `enumerate`, `revisions` or
-/// an operation, a `Page` carries `channel` when more values remain, or when the caller asked for
-/// `limit: 0`"; a `pull` window never carries one. It is a `ref<Channel>`, which erases on the wire
-/// to a `ResourceId` (`{id}`), and the channel is read at `/{id}/-/pull`.
-///
-/// RULED, AND IN FORCE AT THE FROZEN TAG, which is what makes emitting it catch-up rather than a
-/// wire change during a freeze. core.lumen (present at `bdp-core-0.2.3-rc1`, untouched by #448):
-/// "RESOLVED (return unified): EVERY read — `pull` (source) / `list` · `revisions` · the stdlib
-/// `query` · `export` (snapshot) — wire-returns a `Page` window `{ items, cursor, head? }` … so
-/// `list`/`query` return a Page, NOT a bare array."
-///
-/// `cursor` IS OMITTED, NOT NULL, when there is nothing further to resume from. core.lumen#Page and
-/// core.lumen#ResourcePage declare `cursor?: Cursor` with core.lumen#Cursor = string and "ABSENT
-/// once `head` is reached — a snapshot at head carries no cursor, and a live source always carries
-/// one". A `string` admits no `null`, so absence is the only conformant "done" signal; the earlier
-/// present-but-null here was a misreading of "null/absent" — the spec prose is ABSENT, not null, and
-/// the `Resource` envelope itself (never a bare array) already distinguishes "has an envelope, walk
-/// done" from "no envelope at all". Fixes gastownhall/bdp#505.
-///
-/// `head` IS OPTIONAL IN THE SPEC and is therefore OMITTED when the scope does not say, rather than
-/// inferred. The tempting heuristic — `items.len() < limit` — is FALSE on a final page that exactly
-/// fills the limit, so it reports "more remains" at the end of a walk and a caller looping on it
-/// never terminates.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WirePage<T> {
     pub items: Vec<T>,
     /// Omitted once the walk is complete (ABSENT at head); a string while it continues. See the
     /// type's own docs — the spec prose is "ABSENT once head is reached", not null.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub cursor: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub channel: Option<WireResourceId>,
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub head: Option<bool>,
 }
 
-impl<T> WirePage<T> {
-    /// Wrap a window using the scope's OWN cursor/head, never a heuristic over `items`.
-    pub fn of(items: Vec<T>, protocol: &p::ProtocolMeta) -> Self {
-        Self {
-            items,
-            cursor: protocol.cursor.as_ref().map(|c| String::from_utf8_lossy(&c.0).into_owned()),
-            channel: None,
-            head: protocol.head,
-        }
-    }
-}
 
-/// One offered event on the wire — `{"ordinal": 7, "body": {...}}`, one per line.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct WirePushEvent {
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub ordinal: Option<u64>,
-    pub body: Box<RawValue>,
-}
-
-/// `push`'s acknowledgement on the wire.
-///
-/// `results` IS EXTERNALLY TAGGED like every other union here, so the three fates read
-/// `{"Accepted":{"ordinal":1}}`, `{"Deduped":{"ordinal":1}}`, `"Deferred"`.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub enum WirePushResult {
-    Accepted { ordinal: u64 },
-    Deduped { ordinal: u64 },
-    Deferred,
-}
-
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct WirePushAck {
-    #[serde(rename = "acceptedThrough")]
-    pub accepted_through: u64,
-    pub results: Vec<WirePushResult>,
-    pub credit: u64,
-    #[serde(rename = "retryAfter", skip_serializing_if = "Option::is_none", default)]
-    pub retry_after: Option<u64>,
-}
-
-impl WirePushAck {
-    pub fn from_trait(a: &p::PushAck) -> Self {
-        Self {
-            accepted_through: a.accepted_through,
-            results: a
-                .results
-                .iter()
-                .map(|r| match r {
-                    p::PushResult::Accepted(o) => WirePushResult::Accepted { ordinal: *o },
-                    p::PushResult::Deduped(o) => WirePushResult::Deduped { ordinal: *o },
-                    p::PushResult::Deferred => WirePushResult::Deferred,
-                })
-                .collect(),
-            credit: a.credit,
-            retry_after: a.retry_after,
-        }
-    }
-
-    pub fn to_trait(&self) -> p::PushAck {
-        p::PushAck {
-            accepted_through: self.accepted_through,
-            results: self
-                .results
-                .iter()
-                .map(|r| match r {
-                    WirePushResult::Accepted { ordinal } => p::PushResult::Accepted(*ordinal),
-                    WirePushResult::Deduped { ordinal } => p::PushResult::Deduped(*ordinal),
-                    WirePushResult::Deferred => p::PushResult::Deferred,
-                })
-                .collect(),
-            credit: self.credit,
-            retry_after: self.retry_after,
-        }
-    }
-}
-
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub enum WireExportRecord {
-    Begin { cursor: String },
-    Record { resource: WireRepresentation },
+// Resource lines have no wrapper. Decode them from the original bytes so a
+// JSON body does not pass through a floating-point Value on the way to disk.
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind")]
+enum ExportFrame {
+    #[serde(rename = "export-begin")]
+    Begin {
+        scope: String,
+        cursor: String,
+        #[serde(rename = "changeOrdinal", skip_serializing_if = "Option::is_none")]
+        change_ordinal: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        projected: Option<bool>,
+    },
+    #[serde(rename = "export-end")]
     End { count: u64 },
 }
 
+pub struct WireExportRecord;
+
 impl WireExportRecord {
-    pub fn from_trait(rec: &p::ExportRecord) -> Self {
-        match rec {
-            p::ExportRecord::Begin(b) => {
-                Self::Begin { cursor: String::from_utf8_lossy(&b.cursor.0).to_string() }
-            }
-            p::ExportRecord::Record(rep) => {
-                Self::Record { resource: WireRepresentation::from_trait(rep) }
-            }
-            p::ExportRecord::End(e) => Self::End { count: e.count },
-        }
+    pub fn encode(rec: &p::ExportRecord, base: &str) -> Vec<u8> {
+        let frame = match rec {
+            p::ExportRecord::Begin(b) => ExportFrame::Begin {
+                cursor: String::from_utf8_lossy(&b.cursor.0).to_string(),
+                scope: b.scope.clone().unwrap_or_else(|| base.to_owned()),
+                change_ordinal: b.change_ordinal,
+                projected: None,
+            },
+            p::ExportRecord::Record(rep) => return serde_json::to_vec(&WireRepresentation::from_trait(rep)).unwrap(),
+            p::ExportRecord::End(e) => ExportFrame::End { count: e.count },
+        };
+        serde_json::to_vec(&frame).unwrap()
     }
 
-    pub fn into_trait(self) -> p::ExportRecord {
-        match self {
-            Self::Begin { cursor } => p::ExportRecord::Begin(p::ExportBegin {
-                cursor: p::Cursor(bytes::Bytes::from(cursor.into_bytes())),
-            }),
-            Self::Record { resource } => p::ExportRecord::Record(resource.to_trait()),
-            Self::End { count } => p::ExportRecord::End(p::ExportEnd { count }),
+    pub fn decode(line: &str) -> Result<p::ExportRecord, String> {
+        match serde_json::from_str::<ExportFrame>(line) {
+            Ok(ExportFrame::Begin { scope, cursor, change_ordinal, projected }) => {
+                if projected == Some(true) { return Err("cannot restore a projected resource".into()); }
+                Ok(p::ExportRecord::Begin(p::ExportBegin {
+                    scope: Some(scope), cursor: p::Cursor(bytes::Bytes::from(cursor)), change_ordinal,
+                }))
+            }
+            Ok(ExportFrame::End { count }) => Ok(p::ExportRecord::End(p::ExportEnd { count })),
+            Err(_) => serde_json::from_str::<WireRepresentation>(line)
+                .map(|r| p::ExportRecord::Record(r.to_trait())).map_err(|e| e.to_string()),
         }
     }
 }
@@ -1548,7 +1411,7 @@ mod tests {
                 max_limit: Some(500),
             }),
             PrimitiveCapabilities::Revisions(RevisionsCaps { selector: true }),
-            PrimitiveCapabilities::Push(PushCaps { max_batch: Some(4), window: Some(2) }),
+            PrimitiveCapabilities::Changes(ChangesCaps { sse: true }),
             PrimitiveCapabilities::Call(CallCaps { async_supported: false }),
         ];
         // Round-trip through the `Capabilities` document a server sends and a client proxies.
@@ -1563,9 +1426,7 @@ mod tests {
         let list = back.iter().find_map(|c| match c { PrimitiveCapabilities::Enumerate(l) => Some(l), _ => None }).unwrap();
         assert_eq!(list.conditions, vec![ConditionKind::Compare, ConditionKind::IsType]);
         assert_eq!(list.max_limit, Some(500));
-        let push = back.iter().find_map(|c| match c { PrimitiveCapabilities::Push(p) => Some(p), _ => None }).unwrap();
-        assert_eq!(push.max_batch, Some(4));
-        assert_eq!(push.window, Some(2));
+        assert!(back.iter().any(|c| matches!(c, PrimitiveCapabilities::Changes(x) if x.sse)));
         let get = back.iter().find_map(|c| match c { PrimitiveCapabilities::Get(g) => Some(g), _ => None }).unwrap();
         assert!(get.selector);
         let revisions = back.iter().find_map(|c| match c { PrimitiveCapabilities::Revisions(r) => Some(r), _ => None }).unwrap();
@@ -1581,17 +1442,15 @@ mod tests {
             scope: None,
             base: Some("http://127.0.0.1:8080".into()),
             links: WireServiceLinks {
-                service_desc: Some("http://127.0.0.1:8080/bdp/openapi".into()),
                 service_meta: Some("http://127.0.0.1:8080/sys/capabilities".into()),
                 service_doc: None,
-                changes: Some("http://127.0.0.1:8080/sys/changes".into()),
+                changes: Some("http://127.0.0.1:8080/-/changes".into()),
             },
         };
         let v: serde_json::Value = serde_json::from_slice(&serde_json::to_vec(&sd).unwrap()).unwrap();
         assert_eq!(v["version"], "0.2.3");
         // The RFC 8631 relation NAMES are camelCase on the wire, and point at the well-known paths.
         assert_eq!(v["links"]["serviceMeta"], "http://127.0.0.1:8080/sys/capabilities");
-        assert_eq!(v["links"]["serviceDesc"], "http://127.0.0.1:8080/bdp/openapi");
         // Absent optional members are OMITTED, not null — an absent relation means "not offered".
         assert!(v["links"].get("serviceDoc").is_none(), "an absent link relation must be omitted");
         assert!(v.get("scope").is_none(), "an absent optional member must be omitted");

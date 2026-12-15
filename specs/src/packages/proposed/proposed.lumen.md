@@ -2,7 +2,9 @@
 extern.cli.mount: /
 ---
 
-# asdesired: the operations bd's commands should call
+# proposed: the operations bd's commands should call
+
+This temporary package collects the proposed operations for `stdlib`, `issue`, `memory` and `ops`. Each operation keeps its destination namespace.
 
 This is the Stage 2 working file (donnabox/beads#392). It sits beside `asbuilt.lumen.md` and lists every bd command that touches the store, with the asbuilt (v0) operations it calls today. Each command becomes ONE package operation: one command, one round trip.
 
@@ -120,20 +122,20 @@ bd looks an operation up by package and name, never by bare name, because `creat
 
 Donna, 2026-12-12: bd serve and bdp serve both host this design for the outcome playtests, so they must answer the same where the signatures leave room. These answers hold until a ruling replaces one. Shelly found them building bdp-rs's stdlib (2026-12-13).
 
-- **Paging is Core's.** A list answers a `ResourcePage`. Its `cursor` resumes the sequence with Core's `pull` (as its `after`), and a first answer carries the `channel` that holds the whole sequence. No stdlib list takes an `after` of its own. A service that assembles a list from one `enumerate` passes that read's cursor and channel through. `count` answers one number and doesn't page.
+- **Paging and operation results.** Resume Core enumeration and revisions at the same URL with the returned cursor in `after`. Preserve the original read parameters. The list and query operations return arrays. A service assembling them from Core reads follows the pages needed to satisfy the request. `count` answers one number.
 - **`select` is applied by the service.** A stdlib answer may be assembled from several primitive reads, so the service applies Core's `selector` to each item itself, with Core's semantics. It MAY pass the selector down to a primitive read where the scope offers one. Refusing `select` is not conformant.
 - **`delete.dryRun` is false on the wire,** as on Core's `delete`. bd's preview-by-default is the CLI default (`extern.cli.default: true`), not a wire default.
 - **`delete.cascade` is accepted, and changes nothing yet.** No generic relationship makes one resource block another's delete until the dependency pass, so `retired` is just the target. `rev` is the tombstone's revision when the scope reports one, and absent otherwise.
 - **A `via` condition in a `where` is refused,** with `invalid-parameter`, until the dependency pass settles edges.
 - **`stdlib/create` refuses a `requestedId` under `sys/` or `bdp/`,** as Core's `create` does.
-- **A proxy forwards only the operations its scope declares.** An upstream's answer names channels in the upstream's scope, which the proxy can't pull and whose ids can collide with its own. So a proxy whose scope doesn't declare an operation composes it over the upstream's primitives, and the channels are its own. A proxy that does forward must rewrite channel ids to absolute ones.
+- **A proxy forwards only the operations its scope declares.** When it composes an answer from upstream reads, it resumes each read at the upstream URL.
 - **Until the catalog exports type metadata (Still open 9), registrations and parameter-to-property pairs are the service's own data.** `issue` registers `issue/create` and `issue/update`, and no type registers a delete yet (Still open 3). The pairs are the ones `issue/create` and `issue/update` declare with `bdp.property` (`acceptance` and `acceptanceCriteria`, `estimate` and `estimatedMinutes`, `due` and `dueAt`, `defer` and `deferUntil`).
 - **A service answers only for a scope it is.** By Core's `Scope`, an absent or `null` scope is the scope the call was sent to, and so is the service's own scope URL. Any other BDP scope URL, `"uri"`, or a ref into another scope is one it forwards to if it can (*A proxy forwards only the operations its scope declares*), and otherwise refuses with `invalid-parameter`. It never answers for its own scope in place of the one named.
 - **Type membership follows `refines`, never the path.** A condition `is-type` with `match: "is-a"` asks whether the resource's type is the named type or one of its `supertypes`, as Core's `isType` says. `issue/issue` matches every `issue/task` and `issue/bug`, though neither path starts with `issue/issue`.
 - **Type paths are Core's:** each segment is the type's name kebab-cased (`Task` is `issue/task`, `ParentChild` is `issue/parent-child`), compared exactly, with no case folding on the wire. A hint that names a declared type in this source (`extern.cli.filters: { from: "issue/Issue" }`) names it as declared; that is a reference the generator resolves, not a wire path. bd's type words happen to be the same as the last segment; a CLI maps its own words to paths.
 - **A ref that names nothing**, sent to a type's own update or delete, is answered by that operation as `not-found` in its outcome, like any other missing ref.
 - **A refusal because of the issue's state is the operation's own failure, not 412.** Core's 412 means a guard the client sent has failed, and these requests sent none: closing a blocked issue, claiming a claimed one, writing a template or a pinned issue, overriding another actor's claim without `force`. An operation with a single target answers `call`'s 409 with `Reply.failure` carrying its failure code (`issue-blocked`, `already-claimed`). An operation that answers one outcome per ref makes it that ref's outcome: `blocked`, with `reason` carrying the same code. Where each operation declares its failure codes is gastownhall/bdp#638's ruling (with #672). A plain `put` or `patch` refused for the issue's state has no home yet; that is on #638 too.
-- **Cost depends on pushdown.** Lists show everything, so a filtered list over a scope that can't evaluate the whole `where` scans every resource and holds the matches in an opened channel. Pushing `where` down to the scope is what keeps that bounded. A service that can't push it down is conformant, but slow on large scopes.
+- **Cost depends on pushdown.** Lists show everything, so a filtered list over a scope that can't evaluate the whole `where` scans every resource and collects the matches. Pushing `where` down to the scope is what keeps that bounded. A service that can't push it down is conformant, but slow on large scopes.
 
 ### Array arguments at the CLI
 
@@ -152,7 +154,7 @@ Donna, 2026-12-13 (bdp-cli): every array parameter takes the same spellings, so 
 9. **Where type registrations live on the wire.** Today they're type metadata (`bdp.create`, `bdp.update`), which `reflect` would carry once the catalog exports type metadata (Rachel has that generator change). The alternative is a computed field on Core's `BeadType`, which is a Core change through Lydia. bdp-rs reads the metadata in the meantime.
 10. **The query language's contract.** `stdlib/query` takes `q` as text the service parses, with no grammar specified. Donna's original design was a DU that takes text or an AST. The same question about the old AST format comes up for batch. Deferred to a CATR (Donna, 2026-12-12).
 11. **Registered creates for `Gate` and `Event`.** `issue/gate/create` has its own command and parameters, and `bd create --type event` takes event-only flags. Either each type registers its own create (`bd create gate …`), or they stay as they are, beside `issue/create`.
-12. **`limit: 0`.** In Core and stdlib it means "no items; open the channel". bd uses it for "no limit" on `ready`, `history`, `events tail`, `export`, `dep cycles` and `purge`. Deferred to a CATR (Donna, 2026-12-12).
+12. **`limit: 0`.** bd uses zero for “no limit” on several commands. How should these commands map that convention to each operation’s limit?
 
 ## How to read a section
 
@@ -167,14 +169,14 @@ Donna, 2026-12-13 (bdp-cli): every array parameter takes the same spellings, so 
 
 ## The command map
 
-One row per asdesired operation: the bd command it serves, the asbuilt operations that command calls today, its asdesired name, and the package operation it replaces. Generated by `scripts/stage2-audit/command_map.py` from this file's own operations and measured sections, so edit the operations, not the table.
+One row per proposed operation: the bd command it serves, the asbuilt operations that command calls today, its proposed name, and the package operation it replaces. Generated by `scripts/stage2-audit/command_map.py` from this file's own operations and measured sections, so edit the operations, not the table.
 
 - **asbuilt name(s):** what the replay saw the command call. In a command that makes several calls, the lookups rules A and B remove (`getIssue`, `getSetting`, `listSettings`) are left out. "—" means the replay saw no asbuilt call: the command works locally today or refused over BDP. A few operations also list the asbuilt operations they take over that no command called (`stdlib/createGraph` lists `applyBatch` and `batchCreateIssues`, which `bd create --graph` calls, not `bd batch`).
 - **today's package name:** matched by CLI path, plus a few renames. "—" means no package operation exists yet.
 
 <!-- generated by scripts/stage2-audit/command_map.py: begin -->
 
-| CLI name | asbuilt name(s) | asdesired path | today's package name |
+| CLI name | asbuilt name(s) | proposed path | today's package name |
 |---|---|---|---|
 | `batch` | — | `stdlib/batch` | `stdlib/batch` |
 | `children` | `listIssues` | `stdlib/children` | — |
@@ -426,7 +428,7 @@ The *becomes* column gives the operation's path under the naming rule (the path'
 | `applyBatch`, `batchCreateIssues` | `stdlib/batch` (and `stdlib/createGraph` for `bd create --graph`) | `batch` |
 | `compareAndSetMetadata` | `stdlib/metadata/compareAndSet`: metadata is on every resource | (filed under `issue` today) |
 | `createIssue`, `getIssue`, `updateIssue` | `stdlib/create`, `stdlib/show`, `stdlib/update` (Core `create`, `show`, `patch` as the fallback) | — |
-| `listEvents`, `watchEvents` | `stdlib/events/tail` (Core `pull` on the changefeed beneath it) | — |
+| `listEvents`, `watchEvents` | `stdlib/events/tail` (Core `GET /-/changes` beneath it) | — |
 | `getContext` | gone: the operation-signature read replaces it | — |
 
 **Issue-specific: stays in `issue`.** Each needs what an issue means: status and close, readiness, claims, blocking dependencies, molecules.
@@ -448,7 +450,7 @@ Ruled 2026-12-11:
 - **bd caches the descriptor.** It reads the descriptor again only when its copy is cold or the service says the operation changed, so a command stays one round trip. The server still validates every call, so a stale copy can only produce a worse error message, never wrong behavior.
 - **Over BDP, bd stops calling `getContext`.** Capabilities come from discovery, and the project pin comes from `/sys/capabilities` metadata (gastownhall/bdp#689). `getContext` stays in asbuilt for v0.
 - **Help text and CLI hints live where Core declares them** (gastownhall/bdp#873, ruled 2026-12-11; this replaces the D3.a bootstrap):
-  - every operation, type, channel, parameter and record property has a declared `about`. There is no copy in `metadata.about`;
+  - every operation, type, parameter and record property has a declared `about`. There is no copy in `metadata.about`;
   - each parameter has its own `metadata` bag, which carries tool hints only: `metadata.extern.cli` = `{ "positional", "flag", "short", "default", "hidden", "source" }`. `default` keeps the parameter's own JSON type;
   - a record property has the same `about` and `metadata` bag, which carries G2's `filters`;
   - the return clause has `Signature.returns` = `{ about?, metadata? }`;
@@ -536,7 +538,7 @@ properties:
 - `--brief` means fewer fields, which is a select. bd trims the answer itself today only because the service takes no selector yet.
 - `--include-comments` is an expand.
 - `--head` and `--comments-tail` are a limit inside an expand.
-- `--watch` keeps reading as things change. Over BDP that is a feed (`pull`), not a format.
+- `--watch` keeps reading as things change. Over BDP that is a changes read, not a format.
 
 **Settled spelling (Brianna and Rachel, 2026-12-11).** The value is core's own `selector` ([[core.lumen#selector]]), verbatim, so nothing new is spelled:
 
@@ -593,7 +595,7 @@ extern:
 - **Each parameter has the type of what it means**, not bd's `string`: a time is a `Timestamp`, a span a `Duration`, a priority an `issue.Priority`, a status an `issue.IssueStatus`, an issue id a `ref<Issue>`, a revision a `Rev`, free text a `text`, and a closed set of words an enum (`issue.DependencyType`, `issue.GateType`). The table is the generator's `RETYPE`.
 - **One parameter, one meaning.** A flag that reads a parameter from a file is a `source` on that parameter, not a parameter of its own (G4: `close --reason-file` fills `reason`). Such a parameter keeps its own flag only when a `flag` hint says so (`--description` beside `--body-file`). A flag that also names a positional is a `flag` hint on the positional (`create --title`, `dep add --blocked-by`). A second spelling of one value is an `aliases` hint on the parameter (`--body` and `--message` for `--description`; gastownhall/bdp#891).
 - **Filter flags fold into one `where: QueryExpr`** on a read over a set (G2: `extern.cli.filters`). **Flags that change what comes back fold into one `select: selector`** (G3).
-- **Left out:** printing-only flags (G3), the root's flags, `--cursor` and `--watch` (a `pull`), `--offset` (not portable), `--dry-run` (open: a parameter or a client preview), `--format` and `--deps` (text output, via `textSelector`), and the flags that say where the CLI writes the answer (`export --output`).
+- **Left out:** printing-only flags (G3), the root's flags, `--cursor` and `--watch` (changes), `--offset` (not portable), `--dry-run` (open: a parameter or a client preview), `--format` and `--deps` (text output, via `textSelector`), and the flags that say where the CLI writes the answer (`export --output`).
 - **Every read in `stdlib` takes a `scope`**, as stdlib's own `query` and `count` do.
 
 <!-- Drafted by scripts/stage2-audit/draft_signatures.py (2026-12-11). Hand-maintained since Donna's review of 2026-12-12: edit here, and don't regenerate this section. -->
@@ -685,7 +687,7 @@ readonly operation stdlib.list(
   ---: Projects each resource. The selector flags and the text selector send it (G3).
   select?: selector
 )
-  -> ResourcePage
+  -> [ProjectedResource]
 ```
 
 #### `stdlib/query`
@@ -717,7 +719,7 @@ readonly operation stdlib.query(
   ---: Projects each resource. The selector flags and the text selector send it (G3).
   select?: selector
 )
-  -> ResourcePage
+  -> [ProjectedResource]
 ```
 
 #### `stdlib/count`
@@ -920,7 +922,7 @@ readonly operation stdlib.search(
   ---: "Sort by field: priority, created, updated, closed, status, id, title, type, assignee."
   sort?: [ SortKey ]
 )
-  -> ResourcePage
+  -> [ProjectedResource]
 ```
 
 #### `stdlib/stale`
@@ -947,7 +949,7 @@ readonly operation stdlib.stale(
   ---extern.cli.default: 50
   limit?: integer
 )
-  -> ResourcePage
+  -> [ProjectedResource]
 ```
 
 #### `stdlib/lint`
@@ -1014,7 +1016,7 @@ readonly operation stdlib.history(
   ---: Limit number of history entries (0 = all).
   limit?: integer
 )
-  -> ResourcePage
+  -> [ProjectedResource]
 ```
 
 #### `stdlib/versions`
@@ -1031,7 +1033,7 @@ readonly operation stdlib.versions(
   ---extern.cli.positional: 0
   ref: ref<any>
 )
-  -> ResourcePage
+  -> [ProjectedResource]
 ```
 
 #### `stdlib/types`
@@ -1129,7 +1131,7 @@ operation stdlib.tag(
   -> LabelChange
 ```
 
-##### `LabelChange` and `LabelCount`
+##### `LabelChange`
 
 ```lumen!
 ---: What happened to one label on one resource.
@@ -1142,17 +1144,6 @@ type stdlib.LabelChange = {
 
   ---: What changed. `unchanged` means it already had the label, or never had it.
   change: "added" | "removed" | "unchanged"
-}
-```
-
-```lumen!
----: One label and how many resources carry it.
-type stdlib.LabelCount = {
-  ---: The label.
-  label: text,
-
-  ---: How many live resources carry it.
-  count: integer
 }
 ```
 
@@ -1208,7 +1199,7 @@ readonly operation stdlib.children(
   ---: More conditions on the children. bd sends the default filter here (*Lists show everything*).
   where?: QueryExpr
 )
-  -> ResourcePage
+  -> [ProjectedResource]
 ```
 
 #### `stdlib/export`
@@ -1455,6 +1446,19 @@ readonly operation stdlib.label.listAll(
   -> [ LabelCount ]
 ```
 
+##### `LabelCount`
+
+```lumen!
+---: One label and how many resources carry it.
+type stdlib.LabelCount = {
+  ---: The label.
+  label: text,
+
+  ---: How many live resources carry it.
+  count: integer
+}
+```
+
 #### `stdlib/dep/relate`
 
 `bd dep relate`.
@@ -1584,7 +1588,7 @@ readonly operation stdlib.events.tail(
   ---: Return records with seq greater than this value.
   since?: integer
 )
-  -> Page<ChangeEvent>
+  -> [ChangeEvent]
 ```
 
 #### `stdlib/events/export`
@@ -1600,7 +1604,7 @@ readonly operation stdlib.events.export(
   ---: Maximum number of records to return (0 = no limit).
   limit?: integer
 )
-  -> Page<ChangeEvent>
+  -> [ChangeEvent]
 ```
 
 #### `stdlib/metadata/compareAndSet`
@@ -2003,7 +2007,6 @@ operation issue.ready(
   plain?: bool,
 
   ---: "Sort policy: priority (default), hybrid, oldest."
-  ---extern.cli.short: s
   ---extern.cli.default: "priority"
   sort?: ReadySort,
 
@@ -2013,7 +2016,7 @@ operation issue.ready(
   ---: Projects each resource. The selector flags and the text selector send it (G3).
   select?: selector
 )
-  -> ResourcePage
+  -> [ProjectedResource]
 ```
 
 ##### `ReadySort`
@@ -2743,16 +2746,11 @@ operation issue.gate.create(
   -> rep<Gate>
 ```
 
-##### `GateType` and `GateCheckScope`
+##### `GateType`
 
 ```lumen!
 ---: What a gate waits for.
 type issue.GateType = "human" | "timer" | "gh:run" | "gh:pr" | "mail"
-```
-
-```lumen!
----: Which gates a check evaluates; `gh` is both GitHub kinds, `bead` a gate waiting on an issue.
-type issue.GateCheckScope = "gh" | "gh:run" | "gh:pr" | "timer" | "bead" | "all"
 ```
 
 #### `issue/gate/list`
@@ -2775,7 +2773,7 @@ readonly operation issue.gate.list(
   ---extern.cli.default: 50
   limit?: integer
 )
-  -> ResourcePage
+  -> [ProjectedResource]
 ```
 
 #### `issue/gate/check`
@@ -2799,6 +2797,13 @@ operation issue.gate.check(
   type?: GateCheckScope
 )
   -> [ GateCheck ]
+```
+
+##### `GateCheckScope`
+
+```lumen!
+---: Which gates a check evaluates; `gh` is both GitHub kinds, `bead` a gate waiting on an issue.
+type issue.GateCheckScope = "gh" | "gh:run" | "gh:pr" | "timer" | "bead" | "all"
 ```
 
 ##### `GateCheck`
@@ -3145,7 +3150,7 @@ operation issue.orphans(
   ---extern.cli.short: f
   fix?: bool
 )
-  -> ResourcePage
+  -> [ProjectedResource]
 ```
 
 ### `memory`
@@ -3398,9 +3403,9 @@ Input for the batch design (was: decisions for Donna):
 
 ## Types the signatures name
 
-> **Open** — Brianna, 2026-12-11, at Donna's ask: "get all of the type definitions done in asdesired." Every type a signature names is declared, here or in a package, and the CI build checks it (*How this file is checked*). Shapes follow what bd prints today (its `internal/types` structs), renamed to camelCase and to Core's words (`source` and `target`, not `from` and `to`).
+> **Open** — Complete the type definitions for this draft. Every type a signature names is declared, here or in a package, and the CI build checks it (*How this file is checked*). Shapes follow what bd prints today (its `internal/types` structs), renamed to camelCase and to Core's words (`source` and `target`, not `from` and `to`).
 
-**Where a type lives.** This file's modules stand for the four packages. A type the package already declares is **named, not copied**: `issue.Issue`, `stdlib.Comment`, `memory.Memory`, `ops.ConfigEntry`, and the rest. A copy would be a second declaration of one name, and the schema bundles resolve a name to its first declarer. asdesired sorts before `issue`, so a copy here would quietly take `Issue` away from the `issue` package. A change this design wants in an existing type is listed below as a change to that package (*Changes to existing types*), not made here.
+**Where a type lives.** This file's modules stand for the four packages. A type the package already declares is **named, not copied**: `issue.Issue`, `stdlib.Comment`, `memory.Memory`, `ops.ConfigEntry`, and the rest. A copy would be a second declaration of one name, and the schema bundles resolve a name to its first declarer. A duplicate would make ownership depend on package ordering. A change this design wants in an existing type is listed below as a change to that package (*Changes to existing types*), not made here.
 
 **How a type is named.** A dotted declaration name puts a type in its module, as it does an operation: `type issue.Priority` is `Priority` in module `issue` (Donna, 2026-12-11, donnabox/lumen#63). A signature names a type from its own module bare, and one from another module qualified: `issue.update` answers `[ stdlib.UpdateOutcome ]`. Core is the prelude, so Core's names are always bare: `Scope`, `Timestamp`, `rep<T>`. The module is not wire: every schema name is the bare name.
 
@@ -3410,7 +3415,7 @@ Input for the batch design (was: decisions for Donna):
 
 | declared in | types |
 |---|---|
-| Core (the prelude) | `Problem`, `ProjectedResource`, `PathString`, `Scope`, `selector`, `SortKey`, `FieldPath`, `ResourcePage`, `Page<T>`, `ChangeEvent`, `ExportRecord`, `ImportAck`, `DeleteResult`, `Rev`, `Timestamp`, `Duration`, `Metadata`, `ref<T>`, `rep<T>` |
+| Core (the prelude) | `Problem`, `ProjectedResource`, `PathString`, `Scope`, `selector`, `SortKey`, `FieldPath`, `ChangeEvent`, `ExportRecord`, `ImportAck`, `DeleteResult`, `Rev`, `Timestamp`, `Duration`, `Metadata`, `ref<T>`, `rep<T>` |
 | the `stdlib` package | `QueryExpr`, `Comment`, `KvEntry`, `DuplicateGroup`, `SimilarPair`, `LintResult`, `Subgraph`, `GraphEdge`, `BatchItem`, `BatchResult`, `DeleteOutcome`, `MissingRef`, `text` |
 | the `issue` package | `Issue`, `Epic`, `Gate`, `Molecule`, `Dependency`, `MolType` |
 | the `memory` package | `Memory`, `MemorySummary`, `MemoryView`, `markdown` |
@@ -3430,7 +3435,7 @@ What this design wants in types the packages already declare. Each is a change t
 
 ## How this file is checked
 
-asdesired is a package source like the others: CI extracts it, generates its schema bundle and callables catalog, and fails on drift (`scripts/check-generated.py`). On top of that, three checks bear on the design:
+`proposed` is a package source like the others: CI extracts it, generates its schema bundle and callables catalog, and fails on drift (`scripts/check-generated.py`). On top of that, three checks bear on the design:
 
 - **Every type is declared.** Each type a type names must resolve, or the schema bundle fails (an unresolved `$ref`). Each type a signature names must be a declared type too: `check-generated.py` reads every callables catalog and fails on a parameter or return type that no bundle declares. That check is new with this file, and it found one in the `memory` package: `remember`, `recall` and `forget` took a `key: Id`, and no `Id` exists. They now take a `ref<Memory>`.
 - **The CLI hints are consistent.** The callables generator (`scripts/lumen-to-callables.py`) refuses a duplicate path or command, a flag clash, a second stdin reader, a mode with a command of its own, a filter arm Core does not define, and a default that does not type-check against its parameter. It found one here: `find-duplicates --threshold` is a `number` but kept bd's default as the string `"0.5"`.
@@ -3618,7 +3623,7 @@ type ShowResult {
 | `--brief-deps` | `select: {omit: [the dependency rows' text]}` | selector (G3) |
 | `--no-relationships`, `--no-inbound`, `--no-outbound` | `select: {omit: [...]}` | selector (G3) |
 | `--head`, `--comments-tail` | a limit inside an expand | selector (G3, ruled); needs a selector that limits an expanded list |
-| `--watch` | `pull` on the resource's feed | not a parameter (G3) |
+| `--watch` | read changes | not a parameter (G3) |
 | text output | `textSelector` | the new hint |
 | `--short`, `--long`, `--local-time`, `--output-mode` | — | printing only |
 
@@ -3627,7 +3632,7 @@ type ShowResult {
 What causes the `listDependencies` call: text output. `bd list` prints a tree by default (`--tree` is on), and to draw it bd reads the outgoing dependency edges of every listed issue: to nest children under parents, order siblings, and mark blocked issues and gates. `--format` and `--pretty` read the same edges. With `textSelector`, the edges come back in the list's own answer, expanded on each resource, and the second call goes away.
 
 ```lumen
----: The current resources in `scope` matching `where`, in `sort` order: the first in the reply, and a channel holding them all.
+---: The current resources in `scope` matching `where`, in `sort` order.
 ---extern.cli.name: "list"
 ---bdp.path: stdlib/listResources
 readonly operation listResources(
@@ -3647,14 +3652,14 @@ readonly operation listResources(
     ---: Projects each resource. The selector flags and the text selector send it.
     select?: selector,
 
-    ---: The most resources in the reply. `0` sends none and opens the channel.
+    ---: The most resources in the reply.
     ---extern.cli.flag: limit
     ---extern.cli.short: n
     ---extern.cli.default: 50
     limit?: integer
   )
-  ---: The first matching resources, and when more remain the channel holding them all.
-  -> ResourcePage
+  ---: Matching resources in result order.
+  -> [ProjectedResource]
 ```
 
 | bd flags | lower to | how |
@@ -3671,18 +3676,18 @@ readonly operation listResources(
 | `--ready` | "no active blockers" | Decision 3 |
 | `--all`, `--include-gates`, `--include-infra`, `--include-templates`, `--include-ephemeral`, `--include-all-types` | lift parts of the default hiding | Decision 1 |
 | `--sort`, `--reverse` | `sort` | Decision 4 |
-| `--limit`, `--max-rows` | `limit`; `--max-rows` checks the count client-side | `0` maps to "no limit, pull to the end" |
-| `--cursor` | `pull` on the channel | not a parameter |
+| `--limit`, `--max-rows` | `limit`; `--max-rows` checks the count client-side | `0` maps to "no limit" |
+| `--cursor` | resume a Core read with `after` | not a parameter |
 | `--brief`, `--skip-labels`, `--include-comments` | `select` | selector (G3) |
 | text output (tree), `--format`, `--pretty`, `--deps` | `textSelector` (edges) | the new hint |
-| `--watch` | `pull` on a feed | not a parameter (G3) |
+| `--watch` | read changes | not a parameter (G3) |
 | `--offset` | — | gone: not portable |
 | `--flat`, `--tree`, `--long`, `--no-pager`, `--output-mode` | — | printing only |
 
 #### `queryResources`: `bd query`
 
 ```lumen
----: The current resources matching a `bd query` expression: the first in the reply, and a channel holding them all.
+---: The current resources matching a `bd query` expression.
 ---extern.cli.name: "query"
 ---bdp.path: stdlib/queryResources
 readonly operation queryResources(
@@ -3702,14 +3707,14 @@ readonly operation queryResources(
     ---extern.cli.flag: sort
     sort?: [ SortKey ],
 
-    ---: The most resources in the reply. `0` sends none and opens the channel.
+    ---: The most resources in the reply.
     ---extern.cli.flag: limit
     ---extern.cli.short: n
     ---extern.cli.default: 50
     limit?: integer
   )
-  ---: The first matching resources, and when more remain the channel holding them all.
-  -> ResourcePage
+  ---: Matching resources in result order.
+  -> [ProjectedResource]
 ```
 
 | bd flag | lowers to | how |
@@ -3718,7 +3723,7 @@ readonly operation queryResources(
 | `--all` | `all` | parameter |
 | `--sort`, `--reverse` | `sort` | Decision 4 |
 | `--limit` | `limit` | as `list` |
-| `--cursor` | `pull` on the channel | not a parameter |
+| `--cursor` | resume a Core read with `after` | not a parameter |
 | `--offset` | — | gone: not portable |
 | `--long`, `--parse-only`, `--output-mode` | — | printing only; `--parse-only` needs bd's own parser |
 

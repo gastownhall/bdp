@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/gastownhall/bdp/specs/generated/schema/asdesired.schema.json",
+  "$id": "https://github.com/gastownhall/bdp/specs/generated/schema/proposed.schema.json",
   "$defs": {
     "ShowResult": {
       "description": "The resources found, in request order, and the refs that did not resolve.",
@@ -185,25 +185,6 @@
       ],
       "additionalProperties": false
     },
-    "LabelCount": {
-      "description": "One label and how many resources carry it.",
-      "type": "object",
-      "properties": {
-        "label": {
-          "description": "The label.",
-          "type": "string"
-        },
-        "count": {
-          "description": "How many live resources carry it.",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "label",
-        "count"
-      ],
-      "additionalProperties": false
-    },
     "DependencyType": {
       "description": "The CLI word for a dependency type; each names the type of the same name (`blocks` is `issue/blocks`).",
       "enum": [
@@ -329,6 +310,25 @@
       "required": [
         "ids",
         "edges"
+      ],
+      "additionalProperties": false
+    },
+    "LabelCount": {
+      "description": "One label and how many resources carry it.",
+      "type": "object",
+      "properties": {
+        "label": {
+          "description": "The label.",
+          "type": "string"
+        },
+        "count": {
+          "description": "How many live resources carry it.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "label",
+        "count"
       ],
       "additionalProperties": false
     },

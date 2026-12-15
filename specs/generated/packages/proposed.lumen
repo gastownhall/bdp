@@ -1,4 +1,4 @@
-// GENERATED — do not edit. Derived from asdesired.lumen.md by
+// GENERATED — do not edit. Derived from proposed.lumen.md by
 // scripts/lumen-md-extract.py (extract of the ```lumen!``` fences).
 
 /// description: Show resources.
@@ -59,7 +59,7 @@ readonly operation stdlib.list(
 
   /// description: Projects each resource. The selector flags and the text selector send it (G3).
   select?: selector
-) -> ResourcePage
+) -> [ProjectedResource]
 
 /// description: Query resources using a simple query language.
 readonly operation stdlib.query(
@@ -84,7 +84,7 @@ readonly operation stdlib.query(
 
   /// description: Projects each resource. The selector flags and the text selector send it (G3).
   select?: selector
-) -> ResourcePage
+) -> [ProjectedResource]
 
 /// description: Count resources matching filters.
 readonly operation stdlib.count(
@@ -231,7 +231,7 @@ readonly operation stdlib.search(
 
   /// description: Sort by field: priority, created, updated, closed, status, id, title, type, assignee.
   sort?: [ SortKey ]
-) -> ResourcePage
+) -> [ProjectedResource]
 
 /// description: List resources whose latest revision is older than a number of days.
 readonly operation stdlib.stale(
@@ -251,7 +251,7 @@ readonly operation stdlib.stale(
   /// extern.cli.short: n
   /// extern.cli.default: 50
   limit?: integer
-) -> ResourcePage
+) -> [ProjectedResource]
 
 /// description: Check issues for missing template sections.
 readonly operation stdlib.lint(
@@ -297,7 +297,7 @@ readonly operation stdlib.history(
 
   /// description: Limit number of history entries (0 = all).
   limit?: integer
-) -> ResourcePage
+) -> [ProjectedResource]
 
 /// description: List the recorded versions of a bead.
 readonly operation stdlib.versions(
@@ -307,7 +307,7 @@ readonly operation stdlib.versions(
   /// description: The id.
   /// extern.cli.positional: 0
   ref: ref<any>
-) -> ResourcePage
+) -> [ProjectedResource]
 
 /// description: List the types declared in the scope.
 readonly operation stdlib.types(
@@ -382,15 +382,6 @@ type LabelChange = {
   change: "added" | "removed" | "unchanged"
 }
 
-/// description: One label and how many resources carry it.
-type LabelCount = {
-  /// description: The label.
-  label: text,
-
-  /// description: How many live resources carry it.
-  count: integer
-}
-
 /// description: Link two issues with a dependency.
 operation stdlib.link(
   /// description: The edge's source.
@@ -424,7 +415,7 @@ readonly operation stdlib.children(
 
   /// description: More conditions on the children. bd sends the default filter here (*Lists show everything*).
   where?: QueryExpr
-) -> ResourcePage
+) -> [ProjectedResource]
 
 /// description: Export issues to JSONL format.
 readonly operation stdlib.export(
@@ -593,6 +584,15 @@ readonly operation stdlib.label.listAll(
   scope: Scope
 ) -> [ LabelCount ]
 
+/// description: One label and how many resources carry it.
+type LabelCount = {
+  /// description: The label.
+  label: text,
+
+  /// description: How many live resources carry it.
+  count: integer
+}
+
 /// description: Create a bidirectional relates_to link between issues.
 operation stdlib.dep.relate(
   /// description: The id1.
@@ -674,7 +674,7 @@ readonly operation stdlib.events.tail(
 
   /// description: Return records with seq greater than this value.
   since?: integer
-) -> Page<ChangeEvent>
+) -> [ChangeEvent]
 
 /// description: Print the entire journal from the beginning (JSON lines).
 readonly operation stdlib.events.export(
@@ -683,7 +683,7 @@ readonly operation stdlib.events.export(
 
   /// description: Maximum number of records to return (0 = no limit).
   limit?: integer
-) -> Page<ChangeEvent>
+) -> [ChangeEvent]
 
 /// description: Set a metadata value only if it still holds the expected one. No bd command calls it today.
 /// extern.cli.hidden: true
@@ -1041,7 +1041,6 @@ operation issue.ready(
   plain?: bool,
 
   /// description: Sort policy: priority (default), hybrid, oldest.
-  /// extern.cli.short: s
   /// extern.cli.default: "priority"
   sort?: ReadySort,
 
@@ -1050,7 +1049,7 @@ operation issue.ready(
 
   /// description: Projects each resource. The selector flags and the text selector send it (G3).
   select?: selector
-) -> ResourcePage
+) -> [ProjectedResource]
 
 /// description: How ready work is ordered.
 type ReadySort = "priority" | "hybrid" | "oldest"
@@ -1560,9 +1559,6 @@ operation issue.gate.create(
 /// description: What a gate waits for.
 type GateType = "human" | "timer" | "gh:run" | "gh:pr" | "mail"
 
-/// description: Which gates a check evaluates; `gh` is both GitHub kinds, `bead` a gate waiting on an issue.
-type GateCheckScope = "gh" | "gh:run" | "gh:pr" | "timer" | "bead" | "all"
-
 /// description: List gate issues.
 readonly operation issue.gate.list(
   /// description: Which resources. bd builds it from the filter flags (G2); nothing is hidden by default.
@@ -1577,7 +1573,7 @@ readonly operation issue.gate.list(
   /// extern.cli.short: n
   /// extern.cli.default: 50
   limit?: integer
-) -> ResourcePage
+) -> [ProjectedResource]
 
 /// description: Evaluate gates and close resolved ones.
 operation issue.gate.check(
@@ -1594,6 +1590,9 @@ operation issue.gate.check(
   /// extern.cli.short: t
   type?: GateCheckScope
 ) -> [ GateCheck ]
+
+/// description: Which gates a check evaluates; `gh` is both GitHub kinds, `bead` a gate waiting on an issue.
+type GateCheckScope = "gh" | "gh:run" | "gh:pr" | "timer" | "bead" | "all"
 
 /// description: What one gate check found.
 type GateCheck = {
@@ -1829,7 +1828,7 @@ operation issue.orphans(
   /// description: Close orphaned issues with confirmation.
   /// extern.cli.short: f
   fix?: bool
-) -> ResourcePage
+) -> [ProjectedResource]
 
 /// description: Store a persistent memory.
 operation memory.remember(

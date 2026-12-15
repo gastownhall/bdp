@@ -2,12 +2,16 @@
   "pack": "stdlib",
   "callables": [
     {
+      "produces": [
+        "json",
+        "jsonl"
+      ],
       "path": "stdlib/query",
       "operation": "query",
       "safe": true,
       "idempotent": true,
       "cli": "query",
-      "about": "The full query — `enumerate`'s rich sibling: the first matches, and a channel holding them all.",
+      "about": "Query current resources in order, with optional projection.",
       "parameters": [
         {
           "name": "scope",
@@ -37,11 +41,11 @@
           "name": "limit",
           "type": "integer",
           "required": false,
-          "about": "The most resources in the reply itself; `0` sends none and always opens the channel."
+          "about": "Maximum number of matches to deliver."
         }
       ],
-      "returns": "ResourcePage",
-      "returnsAbout": "The first matching resources, and when more remain the channel holding them all.",
+      "returns": "[ProjectedResource]",
+      "returnsAbout": "Matching resources in order.",
       "metadata": {
         "extern": {
           "cli": {
@@ -559,9 +563,9 @@
         },
         {
           "name": "memberType",
-          "type": "\"type\" | \"operation\" | \"channel\"",
+          "type": "\"type\" | \"operation\"",
           "required": false,
-          "about": "Filter to one refinement — BeadType (`\"type\"`) / Operation / Channel. Absent ⇒ all three."
+          "about": "Filter to one refinement — BeadType (`\"type\"`) / Operation. Absent ⇒ both."
         }
       ],
       "returns": "[ PackageMember ]",
@@ -574,6 +578,61 @@
           }
         }
       }
+    }
+  ],
+  "types": [
+    {
+      "type": "Annotation",
+      "about": "Annotation — a rev-neutral resource that points AT a target resource and carries its own payload.",
+      "abstract": true,
+      "refines": "Bead",
+      "properties": [
+        {
+          "name": "target",
+          "about": "The annotated resource, as a soft reference."
+        }
+      ]
+    },
+    {
+      "type": "Comment",
+      "about": "Comment — free-text commentary on a target resource.",
+      "refines": "Annotation",
+      "properties": [
+        {
+          "name": "body",
+          "about": "The comment text."
+        },
+        {
+          "name": "author",
+          "about": "Computed: the creating actor, projected from the Comment's provenance. It is not a write input."
+        },
+        {
+          "name": "inReplyTo",
+          "about": "Optional: a soft reference to the parent comment."
+        }
+      ]
+    },
+    {
+      "type": "Label",
+      "about": "Label — a named tag on a target resource.",
+      "refines": "Annotation",
+      "properties": [
+        {
+          "name": "name",
+          "about": "The tag. Together with `target`, it is the natural key, which 0.2.3 enforces with a package-layer upsert guard (§1.2)."
+        }
+      ]
+    },
+    {
+      "type": "KvEntry",
+      "about": "A general-purpose scoped key-value entry.",
+      "refines": "Bead",
+      "properties": [
+        {
+          "name": "value",
+          "about": "The entry's value, opaque text. The key is the resource `id`."
+        }
+      ]
     }
   ]
 }
