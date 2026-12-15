@@ -29,8 +29,7 @@ pub enum Route {
     ScopeResolveAlias,      // GET  /:resolve-alias?name=NAME  (aliases capability)
     /// The two CHANNEL routes, both fenced and both resource-targeted, exactly as the generated
     /// OpenAPI binds them (`pathItem = "channel"`).
-    Pull(String),           // GET    /{channel}/-/pull
-    Push(String),           // POST   /{channel}/-/push
+    Changes,
     Call(String),           // POST   /{opPath}/-/call
     /// A fence was present but its right-hand side is not a known protocol action. The spec is
     /// explicit that this faults 404, NOT 400: the fence split is deterministic, so the request is
@@ -65,7 +64,7 @@ pub enum Style {
 /// `/-/export`, `/-/import`, `/{opPath}/-/call`, `/{id}/-/revisions`. Adding a name here without
 /// a spec path re-opens the ambiguity the fence exists to close.
 const FENCE_ACTIONS: &[&str] = &[
-    "create", "enumerate", "export", "import", "call", "revisions", "pull", "push",
+    "create", "enumerate", "export", "import", "call", "revisions", "changes",
 ];
 
 /// Split a RAW path at the action fence.
@@ -111,8 +110,7 @@ pub fn parse_raw(method: &str, raw_path: &str, decoded_path: &str) -> (Route, St
             ("GET", "enumerate", true) => Route::ScopeEnumerate,
             ("GET", "export", true) => Route::ScopeExport,
             ("POST", "import", true) => Route::ScopeImport,
-            ("GET", "pull", false) => Route::Pull(id),
-            ("POST", "push", false) => Route::Push(id),
+            ("GET", "changes", true) => Route::Changes,
             ("POST", "call", false) => Route::Call(id),
             ("GET", "revisions", false) => Route::Revisions(id),
             // Right action, wrong method or wrong id-ness (scope action with an id, or a

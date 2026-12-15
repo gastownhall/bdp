@@ -2,12 +2,16 @@
   "pack": "stdlib",
   "callables": [
     {
+      "produces": [
+        "json",
+        "jsonl"
+      ],
       "path": "stdlib/query",
       "operation": "query",
       "safe": true,
       "idempotent": true,
       "cli": "query",
-      "about": "The full query — `enumerate`'s rich sibling: the first matches, and a channel holding them all.",
+      "about": "Query current resources in order, with optional projection.",
       "parameters": [
         {
           "name": "scope",
@@ -37,11 +41,11 @@
           "name": "limit",
           "type": "integer",
           "required": false,
-          "about": "The most resources in the reply itself; `0` sends none and always opens the channel."
+          "about": "Maximum number of matches to deliver."
         }
       ],
-      "returns": "ResourcePage",
-      "returnsAbout": "The first matching resources, and when more remain the channel holding them all.",
+      "returns": "[ProjectedResource]",
+      "returnsAbout": "Matching resources in order.",
       "metadata": {
         "extern": {
           "cli": {
@@ -559,9 +563,9 @@
         },
         {
           "name": "memberType",
-          "type": "\"type\" | \"operation\" | \"channel\"",
+          "type": "\"type\" | \"operation\"",
           "required": false,
-          "about": "Filter to one refinement — BeadType (`\"type\"`) / Operation / Channel. Absent ⇒ all three."
+          "about": "Filter to one refinement — BeadType (`\"type\"`) / Operation. Absent ⇒ both."
         }
       ],
       "returns": "[ PackageMember ]",

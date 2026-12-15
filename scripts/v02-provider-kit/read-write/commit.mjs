@@ -4,16 +4,16 @@
 // normative text it checks; nothing here is read from any implementation.
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { applicableIf, requireThat } from "./errors.mjs";
-import { idPath, stringifyJson } from "./http.mjs";
 import * as shape from "./contract.mjs";
-import { W } from "./writes.mjs";
+import { applicableIf, requireThat } from "./errors.mjs";
 import { bindAlias } from "./history.mjs";
+import { idPath, stringifyJson } from "./http.mjs";
+import { W } from "./writes.mjs";
 
 const esc = (k) => k.replaceAll("~", "~0").replaceAll("/", "~1");
 // The events one or more writes put on the changefeed, read as the writer from the head before them.
 async function eventsOf(ctx, start, ids) {
-  const { events } = await ctx.pullToHead(start);
+  const { events } = await ctx.changes(start);
   return events.filter((e) => ids.includes(e.subject?.id));
 }
 const record = (ctx, id, text) => ({
@@ -54,11 +54,11 @@ export const commitObligations = [
         ids = Array.from({ length: n }, (_, i) => ctx.fresh(`one-shot-${i}`)),
         text = ctx.text("one-shot");
       const lines = [
-        { kind: "export-begin", scope: ctx.http.base.href, cursor: await ctx.headCursor() },
+        await ctx.syntheticBegin(),
         ...ids.map((id, i) => record(ctx, id, `${text} ${i}`)),
         { kind: "export-end", count: n },
       ];
-      const start = await ctx.headCursor();
+      const start = await ctx.headOrdinal();
       const r = await sendImport(ctx, lines);
       if (r.status === 200) {
         for (const id of ids) ctx.created.add(id);
@@ -77,7 +77,7 @@ export const commitObligations = [
         "limit-exceeded",
         `a one-shot import of ${n} records, past the window of ${window}`,
       );
-      const { events } = await ctx.pullToHead(start);
+      const { events } = await ctx.changes(start);
       requireThat(
         events.length === 0,
         `The refused one-shot import put ${events.length} events on the changefeed: it applied records before refusing`,
@@ -200,7 +200,7 @@ export const commitObligations = [
     cites: [
       "core.lumen.md#PathString PathString (an id is a string; only bdp, sys and a bare - are reserved)",
       "core.lumen.md#Cursor Cursor (opaque, bound to its stream)",
-      "core.lumen.md#ReadRequest ReadRequest (a read MUST honor after and limit)",
+      "core.lumen.md#revisions revisions (honors after and limit)",
       "core.lumen.md#export export (resumes by a cut Cursor)",
     ],
     run: async (ctx) => {
@@ -263,7 +263,7 @@ export const commitObligations = [
     ],
     run: async (ctx) => {
       const created = await ctx.create("transaction", ctx.body(ctx.text("transaction")));
-      const start = await ctx.headCursor();
+      const start = await ctx.headOrdinal();
       const next = ctx.writeBody(ctx.body(ctx.text("transaction-2")));
       const put = await ctx.put(created.id, next);
       const ref = ctx.okRef(put, "a changing put");
@@ -303,7 +303,7 @@ export const commitObligations = [
         "The subject names no write that commits two resources together (claim)",
       );
       const name = ctx.fresh("claim");
-      const start = await ctx.headCursor();
+      const start = await ctx.headOrdinal();
       const id = ctx.fresh("claimer");
       const r = await ctx.put(id, ctx.writeBody(claiming(ctx, ctx.text("claim"), name)));
       ctx.json(r, [200, 201], "a put that claims an alias");
@@ -344,7 +344,7 @@ export const commitObligations = [
           typeof r.headers["bdp-cause"] === "string" && r.headers["bdp-cause"].length > 0,
           `The reply to ${what} carries no BDP-Cause`,
         );
-      const start = await ctx.headCursor();
+      const start = await ctx.headOrdinal();
       const sent = `conf-cause-${randomUUID()}`;
       const put = await ctx.put(created.id, ctx.writeBody(ctx.body(ctx.text("cause-2"))), {
         headers: { "BDP-Cause": sent },
@@ -367,10 +367,9 @@ export const commitObligations = [
     id: "core.versions.window",
     needs: W,
     title:
-      "revisions honors limit: a first answer of one is one revision, the channel and a cursor, and the channel walks every revision in order",
+      "revisions honors limit: a first answer of one is one revision, a cursor, and following the cursor returns every revision in order",
     cites: [
-      "core.lumen.md#ReadRequest ReadRequest (a read MUST honor after and limit; ignoring one is non-conformant)",
-      "core.lumen.md#revisions revisions (a channel factory, as enumerate is)",
+      "core.lumen.md#revisions revisions (same-URL continuation)",
       "core.lumen.md#ResourcePage ResourcePage",
       "core.lumen.md#RevisionsCaps RevisionsCaps",
     ],
@@ -386,39 +385,46 @@ export const commitObligations = [
         200,
         "revisions?limit=1",
       );
-      shape.page(first, "revisions Page", { opening: true });
+      shape.page(first, "revisions Page");
       requireThat(
         first.items.length === 1,
         `revisions?limit=1 returned ${first.items.length} revisions`,
       );
       requireThat(
-        first.channel !== undefined && typeof first.cursor === "string",
-        "revisions?limit=1 of three revisions names no channel or carries no cursor",
+        typeof first.cursor === "string",
+        "revisions?limit=1 of three revisions carries no cursor",
       );
       const all = await ctx.revisions(created.id, { limit: "1" });
       requireThat(
         all.length === 3 && new Set(all.map((r) => r.id.rev)).size === 3,
         `Walking revisions one at a time gave ${all.length}, not the 3 revisions`,
       );
-      // `limit: 0` sends no revisions, always names the channel, and carries no cursor; the
-      // channel still holds the whole history (core.lumen.md#revisions, as enumerate).
-      const none = ctx.json(
-        await ctx.request("GET", `${idPath(created.id)}/-/revisions`, { query: { limit: "0" } }),
-        200,
-        "revisions?limit=0",
+      ctx.okRef(
+        await ctx.put(created.id, ctx.writeBody(ctx.body(ctx.text("later")))),
+        "later revision",
       );
-      shape.page(none, "revisions Page", { opening: true });
-      requireThat(
-        none.items.length === 0 && none.channel !== undefined && none.cursor === undefined,
-        "revisions?limit=0 must answer no revisions, the channel and no cursor",
-      );
-      const held = await ctx.drain(none.channel, undefined, { what: "revisions" });
+      const rest = await ctx.revisions(created.id, { after: first.cursor, limit: 2 });
       requireThat(
         isDeepStrictEqual(
-          held.map((r) => r.id.rev),
-          all.map((r) => r.id.rev),
+          rest.map((r) => r.id.rev),
+          all.slice(1).map((r) => r.id.rev),
         ),
-        "The channel revisions?limit=0 opens does not hold the same history, oldest first",
+        "A revision committed after the first page changed the snapshot",
+      );
+      const other = await ctx.create("other-window", ctx.body(ctx.text("other")));
+      ctx.fault(
+        await ctx.request("GET", `${idPath(other.id)}/-/revisions`, {
+          query: { after: first.cursor },
+        }),
+        400,
+        "invalid-parameter",
+        "revision cursor on a different resource",
+      );
+      ctx.fault(
+        await ctx.request("GET", `${idPath(created.id)}/-/revisions`, { query: { limit: "0" } }),
+        400,
+        "invalid-parameter",
+        "revisions with limit zero",
       );
     },
   },

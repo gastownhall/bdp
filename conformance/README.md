@@ -191,7 +191,7 @@ is produced. They are reference material, not part of the quickstart; read them 
   it from the consumer side, in a different language, sharing no code — so agreement means the generator
   **invents no rows and drops none**, which neither side can establish alone. A divergence is a real
   signal: either `specs/generated/` is stale, or the lowering dropped or invented a response.
-- **Two accepted annotation shapes** — anything counting this surface must read both. 12 primitives use
+- **Two accepted annotation shapes** — anything counting this surface must read both. Most primitives use
   `problem = { status = [...] }` (shorthand for "these statuses return a `Problem`"); `call` alone uses
   the explicit `responses = [ { status = ..., schema = ... }, ... ]`, which is load-bearing rather than an
   inconsistency — its statuses carry distinct schemas. A counter that knows only the shorthand
@@ -280,14 +280,13 @@ states the count.
 The surface is covered across three case families, driven through the typed `RemoteScope` and raw
 `bdp_protocol::http::send`:
 
-- **Typed happy-path** — the 12 primitives the Server routes and the subject implements (`create`,
-  `get`, `put`, `patch`, `delete`, `call`, `revisions`, `enumerate`, `export`, `import`, `pull`,
-  `push`). `enumerate` replaced `list` when Core retired it: it answers a first `Page` and names a
-  channel holding every match, which the rest is `pull`ed from, and `revisions` opens a channel the
-  same way. The subject's server holds those channels as snapshots taken when each is opened, never
-  retires one, and serves their `pull` alongside the changefeed's; `RemoteScope::list`/`revisions`
-  walk them behind a cursor of the client's own. Mentions of `list` below are the history they
-  record.
+- **Typed happy-path** — the client drives every declared primitive. For `enumerate` and
+  `revisions`, it repeats the selection on the same URL and supplies the page cursor as
+  `after`. The reference server keeps a bounded set of snapshots. An evicted cursor faults
+  with `410`. Change replay uses `GET /-/changes` with an exclusive ordinal. A backup
+  captures that position in `ExportBegin.changeOrdinal` separately from its cursor.
+  The reference server offers JSON Lines catch-up. The [provider probes](../docs/v02-call-stream-probe.md)
+  use controlled operations to test live and interrupted delivery.
 - **Typed semantic faults** — the declared `>=400` rows reachable through the typed client, keyed on
   the scope's declared traits (the `404`/`409`/`410`/`412` rows, and `415` on `patch`).
 - **Raw-HTTP protocol faults** — the `400` family and `patch/415`: crafted malformed requests
@@ -322,10 +321,8 @@ rather than a case papering over a hole — recorded because the distinction is 
   FieldPath root rule `get` cannot reach (`get` takes a JsonPointer `select`; the root rule scopes
   `list`/`export` `where` and a write's `precondition`). A row's producer is established by reaching
   it from the wire, never by reading the store.
-- **`import`, `pull` and `push` were implemented.** They had been routed-but-`501` with no client
-  method. The subject now implements them, and the group-C rulings bound `import`'s `ImportStrategy`
-  params (`dedup`/`allowStale`/`dryRun`/`idRoot`) onto `POST /-/import` (C1/BDP-01), so HTTP import is
-  no longer default-only.
+- **Negotiation** — calls require JSON input. The gate checks rejection of unsupported
+  input media and unacceptable response media before dispatch.
 
 The **grounding** of each status class — spec truth, independent of whether a row is covered — reads:
 
@@ -333,11 +330,11 @@ The **grounding** of each status class — spec truth, independent of whether a 
 |---|---|
 | `400` | ruling B's D.8 entry `malformed-request` / `invalid-parameter` (unparseable body, non-array JSON Patch, truncated export, invalid parameter value), plus C2's `from`-on-a-snapshot rejection |
 | `404` | D.8 — a read of an absent resource |
-| `405` | D.8 — pull/push on the wrong channel direction |
+| `406` | Unsupported response format for a call or change log read |
 | `409` | D.8 — id collision / declared failure |
-| `410` | D.8 — a write targeting a retired id, under `idModel: permanent` |
+| `410` | D.8 — expired cursor or a write targeting a retired id under `idModel: permanent` |
 | `412` | D.3 — a revision guard on `put`/`patch`/`delete` |
-| `415` | D.8 — unsupported media type on `patch` |
+| `415` | D.8 — unsupported media type on `call`, `import` or `patch` |
 
 The `422` rows an earlier version of this table carried are gone from the surface entirely — see
 *Five declared fault rows*, below. They were declared without a normative producer and were **undeclared**, which is
