@@ -38,17 +38,17 @@ export const problemCodes = [
   "validation-failed",
   "cursor-expired",
   "request-too-large",
+  "unsupported-media-type",
   "limit-exceeded",
   "rate-limited",
   "capability-not-supported",
-  "channel-not-pullable",
-  "channel-not-pushable",
+  "not-acceptable",
+  "temporarily-unavailable",
 ];
 
 // Problem (core.lumen:994-1016): RFC 9457 plus `code` and `retry`; open; the HTTP status
 // line governs and `status` must equal it (core.lumen:998); `type` is
-// `tag:bdp.dev,2026:problem/<code>` (core.lumen:996). A 415 has no registered code
-// (D.8 core.lumen:2274, D.9), so its code is checked only for presence.
+// `tag:bdp.dev,2026:problem/<code>` (core.lumen:996).
 export function problem(value, httpStatus, { registered = true } = {}) {
   requireThat(isObject(value), "A Problem must be a JSON object");
   for (const key of ["type", "title", "status", "code", "retry"]) {
@@ -67,7 +67,7 @@ export function problem(value, httpStatus, { registered = true } = {}) {
     typeof value.code === "string" && value.code.length > 0,
     "Problem.code must be a string",
   );
-  if (httpStatus !== 415 && registered) {
+  if (registered) {
     requireThat(problemCodes.includes(value.code), "Problem.code is not a Core ProblemCode");
   }
   requireThat(
@@ -189,20 +189,12 @@ export function provenance(value, what = "provenance") {
   );
 }
 
-// Page<T> / ResourcePage (core.lumen.md#Page, core.lumen.md#ResourcePage). `channel` appears only on
-// a first answer (`opening`) of `enumerate`, `revisions` or an operation, naming the channel by its
-// `ref<Channel>`, a resource id (core.lumen.md#ref).
-export function page(value, what = "Page", { opening = false } = {}) {
-  closedRecord(value, ["items", "cursor", "channel", "head"], ["items"], what);
+// ResourcePage (core.lumen.md#ResourcePage).
+export function page(value, what = "Page") {
+  closedRecord(value, ["items", "cursor"], ["items"], what);
   requireThat(Array.isArray(value.items), `${what}.items must be an array`);
   if (value.cursor !== undefined)
     requireThat(typeof value.cursor === "string", `${what}.cursor must be a string`);
-  if (value.head !== undefined)
-    requireThat(typeof value.head === "boolean", `${what}.head must be a boolean`);
-  if (value.channel !== undefined) {
-    requireThat(opening, `${what} names a channel, which only a first answer does`);
-    ref(value.channel, { what: `${what}.channel` });
-  }
 }
 
 // DeleteResult (core.lumen:128-137).
@@ -227,7 +219,10 @@ export function changeEvent(value) {
     ["created", "updated", "deleted", "call-enter", "call-leave"].includes(value.kind),
     "ChangeEvent.kind is not an arm",
   );
-  requireThat(Number.isInteger(value.ordinal), "ChangeEvent.ordinal must be an integer");
+  requireThat(
+    (Number.isInteger(value.ordinal) || typeof value.ordinal === "bigint") && value.ordinal > 0,
+    "ChangeEvent.ordinal must be a positive integer",
+  );
   requireThat(isTimestamp(value.at), "ChangeEvent.at must be a Timestamp");
   requireThat(
     typeof value.transaction === "string" && value.transaction.length > 0,

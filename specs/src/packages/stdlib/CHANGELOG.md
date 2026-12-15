@@ -12,6 +12,10 @@ earlier history.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+**Breaking.** Query returns a finite sequence in one call, as JSON or
+JSON Lines. Reflect filters the installed type and operation catalog.
+The channel filter and result handles are retired.
+
 - **Requirements move to Markdown headings** (Donna, 2026-12-10). Each requirement is now a
   `[id] Title` heading in its declaration's `Requirements` section, replacing the ` ```yaml `
   block (`id` / `type: requirement` / `applies-to`). Ids drop the `req.` prefix:

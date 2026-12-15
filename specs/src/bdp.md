@@ -83,7 +83,7 @@ There is one reference world. A resource names another only through a
 keeps "which resource" and "which version" in one place instead of two.
 
 Two first path segments are reserved: `bdp` for the protocol's own routes, and
-`sys` for in-band system resources such as the changefeed at `/sys/changes`.
+`sys` for in-band system resources such as `/sys/capabilities`.
 
 A scope may also give a resource a second name — an alias. An alias is not a
 special operation; it is itself a resource, an [[core.lumen#Alias]] bead that
@@ -252,37 +252,18 @@ The type path is also the resource's **type**. The type is not a stored field; i
 the type's id. A filter that asks "is this an issue?" tests the path by prefix.
 
 A [[core.lumen#BeadSchema]] is a type represented as a value — the form an
-operation or channel schema takes, and the form that lowers to a JSON Schema for
-consumers outside BDP. Writing a type down as a published definition — and
-discovering the types, operations and channels a scope installs — is the work of a
-stdlib profile, not Core; Core needs only the type path and the authority that
-qualifies it.
+operation signature uses to describe each parameter and result.
 
-## 6. Channels and the streaming model
+## 6. Sequences and the streaming model
 
-Some resources are read as a sequence rather than a single value. A
-[[core.lumen#Channel]] is such a sequence — an event stream with a declared event
-schema, a direction, and delivery characteristics. The changefeed is the
-built-in example.
+Use [[core.lumen#changes]] to catch up in JSON Lines or follow live commits
+with server-sent events. Each event carries an ordinal. A reader can
+switch formats and continue after the last ordinal it received.
 
-A sequence is finite or infinite: a finite one ends, and an infinite one can always
-grow. A channel declares which it is; `export` and the channels `enumerate` and
-`revisions` open are always finite. A reader consumes a sequence in one of three
-patterns, and each primitive's declared type says which it accepts. Windowed JSON
-returns one page at a time and is the floor every service offers. Bulk JSONL returns
-the whole sequence, one item per line. Live SSE follows the sequence as it grows.
-`pull` accepts all three, and the bulk backup path, `export`, is JSONL. The channel
-factories, `enumerate` and `revisions`, answer first in JSON (the first members, a
-channel holding them all from the first, and a cursor where those members stop, so the
-next `pull` looks like every later one). One [[core.lumen#Cursor]] spans a
-channel's three patterns: page through in JSON, catch up in JSONL, then hand the same
-cursor to SSE to follow.
-
-[[core.lumen#pull]] reads a channel. [[core.lumen#push]] writes one — the dual of
-pull, and the channel's version of bulk import. How far back a cursor can resume
-is the channel's [[core.lumen#Retention]]; below the floor, a stale cursor faults
-and the reader resyncs. The request bundle for any streaming read is a
-[[core.lumen#ReadRequest]], and a windowed response is a [[core.lumen#Page]].
+A call takes one JSON request. An operation returning an array can
+advertise JSON Lines or server-sent events in `produces`. A streaming reply
+delivers values before its terminal [[core.lumen#Reply]]. Only that reply
+settles the invocation. A broken connection leaves the outcome unknown.
 
 ## 7. Operations — call and the reply model
 
@@ -350,9 +331,7 @@ user-defined callable. A service advertises which it offers.
 - [[core.lumen#show]], [[core.lumen#enumerate]] and [[core.lumen#revisions]] are the
   reads — one resource, a scope's current resources (`GET /-/enumerate`, beside
   `GET /` for discovery), and one resource's history. `enumerate`
-  and `revisions` are channel factories: they answer with the first members, a
-  channel holding them all, and a cursor where they stop, so the selection is sent once
-  and every later page is a `pull`.
+  and `revisions` return pages. Resume at the same URL using `after`.
 
 The write operations take guards, and every guard rides the request line — a
 header or the query string — never the body, so a `put` body stays exactly the
@@ -369,8 +348,7 @@ specific revision is read with `show` under `?revision=`.
 
 ## 9. Change events and the changefeed
 
-Every store has one built-in changefeed — a channel at `/sys/changes` whose
-events are what the write operations commit. Read it with `pull`.
+Where offered, `GET /-/changes` reads the scope change log.
 
 A [[core.lumen#ChangeEvent]] reports one committed change to one resource, sorted
 by lifecycle: [[core.lumen#Created]], [[core.lumen#Updated]],
@@ -424,11 +402,9 @@ afterthought. Each operation has a method, a path, query parameters, headers, a
 body and a set of status codes. The only type system on the wire is the media
 type.
 
-Discovery has a floor of fixed, well-known paths a client may hardcode: `GET /`
-returns a thin service descriptor (its protocol version and typed links to the
-rest), `GET /sys/capabilities` the live capabilities, and `GET /bdp/openapi` the
-static contract. The links repeat in a `Link` header as an optional convenience,
-but the paths, not the links, are load-bearing.
+Every scope serves a descriptor at `GET /` and its live capabilities at
+`GET /sys/capabilities`. Clients can use these paths directly. The service
+can advertise other resources through HTTP links.
 
 The guards carry the rest of the weight. A stale `If-Match` faults with 412
 (optimistic concurrency); an `If-None-Match: *` collision and a `create` collision
@@ -455,7 +431,7 @@ permanence is not among them: whether a retired id is ever reused is a scope-wid
 trait (the id model, §1), held under `permanent` and not under `reusable`.
 
 There are no fixed tiers. The floor is `show` and a readable `/sys/capabilities`;
-everything else — enumerate, the writes, pull and push, the operation calls, and export
+everything else — enumerate, the writes, changes, the operation calls, and export
 and import — is offered à la carte. A service advertises exactly what it offers
 through discovery (its [[core.lumen#Capabilities]]): a primitive is supported if and
 only if it is advertised, and a

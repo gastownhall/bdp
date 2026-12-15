@@ -1414,6 +1414,12 @@
       "reason": "Historical or mixed-purpose suite retained conservatively; promotion requires obligation/import review, not a declaration of obsolescence."
     },
     {
+      "path": "scripts/call-stream.node-test.mjs",
+      "runner": "node",
+      "lane": "current",
+      "reason": "Array call negotiation, incremental JSON Lines and SSE delivery, settlement and truncation."
+    },
+    {
       "path": "scripts/canonical-call.node-test.mjs",
       "runner": "node",
       "lane": "current",
