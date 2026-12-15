@@ -19,52 +19,8 @@ use bdp_primitives::BdpScope;
 use crate::http::{pct_encode, send, Outgoing};
 use crate::wire::{WireCreateRequest, WireExportRecord, WireProblem, WireRepresentation, WireResourceId, WireWrite};
 
-/// Parse an `application/jsonl` export body, REFUSING a stream that does not end with `ExportEnd`.
-///
-/// The obligation is a READER obligation, and it is the half that carries the safety property:
-///
-/// > An export MUST end with the `ExportEnd` line; a reader refuses a file ending without it
-/// > (truncation detection) and MUST NOT treat it as whole.
-///
-/// Emitting a correct terminator buys nothing from a reader that never demands one — a truncated
-/// backup would come back `Ok` and apparently whole, which is precisely what the line forbids. This
-/// is the third instance in this suite of accepting input the spec says must be refused (`do_put`
-/// ignoring `If-Match`; `list` silently ignoring a `where` it could not carry), so the refusal lives
-/// here, on the reading side, and not only in the case that checks what the server writes.
-///
-/// DELIBERATELY NOT CHECKED HERE, because the line does not say it:
-/// - that the stream OPENS with `Begin`. The gate case asserts it against the reference server,
-///   which is where an expectation about what this binding writes belongs.
-/// - that `End.count` matches the records carried. Also asserted in the gate case. Checking it here
-///   would make one reading of the count's semantics (frames excluded) load-bearing in a second
-///   place, and the spec pins no reading — raised as a question rather than settled by code.
-///
-/// Parsed LINE BY LINE because the declared content type is `application/jsonl`, not a JSON array.
-/// A blank trailing line is skipped rather than treated as a record: the writer ends every line with
-/// `\n`, so a well-formed stream has one.
 fn parse_export_jsonl(body: &[u8]) -> Result<Vec<p::ExportRecord>, p::BdpError> {
-    let text = String::from_utf8_lossy(body);
-    let mut out = Vec::new();
-    for line in text.lines().filter(|l| !l.trim().is_empty()) {
-        let rec = WireExportRecord::decode(line)
-            .map_err(|e| p::BdpError::Backend(format!("bad export line: {e}")))?;
-        out.push(rec);
-    }
-    match out.last() {
-        Some(p::ExportRecord::End(_)) => Ok(out),
-        // An empty body is the degenerate truncation: a well-formed export is never zero lines,
-        // because the frames alone are two.
-        None => Err(p::BdpError::Backend(
-            "export carried no lines at all; a whole export is framed by Begin and End, so this \
-             stream is truncated and MUST NOT be treated as whole"
-                .into(),
-        )),
-        Some(_) => Err(p::BdpError::Backend(format!(
-            "export does not end with ExportEnd ({} lines read, last is not the terminator); the \
-             stream is truncated and MUST NOT be treated as whole",
-            out.len()
-        ))),
-    }
+    WireExportRecord::decode_whole(body).map_err(p::BdpError::Backend)
 }
 
 /// Where a scope lives, split into the two things this transport actually needs: the authority to
@@ -746,12 +702,7 @@ impl BdpScope for RemoteScope {
         self.first_window("enumerate", resp, &p::ResourceId::head(p::Scope::This, p::Id(Arc::from("")))).await
     }
 
-    /// `GET /-/export` — the scope as JSONL.
-    ///
-    /// Parsed LINE BY LINE because the declared content type is `application/jsonl`, not a JSON
-    /// array. A blank trailing line is skipped rather than treated as a record: the writer ends
-    /// every line with `\n`, so a well-formed stream has one.
-     /// import — the bulk WRITE side, sent as `application/jsonl`.
+    /// import — the bulk WRITE side, sent as `application/jsonl`.
     ///
     /// SERIALIZED LINE BY LINE, matching `export`'s reader on the other side: rc2 fixes
     /// `application/jsonl` on the request, so the body is newline-delimited records and never a
@@ -771,6 +722,7 @@ impl BdpScope for RemoteScope {
         let headers = vec![("content-type".into(), "application/jsonl".into())];
         let path = match strategy {
             p::ImportStrategy::SetCurrent => "/-/import?strategy=set-current",
+            p::ImportStrategy::SetCurrentDryRun => "/-/import?strategy=set-current&dryRun=true",
             p::ImportStrategy::HistoryRestore => "/-/import?strategy=history-restore",
         };
         let resp = self.request("POST", path, headers, payload).await?;
@@ -896,6 +848,18 @@ mod export_truncation_tests {
         let body = format!("{BEGIN}\n{END}\n\n\n");
         let out = parse_export_jsonl(body.as_bytes()).expect("a trailing newline is not truncation");
         assert_eq!(out.len(), 2);
+    }
+
+    #[test]
+    fn reject_miscounts_and_extra_frames_even_with_a_terminator() {
+        for body in [
+            format!("{END}\n"),
+            format!("{BEGIN}\n{BEGIN}\n{END}\n"),
+            format!("{BEGIN}\n{END}\n{BEGIN}\n{END}\n"),
+            format!("{BEGIN}\n{}\n", END.replace('0', "1")),
+        ] {
+            parse_export_jsonl(body.as_bytes()).expect_err("invalid whole export");
+        }
     }
 
     #[test]

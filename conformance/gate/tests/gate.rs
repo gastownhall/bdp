@@ -3491,7 +3491,7 @@ async fn import_retired_target_is_per_record_conflicted(r: &RemoteScope) -> Resu
         .await
         .map_err(|e| format!("export: {e:?}"))?;
     let all = exported.value.ok_or("export returned no records")?;
-    let batch: Vec<ExportRecord> = all
+    let mut batch: Vec<ExportRecord> = all
         .into_iter()
         .filter(|rec| match rec {
             ExportRecord::Record(Representation::Bead { id, .. }) => {
@@ -3502,8 +3502,10 @@ async fn import_retired_target_is_per_record_conflicted(r: &RemoteScope) -> Resu
             _ => true, // ExportBegin / ExportEnd frames
         })
         .collect();
-    if !batch.iter().any(|rec| matches!(rec, ExportRecord::Record(Representation::Bead { .. }))) {
-        return Err("export did not carry our two seeded records".into());
+    // Filtering the file also changes its closing resource count.
+    match batch.as_mut_slice() {
+        [ExportRecord::Begin(_), ExportRecord::Record(_), ExportRecord::Record(_), ExportRecord::End(end)] => end.count = 2,
+        _ => return Err("export did not carry our two seeded records and frames".into()),
     }
 
     // Retire one id and CONFIRM it is erased, so a Conflicted result means conflicted-from-retired
@@ -3576,7 +3578,104 @@ async fn import_retired_target_is_per_record_conflicted(r: &RemoteScope) -> Resu
     Ok(vec![op("import")])
 }
 
-/// A stream that does not end with `ExportEnd` → 400. Covers op/import/fault/400.
+/// A preview must evaluate the current state, including
+/// retired targets, and give the same complete report as the subsequent real import.
+#[tokio::test]
+async fn import_dry_run_is_one_shot_and_never_writes() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let server = Server::new(InMemScope::new("preview")).with_public_base(format!("http://{addr}"));
+    tokio::select! {
+        result = server.serve(listener) => panic!("preview server stopped: {result:?}"),
+        result = check_import_preview(&addr) => result.unwrap(),
+    }
+}
+
+async fn check_import_preview(host: &str) -> Result<(), String> {
+    let remote = RemoteScope::connect(host.to_owned()).await.unwrap();
+    let live = missing("preview-live");
+    let retired = missing("preview-retired");
+    seed(&remote, &live, "original").await?;
+    seed(&remote, &retired, "retire me").await?;
+    let (status, stream) = raw_body(host, "GET", "/-/export", vec![], b"").await?;
+    assert_eq!(status, 200);
+    let records = remote
+        .export(&ListFilter(vec![]), None, false, Page { after: None, from: None, limit: None })
+        .await.unwrap().value.unwrap();
+    seed(&remote, &live, "updated").await?;
+    remote.delete(retired.clone(), None, false, false).await.unwrap();
+    let changes = || raw_body(host, "GET", "/-/changes", vec![("accept".into(), "application/jsonl".into())], b"");
+    let feed = changes().await?;
+    assert_eq!(feed.0, 200);
+    let read = || raw_body(host, "GET", "/preview-live", vec![], b"");
+    let before = read().await?;
+    assert_eq!(before.0, 200);
+    let ct = || ctype("application/jsonl");
+    let (status, preview) = raw_body(host, "POST", "/-/import?dryRun=true", ct(), stream.as_bytes()).await?;
+    assert_eq!(status, 200, "{preview}");
+    let ack: serde_json::Value = serde_json::from_str(&preview).unwrap();
+    assert_eq!(ack["complete"], true);
+    assert_eq!(ack["tallies"]["imported"], 1);
+    assert_eq!(ack["tallies"]["conflicts"][0]["id"]["id"], "preview-retired");
+    assert_eq!(read().await?, before, "preview overwrote a resource");
+    assert!(matches!(remote.get(&retired, None).await, Err(BdpError::Erased { .. })));
+
+    let typed = remote.import(&records, ImportStrategy::SetCurrentDryRun).await.unwrap().value.unwrap();
+    assert_eq!(serde_json::from_slice::<serde_json::Value>(&typed.0 .0).unwrap(), ack);
+    assert_eq!(read().await?, before, "typed preview overwrote a resource");
+
+    let unsupported = raw_problem(host, "POST", "/-/import?strategy=history-restore&dryRun=true",
+                                  ct(), stream.as_bytes()).await?;
+    expect_problem(unsupported, 400, "invalid-parameter", "history preview")?;
+    assert_eq!(read().await?, before);
+
+    for query in ["dryRun=tru", "dryRun=", "dryRun=true&dryRun=false",
+                  "dryRun=false&dryRun=true", "dryRun=true&dry%52un=false", "dryRun=true&dryRun=true"] {
+        let path = format!("/-/import?{query}");
+        let problem = raw_problem(host, "POST", &path, ct(), stream.as_bytes()).await?;
+        expect_problem(problem, 400, "malformed-request", query)?;
+        assert_eq!(read().await?, before, "refused {path} changed the resource");
+    }
+    assert_eq!(changes().await?, feed, "preview or refusal emitted changes");
+    let (status, committed) = raw_body(host, "POST", "/-/import?dryRun=false", ct(), stream.as_bytes()).await?;
+    assert_eq!(status, 200, "{committed}");
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&committed).unwrap(), ack);
+    assert!(read().await?.1.contains("original"));
+    Ok(())
+}
+
+/// A terminal frame alone cannot establish that the entire backup arrived.
+/// Start with a valid export and change only its framing, then check that
+/// refusal left the live state untouched.
+async fn import_bad_framing(r: &RemoteScope, host: &str) -> Result<Vec<SurfaceId>, String> {
+    let id = missing("frame-witness");
+    seed(r, &id, "exported").await?;
+    let (status, stream) = raw_body(host, "GET", "/-/export", vec![], b"").await?;
+    if status != 200 { return Err(format!("export status {status}")); }
+    let mut lines: Vec<_> = stream.lines().collect();
+    let end = lines.pop().ok_or("empty export")?;
+    if !lines.iter().any(|line| line.contains("frame-witness")) {
+        return Err("witness missing from export".into());
+    }
+    let wrong = format!(r#"{{"kind":"export-end","count":{}}}"#, lines.len());
+    seed(r, &id, "newer").await?;
+    let before = raw_body(host, "GET", "/frame-witness", vec![], b"").await?;
+    if before.0 != 200 { return Err("cannot read updated witness".into()); }
+    for (what, body) in [
+        ("miscount", format!("{}\n{wrong}\n", lines.join("\n"))),
+        ("missing begin", format!("{}\n{end}\n", lines[1..].join("\n"))),
+        ("concatenated exports", stream.repeat(2)),
+    ] {
+        let got = raw_problem(host, "POST", "/-/import", ctype("application/jsonl"), body.as_bytes()).await?;
+        expect_problem(got, 400, "malformed-request", what)?;
+        if raw_body(host, "GET", "/frame-witness", vec![], b"").await? != before {
+            return Err(format!("{what} changed a resource before refusal"));
+        }
+    }
+    Ok(vec![])
+}
+
+/// [import-backpressure-not-error] A stream that does not end with `ExportEnd` → 400. Covers op/import/fault/400.
 ///
 /// GROUNDED IN THE SPEC'S OWN WORDS, which is why this is a `400` and not a `422`: core.lumen's
 /// `ExportEnd` says "a reader that takes a whole export lacking it refuses it (`400`)". A truncated
@@ -5719,6 +5818,7 @@ async fn collect_cases(addr: String) -> (BTreeSet<SurfaceId>, Vec<String>, BTree
     .await;
     record("import", &mut covered, &mut failures, &mut ran_ok, import_round_trips_an_export(&remote)).await;
     record("import/retired-conflicted", &mut covered, &mut failures, &mut ran_ok, import_retired_target_is_per_record_conflicted(&remote)).await;
+    record("import rejects miscounted and malformed files", &mut covered, &mut failures, &mut ran_ok, import_bad_framing(&remote, &addr)).await;
     record("import/400 truncated", &mut covered, &mut failures, &mut ran_ok, import_truncated_stream_400(&addr)).await;
     record(
         "import/415 media type",
