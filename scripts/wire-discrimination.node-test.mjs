@@ -216,6 +216,24 @@ const core023 = () => ({
   },
 });
 
+test("optional data header and enumerate bounds retain their wire types", () => {
+  const c = core023();
+  c.scope.maxRequestContext = 4096;
+  c.core.enumerate.filterFields = [["body", "owner.name"]];
+  c.core.enumerate.sortFields = [];
+  capabilities(c);
+  for (const bad of [4095, "4096", 4096.5]) {
+    assert.throws(() => capabilities({ ...c, scope: { ...c.scope, maxRequestContext: bad } }));
+  }
+  for (const field of ["filterFields", "sortFields"]) {
+    for (const bad of ["body.title", ["body", "title"], [["body", 1]]]) {
+      const invalid = core023();
+      invalid.core.enumerate[field] = bad;
+      assert.throws(() => capabilities(invalid));
+    }
+  }
+});
+
 test("capabilities accepts every record and member Core 0.2.3 defines", () => {
   capabilities(core023());
   // The members core.lumen marks optional (`?`) may be left out.

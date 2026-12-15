@@ -2725,6 +2725,8 @@ A scope's scope-wide traits — the capabilities that are not per-primitive. Sto
 
 A scope's scope-wide traits — the capabilities that are not per-primitive.
 
+> **Normative.** `maxRequestContext`, where advertised, is at least 4096, the floor every scope accepts (D.5). For data primitives, the scope MUST accept context headers up to that limit (the combined value bytes of `BDP-Cause`, `BDP-Provenance` and `BDP-Metadata`). Refuse larger contexts with `request-too-large` (`413`), never truncating it. Absent, a client knows only the 4096-byte floor: a context above it may be accepted or refused `request-too-large`.
+
 > **Normative.** THE SCOPE-WIDE TRAITS DO NOT COMBINE FREELY. `versioned` ([RevisionModel](#RevisionModel)) with `reusable` ([IdModel](#IdModel)) is FORBIDDEN, and a scope MUST NOT advertise that pair. Such a scope would keep a tombstone revision and then re-admit the id, so [revisions](#revisions) at that id would answer with the history of TWO unrelated resources — contradicting its own definition, "the history of one resource" — and the `previousRevision` chain, the basis for compensation, would walk across the boundary into a resource the caller never named. A pinned `show` under `?revision=` would likewise resolve one id to two different resources. The prohibition is a consequence of what a revision chain MEANS, not of any implementation's behaviour. So `versioned` ⇒ `permanent`, and equivalently `reusable` ⇒ `unversioned`. The other three combinations are legal and each has its own read of `delete`'s `404` ([delete](#delete)): `versioned`+`permanent`, `unversioned`+`permanent`, `unversioned`+`reusable`.
 
 ```lumen
@@ -2733,7 +2735,8 @@ type ScopeCapabilities {
   revisionModel:  RevisionModel,
   idModel:        IdModel,
   aliases?:       AliasCaps,
-  bodyFormSpill?: bool
+  bodyFormSpill?: bool,
+  maxRequestContext?: integer
 }
 ```
 
@@ -2744,10 +2747,12 @@ type ScopeCapabilities {
 | `idModel` | `IdModel` | Whether a retired id is permanently spent, scope-wide. See [IdModel](#IdModel). |
 | `aliases?` | `AliasCaps` | Present iff the scope supports alias resources and the scope-root overlay. |
 | `bodyFormSpill?` | `bool` | Present and `true` iff the scope accepts the optional body-form spill for an over-budget request. |
+| `maxRequestContext?` | `integer` | The most request-context bytes the scope accepts, when it says; at least 4096 (D.5). |
 
 - `storageClasses` — Which persistence classes the scope can honor — a set over `durable` / `ephemeral`. A resource whose class is not honored cannot be hosted. `intrinsic` is universal and never appears here.
 - `aliases` — Present iff the scope supports alias resources and the scope-root overlay. See [Alias](#Alias), [AliasCaps](#AliasCaps).
 - `bodyFormSpill` — Present and `true` iff the scope accepts the OPTIONAL body-form spill ([Envelope](#Envelope)) for an over-budget read or write guard; absent/false ⇒ an over-budget request is refused `request-too-large`. There is no advertised URL-byte budget — intermediaries, not the origin, impose the limit, so a client is reactive to `414`/`431`/`400`-by-length regardless.
+- `maxRequestContext` — optional. The request-context budget of D.5: the most bytes the values of `BDP-Cause`, `BDP-Provenance` and `BDP-Metadata` may take together. It applies to data primitive headers only. The context in a `call` request body is outside this limit.
 
 Advertised for `aliases` — its presence signals that `Alias` resources under `sys/aliases/` and the scope-root overlay are active. An alias is always single-hop and same-scope (no chains); any further limits (e.g. a cap on aliases per target) ride here.
 
@@ -2813,6 +2818,8 @@ type ShowCaps {
 
 Limits advertised for `enumerate`.
 
+> **Normative.** `filterFields` and `sortFields` are each an advertised bound on `enumerate`, and each is optional. Absent, the scope advertises no bound on that axis, and it MUST honour a `where` condition or `sort` key on any field the filter grammar admits: a well-formed read is never refused on cost grounds the scope did not advertise. Present, the scope MAY refuse an `enumerate` whose `where` holds a condition naming a field not in `filterFields`, or whose `sort` holds a key whose `field` is not in `sortFields`, with `limit-exceeded` (`400`), and it MUST honour a condition or key on every field it lists. A field is listed when it equals a listed `FieldPath`. `isType` names no field and is never refused on these grounds, and a condition under `not` is judged as the condition it wraps. The bound applies to `enumerate` only: `export`'s `where` and a write's `precondition` are not refused on it.
+
 ```lumen
 type EnumerateCaps {
   conditions: [ConditionKind],
@@ -2820,7 +2827,9 @@ type EnumerateCaps {
   sort:       bool,
   compactFilter: bool,
   matchModes?: [ "substring" | "glob" | "regex" ],
-  maxLimit?:  integer
+  maxLimit?:  integer,
+  filterFields?: [FieldPath],
+  sortFields?: [FieldPath]
 }
 ```
 
@@ -2832,9 +2841,12 @@ type EnumerateCaps {
 | `compactFilter` | `bool` | Whether the compact `?where=` dialect is accepted, in addition to the URL-encoded JSON Filter floor every scope accepts. |
 | `matchModes?` | `[ "substring" \| "glob" \| "regex" ]` | The `matches` modes the scope honours, when it says; absent, only `conditions` is known. |
 | `maxLimit?` | `integer` | The maximum page size, when capped. |
+| `filterFields?` | `[FieldPath]` | The fields a `where` condition may name, when the scope bounds them; absent, any field. |
+| `sortFields?` | `[FieldPath]` | The fields a `sort` key may name, when the scope bounds them; absent, any field. |
 
 - `sort` — Whether server-side `sort` (the `?sort=` ordering param, a `[SortKey]`) is offered. A scope advertising `false` faults `400` (`invalid-parameter`) on a `sort` request; one advertising `true` MUST honor the ordering and MUST NOT silently ignore it (the advertised-capability-governs-behaviour rule, [CoreCapabilities](#CoreCapabilities)).
-- `matchModes` — optional. Present, it lists exactly the `matches` modes (`using`) the scope honours, and a `matches` in an unlisted mode faults `400` (`invalid-parameter`). Absent, a client knows nothing beyond `conditions`: a scope advertising `matches` may still decline a mode. A write's `precondition` takes the same modes, because its operators are a subset of `conditions`. It is the one sub-option a scope may advertise (D.8's `400` row).
+- `matchModes` — optional. Present, it lists exactly the `matches` modes (`using`) the scope honours, and a `matches` in an unlisted mode faults `400` (`invalid-parameter`). Absent, a client knows nothing beyond `conditions`: a scope advertising `matches` may still decline a mode. A write's `precondition` takes the same modes, because its operators are a subset of `conditions`.
+- `filterFields`, `sortFields` — optional. The fields a scope can filter or order on cheaply, typically those it indexes. These lists apply only to supported operators and ordering modes. Each entry is a root-addressed [FieldPath](#FieldPath), such as `["body","status"]`.
 
 One operator in the low-bar `enumerate` filter. The richer filter / query language is a corelib (query extension) capability, not core.
 
@@ -3044,7 +3056,7 @@ A second axis, distinct from conditionality, is BLACK-BOX OBSERVABILITY: whether
 
 The last class names real provider obligations a portable suite cannot witness; the suite DOCUMENTS these as coverage limits. A conformance claim records, per cited assertion, the class under which it was established — a citation carrying no establishing observation is a coverage gap, not a pass. (Splitting a compound `---requirement:` into its per-clause testable assertions is tracked separately, #700.)
 
-Discovery advertises, per scope: the primitives offered; whether history / patch / changes are offered; which storage classes `create` accepts; which invocation modes are refused; the max request-context size; and where the changefeed is. A request that needs an un-offered primitive is refused `capability-not-supported`; an optional feature is never half-present (an advertised-false option is declined at 400, not here).
+Discovery advertises, per scope: the primitives offered; whether history / patch / changes are offered; which storage classes `create` accepts; which invocation modes are refused; the max request-context size, when the scope states one; and where the changefeed is. A request that needs an un-offered primitive is refused `capability-not-supported`; an optional feature is never half-present (an advertised-false option is declined at 400, not here).
 
 A conformant store keeps the guarantees below. They are the store-wide conformance points; each declaration's own points sit in its `Requirements` section.
 
@@ -3273,7 +3285,7 @@ For `call`, carry request and reply context once in the body (§2.3). The contex
 | `BDP-Metadata` | per-request metadata, as JSON |
 | `Idempotency-Key` | opaque client replay key for `create` (iff `CreateCaps.idempotencyKey`) |
 
-Rules: one header per member; each appears at most once; header names use hyphens, never underscores. The three together have a floor of 4096 bytes a Scope MUST accept; oversize ⇒ `request-too-large`, never truncated. A browser EventStream reader sends no request context — allowed, since every member is optional.
+Rules: one header per member; each appears at most once; header names use hyphens, never underscores. The three together (their values' bytes) have a floor of 4096 bytes a Scope MUST accept, and a scope MAY advertise a higher bound as [ScopeCapabilities](#ScopeCapabilities) `maxRequestContext`; oversize ⇒ `request-too-large`, never truncated. A browser EventStream reader sends no request context — allowed, since every member is optional.
 
 ## D.6 Reply context (response headers)
 
@@ -3306,10 +3318,10 @@ A call carries context in its Request and Reply, including the terminal reply.
 
 - **200** — show / put / patch / enumerate / revisions / changes delivery; call → success or streaming delivery.
 - **201** — create success — `Location`: the new URL.
-- **400** — `malformed-request` / `invalid-parameter` / `validation-failed` — a malformed or invalid request. Shapes that reach it. A BAD BODY (`malformed-request`): unparseable JSON, a patch that is not a JSON-Patch array, a truncated export. AN INVALID PARAMETER VALUE (`invalid-parameter`) — INCLUDING A DECLARED OPTION THE SCOPE DOES NOT SUPPORT, advertised at no finer granularity: a filter sub-operator (`in` / `glob` / `regex`) under an advertised kind, a `select` on a read whose caps carry no `selector`, a per-op `filter` with no advertisement, an import `idRoot`. BDP deliberately does not advertise support at this sub-capability granularity — a client sends and may be declined rather than discovery carrying every sub-option — with ONE exception: a scope MAY list the `matches` modes it honours in [EnumerateCaps](#EnumerateCaps) `matchModes`, and a mode it does not list is declined the same way. A missing advertisement does not change the fault, only a client's ability to predict it: the option is IN the operation's vocabulary and simply unsupported, so it declines `invalid-parameter`, not malformed. ("Declared" means the operation's SIGNATURE — the normative source for an input; a signature-declared option is subject to this rule even where the op's `openapi` annotation omits it, that omission being a declaration divergence the drift check catches, not a behaviour exemption.) A VALIDATION FAILURE (`validation-failed`): a well-formed body whose values violate a declared constraint or a limit of the scope itself, such as a number it cannot store exactly, and not an identity conflict (`409`). Or A WRITE GUARD THE OPERATION DOES NOT DEFINE (`malformed-request`) — `If-None-Match: *` on `patch` or `delete`, whose [PatchCaps](#PatchCaps) and [DeleteCaps](#DeleteCaps) carry no `ifAbsent` field at all (only [PutCaps](#PutCaps) does): an out-of-vocabulary guard is not an advertised option carrying a bad value, it is an input the operation does not have. The line is drawn by VOCABULARY, not by whether a caps field advertises the option: an input IN the operation's vocabulary — advertised `false`, OR unsupported with no advertisement at that granularity — is a decline it can state (`invalid-parameter`, or `validation-failed` for a constraint breach); only an input OUTSIDE the vocabulary is `malformed-request`. *(400, continued.)* A request exceeding an advertised capability bound (`limit-exceeded` — a batch over `maxBatch`, fixed by shrinking) ALSO resolves here. `malformed-request`, `invalid-parameter`, `validation-failed` and `limit-exceeded` all resolve here.
+- **400** — `malformed-request` / `invalid-parameter` / `validation-failed` — a malformed or invalid request. Shapes that reach it. A BAD BODY (`malformed-request`): unparseable JSON, a patch that is not a JSON-Patch array, a truncated export. AN INVALID PARAMETER VALUE (`invalid-parameter`) — INCLUDING A DECLARED OPTION THE SCOPE DOES NOT SUPPORT, advertised at no finer granularity: a filter sub-operator (`in` / `glob` / `regex`) under an advertised kind, a `select` on a read whose caps carry no `selector`, a per-op `filter` with no advertisement, an import `idRoot`. BDP deliberately does not advertise support at this sub-capability granularity — a client sends and may be declined rather than discovery carrying every sub-option — with ONE exception: a scope MAY list the `matches` modes it honours in [EnumerateCaps](#EnumerateCaps) `matchModes`, and a mode it does not list is declined the same way. A missing advertisement does not change the fault, only a client's ability to predict it: the option is IN the operation's vocabulary and simply unsupported, so it declines `invalid-parameter`, not malformed. ("Declared" means the operation's SIGNATURE — the normative source for an input; a signature-declared option is subject to this rule even where the op's `openapi` annotation omits it, that omission being a declaration divergence the drift check catches, not a behaviour exemption.) A VALIDATION FAILURE (`validation-failed`): a well-formed body whose values violate a declared constraint or a limit of the scope itself, such as a number it cannot store exactly, and not an identity conflict (`409`). Or A WRITE GUARD THE OPERATION DOES NOT DEFINE (`malformed-request`) — `If-None-Match: *` on `patch` or `delete`, whose [PatchCaps](#PatchCaps) and [DeleteCaps](#DeleteCaps) carry no `ifAbsent` field at all (only [PutCaps](#PutCaps) does): an out-of-vocabulary guard is not an advertised option carrying a bad value, it is an input the operation does not have. The line is drawn by VOCABULARY, not by whether a caps field advertises the option: an input IN the operation's vocabulary — advertised `false`, OR unsupported with no advertisement at that granularity — is a decline it can state (`invalid-parameter`, or `validation-failed` for a constraint breach); only an input OUTSIDE the vocabulary is `malformed-request`. *(400, continued.)* A request exceeding an advertised capability bound (`limit-exceeded` — a batch over `maxBatch`, fixed by shrinking, or an `enumerate` naming a field outside an advertised `filterFields` or `sortFields`) ALSO resolves here. `malformed-request`, `invalid-parameter`, `validation-failed` and `limit-exceeded` all resolve here.
 - **409** — call → a declared failure (ruled); any id collision — `create` fail-if-exists OR `put` + `If-None-Match: *` (`identity-taken`); also some Problems
 - **412** — a failed guard on put / patch / delete — a stale `If-Match` (`revision-mismatch`) or a `precondition` the resource does not satisfy (`precondition-failed`). A present `If-None-Match: *` collision is NOT 412: it is `identity-taken` (409).
-- **413** — CLIENT-REACTIVE, never origin-declared (`request-too-large`): a request refused as too large. NO operation declares it — ruling D undeclared it from `put`/`patch`/`delete` — because the threshold it would fire at is advertised nowhere. The URL-guard budget is undeclared, and D.5 declares no advertised request-context max — only a 4096-byte floor a Scope MUST ACCEPT. A client handles this reactively; no portable conformance case can construct the boundary.
+- **413** — CLIENT-REACTIVE, never origin-declared (`request-too-large`): a request refused as too large. NO operation declares it — ruling D undeclared it from `put`/`patch`/`delete` — because the threshold it would fire at is not advertised by every scope. The URL-guard budget is undeclared, and D.5's request-context max is advertised only where a scope chooses to (`ScopeCapabilities.maxRequestContext`); otherwise only the 4096-byte floor a Scope MUST ACCEPT is known. A client handles this reactively. Only where `maxRequestContext` is advertised can a conformance case construct the boundary, one byte past it.
 - **414** — CLIENT-REACTIVE, never origin-declared: the read's query string exceeds the URL budget — retry as a body-form POST. NO operation declares it — ruling D undeclared it from `show`/`enumerate`/`revisions`/`export` — because the limit is imposed by intermediaries (proxies/CDNs/browsers), not the origin, so the origin is not the conformance point and cannot be made to emit one at any length; intermediaries may instead surface it as `431` or a length-related `400`.
 - **415** — `unsupported-media-type` — a direct `patch` body whose media type is not `application/json-patch+json`, or that omits `Content-Type` (a body-form patch under `application/vnd.bdp.envelope+json` is exempt); an `import` body whose media type is not `application/jsonl`, or that omits `Content-Type`
 - **404** — `resource-not-found` — `show` of an absent resource; an unknown action to the right of the `/-/` fence
