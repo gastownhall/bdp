@@ -16,7 +16,7 @@ import { probeArrayCall, probeCallRefusal } from "./scripts/v02-provider-kit/cal
 
 const url = "http://127.0.0.1:8080/example/-/call";
 const request = () => ({
-  arguments: [{ name: "limit", value: 2 }],
+  arguments: { limit: 2 },
   idempotencyKey: randomUUID(),
 });
 const { items, reply } = await probeArrayCall(url, {

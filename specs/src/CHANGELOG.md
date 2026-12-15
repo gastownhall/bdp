@@ -11,6 +11,13 @@ the delta log.
 
 Draft changes toward the next release (pre-1.0, status: draft).
 
+**Breaking after the RC5 candidate (#961).** Send `Request.arguments` and
+`BatchItem.arguments` as objects keyed by parameter name. For example,
+`[{"name":"id","value":"bd-42"}]` becomes `{"id":"bd-42"}` and `[]` becomes
+`{}`. The old array encoding now faults with `400 malformed-request`.
+Update clients, services and fixtures together. Reflected parameter declarations
+and the rest of the request envelope stay the same.
+
 **Core types.** Retire `Page<T>` and `ReadRequest`. Use `ResourcePage` directly for
 `enumerate` and `revisions` and pass `after` and `limit` directly to `export`.
 The HTTP parameters and response shapes stay the same.

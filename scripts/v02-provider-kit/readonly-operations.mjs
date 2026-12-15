@@ -133,10 +133,7 @@ export async function searchCase({ stdlib, stdlibRoot, resources, scope, invoke,
     await fault(`${stdlibRoot}/search/-/call`, [400, 422], "search-mode-unsupported", {
       method: "POST",
       body: {
-        arguments: [
-          { name: "text", value: text },
-          { name: "mode", value: mode },
-        ],
+        arguments: { text, mode },
         idempotencyKey: "search-mode-test",
       },
     });
@@ -289,10 +286,7 @@ export async function graphCase({ stdlib, stdlibRoot, resources, scope, invoke, 
   await fault(`${stdlibRoot}/graph/-/call`, [400, 422], "graph-depth-exceeded", {
     method: "POST",
     body: {
-      arguments: [
-        { name: "roots", value: [root] },
-        { name: "depth", value: max + 1 },
-      ],
+      arguments: { roots: [root], depth: max + 1 },
       idempotencyKey: "graph-depth-test",
     },
   });
@@ -346,7 +340,7 @@ export async function duplicatesCase({ stdlibRoot, resources, scope, invoke, fau
   await fault(`${stdlibRoot}/duplicates/-/call`, [400, 422], undefined, {
     method: "POST",
     body: {
-      arguments: [{ name: "type", value: witness.type }],
+      arguments: { type: witness.type },
       idempotencyKey: "duplicates-fields-test",
     },
   });
@@ -405,11 +399,7 @@ export async function similarCase({ stdlib, stdlibRoot, resources, scope, invoke
     await fault(`${stdlibRoot}/similar/-/call`, [400, 422], "similarity-mode-unsupported", {
       method: "POST",
       body: {
-        arguments: [
-          { name: "type", value: witness.type },
-          { name: "fields", value: [["body", "text"]] },
-          { name: "mode", value: "semantic" },
-        ],
+        arguments: { type: witness.type, fields: [["body", "text"]], mode: "semantic" },
         idempotencyKey: "similar-mode-test",
       },
     });

@@ -1,12 +1,41 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import test from "node:test";
+import Ajv2020 from "ajv/dist/2020.js";
 import { probeArrayCall, probeCallRefusal } from "./v02-provider-kit/call-stream.mjs";
+
+test("call and batch require an argument object while reflection keeps parameter declarations", () => {
+  const load = (path) =>
+    JSON.parse(readFileSync(new URL(`../specs/generated/${path}`, import.meta.url), "utf8"));
+  const bundle = load("schema/core.schema.json");
+  const core = bundle.$defs;
+  const ajv = new Ajv2020({ strict: false, validateFormats: false });
+  const valid = ajv.compile({ $defs: core, $ref: "#/$defs/Request" });
+  const envelope = { idempotencyKey: "search-7" };
+  assert.ok(valid({ ...envelope, arguments: {} }));
+  assert.ok(valid({ ...envelope, arguments: { tags: ["bug", "urgent"], limit: null } }));
+  assert.ok(!valid(envelope));
+  for (const args of [null, [], [{ name: "limit", value: 2 }]]) {
+    assert.ok(!valid({ ...envelope, arguments: args }));
+  }
+  const api = load("openapi/core.openapi.json").components.schemas;
+  const stdlib = load("schema/stdlib.schema.json").$defs;
+  for (const schema of [core.Request, api.Request, stdlib.BatchItem]) {
+    assert.ok(schema.required.includes("arguments"));
+    assert.equal(schema.properties.arguments.type, "object");
+    assert.equal(schema.properties.arguments.additionalProperties, true);
+  }
+  for (const defs of [core, api]) {
+    assert.equal(defs.Signature.properties.parameters.type, "array");
+    assert.match(defs.Signature.properties.parameters.items.$ref, /\/ParameterDeclaration$/);
+  }
+});
 
 // An operation returning Result<[any], string>. No shared wire codec with the probe.
 const types = { json: "application/json", jsonl: "application/jsonl", sse: "text/event-stream" };
-const request = { arguments: [{ name: "limit", value: 2 }], idempotencyKey: "once" };
+const request = { arguments: { limit: 2 }, idempotencyKey: "once" };
 const success = { kind: "success", value: null };
 const failure = { kind: "failure", error: "late" };
 const reply = (outcome) => ({ cause: "c", callId: "k", outcome });

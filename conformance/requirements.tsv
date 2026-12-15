@@ -131,3 +131,4 @@ ec25a46ab9fae921	tested	-	core.discovery.permanent	-	THE SCOPE-WIDE TRAITS DO NO
 39ac819c142c7512	tested	-	core.delete.permanent	-	The id model is declared, never inferred, and a scope states it outright like it
 bfe4e5642354c6cd	needs	2	-	a reusable scope offering delete advertises precondition	A scope declaring `reusable` and offering `delete` MUST advertise `precondition`
 ef6f6513b35bbb0e	partial	2	core.enumerate-filter	not every spelling is sent	Each value IS the wire `kind` discriminator — the kebab-cased [[core.lumen#listC
+e0d6d834a4f0f5fd	tested	-	call_named_arguments,reflect_round_trips_through_call	-	`Request.arguments` MUST be a JSON object. Send `"arguments": {}` for no argum

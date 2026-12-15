@@ -98,9 +98,9 @@ command run(
 ```
 
 `batch/run` takes what `stdlib/batch` took and generalises it. `items` becomes `batch.steps`, and
-each item's literal `{ name, value }` argument becomes a `CallArgument` whose value is an expression.
+each named property of an item's argument object becomes a `CallArgument` whose value is an expression.
 `atomic` is unchanged. It adds two members: `parameters`, the batch's inputs in
-[[core.lumen#Request]]'s name/value shape, and `batch.result`. It answers an object: each step's
+a list of name/value pairs, and `batch.result`. It answers an object: each step's
 `BatchResult`, as `stdlib/batch` declared them, and the batch's result when one is declared.
 
 **It covers everything `stdlib/batch` did.** A batch with no parameters, no result, and only

@@ -2190,26 +2190,14 @@
         "pattern": "^[A-Za-z0-9_-]{1,256}$"
       },
       "Request": {
-        "description": "What a caller sends to `call`. `arguments` is a name/value list whose shape the Operation's `parameters` dictate.",
+        "description": "What a caller sends to an operation.",
         "type": "object",
         "properties": {
           "arguments": {
-            "description": "The positional-by-name arguments, shaped by the Operation's `parameters`.",
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string"
-                },
-                "value": {}
-              },
-              "required": [
-                "name",
-                "value"
-              ],
-              "additionalProperties": false
-            }
+            "description": "One property per supplied parameter, keyed by its declared name.",
+            "type": "object",
+            "properties": {},
+            "additionalProperties": true
           },
           "causedBy": {
             "description": "The cause that triggered this call (correlation).",

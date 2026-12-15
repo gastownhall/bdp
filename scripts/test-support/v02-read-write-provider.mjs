@@ -1205,14 +1205,16 @@ export async function startReference({ variant } = {}) {
     if (
       !r ||
       typeof r !== "object" ||
-      !Array.isArray(r.arguments) ||
+      !r.arguments ||
+      typeof r.arguments !== "object" ||
+      Array.isArray(r.arguments) ||
       typeof r.idempotencyKey !== "string"
     )
-      fail(400, "invalid-parameter", "A Request has arguments and an idempotencyKey");
+      fail(400, "malformed-request", "A Request has an arguments object and an idempotencyKey");
     if (!["query", "search"].includes(op)) fail(404, "resource-not-found", "No such operation");
     if (r.provenance !== undefined && !v("callerProvenanceOpen"))
       checkCallerProvenance(r.provenance);
-    const args = Object.fromEntries((r.arguments ?? []).map((a) => [a.name, a.value]));
+    const args = r.arguments;
     let value;
     if (op === "query") {
       if (args.where === undefined) fail(400, "invalid-parameter", "query takes where");

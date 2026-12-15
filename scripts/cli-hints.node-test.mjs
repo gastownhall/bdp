@@ -1259,7 +1259,7 @@ test("array declaration to descriptor GET, JSON POST and streamed settlement", a
       method: "POST",
       signal: AbortSignal.timeout(5000),
       headers: { Accept: accept, "Content-Type": type },
-      body: JSON.stringify({ arguments: [], idempotencyKey: key }),
+      body: JSON.stringify({ arguments: {}, idempotencyKey: key }),
     });
   assert.equal((await post("bad", media.json, media.jsonl)).status, 415);
   assert.equal((await post("bad", "text/plain")).status, 406);

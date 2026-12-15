@@ -2536,7 +2536,8 @@ mod tests {
         // `decimal128` is refused when installed (#888): +1, counted, not yet registered. The
         // denominator is unchanged.
         // 165 -> 148: retire 26 channel requirements and register nine new contracts.
-        const OBLIGATIONS: usize = 148;
+        // 148 -> 149: validate the named call argument object before dispatch (#961).
+        const OBLIGATIONS: usize = 149;
         assert!(
             found.len() == OBLIGATIONS,
             "parsed {} obligations, expected {OBLIGATIONS}. {} The ledger, the backlog sizing and \
